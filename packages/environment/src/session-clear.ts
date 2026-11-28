@@ -20,16 +20,12 @@ export interface ClearTarget {
   open(binding: ThreadSessionBinding): Promise<TransitionChannel | null>;
 }
 function save(store: FirstSendStore, operation: ContextOperation) {
-  const fresh = operation.action === "clear" && operation.state.kind === "completed";
-  store.db.run(
-    "INSERT INTO session_clear VALUES(?,?,?,?) ON CONFLICT(delivery) DO UPDATE SET data=excluded.data,fresh=excluded.fresh",
-    [operation.threadId, operation.deliveryId, JSON.stringify(operation), Number(fresh)],
-  );
-  store.sync.recordContextOperation(operation);
+  store.sync.record([], { context: operation });
+  if (operation.action === "clear" && operation.state.kind === "completed")
+    store.db.run("INSERT OR IGNORE INTO session_fresh_context VALUES(?)", [operation.threadId]);
 }
 export function consumeFreshContext(store: FirstSendStore, thread: ThreadId) {
-  return !!store.db.run("UPDATE session_clear SET fresh=0 WHERE thread=? AND fresh=1", [thread])
-    .changes;
+  return !!store.db.run("DELETE FROM session_fresh_context WHERE thread=?", [thread]).changes;
 }
 export function clearThreadSession(
   ctx: FirstSendContext,
@@ -54,7 +50,7 @@ export function clearThreadSession(
     loadQueue(store, threadId, true).rows.length ||
     store.db
       .query(
-        "SELECT 1 FROM session_switches WHERE thread=? AND busy=1 UNION ALL SELECT 1 FROM session_clear WHERE thread=? AND json_extract(data,'$.state.kind') IN ('accepted','unknown')",
+        "SELECT 1 FROM session_switches WHERE thread=? AND busy=1 UNION ALL SELECT 1 FROM sync_context_operations WHERE source=? AND json_extract(data,'$.action')='clear' AND json_extract(data,'$.state.kind') IN ('accepted','unknown')",
       )
       .get(threadId, threadId)
   )

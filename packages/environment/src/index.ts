@@ -22,6 +22,13 @@ export { InstanceLogins } from "./instance-login";
 export * from "./first-send";
 export * from "./first-send-store";
 export * from "./forge";
+export { GitHubAccounts, readGitHubConfig, githubConfigFile } from "./forge-account";
+export type {
+  GitHubAccountRead,
+  GitHubRequest,
+  GitHubResponse,
+  GitHubConfig,
+} from "./forge-account";
 export * from "./forge-history";
 export * from "./forge-recovery";
 export * from "./git-status";
@@ -46,6 +53,13 @@ export { transitionInputQueue } from "./queue";
 export { runReplayTurn } from "./replay-turn";
 export type { RejectionReason } from "./result";
 export type { TransitionResult } from "./result";
+export { reconcileRollback } from "./rollback-recovery";
+export {
+  type RollbackOperation,
+  type RollbackNative,
+  type RollbackActor,
+  RollbackOperationStore,
+} from "./rollback-store";
 export type { DeliveryRecovery } from "./round";
 export type { RoundReport } from "./round";
 export { recoverInputDelivery } from "./round";
@@ -73,7 +87,6 @@ export {
 export {
   readImportedSessionSource,
   saveImportedSessionSource,
-  recordAssistantMessage,
 } from "./session-source";
 export { historyAt, selectHandoff } from "./session-history";
 export { promoteSessionObservation } from "./session-observations";
@@ -101,3 +114,4 @@ export { runWorktreeWorker } from "./worktree-worker";
 export { worktreeWorkerCommand } from "./worktree-worker";
 export * from "./worktrees";
 export * from "./writer";
+export { turnContent } from "./turn-content";

@@ -187,7 +187,7 @@ export async function switchThreadSession(
         loadQueue(store, threadId, true).rows.length ||
         store.db
           .query(
-            "SELECT 1 FROM session_switches WHERE thread=? AND (busy=1 OR operation=?) UNION ALL SELECT 1 FROM session_clear WHERE thread=? AND json_extract(data,'$.state.kind') IN ('accepted','unknown')",
+            "SELECT 1 FROM session_switches WHERE thread=? AND (busy=1 OR operation=?) UNION ALL SELECT 1 FROM sync_context_operations WHERE source=? AND json_extract(data,'$.action')='clear' AND json_extract(data,'$.state.kind') IN ('accepted','unknown')",
           )
           .get(threadId, commandId, threadId)
       )

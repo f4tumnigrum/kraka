@@ -62,6 +62,8 @@ export function applyInputCommand({
     () => {
       const thread = readThread(transaction.db, threadId);
       if (!thread) return refuse("notFound");
+      if (transaction.services.rollbacks.reserves(transaction.directory(thread), thread.id))
+        return refuse("invalidState");
       const queue = loadQueue(transaction, threadId);
       const head = firstPending(queue.rows);
       if (
@@ -100,7 +102,7 @@ export function applyInputCommand({
         if (
           transaction.db
             .query(
-              "SELECT 1 FROM session_switches WHERE thread=? AND busy=1 UNION ALL SELECT 1 FROM session_clear WHERE thread=? AND json_extract(data,'$.state.kind') IN ('accepted','unknown')",
+              "SELECT 1 FROM session_switches WHERE thread=? AND busy=1 UNION ALL SELECT 1 FROM sync_context_operations WHERE source=? AND json_extract(data,'$.action')='clear' AND json_extract(data,'$.state.kind') IN ('accepted','unknown')",
             )
             .get(threadId, threadId)
         )

@@ -178,7 +178,7 @@ test(
           timelineItems: false,
         },
         "test",
-      ).contextOperations;
+      ).operations;
       expect(op).toContainEqual(
         expect.objectContaining({
           operation: expect.objectContaining({

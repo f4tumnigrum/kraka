@@ -4,13 +4,9 @@ import {
   ChildModelSchema,
   ExecutorInstanceIdSchema,
   NativeSessionIdSchema,
-  MessageSchema,
-  type Round,
   type ThreadId,
-  type NativeItemId,
-  type ExecutorInstanceId,
 } from "@kraka/protocol";
-import { type FirstSendStore, readMessage } from "./first-send-store";
+import { type FirstSendStore } from "./first-send-store";
 const verifiedSource = v.strictObject({
   family: AdapterFamilySchema,
   instanceId: ExecutorInstanceIdSchema,
@@ -37,33 +33,4 @@ export function readImportedSessionSource(store: FirstSendStore, threadId: Threa
     .query<{ data: string }, [string]>("SELECT data FROM imported_session_sources WHERE thread=?")
     .get(threadId);
   return row ? v.parse(verifiedSource, JSON.parse(row.data)) : null;
-}
-export function recordAssistantMessage(
-  store: FirstSendStore,
-  round: Round,
-  instance: ExecutorInstanceId,
-  item: NativeItemId,
-  text: string,
-) {
-  store.db.transaction(() => {
-    const id = JSON.stringify([round.attempt.attemptId, instance, item]),
-      old = readMessage(store.db, id);
-    if (old?.text === text) return;
-    const message = v.parse(MessageSchema, {
-      id,
-      threadId: round.threadId,
-      roundId: round.id,
-      version: String(BigInt(old?.version ?? 0) + 1n),
-      author: { kind: "executor", id: instance },
-      references: [],
-      attachments: [],
-      text,
-    });
-    store.db.run(
-      "INSERT INTO messages VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",
-      [id, JSON.stringify(message)],
-    );
-    store.sync.record([{ objectType: "message", value: message }]);
-  })();
-  store.sync.notify();
 }

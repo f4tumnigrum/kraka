@@ -1,3 +1,4 @@
+import { PermissionModeSchema } from "./access";
 import { RegistrationInputSchema, ExecutorRefreshedSchema } from "./executor-instance";
 import {
   ThreadChangeSchema,
@@ -54,6 +55,9 @@ import {
 } from "./workspace";
 import { UpgradeViewSchema, EnvironmentDescriptionSchema, UpgradeRequestSchema } from "./upgrades";
 import {
+  ForgeAccountViewSchema,
+  ForgeRepositorySchema,
+  RepositorySourceSchema,
   ForgePublishSchema,
   ForgeProgressSchema,
   ForgeFileKeySchema,
@@ -375,6 +379,7 @@ const ThreadStartPayloadSchema = v.strictObject({
   projectId: ProjectIdSchema,
   worktreeId: v.nullable(WorktreeIdSchema),
   instanceId: v.optional(ExecutorInstanceIdSchema),
+  permission: v.optional(PermissionModeSchema),
   model: v.optional(ChildModelSchema),
   content: InputContentSchema,
 });
@@ -543,6 +548,15 @@ export const REQUEST_METHODS = {
     "thread",
     QueueOrderSchema,
   ),
+  previewRollback: defineRequestMethod(
+    "checkpoint.previewRollback",
+    "thread.view",
+    "thread",
+    v.strictObject({
+      target: DialogueRollbackTargetSchema,
+      mode: v.picklist(["dialogue", "files", "both"]),
+    }),
+  ),
   inspectRollback: defineRequestMethod(
     "checkpoint.readRollbackPart",
     "thread.view",
@@ -667,6 +681,18 @@ export const REQUEST_METHODS = {
     "environment.upgrade",
     "environment",
     UpgradeRequestSchema,
+  ),
+  readForgeAccount: defineRequestMethod(
+    "forge.account",
+    "thread.view",
+    "environment",
+    v.strictObject({ host: ForgeRepositorySchema.entries.host }),
+  ),
+  readRepositorySource: defineRequestMethod(
+    "project.repositorySource",
+    "thread.view",
+    "project",
+    v.strictObject({ projectId: ProjectIdSchema }),
   ),
   publishForge: defineRequestMethod(
     "forge.publish",
@@ -1248,11 +1274,23 @@ export const RequestResultSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("appConfirmed"), confirmation: AppConfirmationSchema }),
   v.strictObject({ kind: v.literal("appNoteChanged"), note: AppNoteSchema }),
 
+  v.strictObject({ kind: v.literal("forgeAccount"), account: ForgeAccountViewSchema }),
+  v.strictObject({ kind: v.literal("repositorySource"), source: RepositorySourceSchema }),
   v.strictObject({ kind: v.literal("forgeOperation"), operation: ForgeProgressSchema }),
   v.strictObject({ kind: v.literal("forgeFileReading"), reading: ForgeMarkViewSchema }),
   v.strictObject({ kind: v.literal("forgeHistory"), history: v.array(ForgeHistorySchema) }),
   v.strictObject({ kind: v.literal("checkpointDiff"), diff: DiffResultSchema }),
-  v.strictObject({ kind: v.literal("checkpointRollback"), progress: RollbackProgressSchema }),
+  v.strictObject({
+    kind: v.literal("rollbackPreview"),
+    rewind: v.picklist(["verified", "unsupported", "unknown"]),
+    restoreFiles: v.boolean(),
+    maySubmit: v.boolean(),
+  }),
+  v.strictObject({
+    kind: v.literal("checkpointRollback"),
+    progress: RollbackProgressSchema,
+    draft: v.optional(InputContentSchema),
+  }),
   v.strictObject({ kind: v.literal("terminalControl"), control: TerminalControlSchema }),
   v.strictObject({ kind: v.literal("terminalSession"), session: TerminalSessionSchema }),
   v.strictObject({ kind: v.literal("terminalInput"), receipt: TerminalInputReceiptSchema }),

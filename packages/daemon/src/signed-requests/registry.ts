@@ -1,3 +1,5 @@
+import { compact } from "./context-operations";
+import { rollback } from "./rollback";
 import { session } from "./session";
 import { fork, relationships } from "./session-fork";
 import { checkpoint } from "./checkpoint";
@@ -6,6 +8,7 @@ import { lifecycle, rename, roundControl } from "./threads";
 import { git, subscription } from "./subscriptions";
 import { todo } from "./todos";
 import { executor } from "./executor";
+import { forgeRead } from "./forge";
 import { settings } from "./settings";
 import type { Request, RequestContext } from "./context";
 import type { CommandReceipt } from "@kraka/protocol";
@@ -36,11 +39,19 @@ const routes = new Map<
   (req: Request, c: RequestContext) => CommandReceipt | null | void
 >([
   route("checkpoint.diff", checkpoint),
+  route("checkpoint.previewRollback", rollback),
+  route("checkpoint.readRollbackPart", rollback),
+  route("checkpoint.restoreFiles", rollback),
+  route("checkpoint.retryDialogue", rollback),
+  route("checkpoint.retryFiles", rollback),
+  route("checkpoint.rollback", rollback),
+  route("checkpoint.rollbackDialogue", rollback),
   route("executor.cancelLogin", executor),
   route("executor.configure", executor),
   route("executor.readLogin", executor),
   route("executor.refresh", executor),
   route("executor.startLogin", executor),
+  route("forge.account", forgeRead),
   route("git.readStatus", git),
   route("git.subscribeStatus", git),
   route("history.pageSaved", subscription),
@@ -49,6 +60,7 @@ const routes = new Map<
   route("input.reorderQueue", editQueue),
   route("input.send", input),
   route("input.steer", roundControl),
+  route("project.repositorySource", forgeRead),
   route("round.readStop", roundControl),
   route("round.stop", roundControl),
   route("settings.read", settings),
@@ -61,16 +73,17 @@ const routes = new Map<
   route("subscription.pageSaved", subscription),
   route("thread.changeLifecycle", lifecycle),
   route("thread.clear", session),
+  route("thread.compact", compact),
   route("thread.fork", fork),
-  route("thread.previewSession", session),
-  route("thread.readSessionTransition", session),
-  route("thread.switchSession", session),
-  route("thread.readRelationships", relationships),
   route("thread.markRead", subscription),
+  route("thread.previewSession", session),
   route("thread.readEarlierSettled", subscription),
   route("thread.readHistory", subscription),
+  route("thread.readRelationships", relationships),
+  route("thread.readSessionTransition", session),
   route("thread.rename", rename),
   route("thread.start", executor),
+  route("thread.switchSession", session),
   route("todo.answer", todo),
   route("todo.decide", todo),
   route("todo.readAnswer", todo),
