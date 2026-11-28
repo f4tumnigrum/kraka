@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import * as v from "valibot";
 import {
   DevicePrincipalSchema,
@@ -33,7 +33,7 @@ import {
   type LocalDevice,
 } from "../../packages/cli-client/src";
 import { Journal, route } from "./route-network";
-import { terminate, within } from "./replay-process";
+import { removeFixtureState, terminate, within } from "./replay-process";
 
 export const commandId = () => v.parse(CommandIdSchema, crypto.randomUUID());
 export const principalKey = v.object({
@@ -165,7 +165,7 @@ export async function startTestHost(
         try {
           if (p.exitCode === null && p.signalCode === null) {
             await control("stop");
-            await within(p.exited, 2000, "Fixture shutdown");
+            await within(ended, 15000, "Fixture shutdown");
           }
         } finally {
           await terminate(p);
@@ -275,7 +275,7 @@ export async function startPairedProject({
   const clients: Client[] = [];
   const stateDir = await mkdtemp(join(parent, "paired-"));
   let host = await startTestHost(stateDir, signal, browser).catch(async (error) => {
-    await rm(stateDir, { recursive: true, force: true });
+    await removeFixtureState(stateDir);
     throw error;
   });
   const { identity } = host;
@@ -297,7 +297,7 @@ export async function startPairedProject({
       await host.stop();
     } finally {
       for (const d of credentials.splice(0)) d.close();
-      await rm(stateDir, { recursive: true, force: true, maxRetries: 4, retryDelay: 50 });
+      await removeFixtureState(stateDir);
     }
   }
   try {

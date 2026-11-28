@@ -9,6 +9,7 @@ import {
   type ProjectId,
   type ThreadId,
 } from "@kraka/protocol";
+import { ownDaemonDescendants } from "@kraka/environment";
 import { startWriter } from "../../packages/daemon/src/first-send";
 import type { openAccessHost } from "../../packages/daemon/src/access";
 import { accepted, configureLocalOwner } from "./first-send";
@@ -39,6 +40,7 @@ export async function outboxPeer(
     return invoke(...args);
   }) as typeof invoke;
   let store!: FirstSendStore, projectId!: ProjectId, threadId!: ThreadId;
+  await ownDaemonDescendants();
   const writer = await startWriter(
     dir,
     { adapter, modelId: recording.modelId, expectedText: recording.expectedText },

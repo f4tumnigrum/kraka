@@ -1,7 +1,13 @@
 import { randomInt } from "node:crypto";
 import { createInterface } from "node:readline";
 import { clientDeviceFile, openDeviceCredentials, ownedDirectory } from "@kraka/cli-client";
-import { createPairingInvite, openStore, openWriter, registerProject } from "@kraka/environment";
+import {
+  createPairingInvite,
+  openStore,
+  openWriter,
+  ownDaemonDescendants,
+  registerProject,
+} from "@kraka/environment";
 import {
   CommandIdSchema,
   DEFAULT_DEVICE_PERMISSIONS,
@@ -32,6 +38,7 @@ async function openBrowser(url: string) {
 }
 
 export async function startForeground(stateDir: string, mode: "print" | "open") {
+  await ownDaemonDescendants();
   const dir = await ownedDirectory(stateDir);
   const lock = await openWriter(
     dir,
@@ -197,6 +204,7 @@ export async function startForeground(stateDir: string, mode: "print" | "open") 
     const endpoint = new URL("/ws", listener.origin);
     endpoint.protocol = "ws:";
     work.recover(() => emit({ kind: "ready", publication: lock.publish(endpoint.href) }));
+    if (process.connected) process.once("disconnect", close);
     process.once("SIGINT", close);
     process.once("SIGTERM", close);
     const url = new URL("/", listener.origin);

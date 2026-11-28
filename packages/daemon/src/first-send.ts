@@ -10,7 +10,6 @@ import {
   retryPreparation,
   readManaged,
   applyInputCommand,
-  type FirstSendStore,
   inputMethods,
   openStore,
   openWriter,
@@ -83,18 +82,21 @@ async function openDurableWriter<H extends object>(
   );
   mark("writerLock");
   if (lock.kind !== "writer") return lock;
-  let store: FirstSendStore | undefined;
+  const cleanup = new AsyncDisposableStack();
+  cleanup.defer(lock.close);
   let ownedAccess: Awaited<ReturnType<typeof openAccessHost>> | undefined;
   try {
     lifecycle?.locked?.();
     const transaction = openStore(lock.lease, replay?.recovery);
     mark("databaseAndQueues");
-    store = transaction;
+    cleanup.defer(() => transaction.db.close(true));
+    cleanup.defer(() => ownedAccess?.close());
     if (lifecycle?.capture) transaction.captures.hook = lifecycle.capture;
     lifecycle?.opened?.(transaction);
     markStartupDetail("owner.openedHook");
-    const services = openWriterServices(transaction, lifecycle?.loginClock);
-    const { executors, stops } = services;
+    const opened = openWriterServices(transaction, lifecycle?.loginClock);
+    cleanup.defer(opened.close);
+    const { executors, stops } = opened;
     const owner = v.parse(
       localOwnerSchema,
       JSON.parse(readFileSync(join(lock.lease.stateDirectory, "local-owner.json"), "utf8")),
@@ -133,6 +135,9 @@ async function openDurableWriter<H extends object>(
     );
     const { openThread, startThread, schedule, resume, sendInput, steerInput, steers, recipients } =
       work;
+    let stopping: Promise<void> | undefined;
+    const stopWork = () => (stopping ??= work.close());
+    cleanup.defer(stopWork);
     const server = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
@@ -389,48 +394,28 @@ async function openDurableWriter<H extends object>(
         },
       },
     });
+    cleanup.defer(async () => {
+      for (const ws of sockets) ws.close(1001);
+      stopWork();
+      await server.stop(true);
+    });
     mark("listener");
     let instance!: ReturnType<typeof lock.publish>;
-    try {
-      work.recover(() => {
-        mark("registerRecovery");
-        instance = lock.publish(`ws://127.0.0.1:${server.port}/commands`);
-        mark("publish");
-      });
-    } catch (e) {
-      await server.stop(true);
-      await work.close();
-      throw e;
-    }
+    work.recover(() => {
+      mark("registerRecovery");
+      instance = lock.publish(`ws://127.0.0.1:${server.port}/commands`);
+      mark("publish");
+    });
+    let closing: Promise<void> | undefined;
     return {
       kind: "ready" as const,
       instance,
       openThread,
-      async close() {
-        if (!work.accepting) return;
-        for (const ws of sockets) ws.close(1001);
-        try {
-          const stopping = work.close();
-          await server.stop(true);
-          await stopping;
-          await services.close();
-        } finally {
-          try {
-            ownedAccess?.close();
-            transaction.db.close(true);
-          } finally {
-            lock.close();
-          }
-        }
-      },
+      recovered: work.recovered,
+      close: () => (closing ??= cleanup.disposeAsync()),
     };
   } catch (e) {
-    try {
-      ownedAccess?.close();
-      store?.db.close();
-    } finally {
-      lock.close();
-    }
+    await cleanup.disposeAsync();
     throw e;
   }
 }

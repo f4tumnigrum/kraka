@@ -30,12 +30,17 @@ export function ownWindowsJob() {
   const job = kernel.CreateJobObjectW(null, null);
   if (!job) failed("CreateJobObjectW");
   // JOBOBJECT_EXTENDED_LIMIT_INFORMATION on 64-bit Windows. The handle is
-  // non-inheritable. The system closes it when this helper exits.
+  // non-inheritable. Only the owning process keeps it open until exit.
   const limits = Buffer.alloc(144);
   limits.writeUInt32LE(0x2000, 16); // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-  if (!kernel.SetInformationJobObject(job, 9, ptr(limits), limits.length))
-    failed("SetInformationJobObject");
-  if (!kernel.AssignProcessToJobObject(job, -1n)) failed("AssignProcessToJobObject");
+  try {
+    if (!kernel.SetInformationJobObject(job, 9, ptr(limits), limits.length))
+      failed("SetInformationJobObject");
+    if (!kernel.AssignProcessToJobObject(job, -1n)) failed("AssignProcessToJobObject");
+  } catch (error) {
+    kernel.CloseHandle(job);
+    throw error;
+  }
   return {
     alone() {
       const accounting = Buffer.alloc(48); // JOBOBJECT_BASIC_ACCOUNTING_INFORMATION

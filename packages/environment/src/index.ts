@@ -79,7 +79,7 @@ export * from "./tool-scope";
 export { managedView } from "./worktree-git";
 export * from "./worktree-prepare";
 export * from "./worktree-storage";
-export { runWorktreeWorker } from "./worktree-worker";
+export { ownDaemonDescendants, runWorktreeWorker } from "./worktree-worker";
 export { worktreeWorkerCommand } from "./worktree-worker";
 export * from "./worktrees";
 export * from "./writer";

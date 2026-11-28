@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { ownDaemonDescendants } from "@kraka/environment";
 import { startWriter } from "../../packages/daemon/src/first-send";
 import { WriterExecutorRegistry, registerProject } from "@kraka/environment";
 import {
@@ -28,6 +29,7 @@ const clock: LoginClock = {
   },
 };
 let projectId: string | undefined;
+await ownDaemonDescendants();
 const writer = await startWriter(state, null, {
   loginClock: clock,
   opened(store) {
