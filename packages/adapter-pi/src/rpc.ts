@@ -1,9 +1,11 @@
+import { debuglog } from "node:util";
 import { spawn } from "node:child_process";
 
 import type { AdapterFailure } from "@kraka/environment";
 import { parsePiLine, PiError, type PiNativeFrame } from "./native";
 
 export type PiProcess = { executable: string; cwd: string; env: Readonly<Record<string, string>> };
+const debug = debuglog("kraka-pi");
 type Reply = {
   command: string;
   resolve: (data: unknown, position: number) => void;
@@ -33,7 +35,10 @@ export class PiRpc {
     });
     this.exited = new Promise<{ code: number | null; signal: string | null }>((resolve, reject) => {
       this.child.once("error", reject);
-      this.child.once("exit", (code, signal) => resolve({ code, signal }));
+      this.child.once("exit", (code, signal) => {
+        debug("peer=%d child exit code=%s signal=%s", this.child.pid, code, signal);
+        resolve({ code, signal });
+      });
     });
     void this.exited.catch(() => {});
     this.child.stdin.on("error", () => void this.pipeLost("Pi RPC input pipe failed"));
@@ -50,6 +55,13 @@ export class PiRpc {
   private async pipeLost(message: string) {
     if (this.failure) return;
     const child = this.child;
+    debug(
+      "peer=%d %s (child exitCode=%s signalCode=%s)",
+      child.pid,
+      message,
+      child.exitCode,
+      child.signalCode,
+    );
     // EOF can precede both the exit callback and reaping. A zombie still answers kill(pid, 0).
     let gone = child.exitCode !== null || child.signalCode !== null;
     if (!gone && child.pid !== undefined) {
