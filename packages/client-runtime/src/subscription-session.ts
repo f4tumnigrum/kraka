@@ -1,3 +1,4 @@
+import { TerminalObservations, type TerminalUpdate } from "./terminal-observations";
 import { GitObservations, type GitStatusUpdate } from "./git-observations";
 export type { GitStatusUpdate } from "./git-observations";
 import {
@@ -50,6 +51,7 @@ export class EnvironmentRpcUnavailableError extends Error {
 
 export class SubscriptionSession {
   readonly peer: FlowPeer;
+  private readonly terminals: TerminalObservations;
   private readonly git: GitObservations;
   private authorization: SessionAuthorized | null = null;
   private ready = false;
@@ -73,12 +75,14 @@ export class SubscriptionSession {
     ) => Promise<GitStatus> = async () => {
       throw Error("Git status refresh unavailable");
     },
+    onTerminal: (update: TerminalUpdate) => void = () => {},
   ) {
     this.peer = new FlowPeer(verifiedHello.connectionId, port, {
       control: (m) => this.control(m),
       data: (f, n) => this.data(f, n),
       discarded: (id) => this.drop(id),
     });
+    this.terminals = new TerminalObservations(this.peer, onTerminal);
     this.git = new GitObservations(this.peer, onGitStatus, refreshGit);
   }
   snapshot(id: number) {
@@ -115,6 +119,7 @@ export class SubscriptionSession {
         content: null,
       });
     }
+    if (request.method === "terminal.attach") this.terminals.open(request.payload);
     if (request.method === "git.subscribeStatus") this.git.open(request.payload);
     if (
       request.method === "checkpoint.diff" &&
@@ -128,6 +133,7 @@ export class SubscriptionSession {
         sendLogicalRequest(this.peer, request);
         this.peer.pump();
       } catch (error) {
+        if (request.method === "terminal.attach") this.terminals.drop(request.payload.streamId);
         if (request.method === "git.subscribeStatus") this.git.drop(request.payload.streamId);
         this.requests.delete(request.commandId);
         if (
@@ -201,6 +207,14 @@ export class SubscriptionSession {
           this.installSealed(sub);
         }
       }
+      if (r.method === "terminal.attach") {
+        try {
+          this.terminals.bind(r.payload, m);
+        } catch (e) {
+          entry.reject(e instanceof Error ? e : Error(String(e)));
+          return;
+        }
+      }
       if (r.method === "git.subscribeStatus") {
         try {
           this.git.bind(r.payload, m);
@@ -216,7 +230,10 @@ export class SubscriptionSession {
       const receipt = [...this.requests.values()].some(
         (e) =>
           String(e.request.commandId) === String(m.transferId) &&
-          (e.request.method === "checkpoint.diff" || e.request.method === "git.readStatus"),
+          (e.request.method === "checkpoint.diff" ||
+            e.request.method === "git.readStatus" ||
+            e.request.method === "terminal.list" ||
+            e.request.method === "terminal.open"),
       );
       if (this.git.declare(m, receipt)) return;
       const sub = this.subs.get(m.streamId);
@@ -233,6 +250,7 @@ export class SubscriptionSession {
       sub.content = { id: m.transferId, parts: [], length: m.byteLength, received: 0 };
       return;
     }
+    this.terminals.control(m);
     if (!("subscriptionId" in m)) return;
     if (m.kind === "subscription.ended" || m.kind === "subscription.reset")
       this.git.ended(m.subscriptionId);
@@ -293,6 +311,7 @@ export class SubscriptionSession {
     sub.pass = null;
   }
   private data(frame: Extract<TransportFrame, { lane: "data" }>, size: number) {
+    if (this.ready && this.terminals.data(frame, size)) return;
     if (this.ready && this.git.data(frame, size, (receipt) => this.control(receipt))) return;
     const sub = this.subs.get(frame.streamId);
     if (!sub || !this.ready) throw new Error("Data on unavailable subscription");
@@ -355,6 +374,7 @@ export class SubscriptionSession {
     this.peer.control({ kind: "stream.reset", streamId: id, reason: "cancelled" });
   }
   private drop(id: number) {
+    this.terminals.drop(id);
     this.git.drop(id);
     const sub = this.subs.get(id);
     if (sub) {
@@ -369,6 +389,7 @@ export class SubscriptionSession {
   close() {
     this.closed = true;
     this.ready = false;
+    this.terminals.close();
     this.git.close();
     this.peer.close();
     this.subs.clear();

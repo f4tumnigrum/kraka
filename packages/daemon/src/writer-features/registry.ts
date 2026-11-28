@@ -5,4 +5,5 @@ export { diff } from "./diff";
 export { inputs } from "./inputs";
 export { rollbacks } from "./rollbacks";
 export { stops } from "./stops";
+export { terminals } from "./terminals";
 export { worktrees } from "./worktrees";
