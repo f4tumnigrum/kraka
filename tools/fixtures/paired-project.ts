@@ -262,18 +262,21 @@ export async function startPairedProject({
   signal,
 }: {
   stateDir: string;
-  projectId: string;
+  projectId: string | ((stateDir: string) => Promise<string>);
   browser?: BrowserPeerOptions;
   requests: readonly (readonly PermissionItem[])[];
   devices?: { owner: LocalDevice; applicants: readonly LocalDevice[] };
   signal?: AbortSignal;
 }) {
-  const project = v.parse(ProjectIdSchema, projectId);
   const threadId = v.parse(ThreadIdSchema, crypto.randomUUID());
   const credentials: LocalDevice[] = [];
   const connections: Client[] = [];
   const clients: Client[] = [];
   const stateDir = await mkdtemp(join(parent, "paired-"));
+  const project = v.parse(
+    ProjectIdSchema,
+    typeof projectId === "string" ? projectId : await projectId(stateDir),
+  );
   let host = await startTestHost(stateDir, signal, browser).catch(async (error) => {
     await rm(stateDir, { recursive: true, force: true });
     throw error;

@@ -1,3 +1,4 @@
+import { terminal } from "./terminal";
 import { compact } from "./context-operations";
 import { rollback } from "./rollback";
 import { session } from "./session";
@@ -71,6 +72,12 @@ const routes = new Map<
   route("subscription.openList", subscription),
   route("subscription.openThread", subscription),
   route("subscription.pageSaved", subscription),
+  route("terminal.ack", terminal),
+  route("terminal.attach", terminal),
+  route("terminal.close", terminal),
+  route("terminal.detach", terminal),
+  route("terminal.list", terminal),
+  route("terminal.open", terminal),
   route("thread.changeLifecycle", lifecycle),
   route("thread.clear", session),
   route("thread.compact", compact),

@@ -749,6 +749,13 @@ export const REQUEST_METHODS = {
     RollbackTargetSchema,
     ["workspace.change"],
   ),
+  listTerminals: defineRequestMethod(
+    "terminal.list",
+    "term.view",
+    "thread",
+    v.strictObject({ threadId: ThreadIdSchema }),
+    ["thread.view"],
+  ),
   openTerminal: defineRequestMethod("terminal.open", "term.input", "thread", TerminalOpenSchema),
   attachTerminal: defineRequestMethod(
     "terminal.attach",
@@ -1292,6 +1299,7 @@ export const RequestResultSchema = v.variant("kind", [
     draft: v.optional(InputContentSchema),
   }),
   v.strictObject({ kind: v.literal("terminalControl"), control: TerminalControlSchema }),
+  v.strictObject({ kind: v.literal("terminalList"), sessions: v.array(TerminalSessionSchema) }),
   v.strictObject({ kind: v.literal("terminalSession"), session: TerminalSessionSchema }),
   v.strictObject({ kind: v.literal("terminalInput"), receipt: TerminalInputReceiptSchema }),
   WorktreeSelectionSchema,

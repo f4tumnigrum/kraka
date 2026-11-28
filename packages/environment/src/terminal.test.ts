@@ -27,7 +27,7 @@ const viewer = { ...addr, subscriptionId: v.parse(SubscriptionIdSchema, "viewer"
 const pos = (s: string) => v.parse(TerminalOffsetSchema, s);
 const grid = { cols: 80, rows: 24 };
 
-test("computes the exact byte debt of the slow viewer independently of the current head", () => {
+test("a lagging viewer receives the exact missing bytes", () => {
   expect(
     terminalGap(viewer, pos("9007199254740993"), pos("9007199254741002"), pos("9007199254741100")),
   ).toMatchObject({
