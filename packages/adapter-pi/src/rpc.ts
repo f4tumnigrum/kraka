@@ -1,9 +1,12 @@
 import { spawn } from "node:child_process";
+import { debuglog } from "node:util";
+import type { trackWindowsProcess } from "./windows-process";
 
 import type { AdapterFailure } from "@kraka/environment";
 import { parsePiLine, PiError, type PiNativeFrame } from "./native";
 
 export type PiProcess = { executable: string; cwd: string; env: Readonly<Record<string, string>> };
+const debug = debuglog("kraka-pi");
 type Reply = {
   command: string;
   resolve: (data: unknown, position: number) => void;
@@ -20,10 +23,12 @@ export class PiRpc {
   failure: AdapterFailure | null = null;
   onFrame: (frame: PiNativeFrame) => void = () => {};
   onLoss: (failure: AdapterFailure, position: number) => void = () => {};
+  private windowsProcess: ReturnType<typeof trackWindowsProcess> | undefined;
   constructor(
     launch: PiProcess,
     args: string[],
     readonly epoch: number,
+    trackProcess?: typeof trackWindowsProcess,
   ) {
     this.child = spawn(launch.executable, args, {
       cwd: launch.cwd,
@@ -33,9 +38,23 @@ export class PiRpc {
     });
     this.exited = new Promise<{ code: number | null; signal: string | null }>((resolve, reject) => {
       this.child.once("error", reject);
-      this.child.once("exit", (code, signal) => resolve({ code, signal }));
+      this.child.once("exit", (code, signal) => {
+        debug("peer=%d child exit code=%s signal=%s", this.child.pid, code, signal);
+        resolve({ code, signal });
+      });
     });
     void this.exited.catch(() => {});
+    try {
+      this.windowsProcess =
+        this.child.pid !== undefined ? trackProcess?.(this.child.pid) : undefined;
+    } catch (error) {
+      debug("peer=%d process handle unavailable: %s", this.child.pid, error);
+    }
+    const release = () => {
+      this.windowsProcess?.close();
+      this.windowsProcess = undefined;
+    };
+    void this.exited.then(release, release);
     this.child.stdin.on("error", () => void this.pipeLost("Pi RPC input pipe failed"));
     this.reader = this.read();
   }
@@ -50,14 +69,21 @@ export class PiRpc {
   private async pipeLost(message: string) {
     if (this.failure) return;
     const child = this.child;
+    debug(
+      "peer=%d %s (child exitCode=%s signalCode=%s)",
+      child.pid,
+      message,
+      child.exitCode,
+      child.signalCode,
+    );
     // EOF can precede both the exit callback and reaping. A zombie still answers kill(pid, 0).
     let gone = child.exitCode !== null || child.signalCode !== null;
     if (!gone && child.pid !== undefined) {
       const pid = String(child.pid);
       try {
         if (process.platform === "win32") {
-          const { windowsProcessExited } = await import("./windows-process");
-          gone = windowsProcessExited(child.pid);
+          if (this.windowsProcess) gone = this.windowsProcess.exiting();
+          else process.kill(child.pid, 0);
         } else {
           const probe = Bun.spawn(["/bin/ps", "-o", "stat=", "-p", pid], {
             stdout: "pipe",

@@ -122,7 +122,11 @@ export async function openPiProcess(
         target.model.slice(split + 1),
       );
     }
-    rpc = new PiRpc({ ...launch, env: piEnvironment(launch) }, args, epoch);
+    const trackProcess =
+      process.platform === "win32"
+        ? (await import("./windows-process")).trackWindowsProcess
+        : undefined;
+    rpc = new PiRpc({ ...launch, env: piEnvironment(launch) }, args, epoch, trackProcess);
     const state = v.parse(stateSchema, await rpc.request("get_state", {}, 10_000));
     const catalog = v.parse(commands, await rpc.request("get_commands"));
     if (!catalog.commands.some((c) => c.name === marker && c.source === "extension"))

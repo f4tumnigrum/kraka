@@ -97,8 +97,12 @@ test("2. The active RPC child exits", async () => {
         ?.attempt.phase;
     await r.until(() => phase()?.kind === "interrupted", "Pi child exit evidence");
     const interrupted = phase();
-    if (interrupted?.kind !== "interrupted" || interrupted.failure.kind !== "unexpectedExit")
-      throw Error("Missing native Pi exit");
+    if (interrupted?.kind !== "interrupted") throw Error("Lost the interrupted attempt");
+    console.log(
+      `Pi exit evidence (${process.platform}), PID ${old.pid}: ${JSON.stringify(interrupted.failure)}\n${f.processTrace(old.pid)}`,
+    );
+    if (interrupted.failure.kind !== "unexpectedExit")
+      throw Error(`Unexpected Pi failure: ${JSON.stringify(interrupted.failure)}`);
     expect(
       interrupted.failure.signal !== null ||
         (interrupted.failure.code !== null && interrupted.failure.code !== 0),
@@ -145,7 +149,7 @@ test("3. A pipe can fail before exit is known", async () => {
     expect(original).toMatchObject({ kind: "interrupted", failure: { kind: "transportError" } });
     expect(() => process.kill(child.pid, 0)).not.toThrow();
     console.log(
-      `Pi pipe evidence (${process.platform}): ${child.output}; ${original?.kind === "interrupted" && original.failure.kind === "transportError" ? original.failure.message : "no transport error"}; peer PID ${child.pid} alive`,
+      `Pi pipe evidence (${process.platform}): ${child.output}; ${original?.kind === "interrupted" && original.failure.kind === "transportError" ? original.failure.message : "no transport error"}; peer PID ${child.pid} alive\n${f.processTrace(child.pid)}`,
     );
     const late = await r.answer(pending.id, "pipe-question", "late");
     expect(late).toMatchObject({

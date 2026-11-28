@@ -97,7 +97,8 @@ async function openFixture(
       return new Response(null, { status: 204 });
     },
   });
-  const daemon = startInstalled(site, "--print-pairing");
+  const env = { ...site.env, NODE_DEBUG: "kraka-pi" };
+  const daemon = startInstalled({ ...site, env }, "--print-pairing");
   const cleanup: (() => void | Promise<void>)[] = [() => server.stop(true), () => daemon.close()];
   async function waitFailure(label: string, cause: unknown, epoch?: number): Promise<never> {
     const last = signals.items.filter((row) => epoch === undefined || row.epoch === epoch).at(-1);
@@ -278,6 +279,12 @@ async function openFixture(
       dir,
       registration,
       checkIdentity: () => runIdentity(site),
+      processTrace: (pid: number) =>
+        daemon
+          .stderrTail()
+          .split("\n")
+          .filter((line) => line.includes(`peer=${pid} `))
+          .join("\n"),
       rows: async () =>
         (await readFile(ledger, "utf8"))
           .trimEnd()
