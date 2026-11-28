@@ -15,6 +15,7 @@ import {
   P256PublicKeySchema,
   canonicalJson,
   type AttemptId,
+  type CommandId,
   SignedRequestSchema,
   RequestSignerSchema,
   StoredRegistrationSchema,
@@ -37,7 +38,7 @@ async function fixture(
     root: string,
   ) => Promise<{ nativeSessionId: string; publicKey: string }>,
 ) {
-  const dir = mkdtempSync(join(tmpdir(), "kraka-exec-tools-"));
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "kraka-exec-tools-")));
   const lock = await openWriter(
     dir,
     v.parse(HostInstanceIdSchema, crypto.randomUUID()),
@@ -76,6 +77,25 @@ async function fixture(
     if (project.kind !== "accepted" || project.result.kind !== "projectRegistered")
       throw Error("Missing project");
     const projectId = project.result.project.id;
+    const projectRoot = project.result.project.root;
+    if (!projectRoot) throw Error("Missing registered project root");
+    const checkoutReceipt = (commandId: CommandId, shared: boolean) => ({
+      kind: "accepted" as const,
+      commandId,
+      result: {
+        kind: "checkoutObserved" as const,
+        checkout: {
+          kind: "available" as const,
+          binding: {
+            kind: "projectRoot" as const,
+            directoryId: projectRoot.directoryId,
+            generation: projectRoot.generation,
+          },
+          path: root,
+          shared,
+        },
+      },
+    });
     const registration = v.parse(StoredRegistrationSchema, {
       family: "replay",
       instanceId: "replay",
@@ -181,7 +201,8 @@ async function fixture(
       invoke,
       inspect,
       actor,
-      root: realpathSync(root),
+      root,
+      checkoutReceipt,
       registration,
       binding,
       [Symbol.dispose]: dispose,
@@ -195,9 +216,7 @@ async function fixture(
 test("a tool grant reads only its bound thread", async () => {
   using f = await fixture();
   const first = f.inspect();
-  expect(f.invoke(first)).toMatchObject({
-    result: { checkout: { kind: "available", path: f.root, shared: false } },
-  });
+  expect(f.invoke(first)).toEqual(f.checkoutReceipt(first.commandId, false));
   expect(f.invoke(first, () => false)).toMatchObject({
     failure: { kind: "missingPermission", permission: "thread.view" },
   });
@@ -207,9 +226,7 @@ test("a tool grant reads only its bound thread", async () => {
     commandId: other.commandId,
     failure: { kind: "notFound" },
   });
-  expect(f.invoke(first)).toMatchObject({
-    result: { checkout: { kind: "available", path: f.root, shared: false } },
-  });
+  expect(f.invoke(first)).toEqual(f.checkoutReceipt(first.commandId, false));
 });
 
 test("a replaced binding expires the old grant", async () => {
@@ -258,9 +275,7 @@ test("a shared directory reports shared", async () => {
   using f = await fixture();
   f.start();
   const original = f.inspect();
-  expect(f.invoke(original)).toMatchObject({
-    result: { checkout: { kind: "available", path: f.root, shared: true } },
-  });
+  expect(f.invoke(original)).toEqual(f.checkoutReceipt(original.commandId, true));
   f.store.db.run(
     "UPDATE threads SET data=json_set(data,'$.directory.generation','99') WHERE id=?",
     [f.parent.threadId],
@@ -533,10 +548,7 @@ test("the replay peer installs private tools and reports each signed call's rece
         commandId,
         receipt,
       });
-      if (sequence === 1)
-        expect(receipt).toMatchObject({
-          result: { checkout: { kind: "available", path: f.root, shared: true } },
-        });
+      if (sequence === 1) expect(receipt).toEqual(f.checkoutReceipt(commandId, true));
       else
         expect(receipt).toEqual({
           kind: "rejected",
