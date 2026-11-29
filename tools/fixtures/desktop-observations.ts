@@ -1,3 +1,17 @@
+import { dialog, type MessageBoxOptions, type BaseWindow } from "electron";
+if (process.argv.includes("--kraka-fixture-confirm-quit")) {
+  const original = dialog.showMessageBox;
+  dialog.showMessageBox = (first: MessageBoxOptions | BaseWindow, options?: MessageBoxOptions) => {
+    if (
+      ("message" in first ? first : options)?.message ===
+      "Quit Kraka and stop the local environment?"
+    )
+      return Promise.resolve({ response: 1, checkboxChecked: false });
+    if ("message" in first) return original(first);
+    if (!options) throw Error("Missing dialog options");
+    return original(first, options);
+  };
+}
 import { decodeFrame, type ControlMessage, type WireMessage } from "@kraka/protocol";
 
 const methods: string[] = [];

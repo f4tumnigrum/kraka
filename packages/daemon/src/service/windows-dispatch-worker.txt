@@ -1,0 +1,9 @@
+const { parentPort, workerData } = require("node:worker_threads");
+const { dlopen, ptr } = require("bun:ffi");
+const { symbols: scm } = dlopen("advapi32.dll", {
+  StartServiceCtrlDispatcherW: { args: ["ptr"], returns: "i32" },
+});
+const { symbols: kernel } = dlopen("kernel32.dll", { GetLastError: { args: [], returns: "u32" } });
+const table = new BigUint64Array(workerData);
+const registered = scm.StartServiceCtrlDispatcherW(ptr(table));
+parentPort.postMessage(registered ? 0 : kernel.GetLastError());
