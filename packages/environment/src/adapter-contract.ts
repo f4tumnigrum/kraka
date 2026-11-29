@@ -17,6 +17,8 @@ import type {
   NativeRequestId,
   NativeRootTurnId,
   NativeSessionId,
+  ObjectVersion,
+  ProjectId,
   RoundEndTimeEvidence,
   ExecutorSessionObservationPayload,
   NativeObservationRelationship,
@@ -178,7 +180,52 @@ export type LoginObserver = {
   disconnected: () => void;
   track: (closed: Promise<void>) => void;
 };
+/** Lists a project's native sessions, or pages one session's visible messages. No coding attempt or new native session is involved. */
+export type NativeDiscoveryRequest = {
+  kind: "discover";
+  instance: AdapterInstance;
+  credentialVersion: ObjectVersion | null;
+  projectId: ProjectId;
+  canonicalDirectory: string;
+  /** Opaque to the caller and scoped to this instance, directory and session. */
+  cursor: string | null;
+  /** Null lists sessions. A native ID pages that session's visible messages. */
+  session: NativeSessionId | null;
+};
+export type NativeDiscoveredSession = {
+  nativeSessionId: NativeSessionId;
+  /** The working directory the native record names. */
+  directory: string;
+  /** The physical file or account-scoped store the record was read from. */
+  historySource: string;
+  title: string | null;
+  createdAt: number | null;
+  updatedAt: number | null;
+};
+export type NativeDiscoveredMessage = {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  at: number | null;
+};
+type DiscoveryCounts = {
+  /** The opaque account identity the native records were read under. */
+  account: string;
+  /** Records that could not be decoded. Their identity is never invented. */
+  skipped: number;
+  scannedBytes: number;
+  next: string | null;
+};
+/** Distinct from the session-scoped history rows returned by a native action. */
+export type NativeDiscoveryPage =
+  | ({ kind: "sessions"; sessions: readonly NativeDiscoveredSession[] } & DiscoveryCounts)
+  | ({
+      kind: "messages";
+      session: NativeDiscoveredSession;
+      messages: readonly NativeDiscoveredMessage[];
+    } & DiscoveryCounts);
 type ServiceCommand =
+  | Service<"readHistory", NativeDiscoveryRequest>
   | Service<
       "startLogin",
       | { kind: "login"; flow: LoginFlow; observer: LoginObserver }
@@ -234,10 +281,12 @@ export type InstanceServiceCommand = Extract<
       | "generateText"
       | "startLogin"
       | "checkAuthentication"
-      | "listModels";
+      | "listModels"
+      | "readHistory";
   }
 >;
 type InstanceResults = {
+  readHistory: NativeDiscoveryPage;
   reportQuota: {
     account: string;
     mode: "full" | "partial";

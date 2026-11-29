@@ -10,6 +10,15 @@ export const editQueue: Handler<
         command: m,
       })
     : null;
+// A held or unknown head moves only on these numbered commands. The pump runs after each accepted
+// one: a release or a drop frees the next row, and a resend files a new attempt in the same place.
+export const queueDecision: Handler<
+  "input.releaseQueue" | "input.resendUnknown" | "input.dropUnknown"
+> = (m, { principal, store, schedule }) => {
+  const receipt = applyInputCommand({ actor: principal, transaction: store, command: m });
+  if (receipt.kind === "accepted") schedule(m.payload.threadId, m.commandId);
+  return receipt;
+};
 export const input: Handler<"input.send"> = (
   m,
   {

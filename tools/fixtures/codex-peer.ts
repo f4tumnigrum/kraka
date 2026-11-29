@@ -138,6 +138,27 @@ async function gate(name: string, id: number | null) {
   log(`gate.${name}`, id);
   await signal("gate." + name);
 }
+// Native history comes from a seed the test controller wrote before this process started.
+const seededThread = v.object({
+  id: v.string(),
+  cwd: v.string(),
+  turns: v.array(v.record(v.string(), v.unknown())),
+});
+const nativeHistory = process.env.PEER_NATIVE_HISTORY
+  ? v.parse(
+      v.object({ threads: v.array(v.looseObject(seededThread.entries)) }),
+      JSON.parse(readFileSync(process.env.PEER_NATIVE_HISTORY, "utf8")),
+    ).threads
+  : null;
+function historyPage<T>(rows: readonly T[], cursor: unknown) {
+  const start = cursor === null || cursor === undefined ? 0 : Number(cursor);
+  if (!Number.isSafeInteger(start) || start < 0 || start >= Math.max(rows.length, 1))
+    throw new Error("Invalid history cursor");
+  return {
+    data: rows.slice(start, start + 1),
+    nextCursor: start + 1 < rows.length ? String(start + 1) : null,
+  };
+}
 const controlled = process.env.PEER_CONTROL
   ? controlledTurn(process.env.PEER_CONTROL, recording, write)
   : null;
@@ -158,7 +179,9 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
       ? { hasInput: Array.isArray(p.input), clientId: p.clientUserMessageId }
       : method === "model/list"
         ? { cursor: p.cursor }
-        : {},
+        : method.startsWith("thread/")
+          ? { cwd: p.cwd, cursor: p.cursor, threadId: p.threadId }
+          : {},
   );
   if (method === "initialize") {
     if (handshake || id !== 1) throw new Error("Unexpected initialize");
@@ -203,6 +226,18 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
         nextCursor: p.cursor === null ? "p2" : null,
       },
     });
+  } else if (nativeHistory && method === "thread/list") {
+    // Every seeded thread is returned, as a server without the directory filter would.
+    const { data, nextCursor } = historyPage(nativeHistory, p.cursor);
+    write({ id, result: { data: data.map((t) => ({ ...t, turns: [] })), nextCursor } });
+  } else if (nativeHistory && method === "thread/read" && p.includeTurns === false) {
+    const thread = nativeHistory.find((t) => t.id === p.threadId);
+    if (!thread) throw new Error("Unknown seeded thread");
+    write({ id, result: { thread: { ...thread, turns: [] } } });
+  } else if (nativeHistory && method === "thread/turns/list") {
+    const thread = nativeHistory.find((t) => t.id === p.threadId);
+    if (!thread) throw new Error("Unknown seeded thread");
+    write({ id, result: historyPage(thread.turns, p.cursor) });
   } else if (method === "thread/start" || method === "thread/resume") {
     const result = obj(frame(5).result);
     const thread = obj(result.thread);

@@ -18,6 +18,7 @@ import { AcpDuplex, type Reply } from "./rpc";
 import { initialized, newSession, validated, authMessage, sessionUpdate } from "./native";
 import { AcpSessionHandle } from "./session";
 import { acpCapabilities } from "./capabilities";
+import { discoverAcpHistory } from "./history";
 export { AcpSessionHandle } from "./session";
 export type AcpAdapterFactory = (
   transport: AcpTransport<AcpConnection>,
@@ -81,8 +82,16 @@ export function createAcpAdapter(
       p.capabilityVersion !== declaration.version
     )
       return rejected("invalidState");
-    if (c.capability === "generateText" || declaration.matrix[c.capability].kind === "unsupported")
-      return rejected("unsupported");
+    if (c.capability === "generateText") return rejected("unsupported");
+    const support = declaration.matrix[c.capability];
+    if (support.kind === "unsupported") return rejected("unsupported", support.reason);
+    if (!("handle" in s) && c.kind === "service" && c.request.kind === "discover") {
+      if (!options) return rejected("unsupported");
+      const page = await discoverAcpHistory(transport, options.launch, c.request);
+      return page.kind === "ok"
+        ? { kind: "ok", value: { kind: "service", result: page.value } }
+        : page;
+    }
     if (!("handle" in s) || !owned.has(s.handle)) return rejected("notFound");
     return s.handle.invoke(c);
   }

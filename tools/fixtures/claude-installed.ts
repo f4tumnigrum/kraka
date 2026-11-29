@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as v from "valibot";
 import {
@@ -26,6 +26,7 @@ import { connectReplica } from "./thread-resume";
 import { accepted } from "./first-send";
 import { git } from "./isolated-start";
 import { Journal } from "./route-network";
+import { removeFixtureState } from "./replay-process";
 const framed: RouteDial = (url, receive) => {
   const ws = new WebSocket(url, "kraka.flow.v1");
   ws.binaryType = "arraybuffer";
@@ -149,7 +150,7 @@ export async function installedClaude(
           await step("all CLI sessions through EOF", control.close);
         } finally {
           console.log("Claude fixture timing " + JSON.stringify(report()));
-          await rm(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 50 });
+          await removeFixtureState(dir);
         }
       }
     }
