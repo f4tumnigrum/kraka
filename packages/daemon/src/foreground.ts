@@ -2,6 +2,8 @@ import { randomInt } from "node:crypto";
 import { createInterface } from "node:readline";
 import { clientDeviceFile, openDeviceCredentials, ownedDirectory } from "@kraka/cli-client";
 import {
+  measureWriterStartup,
+  type WriterStartupMark,
   createPairingInvite,
   openStore,
   openWriter,
@@ -60,6 +62,14 @@ export async function startForeground(
   mode: "print" | "open" | "service" | "desktop",
   installRoot?: string,
 ) {
+  return measureWriterStartup((mark) => openForeground(stateDir, mode, installRoot, mark));
+}
+async function openForeground(
+  stateDir: string,
+  mode: "print" | "open" | "service" | "desktop",
+  installRoot: string | undefined,
+  mark: WriterStartupMark,
+) {
   await ownDaemonDescendants();
   const dir = await ownedDirectory(stateDir);
   const lock = await openWriter(
@@ -67,6 +77,7 @@ export async function startForeground(
     v.parse(HostInstanceIdSchema, crypto.randomUUID()),
     performance.now() + 10_000,
   );
+  mark("writerLock");
   if (lock.kind === "unconfirmed") throw Error(lock.reason);
   if (lock.kind === "existingInstance") {
     emit({ kind: lock.kind, publication: lock.instance });
@@ -113,6 +124,7 @@ export async function startForeground(
       });
     }
     const store = openStore(lock.lease);
+    mark("databaseAndQueues");
     cleanup.push(() => store.db.close(true));
     if (mode === "service") await store.services.upgradeCoordinator.repairAcceptedReceipt(store.db);
     const executors = new ExecutorInstances(store);
@@ -121,6 +133,7 @@ export async function startForeground(
       mode === "service" || mode === "desktop"
         ? null
         : await openDeviceCredentials(clientDeviceFile());
+    mark("owner");
     if (local) cleanup.push(local.close);
     let confirmed = false;
     const host = await openAccessHost(dir, {
@@ -129,9 +142,10 @@ export async function startForeground(
         confirmed &&
         d.operation === "bootstrap" &&
         d.deviceId === local?.deviceId &&
-        d.keyId === local.keyId &&
-        d.publicKey === local.publicKey,
+        d.keyId === local?.keyId &&
+        d.publicKey === local?.publicKey,
     });
+    mark("access");
     cleanup.push(host.close);
     const environmentId = host.identity.id;
     const pairing =
@@ -313,15 +327,21 @@ export async function startForeground(
       asset: await browserAssets(),
     });
     cleanup.push(listener.close);
+    mark("listener");
     const endpoint = new URL("/ws", listener.origin);
     endpoint.protocol = "ws:";
-    work.recover(() => emit({ kind: "ready", publication: lock.publish(endpoint.href) }));
     if (mode === "service" && boot) {
       await finishUpgradeBoot({ store, writer: lock.lease, activeVersion: boot.release.version });
       const journal = await store.services.upgradeCoordinator.read();
       if (journal)
         host.port.configuration.upgrade = upgradeView(journal.state, boot.release.version);
     }
+    work.recover(() => {
+      mark("registerRecovery");
+      const publication = lock.publish(endpoint.href);
+      mark("publish");
+      emit({ kind: "ready", publication });
+    });
     if (process.connected) process.once("disconnect", close);
     process.once("SIGINT", close);
     process.once("SIGTERM", close);
@@ -353,6 +373,7 @@ export async function startForeground(
         url: url.href,
         expiresAt: invite.expiresAt,
       });
+    if (!local) return;
     const ownerCode = randomInt(1_000_000).toString().padStart(6, "0");
     const existing = local.load(environmentId);
     if (existing?.kind !== "registered")
