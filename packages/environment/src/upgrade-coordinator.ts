@@ -254,6 +254,9 @@ export async function createVerifiedBackup(
   const header = readDatabaseHeader(db);
   if (!header) throw Error("Cannot back up an uninitialized database");
   const bytes = db.serialize();
+  // The image already holds every committed page. Its header still says WAL, and a read-only
+  // connection cannot open a WAL database that has no side files, so mark it as rollback-journal.
+  if (bytes[18] === 2 && bytes[19] === 2) bytes[18] = bytes[19] = 1;
   const path = await coordinator.backupPath(input.commandId);
   await atomicWrite(path, bytes);
   const saved = await readFile(path);

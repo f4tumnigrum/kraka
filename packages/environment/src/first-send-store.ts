@@ -42,6 +42,7 @@ import { readManaged } from "./worktree-storage";
 import { managedView } from "./worktree-git";
 const step = INPUT_ATTEMPTS_MIGRATION;
 const catalog = ENVIRONMENT_MIGRATION_CATALOG;
+const latestFormat = catalog.steps.at(-1)?.to ?? catalog.initial;
 const upgradeDeliveries = `
 ALTER TABLE deliveries RENAME TO first_deliveries;
 DROP INDEX unfinished;
@@ -85,7 +86,7 @@ export function openStore(writer: DirectoryWriter, recovery?: RecoveryScope) {
       .query<{ user_version: number }, []>("PRAGMA user_version")
       .get()?.user_version;
     const fresh = tables.length === 0 && format === 0;
-    if (format === undefined || format > step.to) throw new Error("futureFormat");
+    if (format === undefined || format > latestFormat) throw new Error("futureFormat");
     const header = fresh
       ? { format: 1, ledger: [] }
       : JSON.parse(

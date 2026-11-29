@@ -259,6 +259,8 @@ test("a verified backup restores the previous version", async () => {
   const stateDirectory = await temporaryDirectory();
   const databasePath = join(stateDirectory, "environment.sqlite");
   const db = new Database(databasePath, { create: true, strict: true });
+  // The environment store runs in WAL mode; the backup must open without its side files.
+  db.exec("PRAGMA journal_mode=WAL");
   db.exec(
     "CREATE TABLE header(id INTEGER PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE row_data(value TEXT NOT NULL)",
   );
