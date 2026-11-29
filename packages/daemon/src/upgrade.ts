@@ -492,6 +492,7 @@ function applyMigration(step: Migration, db: Database) {
 async function fixtureBarrier(
   stateDirectory: string,
   point:
+    | "dispatch"
     | "startupBeforeDatabase"
     | "backupVerified"
     | "pointerSelected"
@@ -505,6 +506,15 @@ async function fixtureBarrier(
   await import("./upgrade-fixture-barrier").then((fixture) =>
     fixture.pauseAtBarrier({ stateDirectory, point, commandId, ...(step && { step }) }),
   );
+}
+
+/** In a fixture build the controller can hold a thread before it claims its queue head. */
+export function fixtureDispatchGate(stateDirectory: string) {
+  if (!upgradeFixture) return {};
+  return {
+    beforeDispatch: (threadId: string) =>
+      fixtureBarrier(stateDirectory, "dispatch", "dispatch", threadId),
+  };
 }
 
 export async function prepareUpgradeBoot(input: {

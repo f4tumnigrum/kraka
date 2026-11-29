@@ -31,7 +31,12 @@ import { browserAssets, preflight } from "./browser-listener";
 import { ExecutorInstances } from "./executor-instances";
 import { threadWork } from "./thread-work";
 import { listenIdentity } from "./identity";
-import { finishUpgradeBoot, prepareUpgradeBoot, UpgradeRuntime } from "./upgrade";
+import {
+  finishUpgradeBoot,
+  fixtureDispatchGate,
+  prepareUpgradeBoot,
+  UpgradeRuntime,
+} from "./upgrade";
 import { requestStart } from "./service/host";
 import daemonManifest from "../package.json";
 
@@ -196,6 +201,7 @@ async function openForeground(
             ) =>
               upgradeRuntime?.accept(actor, request) ??
               Promise.resolve(unavailableUpgrade(request)),
+            ...fixtureDispatchGate(dir),
           }
         : undefined;
     const work = threadWork(

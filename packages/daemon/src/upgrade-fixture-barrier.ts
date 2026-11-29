@@ -13,6 +13,7 @@ const configSchema = v.strictObject({
   healthFailure: v.optional(v.boolean()),
 });
 type BarrierPoint =
+  | "dispatch"
   | "startupBeforeDatabase"
   | "backupVerified"
   | "pointerSelected"

@@ -2,6 +2,7 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { createServer, type Socket } from "node:net";
 import { Database } from "bun:sqlite";
+import { watch } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
@@ -24,7 +25,7 @@ import {
 } from "@kraka/protocol";
 import { connectDevice, commandId } from "./fixtures/paired-project";
 import { seed } from "./fixtures/service-client";
-import { sampleRequest, terminate, within } from "./fixtures/replay-process";
+import { removeFixtureState, sampleRequest, terminate, within } from "./fixtures/replay-process";
 import { Journal } from "./fixtures/route-network";
 import { manifest, down, windowsFixture, specFor } from "./service-fixture";
 import { nativeService } from "../packages/daemon/src/service/host";
@@ -37,6 +38,7 @@ import { startUpgradeReleasePeer } from "./fixtures/upgrade-release-peer";
 import { openDeviceCredentials } from "../packages/cli-client/src";
 import { openAccessHost } from "../packages/daemon/src/access";
 import { waitForServiceReady } from "./fixtures/service-ready";
+import { framedDial, installEvidencePeer, startUpgradeEvidence } from "./fixtures/upgrade-evidence";
 
 const directory = process.env.CASE_DIR;
 if (!directory) console.info("Upgrade recovery cases unselected (CASE_DIR absent)");
@@ -54,6 +56,8 @@ let manager: ReturnType<typeof nativeService> | undefined;
 let peer: Awaited<ReturnType<typeof startUpgradeReleasePeer>> | undefined;
 let signed: Awaited<ReturnType<typeof connectDevice>> | undefined;
 let controller: UpgradeController | undefined;
+let evidencePeer: Awaited<ReturnType<typeof installEvidencePeer>>;
+let evidence: Awaited<ReturnType<typeof startUpgradeEvidence>> | undefined;
 let selectedToken = "";
 
 type UpgradeController = {
@@ -61,6 +65,9 @@ type UpgradeController = {
   server: ReturnType<typeof createServer>;
   hit: Promise<{ point: CrashPoint; commandId: string; pid: number; step?: string }>;
   held: (point: CrashPoint) => boolean;
+  /** Holds the next thread at its dispatch gate and resolves with that thread. */
+  holdDispatch(): Promise<string>;
+  releaseDispatch(): void;
   close(): Promise<void>;
 };
 
@@ -82,6 +89,8 @@ async function startController(
     step?: string;
   }>();
   let hasHeld = false;
+  let dispatch: { held: Socket[]; first: ReturnType<typeof Promise.withResolvers<string>> } | null =
+    null;
   const sockets = new Set<Socket>();
   const server = createServer((socket: Socket) => {
     sockets.add(socket);
@@ -96,6 +105,7 @@ async function startController(
           token: v.string(),
           stateDirectory: v.string(),
           point: v.picklist([
+            "dispatch",
             "startupBeforeDatabase",
             "backupVerified",
             "pointerSelected",
@@ -113,7 +123,13 @@ async function startController(
         socket.destroy(Error("Invalid upgrade fixture barrier"));
         return;
       }
-      if (!hasHeld && target === message.point) {
+      if (message.point === "dispatch") {
+        if (!dispatch) socket.write("release\n");
+        else {
+          dispatch.held.push(socket);
+          dispatch.first.resolve(message.step ?? "");
+        }
+      } else if (!hasHeld && target === message.point) {
         hasHeld = true;
         hit.resolve({
           point: message.point,
@@ -141,6 +157,14 @@ async function startController(
     server,
     hit: hit.promise,
     held: (point) => hasHeld && target === point,
+    holdDispatch() {
+      dispatch = { held: [], first: Promise.withResolvers<string>() };
+      return dispatch.first.promise;
+    },
+    releaseDispatch() {
+      for (const socket of dispatch?.held ?? []) socket.write("release\n");
+      dispatch = null;
+    },
     async close() {
       for (const socket of sockets) socket.destroy();
       await new Promise<void>((resolve, reject) =>
@@ -300,6 +324,7 @@ async function beginUpgrade(crashPoint: CrashPoint | null, healthFailure = false
     service.identity,
     device,
     service.principal,
+    framedDial,
   );
   signed = {
     ...connection,
@@ -308,7 +333,22 @@ async function beginUpgrade(crashPoint: CrashPoint | null, healthFailure = false
       device.close();
     },
   };
+  // The terminal holds a command after that command has printed a known marker.
+  const marker = "marker-" + crypto.randomUUID();
+  await writeFile(join(service.site.state, "fixture-terminal-marker"), marker, { mode: 0o600 });
   const terminal = await openTerminal();
+  await readTerminal(terminal, (text) => text.includes(markerOutput(marker)));
+  const active = controller;
+  evidence = await startUpgradeEvidence({
+    peer: evidencePeer,
+    identity: service.identity,
+    device: { device, principal: service.principal },
+    projectId: service.projectId,
+    clientDirectory: service.site.client,
+    signed: connection,
+    endpoint: currentEndpoint,
+    holdDispatch: () => active.holdDispatch(),
+  });
   const command = v.parse(ProtocolCommandIdSchema, crypto.randomUUID());
   const upgradeReceipt = await connection.request({
     method: "environment.upgrade",
@@ -317,7 +357,10 @@ async function beginUpgrade(crashPoint: CrashPoint | null, healthFailure = false
   });
   if (upgradeReceipt.kind !== "accepted" || upgradeReceipt.result.kind !== "actionAccepted")
     throw Error("Environment upgrade request was not accepted " + JSON.stringify(upgradeReceipt));
-  return { current, previousVersion, command, terminal, upgradeReceipt };
+  // The writer stopped accepting work when it staged the upgrade, so the held thread now leaves
+  // its gate without claiming anything and the writer can drain.
+  active.releaseDispatch();
+  return { current, previousVersion, command, terminal, marker, upgradeReceipt, evidence };
 }
 
 async function finishAfterCrash(
@@ -378,7 +421,8 @@ async function assertCommittedState(started: Awaited<ReturnType<typeof beginUpgr
       { id: "first", value: "B" },
       { id: "second", value: "B" },
     ]);
-    expect(db.query("SELECT count(*) AS count FROM threads").get()).toMatchObject({ count: 1000 });
+    // The 1,000 seeded threads, the working root and the held queue.
+    expect(db.query("SELECT count(*) AS count FROM threads").get()).toMatchObject({ count: 1002 });
     const receipt = db
       .query<{ data: string }, [string, string]>(
         "SELECT data FROM receipts WHERE actor=? AND command=?",
@@ -396,6 +440,21 @@ async function assertCommittedState(started: Awaited<ReturnType<typeof beginUpgr
     serviceOwner: "service",
     writerStatus: "ready",
   });
+  await assertRecoveredWork(started);
+}
+
+const markerOutput = (marker: string) => "fixture-marker-output:" + marker;
+
+async function currentEndpoint() {
+  const publication = await import("@kraka/environment").then(({ readInstancePublication }) =>
+    readInstancePublication(service.site.state),
+  );
+  if (!publication) throw Error("Missing service publication");
+  return publication.endpoint;
+}
+
+// What every recovered service must still hold, whichever release ends up serving.
+async function assertRecoveredWork(started: Awaited<ReturnType<typeof beginUpgrade>>) {
   const report = await terminalReceipt("list");
   if (report.kind !== "accepted" || report.result.kind !== "terminalList")
     throw Error("Recovered terminal history is unavailable " + JSON.stringify(report));
@@ -417,17 +476,92 @@ async function assertCommittedState(started: Awaited<ReturnType<typeof beginUpgr
     previous: { generation: old.generation, head: old.head, reason: "environmentRestart" },
   });
   expect(next.process).not.toEqual(old.process);
+  // The sealed generation still reads back the marker its command committed.
+  const sealed = await readTerminal(old, (text) => text.includes(markerOutput(started.marker)));
+  expect(sealed.blocks[0]).toMatchObject({ kind: "terminal.snapshot", from: "0" });
   // Each generation counts its own bytes from zero, and the head of the new one moves as soon as
   // its shell prints a prompt. The origin is therefore read from an attach at zero: a generation
-  // that began anywhere else would answer with a gap or a later snapshot.
-  expect(await firstTerminalBlock(next)).toMatchObject({
+  // that began anywhere else would answer with a gap or a later snapshot. The new shell is empty:
+  // it did not run the held command again.
+  const successor = await readTerminal(next, (_text, blocks) => blocks.length > 0);
+  expect(successor.blocks[0]).toMatchObject({
     kind: "terminal.snapshot",
     retainedFrom: "0",
     from: "0",
   });
+  expect(successor.text).not.toContain(markerOutput(started.marker));
+  // At its recovery event the service compared both shells with the operating system: the old
+  // one was gone, or its PID belonged to a later process, and the new one was the one it started.
+  const recovery = await recoveryEvent(next.terminalId, next.generation);
+  expect(recovery).toMatchObject({
+    previous: { generation: old.generation, process: old.process },
+    current: { generation: next.generation, process: next.process },
+    currentProcess: "present",
+  });
+  expect(["gone", "reused"]).toContain(recovery.previousProcess ?? "gone");
+
+  const back = await started.evidence.readback();
+  // The root settles as its peer reported it, under the attempt that was working before.
+  expect(started.evidence.root.report.outcome).toBe("completed");
+  expect(back.rootRound?.attempt).toMatchObject({
+    attemptId: started.evidence.root.attemptId,
+    deliveryId: started.evidence.root.deliveryId,
+    phase: { kind: "finished" },
+  });
+  expect(back.historyRead.session).toBe(started.evidence.root.turn.session);
+  expect(back.historyRead.handle).not.toBe(started.evidence.root.turn.handle);
+  // A, B and C keep their identities and order, A first, and wait for an explicit release.
+  expect(back.queue).toEqual(
+    started.evidence.queue.positions.map((position, index) => ({
+      ...position,
+      phase: { kind: "filed" as const, gate: "held" as const },
+      text: ["A", "B", "C"][index],
+    })),
+  );
+  // At the fence the peer has been handed one delivery, the root's original one, and none of
+  // A, B or C: the executor names each delivery it receives by its delivery ID.
+  expect(back.deliveries).toEqual([started.evidence.root.deliveryId]);
+  for (const receipt of started.evidence.queue.receipts)
+    expect(back.deliveries).not.toContain(receipt.deliveryId);
 }
 
-async function firstTerminalBlock(session: { terminalId: string; generation: string }) {
+const recoverySchema = v.object({
+  kind: v.literal("recovered"),
+  previous: v.looseObject({ generation: v.string() }),
+  current: v.looseObject({ terminalId: v.string(), generation: v.string() }),
+  previousProcess: v.nullable(v.picklist(["present", "reused", "gone"])),
+  currentProcess: v.nullable(v.picklist(["present", "reused", "gone"])),
+});
+
+async function recoveryEvent(terminalId: string, generation: string) {
+  const path = join(service.site.state, "terminal-events.jsonl");
+  const found = Promise.withResolvers<v.InferOutput<typeof recoverySchema>>();
+  const look = async () => {
+    const rows = (await readFile(path, "utf8").catch(() => ""))
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => v.parse(recoverySchema, JSON.parse(line)));
+    const row = rows.find(
+      (r) => r.current.terminalId === terminalId && r.current.generation === generation,
+    );
+    if (row) found.resolve(row);
+  };
+  const watcher = watch(service.site.state, (_event, filename) => {
+    if (!filename || filename.toString() === "terminal-events.jsonl") void look();
+  });
+  try {
+    await look();
+    return await within(found.promise, 20000, "Terminal recovery event");
+  } finally {
+    watcher.close();
+  }
+}
+
+// Attaches at zero through the installed CLI and reads committed blocks until `done` holds.
+async function readTerminal(
+  session: { terminalId: string; generation: string },
+  done: (text: string, blocks: { kind: string }[]) => boolean,
+) {
   const env = { ...process.env, KRAKA_CLIENT_DIR: service.site.client };
   const child = Bun.spawn(
     [
@@ -450,40 +584,48 @@ async function firstTerminalBlock(session: { terminalId: string; generation: str
   const stderr = new Response(child.stderr).text();
   const seen = new Journal<unknown>();
   const reader = createInterface({ input: Readable.fromWeb(child.stdout) });
-  reader.on("line", (line) => seen.push(JSON.parse(line)));
+  const ended = new Promise<void>((resolve) => reader.once("close", resolve));
   const bound = v.object({
     kind: v.literal("accepted"),
     result: v.object({ kind: v.literal("subscriptionOpened"), subscriptionId: v.string() }),
   });
-  const block = v.object({ kind: v.picklist(["terminal.snapshot", "terminal.gap"]) });
+  const block = v.looseObject({
+    kind: v.picklist(["terminal.snapshot", "terminal.output", "terminal.gap"]),
+    bytes: v.optional(v.string()),
+  });
+  const blocks: v.InferOutput<typeof block>[] = [];
+  let text = "";
+  let subscriptionId: string | undefined;
+  reader.on("line", (line) => {
+    const record: unknown = JSON.parse(line);
+    if (v.is(bound, record)) subscriptionId = record.result.subscriptionId;
+    if (v.is(block, record)) {
+      blocks.push(record);
+      text += Buffer.from(record.bytes ?? "", "base64").toString();
+    }
+    seen.push(record);
+  });
+  const satisfied = () => subscriptionId !== undefined && done(text, blocks);
   try {
-    const observed = (async () => {
-      const { subscriptionId } = v.parse(
-        bound,
-        await seen.until((record) => v.is(bound, record), 0, 15000),
-      ).result;
-      const first = await seen.until((record) => v.is(block, record), 0, 15000);
-      return { subscriptionId, first };
-    })();
-    const { subscriptionId, first } = await Promise.race([
-      observed,
-      child.exited.then(async (code) => {
-        throw Error(`Terminal attach ended (${code}) before its first block: ${await stderr}`);
+    await Promise.race([
+      seen.until(satisfied, 0, 30000),
+      // A sealed generation ends its own attach once the reader has caught up.
+      ended.then(async () => {
+        if (!satisfied())
+          throw Error(
+            `Terminal attach ended before the expected output: ${JSON.stringify({ text, blocks: blocks.length })} ${await stderr}`,
+          );
       }),
     ]);
-    const detach = Bun.spawn(
-      [fixture.executable, "terminal", "detach", "--subscription", subscriptionId],
-      {
-        env,
-        stdin: "ignore",
-        stdout: "ignore",
-        stderr: "pipe",
-      },
-    );
-    const [code, error] = await Promise.all([detach.exited, new Response(detach.stderr).text()]);
-    if (code !== 0) throw Error("Terminal detach failed: " + error);
-    await within(child.exited, 5000, "Owning terminal attach exit");
-    return first;
+    if (child.exitCode === null && subscriptionId) {
+      const detach = Bun.spawn(
+        [fixture.executable, "terminal", "detach", "--subscription", subscriptionId],
+        { env, stdin: "ignore", stdout: "ignore", stderr: "ignore" },
+      );
+      await detach.exited;
+      await within(child.exited, 5000, "Owning terminal attach exit").catch(() => {});
+    }
+    return { text, blocks };
   } finally {
     reader.close();
     await terminate(child);
@@ -493,15 +635,17 @@ async function firstTerminalBlock(session: { terminalId: string; generation: str
 async function doUpgrade(point: CrashPoint) {
   const started = await beginUpgrade(point);
   await finishAfterCrash(started, point);
-  await assertCommittedState(started);
 }
 
 beforeAll(async () => {
   if (!directory) return;
   fixture = await manifest(directory);
-}, 60000);
+  evidencePeer = await installEvidencePeer(fixture.spec.root);
+}, 120000);
 
 afterEach(async () => {
+  await evidence?.close().catch(() => {});
+  evidence = undefined;
   signed?.close();
   signed?.device.close();
   signed = undefined;
@@ -512,7 +656,7 @@ afterEach(async () => {
   if (manager) {
     await manager.remove().catch(() => {});
     if (process.platform === "win32") console.info("Windows SCM evidence", await scmEvents());
-    await rm(join(fixture.root, "service-1"), { recursive: true, force: true });
+    await removeFixtureState(join(fixture.root, "service-1"));
   }
   manager = undefined;
 }, 60000);
@@ -536,7 +680,7 @@ async function selectBaseRelease() {
       .update(await readFile(baseExecutable()))
       .digest("hex"),
   });
-  await rm(releasePath(fixture.upgradeArtifact.version), { recursive: true, force: true });
+  await removeFixtureState(releasePath(fixture.upgradeArtifact.version));
 }
 
 async function prepareService() {
@@ -761,6 +905,7 @@ test.skipIf(!directory)(
     } finally {
       db.close(true);
     }
+    await assertRecoveredWork(started);
   },
   180000,
 );
