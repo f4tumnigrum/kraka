@@ -7,7 +7,9 @@ const text = v.pipe(v.string(), v.nonEmpty());
 const object = v.object({});
 const capabilities = v.object({
   loadSession: v.optional(v.boolean(), false),
-  sessionCapabilities: v.optional(v.object({ resume: v.optional(object) })),
+  sessionCapabilities: v.optional(
+    v.object({ resume: v.optional(object), list: v.optional(object) }),
+  ),
   promptCapabilities: v.optional(v.object({ image: v.optional(v.boolean(), false) })),
 });
 export const initialized = v.object({

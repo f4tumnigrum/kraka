@@ -16,6 +16,7 @@ import { AccessChangeSchema, UnusedInviteSchema } from "./access-management";
 import { portSchemas } from "./ports";
 import { previewSchemas } from "./preview";
 import { sessionTransitionSchemas } from "./session-transitions";
+import { nativeSessionSchemas } from "./native-sessions";
 import { handoffSchemas } from "./handoffs";
 import { RouteDiagnosticSchema } from "./route-diagnostics";
 import { contextOperationSchemas } from "./context-operations";
@@ -204,6 +205,7 @@ export const protocolSchemas = {
   ...previewSchemas,
   ...handoffSchemas,
   ...sessionTransitionSchemas,
+  ...nativeSessionSchemas,
   ...contextOperationSchemas,
   ...timelineSchemas,
   ...toolActivitySchemas,
