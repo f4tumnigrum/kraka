@@ -69,6 +69,7 @@ export { promoteSessionObservation } from "./session-observations";
 export * from "./setting-store";
 export * from "./settings";
 export * from "./terminal";
+export { TerminalLogStore } from "./terminal-store";
 export * from "./thread-lifecycle";
 export * from "./thread-pass";
 export type { AnswerEvent } from "./todo";
@@ -86,8 +87,12 @@ export * from "./tool-scope";
 export { managedView } from "./worktree-git";
 export * from "./worktree-prepare";
 export * from "./worktree-storage";
-export { ownDaemonDescendants, runWorktreeWorker } from "./worktree-worker";
-export { worktreeWorkerCommand } from "./worktree-worker";
+export {
+  ownDaemonDescendants,
+  runWorktreeWorker,
+  writerStart,
+  worktreeWorkerCommand,
+} from "./worktree-worker";
 export * from "./worktrees";
 export * from "./writer";
 export { turnContent } from "./turn-content";

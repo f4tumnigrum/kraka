@@ -1,3 +1,4 @@
+import { recheckTerminals } from "./signed-requests/terminal";
 import { dispatch } from "./signed-requests/registry";
 import { watchSettings } from "./signed-requests/settings";
 import { createPublicKey, randomBytes, verify } from "node:crypto";
@@ -315,7 +316,11 @@ export async function threadConnection(
             disclosures.set(m.commandId, {
               stream,
               allowed,
-              sensitive: receipt.kind === "accepted" && receipt.result.kind === "instanceLogin",
+              sensitive:
+                receipt.kind === "accepted" &&
+                (receipt.result.kind === "instanceLogin" ||
+                  receipt.result.kind === "terminalList" ||
+                  receipt.result.kind === "terminalSession"),
             });
           };
           const result = dispatch(m, {
@@ -388,6 +393,7 @@ export async function threadConnection(
         expires = Infinity;
       check = () => {
         if (!session) return;
+        recheckTerminals(peer, allows);
         const next = version.get()?.data_version;
         for (const [id, d] of disclosures) {
           if (

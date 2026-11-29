@@ -86,18 +86,21 @@ export class FlowSender {
     const q = this.streams.get(id);
     return q && { ...q.state };
   }
+  canOpen(id: number) {
+    return (
+      !this.closed &&
+      id === this.lastId + 1 &&
+      id <= 2_147_483_647 &&
+      this.streams.size < limits.maxActiveDataStreams
+    );
+  }
   open(
     subscriptionId: SubscriptionId,
     pull: PullFrame,
     accepted?: (frame: TransportFrame) => void,
     dispose?: () => void,
   ) {
-    if (
-      this.closed ||
-      this.streams.size >= limits.maxActiveDataStreams ||
-      this.lastId >= 2_147_483_647
-    )
-      throw new Error("Stream capacity exhausted");
+    if (!this.canOpen(this.lastId + 1)) throw new Error("Stream capacity exhausted");
     const streamId = ++this.lastId;
     this.streams.set(streamId, {
       state: {

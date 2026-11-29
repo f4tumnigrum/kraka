@@ -5,6 +5,8 @@ export * from "./pairing";
 export { ownedDirectory } from "./private-directory";
 export * from "./routes";
 export * from "./settings";
+export { terminalClient } from "./terminal-client";
+export { detachTerminal } from "./terminal-detach";
 export * from "./thread-cache";
 export { followThread } from "./thread-follow";
 export * from "./thread-list";
