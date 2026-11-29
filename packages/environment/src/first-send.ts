@@ -132,6 +132,9 @@ export function acceptFirstInput({
         projectId,
         worktreeId,
         title: content.text,
+        ...((threadStart.requestedMode ?? threadStart.permission)
+          ? { requestedMode: threadStart.requestedMode ?? threadStart.permission }
+          : {}),
         version: "1",
         lineage: verifiedActor.executor
           ? { kind: "child", parentThreadId: verifiedActor.executor.threadId }

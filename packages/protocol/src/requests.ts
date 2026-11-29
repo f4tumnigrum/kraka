@@ -392,6 +392,7 @@ function defineRequestMethod<
 const ThreadStartPayloadSchema = v.strictObject({
   projectId: ProjectIdSchema,
   worktreeId: v.nullable(WorktreeIdSchema),
+  requestedMode: v.optional(PermissionModeSchema),
   instanceId: v.optional(ExecutorInstanceIdSchema),
   permission: v.optional(PermissionModeSchema),
   model: v.optional(ChildModelSchema),

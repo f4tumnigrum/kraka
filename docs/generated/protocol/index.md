@@ -1207,6 +1207,22 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                             ],
                             "type": "string"
                           },
+                          "requestedTool": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "$ref": "#/$defs/NativeItemId"
+                              },
+                              "target": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "target"
+                            ],
+                            "additionalProperties": false
+                          },
                           "choices": {
                             "type": "array",
                             "items": {
@@ -1550,6 +1566,22 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                 "other"
                               ],
                               "type": "string"
+                            },
+                            "requestedTool": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "$ref": "#/$defs/NativeItemId"
+                                },
+                                "target": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "target"
+                              ],
+                              "additionalProperties": false
                             },
                             "choices": {
                               "type": "array",
@@ -2154,6 +2186,22 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                         "other"
                       ],
                       "type": "string"
+                    },
+                    "requestedTool": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "$ref": "#/$defs/NativeItemId"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "target"
+                      ],
+                      "additionalProperties": false
                     },
                     "choices": {
                       "type": "array",
@@ -9801,9 +9849,16 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
           "$ref": "#/$defs/NativeSessionId"
         },
         "startedAt": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "selectedMode": {
           "$ref": "#/$defs/PermissionMode"
@@ -25993,6 +26048,22 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                                   ],
                                                   "type": "string"
                                                 },
+                                                "requestedTool": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "id": {
+                                                      "$ref": "#/$defs/NativeItemId"
+                                                    },
+                                                    "target": {
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "id",
+                                                    "target"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
                                                 "choices": {
                                                   "type": "array",
                                                   "items": {
@@ -27177,6 +27248,22 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                                       "other"
                                                     ],
                                                     "type": "string"
+                                                  },
+                                                  "requestedTool": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "id": {
+                                                        "$ref": "#/$defs/NativeItemId"
+                                                      },
+                                                      "target": {
+                                                        "type": "string"
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "id",
+                                                      "target"
+                                                    ],
+                                                    "additionalProperties": false
                                                   },
                                                   "choices": {
                                                     "type": "array",
@@ -29383,6 +29470,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 {
   "type": "object",
   "properties": {
+    "requestedMode": {
+      "$ref": "#/$defs/PermissionMode"
+    },
     "lifecycle": {
       "$ref": "#/$defs/ThreadLifecycle"
     },
@@ -30040,6 +30130,22 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                 "other"
               ],
               "type": "string"
+            },
+            "requestedTool": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "$ref": "#/$defs/NativeItemId"
+                },
+                "target": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "target"
+              ],
+              "additionalProperties": false
             },
             "choices": {
               "type": "array",
@@ -43843,6 +43949,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "type": "null"
             }
           ]
+        },
+        "requestedMode": {
+          "$ref": "#/$defs/PermissionMode"
         },
         "instanceId": {
           "$ref": "#/$defs/ExecutorInstanceId"
