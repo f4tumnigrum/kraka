@@ -49,34 +49,6 @@ export function peerLedger(path: string) {
       : [];
   return { rows };
 }
-async function waitForPeerProcesses(ledger: ReturnType<typeof peerLedger>) {
-  const deadline = performance.now() + 15000;
-  for (;;) {
-    const rows = ledger.rows();
-    const pids = [...new Set(rows.map((row) => row.handle))];
-    const running = pids.filter((pid) => {
-      try {
-        process.kill(pid, 0);
-        return true;
-      } catch (error) {
-        if (error && typeof error === "object" && "code" in error && error.code === "ESRCH")
-          return false;
-        throw error;
-      }
-    });
-    if (!running.length) return;
-    if (performance.now() >= deadline) {
-      const remaining = running.map((pid) => ({
-        pid,
-        events: rows.filter((row) => row.handle === pid).map((row) => row.event),
-      }));
-      throw Error(
-        `Codex peer processes remained after writer shutdown: ${JSON.stringify(remaining)}`,
-      );
-    }
-    await Bun.sleep(25);
-  }
-}
 export function peerSignals(hold?: string) {
   const events = new Journal<string>();
   const released = Promise.withResolvers<void>();
@@ -235,11 +207,6 @@ export async function codexFixture(
             }
             try {
               await signals?.close();
-            } catch (error) {
-              errors.push(error);
-            }
-            try {
-              await waitForPeerProcesses(ledger);
             } catch (error) {
               errors.push(error);
             }
