@@ -104,6 +104,7 @@ export * from "./terminal";
 export { TerminalLogStore } from "./terminal-store";
 export * from "./thread-lifecycle";
 export * from "./thread-pass";
+export * from "./thread-pages";
 export type { AnswerEvent } from "./todo";
 export type { TodoEvent } from "./todo";
 export { transitionTodo } from "./todo";
