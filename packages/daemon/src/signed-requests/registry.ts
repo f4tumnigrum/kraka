@@ -8,6 +8,7 @@ import { checkpoint } from "./checkpoint";
 import { editQueue, input } from "./inputs";
 import { lifecycle, rename, roundControl } from "./threads";
 import { git, subscription } from "./subscriptions";
+import { branches } from "./branches";
 import { todo } from "./todos";
 import { attachment } from "./attachments";
 import { executor } from "./executor";
@@ -61,6 +62,10 @@ const routes = new Map<
   route("executor.refreshQuota", accountQuota),
   route("executor.startLogin", executor),
   route("forge.account", forgeRead),
+  route("git.checkoutBranch", branches),
+  route("git.createBranch", branches),
+  route("git.listBranches", branches),
+  route("git.pullFastForward", branches),
   route("git.readStatus", git),
   route("git.subscribeStatus", git),
   route("history.pageSaved", subscription),

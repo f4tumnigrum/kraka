@@ -5,6 +5,7 @@ import {
   CommandIdSchema,
   EXECUTOR_TOOL_METHODS,
   RequestSignerSchema,
+  WorkspaceTargetSchema,
   type SignedRequest,
 } from "@kraka/protocol";
 import { connectCommands } from "../../packages/cli-client/src/first-send";
@@ -12,6 +13,7 @@ const config = v.object({
   environmentId: v.string(),
   instanceId: v.string(),
   endpoint: v.string(),
+  checkoutTarget: v.optional(WorkspaceTargetSchema),
   attemptId: AttemptIdSchema,
   signer: RequestSignerSchema.options[1],
   privateKey: v.string(),
@@ -35,6 +37,7 @@ const sessions = new Map<
   string,
   {
     client: Awaited<ReturnType<typeof connectCommands>>;
+    target: v.InferOutput<typeof WorkspaceTargetSchema> | undefined;
     methods: Map<string, SignedRequest["method"]>;
   }
 >();
@@ -58,14 +61,18 @@ process.on("message", async (raw) => {
       const methods = new Map<string, SignedRequest["method"]>();
       for (const [name, method] of Object.entries(EXECUTOR_TOOL_METHODS))
         if (msg.tools.some((t) => t.name === name)) methods.set(name, method.method);
-      sessions.set(msg.attempt, { client, methods });
+      sessions.set(msg.attempt, { client, methods, target: settings.checkoutTarget });
       process.send?.({ event: "installed", attempt: msg.attempt });
     } else if (msg.action === "call") {
       const session = sessions.get(msg.attempt);
       const method =
         session?.methods.get(msg.name) ?? (msg.name === "readAnswer" ? "todo.readAnswer" : null);
       if (!session || !method) throw Error("Private tool was not installed");
-      const { receipt } = await session.client.send(method, msg.payload, msg.id);
+      const payload =
+        msg.name === "listBranches" && Bun.deepEquals(msg.payload, {})
+          ? { target: session.target }
+          : msg.payload;
+      const { receipt } = await session.client.send(method, payload, msg.id);
       process.send?.({
         event: "completed",
         id: msg.id,

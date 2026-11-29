@@ -8,11 +8,14 @@ import {
   PrincipalIdSchema,
   type CommandId,
   type CommandReceipt,
+  type PrincipalId,
   type Round,
   type ThreadId,
   type SignedRequest,
+  withinPrincipalCeiling,
 } from "@kraka/protocol";
 import {
+  commandIntent,
   invokeExecutorTool,
   readManaged,
   readReceipt,
@@ -21,6 +24,7 @@ import {
   type ExecutorSession,
   type ExecutorToolGrant,
   type FirstSendStore,
+  type LocalActor,
   type OrdinaryStops,
   type ThreadSessionBinding,
 } from "@kraka/environment";
@@ -39,6 +43,9 @@ type Installed = {
   canSend: () => boolean;
   canRead: () => boolean;
   invoke: (request: SignedRequest, observe?: boolean) => CommandReceipt;
+  listBranches: (
+    request: Extract<SignedRequest, { method: "git.listBranches" }>,
+  ) => Promise<CommandReceipt>;
 };
 const toolNames = Object.keys(EXECUTOR_TOOL_METHODS).filter(
   (name): name is keyof typeof EXECUTOR_TOOL_METHODS => Object.hasOwn(EXECUTOR_TOOL_METHODS, name),
@@ -246,6 +253,7 @@ export class ExecutorToolHost {
             }),
           )
           .immediate(),
+      listBranches: (request) => this.listBranches(grant, owner, request),
     };
     this.installed.set(grant.keyId, installed);
     const revoke = () => {
@@ -259,6 +267,14 @@ export class ExecutorToolHost {
         environmentId: grant.environmentId,
         instanceId: this.store.writer.instanceId,
         attemptId: grant.principal.attemptId,
+        ...(thread.directory && {
+          checkoutTarget: {
+            kind: "thread",
+            threadId: thread.id,
+            directoryId: thread.directory.directoryId,
+            generation: thread.directory.generation,
+          },
+        }),
         endpoint: `ws://127.0.0.1:${server.port}/tools`,
         signer: { kind: "executor", principalId: grant.principal.id, keyId: grant.keyId },
         privateKey: keys.privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
@@ -291,6 +307,7 @@ export class ExecutorToolHost {
     if (request.method.startsWith("attachment.")) return entry.canSend();
     if (
       request.method === "thread.inspectCheckout" ||
+      request.method === "git.listBranches" ||
       request.method === "thread.readChild" ||
       request.method === "todo.readAnswer"
     )
@@ -301,6 +318,7 @@ export class ExecutorToolHost {
     const installed = this.installed.get(grant.keyId);
     if (!installed || installed.grant !== grant)
       return { kind: "rejected", commandId: request.commandId, failure: { kind: "expired" } };
+    if (request.method === "git.listBranches") return installed.listBranches(request);
     if (
       request.method === "thread.readChild" &&
       request.payload.waitMs &&
@@ -346,6 +364,86 @@ export class ExecutorToolHost {
         }
     }
     return result;
+  }
+
+  private async listBranches(
+    grant: ExecutorToolGrant,
+    owner: PrincipalId,
+    request: Extract<SignedRequest, { method: "git.listBranches" }>,
+  ): Promise<CommandReceipt> {
+    const { commandId } = request;
+    const refuse = (
+      kind: "notFound" | "expired" | "unsupported" | "idConflict",
+    ): CommandReceipt => ({
+      kind: "rejected",
+      commandId,
+      failure: { kind },
+    });
+    if (
+      request.environmentId !== grant.environmentId ||
+      request.signer.kind !== "executor" ||
+      request.signer.keyId !== grant.keyId ||
+      request.signer.principalId !== grant.principal.id ||
+      !this.store.services.executorTools.isCurrent(grant)
+    )
+      return refuse("expired");
+    if (!grant.methods.has("listBranches")) return refuse("unsupported");
+    const authTarget = { kind: "thread" as const, threadId: grant.principal.threadId };
+    const allowed = () =>
+      withinPrincipalCeiling(grant.principal, authTarget, "thread.view") &&
+      !!this.access.ceiling(owner, authTarget, "thread.view");
+    if (!allowed())
+      return {
+        kind: "rejected",
+        commandId,
+        failure: { kind: "missingPermission", target: authTarget, permission: "thread.view" },
+      };
+    const thread = readThread(this.store.db, grant.principal.threadId);
+    if (!thread?.directory) return refuse("notFound");
+    const target = {
+      kind: "thread" as const,
+      threadId: thread.id,
+      directoryId: thread.directory.directoryId,
+      generation: thread.directory.generation,
+    };
+    const actor: LocalActor = {
+      id: grant.principal.id,
+      executor: grant.principal,
+      environmentId: grant.environmentId,
+      allows: (permission, actual) =>
+        actual.kind === "thread" &&
+        actual.threadId === thread.id &&
+        permission === "thread.view" &&
+        allowed(),
+    };
+    const intent = commandIntent(actor, request.method, authTarget, { target });
+    const previous = readReceipt(this.store.db, grant.principal.id, commandId);
+    if (!this.store.directory(thread)) return refuse("notFound");
+    if (previous) return previous.intent === intent ? previous.receipt : refuse("idConflict");
+    const result = await this.store.services.branches.listBranches({
+      actor,
+      target,
+      commandId,
+    });
+    return this.store.db
+      .transaction(() => {
+        if (
+          !this.store.services.executorTools.isCurrent(grant) ||
+          !allowed() ||
+          !this.store.directory(thread)
+        )
+          return refuse("expired");
+        const winner = readReceipt(this.store.db, grant.principal.id, commandId);
+        if (winner) return winner.intent === intent ? winner.receipt : refuse("idConflict");
+        this.store.db.run("INSERT INTO receipts(actor,command,intent,data) VALUES(?,?,?,?)", [
+          grant.principal.id,
+          commandId,
+          intent,
+          JSON.stringify(result),
+        ]);
+        return result;
+      })
+      .immediate();
   }
 
   close() {

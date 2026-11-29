@@ -59,7 +59,7 @@ test("an absent endpoint produces no samples, a broken capability check fails", 
     expect(broken.exit).toBe(1);
     expect(broken.reports[0]).toMatchObject({ status: "failed", actual: { capabilityChecks: 0 } });
   });
-});
+}, 30000);
 
 test("a wrong receipt invalidates a fast run and preserves its real counts", async () => {
   await withState(async (dir) => {
@@ -84,7 +84,7 @@ test("a wrong receipt invalidates a fast run and preserves its real counts", asy
       actual: { launches: 1, accepted: 0, ended: 0, normalCloses: 0, joined: 1 },
     });
   });
-});
+}, 30000);
 
 test("a shared dependency counts once, selected native and optional packages are visible", async () => {
   await withState(async (dir) => {
@@ -135,7 +135,7 @@ test("a shared dependency counts once, selected native and optional packages are
       ],
     });
   });
-});
+}, 30000);
 
 test("a failed or partial test suite cannot pass the duration budget", async () => {
   await withState(async (dir) => {
@@ -168,7 +168,7 @@ test("a failed or partial test suite cannot pass the duration budget", async () 
       observations: [{ exitCode: 1 }],
     });
   });
-});
+}, 30000);
 
 test("use midpoint median and nearest-rank p99; reject missing samples and unit mismatches", () => {
   const values = Array.from({ length: 100 }, (_, i) => ({

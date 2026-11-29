@@ -1,7 +1,7 @@
 import { test, expect, beforeAll, afterAll } from "bun:test";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { mkdtemp, mkdir, rm, writeFile, readFile } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, readFile } from "node:fs/promises";
 import * as v from "valibot";
 import {
   ExecutorInstanceIdSchema,
@@ -14,6 +14,7 @@ import { claudeDecisionStore } from "../../../tools/fixtures/claude-decision";
 import { claudePeerControl } from "../../../tools/fixtures/claude-peer-control";
 import { Journal } from "../../../tools/fixtures/route-network";
 import { createClaudeCodeAdapter } from "./adapter";
+import { removeFixtureState } from "../../../tools/fixtures/replay-process";
 
 let dir: string, executable: string;
 beforeAll(async () => {
@@ -34,7 +35,7 @@ beforeAll(async () => {
   if (code !== 0) throw Error(error);
 }, 60000);
 afterAll(async () => {
-  if (dir) await rm(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 50 });
+  if (dir) await removeFixtureState(dir);
 });
 const instance = {
   family: "claude-code",
