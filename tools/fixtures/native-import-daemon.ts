@@ -1,4 +1,11 @@
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -25,6 +32,9 @@ import { claudePeerControl } from "./claude-peer-control";
 import { buildPeer } from "./codex-turn";
 import { accepted, configureLocalOwner, productRoot } from "./first-send";
 import { acpHistoryControl, seedNativeHistory } from "./native-history";
+import { historyPeerFamily, type FixtureHistoryCall } from "./native-import-family";
+import { launchPeer } from "./session-transition-daemon";
+import { stateSchema, type PeerState } from "./transition-host";
 import { startPairedProject } from "./paired-project";
 import { buildPiPeer } from "./pi-rpc";
 import { fixture as codexRecording, removeFixtureState, within } from "./replay-process";
@@ -60,14 +70,12 @@ export async function buildNativePeers(root: string) {
 }
 export type NativePeers = Awaited<ReturnType<typeof buildNativePeers>>;
 const ledgerRow = v.looseObject({ event: v.string() });
-function jsonLines(path: string) {
-  return existsSync(path)
-    ? readFileSync(path, "utf8")
-        .split("\n")
-        .filter(Boolean)
-        .map((line) => v.parse(ledgerRow, JSON.parse(line)))
-    : [];
+const peerRow = v.looseObject({ kind: v.string() });
+function lines(path: string) {
+  return existsSync(path) ? readFileSync(path, "utf8").split("\n").filter(Boolean) : [];
 }
+const jsonLines = (path: string) => lines(path).map((line) => v.parse(ledgerRow, JSON.parse(line)));
+const peerLines = (path: string) => lines(path).map((line) => v.parse(peerRow, JSON.parse(line)));
 type Method = SignedRequest["method"];
 
 /** The store, two signed clients and the import barrier shared by every daemon in this suite. */
@@ -373,4 +381,159 @@ export async function openNativeImport(
       return closing;
     },
   };
+}
+
+/** A handoff-capable fixture family with two peer processes, used where the continuation target must accept copied text. */
+export async function openFixtureImport() {
+  const dir = await mkdtemp(join(tmpdir(), "kraka-s40-"));
+  const clean: (() => Promise<void> | void)[] = [() => removeFixtureState(dir)];
+  const shutdown = async () => {
+    const failures: unknown[] = [];
+    for (const step of clean.splice(0).reverse())
+      try {
+        await step();
+      } catch (error) {
+        failures.push(error);
+      }
+    if (failures.length) throw new AggregateError(failures, "Fixture import shutdown failed");
+  };
+  try {
+    const project = join(dir, "project"),
+      elsewhere = join(dir, "elsewhere");
+    mkdirSync(project);
+    mkdirSync(elsewhere);
+    const directory = realpathSync.native(project);
+    const at = Date.UTC(2026, 0, 2, 3, 4, 5);
+    const sessions = [
+      {
+        id: "native-alpha",
+        directory,
+        messages: [
+          { id: "n-u1", role: "user", text: "Outline the migration", at },
+          { id: "n-a1", role: "assistant", text: "x".repeat(40_000), at: at + 1000 },
+          { id: "n-u2", role: "user", text: "Keep only the risks", at: at + 60_000 },
+          {
+            id: "n-a2",
+            role: "assistant",
+            text: `Two risks remain. ${"y".repeat(40_000)}`,
+            at: null,
+          },
+        ],
+      },
+      {
+        id: "native-second",
+        directory,
+        messages: [{ id: "s-u1", role: "user", text: "Review the open risks", at }],
+      },
+      {
+        id: "native-elsewhere",
+        directory: realpathSync.native(elsewhere),
+        messages: [{ id: "e-u1", role: "user", text: "Another project", at }],
+      },
+    ];
+    const seedFile = join(dir, "fixture-history.json");
+    writeFileSync(seedFile, JSON.stringify({ sessions }));
+    chmodSync(seedFile, 0o444);
+    clean.push(() => chmodSync(seedFile, 0o644));
+    const digest = () =>
+      new Bun.CryptoHasher("sha256").update(readFileSync(seedFile)).digest("hex");
+    const recorded = digest();
+    const peers = new Map<string, Awaited<ReturnType<typeof launchPeer>>>();
+    const states = new Map<string, PeerState>();
+    const call = (id: string, body: object) => {
+      const peer = peers.get(id);
+      if (!peer) throw Error("Missing peer");
+      return peer.call(body);
+    };
+    for (const name of ["alpha", "beta"]) {
+      const peer = await launchPeer(dir, name);
+      peers.set(name, peer);
+      clean.push(peer.close);
+      states.set(name, v.parse(stateSchema, await peer.call({ kind: "declare" })));
+    }
+    const control = { account: new Map<string, string>(), calls: [] as FixtureHistoryCall[] };
+    const harness = await importHarness(
+      dir,
+      directory,
+      [historyPeerFamily(call, seedFile, control)],
+      () =>
+        [...states.values()].map((peer) => ({
+          family: "codex",
+          instanceId: peer.instance,
+          version: String(peer.revision),
+          displayName: `Fixture ${peer.instance}`,
+          enabled: true,
+          driver: {
+            endpoint: null,
+            executable: null,
+            configurationRoot: null,
+            historyRoot: null,
+            variables: {},
+          },
+          credential: null,
+          model: { id: peer.model, options: {} },
+          permission: { ceiling: "ask", selected: "ask" },
+        })),
+    );
+    // Peers outlive the daemon so their journals are complete when it has stopped.
+    clean.push(harness.close);
+    const journal = (instance: string) => peerLines(join(dir, `${instance}.jsonl`));
+    async function revise(instance: string, patch: object, enabled = true) {
+      const state = v.parse(stateSchema, await call(instance, { kind: "revise", ...patch }));
+      states.set(instance, state);
+      harness.store.db.run(
+        "UPDATE executor_registrations SET data=json_set(data,'$.version',?,'$.enabled',json(?)) WHERE id=?",
+        [String(state.revision), String(enabled), instance],
+      );
+    }
+    let closing: Promise<{
+      alpha: ReturnType<typeof journal>;
+      beta: ReturnType<typeof journal>;
+      unchanged: boolean;
+    }> | null = null;
+    return {
+      ...harness,
+      get store() {
+        return harness.store;
+      },
+      get projectId() {
+        return harness.projectId;
+      },
+      directory,
+      sessions,
+      calls: control.calls,
+      revise,
+      /** Signs another account in on this instance. Its printed session IDs stay the same. */
+      async signIn(instance: string, account: string) {
+        control.account.set(instance, account);
+        await revise(instance, { live: true });
+      },
+      waitForInput: (instance: string) => call(instance, { kind: "waitInput" }),
+      async ledger(instance: string) {
+        return v.parse(v.array(peerRow), await call(instance, { kind: "fence" }));
+      },
+      unchanged: () => digest() === recorded,
+      /** Stops the daemon, then the peers, and returns each peer's journal as it stood at its exit. */
+      close() {
+        closing ??= (async () => {
+          const final = {
+            alpha: [] as ReturnType<typeof journal>,
+            beta: [] as ReturnType<typeof journal>,
+            unchanged: false,
+          };
+          clean.splice(2, 0, () => {
+            final.alpha = journal("alpha");
+            final.beta = journal("beta");
+            final.unchanged = digest() === recorded;
+          });
+          await shutdown();
+          return final;
+        })();
+        return closing;
+      },
+    };
+  } catch (error) {
+    await shutdown().catch(() => {});
+    throw error;
+  }
 }

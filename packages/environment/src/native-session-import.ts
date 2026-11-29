@@ -16,7 +16,6 @@ import {
   type CommandReceipt,
   type ExecutorInstanceId,
   type ExecutorRefreshed,
-  type HistoryRow,
   type InstancePermission,
   type NativeContinuation,
   type NativeHistoryUnavailable,
@@ -91,6 +90,7 @@ export type NativeImportBounds = {
   sessionsPerScan: number;
   bytesPerScan: number;
   messagesPerSession: number;
+  bytesPerMessage: number;
 };
 
 const mappingSchema = v.strictObject({
@@ -374,6 +374,11 @@ export class NativeSessionImports {
           continue;
         }
         ids.add(message.id);
+        // A client cannot install a row larger than one subscription page, so such text stays in the native source.
+        if (Buffer.byteLength(JSON.stringify(message.text)) > this.bounds.bytesPerMessage) {
+          omitted++;
+          continue;
+        }
         kept.push(message);
         if (kept.length > this.bounds.messagesPerSession) {
           kept.shift();
@@ -535,7 +540,6 @@ export class NativeSessionImports {
               "SELECT MAX(position) last FROM native_import_messages WHERE key=?",
             )
             .get(key)?.last ?? 0;
-      const rows: HistoryRow[] = [];
       for (const native of history?.kept ?? []) {
         const messageId = `native-${sha(`${key}\n${native.id}`).slice(0, 40)}`;
         const added = store.db.run(
@@ -565,9 +569,9 @@ export class NativeSessionImports {
           version: "1",
         });
         store.db.run("INSERT INTO messages VALUES(?,?)", [messageId, JSON.stringify(message)]);
-        rows.push({ objectType: "message", value: message });
+        // One journal position per message keeps the thread in the native order.
+        store.sync.record([{ objectType: "message", value: message }]);
       }
-      if (rows.length) store.sync.record(rows);
       if (existing && imported)
         version = v.parse(ObjectVersionSchema, String(BigInt(existing.version) + 1n));
       const mapping: v.InferOutput<typeof mappingSchema> = {

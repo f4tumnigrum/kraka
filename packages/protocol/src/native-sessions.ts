@@ -21,6 +21,8 @@ export const NATIVE_IMPORT_LIMITS = {
   sessionsPerScan: 100,
   bytesPerScan: 4 * 1024 ** 3,
   messagesPerSession: 200,
+  /** One message must fit a single subscription page with room for its envelope. */
+  bytesPerMessage: 48_000,
 } as const;
 
 /** The account stays opaque. The directory and history source name the physical locations that were read. */

@@ -24,6 +24,7 @@ import {
   type NativeHistoryInstance,
 } from "./native-session-import";
 import { planSession } from "./session-preview";
+import { orderRows, visibleThreadRows } from "./thread-pass";
 import { readImportedSessionSource } from "./session-source";
 import { openWriter } from "./writer";
 
@@ -312,6 +313,18 @@ test(
           ["u-2", "user", null],
         ]);
         expect(saved?.source.directory).toBe(directory);
+        // The thread shows the messages in the native order.
+        const scope = {
+          threadId: outcome.threadId,
+          environmentId: store.writer.environmentId,
+          canRead: () => true,
+          timelineItems: false,
+          protocolMinor: 1,
+        };
+        const shown = visibleThreadRows(scope, store.sync.read(scope, "test"))
+          .rows.sort(orderRows)
+          .flatMap(({ row }) => (row.objectType === "message" ? [row.value.text] : []));
+        expect(shown).toEqual(conversation.map((m) => m.text));
       });
     }),
   30000,
@@ -478,10 +491,11 @@ test(
       mkdirSync(directory);
       const file = join(root, "history.jsonl");
       await Bun.write(file, "seed");
-      const long = Array.from({ length: 205 }, (_, i) => ({
+      const long = Array.from({ length: 206 }, (_, i) => ({
         id: `m-${i}`,
         role: i % 2 ? ("assistant" as const) : ("user" as const),
-        text: `text ${i}`,
+        // One reply is larger than a subscription page can carry.
+        text: i === 205 ? "x".repeat(60_000) : `text ${i}`,
         at: i,
       }));
       const many = Array.from({ length: 130 }, (_, i) => ({
@@ -536,7 +550,7 @@ test(
         });
         expect(imported.imported).toMatchObject({
           imported: 200,
-          history: { coverage: "partial", omitted: 5 },
+          history: { coverage: "partial", omitted: 6 },
         });
         const saved =
           imported.imported && readNativeImportForThread(store, imported.imported.threadId);

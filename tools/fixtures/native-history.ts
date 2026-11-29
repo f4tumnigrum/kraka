@@ -1,4 +1,11 @@
-import { chmodSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import * as v from "valibot";
 import { Journal } from "./route-network";
@@ -307,8 +314,8 @@ export function acpHistoryControl(directory: (session: SeedSession) => string) {
         );
       } else if (item.kind === "session/load" && item.scenario === "history") {
         const { sessionId } = v.parse(loadParams, item.wire).params;
+        // The text arrives in two chunks, as a replay of streamed output does.
         for (const message of seeds.acp.find((s) => s.id === sessionId)?.messages ?? [])
-          // The text arrives in two chunks, as a replay of streamed output does.
           for (const text of [message.text.slice(0, 5), message.text.slice(5)])
             frames.push({
               jsonrpc: "2.0",

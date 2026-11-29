@@ -148,6 +148,26 @@ jobs:
           path: .build/branch-operations.xml
           if-no-files-found: error
 
+      - name: Verify five native session import cases
+        shell: python
+        run: |
+          import os, pathlib, xml.etree.ElementTree as ET
+          root = ET.parse(pathlib.Path(os.environ["RUNNER_TEMP"]) / "native-session-import.xml")
+          cases = root.findall(".//testcase")
+          expected = ["1. Four history sources in the selected project (J-1.1)",
+                      "2. Two imports, one thread (J-6.3)", "3. Unsupported history",
+                      "4. Explicit handoff (J-6.5)", "5. Refused continuation (J-6.5)"]
+          assert sorted(c.get("name") for c in cases) == expected
+          assert all(c.find(tag) is None for c in cases for tag in ("skipped", "failure", "error"))
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-session-import-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/native-session-import.xml
+            ${{ runner.temp }}/native-session-import.log
+          if-no-files-found: error
+
       - name: Verify four Claude SDK cases
         shell: python
         run: |
