@@ -16,6 +16,7 @@ import type { GitStatusSubscriptions } from "../git-status-subscriptions";
 import type { FixtureSettingReply, FixtureThreadCommand } from "../thread-connection";
 import type { watchSettings } from "./settings";
 import type { LocalDiffService } from "@kraka/environment";
+import type { AttachmentTransfers } from "../attachment-transfers";
 export type Request = SignedRequest | InboundSettingWrite | PrivateSecretRequest;
 export type Handler<M extends Request["method"]> = (
   request: Extract<Request, { method: M }>,
@@ -36,6 +37,7 @@ export interface RequestContext {
   subs: ThreadSubscriptions;
   gitStatus: GitStatusSubscriptions;
   peer: FlowPeer;
+  attachmentTransfers: AttachmentTransfers;
   wake(): void;
   active(): boolean;
   diffService: LocalDiffService;

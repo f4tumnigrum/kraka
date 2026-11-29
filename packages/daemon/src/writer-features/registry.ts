@@ -1,4 +1,5 @@
 export { captures } from "./captures";
+export { attachments } from "./attachments";
 export { children } from "./children";
 export { context } from "./context";
 export { diff } from "./diff";

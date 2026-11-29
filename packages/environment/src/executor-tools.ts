@@ -31,6 +31,7 @@ import { savedBinding } from "./executor-bindings";
 import { applyInputCommand } from "./input-command";
 import { acceptTodoReply } from "./todo-command";
 import { commandIntent, type LocalActor } from "./command-receipts";
+import { ownerForUpload } from "./attachments";
 import type { ThreadBindingStore, ThreadSessionBinding } from "./executor-records";
 
 const bindingSchema = v.object({
@@ -211,7 +212,14 @@ export function invokeExecutorTool({
 }): CommandReceipt {
   const commandId = request.commandId;
   const refuse = (
-    kind: "notFound" | "expired" | "invalidProof" | "idConflict" | "unsupported",
+    kind:
+      | "notFound"
+      | "expired"
+      | "invalidProof"
+      | "idConflict"
+      | "invalidState"
+      | "sizeMismatch"
+      | "unsupported",
   ): CommandReceipt => ({ kind: "rejected", commandId, failure: { kind } });
   return store.db
     .transaction((): CommandReceipt => {
@@ -232,12 +240,18 @@ export function invokeExecutorTool({
           ? REQUEST_METHODS.readAnswer
           : undefined;
       if (!operation) return refuse("unsupported");
+      const attachment =
+        request.method === "attachment.status" || request.method === "attachment.release"
+          ? store.services.attachments.record(request.payload.attachmentId)
+          : null;
       const target =
         request.method === "attachment.upload"
           ? request.payload.target
-          : "threadId" in request.payload
-            ? { kind: "thread" as const, threadId: request.payload.threadId }
-            : null;
+          : attachment
+            ? attachment.target
+            : "threadId" in request.payload
+              ? { kind: "thread" as const, threadId: request.payload.threadId }
+              : null;
       if (target?.kind !== "thread" || target.threadId !== grant.principal.threadId)
         return refuse("notFound");
       const rights = [operation.permission, ...(operation.additionalPermissions ?? [])];
@@ -283,6 +297,11 @@ export function invokeExecutorTool({
         return applyInputCommand({ actor, command: request, transaction: store });
       const thread = readThread(store.db, target.threadId);
       if (!thread) return refuse("notFound");
+      if (
+        (request.method === "attachment.status" || request.method === "attachment.release") &&
+        (!attachment || !Bun.deepEquals(attachment.owner, ownerForUpload(actor)))
+      )
+        return refuse("notFound");
       const intent = commandIntent(actor, request.method, target, request.payload);
       if (prior && prior.intent !== intent) return refuse("idConflict");
       if (request.method !== "thread.inspectCheckout") {
@@ -315,13 +334,38 @@ export function invokeExecutorTool({
           result = handleChild(request, actor);
         else if (request.method === "attachment.upload") {
           const { attachmentId, transferId } = request.payload;
-          const row = store.db
-            .query<{ stream: number }, [string, string, string, string, string]>(
-              "INSERT OR IGNORE INTO executor_uploads(transfer,attachment,actor,thread,request) VALUES(?,?,?,?,?) RETURNING stream",
-            )
-            .get(transferId, attachmentId, actor.id, thread.id, canonicalJson(request.payload));
-          if (!row || row.stream > 2147483647) return refuse("idConflict");
-          result = { kind: "contentTransferOpened", transferId, streamId: row.stream };
+          const opened = store.services.attachments.beginUpload({
+            id: attachmentId,
+            transferId,
+            owner: ownerForUpload(actor),
+            target: request.payload.target,
+            byteLength: request.payload.byteLength,
+            mediaType: request.payload.mediaType,
+            ...(request.payload.digest ? { digest: request.payload.digest } : {}),
+            now: store.services.attachments.clock(),
+          });
+          if (opened.kind === "rejected") return refuse(opened.reason);
+          result =
+            opened.kind === "complete"
+              ? { kind: "attachmentUploaded", attachment: opened.attachment }
+              : {
+                  kind: "contentTransferOpened",
+                  transferId,
+                  streamId: 1,
+                  offsetBytes: opened.offsetBytes,
+                };
+        } else if (request.method === "attachment.status") {
+          const status = store.services.attachments.status(request.payload.attachmentId);
+          if (!status) return refuse("notFound");
+          result = { kind: "attachmentStatus", status };
+        } else if (request.method === "attachment.release") {
+          const released = store.services.attachments.release(
+            request.payload.attachmentId,
+            ownerForUpload(actor),
+            store.services.attachments.clock(),
+          );
+          if (released.kind === "rejected") return refuse(released.reason);
+          result = { kind: "attachmentReleased", attachmentId: request.payload.attachmentId };
         } else return refuse("unsupported");
         const receipt: CommandReceipt =
           "commandId" in result ? result : { kind: "accepted", commandId, result };

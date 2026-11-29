@@ -44,7 +44,7 @@ export type RoutePlatform = {
   verify(publicKey: string, canonical: string, signature: string): Promise<boolean>;
   credentials: RouteCredentials;
 };
-export const clientVersion = { major: 1, minor: 0 };
+export const clientVersion = { major: 1, minor: 3 };
 type Callbacks = {
   verified(hello: ServerHello): void;
   authorized(authorized: SessionAuthorized): void;
@@ -203,10 +203,14 @@ export class RouteAttempt {
     this.phase = "signing";
     const { principal, signer } = this.host.credentials;
     const features = supported.filter((f) => hello.features.includes(f));
-    this.expected = { principal, signer, protocolVersion: clientVersion, features };
+    const protocolVersion = {
+      major: clientVersion.major,
+      minor: Math.min(clientVersion.minor, hello.protocolVersion.minor),
+    };
+    this.expected = { principal, signer, protocolVersion, features };
     const auth: Omit<ClientAuthentication, "signature"> = {
       kind: "client.authenticate",
-      protocolVersion: clientVersion,
+      protocolVersion,
       environmentId: this.pin.id,
       connectionId: hello.connectionId,
       challengeId: hello.challengeId,

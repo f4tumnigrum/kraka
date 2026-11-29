@@ -1,5 +1,6 @@
 export * from "./access";
 export * from "./access-management";
+export * from "./attachments";
 export * from "./attention";
 export * from "./canonical-json";
 export * from "./checkpoints";

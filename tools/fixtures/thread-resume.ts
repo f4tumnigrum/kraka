@@ -30,7 +30,7 @@ import { within, withState } from "./replay-process";
 type Observation = { kind: string; message: unknown; at: number };
 type Options = {
   subprotocol?: "kraka.thread.v1";
-  minor?: 0 | 1 | 2;
+  minor?: 0 | 1 | 2 | 3;
   wire?: (data: import("@kraka/protocol").WireMessage) => void;
   write?: (
     data: import("@kraka/protocol").WireMessage,
