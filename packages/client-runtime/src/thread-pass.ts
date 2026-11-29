@@ -214,6 +214,7 @@ type AcceptedInput = { threadId: string; messageId: MessageId; text: string };
 type Membership = {
   cursor: SyncCursor;
   members: Record<string, ObjectKey>;
+  rollbacks?: Record<string, import("@kraka/protocol").RollbackProgress>;
   listRows?: Record<string, ThreadSummary>;
   facts?: Record<string, AttentionFacts>;
   counts: Extract<ObjectChange, { kind: "list.counts" }>["counts"] | null;
@@ -345,6 +346,7 @@ export async function installThreadPass(
     const scope: Membership = {
       cursor: begin.through,
       members: begin.mode === "replace" ? {} : { ...prior?.members },
+      ...(begin.mode === "merge" && prior?.rollbacks ? { rollbacks: { ...prior.rollbacks } } : {}),
       counts: begin.mode === "replace" ? null : (prior?.counts ?? null),
     };
     const list = begin.through.scope.kind === "list" && begin.through.shapeVersion === 2;
@@ -371,6 +373,10 @@ export async function installThreadPass(
           case "window.leave":
             delete scope.members[keyString(change.key)];
             break;
+          case "checkpoint.rollbackProgress":
+            scope.rollbacks ??= {};
+            scope.rollbacks[change.progress.commandId] = change.progress;
+            break;
           case "tool.activity":
             saveRow(cache, { objectType: "timelineItem", value: change.item });
             break;
@@ -393,11 +399,24 @@ export async function installThreadPass(
             break;
           }
           case "context.operation": {
-            const op = change.operation,
-              key = JSON.stringify([op.threadId, op.deliveryId]);
-            const prior = cache.contextOperations?.[key];
-            if (!prior || comparePositions(op.version, prior.version) > 0)
-              cache.contextOperations = { ...cache.contextOperations, [key]: op };
+            const operation = change.operation;
+            if (
+              begin.through.scope.kind !== "thread" ||
+              operation.threadId !== begin.through.scope.threadId
+            )
+              throw Error("Context operation outside thread");
+            const key = JSON.stringify([operation.threadId, operation.deliveryId]);
+            const old = cache.contextOperations?.[key];
+            if (!old || comparePositions(operation.version, old.version) > 0)
+              cache.contextOperations = {
+                ...cache.contextOperations,
+                [key]: operation,
+              };
+            else if (
+              old.version === operation.version &&
+              canonicalJson(old) !== canonicalJson(operation)
+            )
+              throw Error("Conflicting context operation version");
             break;
           }
           case "handoff.textReturned": {

@@ -4,6 +4,7 @@ export type { DesktopBridge } from "./desktop";
 export * from "./list-connection";
 export * from "./outbox";
 export * from "./platform";
+export { editRolledBackPrompt, fileRestoreMessage, rollbackEffectsLabel } from "./rollback";
 export type { QueueEditDraft } from "./queue-draft";
 export * from "./registration";
 export { RouteAttempt } from "./route-attempt";
@@ -19,3 +20,5 @@ export * from "./thread-list";
 export * from "./thread-pass";
 export * from "./thread-replica";
 export * from "./tool-activity";
+
+export type { TerminalUpdate } from "./terminal-observations";

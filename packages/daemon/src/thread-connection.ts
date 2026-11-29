@@ -1,5 +1,6 @@
 import { executorPublicKey, type ExecutorToolHost } from "./executor-tool-host";
 import type { ExecutorToolGrant } from "@kraka/environment";
+import { recheckTerminals } from "./signed-requests/terminal";
 import { dispatch } from "./signed-requests/registry";
 import { watchSettings } from "./signed-requests/settings";
 import { createPublicKey, randomBytes, verify } from "node:crypto";
@@ -355,14 +356,18 @@ export async function threadConnection(
             id: actor.principal.id,
             environmentId: host.identity.id,
             allows: (permission, target) =>
-              target.kind === "thread" && allows(target.threadId, permission),
+              target.kind !== "environment" && allowsTarget(target, permission),
           };
           const disclose = (receipt: CommandReceipt, allowed: () => boolean) => {
             const stream = sendLogicalRequest(peer, receipt);
             disclosures.set(m.commandId, {
               stream,
               allowed,
-              sensitive: receipt.kind === "accepted" && receipt.result.kind === "instanceLogin",
+              sensitive:
+                receipt.kind === "accepted" &&
+                (receipt.result.kind === "instanceLogin" ||
+                  receipt.result.kind === "terminalList" ||
+                  receipt.result.kind === "terminalSession"),
             });
           };
           const result = dispatch(m, {
@@ -435,6 +440,7 @@ export async function threadConnection(
         expires = Infinity;
       check = () => {
         if (!session) return;
+        recheckTerminals(peer, allows);
         if (toolGrant) {
           for (const [id, entry] of disclosures) {
             if (

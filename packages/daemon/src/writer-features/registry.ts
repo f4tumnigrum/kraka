@@ -4,5 +4,8 @@ export { context } from "./context";
 export { diff } from "./diff";
 export { executors } from "./executors";
 export { inputs } from "./inputs";
+export { rollbacks } from "./rollbacks";
 export { stops } from "./stops";
+export { terminals } from "./terminals";
+export { transitions } from "./transitions";
 export { worktrees } from "./worktrees";

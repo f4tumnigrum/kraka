@@ -27,7 +27,7 @@ const barrier = Promise.withResolvers<void>();
 let store: FirstSendStore;
 const family = await toolFamily(publish);
 const writer = await startWriter(dir, null, {
-  executorFamilies: [family],
+  families: [family],
   opened(s) {
     store = s;
     s.services.childTransfers.afterCommit = async (event) => {

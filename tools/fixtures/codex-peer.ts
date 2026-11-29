@@ -1,5 +1,5 @@
 import { controlledTurn } from "./codex-controlled";
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import * as v from "valibot";
@@ -16,6 +16,7 @@ function log(event: string, id: string | number | null, details: Record<string, 
 if (args[0] === "--version") {
   log("version", null);
   console.log(`codex-cli ${process.env.PEER_VERSION ?? "0.156.0"}`);
+  log("exit", null);
   process.exit(0);
 }
 if (
@@ -51,6 +52,11 @@ if (
     );
     if (direction === "toExecutor") {
       methods.add("thread/read");
+      if (
+        process.env.PEER_HISTORY_DIRECTORY &&
+        existsSync(join(process.env.PEER_HISTORY_DIRECTORY, "rewind-enabled"))
+      )
+        methods.add("thread/rollback");
       methods.add("thread/resume");
       if (process.env.PEER_CONTROL) {
         methods.add("turn/interrupt");
@@ -86,6 +92,7 @@ if (
       }),
     );
   }
+  log("exit", null);
   process.exit(0);
 }
 if (args.join() !== "app-server") throw new Error("Unexpected fixture command");

@@ -138,7 +138,7 @@ export class ThreadJournal {
   saveObservation(
     threadId: ThreadId,
     source: ExecutorSessionObservation["source"],
-    change: (old: ExecutorSessionObservation | null) => ExecutorSessionObservation,
+    change: (old: ExecutorSessionObservation | null) => ExecutorSessionObservation | null,
   ) {
     const updated = this.db
       .transaction(() => {
@@ -158,7 +158,7 @@ export class ThreadJournal {
           ? v.parse(ExecutorSessionObservationSchema, JSON.parse(previous.payload).value)
           : null;
         const next = change(prior);
-        if (prior === next) return false;
+        if (!next || prior === next) return false;
         this.record([{ objectType: "timelineItem", value: next }]);
         return true;
       })
@@ -186,7 +186,7 @@ export class ThreadJournal {
     }
     for (const wake of this.listeners) wake();
   }
-  private advanceClock() {
+  advanceClock() {
     const meta = this.meta();
     if (!meta) throw Error("Missing sync clock");
     const position = String(BigInt(meta.head) + 1n);

@@ -257,7 +257,19 @@ export async function connectCommands(
       );
       try {
         const request = await write;
-        return { request, receipt: await within(waiter.promise, 10000, "Command receipt") };
+        return {
+          request,
+          receipt: await within(
+            waiter.promise,
+            10000,
+            "Command receipt for " +
+              method +
+              " (" +
+              commandId +
+              ") on writer " +
+              instance.instanceId,
+          ),
+        };
       } finally {
         pending.delete(commandId);
       }
@@ -349,7 +361,7 @@ export async function sendFirstTask(
       })
       .immediate();
   } finally {
-    db.close();
+    db.close(true);
   }
   const { projectId, content } = input,
     { worktreeId } = frozen;

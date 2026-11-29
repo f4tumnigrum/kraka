@@ -1,3 +1,4 @@
+import { isTerminalRoundPhase } from "@kraka/protocol";
 import {
   comparePositions,
   keyString,
@@ -154,7 +155,17 @@ function threadWindow(threadId: ThreadId, rows: readonly ReadRow[], requested: r
         for (const id of state.route.questions) related("message", id);
     }
   }
-  for (const item of boundedEntries(historyEntries(rows))) add(item);
+  const inactive = new Set(
+    rows.flatMap((item) =>
+      item.row.objectType === "round" && item.row.value.rolledBackBy
+        ? [item.row.value.id as string]
+        : [],
+    ),
+  );
+  for (const item of boundedEntries(
+    historyEntries(rows.filter((r) => r.round === null || !inactive.has(r.round))),
+  ))
+    add(item);
   for (const item of rows) {
     const row = item.row;
     if (item.source !== threadId) continue;
@@ -162,8 +173,7 @@ function threadWindow(threadId: ThreadId, rows: readonly ReadRow[], requested: r
       row.objectType === "thread" ||
       (row.objectType === "todoRequest" &&
         (row.value.state.kind === "open" || requested.includes(row.value.id))) ||
-      (row.objectType === "round" &&
-        !["finished", "endedEarly", "notDelivered"].includes(row.value.attempt.phase.kind))
+      (row.objectType === "round" && !isTerminalRoundPhase(row.value.attempt.phase))
     )
       add(item);
   }

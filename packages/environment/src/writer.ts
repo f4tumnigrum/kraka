@@ -129,7 +129,7 @@ export async function openWriter(stateDir: string, instanceId: HostInstanceId, d
           throw error;
         const instance = await confirmWriter(stateDirectory, deadline);
         if (instance) {
-          db.close();
+          db.close(true);
           return { kind: "existingInstance" as const, instance };
         }
         await Bun.sleep(Math.max(0, nextPoll - performance.now()));
@@ -171,18 +171,18 @@ export async function openWriter(stateDir: string, instanceId: HostInstanceId, d
               if (current.instance.instanceId === instanceId) rmSync(publicationPath);
             }
           } finally {
-            db.close();
+            db.close(true);
           }
         },
       };
     }
-    db.close();
+    db.close(true);
     return {
       kind: "unconfirmed" as const,
       reason: "writer present, endpoint unconfirmed" as const,
     };
   } catch (e) {
-    db.close();
+    db.close(true);
     throw e;
   }
 }

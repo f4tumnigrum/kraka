@@ -174,7 +174,8 @@ export class OrdinaryStops {
           : binding.family === "acp" && phase.kind === "handed"
             ? endpoint?.root
             : null;
-      if (!root) return reject("invalidState");
+      if (!root || ("root" in phase && binding.nativeSessionId !== phase.root.sessionId))
+        return reject("invalidState");
       if (!("endedAt" in phase) && (!endpoint || endpoint.root !== root))
         return reject("unsupported");
       const record: StopResult = {

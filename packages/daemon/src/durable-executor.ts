@@ -22,6 +22,7 @@ import {
   claimNext,
   recordInputEvidence,
   recordSteerSubmission,
+  recordSteerRead,
   advanceQueue,
   type FirstSendStore,
   type FrozenDelivery,
@@ -35,8 +36,10 @@ export async function resumeBinding(
   savedThreadId: ExecutorBinding["nativeSessionId"] | null,
   expectedEpoch: number,
   attemptId: Round["attempt"]["attemptId"],
+  threadTitle?: string,
 ) {
   const opened = await s.probe.driver(expectedEpoch).open(savedThreadId, attemptId, {
+    ...(threadTitle !== undefined && { threadTitle }),
     workingDirectory: s.cwd,
     additionalDirectories: [],
     environment: {},
@@ -45,7 +48,7 @@ export async function resumeBinding(
   });
   return { opened };
 }
-export type PreparedSession = Awaited<ReturnType<typeof resumeBinding>>;
+export type PreparedSession = Awaited<ReturnType<typeof resumeBinding>> & { installed?: true };
 export async function reconcileExecutor(
   store: FirstSendStore,
   initial: Round,
@@ -194,7 +197,13 @@ export async function dispatchExecutor(
     return failed("invalidState", "Saved executor changed");
   const { opened } =
     prepared ??
-    (await resumeBinding(selection, saved, previous?.epoch ?? legacy?.epoch ?? 0, attemptId));
+    (await resumeBinding(
+      selection,
+      saved,
+      previous?.epoch ?? legacy?.epoch ?? 0,
+      attemptId,
+      thread.title,
+    ));
   if (opened.kind === "rejected") return failed(opened.reason, opened.message);
   const session = opened.value;
   const content = turnContent(store, initial, reg.instanceId);
@@ -212,7 +221,8 @@ export async function dispatchExecutor(
     if (
       !sessionId ||
       (saved !== null && saved !== sessionId) ||
-      session.epoch !== (previous?.epoch ?? legacy?.epoch ?? 0) + 1 ||
+      session.epoch !== (previous?.epoch ?? legacy?.epoch ?? 0) + (prepared?.installed ? 0 : 1) ||
+      (prepared?.installed && previous?.attemptId !== attemptId) ||
       !isCurrent() ||
       signal.aborted ||
       store.directory(thread) !== cwd
@@ -249,13 +259,17 @@ export async function dispatchExecutor(
       if (!Bun.deepEquals(savedBinding(store, thread.id), previous))
         return { kind: "rejected" } as const;
       const claim = claimNext(store, thread.id, delivery, selection.probe.declaration.input);
-      if (claim.kind === "ok" && !replaceBinding(store, previous, nextBinding, legacy?.epoch))
+      if (
+        claim.kind === "ok" &&
+        !prepared?.installed &&
+        !replaceBinding(store, previous, nextBinding, legacy?.epoch)
+      )
         throw Error("executor binding changed");
       return claim;
     })();
     if (claim.kind === "rejected") return;
     revokeTools = await toolHost?.install(session, binding, initial, selection);
-    if (reg.family === "acp") {
+    if (reg.family === "acp" || reg.family === "opencode") {
       const current = readRound(store.db, roundId);
       if (current)
         store.setPhase(
@@ -308,13 +322,29 @@ export async function dispatchExecutor(
       return failed("invalidState", "Directory changed before delivery");
     const childSession = store.services.childTransfers.byRound(initial.id);
     const events = session.events()[Symbol.asyncIterator]();
-    const first = events.next();
+    const activeBinding = binding;
+    const nextEvent = async () => {
+      let next = await events.next();
+      while (!next.done && next.value.payload.kind === "sessionObservation") {
+        recordAdapterActivity(store.sync, activeBinding, roundId, next.value, null);
+        next = await events.next();
+      }
+      return next;
+    };
+    const first = nextEvent();
     void first.catch(() => {});
     const written = await session.invoke(
       { capabilityVersion: snapshot.version, support },
       { kind: "deliverInput", capability: "submitTextInput", ...ticket, input: claim.value.input },
     );
     if (written.kind === "rejected") return failed(written.reason, written.message);
+    if (
+      written.value.kind === "service" &&
+      Bun.deepEquals(written.value.result, { disposition: "handled" })
+    ) {
+      report({ kind: "handled", ...ticket, at: Date.now() });
+      return;
+    }
     if (written.value.kind !== "written" || written.value.deliveryId !== deliveryId)
       throw new Error("Unmatched delivery");
     report({ kind: "written", ...ticket, at: Date.now() });
@@ -343,19 +373,38 @@ export async function dispatchExecutor(
         matchesAdapterEvent(binding, event)
       )
         store.sync.observeQuota(initial, { resetAt: p.failure.resetAt });
+      if (
+        p.kind === "sessionLost" &&
+        p.observedAt !== undefined &&
+        matchesAdapterEvent(binding, event) &&
+        (p.failure.kind === "unexpectedExit" ||
+          p.failure.kind === "transportError" ||
+          p.failure.kind === "protocolError")
+      ) {
+        if (root) {
+          report({ kind: "sessionLost", ...ticket, at: p.observedAt, failure: p.failure });
+          emit({
+            kind: "executor.failed",
+            ...ids,
+            reason: p.failure.kind,
+            message: "Executor session lost",
+          });
+        } else failed("unsafeToRetry", "Executor session lost before root evidence");
+        return;
+      }
       if (p.kind === "contextOperation" && matchesAdapterEvent(binding, event)) {
         const endpoint = store.services.context.live.get(thread.id);
         if (endpoint?.binding === binding) store.services.context.observe(p.result, endpoint);
-        next = await events.next();
+        next = await nextEvent();
         continue;
       }
       if (todos.event(event)) {
-        next = await events.next();
+        next = await nextEvent();
         continue;
       }
-      if (p.kind === "sessionObservation" || p.kind === "fileChanged") {
+      if (p.kind === "sessionObservationLinked" || p.kind === "fileChanged") {
         recordAdapterActivity(store.sync, binding, roundId, event, root);
-        next = await events.next();
+        next = await nextEvent();
         continue;
       }
       if (
@@ -366,6 +415,9 @@ export async function dispatchExecutor(
       )
         throw new Error("Foreign executor event");
       switch (p.kind) {
+        case "steerRead":
+          recordSteerRead(store, thread.id, p.attemptId, p.messageId);
+          break;
         case "deliveryReceived":
           if (p.receipt.kind === "input")
             report({
@@ -376,10 +428,22 @@ export async function dispatchExecutor(
           break;
         case "roundStarted": {
           root = p.nativeRootTurnId;
+          const update = session.view.update?.(p, ids);
+          const policy =
+            update?.kind === "round.started" && update.enforcement === "adapter"
+              ? {
+                  toolPolicy: {
+                    selectedMode: update.selectedMode,
+                    effectiveMode: update.effectiveMode,
+                    supportedModes: update.supportedModes,
+                    enforcement: update.enforcement,
+                  },
+                }
+              : {};
           report({
             kind: "rootStarted",
             ...ticket,
-            root: { id: p.nativeRootTurnId, sessionId, beganAt: p.at },
+            root: { id: p.nativeRootTurnId, sessionId, beganAt: p.at, ...policy },
           });
           const stopSupport = snapshot.matrix.stopRound,
             readSupport = snapshot.matrix.readHistory;
@@ -437,7 +501,6 @@ export async function dispatchExecutor(
               );
             });
           }
-          const update = session.view.update?.(p, ids);
           if (update) emit(update);
           break;
         }
@@ -450,7 +513,13 @@ export async function dispatchExecutor(
           break;
         }
         case "contentDelta":
-          if ((reg.family === "acp" || childSession) && p.role === "assistant")
+          if (
+            p.role === "assistant" &&
+            (childSession ||
+              reg.family === "acp" ||
+              reg.family === "opencode" ||
+              p.finalText !== null)
+          )
             content(p.itemId, p.text, p.finalText);
           emit({
             kind: p.finalText === null ? "assistant.delta" : "assistant.final",
@@ -529,7 +598,7 @@ export async function dispatchExecutor(
           return;
         }
       }
-      next = await events.next();
+      next = await nextEvent();
     }
     throw new Error("executor session ended before its root");
   } catch {
