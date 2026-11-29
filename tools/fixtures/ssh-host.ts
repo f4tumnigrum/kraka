@@ -166,7 +166,12 @@ export async function startSshd(root: string, at: number, key: SshHostKey) {
     throw error;
   }
   child.unref();
-  return { address: "127.0.0.1" as const, port: at, pid: child.pid };
+  // The PID file names the listener itself, which is what a later stop signals.
+  return {
+    address: "127.0.0.1" as const,
+    port: at,
+    pid: Number(readFileSync(f.daemonPid, "utf8")),
+  };
 }
 
 /** Stop the fixture's own sshd by its PID file. sshd removes that file after closing its listener. */

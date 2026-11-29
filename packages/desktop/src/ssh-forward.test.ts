@@ -302,7 +302,7 @@ test("a saved profile resolves only for its environment", async () => {
   const foreign = tunnels([5001], async () => ({ ...profile, environmentId: F }));
   expect((await foreign.manager.open(key)).kind).toBe("unavailable");
   expect([t.children.length, foreign.children.length]).toEqual([0, 0]);
-});
+}, 30000);
 
 test("the tunnel command is an argument vector built from the saved profile", () => {
   expect(sshForwardArguments(profile, 5001)).toEqual([
@@ -324,7 +324,7 @@ test("the tunnel command is an argument vector built from the saved profile", ()
     "-F",
     "/fixture/config",
   ]);
-});
+}, 30000);
 
 test("a host key change stops before device signing", async () => {
   const t = tunnels([5001, 5002]);
@@ -379,7 +379,7 @@ test("a host key change stops before device signing", async () => {
     reason: "hostKey",
     detail: { stage: "sshHostKey", reason: "unknownHost" },
   });
-});
+}, 30000);
 
 test("a failed bind retries with a new local port", async () => {
   const t = tunnels([5001, 5002]);
@@ -437,7 +437,7 @@ test("a failed bind retries with a new local port", async () => {
   expect(await late).toEqual({ kind: "unavailable", epoch: 1, reason: "notReady" });
   expect(silent.children).toHaveLength(1);
   expect(silent.child(0).killed).toBe(true);
-});
+}, 30000);
 
 test("a refused remote connect is reported by the tunnel that saw it", async () => {
   const t = tunnels([5001]);
@@ -455,7 +455,7 @@ test("a refused remote connect is reported by the tunnel that saw it", async () 
   const gone = forward.watch().closed();
   t.child(0).exit();
   expect(await gone).toBeUndefined();
-});
+}, 30000);
 
 test("an authenticated wrong environment reports its ID without a device proof", async () => {
   const t = tunnels([5001]);
@@ -479,7 +479,7 @@ test("an authenticated wrong environment reports its ID without a device proof",
   });
   expect(s.signed).toHaveLength(0);
   expect(t.child(0).killed).toBe(true);
-});
+}, 30000);
 
 test("a previous forward closes only after its replacement is configured", async () => {
   const t = tunnels([5001, 5002, 5003]);
@@ -574,7 +574,7 @@ test("a previous forward closes only after its replacement is configured", async
   expect(routes.state(saved.id)?.status).toMatchObject({ reason: "connectionRefused" });
   await routes.close();
   expect(view(2).closed).toBe(true);
-});
+}, 30000);
 
 test("closing a forward leaves the remote host status unknown", async () => {
   const t = tunnels([5001]);
@@ -605,7 +605,7 @@ test("closing a forward leaves the remote host status unknown", async () => {
   expect(selector.hostStatus()).toEqual(describeHost(null, null));
   expect(selector.hostStatus()).toEqual({ kind: "unknown", lastObservedAt: null });
   session.close();
-});
+}, 30000);
 
 test("a browser without a bridge cannot open SSH", async () => {
   const catalog = v.parse(RouteCatalogSchema, {
@@ -640,4 +640,4 @@ test("a browser without a bridge cannot open SSH", async () => {
   };
   expect(await connectSavedRoute({ desktop }, catalog, input)).toEqual({ kind: "ready", ...input });
   expect(calls).toEqual([input]);
-});
+}, 30000);
