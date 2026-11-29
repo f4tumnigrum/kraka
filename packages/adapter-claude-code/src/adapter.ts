@@ -24,6 +24,7 @@ import type {
 } from "@kraka/environment";
 import { ClaudeCodeSessionHandle, within } from "./session";
 import { sameBinding, ok, rejected } from "./approvals";
+import { claudeHistoryUnscoped, discoverClaudeHistory } from "./history";
 import sdk from "../node_modules/@anthropic-ai/claude-agent-sdk/package.json";
 export { ClaudeCodeSessionHandle } from "./session";
 export type ClaudeCodeAdapterFactory = () => ProviderAdapter<
@@ -55,7 +56,10 @@ const supported = new Set<CapabilityId>([
   "configureWorkspace",
   "configureEnvironment",
 ]);
-function capabilities(version: number): CapabilityDeclaration<"claude-code"> {
+function capabilities(
+  version: number,
+  scopedHistory = false,
+): CapabilityDeclaration<"claude-code"> {
   const unsupported = {
     kind: "unsupported",
     reason: "Unavailable in this Claude SDK integration",
@@ -77,7 +81,14 @@ function capabilities(version: number): CapabilityDeclaration<"claude-code"> {
     matrix: v.parse(
       CapabilityMatrixSchema,
       Object.fromEntries(
-        CAPABILITY_IDS.map((key) => [key, supported.has(key) ? { kind: "native" } : unsupported]),
+        CAPABILITY_IDS.map((key) => [
+          key,
+          supported.has(key) || (key === "readHistory" && scopedHistory)
+            ? { kind: "native" }
+            : key === "readHistory"
+              ? { kind: "unsupported", reason: claudeHistoryUnscoped }
+              : unsupported,
+        ]),
       ),
     ),
     input: { ...none, receipt: "proof" },
@@ -165,6 +176,10 @@ export function createClaudeCodeAdapter(
       return rejected("invalidCapabilitySnapshot");
     if (permit.capabilityVersion !== version || permit.capability !== cmd.capability)
       return rejected("invalidState");
+    if (!("handle" in target) && cmd.kind === "service" && cmd.request.kind === "discover") {
+      const page = await discoverClaudeHistory(launch?.environment ?? {}, cmd.request);
+      return page.kind === "ok" ? ok({ kind: "service", result: page.value }) : page;
+    }
     if (
       !("handle" in target) ||
       cmd.capability === "generateText" ||
@@ -203,7 +218,9 @@ export function createClaudeCodeAdapter(
     invoke,
     async capabilities(i) {
       if (i.family !== "claude-code") return rejected("wrongFamily");
-      return valid(i) ? ok(capabilities(version)) : rejected("notFound");
+      return valid(i)
+        ? ok(capabilities(version, !!launch?.environment?.CLAUDE_CONFIG_DIR))
+        : rejected("notFound");
     },
     async open({ instance, setup, attemptId, resume }) {
       if (instance.family !== "claude-code") return rejected("wrongFamily");

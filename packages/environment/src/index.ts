@@ -1,3 +1,15 @@
+export {
+  NativeSessionImports,
+  canonicalNativeSource,
+  nativeSourceKey,
+  readNativeImport,
+  readNativeImportForThread,
+  type ImportResult,
+  type NativeHistoryHost,
+  type NativeHistoryInstance,
+  type NativeImportBounds,
+  type NativeImportHooks,
+} from "./native-session-import";
 export { QuotaRefresh } from "./quota-refresh";
 export type { QuotaClock, QuotaSignal, QuotaTarget } from "./quota-refresh";
 export { readThreadUsage, recordUsageEvent } from "./thread-usage";
