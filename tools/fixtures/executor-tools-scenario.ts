@@ -18,6 +18,7 @@ import { connectCommands } from "../../packages/cli-client/src/first-send";
 import { SqliteThreadCache } from "../../packages/cli-client/src/thread-cache";
 import { executorPublicKey } from "../../packages/daemon/src/executor-tool-host";
 import { connectReplica } from "./thread-resume";
+import { connectGitClient } from "../../packages/cli-client/src/git-client";
 import { startPairedProject } from "./paired-project";
 import { accepted } from "./first-send";
 import { seedGit, git } from "./isolated-start";
@@ -196,12 +197,19 @@ async function openScenario(dir: string, stop: string) {
     try {
       await disconnect();
       if (active) {
-        active.client.close();
+        const writer = active;
+        writer.client.close();
         try {
-          await control("close");
-          await active.child.exited;
+          if (writer.child.exitCode === null && writer.child.signalCode === null) {
+            try {
+              await control("close");
+            } catch (error) {
+              if (writer.child.exitCode === null && writer.child.signalCode === null) throw error;
+            }
+          }
+          await writer.child.exited;
         } finally {
-          await terminate(active.child);
+          await terminate(writer.child);
         }
       }
     } finally {
@@ -281,6 +289,22 @@ async function openScenario(dir: string, stop: string) {
       config,
       cwd,
       close,
+      send(method: string, payload: unknown, command: CommandId = id()) {
+        return current().client.send(method, payload, command);
+      },
+      gitClient(onUpdate: Parameters<typeof connectGitClient>[2]) {
+        const device = pairing.owner.device;
+        return connectGitClient(
+          current().publication.endpoint,
+          {
+            identity: pairing.identity,
+            principal: pairing.owner.principal,
+            signer: { kind: "device", deviceId: device.deviceId, keyId: device.keyId },
+            sign: (message) => device.sign(message),
+          },
+          onUpdate,
+        );
+      },
       read,
       async start(text: string, isolated = false) {
         const r = accepted(
