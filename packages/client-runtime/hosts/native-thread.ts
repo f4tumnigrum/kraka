@@ -283,6 +283,7 @@ export function observeNativeThread(options: {
       "perStreamFlowControl",
       "binaryContentChunks",
       "timelineItems",
+      "attachmentTransfers",
     ],
     credentials: {
       identity: registration.identity,

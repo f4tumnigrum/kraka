@@ -40,6 +40,7 @@ type Connection = {
 type Installed = {
   grant: ExecutorToolGrant;
   key: ReturnType<typeof createPublicKey>;
+  canSend: () => boolean;
   canRead: () => boolean;
   invoke: (request: SignedRequest, observe?: boolean) => CommandReceipt;
   listBranches: (
@@ -234,6 +235,8 @@ export class ExecutorToolHost {
     const installed: Installed = {
       grant,
       key: keys.publicKey,
+      canSend: () =>
+        !!this.access.ceiling(owner, { kind: "thread", threadId: thread.id }, "thread.send"),
       canRead: () =>
         !!this.access.ceiling(owner, { kind: "thread", threadId: thread.id }, "thread.view"),
       invoke: (request, observe = false) =>
@@ -300,6 +303,8 @@ export class ExecutorToolHost {
   canDisclose(grant: ExecutorToolGrant, request: SignedRequest) {
     const entry = this.installed.get(grant.keyId);
     if (!entry || !this.store.services.executorTools.isCurrent(grant)) return false;
+    if (request.method === "attachment.download") return entry.canRead();
+    if (request.method.startsWith("attachment.")) return entry.canSend();
     if (
       request.method === "thread.inspectCheckout" ||
       request.method === "git.listBranches" ||

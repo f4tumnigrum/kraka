@@ -6,6 +6,7 @@ export type { AccountBinding, PriceTable, QuotaObservation } from "./account-usa
 export * from "./access-store";
 export * from "./adapter-contract";
 export * from "./branch-operations";
+export * from "./attachments";
 export * from "./app-callback";
 export * from "./capture-boundary";
 export type { WriterStartupMark } from "./capture-timing";

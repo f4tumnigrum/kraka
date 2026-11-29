@@ -8,6 +8,7 @@ import {
   CommandReceiptSchema,
   RequestSignerSchema,
   ExecutorPrincipalSchema,
+  MessageIdSchema,
   type ThreadId,
   type AttemptId,
   type CommandId,
@@ -29,6 +30,8 @@ const row = v.object({
   event: v.string(),
   attempt: v.optional(v.string()),
   id: v.optional(v.string()),
+  commandId: v.optional(v.string()),
+  messageId: v.optional(v.string()),
   text: v.optional(v.string()),
   kind: v.optional(v.string()),
   publication: v.optional(InstancePublicationSchema),
@@ -44,6 +47,12 @@ const row = v.object({
   instanceId: v.optional(v.string()),
   taskId: v.optional(v.string()),
   transferId: v.optional(v.string()),
+  attachmentId: v.optional(v.string()),
+  offsetBytes: v.optional(v.number()),
+  at: v.optional(v.number()),
+  expired: v.optional(v.number()),
+  references: v.optional(v.array(v.unknown())),
+  claims: v.optional(v.array(v.unknown())),
   parentMessageId: v.optional(v.string()),
   returnedAt: v.optional(v.number()),
   reason: v.optional(v.string()),
@@ -87,7 +96,16 @@ async function openScenario(dir: string, stop: string) {
   });
   const until = async (
     event: string,
-    fields: { id?: string; attempt?: string; text?: string } = {},
+    fields: {
+      id?: string;
+      attempt?: string;
+      text?: string;
+      commandId?: string;
+      messageId?: string;
+      attachmentId?: string;
+      offsetBytes?: number;
+      at?: number;
+    } = {},
     since = 0,
   ) => {
     const entry = await log
@@ -172,7 +190,7 @@ async function openScenario(dir: string, stop: string) {
     return (await until("ack", { id: key }, since)).result;
   }
   async function disconnect() {
-    for (const s of sockets.splice(0)) await s.close();
+    await Promise.allSettled(sockets.splice(0).map((socket) => socket.close()));
     for (const c of caches.splice(0)) c.close();
   }
   async function close() {
@@ -303,7 +321,7 @@ async function openScenario(dir: string, stop: string) {
         await until("start", { attempt: r.attemptId });
         return r;
       },
-      async executorSocket(attempt: AttemptId, threadId: ThreadId) {
+      async executorSocket(attempt: AttemptId, threadId: ThreadId, minor: 0 | 1 | 2 | 3 = 0) {
         const key = toolKeys.get(attempt),
           opened = await until("open", { attempt });
         if (!key) throw Error("Missing installed key");
@@ -329,6 +347,7 @@ async function openScenario(dir: string, stop: string) {
               }).toString("base64url"),
           },
           cache,
+          { minor },
         );
         sockets.push(socket);
         return socket;
@@ -345,7 +364,7 @@ async function openScenario(dir: string, stop: string) {
         if (!done.receipt) throw Error("Missing receipt");
         return done.receipt;
       },
-      async device(which: "owner" | "mobile", thread: ThreadId) {
+      async device(which: "owner" | "mobile", thread: ThreadId, minor: 0 | 1 | 2 | 3 = 1) {
         const dev = which === "owner" ? pairing.owner : mobile;
         const cache = new SqliteThreadCache(join(dir, crypto.randomUUID() + ".sqlite"), which);
         caches.push(cache);
@@ -354,13 +373,13 @@ async function openScenario(dir: string, stop: string) {
           pairing.identity,
           dev,
           cache,
-          { minor: 1 },
+          { minor },
         );
         sockets.push(socket);
         const sub = await socket.client.open(thread, null);
         if ((await sub.receipt).kind !== "accepted") throw Error("Denied thread read");
         await socket.until(() => socket.heads.length > 0, "installed thread");
-        return socket;
+        return { ...socket, deviceId: dev.device.deviceId };
       },
       async restart(hold: boolean) {
         await disconnect();

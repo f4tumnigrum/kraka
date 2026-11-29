@@ -1,3 +1,4 @@
+import { ownerForUpload } from "./attachments";
 import { isTerminalRoundPhase } from "@kraka/protocol";
 import { changeThreadLifecycle } from "./thread-lifecycle";
 import * as v from "valibot";
@@ -8,6 +9,7 @@ import {
   ThreadIdSchema,
   RoundIdSchema,
   MessageSchema,
+  MessageIdSchema,
   RoundSchema,
   type CommandId,
   type EnvironmentId,
@@ -103,12 +105,33 @@ export function acceptFirstInput({
       const project = readProject(transaction.db, projectId);
       if (!project?.root || project.environmentId !== verifiedActor.environmentId)
         return reject(commandId, "notFound");
-      if (content.attachments.length || content.references.length)
+      if (content.references.some((ref) => ref.kind !== "mention"))
         return reject(commandId, "unsupported");
       if (worktreeId === null && transaction.services.rollbacks.reserves(project.root.realPath))
         return reject(commandId, "invalidState");
       const threadId = v.parse(ThreadIdSchema, crypto.randomUUID()),
         roundId = v.parse(RoundIdSchema, crypto.randomUUID());
+      const messageId = v.parse(MessageIdSchema, crypto.randomUUID());
+      const claim = transaction.services.attachments.prepareClaim(
+        content.attachments.map((reference) => ({ reference })),
+        {
+          owner: ownerForUpload(verifiedActor),
+          threadId,
+          projectId,
+          address: { commandId, threadId, messageId },
+        },
+        transaction.services.attachments.clock(),
+      );
+      if (claim.kind === "rejected")
+        return {
+          kind: "rejected",
+          commandId,
+          failure: {
+            kind: "attachmentRefused",
+            attachmentId: claim.attachmentId,
+            reason: claim.reason,
+          },
+        };
       const directory =
         worktreeId !== null
           ? acceptIsolatedStart({
@@ -154,8 +177,9 @@ export function acceptFirstInput({
       if (worktreeId === null && !transaction.directory(thread))
         return reject(commandId, "invalidState");
 
+      claim.commit();
       const message = v.parse(MessageSchema, {
-        id: crypto.randomUUID(),
+        id: messageId,
         threadId: thread.id,
         roundId,
         ...content,
