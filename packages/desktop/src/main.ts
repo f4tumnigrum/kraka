@@ -1,12 +1,11 @@
+import { readActiveRelease } from "@kraka/client-runtime/installed-release";
 import { app, BrowserWindow, ipcMain, dialog, Notification, shell, powerMonitor } from "electron";
 import { join, basename } from "node:path";
-import { stat, readFile } from "node:fs/promises";
+import { stat } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import * as v from "valibot";
 import {
   DESKTOP_IPC,
-  ActiveReleasePointerSchema,
-  releaseDirectory,
   AttachmentIdSchema,
   EnvironmentIdSchema,
   ThreadIdSchema,
@@ -27,19 +26,7 @@ async function launch() {
   const threadId = v.parse(ThreadIdSchema, app.commandLine.getSwitchValue("thread-id"));
   const appDir = app.getAppPath();
   const prefix = join(appDir, "..");
-  const bin =
-    process.platform === "win32"
-      ? join(
-          prefix,
-          releaseDirectory(
-            v.parse(
-              ActiveReleasePointerSchema,
-              JSON.parse(await readFile(join(prefix, "active.json"), "utf8")),
-            ),
-          ),
-          "kraka.exe",
-        )
-      : join(prefix, "bin", "kraka");
+  const { executable: bin } = await readActiveRelease(prefix);
   const stateDir = app.commandLine.getSwitchValue("state-dir");
   if (!stateDir) throw Error("Missing environment state directory");
   const instances = desktopInstances(bin, stateDir);
@@ -228,9 +215,37 @@ async function launch() {
         bridge,
       ),
     );
-  app.once("before-quit", (event) => {
+  let quitting = false,
+    approved = false;
+  app.on("before-quit", (event) => {
+    if (approved) return;
     event.preventDefault();
-    void instances.close().finally(() => app.quit());
+    if (quitting) return;
+    quitting = true;
+    void (async () => {
+      if (instances.ownsWriter()) {
+        const choice = await dialog.showMessageBox({
+          type: "question",
+          message: "Quit Kraka and stop the local environment?",
+          buttons: ["Keep running", "Quit"],
+          defaultId: 0,
+          cancelId: 0,
+        });
+        if (choice.response !== 1) {
+          quitting = false;
+          return;
+        }
+      }
+      await instances.close();
+      approved = true;
+      app.quit();
+    })();
+  });
+  window.on("close", (event) => {
+    if (process.platform !== "darwin" && !approved && instances.ownsWriter()) {
+      event.preventDefault();
+      app.quit();
+    }
   });
   const foreground = () => viewer?.foreground();
   powerMonitor.on("resume", foreground);

@@ -92,3 +92,10 @@ export { writerStart, worktreeWorkerCommand } from "./worktree-worker";
 export * from "./worktrees";
 export * from "./writer";
 export { turnContent } from "./turn-content";
+export {
+  serviceManager,
+  type ServiceManagerPort,
+  type ServiceRegistration,
+  type NativeService,
+  type ManagerRecord,
+} from "./service-registration";

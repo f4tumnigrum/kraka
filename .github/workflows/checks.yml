@@ -381,3 +381,65 @@ jobs:
         with:
           name: desktop-handoff-routed
           path: ${{ runner.temp }}/desktop-handoff.log
+
+  service:
+    name: Native service ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04, windows-2022]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - run: bun tools/fixtures/ci-electron.ts
+      - run: bun run --filter @kraka/desktop build
+      - name: Prepare the disposable native manager
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun -e 'import {join,resolve} from "node:path";console.log("CASE_DIR="+join(process.env.RUNNER_TEMP,"kraka-service-"+process.env.GITHUB_RUN_ID+"-"+process.env.GITHUB_RUN_ATTEMPT))' >> "$GITHUB_ENV"
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            sudo loginctl enable-linger "$(id -un)"
+            sudo systemctl start "user@$(id -u).service"
+            echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+            echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus" >> "$GITHUB_ENV"
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+      - name: Reserve the service and record native versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun tools/service-fixture.ts up --dir "$CASE_DIR" | tee .build/service-manifest.json
+          bun tools/service-fixture.ts check --dir "$CASE_DIR"
+      - name: Verify the four native service cases
+        shell: bash
+        run: |
+          set -euo pipefail
+          run=(bun test tools/service-daemon.live.test.ts --reporter=junit --reporter-outfile=.build/service.xml)
+          if [[ "$RUNNER_OS" == Linux ]]; then run=(xvfb-run -a "${run[@]}"); fi
+          "${run[@]}"
+          python - <<'PY'
+          from collections import Counter
+          import xml.etree.ElementTree as ET
+          cases = ET.parse(".build/service.xml").findall(".//testcase")
+          expected = ["Desktop's last window", "Desktop quit with two owners", "Broken registration", "Competing launch"]
+          assert Counter(c.get("name") for c in cases) == Counter(expected)
+          assert all(c.find(tag) is None for c in cases for tag in ("skipped","failure","error"))
+          PY
+      - name: Release the disposable service
+        if: always() && env.CASE_DIR != ''
+        shell: bash
+        run: bun tools/service-fixture.ts down --dir "$CASE_DIR"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: service-${{ matrix.os }}
+          path: |
+            .build/service-manifest.json
+            .build/service.xml

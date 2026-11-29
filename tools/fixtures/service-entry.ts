@@ -1,0 +1,18 @@
+import { channel } from "node:diagnostics_channel";
+import { appendFileSync } from "node:fs";
+import { join } from "node:path";
+import * as v from "valibot";
+
+const event = v.object({
+  kind: v.string(),
+  stateDirectory: v.string(),
+  instanceId: v.string(),
+  pid: v.number(),
+});
+channel("kraka.directory-writer").subscribe((raw) => {
+  const value = v.parse(event, raw);
+  appendFileSync(join(value.stateDirectory, "writer-events.jsonl"), JSON.stringify(value) + "\n", {
+    mode: 0o600,
+  });
+});
+await import("../../packages/daemon/src/index");

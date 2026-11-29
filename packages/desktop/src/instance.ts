@@ -26,7 +26,7 @@ export function desktopInstances(executable: string, stateDir: string) {
       ),
     );
   async function start(): Promise<"running" | "externallyOwned"> {
-    const child = spawn(executable, ["start", "--state-dir", stateDir, "--print-pairing"], {
+    const child = spawn(executable, ["desktop-start", "--state-dir", stateDir], {
       stdio: ["pipe", "pipe", "ignore"],
     });
     const exit = once(child, "close");
@@ -55,7 +55,7 @@ export function desktopInstances(executable: string, stateDir: string) {
       const handle = {
         instance: actual,
         async stop() {
-          child.kill();
+          child.stdin.end("stop-owned\n");
           await exit;
         },
       };
@@ -76,6 +76,7 @@ export function desktopInstances(executable: string, stateDir: string) {
   let pending = Promise.resolve<"running" | "externallyOwned" | "stopped">("stopped");
   return {
     read,
+    ownsWriter: () => owned !== null,
     async close() {
       await pending.catch(() => {});
       if (owned) await localEnvironment("stopOwned", await read(), owned, start);

@@ -1,0 +1,47 @@
+param([ValidateSet("prepare","claim","duplicate","remove")][string]$Action,[string]$Root,[string]$Name)
+$ErrorActionPreference = 'Stop'
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $Name -notmatch '^kraka[0-9a-f]{12}$') { throw 'Disposable Windows runner required' }
+$credential = Join-Path $Root 'credential.xml'
+if ($Action -eq 'prepare') {
+  $bytes = New-Object byte[] 32
+  $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+  try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+  $password = ConvertTo-SecureString ('K!9a'+[Convert]::ToBase64String($bytes)) -AsPlainText -Force
+  $user = New-LocalUser $Name -Password $password -Description ('Kraka disposable '+$Name)
+  [PSCredential]::new(($env:COMPUTERNAME+'\'+$Name), $password) | Export-Clixml -LiteralPath $credential
+  $cfg = Join-Path $Root 'rights.inf'
+  secedit /export /cfg $cfg /areas USER_RIGHTS /quiet
+  if ($LASTEXITCODE) {throw 'Cannot read logon rights'}
+  $lines = @(Get-Content $cfg)
+  $right = @($lines | Where-Object {$_ -match '^SeServiceLogonRight\s*='}) | Select-Object -First 1
+  if ($right) { $lines = $lines.Replace($right, ($right.TrimEnd()+',*'+$user.SID.Value)) }
+  else { $lines = $lines -replace '^\[Privilege Rights\]$', ("[Privilege Rights]`r`nSeServiceLogonRight = *"+$user.SID.Value) }
+  $lines | Set-Content $cfg -Encoding Unicode
+  secedit /configure /db (Join-Path $Root 'rights.sdb') /cfg $cfg /areas USER_RIGHTS /quiet
+  if ($LASTEXITCODE) {throw 'Cannot grant service logon'}
+  icacls $Root /grant ("${Name}:(RX)") | Out-Null
+  if ($LASTEXITCODE) {throw 'Cannot traverse test directory'}
+} elseif ($Action -eq 'claim') {
+  $state = Join-Path $Root 'service/state'
+  icacls (Join-Path $Root 'prefix') /grant ("${Name}:(OI)(CI)RX") /T | Out-Null
+  if ($LASTEXITCODE) {throw 'Cannot grant launch access'}
+  icacls (Split-Path $state) /grant ("${Name}:(RX)") | Out-Null
+  icacls $state /grant:r ("${Name}:(OI)(CI)F") '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' /T | Out-Null
+  if ($LASTEXITCODE) {throw 'Cannot grant directory access'}
+  $old = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+  icacls $state /remove:g ("*"+$old) /T | Out-Null
+  icacls $state /setowner $Name /T | Out-Null
+  if ($LASTEXITCODE) {throw 'Cannot assign owner'}
+} elseif ($Action -eq 'duplicate') {
+  $cred = Import-Clixml -LiteralPath $credential
+  $state = Join-Path $Root 'service/state'
+  $p = Start-Process -FilePath $env:KRAKA_CASE_EXE -ArgumentList ('start --state-dir "'+$state+'"') -Credential $cred -WorkingDirectory $state -Wait -PassThru -RedirectStandardOutput (Join-Path $Root 'duplicate.json')
+  if ($p.ExitCode) {throw 'Duplicate launch failed'}
+  Get-Content (Join-Path $Root 'duplicate.json') -Raw
+} else {
+  $user = Get-LocalUser -Name $Name -ErrorAction SilentlyContinue
+  if ($user) {
+    if ($user.Description -ne ('Kraka disposable '+$Name)) {throw 'Foreign OS account'}
+    Remove-LocalUser -SID $user.SID
+  }
+}

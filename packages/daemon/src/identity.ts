@@ -54,7 +54,7 @@ export interface IdentityPort {
   registration(signer: ClientAuthentication["signer"]): IdentityDevice | null;
   configuration: Pick<
     SessionConfiguration,
-    "version" | "environment" | "executors" | "description"
+    "version" | "environment" | "executors" | "description" | "upgrade"
   >;
   request(device: IdentityDevice, request: SignedRequest): CommandReceipt | Promise<CommandReceipt>;
   login?(

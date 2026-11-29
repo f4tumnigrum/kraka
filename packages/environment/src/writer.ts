@@ -1,3 +1,4 @@
+import { channel } from "node:diagnostics_channel";
 import { Database } from "bun:sqlite";
 import {
   mkdirSync,
@@ -15,6 +16,7 @@ import type { HostInstanceId } from "@kraka/protocol";
 import * as v from "valibot";
 import { InstancePublicationSchema, observeWriter, type InstancePublication } from "./migrations";
 
+const events = channel("kraka.directory-writer");
 declare const KRAKA_RELEASE_VERSION: string;
 function writeAtomic(path: string, value: string) {
   const temp = `${path}.${crypto.randomUUID()}`;
@@ -144,6 +146,7 @@ export async function openWriter(stateDir: string, instanceId: HostInstanceId, d
       };
       const decision = observeWriter(identity, { kind: "acquired", owner: identity });
       if (decision.kind !== "writer") throw new Error("Cannot confirm directory writer");
+      events.publish({ kind: "acquired", ...identity, pid: process.pid });
       let published: InstancePublication | null = null;
       const key = randomBytes(32).toString("hex");
       return {
@@ -156,6 +159,7 @@ export async function openWriter(stateDir: string, instanceId: HostInstanceId, d
             pid: process.pid,
           });
           writeAtomic(publicationPath, JSON.stringify({ instance: published, proofKey: key }));
+          events.publish({ kind: "published", ...published });
           return published;
         },
         confirm(nonce: string) {
@@ -171,7 +175,8 @@ export async function openWriter(stateDir: string, instanceId: HostInstanceId, d
               if (current.instance.instanceId === instanceId) rmSync(publicationPath);
             }
           } finally {
-            db.close();
+            db.close(true);
+            events.publish({ kind: "released", ...identity, pid: process.pid });
           }
         },
       };
