@@ -7,6 +7,7 @@ import {
   createPairingInvite,
   openStore,
   openWriter,
+  ownDaemonDescendants,
   registerProject,
 } from "@kraka/environment";
 import {
@@ -19,6 +20,7 @@ import {
   type PairingPending,
 } from "@kraka/protocol";
 import * as v from "valibot";
+import { forgeReadOnControl } from "./signed-requests/forge";
 import { openAccessHost } from "./access";
 import { browserAssets, preflight } from "./browser-listener";
 import { ExecutorInstances } from "./executor-instances";
@@ -42,6 +44,7 @@ export async function startForeground(stateDir: string, mode: "print" | "open") 
   return measureWriterStartup((mark) => openForeground(stateDir, mode, mark));
 }
 async function openForeground(stateDir: string, mode: "print" | "open", mark: WriterStartupMark) {
+  await ownDaemonDescendants();
   const dir = await ownedDirectory(stateDir);
   const lock = await openWriter(
     dir,
@@ -60,6 +63,7 @@ async function openForeground(stateDir: string, mode: "print" | "open", mark: Wr
     closing ??= (async () => {
       process.off("SIGINT", close);
       process.off("SIGTERM", close);
+      process.off("disconnect", close);
       const errors: unknown[] = [];
       for (const stop of cleanup.reverse()) {
         try {
@@ -68,6 +72,7 @@ async function openForeground(stateDir: string, mode: "print" | "open", mark: Wr
           errors.push(error);
         }
       }
+      if (process.connected) process.disconnect?.();
       if (errors.length) throw new AggregateError(errors, "Foreground shutdown failed");
     })();
     return closing;
@@ -164,6 +169,8 @@ async function openForeground(stateDir: string, mode: "print" | "open", mark: Wr
       if (r.method === "executor.configure") return executors.configure(context, r.payload);
       if (r.method === "executor.refresh")
         return executors.refresh(context, r.payload, device.principal.ownerId);
+      if (r.method === "forge.account" || r.method === "project.repositorySource")
+        return forgeReadOnControl(r, store, actor);
       if (r.method === "project.register") {
         const response = registerProject({ ...context, environmentId, ...r.payload });
         if (response.kind === "accepted" && response.result.kind === "projectRegistered")
@@ -217,6 +224,7 @@ async function openForeground(stateDir: string, mode: "print" | "open", mark: Wr
       mark("publish");
       emit({ kind: "ready", publication });
     });
+    if (process.connected) process.once("disconnect", close);
     process.once("SIGINT", close);
     process.once("SIGTERM", close);
     const url = new URL("/", listener.origin);

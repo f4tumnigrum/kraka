@@ -5,6 +5,7 @@ import {
   type FixtureThreadCommand,
   type FixtureSettingReply,
 } from "./thread-connection";
+import { rollbackRuntime } from "./rollback-native";
 import { ExecutorInstances } from "./executor-instances";
 import {
   dispatchExecutor,
@@ -96,6 +97,7 @@ export function threadWork<H extends object>(
   lifecycle?: WriterLifecycle,
   stops = new OrdinaryStops(transaction),
 ) {
+  transaction.services.rollbacks.runtime = rollbackRuntime(transaction, executors, actor, authHost);
   const gitStatusCache = new GitStatusCache(Date.now, lifecycle?.gitProcess);
   const turns = new Map<string, Promise<void>>();
   const controller = new AbortController();
@@ -475,7 +477,8 @@ export function threadWork<H extends object>(
       entry = await executors.lookup(id, actor.id, projectId);
     if (!accepting) throw Error("Writer closed");
     const model = req.payload.model;
-    const chosen = executors.select(entry, model, req.payload.requestedMode);
+    const requestedMode = req.payload.requestedMode ?? req.payload.permission;
+    const chosen = executors.select(entry, model, requestedMode);
     const authorizedMode = () =>
       !grantCeiling ||
       (chosen &&
@@ -494,6 +497,7 @@ export function threadWork<H extends object>(
             ? null
             : "unsupported"
           : replay &&
+              (!requestedMode || requestedMode === "ask") &&
               (!model || (model.id === replay.modelId && !Object.keys(model.options).length))
             ? null
             : "unsupported",
@@ -520,18 +524,20 @@ export function threadWork<H extends object>(
     });
     publish();
     const dispatched = Bun.sleep(0);
-    startupRecovery = dispatched
-      .then(() => transaction.recovery.run(controller.signal))
+    const dispatchWork = dispatched.then(() => {
+      if (accepting) afterReady();
+    });
+    startupRecovery = Promise.all([
+      dispatchWork,
+      dispatched.then(() => transaction.recovery.run(controller.signal)),
+    ])
+      .then(() => {})
       .finally(() => {
         startupRecoveryPending = false;
       });
 
     // The caller can print readiness before recovery or preparation starts synchronous Git.
-    void dispatched
-      .then(() => {
-        if (accepting) afterReady();
-      })
-      .catch((error) => console.error("Writer dispatch recovery failed", error));
+    void startupRecovery.catch((error) => console.error("Writer dispatch recovery failed", error));
   }
   const timer = setInterval(sweep, selectionSweepMs);
   timer.unref();
@@ -549,17 +555,22 @@ export function threadWork<H extends object>(
     get accepting() {
       return accepting;
     },
+    get recovered() {
+      return startupRecovery;
+    },
     get busy() {
       return startupRecoveryPending || !!turns.size || !!preparing.size;
     },
     async close() {
       accepting = false;
       clearInterval(timer);
-      gitStatusCache.close();
+      const gitStopped = gitStatusCache.close();
       controller.abort();
 
       await Promise.allSettled([
+        gitStopped,
         startupRecovery,
+        ...recovering.values(),
         ...turns.values(),
         ...preparing.values(),
         ...draining(transaction),

@@ -20,6 +20,7 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 | `input.editQueued` | `thread.send` | thread |
 | `input.cancelQueued` | `thread.send` | thread |
 | `input.reorderQueue` | `thread.send` | thread |
+| `checkpoint.previewRollback` | `thread.view` | thread |
 | `checkpoint.readRollbackPart` | `thread.view` | thread |
 | `checkpoint.retryDialogue` | `thread.send` | thread |
 | `checkpoint.retryFiles` | `workspace.change` | thread |
@@ -40,6 +41,8 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 | `app.confirm` | `owner.decide` | thread |
 | `app.updateNote` | `thread.send` | thread |
 | `environment.upgrade` | `environment.upgrade` | environment |
+| `forge.account` | `thread.view` | environment |
+| `project.repositorySource` | `thread.view` | project |
 | `forge.publish` | `workspace.change` | thread |
 | `forge.operation` | `thread.view` | thread |
 | `forge.fileReading` | `thread.view` | thread |
@@ -49,6 +52,7 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 | `checkpoint.rollbackDialogue` | `thread.send` | thread |
 | `checkpoint.restoreFiles` | `workspace.change` | thread |
 | `checkpoint.rollback` | `thread.send and workspace.change` | thread |
+| `terminal.list` | `term.view and thread.view` | thread |
 | `terminal.open` | `term.input` | thread |
 | `terminal.attach` | `term.view` | thread |
 | `terminal.control` | `term.input` | thread |
@@ -2229,6 +2233,22 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                             "unknown"
                           ],
                           "type": "string"
+                        },
+                        "failure": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "message"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -4306,6 +4326,30 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                     }
                   ]
                 },
+                "sessionPolicy": {
+                  "type": "object",
+                  "properties": {
+                    "supportedModes": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/PermissionMode"
+                      }
+                    },
+                    "enforcement": {
+                      "enum": [
+                        "native",
+                        "adapter",
+                        "unknown"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "supportedModes",
+                    "enforcement"
+                  ],
+                  "additionalProperties": false
+                },
                 "variables": {
                   "type": "array",
                   "items": {
@@ -4992,6 +5036,38 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "type": "object",
               "properties": {
                 "kind": {
+                  "const": "forgeAccount"
+                },
+                "account": {
+                  "$ref": "#/$defs/ForgeAccountView"
+                }
+              },
+              "required": [
+                "kind",
+                "account"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "repositorySource"
+                },
+                "source": {
+                  "$ref": "#/$defs/RepositorySource"
+                }
+              },
+              "required": [
+                "kind",
+                "source"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
                   "const": "forgeOperation"
                 },
                 "operation": {
@@ -5059,10 +5135,65 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "type": "object",
               "properties": {
                 "kind": {
+                  "const": "rollbackPreview"
+                },
+                "rewind": {
+                  "enum": [
+                    "verified",
+                    "unsupported",
+                    "unknown"
+                  ],
+                  "type": "string"
+                },
+                "restoreFiles": {
+                  "type": "boolean"
+                },
+                "maySubmit": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "kind",
+                "rewind",
+                "restoreFiles",
+                "maySubmit"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
                   "const": "checkpointRollback"
                 },
                 "progress": {
                   "$ref": "#/$defs/RollbackProgress"
+                },
+                "draft": {
+                  "type": "object",
+                  "properties": {
+                    "text": {
+                      "type": "string"
+                    },
+                    "references": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/MessageReference"
+                      }
+                    },
+                    "attachments": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/AttachmentReference"
+                      }
+                    }
+                  },
+                  "required": [
+                    "text",
+                    "references",
+                    "attachments"
+                  ],
+                  "additionalProperties": false
                 }
               },
               "required": [
@@ -5084,6 +5215,25 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "required": [
                 "kind",
                 "control"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "terminalList"
+                },
+                "sessions": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/TerminalSession"
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "sessions"
               ],
               "additionalProperties": false
             },
@@ -9233,7 +9383,11 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
           }
         },
         "enforcement": {
-          "const": "native"
+          "enum": [
+            "native",
+            "adapter"
+          ],
+          "type": "string"
         }
       },
       "required": [
@@ -9606,6 +9760,137 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "streamId",
     "consumedBytes",
     "limitBytes"
+  ],
+  "additionalProperties": false
+}
+```
+
+## ForgeAccount
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "login": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "id",
+    "login"
+  ],
+  "additionalProperties": false
+}
+```
+
+## ForgeAccountView
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "host": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[a-z0-9.-]+$"
+    },
+    "tools": {
+      "type": "object",
+      "properties": {
+        "git": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9][0-9A-Za-z.+-]{0,63}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "gh": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9][0-9A-Za-z.+-]{0,63}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "git",
+        "gh"
+      ],
+      "additionalProperties": false
+    },
+    "status": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "verified"
+            },
+            "account": {
+              "$ref": "#/$defs/ForgeAccount"
+            }
+          },
+          "required": [
+            "kind",
+            "account"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "unavailable"
+            },
+            "reason": {
+              "enum": [
+                "hostNotConfigured",
+                "toolMissing",
+                "notLoggedIn",
+                "loginExpired",
+                "forbidden",
+                "rateLimited",
+                "notVisible",
+                "unreachable",
+                "unexpectedResponse",
+                "rootUnavailable",
+                "noRemote",
+                "unsupportedRemote"
+              ],
+              "type": "string"
+            },
+            "message": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind",
+            "reason",
+            "message"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "required": [
+    "host",
+    "tools",
+    "status"
   ],
   "additionalProperties": false
 }
@@ -11193,6 +11478,43 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## ForgeRemote
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "enum": [
+        "upstream",
+        "origin"
+      ],
+      "type": "string"
+    },
+    "host": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[a-z0-9.-]+$"
+    },
+    "owner": {
+      "type": "string",
+      "minLength": 1
+    },
+    "repository": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "name",
+    "host",
+    "owner",
+    "repository"
+  ],
+  "additionalProperties": false
+}
+```
+
 ## ForgeRepository
 
 ```json
@@ -12322,6 +12644,33 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
           "type": "null"
         }
       ]
+    },
+    "toolPolicy": {
+      "type": "object",
+      "properties": {
+        "selectedMode": {
+          "$ref": "#/$defs/PermissionMode"
+        },
+        "effectiveMode": {
+          "$ref": "#/$defs/PermissionMode"
+        },
+        "supportedModes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PermissionMode"
+          }
+        },
+        "enforcement": {
+          "const": "adapter"
+        }
+      },
+      "required": [
+        "selectedMode",
+        "effectiveMode",
+        "supportedModes",
+        "enforcement"
+      ],
+      "additionalProperties": false
     }
   },
   "required": [
@@ -15535,6 +15884,94 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## RepositorySource
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "projectId": {
+      "$ref": "#/$defs/ProjectId"
+    },
+    "root": {
+      "$ref": "#/$defs/ProjectRoot"
+    },
+    "remote": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ForgeRemote"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "status": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "resolved"
+            },
+            "repository": {
+              "$ref": "#/$defs/ForgeRepository"
+            }
+          },
+          "required": [
+            "kind",
+            "repository"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "unavailable"
+            },
+            "reason": {
+              "enum": [
+                "hostNotConfigured",
+                "toolMissing",
+                "notLoggedIn",
+                "loginExpired",
+                "forbidden",
+                "rateLimited",
+                "notVisible",
+                "unreachable",
+                "unexpectedResponse",
+                "rootUnavailable",
+                "noRemote",
+                "unsupportedRemote"
+              ],
+              "type": "string"
+            },
+            "message": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind",
+            "reason",
+            "message"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "required": [
+    "projectId",
+    "root",
+    "remote",
+    "status"
+  ],
+  "additionalProperties": false
+}
+```
+
 ## RollbackPart
 
 ```json
@@ -15813,40 +16250,85 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 
 ```json
 {
-  "type": "object",
-  "properties": {
-    "threadId": {
-      "$ref": "#/$defs/ThreadId"
-    },
-    "worktreeId": {
-      "$ref": "#/$defs/WorktreeId"
-    },
-    "roundId": {
-      "$ref": "#/$defs/RoundId"
-    },
-    "attemptId": {
-      "$ref": "#/$defs/AttemptId"
-    },
-    "captureId": {
-      "$ref": "#/$defs/CaptureId"
-    },
-    "boundary": {
-      "enum": [
-        "before",
-        "after"
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "worktreeId": {
+          "$ref": "#/$defs/WorktreeId"
+        },
+        "roundId": {
+          "$ref": "#/$defs/RoundId"
+        },
+        "attemptId": {
+          "$ref": "#/$defs/AttemptId"
+        },
+        "captureId": {
+          "$ref": "#/$defs/CaptureId"
+        },
+        "boundary": {
+          "enum": [
+            "before",
+            "after"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "threadId",
+        "worktreeId",
+        "roundId",
+        "attemptId",
+        "captureId",
+        "boundary"
       ],
-      "type": "string"
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "directoryId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "generation": {
+          "$ref": "#/$defs/WorktreeGeneration"
+        },
+        "roundId": {
+          "$ref": "#/$defs/RoundId"
+        },
+        "attemptId": {
+          "$ref": "#/$defs/AttemptId"
+        },
+        "captureId": {
+          "$ref": "#/$defs/CaptureId"
+        },
+        "boundary": {
+          "enum": [
+            "before",
+            "after"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "threadId",
+        "directoryId",
+        "generation",
+        "roundId",
+        "attemptId",
+        "captureId",
+        "boundary"
+      ],
+      "additionalProperties": false
     }
-  },
-  "required": [
-    "threadId",
-    "worktreeId",
-    "roundId",
-    "attemptId",
-    "captureId",
-    "boundary"
-  ],
-  "additionalProperties": false
+  ]
 }
 ```
 
@@ -15856,39 +16338,35 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 {
   "type": "object",
   "properties": {
-    "executorPolicy": {
+    "executor": {
       "type": "object",
       "properties": {
-        "supported": {
+        "nativeSessionId": {
+          "$ref": "#/$defs/NativeSessionId"
+        },
+        "selectedMode": {
+          "$ref": "#/$defs/PermissionMode"
+        },
+        "supportedModes": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/PermissionMode"
           }
         },
-        "selected": {
-          "$ref": "#/$defs/PermissionMode"
-        },
-        "effective": {
-          "$ref": "#/$defs/PermissionMode"
-        },
         "enforcement": {
           "enum": [
-            "native",
             "adapter",
+            "native",
             "unknown"
           ],
           "type": "string"
-        },
-        "sessionId": {
-          "$ref": "#/$defs/NativeSessionId"
         }
       },
       "required": [
-        "supported",
-        "selected",
-        "effective",
-        "enforcement",
-        "sessionId"
+        "nativeSessionId",
+        "selectedMode",
+        "supportedModes",
+        "enforcement"
       ],
       "additionalProperties": false
     },
@@ -15903,6 +16381,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     },
     "place": {
       "$ref": "#/$defs/QueuePosition"
+    },
+    "rolledBackBy": {
+      "$ref": "#/$defs/CommandId"
     },
     "attempt": {
       "$ref": "#/$defs/RoundAttempt"
@@ -16542,6 +17023,22 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
             "unknown"
           ],
           "type": "string"
+        },
+        "failure": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "message"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -16577,6 +17074,130 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
         "kind",
         "reason",
         "lateReceipt"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "handled"
+        },
+        "handledAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "kind",
+        "handledAt"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "interrupted"
+        },
+        "root": {
+          "$ref": "#/$defs/NativeRoot"
+        },
+        "receipt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReceiptProof"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "observedAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "failure": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "unexpectedExit"
+                },
+                "code": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "signal": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "code",
+                "signal"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "transportError"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "message"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "protocolError"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "message"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "root",
+        "receipt",
+        "observedAt",
+        "failure"
       ],
       "additionalProperties": false
     }
@@ -21360,6 +21981,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "$ref": "#/$defs/input.reorderQueue"
     },
     {
+      "$ref": "#/$defs/checkpoint.previewRollback"
+    },
+    {
       "$ref": "#/$defs/checkpoint.readRollbackPart"
     },
     {
@@ -21420,6 +22044,12 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "$ref": "#/$defs/environment.upgrade"
     },
     {
+      "$ref": "#/$defs/forge.account"
+    },
+    {
+      "$ref": "#/$defs/project.repositorySource"
+    },
+    {
       "$ref": "#/$defs/forge.publish"
     },
     {
@@ -21445,6 +22075,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     },
     {
       "$ref": "#/$defs/checkpoint.rollback"
+    },
+    {
+      "$ref": "#/$defs/terminal.list"
     },
     {
       "$ref": "#/$defs/terminal.open"
@@ -22513,6 +23146,33 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                                             }
                                                           ],
                                                           "default": null
+                                                        },
+                                                        "toolPolicy": {
+                                                          "type": "object",
+                                                          "properties": {
+                                                            "selectedMode": {
+                                                              "$ref": "#/$defs/PermissionMode"
+                                                            },
+                                                            "effectiveMode": {
+                                                              "$ref": "#/$defs/PermissionMode"
+                                                            },
+                                                            "supportedModes": {
+                                                              "type": "array",
+                                                              "items": {
+                                                                "$ref": "#/$defs/PermissionMode"
+                                                              }
+                                                            },
+                                                            "enforcement": {
+                                                              "const": "adapter"
+                                                            }
+                                                          },
+                                                          "required": [
+                                                            "selectedMode",
+                                                            "effectiveMode",
+                                                            "supportedModes",
+                                                            "enforcement"
+                                                          ],
+                                                          "additionalProperties": false
                                                         }
                                                       },
                                                       "required": [
@@ -22590,6 +23250,33 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                                                     }
                                                                   ],
                                                                   "default": null
+                                                                },
+                                                                "toolPolicy": {
+                                                                  "type": "object",
+                                                                  "properties": {
+                                                                    "selectedMode": {
+                                                                      "$ref": "#/$defs/PermissionMode"
+                                                                    },
+                                                                    "effectiveMode": {
+                                                                      "$ref": "#/$defs/PermissionMode"
+                                                                    },
+                                                                    "supportedModes": {
+                                                                      "type": "array",
+                                                                      "items": {
+                                                                        "$ref": "#/$defs/PermissionMode"
+                                                                      }
+                                                                    },
+                                                                    "enforcement": {
+                                                                      "const": "adapter"
+                                                                    }
+                                                                  },
+                                                                  "required": [
+                                                                    "selectedMode",
+                                                                    "effectiveMode",
+                                                                    "supportedModes",
+                                                                    "enforcement"
+                                                                  ],
+                                                                  "additionalProperties": false
                                                                 }
                                                               },
                                                               "required": [
@@ -22656,6 +23343,33 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                                             }
                                                           ],
                                                           "default": null
+                                                        },
+                                                        "toolPolicy": {
+                                                          "type": "object",
+                                                          "properties": {
+                                                            "selectedMode": {
+                                                              "$ref": "#/$defs/PermissionMode"
+                                                            },
+                                                            "effectiveMode": {
+                                                              "$ref": "#/$defs/PermissionMode"
+                                                            },
+                                                            "supportedModes": {
+                                                              "type": "array",
+                                                              "items": {
+                                                                "$ref": "#/$defs/PermissionMode"
+                                                              }
+                                                            },
+                                                            "enforcement": {
+                                                              "const": "adapter"
+                                                            }
+                                                          },
+                                                          "required": [
+                                                            "selectedMode",
+                                                            "effectiveMode",
+                                                            "supportedModes",
+                                                            "enforcement"
+                                                          ],
+                                                          "additionalProperties": false
                                                         }
                                                       },
                                                       "required": [
@@ -22732,6 +23446,33 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                                             }
                                                           ],
                                                           "default": null
+                                                        },
+                                                        "toolPolicy": {
+                                                          "type": "object",
+                                                          "properties": {
+                                                            "selectedMode": {
+                                                              "$ref": "#/$defs/PermissionMode"
+                                                            },
+                                                            "effectiveMode": {
+                                                              "$ref": "#/$defs/PermissionMode"
+                                                            },
+                                                            "supportedModes": {
+                                                              "type": "array",
+                                                              "items": {
+                                                                "$ref": "#/$defs/PermissionMode"
+                                                              }
+                                                            },
+                                                            "enforcement": {
+                                                              "const": "adapter"
+                                                            }
+                                                          },
+                                                          "required": [
+                                                            "selectedMode",
+                                                            "effectiveMode",
+                                                            "supportedModes",
+                                                            "enforcement"
+                                                          ],
+                                                          "additionalProperties": false
                                                         }
                                                       },
                                                       "required": [
@@ -22808,6 +23549,33 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                                             }
                                                           ],
                                                           "default": null
+                                                        },
+                                                        "toolPolicy": {
+                                                          "type": "object",
+                                                          "properties": {
+                                                            "selectedMode": {
+                                                              "$ref": "#/$defs/PermissionMode"
+                                                            },
+                                                            "effectiveMode": {
+                                                              "$ref": "#/$defs/PermissionMode"
+                                                            },
+                                                            "supportedModes": {
+                                                              "type": "array",
+                                                              "items": {
+                                                                "$ref": "#/$defs/PermissionMode"
+                                                              }
+                                                            },
+                                                            "enforcement": {
+                                                              "const": "adapter"
+                                                            }
+                                                          },
+                                                          "required": [
+                                                            "selectedMode",
+                                                            "effectiveMode",
+                                                            "supportedModes",
+                                                            "enforcement"
+                                                          ],
+                                                          "additionalProperties": false
                                                         }
                                                       },
                                                       "required": [
@@ -22854,6 +23622,22 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                                         "unknown"
                                                       ],
                                                       "type": "string"
+                                                    },
+                                                    "failure": {
+                                                      "type": "object",
+                                                      "properties": {
+                                                        "kind": {
+                                                          "type": "string"
+                                                        },
+                                                        "message": {
+                                                          "type": "string"
+                                                        }
+                                                      },
+                                                      "required": [
+                                                        "kind",
+                                                        "message"
+                                                      ],
+                                                      "additionalProperties": false
                                                     }
                                                   },
                                                   "required": [
@@ -22861,6 +23645,130 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                                     "root",
                                                     "endedAt",
                                                     "reason"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "kind": {
+                                                      "const": "handled"
+                                                    },
+                                                    "handledAt": {
+                                                      "type": "integer",
+                                                      "minimum": 0,
+                                                      "maximum": 9007199254740991
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "kind",
+                                                    "handledAt"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "kind": {
+                                                      "const": "interrupted"
+                                                    },
+                                                    "root": {
+                                                      "$ref": "#/$defs/NativeRoot"
+                                                    },
+                                                    "receipt": {
+                                                      "anyOf": [
+                                                        {
+                                                          "$ref": "#/$defs/ReceiptProof"
+                                                        },
+                                                        {
+                                                          "type": "null"
+                                                        }
+                                                      ]
+                                                    },
+                                                    "observedAt": {
+                                                      "type": "integer",
+                                                      "minimum": 0,
+                                                      "maximum": 9007199254740991
+                                                    },
+                                                    "failure": {
+                                                      "oneOf": [
+                                                        {
+                                                          "type": "object",
+                                                          "properties": {
+                                                            "kind": {
+                                                              "const": "unexpectedExit"
+                                                            },
+                                                            "code": {
+                                                              "anyOf": [
+                                                                {
+                                                                  "type": "integer",
+                                                                  "minimum": -9007199254740991,
+                                                                  "maximum": 9007199254740991
+                                                                },
+                                                                {
+                                                                  "type": "null"
+                                                                }
+                                                              ]
+                                                            },
+                                                            "signal": {
+                                                              "anyOf": [
+                                                                {
+                                                                  "type": "string"
+                                                                },
+                                                                {
+                                                                  "type": "null"
+                                                                }
+                                                              ]
+                                                            }
+                                                          },
+                                                          "required": [
+                                                            "kind",
+                                                            "code",
+                                                            "signal"
+                                                          ],
+                                                          "additionalProperties": false
+                                                        },
+                                                        {
+                                                          "type": "object",
+                                                          "properties": {
+                                                            "kind": {
+                                                              "const": "transportError"
+                                                            },
+                                                            "message": {
+                                                              "type": "string"
+                                                            }
+                                                          },
+                                                          "required": [
+                                                            "kind",
+                                                            "message"
+                                                          ],
+                                                          "additionalProperties": false
+                                                        },
+                                                        {
+                                                          "type": "object",
+                                                          "properties": {
+                                                            "kind": {
+                                                              "const": "protocolError"
+                                                            },
+                                                            "message": {
+                                                              "type": "string"
+                                                            }
+                                                          },
+                                                          "required": [
+                                                            "kind",
+                                                            "message"
+                                                          ],
+                                                          "additionalProperties": false
+                                                        }
+                                                      ]
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "kind",
+                                                    "root",
+                                                    "receipt",
+                                                    "observedAt",
+                                                    "failure"
                                                   ],
                                                   "additionalProperties": false
                                                 },
@@ -23439,6 +24347,33 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                                               }
                                                             ],
                                                             "default": null
+                                                          },
+                                                          "toolPolicy": {
+                                                            "type": "object",
+                                                            "properties": {
+                                                              "selectedMode": {
+                                                                "$ref": "#/$defs/PermissionMode"
+                                                              },
+                                                              "effectiveMode": {
+                                                                "$ref": "#/$defs/PermissionMode"
+                                                              },
+                                                              "supportedModes": {
+                                                                "type": "array",
+                                                                "items": {
+                                                                  "$ref": "#/$defs/PermissionMode"
+                                                                }
+                                                              },
+                                                              "enforcement": {
+                                                                "const": "adapter"
+                                                              }
+                                                            },
+                                                            "required": [
+                                                              "selectedMode",
+                                                              "effectiveMode",
+                                                              "supportedModes",
+                                                              "enforcement"
+                                                            ],
+                                                            "additionalProperties": false
                                                           }
                                                         },
                                                         "required": [
@@ -23516,6 +24451,33 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                                                       }
                                                                     ],
                                                                     "default": null
+                                                                  },
+                                                                  "toolPolicy": {
+                                                                    "type": "object",
+                                                                    "properties": {
+                                                                      "selectedMode": {
+                                                                        "$ref": "#/$defs/PermissionMode"
+                                                                      },
+                                                                      "effectiveMode": {
+                                                                        "$ref": "#/$defs/PermissionMode"
+                                                                      },
+                                                                      "supportedModes": {
+                                                                        "type": "array",
+                                                                        "items": {
+                                                                          "$ref": "#/$defs/PermissionMode"
+                                                                        }
+                                                                      },
+                                                                      "enforcement": {
+                                                                        "const": "adapter"
+                                                                      }
+                                                                    },
+                                                                    "required": [
+                                                                      "selectedMode",
+                                                                      "effectiveMode",
+                                                                      "supportedModes",
+                                                                      "enforcement"
+                                                                    ],
+                                                                    "additionalProperties": false
                                                                   }
                                                                 },
                                                                 "required": [
@@ -23582,6 +24544,33 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                                               }
                                                             ],
                                                             "default": null
+                                                          },
+                                                          "toolPolicy": {
+                                                            "type": "object",
+                                                            "properties": {
+                                                              "selectedMode": {
+                                                                "$ref": "#/$defs/PermissionMode"
+                                                              },
+                                                              "effectiveMode": {
+                                                                "$ref": "#/$defs/PermissionMode"
+                                                              },
+                                                              "supportedModes": {
+                                                                "type": "array",
+                                                                "items": {
+                                                                  "$ref": "#/$defs/PermissionMode"
+                                                                }
+                                                              },
+                                                              "enforcement": {
+                                                                "const": "adapter"
+                                                              }
+                                                            },
+                                                            "required": [
+                                                              "selectedMode",
+                                                              "effectiveMode",
+                                                              "supportedModes",
+                                                              "enforcement"
+                                                            ],
+                                                            "additionalProperties": false
                                                           }
                                                         },
                                                         "required": [
@@ -23658,6 +24647,33 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                                               }
                                                             ],
                                                             "default": null
+                                                          },
+                                                          "toolPolicy": {
+                                                            "type": "object",
+                                                            "properties": {
+                                                              "selectedMode": {
+                                                                "$ref": "#/$defs/PermissionMode"
+                                                              },
+                                                              "effectiveMode": {
+                                                                "$ref": "#/$defs/PermissionMode"
+                                                              },
+                                                              "supportedModes": {
+                                                                "type": "array",
+                                                                "items": {
+                                                                  "$ref": "#/$defs/PermissionMode"
+                                                                }
+                                                              },
+                                                              "enforcement": {
+                                                                "const": "adapter"
+                                                              }
+                                                            },
+                                                            "required": [
+                                                              "selectedMode",
+                                                              "effectiveMode",
+                                                              "supportedModes",
+                                                              "enforcement"
+                                                            ],
+                                                            "additionalProperties": false
                                                           }
                                                         },
                                                         "required": [
@@ -23734,6 +24750,33 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                                               }
                                                             ],
                                                             "default": null
+                                                          },
+                                                          "toolPolicy": {
+                                                            "type": "object",
+                                                            "properties": {
+                                                              "selectedMode": {
+                                                                "$ref": "#/$defs/PermissionMode"
+                                                              },
+                                                              "effectiveMode": {
+                                                                "$ref": "#/$defs/PermissionMode"
+                                                              },
+                                                              "supportedModes": {
+                                                                "type": "array",
+                                                                "items": {
+                                                                  "$ref": "#/$defs/PermissionMode"
+                                                                }
+                                                              },
+                                                              "enforcement": {
+                                                                "const": "adapter"
+                                                              }
+                                                            },
+                                                            "required": [
+                                                              "selectedMode",
+                                                              "effectiveMode",
+                                                              "supportedModes",
+                                                              "enforcement"
+                                                            ],
+                                                            "additionalProperties": false
                                                           }
                                                         },
                                                         "required": [
@@ -23780,6 +24823,22 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                                           "unknown"
                                                         ],
                                                         "type": "string"
+                                                      },
+                                                      "failure": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                          "kind": {
+                                                            "type": "string"
+                                                          },
+                                                          "message": {
+                                                            "type": "string"
+                                                          }
+                                                        },
+                                                        "required": [
+                                                          "kind",
+                                                          "message"
+                                                        ],
+                                                        "additionalProperties": false
                                                       }
                                                     },
                                                     "required": [
@@ -23787,6 +24846,130 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                                       "root",
                                                       "endedAt",
                                                       "reason"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  },
+                                                  {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "kind": {
+                                                        "const": "handled"
+                                                      },
+                                                      "handledAt": {
+                                                        "type": "integer",
+                                                        "minimum": 0,
+                                                        "maximum": 9007199254740991
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "kind",
+                                                      "handledAt"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  },
+                                                  {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "kind": {
+                                                        "const": "interrupted"
+                                                      },
+                                                      "root": {
+                                                        "$ref": "#/$defs/NativeRoot"
+                                                      },
+                                                      "receipt": {
+                                                        "anyOf": [
+                                                          {
+                                                            "$ref": "#/$defs/ReceiptProof"
+                                                          },
+                                                          {
+                                                            "type": "null"
+                                                          }
+                                                        ]
+                                                      },
+                                                      "observedAt": {
+                                                        "type": "integer",
+                                                        "minimum": 0,
+                                                        "maximum": 9007199254740991
+                                                      },
+                                                      "failure": {
+                                                        "oneOf": [
+                                                          {
+                                                            "type": "object",
+                                                            "properties": {
+                                                              "kind": {
+                                                                "const": "unexpectedExit"
+                                                              },
+                                                              "code": {
+                                                                "anyOf": [
+                                                                  {
+                                                                    "type": "integer",
+                                                                    "minimum": -9007199254740991,
+                                                                    "maximum": 9007199254740991
+                                                                  },
+                                                                  {
+                                                                    "type": "null"
+                                                                  }
+                                                                ]
+                                                              },
+                                                              "signal": {
+                                                                "anyOf": [
+                                                                  {
+                                                                    "type": "string"
+                                                                  },
+                                                                  {
+                                                                    "type": "null"
+                                                                  }
+                                                                ]
+                                                              }
+                                                            },
+                                                            "required": [
+                                                              "kind",
+                                                              "code",
+                                                              "signal"
+                                                            ],
+                                                            "additionalProperties": false
+                                                          },
+                                                          {
+                                                            "type": "object",
+                                                            "properties": {
+                                                              "kind": {
+                                                                "const": "transportError"
+                                                              },
+                                                              "message": {
+                                                                "type": "string"
+                                                              }
+                                                            },
+                                                            "required": [
+                                                              "kind",
+                                                              "message"
+                                                            ],
+                                                            "additionalProperties": false
+                                                          },
+                                                          {
+                                                            "type": "object",
+                                                            "properties": {
+                                                              "kind": {
+                                                                "const": "protocolError"
+                                                              },
+                                                              "message": {
+                                                                "type": "string"
+                                                              }
+                                                            },
+                                                            "required": [
+                                                              "kind",
+                                                              "message"
+                                                            ],
+                                                            "additionalProperties": false
+                                                          }
+                                                        ]
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "kind",
+                                                      "root",
+                                                      "receipt",
+                                                      "observedAt",
+                                                      "failure"
                                                     ],
                                                     "additionalProperties": false
                                                   },
@@ -29594,6 +30777,129 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## checkpoint.previewRollback
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "checkpoint.previewRollback"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/DialogueRollbackTarget"
+        },
+        "mode": {
+          "enum": [
+            "dialogue",
+            "files",
+            "both"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "target",
+        "mode"
+      ],
+      "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
 ## checkpoint.readRollbackPart
 
 ```json
@@ -31353,6 +32659,12 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                     }
                   ]
                 },
+                "args": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
                 "endpoint": {
                   "anyOf": [
                     {
@@ -31946,6 +33258,122 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
   ],
   "additionalProperties": false,
   "description": "Requires settings.change on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## forge.account
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "forge.account"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[a-z0-9.-]+$"
+        }
+      },
+      "required": [
+        "host"
+      ],
+      "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
 }
 ```
 
@@ -34121,6 +35549,120 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## project.repositorySource
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "project.repositorySource"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "$ref": "#/$defs/ProjectId"
+        }
+      },
+      "required": [
+        "projectId"
+      ],
+      "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on project. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
 ## round.readStop
 
 ```json
@@ -36016,6 +37558,120 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## terminal.list
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "terminal.list"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        }
+      },
+      "required": [
+        "threadId"
+      ],
+      "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires term.view and thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
 ## terminal.open
 
 ```json
@@ -37830,6 +39486,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
         },
         "instanceId": {
           "$ref": "#/$defs/ExecutorInstanceId"
+        },
+        "permission": {
+          "$ref": "#/$defs/PermissionMode"
         },
         "model": {
           "type": "object",

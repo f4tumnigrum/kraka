@@ -76,7 +76,37 @@ async function setup(dir: string, holds: string[]) {
   try {
     const origin = await within(ready.promise, 5000, "Input peer ready");
     writeFileSync(join(stateDir, "peer.url"), origin);
-    let writer = await startFirstSendFixture(options);
+    async function startRecoveredWriter() {
+      const recovered = Promise.withResolvers<string>();
+      const next = await startFirstSendFixture({
+        ...options,
+        ipc(raw) {
+          const notice = v.safeParse(
+            v.object({ event: v.literal("recovered"), instanceId: v.string() }),
+            raw,
+          );
+          if (notice.success) recovered.resolve(notice.output.instanceId);
+        },
+      });
+      try {
+        const observed = await within(
+          Promise.race([
+            recovered.promise,
+            next.child.exited.then(() => {
+              throw Error("Writer exited before recovery completed");
+            }),
+          ]),
+          10000,
+          "Input recovery",
+        );
+        if (observed !== next.instance.instanceId) throw Error("Recovery writer changed");
+        return next;
+      } catch (error) {
+        await next.close();
+        throw error;
+      }
+    }
+    let writer = await startRecoveredWriter();
     let client = writer.client;
     return {
       get writer() {
@@ -96,12 +126,11 @@ async function setup(dir: string, holds: string[]) {
         client = await connectFirstSend(stateDir, writer.instance);
       },
       async restart() {
-        await writer.kill();
         client.close();
+        await writer.kill();
         await writer.close();
-        writer = await startFirstSendFixture(options);
+        writer = await startRecoveredWriter();
         client = writer.client;
-        await writer.awaitRecovery(writer.instance.instanceId);
       },
       async start() {
         return accepted((await writer.send()).receipt, "threadStarted");

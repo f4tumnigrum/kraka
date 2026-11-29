@@ -133,6 +133,7 @@ export type ActionPermit<F extends AdapterFamily, C extends AdapterCapability> =
   instanceId: ExecutorInstanceId;
   family: F;
   capabilityVersion: number;
+  stillAllowed?: () => boolean;
   capability: C;
   support: Exclude<CapabilitySupport, { kind: "unsupported" }>;
 };
@@ -198,7 +199,14 @@ type ServiceCommand =
   | Service<"reportTokenUsage", { kind: "usage"; scope: "round" | "session" }>
   | Service<"reportQuota", { kind: "quota" }>
   | Service<"reportCost", { kind: "cost"; scope: "round" | "session" }>
-  | Service<"compactContext", { kind: "compact"; instructions: string | null }>
+  | Service<
+      "compactContext",
+      {
+        kind: "compact";
+        instructions: string | null;
+        threadId?: import("@kraka/protocol").ThreadId;
+      }
+    >
   | Service<"startSession", { kind: "handoff" } & HandoffContext>
   | Service<
       "provideTools",
@@ -267,6 +275,14 @@ export type AdapterCommand =
       deliveryId: DeliveryId;
       action: "fork" | "rollback" | "clear" | "readHistory";
       target: NativeRootTurnId | null;
+    }
+  | {
+      kind: "rewind";
+      capability: "rollbackRounds";
+      deliveryId: DeliveryId;
+      roots: readonly NativeRootTurnId[];
+      keep: number;
+      inspectOnly: boolean;
     };
 
 export type InspectionResult =
@@ -274,6 +290,7 @@ export type InspectionResult =
   | { kind: "definitelyAbsent" }
   | { kind: "unknown" };
 export type InvocationResult =
+  | { kind: "rewind"; outcome: "succeeded" | "failed" | "unknown" }
   | { kind: "written"; deliveryId: DeliveryId }
   | { kind: "inspection"; result: InspectionResult }
   | { kind: "history"; rows: readonly AdapterJsonValue[]; next: string | null }
@@ -415,9 +432,15 @@ export type AdapterEventPayload =
       endTimeEvidence: RoundEndTimeEvidence;
       outcome: RoundEnd;
     }
+  | {
+      kind: "sessionObservationLinked";
+      attemptId: AttemptId;
+      observation: { eventId: string; sourceId: string };
+      relationship: NativeObservationRelationship;
+    }
   | ({ kind: "sessionObservation"; sourceId: string } & ExecutorSessionObservationPayload)
   | { kind: "contextOperation"; result: ContextOperationObservation }
-  | { kind: "sessionLost"; failure: AdapterFailure };
+  | { kind: "sessionLost"; failure: AdapterFailure; observedAt?: number };
 export type AdapterEventEnvelope<F extends AdapterFamily = AdapterFamily> = AdapterInstance<F> & {
   sessionId: NativeSessionId;
   epoch: number;

@@ -21,6 +21,14 @@ function ps(...args: string[]) {
   if (result.exitCode !== 0) throw Error("Cannot observe process");
   return result.stdout.toString().trim();
 }
+let daemonJob: Promise<void> | undefined;
+export async function ownDaemonDescendants() {
+  if (process.platform !== "win32") return;
+  daemonJob ??= import("./worktree-windows").then(({ ownWindowsJob }) => {
+    ownWindowsJob();
+  });
+  await daemonJob;
+}
 export async function writerStart(pid: number) {
   if (process.platform === "win32")
     return (await import("./worktree-windows")).windowsProcessStart(pid);
@@ -124,6 +132,6 @@ export async function runWorktreeWorker(arg: string | undefined) {
     }
     renameSync(`${task.result}.tmp`, task.result);
   } finally {
-    db.close();
+    db.close(true);
   }
 }

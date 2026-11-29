@@ -111,19 +111,19 @@ export const MessageSchema = v.strictObject({
 });
 
 export const RoundSchema = v.strictObject({
-  executorPolicy: v.optional(
+  executor: v.optional(
     v.strictObject({
-      supported: v.array(PermissionModeSchema),
-      selected: PermissionModeSchema,
-      effective: PermissionModeSchema,
-      enforcement: v.picklist(["native", "adapter", "unknown"]),
-      sessionId: NativeSessionIdSchema,
+      nativeSessionId: NativeSessionIdSchema,
+      selectedMode: PermissionModeSchema,
+      supportedModes: v.array(PermissionModeSchema),
+      enforcement: v.picklist(["adapter", "native", "unknown"]),
     }),
   ),
   id: RoundIdSchema,
   threadId: ThreadIdSchema,
   messageId: MessageIdSchema,
   place: QueuePositionSchema,
+  rolledBackBy: v.optional(CommandIdSchema),
   attempt: RoundAttemptSchema,
   attempts: v.optional(
     v.array(

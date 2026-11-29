@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as v from "valibot";
@@ -16,12 +16,25 @@ export const sampleRequest = v.parse(ReplayRunRequestSchema, {
     attachments: [],
   },
 });
+export async function removeFixtureState(dir: string) {
+  try {
+    await rm(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 50 });
+  } catch (cause) {
+    const remaining = await readdir(dir, { recursive: true }).catch((error: unknown) => [
+      String(error),
+    ]);
+    throw Error(
+      `Cannot remove fixture directory ${dir}. Remaining entries: ${JSON.stringify(remaining)}`,
+      { cause },
+    );
+  }
+}
 export async function withState<T>(run: (dir: string) => Promise<T>): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), "kraka-replay-"));
   try {
     return await run(dir);
   } finally {
-    await rm(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 50 });
+    await removeFixtureState(dir);
   }
 }
 export async function within<T>(promise: Promise<T>, ms: number, description: string): Promise<T> {
@@ -59,6 +72,15 @@ export async function terminate(child: Bun.Subprocess, requestStop = () => child
   }
   await child.exited;
 }
+export async function stopConnectedChild(child: Bun.Subprocess) {
+  try {
+    if (child.exitCode === null && child.signalCode === null) child.disconnect();
+    await within(child.exited, 15000, "Daemon shutdown");
+  } finally {
+    if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    await child.exited;
+  }
+}
 export function launch(root: string, dir: string, recording = join(root, fixture)) {
   const command = [
     process.execPath,
@@ -72,7 +94,12 @@ export function launch(root: string, dir: string, recording = join(root, fixture
     recording,
   ];
   const started = performance.now();
-  const child = Bun.spawn(command, { cwd: root, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+  const child = Bun.spawn(command, {
+    cwd: root,
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
   const stderr = new Response(child.stderr).text();
   let stdout = "";
   const line = Promise.withResolvers<string | null>();

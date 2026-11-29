@@ -89,12 +89,11 @@ test("1. Command approval and selected policy", async () => {
       p.rounds.some((r) => r.attempt.phase.kind === "working"),
     );
     expect(snap.rounds[0]).toMatchObject({
-      executorPolicy: {
-        selected: "ask",
-        effective: "ask",
-        supported: ["ask", "edits", "open"],
+      executor: {
+        selectedMode: "ask",
+        supportedModes: ["ask", "edits", "open"],
         enforcement: "native",
-        sessionId: session,
+        nativeSessionId: session,
       },
       attempt: { phase: { kind: "working", root: { sessionId: session, id: input } } },
     });

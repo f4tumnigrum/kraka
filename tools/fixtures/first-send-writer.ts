@@ -50,7 +50,11 @@ const writer = await startWriter(
 );
 if (writer.kind === "unconfirmed") throw new Error(writer.reason);
 if (writer.kind === "ready") {
-  if (point === "settings" && process.connected) process.once("disconnect", writer.close);
+  if (point === "recovery")
+    void writer.recovered.then(() =>
+      process.send?.({ event: "recovered", instanceId: writer.instance.instanceId }),
+    );
+  if (process.connected) process.once("disconnect", writer.close);
   process.once("SIGTERM", writer.close);
   process.once("SIGINT", writer.close);
 }

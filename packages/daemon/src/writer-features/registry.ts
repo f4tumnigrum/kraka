@@ -1,6 +1,10 @@
 export { captures } from "./captures";
+export { context } from "./context";
 export { executors } from "./executors";
 export { diff } from "./diff";
+export { forge } from "./forge";
 export { inputs } from "./inputs";
+export { rollbacks } from "./rollbacks";
 export { stops } from "./stops";
+export { terminals } from "./terminals";
 export { worktrees } from "./worktrees";

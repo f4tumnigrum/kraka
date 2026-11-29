@@ -1,3 +1,4 @@
+import { isTerminalRoundPhase } from "@kraka/protocol";
 import { changeThreadLifecycle } from "./thread-lifecycle";
 import * as v from "valibot";
 import {
@@ -104,6 +105,8 @@ export function acceptFirstInput({
         return reject(commandId, "notFound");
       if (content.attachments.length || content.references.length)
         return reject(commandId, "unsupported");
+      if (worktreeId === null && transaction.services.rollbacks.reserves(project.root.realPath))
+        return reject(commandId, "invalidState");
       const threadId = v.parse(ThreadIdSchema, crypto.randomUUID()),
         roundId = v.parse(RoundIdSchema, crypto.randomUUID());
       const directory =
@@ -129,7 +132,9 @@ export function acceptFirstInput({
         projectId,
         worktreeId,
         title: content.text,
-        ...(threadStart.requestedMode ? { requestedMode: threadStart.requestedMode } : {}),
+        ...((threadStart.requestedMode ?? threadStart.permission)
+          ? { requestedMode: threadStart.requestedMode ?? threadStart.permission }
+          : {}),
         version: "1",
         lineage: { kind: "root" },
         lifecycle: {
@@ -260,14 +265,15 @@ export function applyThreadChange(
       const blocked =
         old.facts.requests.some(
           (r) => r.request.state.kind === "open" && r.request.body.kind === "approval",
-        ) ||
-        old.facts.rounds.some(
-          (r) =>
-            !r.quota &&
-            !["finished", "endedEarly", "notDelivered"].includes(r.round.attempt.phase.kind),
-        );
+        ) || old.facts.rounds.some((r) => !r.quota && !isTerminalRoundPhase(r.round.attempt.phase));
       const lifecycle = changeThreadLifecycle(old.summary.lifecycle, change, Date.now(), blocked);
       if (!lifecycle) return reject(commandId, "invalidState");
+      if (
+        lifecycle.archivedAt === null &&
+        lifecycle.state.kind === "active" &&
+        store.services.rollbacks.reserves(store.directory(thread), thread.id)
+      )
+        return reject(commandId, "invalidState");
       const updated = v.parse(ThreadSchema, {
         ...thread,
         lifecycle,

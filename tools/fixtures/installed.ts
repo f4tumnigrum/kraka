@@ -2,7 +2,7 @@ import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
 import { existsSync } from "node:fs";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
-import { mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as v from "valibot";
 import { InstancePublicationSchema, readInstancePublication } from "@kraka/environment";
@@ -15,7 +15,7 @@ import {
   EnvironmentIdentitySchema,
   DevicePrincipalSchema,
 } from "@kraka/protocol";
-import { captureStderr, terminate, within } from "./replay-process";
+import { captureStderr, removeFixtureState, stopConnectedChild, within } from "./replay-process";
 import { buildArtifact, hostTarget, installArtifact, readArtifact } from "../package-release";
 import manifest from "../../packages/daemon/package.json";
 
@@ -93,6 +93,7 @@ export function startInstalled(site: Installation, mode?: string, stderrLimit?: 
   const child = Bun.spawn([site.bin, "start", "--state-dir", site.state, ...(mode ? [mode] : [])], {
     cwd: site.cwd,
     env: site.env,
+    ipc() {},
     stdin: "pipe",
     stdout: "pipe",
     stderr: "pipe",
@@ -176,9 +177,12 @@ export function startInstalled(site: Installation, mode?: string, stderrLimit?: 
     start,
     input,
     async close() {
-      await terminate(child);
-      lines.close();
-      await errors;
+      try {
+        await stopConnectedChild(child);
+      } finally {
+        lines.close();
+        await errors;
+      }
     },
   };
 }
@@ -208,6 +212,6 @@ export async function disposableRelease<T>(
       dir,
     );
   } finally {
-    await rm(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 50 });
+    await removeFixtureState(dir);
   }
 }

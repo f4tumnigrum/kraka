@@ -67,7 +67,7 @@ export function readClaim(state: string, id: string) {
     if (!m) throw Error(`Missing worktree ${id}`);
     return m;
   } finally {
-    db.close();
+    db.close(true);
   }
 }
 export function setupPolicy(f: Fixture, setup: string[], prefix?: string) {
