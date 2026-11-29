@@ -13,6 +13,7 @@ import { todo } from "./todos";
 import { attachment } from "./attachments";
 import { executor } from "./executor";
 import { forgeRead } from "./forge";
+import { forgePublication } from "./forge-publications";
 import { settings } from "./settings";
 import { preview } from "./preview";
 import { upgrade } from "./upgrade";
@@ -65,6 +66,10 @@ const routes = new Map<
   route("executor.refreshQuota", accountQuota),
   route("executor.startLogin", executor),
   route("forge.account", forgeRead),
+  route("forge.editOperation", forgePublication),
+  route("forge.editPull", forgePublication),
+  route("forge.operation", forgePublication),
+  route("forge.publish", forgePublication),
   route("git.checkoutBranch", branches),
   route("git.createBranch", branches),
   route("git.listBranches", branches),

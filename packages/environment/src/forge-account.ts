@@ -166,7 +166,7 @@ type PlatformReason = Extract<
 >;
 export type GitHubResponse =
   | { kind: "ok"; status: number; body: unknown; next: string | null }
-  | { kind: "failed"; reason: PlatformReason };
+  | { kind: "failed"; reason: PlatformReason; retryAt?: number | null };
 /** A path under the configured API root, or a page link GitHub returned for that same origin. */
 export type GitHubRequest = (input: {
   path: string;
@@ -175,6 +175,24 @@ export type GitHubRequest = (input: {
 }) => Promise<GitHubResponse>;
 type Target = { root: URL; apiVersion: string; ca: string | undefined };
 const failed = (reason: PlatformReason) => ({ kind: "failed", reason }) as const;
+/** The latest valid lower bound GitHub gave for the next request, as UTC Unix milliseconds. */
+export function rateLimitRetryAt(headers: Headers, now: number): number | null {
+  const bounds: number[] = [];
+  const retry = headers.get("retry-after")?.trim();
+  if (retry !== undefined)
+    bounds.push(/^\d+$/.test(retry) ? now + Number(retry) * 1000 : Date.parse(retry));
+  const reset = headers.get("x-ratelimit-reset")?.trim();
+  if (reset !== undefined && /^\d+$/.test(reset) && headers.get("x-ratelimit-remaining") === "0")
+    bounds.push(Number(reset) * 1000);
+  const valid = bounds.filter((at) => Number.isSafeInteger(at) && at >= 0);
+  return valid.length ? Math.max(...valid) : null;
+}
+const limited = (headers: Headers) =>
+  ({
+    kind: "failed",
+    reason: "rateLimited",
+    retryAt: rateLimitRetryAt(headers, Date.now()),
+  }) as const;
 
 async function send(
   target: Target,
@@ -234,7 +252,7 @@ async function send(
       (status === 403 &&
         (headers.has("retry-after") || headers.get("x-ratelimit-remaining") === "0"))
     )
-      return failed("rateLimited");
+      return limited(headers);
     if (status === 403) {
       // Secondary throttling may arrive without Retry-After or an exhausted quota.
       try {
@@ -243,7 +261,7 @@ async function send(
           error.success &&
           /(?:secondary rate limit|rate limit exceeded)/i.test(error.output.message)
         )
-          return failed("rateLimited");
+          return limited(headers);
       } catch {
         /* A non-JSON 403 still denies this operation. */
       }

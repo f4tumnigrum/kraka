@@ -6,6 +6,8 @@ export { context } from "./context";
 export { diff } from "./diff";
 export { developmentPreviews } from "./development-previews";
 export { executors } from "./executors";
+export { forge } from "./forge";
+export { forgePublications } from "./forge-publications";
 export { inputs } from "./inputs";
 export { rollbacks } from "./rollbacks";
 export { stops } from "./stops";

@@ -10,6 +10,7 @@ export { executorTools } from "./executor-tools";
 export { executors } from "./executors";
 export { forge } from "./forge";
 export { logins } from "./logins";
+export { publications } from "./publications";
 export { queues } from "./queues";
 export { rollbacks } from "./rollbacks";
 export { sessions } from "./sessions";
