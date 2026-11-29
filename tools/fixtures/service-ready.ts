@@ -4,7 +4,7 @@ import { openDeviceCredentials } from "../../packages/cli-client/src";
 import {
   InstancePublicationSchema,
   inspectInstancePublication,
-  readInstancePublication,
+  type readInstancePublication,
 } from "../../packages/environment/src";
 import type { EnvironmentIdentity } from "@kraka/protocol";
 import type { DevicePrincipalSchema } from "@kraka/protocol";
@@ -28,61 +28,82 @@ export async function waitForServiceReady(input: {
     publication: NonNullable<Awaited<ReturnType<typeof readInstancePublication>>>;
     configuration: Awaited<ReturnType<typeof connectDevice>>["configuration"];
   }>();
-  let checking = false;
-  let retry = false;
+  const began = performance.now();
+  // What each look found and when, for the failure message.
+  const trail: { atMs: number; cause: string; saw: unknown }[] = [];
+  const note = (cause: string, saw: unknown) => {
+    trail.push({ atMs: Math.round(performance.now() - began), cause, saw });
+    if (trail.length > 24) trail.shift();
+  };
   let diagnostic: string | undefined;
-  const check = async () => {
-    if (checking) {
-      retry = true;
+  const look = async (cause: string) => {
+    const publication = await inspectInstancePublication(input.stateDirectory);
+    if (typeof publication === "string") return note(cause, publication);
+    if (
+      publication.version !== input.expectedVersion ||
+      publication.instanceId === input.replacedInstanceId
+    )
+      return note(cause, { other: publication.instanceId, version: publication.version });
+    const device = await openDeviceCredentials(`${input.clientDirectory}/device.sqlite`);
+    try {
+      const connection = await connectDevice(
+        new URL(publication.endpoint.replace(/^ws:/, "http:")).origin,
+        input.identity,
+        device,
+        input.principal,
+      );
+      try {
+        const configuration = connection.configuration;
+        if (
+          configuration.description?.owner === "service" &&
+          configuration.environment.id === input.identity.id &&
+          configuration.upgrade?.activeVersion === input.expectedVersion
+        ) {
+          note(cause, "ready");
+          ready.resolve({ publication, configuration });
+          return;
+        }
+        diagnostic = JSON.stringify({ publication, configuration });
+        note(cause, "configuration does not match");
+      } finally {
+        connection.close();
+      }
+    } finally {
+      device.close();
+    }
+  };
+  let looking = false;
+  let queued: string | null = null;
+  const check = async (cause: string) => {
+    if (looking) {
+      queued = cause;
       return;
     }
-    checking = true;
-    do {
-      retry = false;
+    looking = true;
+    for (let next: string | null = cause; next; next = queued) {
+      queued = null;
       try {
-        const publication = await readInstancePublication(input.stateDirectory);
-        if (
-          !publication ||
-          publication.version !== input.expectedVersion ||
-          publication.instanceId === input.replacedInstanceId
-        )
-          continue;
-        const device = await openDeviceCredentials(`${input.clientDirectory}/device.sqlite`);
-        try {
-          const connection = await connectDevice(
-            new URL(publication.endpoint.replace(/^ws:/, "http:")).origin,
-            input.identity,
-            device,
-            input.principal,
-          );
-          try {
-            const configuration = connection.configuration;
-            if (
-              configuration.description?.owner === "service" &&
-              configuration.environment.id === input.identity.id &&
-              configuration.upgrade?.activeVersion === input.expectedVersion
-            ) {
-              ready.resolve({ publication, configuration });
-              return;
-            }
-            diagnostic = JSON.stringify({ publication, configuration });
-          } finally {
-            connection.close();
-          }
-        } finally {
-          device.close();
-        }
+        // Verifying a publication that a terminated writer left behind can take seconds, and on
+        // Windows longer. A look that outlasts its bound is left to finish on its own so that a
+        // later signal is still examined.
+        await within(look(next), 12000, "Service readiness look");
       } catch (error) {
         diagnostic = String(error);
+        note(next, String(error));
       }
-    } while (retry);
-    checking = false;
+    }
+    looking = false;
   };
+  // The writer replaces instance.json when it publishes, and the fixture entry then appends its
+  // published event to writer-events.jsonl: two signals for the same fact. An unnamed event
+  // means the system dropped names, so anything may have changed.
   const watcher = watch(input.stateDirectory, (_event, filename) => {
-    if (!filename || filename.toString() === "instance.json") void check();
+    const name = filename?.toString();
+    if (!name || name === "instance.json" || name === "writer-events.jsonl")
+      void check("watch:" + (name || "unnamed"));
   });
   try {
-    void check();
+    void check("start");
     try {
       return await within(
         ready.promise,
@@ -135,6 +156,7 @@ export async function waitForServiceReady(input: {
       throw Error(
         `${String(error)}. Last observed publication/configuration: ${diagnostic ?? "none"}. ` +
           JSON.stringify({
+            trail,
             s21Read,
             directConfiguration,
             publicationFile,

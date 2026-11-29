@@ -170,8 +170,12 @@ async function runWriter(
     ]);
   } finally {
     if (child.exitCode === null) {
-      child.stdin.write("stop-owned\n");
-      await child.stdin.end();
+      // The writer may already be gone and its input pipe broken. The request to stop must not
+      // hold up the wait for its exit.
+      try {
+        child.stdin.write("stop-owned\n");
+        void Promise.resolve(child.stdin.end()).catch(() => {});
+      } catch {}
     }
     const exitCode = await child.exited;
     trace.publish({ kind: "writerExited", pid: child.pid, exitCode });

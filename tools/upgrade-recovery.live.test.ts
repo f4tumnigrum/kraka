@@ -1,7 +1,6 @@
 // Live cases 6; required groups ["1.", "2.", "3.", "4.", "5.", "6."]
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { createServer, type Socket } from "node:net";
-import { watch } from "node:fs";
 import { Database } from "bun:sqlite";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -181,7 +180,7 @@ function waitForRelease(priorInstance: string | undefined, version: string) {
     principal: service.principal,
     expectedVersion: version,
     ...(priorInstance ? { replacedInstanceId: priorInstance } : {}),
-    deadlineMs: 45000,
+    deadlineMs: 90000,
   });
 }
 
@@ -211,36 +210,38 @@ async function killWriter(pid: number) {
   process.kill(pid, "SIGKILL");
 }
 
-// SCM accepts the next start only after the process it launched is gone, which is later than
-// that process's stopped status.
+const scmEvents = () =>
+  readFile(join(service.site.state, "scm-events.jsonl"), "utf8").catch(() => "");
+
+// The Windows service stops when its writer ends under an unchanged selection. The stop is
+// observed as the exit of the process that SCM started, on a handle taken before the kill, and
+// SCM accepts the next start only after that exit.
 async function observeDispatcherExit() {
   const record = await manager?.inspect();
   if (record?.kind !== "owned" || !record.managerPid)
     throw Error("Missing Windows service process at the upgrade barrier");
-  return (await import("./fixtures/terminal-exit")).observeExit(record.managerPid);
+  const exited = (await import("./fixtures/terminal-exit")).observeExit(record.managerPid, 30000);
+  return async () => {
+    try {
+      exited();
+    } catch (error) {
+      throw Error(`Windows service process did not stop: ${String(error)} ${await scmEvents()}`);
+    }
+  };
 }
 
-async function waitWindowsServiceStopped(stateDirectory: string) {
-  const path = join(stateDirectory, "scm-events.jsonl");
-  const current = await readFile(path, "utf8").catch(() => "");
-  const offset = current.split("\n").filter(Boolean).length;
-  const stopped = Promise.withResolvers<void>();
-  const observe = async () => {
-    const records = (await readFile(path, "utf8").catch(() => ""))
-      .split("\n")
-      .filter(Boolean)
-      .slice(offset)
-      .map((line) => JSON.parse(line) as { kind?: string; state?: number });
-    if (records.some((record) => record.kind === "status" && record.state === 1)) stopped.resolve();
-  };
-  const watcher = watch(stateDirectory, (_, filename) => {
-    if (filename === "scm-events.jsonl") void observe();
+// Start-Service waits for the running state, and the starting writer waits at its barriers for
+// the controller in this process. The start request therefore must not block this event loop:
+// sc.exe returns once SCM has launched the service process.
+async function startWindowsService() {
+  const child = Bun.spawn(["sc.exe", "start", "Kraka"], {
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
   });
-  try {
-    await within(stopped.promise, 30000, "Windows service stopped after writer exit");
-  } finally {
-    watcher.close();
-  }
+  const [code, output] = await Promise.all([child.exited, new Response(child.stdout).text()]);
+  if (code !== 0)
+    throw Error(`Windows service start was refused (${code}): ${output} ${await scmEvents()}`);
 }
 
 // Terminal requests belong to the thread client, so they go through the installed CLI.
@@ -339,16 +340,12 @@ async function finishAfterCrash(
   // and the test starts it, as an administrator would.
   const handsOver =
     publication && publication.version !== (await readActiveRelease(fixture.spec.root)).version;
-  const serviceStopped =
-    process.platform === "win32" && !handsOver
-      ? waitWindowsServiceStopped(service.site.state)
-      : null;
-  const dispatcherExited = serviceStopped ? await observeDispatcherExit() : null;
+  const dispatcherExited =
+    process.platform === "win32" && !handsOver ? await observeDispatcherExit() : null;
   await killWriter(barrier.pid);
-  if (serviceStopped && dispatcherExited) {
-    await serviceStopped;
-    dispatcherExited();
-    await manager?.start(false);
+  if (dispatcherExited) {
+    await dispatcherExited();
+    await startWindowsService();
   }
   await waitForRelease(publication?.instanceId, fixture.upgradeArtifact.version);
   const nextStatus = await readServiceStatus();
@@ -514,6 +511,7 @@ afterEach(async () => {
   peer = undefined;
   if (manager) {
     await manager.remove().catch(() => {});
+    if (process.platform === "win32") console.info("Windows SCM evidence", await scmEvents());
     await rm(join(fixture.root, "service-1"), { recursive: true, force: true });
   }
   manager = undefined;
