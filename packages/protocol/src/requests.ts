@@ -13,6 +13,11 @@ import {
   sessionResults,
 } from "./session-transitions";
 import { TextReturnResultSchema } from "./handoffs";
+import {
+  importNativeSessionPayload,
+  listNativeSessionsPayload,
+  nativeSessionResults,
+} from "./native-sessions";
 import { AccountQuotaSnapshotSchema, UsageReadSchema } from "./account-usage";
 import { ContextOperationReceiptSchema } from "./context-operations";
 import { ToolActivityReadResultSchema } from "./tool-activity";
@@ -1003,6 +1008,18 @@ export const REQUEST_METHODS = {
       force: v.optional(v.boolean()),
     }),
   ),
+  listNativeSessions: defineRequestMethod(
+    "executor.listNativeSessions",
+    "thread.view",
+    "project",
+    listNativeSessionsPayload,
+  ),
+  importNativeSession: defineRequestMethod(
+    "executor.importNativeSession",
+    "thread.send",
+    "project",
+    importNativeSessionPayload,
+  ),
   registerProject: defineRequestMethod(
     "project.register",
     "workspace.change",
@@ -1392,6 +1409,7 @@ export const RequestResultSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("accountQuota"), snapshot: AccountQuotaSnapshotSchema }),
   UsageReadSchema,
   ...sessionResults,
+  ...nativeSessionResults,
   StopResultSchema,
   ToolActivityReadResultSchema,
   ExecutorRefreshedSchema,
