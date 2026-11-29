@@ -7,6 +7,8 @@ import {
   EnvironmentIdSchema,
   HistoryAnchorIdSchema,
   ProjectIdSchema,
+  RouteIdSchema,
+  RouteSchema,
   ThreadPageQuerySchema,
   ThreadIdSchema,
   type HistoryRow,
@@ -120,6 +122,19 @@ function websocketEndpoint(endpoint: string) {
   return url.toString();
 }
 
+function routeForEndpoint(endpoint: string, environmentId: string) {
+  const url = new URL(endpoint);
+  if (url.protocol === "ws:" || url.protocol === "wss:")
+    url.protocol = url.protocol === "wss:" ? "https:" : "http:";
+  return v.parse(RouteSchema, {
+    id: v.parse(RouteIdSchema, `${environmentId}-cli`),
+    environmentId,
+    kind: "local",
+    endpoint: url.origin,
+    status: { kind: "untested" },
+  });
+}
+
 async function withThread<T>(
   environmentId: string,
   threadId: string,
@@ -128,6 +143,7 @@ async function withThread<T>(
     installed: Awaited<ReturnType<typeof installedThread>>,
   ) => Promise<T>,
   dir = dirname(clientDeviceFile()),
+  endpoint?: string,
 ) {
   const device = await openDeviceCredentials(join(dir, "device.sqlite"));
   let cache: SqliteThreadCache | undefined,
@@ -139,13 +155,18 @@ async function withThread<T>(
       registration = device.load(env);
     if (registration?.kind !== "registered")
       throw Error("Device is not registered in this environment");
-    routeDirectory = new DeviceRouteDirectory(join(dir, "routes.sqlite"));
-    const { environment, route } = savedEndpoint(routeDirectory, env);
-    if (
-      !environment.pinnedIdentity ||
-      !sameEnvironmentIdentity(environment.pinnedIdentity, registration.identity)
-    )
-      throw Error("Saved environment identity does not match the device registration");
+    let route: ReturnType<typeof routeForEndpoint>;
+    if (endpoint) route = routeForEndpoint(endpoint, env);
+    else {
+      routeDirectory = new DeviceRouteDirectory(join(dir, "routes.sqlite"));
+      const saved = savedEndpoint(routeDirectory, env);
+      if (
+        !saved.environment.pinnedIdentity ||
+        !sameEnvironmentIdentity(saved.environment.pinnedIdentity, registration.identity)
+      )
+        throw Error("Saved environment identity does not match the device registration");
+      route = saved.route;
+    }
     cache = new SqliteThreadCache(
       join(dir, "threads.sqlite"),
       canonicalJson([env, registration.principal.id, thread]),
@@ -206,19 +227,22 @@ export async function threadsListCli(args: string[]) {
     const registration = device.load(environmentId);
     if (registration?.kind !== "registered")
       throw Error("Device is not registered in this environment");
-    const routeDirectory = new DeviceRouteDirectory(join(dir, "routes.sqlite"));
-    let endpoint: string;
-    try {
-      const saved = savedEndpoint(routeDirectory, environmentId);
-      if (
-        !saved.environment.pinnedIdentity ||
-        !sameEnvironmentIdentity(saved.environment.pinnedIdentity, registration.identity)
-      )
-        throw Error("Saved environment identity does not match the device registration");
-      endpoint = values.endpoint ?? process.env.KRAKA_ENDPOINT ?? saved.route.endpoint;
-    } finally {
-      routeDirectory.close();
+    let endpoint = values.endpoint ?? process.env.KRAKA_ENDPOINT;
+    if (!endpoint) {
+      const routeDirectory = new DeviceRouteDirectory(join(dir, "routes.sqlite"));
+      try {
+        const saved = savedEndpoint(routeDirectory, environmentId);
+        if (
+          !saved.environment.pinnedIdentity ||
+          !sameEnvironmentIdentity(saved.environment.pinnedIdentity, registration.identity)
+        )
+          throw Error("Saved environment identity does not match the device registration");
+        endpoint = saved.route.endpoint;
+      } finally {
+        routeDirectory.close();
+      }
     }
+    if (!endpoint) throw Error("Expected a saved route, --endpoint or KRAKA_ENDPOINT");
     const projectValue = values.project ?? process.env.KRAKA_PROJECT,
       projectId = projectValue
         ? v.parse(ProjectIdSchema, projectValue)
@@ -310,6 +334,7 @@ export async function threadsRelatedCli(args: string[]) {
       console.log(JSON.stringify(printThreadPage(receipt.result.page)));
     },
     deviceDirectory(values),
+    values.endpoint ?? process.env.KRAKA_ENDPOINT,
   );
 }
 
@@ -361,6 +386,7 @@ export async function threadsHistoryCli(args: string[]) {
       );
     },
     deviceDirectory(values),
+    values.endpoint ?? process.env.KRAKA_ENDPOINT,
   );
 }
 
@@ -381,6 +407,7 @@ export async function threadsRestoreCli(args: string[]) {
       console.log(JSON.stringify(receipt));
     },
     deviceDirectory(values),
+    values.endpoint ?? process.env.KRAKA_ENDPOINT,
   );
 }
 
@@ -416,5 +443,6 @@ export async function threadsOpenCli(args: string[]) {
       );
     },
     deviceDirectory(values),
+    values.endpoint ?? process.env.KRAKA_ENDPOINT,
   );
 }

@@ -73,6 +73,10 @@ function windowAt(view: ListView) {
   return { counts, members, earlier: settled.filter((r) => !members.has(r.threadId)) };
 }
 
+export function recentListMembers(view: ListView) {
+  return windowAt(view).members;
+}
+
 export function earlierSettledPage(view: ListView, after: Earlier["after"]) {
   const { counts, earlier } = windowAt(view);
   if (after && !sameHead(after.snapshot, view.head)) return null;

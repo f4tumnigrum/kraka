@@ -1,6 +1,9 @@
 // Live cases 4; required groups ["1.", "2.", "3.", "4."]
 // Live shell bash
-import { expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { join } from "node:path";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import * as v from "valibot";
 import {
   MessageSchema,
@@ -17,7 +20,10 @@ import { accepted } from "./fixtures/first-send";
 import type { connectReplica } from "./fixtures/thread-resume";
 import type { startFirstSendFixture } from "./fixtures/first-send";
 import type { startPairedProject } from "./fixtures/paired-project";
+import { commandId } from "./fixtures/paired-project";
 import { message as seedMessage, round as seedRound } from "./fixtures/todo";
+import { hostRelease } from "./fixtures/installed";
+import { installArtifact } from "./package-release";
 import {
   formatThreadLink,
   parseThreadLink,
@@ -37,6 +43,31 @@ type Fixture = {
   control(command: object): Promise<void>;
   seed(rows: unknown[]): Promise<void>;
 };
+
+let installedCliDirectory: string;
+let installedCli: string;
+
+beforeAll(async () => {
+  installedCliDirectory = await mkdtemp(join(tmpdir(), "kraka-s56-cli-"));
+  const artifact = await hostRelease(installedCliDirectory);
+  installedCli = await installArtifact(artifact, join(installedCliDirectory, "prefix"));
+}, 120_000);
+
+afterAll(async () => {
+  if (installedCliDirectory)
+    await rm(installedCliDirectory, { recursive: true, force: true, maxRetries: 4 });
+});
+
+async function runInstalledCli(args: string[]) {
+  const child = Bun.spawn([installedCli, ...args], { stdout: "pipe", stderr: "pipe" });
+  const [code, stdout, stderr] = await Promise.all([
+    child.exited,
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+  ]);
+  if (code !== 0) throw Error(`Installed kraka ${args[0]} failed: ${stderr}`);
+  return JSON.parse(stdout);
+}
 
 function rootThread(threadId: string, projectId: string) {
   return {
@@ -151,9 +182,41 @@ test("1. archive, open a saved thread link, preserve history and restore across 
     expect(row.summary.threadId).toBe(f.threadId);
     expect(row.summary.lifecycle.archivedAt).not.toBeNull();
 
+    const cliIdentity = f.pairing.clients[0]?.principal.id;
+    if (!cliIdentity) throw Error("Missing CLI device registration");
+    const cliDirectory = join(f.pairing.stateDir, "device-0"),
+      archivedList = await runInstalledCli([
+        "threads",
+        "list",
+        "--environment",
+        f.pairing.identity.id,
+        "--endpoint",
+        f.f.endpoint,
+        "--device-dir",
+        cliDirectory,
+        "--project",
+        f.pairing.projectId,
+        "--scope",
+        "archived",
+      ]);
+    const cliRow = archivedList.rows.find(
+      (item: { summary: { threadId: string } }) => item.summary.threadId === f.threadId,
+    );
+    expect(cliRow?.link).toBe(link);
+
     const openedLink = parseThreadLink(link),
+      openedViaCli = await runInstalledCli([
+        "threads",
+        "open",
+        link,
+        "--endpoint",
+        f.f.endpoint,
+        "--device-dir",
+        cliDirectory,
+      ]),
       linked = await openThread(f, "owner-link", openedLink.threadId),
       head = linked.opened.sub.state.installed;
+    expect(openedViaCli.thread.id).toBe(f.threadId);
     if (!head) throw Error("Thread link did not install a verified head");
     const history = await linked.connection.client.history(head, null, () => true),
       visible = linked.connection.cache.read().rows,
@@ -169,13 +232,19 @@ test("1. archive, open a saved thread link, preserve history and restore across 
     expect(roundCount).toBe(before.rounds.length);
     expect(history.threadId).toBe(f.threadId);
 
-    const current = cachedThread(tablet.connection, f.threadId),
-      restored = await tablet.connection.client.rpc("thread.changeLifecycle", {
-        threadId: f.threadId,
-        baseVersion: current.version,
-        change: { kind: "unarchive" },
-      });
-    if (restored.kind !== "accepted") throw Error("Thread restore rejected");
+    const restored = await runInstalledCli([
+      "threads",
+      "restore",
+      "--thread",
+      f.threadId,
+      "--environment",
+      f.pairing.identity.id,
+      "--endpoint",
+      f.f.endpoint,
+      "--device-dir",
+      cliDirectory,
+    ]);
+    expect(restored.kind).toBe("accepted");
     await owner.until(() => {
       const latest = list.sub.state.installed;
       if (!latest) return false;
@@ -294,6 +363,17 @@ test("3. related pages find a fork and an idle child while inherited history sto
         objectType: "message",
         value: message(started.threadId, lateMessageId, "after fork", completed.id),
       },
+      {
+        objectType: "thread",
+        value: {
+          id: "cli-idle-child",
+          projectId: f.f.project.id,
+          worktreeId: null,
+          title: "CLI idle child",
+          lineage: { kind: "child", parentThreadId: f.threadId },
+          version: "1",
+        },
+      },
     ]);
     const children = await readPage(parentClient.connection.client, {
       kind: "related",
@@ -303,6 +383,35 @@ test("3. related pages find a fork and an idle child while inherited history sto
     expect(children.rows.map(({ summary }) => String(summary.threadId))).toContain("idle-child");
     const forkRow = children.rows.find(({ summary }) => summary.threadId === childId);
     expect(forkRow?.lineage).toMatchObject({ sourceRoundId: completed.id });
+    const cliDirectory = join(f.pairing.stateDir, "device-0");
+    const cliRelated = await runInstalledCli([
+      "threads",
+      "related",
+      "--thread",
+      f.threadId,
+      "--environment",
+      f.pairing.identity.id,
+      "--endpoint",
+      f.f.endpoint,
+      "--device-dir",
+      cliDirectory,
+    ]);
+    expect(Array.isArray(cliRelated.rows)).toBe(true);
+    const cliHistory = await runInstalledCli([
+      "threads",
+      "history",
+      "--thread",
+      f.threadId,
+      "--kind",
+      "messages",
+      "--environment",
+      f.pairing.identity.id,
+      "--endpoint",
+      f.f.endpoint,
+      "--device-dir",
+      cliDirectory,
+    ]);
+    expect(cliHistory.kind).toBe("historyPage");
     const parentPage = await readPage(parentClient.connection.client, {
       kind: "related",
       threadId: childId,
@@ -467,6 +576,8 @@ test("4. activity updates keep their position, isolate reused call IDs and prese
       if (savedItem?.objectType !== "timelineItem" || savedItem.value.kind !== "toolActivity")
         throw Error("Completed activity is missing from the installed cache");
       expect(savedItem.value.phase).toBe("ended");
+      expect(savedItem.value.source).toEqual(item.source);
+      expect(savedItem.value.outputSummary).toBe("finished");
       expect(savedItem.value.createdPosition).toBe(item.createdPosition);
       const repeated = await reader.client.history(head, oldPage.anchor, () => true),
         repeatedItem = repeated.rows.find(
@@ -512,7 +623,34 @@ test("4. activity updates keep their position, isolate reused call IDs and prese
     expect(otherActivity?.objectType).toBe("timelineItem");
     await other.connection.close();
 
-    const reopened = await openThread(f, "owner-reopened", childId),
+    const tablet = f.pairing.clients[0];
+    if (!tablet) throw Error("Missing second client");
+    const grant = await f.pairing.owner.request({
+      method: "access.grant",
+      commandId: commandId(),
+      payload: {
+        target: { kind: "thread", threadId: childId },
+        principalId: tablet.principal.id,
+        permission: "thread.view",
+        modeCeiling: "ask",
+        inheritance: "targetOnly",
+      },
+    });
+    if (grant.kind !== "accepted") throw Error("Could not authorize the second client's fork read");
+    const sourceGrant = await f.pairing.owner.request({
+      method: "access.grant",
+      commandId: commandId(),
+      payload: {
+        target: { kind: "thread", threadId },
+        principalId: tablet.principal.id,
+        permission: "thread.view",
+        modeCeiling: "ask",
+        inheritance: "targetOnly",
+      },
+    });
+    if (sourceGrant.kind !== "accepted")
+      throw Error("Could not authorize the second client's source history read");
+    const reopened = await openThread(f, "tablet", childId),
       reopenedHead = reopened.opened.sub.state.installed;
     if (!reopenedHead) throw Error("Reopened fork has no verified head");
     let reopenedAnchor: HistoryPage["olderAnchor"] = null,
@@ -529,22 +667,23 @@ test("4. activity updates keep their position, isolate reused call IDs and prese
       reopenedAnchor = page.olderAnchor;
     } while (!reopenedItem && reopenedAnchor);
     if (reopenedItem?.objectType !== "timelineItem" || reopenedItem.value.kind !== "toolActivity")
-      throw Error("Reopened fork history is missing the source activity");
+      throw Error(
+        `Reopened fork history is missing the source activity: ${JSON.stringify(reopened.connection.cache.read().history)}`,
+      );
     expect(reopenedItem.value.phase).toBe("ended");
     expect(String(reopenedItem.value.createdPosition)).toBe(activityPosition);
-
-    const oldClient = await openThread(f, "tablet-old", threadId, { minor: 2, timeline: false }),
-      oldHead = oldClient.opened.sub.state.installed;
-    if (!oldHead) throw Error("Old client has no installed head");
-    const unavailable = await oldClient.connection.client.readActivity({
+    const legacy = await openThread(f, "tablet-old", childId, { minor: 2, timeline: false });
+    const unsupported = await legacy.connection.client.readActivity({
       threadId,
-      itemId: v.parse(TimelineItemIdSchema, "unused-item"),
-      expectedVersion: null,
+      itemId: v.parse(TimelineItemIdSchema, activityId),
+      expectedVersion: v.parse(ObjectVersionSchema, "2"),
       onVersion() {},
     });
-    expect(unavailable.kind).toBe("unsupported");
-    const readable = await oldClient.connection.client.history(oldHead, null, () => true);
-    expect(readable.rows.some((row) => row.objectType === "message")).toBe(true);
-    await Promise.all([reopened.connection.close(), oldClient.connection.close()]);
+    expect(unsupported.kind).toBe("unsupported");
+    const legacyHead = legacy.opened.sub.state.installed;
+    if (!legacyHead) throw Error("Legacy client has no installed thread head");
+    const legacyHistory = await legacy.connection.client.history(legacyHead, null, () => true);
+    expect(legacyHistory.rows.some((row) => row.objectType === "message")).toBe(true);
+    await Promise.all([reopened.connection.close(), legacy.connection.close()]);
   });
 });

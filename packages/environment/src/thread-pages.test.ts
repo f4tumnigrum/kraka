@@ -176,6 +176,24 @@ test("related pages include authorized parent, siblings and fork lineage, and bi
           canAnswer: () => false,
         });
       if (firstPage.kind !== "page" || !firstPage.page.next) throw Error("Expected continuation");
+      const continued = many.journal.readThreadPage({
+        actor,
+        query: largeQuery,
+        continuation: firstPage.page.next,
+        visibility: "visible",
+        canRead: () => true,
+        canAnswer: () => false,
+      });
+      expect(
+        many.journal.readThreadPage({
+          actor,
+          query: largeQuery,
+          continuation: firstPage.page.next,
+          visibility: "visible",
+          canRead: () => true,
+          canAnswer: () => false,
+        }),
+      ).toEqual(continued);
       expect(
         many.journal.readThreadPage({
           actor,
@@ -323,13 +341,30 @@ test("thread pages omit lineage when its parent is outside the authorized view",
         canAnswer: () => false,
       });
     if (page.kind !== "page") throw Error("Expected a recent page");
-    expect(page.page.rows.find(({ summary }) => summary.threadId === "visible-parent")?.lineage).toBe(
-      null,
-    );
-    expect(page.page.rows.find(({ summary }) => summary.threadId === "child")?.lineage).toEqual({
-      kind: "child",
-      parentThreadId: "visible-parent",
+    expect(
+      page.page.rows.find(({ summary }) => summary.threadId === "visible-parent")?.lineage,
+    ).toBe(null);
+    expect(
+      JSON.stringify(page.page.rows.find(({ summary }) => summary.threadId === "child")?.lineage),
+    ).toBe(JSON.stringify({ kind: "child", parentThreadId: "visible-parent" }));
+  } finally {
+    f.db.close(true);
+  }
+});
+
+test("an empty related family is a verified empty page", () => {
+  const f = fixture();
+  try {
+    f.record("root");
+    const page = f.journal.readThreadPage({
+      actor: v.parse(PrincipalIdSchema, "person"),
+      query: { kind: "related", threadId: v.parse(ThreadIdSchema, "root") },
+      continuation: null,
+      visibility: "visible",
+      canRead: () => true,
+      canAnswer: () => false,
     });
+    expect(page).toMatchObject({ kind: "page", page: { rows: [], next: null } });
   } finally {
     f.db.close(true);
   }

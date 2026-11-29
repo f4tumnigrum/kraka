@@ -10,10 +10,10 @@ import {
   type ThreadId,
 } from "@kraka/protocol";
 import * as v from "valibot";
-import type { ListSource, ListView } from "./list-pass";
+import { recentListMembers, type ListSource, type ListView } from "./list-pass";
 
 const pageSize = 25;
-const maximumOpenPageViews = 256;
+export const maximumOpenPageViews = 256;
 const continuationSchema = v.strictObject({
   actor: v.string(),
   lastKey: v.string(),
@@ -74,12 +74,11 @@ function pageKey(query: ThreadPageQuery, row: ThreadPageRow) {
 }
 
 function row(source: ListSource, view: ListView): ThreadPageRow {
-  const parentThreadId = source.summary.parentThreadId;
+  const parentThreadId = source.lineage.kind === "root" ? null : source.lineage.parentThreadId;
   return {
     summary: source.summary,
     createdPosition: source.createdPosition,
-    lineage:
-      parentThreadId !== null && !view.sources.has(parentThreadId) ? null : source.lineage,
+    lineage: parentThreadId !== null && !view.sources.has(parentThreadId) ? null : source.lineage,
   };
 }
 
@@ -89,42 +88,7 @@ function ordered(view: ListView) {
 
 function recentMembers(view: ListView) {
   const all = ordered(view);
-  const settled = all
-    .filter(
-      ({ summary }) =>
-        summary.lifecycle.archivedAt === null &&
-        summary.lifecycle.state.kind === "settled" &&
-        summary.parentThreadId === null,
-    )
-    .sort((a, b) => {
-      const atA = a.summary.lifecycle.state.kind === "settled" ? a.summary.lifecycle.state.at : 0;
-      const atB = b.summary.lifecycle.state.kind === "settled" ? b.summary.lifecycle.state.at : 0;
-      return atB - atA || compareText(a.summary.threadId, b.summary.threadId);
-    });
-  const cutoff = settled[24]?.summary.lifecycle.state;
-  const cutoffAt = cutoff?.kind === "settled" ? cutoff.at : 0;
-  const members = new Set<ThreadId>();
-  for (const source of all) {
-    const { summary } = source;
-    if (summary.lifecycle.archivedAt !== null) continue;
-    if (
-      summary.lifecycle.state.kind === "active" ||
-      (summary.parentThreadId === null &&
-        summary.lifecycle.state.kind === "settled" &&
-        summary.lifecycle.state.at >= cutoffAt)
-    )
-      members.add(summary.threadId);
-  }
-  const byId = new Map(all.map((item) => [item.summary.threadId, item]));
-  for (const id of [...members]) {
-    let parent = byId.get(id)?.summary.parentThreadId ?? null;
-    while (parent !== null) {
-      const ancestor = byId.get(parent);
-      if (!ancestor || ancestor.summary.lifecycle.archivedAt !== null) break;
-      members.add(parent);
-      parent = ancestor.summary.parentThreadId;
-    }
-  }
+  const members = recentListMembers(view);
   return all.filter(({ summary }) => members.has(summary.threadId));
 }
 
@@ -223,9 +187,7 @@ export function readThreadPage({
   if (
     readView.actor !== actor ||
     canonicalJson(readView.query) !== canonicalJson(query) ||
-    readView.offset < 0 ||
-    readView.offset >= readView.rows.length ||
-    readView.offset % pageSize !== 0
+    readView.offset < 0
   )
     return { kind: "cursorExpired" };
   if (continuation) {
@@ -235,7 +197,10 @@ export function readThreadPage({
       parsed.actor !== actor ||
       parsed.viewId !== readView.viewId ||
       parsed.offset !== readView.offset ||
-      parsed.query !== canonicalJson(query)
+      parsed.query !== canonicalJson(query) ||
+      parsed.offset === 0 ||
+      parsed.offset >= readView.rows.length ||
+      parsed.offset % pageSize !== 0
     )
       return { kind: "cursorExpired" };
     const previous = readView.rows[readView.offset - 1];

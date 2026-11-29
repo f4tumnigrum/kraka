@@ -58,6 +58,7 @@ import {
 } from "./tool-activity";
 import {
   decodeThreadPageContinuation,
+  maximumOpenPageViews,
   readThreadPage,
   selectThreadPageRows,
   type ThreadPageReadView,
@@ -519,7 +520,12 @@ export class ThreadJournal {
           };
           const result = readThreadPage({ actor, query, continuation: null, readView });
           if (result.kind !== "page") return result;
-          if (result.page.next)
+          if (result.page.next) {
+            this.db
+              .query(
+                "DELETE FROM thread_page_views WHERE rowid NOT IN (SELECT rowid FROM thread_page_views ORDER BY rowid DESC LIMIT ?)",
+              )
+              .run(maximumOpenPageViews - 1);
             this.db.run("INSERT INTO thread_page_views VALUES(?,?,?,?,?,?,?,?,?)", [
               readView.viewId,
               actor,
@@ -531,6 +537,7 @@ export class ThreadJournal {
               JSON.stringify(rows),
               result.page.next,
             ]);
+          }
           return result;
         }
         const parsed = decodeThreadPageContinuation(continuation);
@@ -553,7 +560,6 @@ export class ThreadJournal {
           .get(parsed.viewId, actor);
         if (
           !saved ||
-          saved.next_token !== continuation ||
           saved.query !== canonicalJson(query) ||
           saved.environment !== current.head.environmentId ||
           saved.database_generation !== current.head.databaseGeneration ||
@@ -585,16 +591,6 @@ export class ThreadJournal {
           offset: parsed.offset,
         };
         const result = readThreadPage({ actor, query, continuation, readView });
-        if (result.kind !== "page") return result;
-        if (result.page.next)
-          this.db
-            .query("UPDATE thread_page_views SET next_token=? WHERE id=? AND actor=?")
-            .run(result.page.next, parsed.viewId, actor);
-        else
-          this.db.run("DELETE FROM thread_page_views WHERE id=? AND actor=?", [
-            parsed.viewId,
-            actor,
-          ]);
         return result;
       })
       .immediate();
