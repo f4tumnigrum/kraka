@@ -393,10 +393,15 @@ class PreviewBrowser implements PreviewLoadingHost {
           sampledAt: Date.now(),
           title: page.title || expected.href,
         };
-      } catch {
+      } catch (error) {
+        // A page that never answers leaves the browser itself reachable.
+        const unanswered =
+          error instanceof Error && error.message === "Browser command timed out: Page.navigate";
+        if (unanswered)
+          await this.connection.command("Page.stopLoading", {}, target.session).catch(() => {});
         return {
           kind: "loadFailed" as const,
-          reason: "hostUnavailable" as const,
+          reason: unanswered ? ("timeout" as const) : ("hostUnavailable" as const),
           sampledAt: Date.now(),
         };
       } finally {
@@ -438,17 +443,23 @@ class PreviewBrowser implements PreviewLoadingHost {
     return v.parse(PreviewViewportSchema, { width: actual.width, height: actual.height });
   }
 
+  /** A capture waits its turn behind a navigation or resize of the same tab. */
   async capture({ address }: { address: PreviewAddress }) {
-    const target = this.target(address);
-    const response = v.parse(
-      v.object({ data: v.pipe(v.string(), v.minLength(1)) }),
-      await this.connection.command(
-        "Page.captureScreenshot",
-        { format: "png", captureBeyondViewport: false },
-        target.session,
-      ),
-    );
-    return { bytes: new Uint8Array(Buffer.from(response.data, "base64")), sampledAt: Date.now() };
+    return this.serial(address, async () => {
+      const target = this.target(address);
+      const response = v.parse(
+        v.object({ data: v.pipe(v.string(), v.minLength(1)) }),
+        await this.connection.command(
+          "Page.captureScreenshot",
+          { format: "png", captureBeyondViewport: false },
+          target.session,
+        ),
+      );
+      return {
+        bytes: new Uint8Array(Buffer.from(response.data, "base64")),
+        sampledAt: Date.now(),
+      };
+    });
   }
 
   async inspect(address: PreviewAddress) {

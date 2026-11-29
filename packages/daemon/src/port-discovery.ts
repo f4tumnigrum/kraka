@@ -167,7 +167,8 @@ async function processParents(): Promise<ProcessParent[]> {
     .map(([pid, parent]) => v.parse(shellRow, { pid, parent }));
 }
 
-type OsSample = { listeners: OsListeningSocket[]; parents: Map<number, number> };
+type SampledListener = OsListeningSocket & { pid: number | null };
+type OsSample = { listeners: SampledListener[]; parents: Map<number, number> };
 
 export async function sampleOperatingSystem(): Promise<OsSample> {
   const [rows, parents] = await Promise.all([
@@ -182,9 +183,9 @@ export async function sampleOperatingSystem(): Promise<OsSample> {
   for (const pid of new Set(rows.flatMap((row) => (row.pid === null ? [] : [row.pid]))))
     identities.set(pid, await processIdentity(pid));
   return {
-    listeners: rows.map(({ pid, ...listener }) => ({
+    listeners: rows.map((listener) => ({
       ...listener,
-      process: pid === null ? null : (identities.get(pid) ?? null),
+      process: listener.pid === null ? null : (identities.get(listener.pid) ?? null),
     })),
     parents: new Map(parents.map(({ pid, parent }) => [pid, parent])),
   };
@@ -246,16 +247,37 @@ export class DevelopmentPortDiscovery {
     return this.sampling;
   }
 
+  /**
+   * A thread reads only the listeners inside its own terminals' and executor's process trees.
+   * Every other listener on the host stays out of its sample, whoever owns it.
+   */
   async observe(thread: ThreadId, actor: LocalActor) {
     const { listeners, parents } = await this.sample();
     const registrations = await this.registrations(listeners, parents);
+    const roots = [
+      ...this.store.services.terminals
+        .current()
+        .flatMap(({ session }) =>
+          session.kind === "running" && session.threadId === thread ? [session.process.pid] : [],
+        ),
+      ...[...this.executors.values()]
+        .filter((executor) => executor.threadId === thread)
+        .map((executor) => executor.process.pid),
+    ];
+    const scoped = listeners
+      .filter(
+        (listener) =>
+          listener.pid !== null &&
+          roots.some((root) => isProcessInTree(listener.pid as number, root, parents)),
+      )
+      .map(({ pid: _pid, ...listener }) => listener);
     return {
       kind: "available" as const,
       observations: observeServices({
         actor,
         thread,
         registrations,
-        osListeners: listeners,
+        osListeners: scoped,
         sampledAt: Date.now(),
         environmentId: this.store.writer.environmentId,
         environmentGeneration: this.store.services.developmentPreviews.environmentGeneration,

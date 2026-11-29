@@ -3,6 +3,7 @@ import {
   BrowserProfileIdSchema,
   EnvironmentIdSchema,
   PortServiceSchema,
+  PREVIEW_LIMITS,
   PreviewViewportSchema,
   type CommandReceipt,
   type FlowPeer,
@@ -357,7 +358,7 @@ export const preview: Handler<PreviewMethod> = (request, context) => {
               address: payload.address,
               controlEpoch: payload.controlEpoch,
               requestedUrl: payload.requestedUrl,
-              timeoutMs: payload.timeoutMs,
+              timeoutMs: payload.timeoutMs ?? PREVIEW_LIMITS.navigationTimeoutMs,
               recheckService,
               navigationId: payload.navigationId,
             });
@@ -837,7 +838,7 @@ export async function executorPreviewTool(
         address: request.payload.address,
         controlEpoch: request.payload.controlEpoch,
         requestedUrl: request.payload.requestedUrl,
-        timeoutMs: request.payload.timeoutMs,
+        timeoutMs: request.payload.timeoutMs ?? PREVIEW_LIMITS.navigationTimeoutMs,
         navigationId: request.payload.navigationId,
         recheckService: service
           ? () => discovery.currentService(threadId, service.serviceId, service.port, actor)

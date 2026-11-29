@@ -4,7 +4,13 @@ import { join } from "node:path";
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as v from "valibot";
-import { openStore, openWriter, registerProject, writerStart } from "@kraka/environment";
+import {
+  openStore,
+  openWriter,
+  readInstancePublication,
+  registerProject,
+  writerStart,
+} from "@kraka/environment";
 import {
   AttemptIdSchema,
   CommandIdSchema,
@@ -13,8 +19,11 @@ import {
   PrincipalIdSchema,
   TerminalSessionSchema,
   type AttemptId,
+  SubscriptionIdSchema,
   type CommandId,
   type PermissionItem,
+  type PreviewAddress,
+  type PreviewTabSnapshot,
   type SignedRequest,
   type ThreadId,
 } from "@kraka/protocol";
@@ -22,6 +31,7 @@ import { connectGitClient, ownedDirectory } from "../../packages/cli-client/src"
 import type { PortObservationUpdate, PreviewUpdate } from "../../packages/client-runtime/src";
 import { browserAssets } from "../../packages/daemon/src/browser-listener";
 import { accepted } from "./first-send";
+import { connectFirstSend } from "./first-send-client";
 import { installedDirectory, ownerPrompt, pairingRecord, startInstalled } from "./installed";
 import { seedGit } from "./isolated-start";
 import { commandId, connectDevice, startPairedProject } from "./paired-project";
@@ -103,6 +113,44 @@ async function openDevice(endpoint: string, credentials: Credentials) {
     previews,
     ports,
     request: client.request,
+    /**
+     * The environment numbers its streams in order, so a subscription names the next one.
+     * A receipt or notice that takes that number first makes the environment refuse, and the
+     * device asks again with the number it then knows.
+     */
+    async watch(address: PreviewAddress) {
+      for (let tries = 0; tries < 5; tries++) {
+        const subscriptionId = v.parse(SubscriptionIdSchema, crypto.randomUUID());
+        const streamId = client.nextStreamId();
+        const receipt = await client.request("preview.watch", {
+          address,
+          subscriptionId,
+          streamId,
+        });
+        if (receipt.kind === "accepted") return { subscriptionId, streamId };
+        if (receipt.kind !== "rejected" || receipt.failure.kind !== "invalidState")
+          throw Error("Preview watch refused: " + JSON.stringify(receipt));
+      }
+      throw Error("Preview watch found no free stream number");
+    },
+    /** Wait for the tab to report a state, reading every state this device was sent. */
+    async state(address: PreviewAddress, match: (snapshot: PreviewTabSnapshot) => boolean) {
+      const update = await previews
+        .until(
+          (item) =>
+            item.kind === "state" &&
+            item.snapshot.address.tabId === address.tabId &&
+            match(item.snapshot),
+          0,
+          observationMs,
+        )
+        .catch((cause) => {
+          const last = previews.items.filter((item) => item.kind === "state").at(-1);
+          throw Error("Missing preview state; last " + JSON.stringify(last), { cause });
+        });
+      if (update.kind !== "state") throw Error("Expected a preview state");
+      return update.snapshot;
+    },
     async close() {
       client.close();
       await client.disconnected;
@@ -219,9 +267,10 @@ export async function startPreviewSite({
   const clientDir = join(pair.stateDir, "owner");
   const home = join(dir, "shell-home");
   await mkdir(home);
+  // The environment browser needs the user's real home: on macOS a browser started with an
+  // empty one never sends a request. The shell's own startup files are kept out separately.
   const env = {
     ...site.env,
-    HOME: home,
     ZDOTDIR: home,
     HISTFILE: join(home, "history"),
     KRAKA_CLIENT_DIR: clientDir,
@@ -241,7 +290,7 @@ export async function startPreviewSite({
   const devices = new Set<PreviewDevice>();
   let daemon: ReturnType<typeof startInstalled> | undefined;
   let browserDaemon: Bun.Subprocess<"ignore", "pipe", "inherit"> | undefined;
-  let control: Awaited<ReturnType<typeof connectDevice>> | undefined;
+  let control: { close(): void } | undefined;
   async function close() {
     const failures: unknown[] = [];
     const step = async (run: () => unknown) => {
@@ -332,8 +381,11 @@ export async function startPreviewSite({
         v.object({ kind: v.literal("ready"), origin: v.string() }),
         JSON.parse(new TextDecoder().decode(first.value)),
       );
-      origin = `https://127.0.0.1:${new URL(ready.origin).port}`;
-      endpoint = mode.publicOrigin;
+      if (!ready.origin) throw Error("The TLS daemon published no origin");
+      origin = mode.publicOrigin;
+      const secure = new URL("/ws", mode.publicOrigin);
+      secure.protocol = "wss:";
+      endpoint = secure.href;
     }
     await until("daemon observer", (event) => event.kind === "observer");
     const credentials = (device: typeof owner): Credentials => ({
@@ -342,20 +394,25 @@ export async function startPreviewSite({
       signer: { kind: "device", deviceId: device.device.deviceId, keyId: device.device.keyId },
       sign: device.device.sign,
     });
-    const admin = await connectDevice(
-      mode.kind === "foreground" ? origin : mode.publicOrigin,
-      pair.identity,
-      owner.device,
-      owner.principal,
-    );
-    control = admin;
-    const send = async <M extends SignedRequest["method"]>(
-      method: M,
-      payload: Extract<SignedRequest, { method: M }>["payload"],
-    ) =>
-      admin.request({ method, commandId: commandId(), payload } as Parameters<
-        typeof admin.request
-      >[0]);
+    let send: (
+      method: SignedRequest["method"],
+      payload: unknown,
+    ) => Promise<import("@kraka/protocol").CommandReceipt>;
+    if (mode.kind === "foreground") {
+      const admin = await connectDevice(origin, pair.identity, owner.device, owner.principal);
+      control = admin;
+      send = (method, payload) =>
+        admin.request({ method, commandId: commandId(), payload } as Parameters<
+          typeof admin.request
+        >[0]);
+    } else {
+      // The TLS listener leaves thread and executor commands to the writer's own local endpoint.
+      const publication = await readInstancePublication(installed.state);
+      if (!publication) throw Error("The TLS daemon published no writer instance");
+      const admin = await connectFirstSend(installed.state, publication);
+      control = admin;
+      send = async (method, payload) => (await admin.send(method, payload)).receipt;
+    }
     accepted(
       await send("executor.configure", {
         expectedVersion: null,
@@ -375,14 +432,11 @@ export async function startPreviewSite({
           model: { id: "model-a", options: {} },
           permission: { ceiling: "open", selected: "edits" },
         },
-      } as Extract<SignedRequest, { method: "executor.configure" }>["payload"]),
+      }),
       "executorConfigured",
     );
     accepted(
-      await send("executor.refresh", {
-        projectId: pair.projectId,
-        instanceId: "primary",
-      } as Extract<SignedRequest, { method: "executor.refresh" }>["payload"]),
+      await send("executor.refresh", { projectId: pair.projectId, instanceId: "primary" }),
       "executorRefreshed",
     );
     const started = accepted(

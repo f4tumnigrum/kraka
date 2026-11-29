@@ -16046,8 +16046,7 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "timeoutMs": {
       "type": "integer",
       "minimum": 1,
-      "maximum": 9007199254740991,
-      "default": 10000
+      "maximum": 9007199254740991
     }
   },
   "required": [

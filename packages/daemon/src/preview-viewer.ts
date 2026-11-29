@@ -110,6 +110,10 @@ export class PreviewViewer {
 
   private async capture() {
     if (this.closed) return;
+    // A tab that has not finished a load has no picture yet, and asking the browser for one
+    // holds up the load. Its next state arrives through update(), which samples again.
+    const loading = this.snapshot.navigation.kind;
+    if (loading === "idle" || loading === "loading") return;
     if (this.capturing) {
       this.captureAgain = true;
       return;
@@ -122,7 +126,7 @@ export class PreviewViewer {
       else this.send(image);
       this.wake();
     } catch {
-      this.end("authorizationRevoked");
+      // A tab its host has not opened yet has no picture. The next sample or state tries again.
     } finally {
       this.capturing = false;
       if (this.captureAgain && !this.closed) {

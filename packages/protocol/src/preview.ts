@@ -139,10 +139,11 @@ export const PreviewNavigateSchema = v.strictObject({
   controlEpoch: PreviewControlEpochSchema,
   navigationId: PreviewNavigationIdSchema,
   requestedUrl: DevelopmentUrlSchema,
-  timeoutMs: v.optional(
-    v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
-    PREVIEW_LIMITS.navigationTimeoutMs,
-  ),
+  /**
+   * Absent means PREVIEW_LIMITS.navigationTimeoutMs. The schema adds no default, because a
+   * signature covers the request exactly as its sender wrote it.
+   */
+  timeoutMs: v.optional(v.pipe(v.number(), v.safeInteger(), v.minValue(1))),
 });
 export const PreviewOpenSchema = v.strictObject({
   threadId: ThreadIdSchema,

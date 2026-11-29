@@ -67,6 +67,11 @@ export class SubscriptionSession {
   private authorization: SessionAuthorized | null = null;
   private ready = false;
   private closed = false;
+  private lastServerStream = 0;
+  /** The environment numbers its streams in order. A new subscription must name the next one. */
+  get nextStreamId() {
+    return this.lastServerStream + 1;
+  }
   failure: Extract<ControlMessage, { kind: "session.rejected" }>["reason"] | null = null;
   private readonly subs = new Map<number, Sub>();
   private readonly requests = new Map<
@@ -255,10 +260,13 @@ export class SubscriptionSession {
         }
       }
       if (r.method === "preview.watch") this.previews.bind(r, m);
+      if (m.kind === "accepted" && m.result.kind === "subscriptionOpened")
+        this.lastServerStream = Math.max(this.lastServerStream, m.result.streamId);
       entry.resolve(m);
       return;
     }
     if (m.kind === "transport.content") {
+      this.lastServerStream = Math.max(this.lastServerStream, m.streamId);
       const receipt = [...this.requests.values()].some(
         (e) =>
           String(e.request.commandId) === String(m.transferId) &&

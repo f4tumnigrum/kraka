@@ -200,6 +200,8 @@ export async function connectGitClient(
   await ready.promise;
   return {
     request,
+    /** The stream number a new subscription on this connection must name. */
+    nextStreamId: () => session?.nextStreamId ?? 1,
     disconnected: disconnected.promise,
     status,
     async diff(query: DiffRequest, cursor: string | null = null) {

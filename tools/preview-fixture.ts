@@ -1,288 +1,364 @@
-import { createServer } from "node:net";
+import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, rm, realpath, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { inflateSync } from "node:zlib";
 import { chromium } from "playwright";
 import * as v from "valibot";
 import {
-  BrowserProfileIdSchema,
-  EnvironmentGenerationSchema,
-  EnvironmentIdSchema,
-  ExecutorInstanceIdSchema,
-  AttemptIdSchema,
-  ExecutorPrincipalSchema,
-  PortServiceIdSchema,
-  PreviewHostSchema,
-  PrincipalIdSchema,
-  ThreadIdSchema,
-  type PortService,
+  PortObservationResultSchema,
+  type PortObservation,
   type PreviewTabSnapshot,
 } from "@kraka/protocol";
-import { writerStart } from "@kraka/environment";
-import { DevelopmentPreviews, beginPreview } from "@kraka/environment";
-import { PreviewHostManager } from "../packages/daemon/src/preview-host";
-import { nativeBrowserSkipReason } from "./fixtures/browser-selection";
+import { accepted } from "./fixtures/first-send";
+import {
+  previewBuild,
+  startPreviewSite,
+  type PreviewDevice,
+  type PreviewSite,
+} from "./fixtures/preview-site";
 
-const hosts = new Set<PreviewHostManager>();
-const args = process.argv.slice(2);
+const composeFile = "tools/fixtures/browser-network.compose.yml";
 const fixtureManifest = v.strictObject({
   marker: v.literal("kraka-preview-fixture"),
   directory: v.string(),
   caseSet: v.picklist(["native", "routed"]),
+  /** The Compose project of a routed run. Cleaning removes exactly this project. */
+  runId: v.optional(v.string()),
+  versions: v.optional(v.record(v.string(), v.string())),
 });
+const sites = new Set<PreviewSite>();
+let binary: Promise<string> | undefined;
+let binaryRoot: string | undefined;
 
-if (import.meta.main) {
-  const [action, ...options] = args;
-  const directoryIndex = options.indexOf("--dir");
-  const directory = directoryIndex >= 0 ? options[directoryIndex + 1] : undefined;
-  if (!directory || directory.startsWith("-") || !directory.length)
-    throw Error("Expected --dir DIR");
-  await mkdir(directory, { recursive: true });
-  const root = await realpath(directory);
-  if (action === "clean") {
-    await cleanPreviewCases(root);
-  } else if (action === "run") {
-    const setIndex = options.indexOf("--case-set");
-    const caseSet = v.parse(v.picklist(["native", "routed"]), options[setIndex + 1]);
-    if (caseSet === "routed") throw Error("Routed preview fixture networking is not implemented");
-    const skipped = await nativeBrowserSkipReason();
-    if (skipped && process.env.CI === "true") throw Error(skipped);
-    const browserPath =
-      process.env.KRAKA_BROWSER === "chromium"
-        ? chromium.executablePath()
-        : process.env.KRAKA_PREVIEW_CHROME;
-    await writeFile(
-      join(root, "preview-fixture.json"),
-      JSON.stringify(
-        v.parse(fixtureManifest, { marker: "kraka-preview-fixture", directory: root, caseSet }),
-      ),
-      { mode: 0o600 },
-    );
-    const child = Bun.spawn([process.execPath, "test", "tools/development-preview.live.test.ts"], {
-      cwd: process.cwd(),
-      stdin: "inherit",
-      stdout: "inherit",
-      stderr: "inherit",
-      env: {
-        ...process.env,
-        KRAKA_PREVIEW_CASES: caseSet,
-        KRAKA_PREVIEW_CASE_DIR: root,
-        ...(browserPath ? { KRAKA_PREVIEW_CHROME: browserPath } : {}),
-      },
-    });
-    const result = await child.exited;
-    await cleanPreviewCases(root);
-    if (result !== 0) process.exitCode = result;
-  } else throw Error("Expected run or clean");
+/** One compiled fixture program serves every case of a run. */
+function previewBinary() {
+  binary ??= (async () => {
+    binaryRoot = await mkdtemp(join(tmpdir(), "kraka-preview-bin-"));
+    return previewBuild(binaryRoot);
+  })();
+  return binary;
 }
 
+function listed(receipt: import("@kraka/protocol").CommandReceipt) {
+  const result = accepted(receipt, "portObservations").result;
+  if (result.kind !== "available") throw Error("Listener discovery is unavailable");
+  return result.observations;
+}
+
+/** The observation for one port, as the asking principal is allowed to read it. */
+export function observationOf(
+  receipt: import("@kraka/protocol").CommandReceipt,
+  port: number,
+): PortObservation {
+  const found = listed(receipt).filter((item) => item.port === port);
+  if (found.length !== 1) throw Error(`Expected one listener on ${port}, found ${found.length}`);
+  return found[0]!;
+}
+
+/**
+ * Start one case on a fresh installed environment.
+ * `page.marker` names the service the terminal's startup command starts.
+ * Unless `page.open` is false the executor opens that service and the returned tab has loaded.
+ */
 export async function startPreviewCase({
   dir,
   actors,
   page,
-  openUrl,
-  servicePort,
-  allowInitialLoadFailure = false,
+  daemon,
 }: {
   dir: string;
-  actors: readonly ("executor" | "owner" | "viewOnly")[];
-  page: (input: { url: URL; cookie: string | null }) => Response | Promise<Response>;
-  openUrl?: string;
-  servicePort?: number;
-  allowInitialLoadFailure?: boolean;
+  actors: readonly ("executor" | "owner" | "viewOnly" | "operator")[];
+  page: { marker: string; path?: string; open?: boolean; service?: boolean };
+  daemon?: Parameters<typeof startPreviewSite>[0]["daemon"];
 }) {
   const directory = await realpath(dir);
-  const pageState = new Map<string, number>();
-  const server = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    fetch(request) {
-      const url = new URL(request.url);
-      pageState.set(url.pathname, (pageState.get(url.pathname) ?? 0) + 1);
-      return page({ url, cookie: request.headers.get("cookie") });
-    },
+  const site = await startPreviewSite({
+    dir: directory,
+    bin: await previewBinary(),
+    ...(daemon ? { daemon } : {}),
   });
-  const hostKind = v.parse(PreviewHostSchema, { kind: "environmentBrowser" });
-  const environmentId = v.parse(EnvironmentIdSchema, "preview-fixture-environment");
-  const threadId = v.parse(ThreadIdSchema, crypto.randomUUID());
-  const previews = new DevelopmentPreviews(
-    environmentId,
-    v.parse(EnvironmentGenerationSchema, crypto.randomUUID()),
-  );
-  const manager = new PreviewHostManager(
-    directory,
-    (host, generation, runtime, profileId) =>
-      previews.registerHost(host, generation, runtime, profileId),
-    (host, generation, profileId) => previews.removeHost(host, generation, profileId),
-  );
-  hosts.add(manager);
-  const profile = {
-    environmentId,
-    host: hostKind,
-    profileId: v.parse(BrowserProfileIdSchema, crypto.randomUUID()),
-  };
-  const runtime = manager.runtime(hostKind, profile.profileId);
-  if (!runtime) throw Error("Preview host runtime is unsupported");
-  const generation = previews.hostGeneration(hostKind, profile.profileId);
-  if (!generation) throw Error("Preview host did not register its generation");
-  const process = {
-    pid: globalThis.process.pid,
-    startedAt: await writerStart(globalThis.process.pid),
-  };
-  const boundPort = servicePort ?? server.port;
-  if (!boundPort) throw Error("HTTP fixture failed to bind");
-  const service: PortService = {
-    environmentId,
-    environmentGeneration: previews.environmentGeneration,
-    serviceId: v.parse(PortServiceIdSchema, crypto.randomUUID()),
-    port: boundPort,
-    process,
-    listeningAddress: { kind: "ipv4", address: "127.0.0.1" },
-  };
-  const executor = v.parse(ExecutorPrincipalSchema, {
-    kind: "executor",
-    id: v.parse(PrincipalIdSchema, crypto.randomUUID()),
-    executorInstanceId: v.parse(ExecutorInstanceIdSchema, crypto.randomUUID()),
-    threadId,
-    attemptId: v.parse(AttemptIdSchema, crypto.randomUUID()),
-  });
-  const actor = {
-    id: executor.id,
-    executor,
-    environmentId,
-    allows: () => actors.includes("executor"),
-  };
-  const opened = beginPreview({
-    previews,
-    actor,
-    thread: threadId,
-    service,
-    url: openUrl ?? `http://127.0.0.1:${service.port}/`,
-    host: hostKind,
-    profile,
-    activeAttempt: {
-      instanceId: executor.executorInstanceId,
-      attemptId: executor.attemptId,
-    },
-    hostGeneration: generation,
-  });
-  if (opened.kind !== "opened") {
-    await manager.close();
-    server.stop(true);
-    throw Error("Could not load the preview fixture page");
-  }
-  const initialNavigation = await opened.load(async () => service);
-  if (
-    !allowInitialLoadFailure &&
-    previews.read(opened.snapshot.address)?.navigation.kind !== "success"
-  ) {
-    await manager.close();
-    server.stop(true);
-    throw Error("Preview fixture initial navigation failed");
-  }
+  sites.add(site);
   let closed = false;
-  return {
-    actors: {
-      executor: { kind: "executor" as const, principal: executor, canOperate: true },
-      owner: { kind: "owner" as const, canOperate: actors.includes("owner") },
-      viewOnly: { kind: "viewOnly" as const, canOperate: false },
-    },
-    service,
-    threadId,
-    tab: opened.snapshot,
-    previews,
-    pageState,
-    profileId: profile.profileId,
-    manager,
-    runtime,
-    async navigate(path: string) {
-      const runtime = previews.host(
-        hostKind,
-        opened.snapshot.address.hostGeneration,
-        profile.profileId,
+  async function close() {
+    if (closed) return;
+    closed = true;
+    sites.delete(site);
+    await site.close();
+  }
+  try {
+    // The owner also serves as the case's own witness of tab states.
+    const owner = await site.open("owner");
+    const viewOnly = actors.includes("viewOnly") ? await site.open("viewOnly") : null;
+    const operator = actors.includes("operator") ? await site.open("operator") : null;
+    const service = page.service === false ? null : await site.startService(page.marker);
+    const threadId = site.threadId;
+    const executor = site.executor;
+    /** The executor proves its grant on its own thread before it uses any preview tool. */
+    async function openTab(url: string, port: number) {
+      const checkout = accepted(
+        await executor.callTool("inspectCheckout", { threadId }),
+        "checkoutObserved",
+      ).checkout;
+      if (checkout.kind !== "available") throw Error("The executor's checkout is unavailable");
+      const observed = observationOf(await executor.callTool("port.observe", { threadId }), port);
+      if (!observed.service) throw Error("The listener has no verified service");
+      const opened = accepted(
+        await executor.callTool("preview.open", {
+          threadId,
+          service: observed.service,
+          requestedUrl: url,
+          host: { kind: "environmentBrowser" },
+        }),
+        "previewOpened",
+      ).snapshot;
+      await owner.watch(opened.address);
+      const settled = await owner.state(
+        opened.address,
+        (snapshot) =>
+          snapshot.navigation.kind === "success" || snapshot.navigation.kind === "loadFailed",
       );
-      if (!runtime) throw Error("Preview host disappeared");
-      const current = previews.read(opened.snapshot.address);
-      if (!current) throw Error("Preview tab disappeared");
-      const { navigatePreview } = await import("@kraka/environment");
-      return navigatePreview({
-        previews,
-        address: opened.snapshot.address,
-        controlEpoch: current.control.epoch,
-        requestedUrl: new URL(path, `http://127.0.0.1:${server.port}`).href,
-        timeoutMs: 10_000,
-        recheckService: async () => service,
-      });
-    },
-    async resize(width: number, height: number) {
-      const runtime = previews.host(
-        hostKind,
-        opened.snapshot.address.hostGeneration,
-        profile.profileId,
-      );
-      if (!runtime) throw Error("Preview host disappeared");
-      const viewport = await runtime.resize({
-        address: opened.snapshot.address,
-        viewport: { width, height },
-      });
-      return previews.change(opened.snapshot.address, (current) => ({
-        ...current,
-        viewport,
-        stateVersion: previews.nextVersion(current.stateVersion),
-      }));
-    },
-    snapshot(): PreviewTabSnapshot | null {
-      return previews.read(opened.snapshot.address);
-    },
-    async close() {
-      if (closed) return;
-      closed = true;
-      await previews.close(opened.snapshot.address);
-      await manager.close();
-      hosts.delete(manager);
-      server.stop(true);
-    },
-  };
+      return { opened, settled, service: observed.service };
+    }
+    let tab: PreviewTabSnapshot | null = null;
+    if (page.open !== false) {
+      if (!service) throw Error("A loaded tab needs the terminal service");
+      const loaded = await openTab(service.url(page.path ?? "/"), service.port);
+      if (loaded.settled.navigation.kind !== "success")
+        throw Error("Preview fixture initial navigation failed");
+      tab = loaded.settled;
+    }
+    return {
+      site,
+      threadId,
+      executor,
+      owner,
+      viewOnly,
+      operator,
+      service,
+      tab,
+      /** Everything the fixture processes reported: bind events, requests and page signals. */
+      observations: site.events,
+      openTab,
+      /** Read the tab list through the executor's grant. */
+      async tabs() {
+        return accepted(await executor.callTool("preview.list", { threadId }), "previewList").tabs;
+      },
+      close,
+    };
+  } catch (error) {
+    await close().catch(() => {});
+    throw error;
+  }
+}
+export type PreviewCase = Awaited<ReturnType<typeof startPreviewCase>>;
+export type { PreviewDevice };
+
+/** Read one pixel of a non-interlaced 8-bit RGB or RGBA PNG, which is what the browser captures. */
+export function pngPixel(png: Uint8Array, x: number, y: number) {
+  const bytes = Buffer.from(png.buffer, png.byteOffset, png.byteLength);
+  let offset = 8;
+  let width = 0;
+  let height = 0;
+  let channels = 0;
+  const data: Buffer[] = [];
+  while (offset < bytes.length) {
+    const length = bytes.readUInt32BE(offset);
+    const type = bytes.toString("latin1", offset + 4, offset + 8);
+    const body = bytes.subarray(offset + 8, offset + 8 + length);
+    if (type === "IHDR") {
+      width = body.readUInt32BE(0);
+      height = body.readUInt32BE(4);
+      channels = body[9] === 6 ? 4 : body[9] === 2 ? 3 : 0;
+      if (body[8] !== 8 || !channels || body[12] !== 0) throw Error("Unsupported PNG layout");
+    }
+    if (type === "IDAT") data.push(body);
+    offset += 12 + length;
+  }
+  if (x >= width || y >= height) throw Error("Pixel outside the captured frame");
+  const raw = inflateSync(Buffer.concat(data));
+  const stride = width * channels;
+  let previous = Buffer.alloc(stride);
+  for (let row = 0; row <= y; row++) {
+    const start = row * (stride + 1);
+    const filter = raw[start];
+    const line = Buffer.from(raw.subarray(start + 1, start + 1 + stride));
+    for (let i = 0; i < stride; i++) {
+      const left = i >= channels ? line[i - channels]! : 0;
+      const up = previous[i]!;
+      const corner = i >= channels ? previous[i - channels]! : 0;
+      const estimate = left + up - corner;
+      const paeth =
+        Math.abs(estimate - left) <= Math.abs(estimate - up) &&
+        Math.abs(estimate - left) <= Math.abs(estimate - corner)
+          ? left
+          : Math.abs(estimate - up) <= Math.abs(estimate - corner)
+            ? up
+            : corner;
+      const add =
+        filter === 1
+          ? left
+          : filter === 2
+            ? up
+            : filter === 3
+              ? (left + up) >> 1
+              : filter === 4
+                ? paeth
+                : 0;
+      line[i] = (line[i]! + add) & 255;
+    }
+    previous = line;
+  }
+  return { width, height, rgb: [...previous.subarray(x * channels, x * channels + 3)] };
 }
 
-export async function startRawPreviewListener() {
-  const sockets = new Set<import("node:net").Socket>();
-  const server = createServer((socket) => {
-    sockets.add(socket);
-    socket.once("close", () => sockets.delete(socket));
-    socket.end();
-  });
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const address = server.address();
-  if (!address || typeof address === "string") throw Error("Raw listener did not bind");
-  let requests = 0;
-  server.on("connection", () => requests++);
-  return {
-    port: address.port,
-    requests: () => requests,
-    close: () => {
-      for (const socket of sockets) socket.destroy();
-      return new Promise<void>((resolve, reject) =>
-        server.close((error) => (error ? reject(error) : resolve())),
-      );
-    },
-  };
+async function run(command: string, args: string[], env: NodeJS.ProcessEnv = process.env) {
+  const child = spawn(command, args, { stdio: "inherit", env });
+  const [code] = await once(child, "close");
+  return typeof code === "number" ? code : 1;
 }
+async function output(command: string, args: string[]) {
+  const child = Bun.spawn([command, ...args], { stdout: "pipe", stderr: "ignore" });
+  const [code, text] = await Promise.all([child.exited, new Response(child.stdout).text()]);
+  if (code !== 0) throw Error(`${command} ${args[0]} failed`);
+  return text.trim();
+}
+const compose = (runId: string, ...args: string[]) => [
+  "compose",
+  "-p",
+  runId,
+  "-f",
+  composeFile,
+  ...args,
+];
 
+/** Close what this process still owns, then remove the case directory and any routed topology. */
 export async function cleanPreviewCases(directory: string) {
-  await Promise.all([...hosts].map((host) => host.close()));
-  hosts.clear();
+  await Promise.allSettled([...sites].map((site) => site.close()));
+  sites.clear();
+  if (binaryRoot) await rm(binaryRoot, { recursive: true, force: true });
+  binary = undefined;
+  binaryRoot = undefined;
   const resolved = await realpath(directory).catch(() => null);
   if (!resolved) return;
-  if (resolved === "/" || resolved === process.cwd() || resolved === tmpdir())
+  if (resolved === "/" || resolved === process.cwd() || resolved === (await realpath(tmpdir())))
     throw Error("Refusing to clean a broad preview fixture directory");
   const manifest = await Bun.file(join(resolved, "preview-fixture.json"))
     .json()
     .catch(() => null);
   const verified = v.safeParse(fixtureManifest, manifest);
-  if (!verified.success || verified.output.directory !== resolved)
+  if (!verified.success || (await realpath(verified.output.directory)) !== resolved)
     throw Error("Preview fixture manifest does not match the requested directory");
+  const failures: string[] = [];
+  if (verified.output.runId) {
+    const down = await run(
+      "docker",
+      compose(verified.output.runId, "down", "--volumes", "--remove-orphans"),
+    );
+    if (down !== 0) failures.push("Compose teardown failed");
+  }
   await rm(resolved, { recursive: true, force: true });
+  if (failures.length) throw Error(failures.join("; "));
+}
+
+if (import.meta.main) {
+  const [action, ...options] = process.argv.slice(2);
+  const directoryIndex = options.indexOf("--dir");
+  const directory = directoryIndex >= 0 ? options[directoryIndex + 1] : undefined;
+  if (!directory || directory.startsWith("-")) throw Error("Expected --dir DIR");
+  await mkdir(directory, { recursive: true });
+  const root = await realpath(directory);
+  if (action === "clean") await cleanPreviewCases(root);
+  else if (action === "run") {
+    const caseSet = v.parse(
+      v.picklist(["native", "routed"]),
+      options[options.indexOf("--case-set") + 1],
+    );
+    const record = (manifest: v.InferInput<typeof fixtureManifest>) =>
+      writeFile(
+        join(root, "preview-fixture.json"),
+        JSON.stringify(v.parse(fixtureManifest, manifest)),
+        {
+          mode: 0o600,
+        },
+      );
+    let result = 1;
+    try {
+      if (caseSet === "native") {
+        const { nativeBrowserSkipReason } = await import("./fixtures/browser-selection");
+        const skipped = await nativeBrowserSkipReason();
+        if (skipped && process.env.CI === "true") throw Error(skipped);
+        const browserPath =
+          process.env.KRAKA_BROWSER === "chromium"
+            ? chromium.executablePath()
+            : process.env.KRAKA_PREVIEW_CHROME;
+        await record({ marker: "kraka-preview-fixture", directory: root, caseSet });
+        result = await run(process.execPath, ["test", "tools/development-preview.live.test.ts"], {
+          ...process.env,
+          KRAKA_PREVIEW_CASES: caseSet,
+          KRAKA_PREVIEW_CASE_DIR: root,
+          ...(browserPath ? { KRAKA_PREVIEW_CHROME: browserPath } : {}),
+        });
+      } else {
+        const runId = process.env.RUN_ID ?? `kraka-preview-${crypto.randomUUID()}`;
+        // Record the project before starting it, so a failed start is still cleaned up.
+        await record({ marker: "kraka-preview-fixture", directory: root, caseSet, runId });
+        const up = await run("docker", compose(runId, "up", "-d", "--build", "--wait"));
+        if (up !== 0) throw Error("The routed browser network did not start");
+        const inDesktop = (...args: string[]) =>
+          output("docker", compose(runId, "exec", "-T", "desktop", ...args));
+        const versions = {
+          engine: await output("docker", ["version", "--format", "{{.Server.Version}}"]),
+          compose: await output("docker", ["compose", "version", "--short"]),
+          image: await output("docker", [
+            "image",
+            "inspect",
+            "--format",
+            "{{.Id}}",
+            `${runId}-browser-peer`,
+          ]),
+          browser: await inDesktop(
+            "bun",
+            "-e",
+            'import {chromium} from "playwright";const b=await chromium.launch();console.log(b.version());await b.close()',
+          ),
+          bun: await inDesktop("bun", "--version"),
+        };
+        await record({
+          marker: "kraka-preview-fixture",
+          directory: root,
+          caseSet,
+          runId,
+          versions,
+        });
+        console.log("Routed preview fixture " + JSON.stringify(versions));
+        // The phone's loopback decoy lives in the phone's own network namespace.
+        const decoy = await run(
+          "docker",
+          compose(runId, "exec", "-T", "-d", "mobile", "bun", "tools/fixtures/preview-decoy.ts"),
+        );
+        if (decoy !== 0) throw Error("The phone loopback decoy did not start");
+        result = await run(
+          "docker",
+          compose(
+            runId,
+            "exec",
+            "-T",
+            "-e",
+            "KRAKA_PREVIEW_CASES=routed",
+            "-e",
+            "NO_COLOR=1",
+            "desktop",
+            "bun",
+            "test",
+            "tools/development-preview.live.test.ts",
+          ),
+        );
+      }
+    } finally {
+      await cleanPreviewCases(root);
+    }
+    if (result !== 0) process.exitCode = result;
+  } else throw Error("Expected run or clean");
 }
