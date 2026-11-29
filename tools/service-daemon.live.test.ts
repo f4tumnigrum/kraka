@@ -1,6 +1,5 @@
 import { readFile, writeFile, rm } from "node:fs/promises";
 import { beforeAll, beforeEach, afterEach, afterAll, describe, test, expect } from "bun:test";
-import { watch } from "node:fs";
 import { dirname, join } from "node:path";
 import { readInstancePublication, InstancePublicationSchema } from "@kraka/environment";
 import * as v from "valibot";
@@ -9,9 +8,7 @@ import { nativeService } from "../packages/daemon/src/service/host";
 import { launchInstalledDesktop } from "./fixtures/installed-desktop";
 import { seed, phoneProfile, phoneRead, onlineRead } from "./fixtures/service-client";
 import { installedFollow } from "./fixtures/handoff-host";
-import { within } from "./fixtures/replay-process";
-import { connectDevice } from "./fixtures/paired-project";
-import { openDeviceCredentials } from "../packages/cli-client/src";
+import { waitForServiceReady } from "./fixtures/service-ready";
 
 const dir = process.env.CASE_DIR;
 if (!dir) console.info("Native service cases unselected (CASE_DIR absent)");
@@ -33,46 +30,47 @@ describe.skipIf(!dir)("native service", () => {
     return JSON.parse(text);
   };
   const status = () => cli("service", "status", "--state-dir", f.spec.stateDirectory, "--json");
-  async function signedConfiguration() {
-    const publication = await readInstancePublication(service.site.state);
-    if (!publication) throw Error("Service publication missing after its ready signal");
-    const device = await openDeviceCredentials(join(service.site.client, "device.sqlite"));
-    try {
-      const connection = await connectDevice(
-        new URL(publication.endpoint.replace(/^ws:/, "http:")).origin,
-        service.identity,
-        device,
-        service.principal,
-      );
-      try {
-        return { publication, configuration: connection.configuration };
-      } finally {
-        connection.close();
-      }
-    } finally {
-      device.close();
-    }
-  }
   async function installed(action: "install" | "repair") {
     const before = await readInstancePublication(service.site.state);
-    const published = Promise.withResolvers<void>();
-    const watcher = watch(service.site.state, (_, name) => {
-      if (name === "instance.json") published.resolve();
-    });
+    let serviceError = "";
+    const change = await cli(
+      "service",
+      action,
+      "--state-dir",
+      service.site.state,
+      ...(action === "install" && process.platform === "win32"
+        ? ["--credential-file", join(f.root, "credential.xml")]
+        : []),
+    );
+    let ready;
     try {
-      const change = await cli(
-        "service",
-        action,
-        "--state-dir",
-        service.site.state,
-        ...(action === "install" && process.platform === "win32"
-          ? ["--credential-file", join(f.root, "credential.xml")]
-          : []),
+      ready = await waitForServiceReady({
+        stateDirectory: service.site.state,
+        clientDirectory: service.site.client,
+        identity: service.identity,
+        principal: service.principal,
+        expectedVersion: "0.1.0",
+        ...(before ? { previousInstanceId: before.instanceId } : {}),
+      });
+    } catch (error) {
+      serviceError = await readFile(join(service.site.state, "service-stderr.log"), "utf8").catch(
+        () => serviceError,
       );
-      const afterCommand = await readInstancePublication(service.site.state);
-      if (!afterCommand || (before && afterCommand.instanceId === before.instanceId))
-        await within(published.promise, 30000, "Service publication");
-      const ready = await signedConfiguration();
+      const startupTiming = serviceError
+        .split("\n")
+        .reverse()
+        .find((line) => line.startsWith("Writer startup timing "));
+      throw Error(
+        "Service writer did not reach signed readiness " +
+          JSON.stringify({
+            error: String(error),
+            serviceError,
+            startupTiming,
+            manager: await nativeService(f.spec).inspect(),
+          }),
+      );
+    }
+    try {
       expect(ready.configuration.description?.owner).toBe("service");
       expect(ready.configuration.upgrade?.activeVersion).toBe("0.1.0");
       const current = await status();
@@ -92,11 +90,28 @@ describe.skipIf(!dir)("native service", () => {
         environmentId: service.identity.id,
         executableVersion: "0.1.0",
       });
-      expect(current.pid).toBe((await readInstancePublication(service.site.state))?.pid);
+      expect(current.pid).toBe(ready.publication.pid);
       expect(current.routes).toHaveLength(1);
       return { current, change };
-    } finally {
-      watcher.close();
+    } catch (error) {
+      serviceError = await readFile(join(service.site.state, "service-stderr.log"), "utf8").catch(
+        () => serviceError,
+      );
+      const startupTiming = serviceError
+        .split("\n")
+        .reverse()
+        .find((line) => line.startsWith("Writer startup timing "));
+      throw Error(
+        "Service status did not confirm its signed writer " +
+          JSON.stringify({
+            error: String(error),
+            serviceError,
+            startupTiming,
+            publication: ready.publication,
+            configuration: ready.configuration,
+            manager: await nativeService(f.spec).inspect(),
+          }),
+      );
     }
   }
   beforeAll(async () => {

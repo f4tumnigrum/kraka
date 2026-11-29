@@ -30,6 +30,7 @@ import { readActiveRelease } from "../packages/client-runtime/hosts/installed-re
 import { startUpgradeReleasePeer } from "./fixtures/upgrade-release-peer";
 import { openDeviceCredentials } from "../packages/cli-client/src";
 import { openAccessHost } from "../packages/daemon/src/access";
+import { waitForServiceReady } from "./fixtures/service-ready";
 
 const directory = process.env.CASE_DIR;
 if (!directory) console.info("Upgrade recovery cases unselected (CASE_DIR absent)");
@@ -507,20 +508,33 @@ async function prepareService() {
     readInstancePublication(service.site.state),
   );
   await cli("service", "install", "--state-dir", service.site.state, ...credential);
-  await waitForRelease(
-    service.site.state,
-    previous?.instanceId ?? "",
-    (await readActiveRelease(fixture.spec.root)).version,
-  );
-  const ready = await connectAgain();
-  try {
-    expect(ready.configuration).toMatchObject({ description: { owner: "service" } });
-  } finally {
-    ready.close();
-  }
+  const ready = await waitForServiceReady({
+    stateDirectory: service.site.state,
+    clientDirectory: service.site.client,
+    identity: service.identity,
+    principal: service.principal,
+    expectedVersion: (await readActiveRelease(fixture.spec.root)).version,
+    ...(previous ? { previousInstanceId: previous.instanceId } : {}),
+  });
   const status = await readServiceStatus();
-  if (status.state !== "running")
-    throw Error("Upgrade test service did not start " + JSON.stringify({ status }));
+  if (status.state !== "running" || status.pid !== ready.publication.pid)
+    throw Error(
+      "Upgrade test service did not report its signed-ready writer " +
+        JSON.stringify({
+          status,
+          publication: ready.publication,
+          configuration: ready.configuration,
+          manager: await manager.inspect(),
+          writerEvents: await readFile(
+            join(service.site.state, "writer-events.jsonl"),
+            "utf8",
+          ).catch(() => ""),
+          serviceError: await readFile(
+            join(service.site.state, "service-stderr.log"),
+            "utf8",
+          ).catch(() => ""),
+        }),
+    );
 }
 
 test.skipIf(!directory)(

@@ -26,6 +26,15 @@ if (process.platform === "win32" && stateDirAt >= 0) {
     });
 }
 const directory = process.argv[stateDirAt + 1];
+if (directory) {
+  const writeConsoleError = console.error.bind(console);
+  console.error = (...values: unknown[]) => {
+    appendFileSync(join(directory, "service-stderr.log"), values.map(String).join(" ") + "\n", {
+      mode: 0o600,
+    });
+    writeConsoleError(...values);
+  };
+}
 if (
   process.platform === "win32" &&
   process.argv[2] === "service" &&
