@@ -24,6 +24,7 @@ import {
   type UpgradeObservation,
   type UpgradeState,
   createVerifiedBackup,
+  markStartupDetail,
   readDatabaseHeader,
   restoreVerifiedBackup,
   stageReceipt,
@@ -515,24 +516,44 @@ export async function prepareUpgradeBoot(input: {
 }): Promise<BootPreparation> {
   const { stateDirectory, installRoot, writer, requestStart } = input;
   const binaryVersion = v.parse(ReleaseVersionSchema, input.binaryVersion);
+  const selected = await readActiveRelease(installRoot);
+  markStartupDetail("upgrade.pointer.read");
+  const stateFile = new UpgradeCoordinator(stateDirectory);
+  let journal = await stateFile.read();
+  markStartupDetail("upgrade.state.read");
+  if (selected.version !== binaryVersion) throw Error("Active release does not match this process");
+  if (journal?.state.phase === "idle") {
+    if (
+      journal.state.environmentId !== writer.environmentId ||
+      journal.state.stateDirectory !== stateDirectory ||
+      journal.state.active.version !== binaryVersion ||
+      canonicalJson(journal.state.active.catalog) !== canonicalJson(ENVIRONMENT_MIGRATION_CATALOG)
+    )
+      throw Error("Idle upgrade state does not match the installed release");
+    return {
+      release: journal.state.active,
+      state: journal.state,
+      recoveryOutcome: "served",
+      restartRequested: false,
+    };
+  }
   const executable = await realpath(process.execPath);
   const currentBytes = await readFile(executable);
+  markStartupDetail("upgrade.release.hash");
   const release: Release = v.parse(ReleaseSchema, {
     version: binaryVersion,
     digest: digest(currentBytes),
     catalog: ENVIRONMENT_MIGRATION_CATALOG,
   });
-  const selected = await readActiveRelease(installRoot);
-  const stateFile = new UpgradeCoordinator(stateDirectory);
-  let journal = await stateFile.read();
   const databasePath = join(stateDirectory, "environment.sqlite");
   if (upgradeFixture)
     await fixtureBarrier(
       stateDirectory,
       "startupBeforeDatabase",
-      journal?.state.phase === "idle" ? "idle" : (journal?.state.commandId ?? "startup"),
+      journal?.state.commandId ?? "startup",
     );
   let header = await readHeaderAt(databasePath);
+  markStartupDetail("upgrade.database.header");
   if (header) {
     const compatibility = inspectDatabase(release.catalog, header);
     if (compatibility.kind === "refuse") throw Error(compatibility.reason);

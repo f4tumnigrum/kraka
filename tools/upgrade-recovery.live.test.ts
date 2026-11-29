@@ -251,36 +251,6 @@ async function beginUpgrade(crashPoint: CrashPoint | null, healthFailure = false
   );
   if (!pub) throw Error("Missing service publication");
   const device = await openDeviceCredentials(join(service.site.client, "device.sqlite"));
-  const accessHost = await openAccessHost(service.site.state, {
-    present: async () => true,
-    approve: async () => true,
-  });
-  try {
-    const ownerGrant = await accessHost.trusted.grantOwnerUpgrade({
-      environmentId: service.identity.id,
-      deviceId: device.deviceId,
-      keyId: device.keyId,
-      commandId: commandId(),
-    });
-    if (!ownerGrant)
-      throw Error(
-        "Fixture owner could not grant environment.upgrade " +
-          JSON.stringify({
-            operation: "host.grantOwnerUpgrade",
-            actor: service.principal,
-            signer: { deviceId: device.deviceId, keyId: device.keyId },
-            target: { kind: "environment", environmentId: service.identity.id },
-            accessHostEnvironment: accessHost.identity.id,
-            registeredOwner: !!accessHost.store.registeredOwner(
-              device.deviceId,
-              device.keyId,
-              device.publicKey,
-            ),
-          }),
-      );
-  } finally {
-    accessHost.close();
-  }
   const connection = await connectDevice(
     new URL(pub.endpoint.replace(/^ws:/, "http:")).origin,
     service.identity,
@@ -461,6 +431,38 @@ async function prepareService() {
   selectedToken = crypto.randomUUID();
   await writeFile(join(fixture.root, "case"), "1");
   service = await seed(join(fixture.root, "service-1"), fixture.executable);
+  const fixtureDevice = await openDeviceCredentials(join(service.site.client, "device.sqlite"));
+  const accessHost = await openAccessHost(service.site.state, {
+    present: async () => true,
+    approve: async () => true,
+  });
+  try {
+    const ownerGrant = await accessHost.trusted.grantOwnerUpgrade({
+      environmentId: service.identity.id,
+      deviceId: fixtureDevice.deviceId,
+      keyId: fixtureDevice.keyId,
+      commandId: commandId(),
+    });
+    if (!ownerGrant)
+      throw Error(
+        "Fixture owner could not grant environment.upgrade before service-account ownership " +
+          JSON.stringify({
+            operation: "host.grantOwnerUpgrade",
+            actor: service.principal,
+            signer: { deviceId: fixtureDevice.deviceId, keyId: fixtureDevice.keyId },
+            target: { kind: "environment", environmentId: service.identity.id },
+            accessHostEnvironment: accessHost.identity.id,
+            registeredOwner: !!accessHost.store.registeredOwner(
+              fixtureDevice.deviceId,
+              fixtureDevice.keyId,
+              fixtureDevice.publicKey,
+            ),
+          }),
+      );
+  } finally {
+    accessHost.close();
+    fixtureDevice.close();
+  }
   const lock = await openWriter(
     service.site.state,
     v.parse(HostInstanceIdSchema, crypto.randomUUID()),
@@ -501,9 +503,24 @@ async function prepareService() {
   if (process.platform === "win32") windowsFixture("claim", fixture.root, fixture.id);
   const credential =
     process.platform === "win32" ? ["--credential-file", join(fixture.root, "credential.xml")] : [];
+  const previous = await import("@kraka/environment").then(({ readInstancePublication }) =>
+    readInstancePublication(service.site.state),
+  );
   await cli("service", "install", "--state-dir", service.site.state, ...credential);
+  await waitForRelease(
+    service.site.state,
+    previous?.instanceId ?? "",
+    (await readActiveRelease(fixture.spec.root)).version,
+  );
+  const ready = await connectAgain();
+  try {
+    expect(ready.configuration).toMatchObject({ description: { owner: "service" } });
+  } finally {
+    ready.close();
+  }
   const status = await readServiceStatus();
-  if (status.state !== "running") throw Error("Upgrade test service did not start");
+  if (status.state !== "running")
+    throw Error("Upgrade test service did not start " + JSON.stringify({ status }));
 }
 
 test.skipIf(!directory)(

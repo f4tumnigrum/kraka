@@ -10,6 +10,8 @@ import { launchInstalledDesktop } from "./fixtures/installed-desktop";
 import { seed, phoneProfile, phoneRead, onlineRead } from "./fixtures/service-client";
 import { installedFollow } from "./fixtures/handoff-host";
 import { within } from "./fixtures/replay-process";
+import { connectDevice } from "./fixtures/paired-project";
+import { openDeviceCredentials } from "../packages/cli-client/src";
 
 const dir = process.env.CASE_DIR;
 if (!dir) console.info("Native service cases unselected (CASE_DIR absent)");
@@ -31,7 +33,28 @@ describe.skipIf(!dir)("native service", () => {
     return JSON.parse(text);
   };
   const status = () => cli("service", "status", "--state-dir", f.spec.stateDirectory, "--json");
+  async function signedConfiguration() {
+    const publication = await readInstancePublication(service.site.state);
+    if (!publication) throw Error("Service publication missing after its ready signal");
+    const device = await openDeviceCredentials(join(service.site.client, "device.sqlite"));
+    try {
+      const connection = await connectDevice(
+        new URL(publication.endpoint.replace(/^ws:/, "http:")).origin,
+        service.identity,
+        device,
+        service.principal,
+      );
+      try {
+        return { publication, configuration: connection.configuration };
+      } finally {
+        connection.close();
+      }
+    } finally {
+      device.close();
+    }
+  }
   async function installed(action: "install" | "repair") {
+    const before = await readInstancePublication(service.site.state);
     const published = Promise.withResolvers<void>();
     const watcher = watch(service.site.state, (_, name) => {
       if (name === "instance.json") published.resolve();
@@ -46,9 +69,23 @@ describe.skipIf(!dir)("native service", () => {
           ? ["--credential-file", join(f.root, "credential.xml")]
           : []),
       );
-      if (!(await readInstancePublication(service.site.state)))
+      const afterCommand = await readInstancePublication(service.site.state);
+      if (!afterCommand || (before && afterCommand.instanceId === before.instanceId))
         await within(published.promise, 30000, "Service publication");
+      const ready = await signedConfiguration();
+      expect(ready.configuration.description?.owner).toBe("service");
+      expect(ready.configuration.upgrade?.activeVersion).toBe("0.1.0");
       const current = await status();
+      if (current.state !== "running")
+        console.info(
+          "Service registration readiness diagnostic",
+          JSON.stringify({
+            status: current,
+            publication: ready.publication,
+            manager: await nativeService(f.spec).inspect(),
+            configuration: ready.configuration,
+          }),
+        );
       expect(current).toMatchObject({
         owner: "service",
         state: "running",

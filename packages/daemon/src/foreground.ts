@@ -126,6 +126,7 @@ async function openForeground(
             ...(restart === undefined ? {} : { restart }),
           }),
       });
+      mark("upgradePreflight");
     }
     const store = openStore(lock.lease);
     mark("databaseAndQueues");
