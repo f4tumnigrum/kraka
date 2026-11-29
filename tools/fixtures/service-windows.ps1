@@ -22,7 +22,9 @@ if ($Action -eq 'prepare') {
   icacls $Root /grant ("${Name}:(RX)") | Out-Null
   if ($LASTEXITCODE) {throw 'Cannot traverse test directory'}
 } elseif ($Action -eq 'claim') {
-  $state = Join-Path $Root 'service/state'
+  $caseNumber = Get-Content -Raw (Join-Path $Root 'case')
+  if ($caseNumber -notmatch '^[1-4]$') { throw 'Invalid service case' }
+  $state = Join-Path $Root ("service-"+$caseNumber+"/state")
   icacls (Join-Path $Root 'prefix') /grant ("${Name}:(OI)(CI)RX") /T | Out-Null
   if ($LASTEXITCODE) {throw 'Cannot grant launch access'}
   icacls (Split-Path $state) /grant ("${Name}:(RX)") | Out-Null
@@ -34,7 +36,9 @@ if ($Action -eq 'prepare') {
   if ($LASTEXITCODE) {throw 'Cannot assign owner'}
 } elseif ($Action -eq 'duplicate') {
   $cred = Import-Clixml -LiteralPath $credential
-  $state = Join-Path $Root 'service/state'
+  $caseNumber = Get-Content -Raw (Join-Path $Root 'case')
+  if ($caseNumber -notmatch '^[1-4]$') { throw 'Invalid service case' }
+  $state = Join-Path $Root ("service-"+$caseNumber+"/state")
   $p = Start-Process -FilePath $env:KRAKA_CASE_EXE -ArgumentList ('start --state-dir "'+$state+'"') -Credential $cred -WorkingDirectory $state -Wait -PassThru -RedirectStandardOutput (Join-Path $Root 'duplicate.json')
   if ($p.ExitCode) {throw 'Duplicate launch failed'}
   Get-Content (Join-Path $Root 'duplicate.json') -Raw

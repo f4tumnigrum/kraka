@@ -1,10 +1,10 @@
-import { readFile, rm } from "node:fs/promises";
+import { readFile, writeFile, rm } from "node:fs/promises";
 import { beforeAll, beforeEach, afterEach, afterAll, describe, test, expect } from "bun:test";
 import { watch } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { readInstancePublication, InstancePublicationSchema } from "@kraka/environment";
 import * as v from "valibot";
-import { down, manifest, windowsFixture, caseNames } from "./service-fixture";
+import { down, manifest, windowsFixture, caseNames, specFor } from "./service-fixture";
 import { nativeService } from "../packages/daemon/src/service/host";
 import { launchInstalledDesktop } from "./fixtures/installed-desktop";
 import { seed, phoneProfile, phoneRead, onlineRead } from "./fixtures/service-client";
@@ -65,14 +65,18 @@ describe.skipIf(!dir)("native service", () => {
   beforeAll(async () => {
     f = await manifest(dir ?? "");
   });
+  let caseNumber = 0;
   beforeEach(async () => {
-    service = await seed(join(f.root, "service"), f.executable);
+    caseNumber++;
+    f.spec = specFor(f.root, caseNumber);
+    await writeFile(join(f.root, "case"), String(caseNumber));
+    service = await seed(dirname(f.spec.stateDirectory), f.executable);
     if (process.platform === "win32") windowsFixture("claim", f.root, f.id);
   }, 60000);
   afterEach(async () => {
     if (!f) return;
     await nativeService(f.spec).remove();
-    await rm(join(f.root, "service"), { recursive: true, force: true });
+    await rm(dirname(f.spec.stateDirectory), { recursive: true, force: true });
   }, 60000);
   afterAll(async () => {
     if (f) await down(f.root);
@@ -155,7 +159,7 @@ describe.skipIf(!dir)("native service", () => {
         await observer.close();
       }
       // The two pages share the phone profile. Keep the first session open through app quit.
-      const second = await phone.page.context().newPage();
+      const second = await phone.newPage();
       try {
         const online = await phoneRead(second, service);
         expect(online.owner).toBe("service");

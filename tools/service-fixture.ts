@@ -42,11 +42,11 @@ export async function fixtureRoot(dir: string) {
     throw Error("Unexpected fixture directory");
   return root;
 }
-export function specFor(root: string): ServiceSpec {
+export function specFor(root: string, caseNumber = 0): ServiceSpec {
   const prefix = join(root, "prefix");
   return {
     root: prefix,
-    stateDirectory: join(root, "service", "state"),
+    stateDirectory: join(root, caseNumber ? "service-" + caseNumber : "service", "state"),
     launcher: join(prefix, process.platform === "win32" ? "kraka-service.exe" : "bin/kraka"),
   };
 }
@@ -108,7 +108,12 @@ export async function down(dir: string) {
     if (e instanceof Error && "code" in e && e.code === "ENOENT") return;
     throw e;
   }
-  const manager = nativeService(specFor(root));
+  const saved = await readFile(join(root, "case"), "utf8").catch((e: NodeJS.ErrnoException) => {
+    if (e.code === "ENOENT") return "0";
+    throw e;
+  });
+  const caseNumber = v.parse(v.picklist(["0", "1", "2", "3", "4"]), saved);
+  const manager = nativeService(specFor(root, Number(caseNumber)));
   if (process.platform !== "win32" || (await Bun.file(join(root, "manifest.json")).exists()))
     await manager.remove();
   if (process.platform === "win32") windowsFixture("remove", root, id);

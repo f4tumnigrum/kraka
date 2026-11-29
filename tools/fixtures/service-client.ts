@@ -128,7 +128,22 @@ export async function phoneProfile(root: string, prefix: string) {
     const page = await app.firstWindow();
     if ((await app.evaluate(() => process.versions.electron)) !== "38.0.0")
       throw Error("Wrong phone runtime");
-    return { page, close: () => app.close() };
+    return {
+      page,
+      close: () => app.close(),
+      async newPage() {
+        const opened = app.waitForEvent("window");
+        await app.evaluate(async ({ BrowserWindow }) => {
+          const window = new BrowserWindow({
+            width: 390,
+            height: 844,
+            webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+          });
+          await window.loadURL("about:blank");
+        });
+        return opened;
+      },
+    };
   } catch (e) {
     await app.close();
     throw e;
