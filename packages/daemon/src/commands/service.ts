@@ -39,7 +39,7 @@ export function serviceCommand(action: "install" | "status" | "repair" | "start"
         (await realpath(process.execPath)) !== selected.executable
       )
         throw Error("Service process does not match its registration");
-      const close = await startForeground(dir, "service");
+      const close = await startForeground(dir, "service", spec.root);
       if (!close) throw Error("A different process owns this state directory");
       if (action === "worker") {
         const input = createInterface({ input: process.stdin });

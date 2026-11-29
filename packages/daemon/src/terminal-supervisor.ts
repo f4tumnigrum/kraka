@@ -170,8 +170,10 @@ class TerminalSupervisor {
           if (reason !== "closed") reason = why;
           if (
             !(await cleanupShell(identity, (force) => {
-              if (force) job?.force();
-              else proc.kill("SIGTERM");
+              if (!force) proc.kill("SIGTERM");
+              // Ending only the shell leaves a command it was running attached to the
+              // pseudoconsole, and the end of output never arrives. End the rest of its job too.
+              job?.force();
             }))
           )
             throw Error("Terminal process exit unconfirmed");
