@@ -44,6 +44,8 @@ import {
   GitStatusCache,
 } from "@kraka/environment";
 import {
+  InstancePermissionSchema,
+  type PermissionMode,
   type CommandId,
   CommandIdSchema,
   AttemptIdSchema,
@@ -487,7 +489,13 @@ export function threadWork<H extends object>(
     principal: LocalActor,
     req: Extract<SignedRequest, { method: "thread.start" }>,
   ) {
-    const receipt = await startThread(principal, req);
+    const receipt = await startThread(principal, req, () =>
+      authHost.store.ceiling(
+        principal.id,
+        { kind: "project", projectId: req.payload.projectId },
+        "thread.send",
+      ),
+    );
     if (receipt.kind === "accepted" && receipt.result.kind === "threadStarted") {
       const claim = req.payload.worktreeId && readManaged(transaction.db, req.payload.worktreeId);
       if (
@@ -524,6 +532,7 @@ export function threadWork<H extends object>(
   async function startThread(
     actor: LocalActor,
     req: Pick<Extract<SignedRequest, { method: "thread.start" }>, "commandId" | "payload">,
+    grantCeiling?: () => PermissionMode | null,
   ) {
     const { projectId } = req.payload;
     const id = req.payload.instanceId ?? executors.registry.defaultFor(projectId);
@@ -538,12 +547,15 @@ export function threadWork<H extends object>(
       entry = await executors.lookup(id, actor.id, projectId);
     if (!accepting) throw Error("Writer closed");
     const model = req.payload.model;
-    const selected = executors.select(entry, model);
-    const chosen =
-      selected &&
-      (!req.payload.permission || req.payload.permission === selected.snapshot.permission.selected)
-        ? selected
-        : null;
+    const requestedMode = req.payload.requestedMode ?? req.payload.permission;
+    const chosen = executors.select(entry, model, requestedMode);
+    const authorizedMode = () =>
+      !grantCeiling ||
+      (chosen &&
+        v.safeParse(InstancePermissionSchema, {
+          ceiling: grantCeiling(),
+          selected: chosen.permission.selected,
+        }).success);
     return acceptFirstInput({
       verifiedActor: actor,
       commandId: req.commandId,
@@ -551,11 +563,11 @@ export function threadWork<H extends object>(
       transaction,
       validate: () =>
         id
-          ? chosen
+          ? chosen && authorizedMode()
             ? null
             : "unsupported"
           : replay &&
-              (!req.payload.permission || req.payload.permission === "ask") &&
+              (!requestedMode || requestedMode === "ask") &&
               (!model || (model.id === replay.modelId && !Object.keys(model.options).length))
             ? null
             : "unsupported",
