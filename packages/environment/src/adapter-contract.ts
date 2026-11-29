@@ -143,6 +143,7 @@ export type ActionPermit<F extends AdapterFamily, C extends AdapterCapability> =
   support: Exclude<CapabilitySupport, { kind: "unsupported" }>;
 };
 export type SessionSetup = {
+  threadTitle?: string;
   workingDirectory: string;
   additionalDirectories: readonly string[];
   environment: Readonly<Record<string, string>>;

@@ -155,6 +155,7 @@ export interface FamilyProbe
   refresh(scope?: ProbeScope): Promise<FamilyProbe>;
 }
 export type ProbeScope = {
+  onClose?: (cleanup: () => Promise<void>) => void;
   now: () => number;
   authorize: () => boolean;
   expectedAccount?: string;
