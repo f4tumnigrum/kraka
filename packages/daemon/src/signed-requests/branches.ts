@@ -1,104 +1,42 @@
-import {
-  workspaceAuthorizationTarget,
-  type BranchCreate,
-  type CommandReceipt,
-} from "@kraka/protocol";
-import type { Handler, RequestContext } from "./context";
+import { workspaceAuthorizationTarget, type SignedRequest } from "@kraka/protocol";
+import type { Handler } from "./context";
 
-type BranchRequest =
+type Method =
   | "git.listBranches"
   | "git.createBranch"
   | "git.checkoutBranch"
   | "git.pullFastForward";
-
-function reject(request: Parameters<Handler<BranchRequest>>[0], kind: "notFound"): CommandReceipt {
-  return { kind: "rejected", commandId: request.commandId, failure: { kind } };
-}
-
-export const branches: Handler<BranchRequest> = (request, context) => {
-  if (request.method === "git.listBranches") {
-    if (!("target" in request.payload)) return reject(request, "notFound");
-    return list(request, context, request.payload.target);
+export const branches: Handler<Method> = (req, context) => {
+  const service = context.store.services.branches;
+  const { principal: actor, gitStatus: status } = context;
+  const { commandId } = req;
+  const target = workspaceAuthorizationTarget(req.payload.target);
+  const permission = req.method === "git.listBranches" ? "thread.view" : "workspace.change";
+  const allowed = () => context.active() && actor.allows(permission, target);
+  function execute(request: Extract<SignedRequest, { method: Method }>) {
+    switch (request.method) {
+      case "git.listBranches":
+        return service.listBranches({ actor, commandId, ...request.payload });
+      case "git.createBranch":
+        return service.createBranch({ actor, commandId, status, ...request.payload });
+      case "git.checkoutBranch":
+        return service.checkoutBranch({ actor, commandId, status, ...request.payload });
+      case "git.pullFastForward":
+        return service.pullFastForward({ actor, commandId, status, ...request.payload });
+    }
   }
-  return mutate(request, context);
+  void execute(req).then(
+    (result) => {
+      if (!context.active()) return;
+      if (result.kind === "accepted" && allowed()) context.disclose(result, allowed);
+      else
+        context.peer.control(
+          result.kind === "accepted"
+            ? { kind: "rejected", commandId, failure: { kind: "notFound" } }
+            : result,
+        );
+      context.wake();
+    },
+    () => context.failed(commandId),
+  );
 };
-
-function list(
-  request: Extract<Parameters<Handler<BranchRequest>>[0], { method: "git.listBranches" }>,
-  context: RequestContext,
-  target: BranchCreate["target"],
-) {
-  const authorizationTarget = workspaceAuthorizationTarget(target);
-  const allowed = () =>
-    context.active() && context.principal.allows("thread.view", authorizationTarget);
-  const job = context.store.services.branches.listBranches({
-    actor: context.principal,
-    target,
-    commandId: request.commandId,
-  });
-  void job.then(
-    (receipt) => {
-      if (!context.active()) return;
-      if (receipt.kind === "accepted" && !allowed()) {
-        context.peer.control({
-          kind: "rejected",
-          commandId: request.commandId,
-          failure: { kind: "notFound" },
-        });
-      } else context.disclose(receipt, allowed);
-      context.wake();
-    },
-    () => context.failed(request.commandId),
-  );
-}
-
-function mutate(
-  request: Exclude<Parameters<Handler<BranchRequest>>[0], { method: "git.listBranches" }>,
-  context: RequestContext,
-) {
-  const target = request.payload.target;
-  const authorizationTarget = workspaceAuthorizationTarget(target);
-  const operation = context.store.services.branches;
-  const status = {
-    begin: (directory: string) => context.gitStatus.beginDirectoryMutation(directory),
-    finish: (directory: string, changed: boolean) =>
-      context.gitStatus.finishDirectoryMutation(directory, changed),
-  };
-  const execute =
-    request.method === "git.createBranch"
-      ? operation.createBranch({
-          actor: context.principal,
-          payload: request.payload,
-          commandId: request.commandId,
-          status,
-        })
-      : request.method === "git.checkoutBranch"
-        ? operation.checkoutBranch({
-            actor: context.principal,
-            payload: request.payload,
-            commandId: request.commandId,
-            status,
-          })
-        : operation.pullFastForward({
-            actor: context.principal,
-            payload: request.payload,
-            commandId: request.commandId,
-            status,
-          });
-  const allowed = () =>
-    context.active() && context.principal.allows("workspace.change", authorizationTarget);
-  void execute.then(
-    (receipt) => {
-      if (!context.active()) return;
-      if (receipt.kind === "accepted" && !allowed()) {
-        context.peer.control({
-          kind: "rejected",
-          commandId: request.commandId,
-          failure: { kind: "notFound" },
-        });
-      } else context.disclose(receipt, allowed);
-      context.wake();
-    },
-    () => context.failed(request.commandId),
-  );
-}

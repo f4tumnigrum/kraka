@@ -15,7 +15,6 @@ import {
   withinPrincipalCeiling,
 } from "@kraka/protocol";
 import {
-  BranchOperations,
   commandIntent,
   invokeExecutorTool,
   readManaged,
@@ -265,6 +264,14 @@ export class ExecutorToolHost {
         environmentId: grant.environmentId,
         instanceId: this.store.writer.instanceId,
         attemptId: grant.principal.attemptId,
+        ...(thread.directory && {
+          checkoutTarget: {
+            kind: "thread",
+            threadId: thread.id,
+            directoryId: thread.directory.directoryId,
+            generation: thread.directory.generation,
+          },
+        }),
         endpoint: `ws://127.0.0.1:${server.port}/tools`,
         signer: { kind: "executor", principalId: grant.principal.id, keyId: grant.keyId },
         privateKey: keys.privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
@@ -404,16 +411,23 @@ export class ExecutorToolHost {
         permission === "thread.view" &&
         allowed(),
     };
-    const intent = commandIntent(actor, request.method, authTarget, {});
+    const intent = commandIntent(actor, request.method, authTarget, { target });
     const previous = readReceipt(this.store.db, grant.principal.id, commandId);
+    if (!this.store.directory(thread)) return refuse("notFound");
     if (previous) return previous.intent === intent ? previous.receipt : refuse("idConflict");
-    const result = await new BranchOperations(this.store).listBranches({
+    const result = await this.store.services.branches.listBranches({
       actor,
       target,
       commandId,
     });
     return this.store.db
       .transaction(() => {
+        if (
+          !this.store.services.executorTools.isCurrent(grant) ||
+          !allowed() ||
+          !this.store.directory(thread)
+        )
+          return refuse("expired");
         const winner = readReceipt(this.store.db, grant.principal.id, commandId);
         if (winner) return winner.intent === intent ? winner.receipt : refuse("idConflict");
         this.store.db.run("INSERT INTO receipts(actor,command,intent,data) VALUES(?,?,?,?)", [

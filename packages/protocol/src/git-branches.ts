@@ -15,11 +15,7 @@ export const BranchCheckoutSchema = v.strictObject({ ...branchTarget, name });
 export type BranchCheckout = v.InferOutput<typeof BranchCheckoutSchema>;
 export const BranchPullFastForwardSchema = v.strictObject(branchTarget);
 export type BranchPullFastForward = v.InferOutput<typeof BranchPullFastForwardSchema>;
-export const BranchListSchema = v.union([
-  v.strictObject(branchTarget),
-  // The executor host supplies its bound thread's target after checking the active grant.
-  v.strictObject({}),
-]);
+export const BranchListSchema = v.strictObject(branchTarget);
 export type BranchList = v.InferOutput<typeof BranchListSchema>;
 
 export const BranchViewSchema = v.strictObject({
@@ -46,7 +42,7 @@ export type BranchOperationResult = v.InferOutput<typeof BranchOperationResultSc
 
 export const BranchOperationRefusalSchema = v.strictObject({
   kind: v.literal("gitRefused"),
-  operation: v.picklist(["create", "checkout", "pull"]),
+  operation: v.picklist(["list", "create", "checkout", "pull"]),
   reason: v.picklist([
     "invalidRef",
     "branchExists",

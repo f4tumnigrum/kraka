@@ -27,7 +27,7 @@ type StatusSubscription = {
 
 export class GitStatusSubscriptions {
   private readonly subscriptions = new Map<SubscriptionId, StatusSubscription>();
-  private readonly changingDirectories = new Set<string>();
+  private readonly unlisten: () => void;
   private readonly timer: ReturnType<typeof setInterval>;
 
   constructor(
@@ -39,6 +39,11 @@ export class GitStatusSubscriptions {
     private readonly cache: GitStatusCache,
     private readonly threadSubscriptionExists: (id: SubscriptionId) => boolean,
   ) {
+    this.unlisten = this.cache.onCheckoutChange((path) => {
+      for (const [id, subscription] of this.subscriptions)
+        if (resolveWorkspaceTarget(this.store, subscription.target)?.directory === path)
+          this.refreshOne(id);
+    });
     this.timer = setInterval(() => this.refresh(), 250);
     this.timer.unref();
   }
@@ -123,20 +128,14 @@ export class GitStatusSubscriptions {
   }
 
   beginDirectoryMutation(directory: string) {
-    this.changingDirectories.add(directory);
+    this.cache.beginDirectoryMutation(directory);
   }
-
   finishDirectoryMutation(directory: string, changed: boolean) {
-    this.changingDirectories.delete(directory);
-    if (!changed) return;
-    this.cache.invalidateDirectory(directory);
-    for (const [id, subscription] of this.subscriptions) {
-      if (resolveWorkspaceTarget(this.store, subscription.target)?.directory === directory)
-        this.refreshOne(id);
-    }
+    this.cache.finishDirectoryMutation(directory, changed);
   }
 
   close() {
+    this.unlisten();
     clearInterval(this.timer);
     for (const subscription of this.subscriptions.values()) this.end(subscription, "clientClosed");
   }
@@ -148,12 +147,6 @@ export class GitStatusSubscriptions {
   private refreshOne(id: SubscriptionId) {
     const subscription = this.subscriptions.get(id);
     if (!subscription) return;
-    if (
-      this.changingDirectories.has(
-        resolveWorkspaceTarget(this.store, subscription.target)?.directory ?? "",
-      )
-    )
-      return;
     if (!this.canRead(subscription.target)) {
       this.end(subscription, "authorizationRevoked");
       return;

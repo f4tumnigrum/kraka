@@ -2808,26 +2808,16 @@
       "additionalProperties": false
     },
     "BranchList": {
-      "anyOf": [
-        {
-          "type": "object",
-          "properties": {
-            "target": {
-              "$ref": "#/$defs/WorkspaceTarget"
-            }
-          },
-          "required": [
-            "target"
-          ],
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "properties": {},
-          "required": [],
-          "additionalProperties": false
+      "type": "object",
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/WorkspaceTarget"
         }
-      ]
+      },
+      "required": [
+        "target"
+      ],
+      "additionalProperties": false
     },
     "BranchLocations": {
       "type": "object",
@@ -2852,6 +2842,7 @@
         },
         "operation": {
           "enum": [
+            "list",
             "create",
             "checkout",
             "pull"
@@ -5087,11 +5078,23 @@
                   "type": "object",
                   "properties": {
                     "kind": {
-                      "enum": [
-                        "branchCreated",
-                        "branchCheckedOut"
-                      ],
-                      "type": "string"
+                      "const": "branchCreated"
+                    },
+                    "branch": {
+                      "$ref": "#/$defs/BranchView"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "branch"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "branchCheckedOut"
                     },
                     "branch": {
                       "$ref": "#/$defs/BranchView"

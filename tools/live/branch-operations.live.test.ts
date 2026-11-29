@@ -309,6 +309,20 @@ test(
       const target = targetFor(f, thread.threadId);
       const client = await f.gitClient(() => {});
       try {
+        const stale = { ...target, generation: "2" };
+        expect(
+          await client.request("git.checkoutBranch", { target: stale, name: "main" }),
+        ).toMatchObject({ kind: "rejected", failure: { kind: "invalidState" } });
+        expect(
+          await client.request("git.createBranch", {
+            target,
+            name: "bad..ref",
+            switchTo: false,
+          }),
+        ).toMatchObject({
+          kind: "rejected",
+          failure: { kind: "gitRefused", operation: "create", reason: "invalidRef" },
+        });
         expect(
           await client.request("git.createBranch", { target, name: "feature", switchTo: false }),
         ).toMatchObject({ kind: "accepted", result: { kind: "branchCreated" } });

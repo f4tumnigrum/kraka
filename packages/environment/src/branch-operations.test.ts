@@ -120,6 +120,30 @@ test("a non-switching branch creation leaves the current branch", () =>
     expect(git(repo, "branch", "--show-current")).toBe("main");
   }));
 
+test("a switching branch creation returns the newly checked-out branch", () =>
+  fixture(async ({ repo, hooks }) => {
+    const result = await createBranchInCheckout({
+      lease: lease(repo, command()),
+      commandId: command(),
+      name: "feature",
+      switchTo: true,
+      hooks,
+    });
+    expect(result).toMatchObject({
+      kind: "accepted",
+      commandId: expect.any(String),
+      result: {
+        kind: "branchCreated",
+        branch: {
+          ref: "refs/heads/feature",
+          tip: expect.any(String),
+          checkoutDirectory: repo,
+        },
+      },
+    });
+    expect(git(repo, "branch", "--show-current")).toBe("feature");
+  }));
+
 test("a dirty checkout preserves its files", () =>
   fixture(async ({ repo, hooks }) => {
     await createBranchInCheckout({
@@ -151,6 +175,7 @@ test("a dirty checkout preserves its files", () =>
 
 test("a divergent pull preserves HEAD", () =>
   fixture(async ({ repo, other, hooks }) => {
+    git(repo, "branch", "--set-upstream-to=origin/main", "main");
     writeFileSync(join(other, "value.txt"), "remote commit\n");
     git(other, "commit", "-am", "remote");
     git(other, "push", "origin", "main");
@@ -194,4 +219,64 @@ test("shared threads read the branch Git checked out", () =>
       ],
     });
     expect(await validateBranchRef(lease(repo, command()), "bad..ref")).toBeNull();
+  }));
+
+test("a tracking checkout follows its remote and fast-forwards", () =>
+  fixture(async ({ repo, other, hooks }) => {
+    const localCreated = await createBranchInCheckout({
+      lease: lease(repo, command()),
+      commandId: command(),
+      name: "local-feature",
+      switchTo: false,
+      hooks,
+    });
+    expect(localCreated.kind).toBe("accepted");
+    const localCheckout = await checkoutBranchInCheckout({
+      lease: lease(repo, command()),
+      commandId: command(),
+      name: "local-feature",
+      hooks,
+    });
+    expect(localCheckout).toMatchObject({
+      kind: "accepted",
+      result: { kind: "branchCheckedOut", branch: { ref: "refs/heads/local-feature" } },
+    });
+    git(repo, "switch", "main");
+    git(other, "switch", "-c", "tracking");
+    writeFileSync(join(other, "value.txt"), "tracking base\n");
+    git(other, "commit", "-am", "tracking base");
+    git(other, "push", "-u", "origin", "tracking");
+    git(repo, "fetch", "origin");
+    const checkout = await checkoutBranchInCheckout({
+      lease: lease(repo, command()),
+      commandId: command(),
+      name: "origin/tracking",
+      hooks,
+    });
+    const base = git(other, "rev-parse", "HEAD");
+    expect(checkout).toMatchObject({
+      kind: "accepted",
+      result: {
+        kind: "branchCheckedOut",
+        branch: { ref: "refs/heads/tracking", tip: base, upstream: "refs/remotes/origin/tracking" },
+      },
+    });
+    writeFileSync(join(other, "value.txt"), "tracking advanced\n");
+    git(other, "commit", "-am", "tracking advanced");
+    git(other, "push", "origin", "tracking");
+    const pulled = await pullFastForwardInCheckout({
+      lease: lease(repo, command()),
+      commandId: command(),
+      hooks,
+    });
+    expect(pulled).toMatchObject({
+      kind: "accepted",
+      result: {
+        kind: "fastForwardPulled",
+        previousTip: base,
+        branch: { ref: "refs/heads/tracking" },
+      },
+    });
+    expect(git(repo, "rev-parse", "HEAD")).toBe(git(other, "rev-parse", "HEAD"));
+    expect(readFileSync(join(repo, "value.txt"), "utf8")).toBe("tracking advanced\n");
   }));

@@ -1,16 +1,16 @@
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { join, normalize } from "node:path";
 import * as v from "valibot";
 import {
-  BranchCreateSchema,
-  BranchCheckoutSchema,
-  BranchPullFastForwardSchema,
+  type BranchCreate,
+  type BranchCheckout,
+  type BranchPullFastForward,
   BranchViewSchema,
   BranchLocationsSchema,
   type BranchOperationRefusalSchema,
   CommandReceiptSchema,
   DirectoryRecordSchema,
-  ForgePublishSchema,
+  type ThreadId,
   GitObjectIdSchema,
   REQUEST_METHODS,
   WorkspaceTargetSchema,
@@ -26,13 +26,13 @@ import { gitAlternateDirectory, gitPath } from "./git-process";
 import type { FirstSendStore } from "./first-send-store";
 import { readProject, readThread } from "./first-send-store";
 import { checkCommand, recordCommand, type LocalActor } from "./command-receipts";
-import { FrozenPublicationSchema } from "./forge";
+import type { FrozenPublication, ForgeLookupDriver } from "./forge";
+import { parseForgeRemote } from "./forge-account";
 import { privateDirectory, privateHooks } from "./private-git";
 import { readManaged, saveManaged } from "./worktree-storage";
 
 type WorkspaceTargetValue = v.InferOutput<typeof WorkspaceTargetSchema>;
 type WorkspaceTarget = WorkspaceTargetValue;
-type FrozenPublication = import("./forge").FrozenPublication;
 type ResolvedCheckout = {
   binding: v.InferOutput<typeof DirectoryRecordSchema>;
   directory: string;
@@ -42,15 +42,18 @@ export type CheckoutLease = {
   repository: string;
   stateDirectory: string;
   binding: v.InferOutput<typeof DirectoryRecordSchema>;
+  threadId: ThreadId | null;
+  resolveRepository: ForgeLookupDriver["repository"];
   head: GitObjectId | null;
   symbolicHead: string | null;
   lease: DirectoryLease;
 };
 type GitStep = "branch" | "commit" | "push";
 type PublicationPreflight = import("./forge").GitPreflight;
+type BranchCommand = { actor: LocalActor; commandId: CommandId; status?: StatusMutation };
 type StatusMutation = {
-  begin(directory: string): void;
-  finish(directory: string, changed: boolean): void;
+  beginDirectoryMutation(directory: string): void;
+  finishDirectoryMutation(directory: string, changed: boolean): void;
 };
 
 function rejected(commandId: CommandId, failure: unknown) {
@@ -176,33 +179,26 @@ export async function branchLocations(lease: Pick<DirectoryLease, "git" | "path"
   }
 
   const worktreeOutput = await readText(lease, "worktree", "list", "--porcelain", "-z");
-  const checkedOut: { ref: string | null; tip: GitObjectId | null; directory: string }[] = [];
+  const branches: BranchView[] = [];
+  const inUse = new Set<string>();
   for (const record of worktreeOutput.split("\0\0")) {
     if (!record) continue;
     const fields = record.split("\0");
-    const path = fields.find((field) => field.startsWith("worktree "))?.slice("worktree ".length);
-    const rawTip = fields.find((field) => field.startsWith("HEAD "))?.slice("HEAD ".length);
-    const rawRef = fields.find((field) => field.startsWith("branch "))?.slice("branch ".length);
-    if (!path || rawTip === undefined) throw Error("branch.list");
-    checkedOut.push({ ref: rawRef ?? null, tip: oid(rawTip), directory: path });
+    if (fields.includes("bare")) continue;
+    const path = fields.find((field) => field.startsWith("worktree "))?.slice(9);
+    const tip = fields.find((field) => field.startsWith("HEAD "))?.slice(5);
+    const ref = fields.find((field) => field.startsWith("branch "))?.slice(7) ?? null;
+    if (!path || !tip || !oid(tip)) throw Error("branch.list");
+    if (ref) inUse.add(ref);
+    branches.push({
+      ref,
+      tip: /^0+$/.test(tip) ? null : oid(tip),
+      upstream: ref ? (locals.get(ref)?.upstream ?? null) : null,
+      checkoutDirectory: normalize(path),
+    });
   }
-
-  const byRef = new Map<string, (typeof checkedOut)[number]>();
-  for (const item of checkedOut) if (item.ref !== null) byRef.set(item.ref, item);
-  const branches: BranchView[] = [...locals].map(([ref, value]) => ({
-    ref,
-    tip: value.tip,
-    upstream: value.upstream,
-    checkoutDirectory: byRef.get(ref)?.directory ?? null,
-  }));
-  for (const item of checkedOut)
-    if (item.ref === null)
-      branches.push({
-        ref: null,
-        tip: item.tip,
-        upstream: null,
-        checkoutDirectory: item.directory,
-      });
+  for (const [ref, local] of locals)
+    if (!inUse.has(ref)) branches.push({ ref, ...local, checkoutDirectory: null });
   branches.sort(
     (a, b) =>
       ordinal(a.ref ?? "", b.ref ?? "") ||
@@ -212,8 +208,11 @@ export async function branchLocations(lease: Pick<DirectoryLease, "git" | "path"
 }
 
 async function validateRef(lease: Pick<DirectoryLease, "git">, name: string) {
+  if (!name || name.includes("\0")) return null;
   const result = await lease.git(["check-ref-format", "--branch", name]);
-  return result.exitCode === 0 ? result.stdout.toString().trim() : null;
+  return result.exitCode === 0 && result.stdout.toString().replace(/\r?\n$/, "") === name
+    ? name
+    : null;
 }
 export async function validateBranchRef(lease: DirectoryLease, name: string) {
   return validateRef(lease, name);
@@ -221,7 +220,7 @@ export async function validateBranchRef(lease: DirectoryLease, name: string) {
 
 function refused(
   commandId: CommandId,
-  operation: "create" | "checkout" | "pull",
+  operation: "list" | "create" | "checkout" | "pull",
   reason: v.InferOutput<typeof BranchOperationRefusalSchema>["reason"],
 ) {
   return rejected(commandId, { kind: "gitRefused", operation, reason });
@@ -243,7 +242,11 @@ export async function createBranchInCheckout({
   const name = await validateRef(lease, rawName);
   if (!name) return refused(commandId, "create", "invalidRef");
   const existing = await lease.git(["show-ref", "--verify", "--quiet", `refs/heads/${name}`]);
-  if (existing.exitCode === 0) return refused(commandId, "create", "branchExists");
+  if (existing.exitCode === 0) {
+    if (switchTo && (await symbolicHead(lease)) === `refs/heads/${name}`)
+      return receipt(commandId, { kind: "branchCreated", branch: await branchView(lease) });
+    return refused(commandId, "create", "branchExists");
+  }
   if (existing.exitCode !== 1) return refused(commandId, "create", "observationFailed");
   if (switchTo) {
     const created = await lease.git(["-c", hooks, "switch", "--create", name]);
@@ -275,6 +278,24 @@ export async function checkoutBranchInCheckout({
 }): Promise<CommandReceipt> {
   const name = await validateRef(lease, rawName);
   if (!name) return refused(commandId, "checkout", "invalidRef");
+  const status = await lease.git(["status", "--porcelain=v2", "--branch", "-z"]);
+  if (status.exitCode !== 0) return refused(commandId, "checkout", "observationFailed");
+  const statusHeaders = status.stdout
+    .toString()
+    .split("\0")
+    .filter((line) => line.startsWith("# "));
+  const statusBranch = statusHeaders.find((line) => line.startsWith("# branch.head "))?.slice(14);
+  const statusTip = statusHeaders.find((line) => line.startsWith("# branch.oid "))?.slice(13);
+  const savedBranch = await symbolicHead(lease);
+  const savedTip = await head(lease);
+  if (
+    !statusBranch ||
+    !statusTip ||
+    (savedBranch && statusBranch !== savedBranch.slice("refs/heads/".length)) ||
+    (savedTip && statusTip !== savedTip) ||
+    (statusTip === "(initial)" && savedTip !== null)
+  )
+    return refused(commandId, "checkout", "observationFailed");
   const local = await lease.git(["show-ref", "--verify", "--quiet", `refs/heads/${name}`]);
   const remote =
     local.exitCode === 1
@@ -372,6 +393,7 @@ async function withCheckoutLeaseForStore<T>(
   return store.captures.writers.withDirectoryLease(key, async (lease) => {
     const current = resolveCheckout(store, target);
     if (
+      !actor.allows("workspace.change", authorizationTarget) ||
       !current ||
       current.directory !== lease.path ||
       current.binding.binding.directoryId !== binding.binding.directoryId ||
@@ -388,6 +410,8 @@ async function withCheckoutLeaseForStore<T>(
       repository,
       stateDirectory: store.writer.stateDirectory,
       binding: current.binding,
+      threadId: target.kind === "thread" ? target.threadId : null,
+      resolveRepository: (remote) => store.services.forge.repository(remote),
       head: currentHead,
       symbolicHead: currentSymbolicHead,
       lease,
@@ -395,79 +419,97 @@ async function withCheckoutLeaseForStore<T>(
   });
 }
 
+async function verifyPublicationCheckout(lease: CheckoutLease) {
+  if (
+    lease.lease.revalidate(lease.lease.key) !== "current" ||
+    (await head(lease.lease)) !== lease.head ||
+    (await symbolicHead(lease.lease)) !== lease.symbolicHead ||
+    lease.lease.revalidate(lease.lease.key) !== "current"
+  )
+    throw Error("publication.checkoutChanged");
+}
+
 export async function readPublicationPreflight({
   lease,
   step,
-  request: rawRequest,
-  intent: rawIntent,
+  request,
+  intent,
 }: {
   lease: CheckoutLease;
   step: GitStep;
   request: ForgePublish;
   intent: FrozenPublication;
 }): Promise<PublicationPreflight> {
-  const request = v.parse(ForgePublishSchema, rawRequest);
-  const intent = v.parse(FrozenPublicationSchema, rawIntent);
   const git = lease.lease;
   if (
     lease.binding.binding.kind !== "managedWorktree" ||
+    lease.binding.projectId !== request.projectId ||
+    lease.threadId !== request.threadId ||
     lease.binding.binding.worktreeId !== request.worktreeId
   )
     throw Error("publication.worktreeMismatch");
   if (git.revalidate(git.key) !== "current") throw Error("publication.leaseLost");
+  if (!(await validateRef(git, request.source.name))) throw Error("publication.invalidRef");
+  const remotes = (await readText(git, "remote")).split(/\r?\n/);
+  const remote = remotes.includes("upstream") ? "upstream" : "origin";
+  const urls = await readText(
+    git,
+    "remote",
+    "get-url",
+    ...(step === "push" ? ["--push"] : []),
+    "--all",
+    remote,
+  );
+  const source = parseForgeRemote({ name: remote, url: urls });
+  if (!source) throw Error("publication.repositoryUnreadable");
+  const found = await lease.resolveRepository(source);
+  if (found.kind !== "resolved") throw Error("publication.repositoryUnreadable");
+  const symbolic = await symbolicHead(git);
+  if (!symbolic?.startsWith("refs/heads/")) throw Error("publication.branchUnreadable");
+  const actualBranch = { repository: found.repository, name: symbolic.slice("refs/heads/".length) };
   const ref = `refs/heads/${request.source.name}`;
-  const readRef = await git.git(["show-ref", "--verify", "--quiet", ref]);
-  const refAbsent = readRef.exitCode === 1;
-  if (readRef.exitCode !== 0 && !refAbsent) throw Error("publication.refUnreadable");
-  const refOid = refAbsent ? null : oid(await readText(git, "rev-parse", "--verify", ref));
-  if (!refAbsent && !refOid) throw Error("publication.refUnreadable");
-  const actualRef = lease.symbolicHead;
-  if (!actualRef?.startsWith("refs/heads/")) throw Error("publication.branchUnreadable");
-  const actualBranch = { ...request.source, name: actualRef.slice("refs/heads/".length) };
-
+  const exists = await git.git(["show-ref", "--verify", "--quiet", ref]);
+  if (exists.exitCode !== 0 && exists.exitCode !== 1) throw Error("publication.refUnreadable");
+  const refAbsent = exists.exitCode === 1;
+  const refOid = refAbsent
+    ? null
+    : v.parse(GitObjectIdSchema, await readText(git, "rev-parse", "--verify", ref + "^{commit}"));
+  const currentHead = await head(git);
+  const currentSymbolicHead = await symbolicHead(git);
   if (step === "branch") {
-    if (!lease.head) throw Error("publication.headUnavailable");
-    if (git.revalidate(git.key) !== "current") throw Error("publication.leaseLost");
+    if (!currentHead) throw Error("publication.headUnavailable");
+    await verifyPublicationCheckout(lease);
     return {
       step,
       branch: actualBranch,
       worktreeId: lease.binding.binding.worktreeId,
       expectedBranchAbsent: refAbsent,
-      checkoutParent: lease.head,
+      checkoutParent: currentHead,
     };
   }
   if (step === "commit") {
-    const selectedTree = await selectedTreeFor(lease, request, intent);
-    if (git.revalidate(git.key) !== "current") throw Error("publication.leaseLost");
+    const selectedTree = await selectedTreeFor(lease, request, intent.parent);
+    await verifyPublicationCheckout(lease);
     return {
       step,
       worktreeId: lease.binding.binding.worktreeId,
       branch: actualBranch,
       refOid,
-      symbolicHead: lease.symbolicHead,
-      head: lease.head,
+      symbolicHead: currentSymbolicHead,
+      head: currentHead,
       selectedTree,
     };
   }
 
   const localTip = refOid;
   if (!localTip) throw Error("publication.headUnavailable");
-  const upstream = actualRef
-    ? await readText(git, "for-each-ref", "--format=%(upstream)", actualRef)
-    : "";
-  const remote = upstream.startsWith("refs/remotes/")
-    ? (upstream.slice("refs/remotes/".length).split("/")[0] ?? "origin")
-    : "origin";
-  const direct = await git.git(["ls-remote", "--heads", remote, ref]);
-  if (direct.exitCode !== 0) throw Error("publication.remoteUnreadable");
-  const remoteLine = direct.stdout.toString().trim();
+  const direct = await git.git(["ls-remote", "--exit-code", "--refs", "--", urls, ref]);
   let remoteTip: GitObjectId | null = null;
-  if (remoteLine) {
-    const [rawOid, foundRef] = remoteLine.split(/\s+/);
-    const foundTip = rawOid ? oid(rawOid) : null;
-    if (foundRef !== ref || !foundTip) throw Error("publication.remoteUnreadable");
-    remoteTip = foundTip;
-  }
+  if (direct.exitCode === 0) {
+    const [rawOid, foundRef] = direct.stdout.toString().trimEnd().split("\t");
+    if (foundRef !== ref) throw Error("publication.remoteUnreadable");
+    remoteTip = v.parse(GitObjectIdSchema, rawOid);
+  } else if (direct.exitCode !== 2) throw Error("publication.remoteUnreadable");
   let fastForward = remoteTip === null;
   if (remoteTip) {
     const ancestor = await git.git(["merge-base", "--is-ancestor", remoteTip, localTip]);
@@ -475,17 +517,22 @@ export async function readPublicationPreflight({
     else if (ancestor.exitCode === 1) fastForward = false;
     else throw Error("publication.ancestryUnreadable");
   }
-  if (git.revalidate(git.key) !== "current") throw Error("publication.leaseLost");
+  const currentRef = await git.git(["show-ref", "--verify", "--quiet", ref]);
+  const currentOid =
+    currentRef.exitCode === 0
+      ? oid(await readText(git, "rev-parse", "--verify", ref + "^{commit}"))
+      : null;
+  if (currentOid !== refOid) throw Error("publication.checkoutChanged");
+  await verifyPublicationCheckout(lease);
   return { step, branch: actualBranch, remoteTip, localTip, fastForward };
 }
 
 async function selectedTreeFor(
   checkout: CheckoutLease,
   request: ForgePublish,
-  intent: FrozenPublication,
+  parent: GitObjectId,
 ): Promise<GitObjectId> {
-  if (!request.commit) return intent.selectedTree;
-  const parent = checkout.head;
+  if (!request.commit) throw Error("publication.selectionMissing");
   const tmp = mkdtempSync(join(checkout.stateDirectory, "publication-preflight-"));
   const index = join(tmp, "index");
   const objects = join(tmp, "objects");
@@ -506,13 +553,23 @@ async function selectedTreeFor(
       GIT_NO_REPLACE_OBJECTS: "1",
     };
     const readTree = await checkout.lease.git(
-      ["read-tree", ...(parent ? [parent] : ["--empty"])],
+      ["-c", "core.splitIndex=false", "read-tree", parent],
       env,
     );
     if (readTree.exitCode !== 0) throw Error("publication.selectionUnreadable");
     const paths = request.commit.paths;
     const add = await checkout.lease.git(
-      ["add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"],
+      [
+        "-c",
+        privateHooks(checkout.stateDirectory),
+        "-c",
+        "core.splitIndex=false",
+        "--literal-pathspecs",
+        "add",
+        "-A",
+        "--pathspec-from-file=-",
+        "--pathspec-file-nul",
+      ],
       env,
       Buffer.from(paths.join("\0") + "\0"),
     );
@@ -520,7 +577,7 @@ async function selectedTreeFor(
     const written = await checkout.lease.git(["write-tree"], env);
     const selectedTree = written.exitCode === 0 ? oid(written.stdout.toString()) : null;
     if (!selectedTree) throw Error("publication.selectionUnreadable");
-    if ((await head(checkout.lease)) !== parent) throw Error("publication.headChanged");
+
     return selectedTree;
   } finally {
     rmSync(tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
@@ -570,7 +627,10 @@ export class BranchOperations {
   }): Promise<CommandReceipt> {
     const parsed = v.parse(WorkspaceTargetSchema, target);
     const permission = workspaceAuthorizationTarget(parsed);
-    if (!actor.allows("thread.view", permission))
+    if (
+      actor.environmentId !== this.store.writer.environmentId ||
+      !actor.allows("thread.view", permission)
+    )
       return rejected(commandId, {
         kind: "missingPermission",
         permission: "thread.view",
@@ -586,37 +646,30 @@ export class BranchOperations {
           generation: checkout.binding.binding.generation,
           operationId: commandId,
         },
-        (lease) => branchLocations(lease),
+        async (lease) =>
+          resolveCheckout(this.store, target)?.directory === lease.path &&
+          actor.allows("thread.view", permission)
+            ? branchLocations(lease)
+            : null,
       );
       if (!locations) return rejected(commandId, { kind: "invalidState" });
       return receipt(commandId, { kind: "branchesListed", locations });
     } catch {
-      return refused(commandId, "checkout", "observationFailed");
+      return refused(commandId, "list", "observationFailed");
     }
   }
 
-  createBranch({
-    actor,
-    payload: rawPayload,
-    commandId,
-    status,
-  }: {
-    actor: LocalActor;
-    payload: unknown;
-    commandId: CommandId;
-    status?: StatusMutation;
-  }): Promise<CommandReceipt> {
-    const payload = v.parse(BranchCreateSchema, rawPayload);
+  createBranch({ actor, commandId, status, ...payload }: BranchCommand & BranchCreate) {
     return this.mutate({
       actor,
       commandId,
-      method: REQUEST_METHODS.createBranch,
+      status,
       payload,
       operation: "create",
-      status,
-      run: (checkout) =>
+      method: REQUEST_METHODS.createBranch,
+      run: ({ lease }) =>
         createBranchInCheckout({
-          lease: checkout.lease,
+          lease,
           commandId,
           name: payload.name,
           switchTo: payload.switchTo,
@@ -624,64 +677,39 @@ export class BranchOperations {
         }),
     });
   }
-
-  checkoutBranch({
-    actor,
-    payload: rawPayload,
-    commandId,
-    status,
-  }: {
-    actor: LocalActor;
-    payload: unknown;
-    commandId: CommandId;
-    status?: StatusMutation;
-  }): Promise<CommandReceipt> {
-    const payload = v.parse(BranchCheckoutSchema, rawPayload);
+  checkoutBranch({ actor, commandId, status, ...payload }: BranchCommand & BranchCheckout) {
     return this.mutate({
       actor,
       commandId,
-      method: REQUEST_METHODS.checkoutBranch,
+      status,
       payload,
       operation: "checkout",
-      status,
-      run: (checkout) =>
+      method: REQUEST_METHODS.checkoutBranch,
+      run: ({ lease }) =>
         checkoutBranchInCheckout({
-          lease: checkout.lease,
+          lease,
           commandId,
           name: payload.name,
           hooks: privateHooks(this.store.writer.stateDirectory),
         }),
     });
   }
-
-  pullFastForward({
-    actor,
-    payload: rawPayload,
-    commandId,
-    status,
-  }: {
-    actor: LocalActor;
-    payload: unknown;
-    commandId: CommandId;
-    status?: StatusMutation;
-  }): Promise<CommandReceipt> {
-    const payload = v.parse(BranchPullFastForwardSchema, rawPayload);
+  pullFastForward({ actor, commandId, status, ...payload }: BranchCommand & BranchPullFastForward) {
     return this.mutate({
       actor,
       commandId,
-      method: REQUEST_METHODS.pullFastForward,
+      status,
       payload,
       operation: "pull",
-      status,
-      run: (checkout) =>
+      method: REQUEST_METHODS.pullFastForward,
+      run: ({ lease }) =>
         pullFastForwardInCheckout({
-          lease: checkout.lease,
+          lease,
           commandId,
           hooks: privateHooks(this.store.writer.stateDirectory),
         }),
     });
   }
-
   private async mutate({
     actor,
     payload,
@@ -692,7 +720,7 @@ export class BranchOperations {
     run,
   }: {
     actor: LocalActor;
-    payload: unknown;
+    payload: BranchCheckout | BranchCreate | BranchPullFastForward;
     commandId: CommandId;
     method:
       | typeof REQUEST_METHODS.createBranch
@@ -702,12 +730,7 @@ export class BranchOperations {
     status: StatusMutation | undefined;
     run(checkout: CheckoutLease): Promise<CommandReceipt>;
   }): Promise<CommandReceipt> {
-    const target: WorkspaceTarget =
-      method === REQUEST_METHODS.createBranch
-        ? v.parse(BranchCreateSchema, payload).target
-        : method === REQUEST_METHODS.checkoutBranch
-          ? v.parse(BranchCheckoutSchema, payload).target
-          : v.parse(BranchPullFastForwardSchema, payload).target;
+    const { target } = payload;
     const authorizationTarget = workspaceAuthorizationTarget(target);
     const checked = checkCommand(
       { actor, transaction: this.store, commandId },
@@ -734,7 +757,7 @@ export class BranchOperations {
           authorizationTarget,
         );
         if (rechecked.receipt) return rechecked.receipt;
-        status?.begin(activeCheckout.directory);
+        status?.beginDirectoryMutation(activeCheckout.directory);
         let changedCheckout = false;
         try {
           let operationResult: CommandReceipt;
@@ -747,6 +770,12 @@ export class BranchOperations {
             operationResult.kind === "accepted" && "branch" in operationResult.result
               ? await branchView(activeCheckout.lease)
               : null;
+          changedCheckout =
+            operationResult.kind === "accepted" &&
+            (operationResult.result.kind === "branchCheckedOut" ||
+              operationResult.result.kind === "fastForwardPulled" ||
+              (operationResult.result.kind === "branchCreated" &&
+                operationResult.result.branch.checkoutDirectory === activeCheckout.directory));
           const committed = recordCommand(
             { actor, transaction: this.store, commandId },
             method,
@@ -757,15 +786,9 @@ export class BranchOperations {
               return operationResult;
             },
           );
-          changedCheckout =
-            operationResult.kind === "accepted" &&
-            (operationResult.result.kind === "branchCheckedOut" ||
-              operationResult.result.kind === "fastForwardPulled" ||
-              (operationResult.result.kind === "branchCreated" &&
-                operationResult.result.branch.checkoutDirectory === activeCheckout.directory));
           return committed;
         } finally {
-          status?.finish(activeCheckout.directory, changedCheckout);
+          status?.finishDirectoryMutation(activeCheckout.directory, changedCheckout);
         }
       },
     );

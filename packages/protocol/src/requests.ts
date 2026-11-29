@@ -58,12 +58,10 @@ import {
   BranchCheckoutSchema,
   BranchCreateSchema,
   BranchListSchema,
-  BranchLocationsSchema,
+  BranchOperationResultSchema,
   BranchOperationRefusalSchema,
   BranchPullFastForwardSchema,
-  BranchViewSchema,
 } from "./git-branches";
-import { GitObjectIdSchema } from "./git-types";
 import { UpgradeViewSchema, EnvironmentDescriptionSchema, UpgradeRequestSchema } from "./upgrades";
 import {
   ForgeAccountViewSchema,
@@ -1338,19 +1336,7 @@ export const RequestResultSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("threadChanged"), summary: ThreadSummarySchema }),
   v.strictObject({ kind: v.literal("queueUpdated"), update: QueueUpdateSchema }),
   v.strictObject({ kind: v.literal("gitStatus"), snapshot: GitStatusSchema }),
-  v.strictObject({
-    kind: v.picklist(["branchCreated", "branchCheckedOut"]),
-    branch: BranchViewSchema,
-  }),
-  v.strictObject({
-    kind: v.literal("fastForwardPulled"),
-    previousTip: v.nullable(GitObjectIdSchema),
-    branch: BranchViewSchema,
-  }),
-  v.strictObject({
-    kind: v.literal("branchesListed"),
-    locations: BranchLocationsSchema,
-  }),
+  ...BranchOperationResultSchema.options,
   v.strictObject({ kind: v.literal("directoryListed"), directory: WorkspaceDirectorySchema }),
   v.strictObject({ kind: v.literal("fileRead"), file: WorkspaceFileReadSchema }),
   v.strictObject({ kind: v.literal("fileWritten"), write: WorkspaceWriteResultSchema }),

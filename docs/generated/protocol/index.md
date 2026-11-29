@@ -3070,26 +3070,16 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 
 ```json
 {
-  "anyOf": [
-    {
-      "type": "object",
-      "properties": {
-        "target": {
-          "$ref": "#/$defs/WorkspaceTarget"
-        }
-      },
-      "required": [
-        "target"
-      ],
-      "additionalProperties": false
-    },
-    {
-      "type": "object",
-      "properties": {},
-      "required": [],
-      "additionalProperties": false
+  "type": "object",
+  "properties": {
+    "target": {
+      "$ref": "#/$defs/WorkspaceTarget"
     }
-  ]
+  },
+  "required": [
+    "target"
+  ],
+  "additionalProperties": false
 }
 ```
 
@@ -3124,6 +3114,7 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     },
     "operation": {
       "enum": [
+        "list",
         "create",
         "checkout",
         "pull"
@@ -5479,11 +5470,23 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "type": "object",
               "properties": {
                 "kind": {
-                  "enum": [
-                    "branchCreated",
-                    "branchCheckedOut"
-                  ],
-                  "type": "string"
+                  "const": "branchCreated"
+                },
+                "branch": {
+                  "$ref": "#/$defs/BranchView"
+                }
+              },
+              "required": [
+                "kind",
+                "branch"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "branchCheckedOut"
                 },
                 "branch": {
                   "$ref": "#/$defs/BranchView"

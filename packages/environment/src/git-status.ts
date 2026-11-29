@@ -341,6 +341,16 @@ export class GitStatusCache {
     const entry = cache.get(key),
       now = this.now(),
       observe = input.onGitProcess ?? this.onGitProcess;
+    if (input.authorizedDirectory && this.changing.has(input.authorizedDirectory)) {
+      if (entry && entry.directory === input.authorizedDirectory)
+        return { ...entry.status, target: input.target };
+      return {
+        kind: "invalidated",
+        target: input.target,
+        granularity: input.granularity,
+        sequence: 1,
+      };
+    }
     const hit =
       entry &&
       entry.directory === input.authorizedDirectory &&
@@ -389,10 +399,25 @@ export class GitStatusCache {
       this.idle(key);
     };
   }
-  invalidateDirectory(path: string) {
+  private readonly changing = new Set<string>();
+  private readonly refreshListeners = new Set<(path: string) => void>();
+  onCheckoutChange(listener: (path: string) => void) {
+    this.refreshListeners.add(listener);
+    return () => this.refreshListeners.delete(listener);
+  }
+  beginDirectoryMutation(path: string) {
+    this.changing.add(path);
+  }
+  finishDirectoryMutation(path: string, changed: boolean) {
+    this.changing.delete(path);
+    if (!changed) return;
     for (const cache of this.caches.values())
-      for (const entry of cache.values())
-        if (entry.directory === path) entry.observedAt = -Infinity;
+      for (const [key, entry] of cache)
+        if (entry.directory === path) {
+          entry.observedAt = -Infinity;
+          this.remote.forget(key);
+        }
+    for (const notify of this.refreshListeners) notify(path);
   }
   close() {
     for (const key of this.directories.keys()) this.forget(key);
