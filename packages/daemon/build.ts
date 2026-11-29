@@ -6,10 +6,11 @@ export async function compileDaemon(
   outfile: string,
   version: string,
   target?: Bun.Build.CompileTarget,
+  entrypoint = join(import.meta.dir, "src/index.ts"),
 ) {
   const asset = await browserAssets();
   const result = await Bun.build({
-    entrypoints: [join(import.meta.dir, "src/index.ts")],
+    entrypoints: [entrypoint],
     compile: { outfile, ...(target && { target }) },
     define: {
       KRAKA_DAEMON_ENTRY: "true",
