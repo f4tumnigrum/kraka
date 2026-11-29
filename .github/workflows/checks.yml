@@ -427,6 +427,9 @@ jobs:
           set -euo pipefail
           bun tools/service-fixture.ts up --dir "$CASE_DIR" | tee .build/service-manifest.json
           bun tools/service-fixture.ts check --dir "$CASE_DIR"
+      - name: Verify Windows service controls and graceful writer exits
+        if: runner.os == 'Windows'
+        run: bun tools/fixtures/service-control-callback.ts
       - name: Verify the four native service cases
         shell: bash
         run: |
@@ -442,9 +445,6 @@ jobs:
           assert Counter(c.get("name") for c in cases) == Counter(expected)
           assert all(c.find(tag) is None for c in cases for tag in ("skipped","failure","error"))
           PY
-      - name: Verify Windows shutdown and HandlerEx return values
-        if: runner.os == 'Windows'
-        run: bun tools/fixtures/service-control-callback.ts
       - name: Release the disposable service
         if: always() && env.CASE_DIR != ''
         shell: bash

@@ -1,5 +1,5 @@
 import { channel } from "node:diagnostics_channel";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import * as v from "valibot";
 
@@ -25,4 +25,16 @@ if (process.platform === "win32" && stateDirAt >= 0) {
       });
     });
 }
-await import("../../packages/daemon/src/index");
+const directory = process.argv[stateDirAt + 1];
+if (
+  process.platform === "win32" &&
+  process.argv[2] === "service" &&
+  process.argv[3] === "start" &&
+  directory &&
+  existsSync(join(directory, "fixture-shutdown-enabled"))
+) {
+  const { runShutdownFixture } = await import("./service-shutdown");
+  await runShutdownFixture(directory);
+} else {
+  await import("../../packages/daemon/src/index");
+}

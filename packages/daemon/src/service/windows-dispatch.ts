@@ -8,6 +8,7 @@ import type { ServiceSpec } from "./native";
 import dispatcherSource from "./windows-dispatch-worker.txt" with { type: "text" };
 
 const serviceName = Buffer.from("Kraka\0", "utf16le");
+const acceptedControls = { stop: 0x01, shutdown: 0x04 } as const;
 const status = { stopped: 1, starting: 2, stopping: 3, running: 4 } as const;
 const trace = channel("kraka.service-manager");
 
@@ -18,20 +19,24 @@ export function serviceControlHandler(
   return new JSCallback(
     (code: number) => {
       trace.publish({ kind: "control", code });
-      if (code !== 1 && code !== 4 && code !== 5) return 120; // ERROR_CALL_NOT_IMPLEMENTED
       try {
-        handle(code);
-        return 0;
+        if (code === 1 || code === 4 || code === 5) handle(code);
       } catch (e) {
         failed(e);
-        return 1;
       }
+      // Bun 1.4.5 cannot convey a threadsafe callback's return to native code.
+      // HandlerEx always returns 0. Restore ERROR_CALL_NOT_IMPLEMENTED for
+      // unsupported controls when Bun supports native return values.
+      return 0;
     },
     { args: ["u32", "u32", "ptr", "ptr"], returns: "u32", threadsafe: true },
   );
 }
 
-export async function dispatchWindowsService(spec: ServiceSpec) {
+export async function dispatchWindowsService(
+  spec: ServiceSpec,
+  createHandler = serviceControlHandler,
+) {
   const { symbols: scm } = dlopen("advapi32.dll", {
     RegisterServiceCtrlHandlerExW: { args: ["ptr", "function", "ptr"], returns: "u64" },
     SetServiceStatus: { args: ["u64", "ptr"], returns: "i32" },
@@ -48,7 +53,7 @@ export async function dispatchWindowsService(spec: ServiceSpec) {
     const fields = new Uint32Array([
       0x10,
       next,
-      next === status.running ? 1 | 4 : 0,
+      next === status.running ? acceptedControls.stop | acceptedControls.shutdown : 0,
       error,
       0,
       pending ? 1 : 0,
@@ -59,7 +64,7 @@ export async function dispatchWindowsService(spec: ServiceSpec) {
     state = next;
     trace.publish({ kind: "status", state, error });
   }
-  const handler = serviceControlHandler((code) => {
+  const handler = createHandler((code) => {
     if (code === 4) report(state);
     else if (state === status.running) {
       report(status.stopping);
