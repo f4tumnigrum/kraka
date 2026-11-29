@@ -82,6 +82,8 @@ async function fixture(
     git(repo, "init", "-b", "main");
     git(repo, "config", "user.name", "S38 fixture");
     git(repo, "config", "user.email", "s38@example.invalid");
+    git(repo, "config", "core.autocrlf", "false");
+    git(repo, "config", "core.eol", "lf");
     writeFileSync(join(repo, "value.txt"), "base\n");
     git(repo, "add", "value.txt");
     git(repo, "commit", "-m", "initial");
@@ -92,6 +94,8 @@ async function fixture(
     git(root, "clone", remote, other);
     git(other, "config", "user.name", "S38 fixture");
     git(other, "config", "user.email", "s38@example.invalid");
+    git(other, "config", "core.autocrlf", "false");
+    git(other, "config", "core.eol", "lf");
     await run({ root, repo, remote, other, hooks: privateHooks(hooks) });
   } finally {
     rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
