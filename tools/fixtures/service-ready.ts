@@ -1,10 +1,14 @@
 import { watch } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { openDeviceCredentials } from "../../packages/cli-client/src";
-import { readInstancePublication } from "../../packages/environment/src";
+import {
+  InstancePublicationSchema,
+  inspectInstancePublication,
+  readInstancePublication,
+} from "../../packages/environment/src";
 import type { EnvironmentIdentity } from "@kraka/protocol";
 import type { DevicePrincipalSchema } from "@kraka/protocol";
-import type * as v from "valibot";
+import * as v from "valibot";
 import { connectDevice } from "./paired-project";
 import { within } from "./replay-process";
 
@@ -89,9 +93,49 @@ export async function waitForServiceReady(input: {
         .split("\n")
         .reverse()
         .find((line) => line.startsWith("Writer startup timing "));
+      const s21Read = await inspectInstancePublication(input.stateDirectory);
+      let directConfiguration: unknown = null;
+      const record = v.safeParse(
+        v.strictObject({
+          instance: InstancePublicationSchema,
+          proofKey: v.pipe(v.string(), v.regex(/^[a-f0-9]{64}$/)),
+        }),
+        JSON.parse(publicationFile || "null"),
+      );
+      if (record.success) {
+        const device = await openDeviceCredentials(`${input.clientDirectory}/device.sqlite`);
+        try {
+          const connection = await within(
+            connectDevice(
+              new URL(record.output.instance.endpoint.replace(/^ws:/, "http:")).origin,
+              input.identity,
+              device,
+              input.principal,
+            ),
+            5000,
+            "Direct signed connection to the raw publication",
+          );
+          try {
+            directConfiguration = connection.configuration;
+          } finally {
+            connection.close();
+          }
+        } catch (connectionError) {
+          directConfiguration = { connectionError: String(connectionError) };
+        } finally {
+          device.close();
+        }
+      }
       throw Error(
         `${String(error)}. Last observed publication/configuration: ${diagnostic ?? "none"}. ` +
-          JSON.stringify({ publicationFile, writerEvents, startupTiming, serviceError }),
+          JSON.stringify({
+            s21Read,
+            directConfiguration,
+            publicationFile,
+            writerEvents,
+            startupTiming,
+            serviceError,
+          }),
       );
     }
   } finally {
