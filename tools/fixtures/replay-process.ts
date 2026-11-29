@@ -31,11 +31,24 @@ export async function removeFixtureState(dir: string) {
 }
 export async function withState<T>(run: (dir: string) => Promise<T>): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), "kraka-replay-"));
+  let outcome: { kind: "success"; value: T } | { kind: "failure"; error: unknown };
   try {
-    return await run(dir);
-  } finally {
-    await removeFixtureState(dir);
+    outcome = { kind: "success", value: await run(dir) };
+  } catch (error) {
+    outcome = { kind: "failure", error };
   }
+  try {
+    await removeFixtureState(dir);
+  } catch (error) {
+    if (outcome.kind === "failure")
+      throw new AggregateError(
+        [outcome.error, error],
+        "Fixture failed and its directory could not be removed",
+      );
+    throw error;
+  }
+  if (outcome.kind === "failure") throw outcome.error;
+  return outcome.value;
 }
 export async function within<T>(promise: Promise<T>, ms: number, description: string): Promise<T> {
   let timeout: ReturnType<typeof setTimeout> | undefined;

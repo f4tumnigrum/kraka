@@ -218,8 +218,11 @@ test("3. print and open use clean installations and reopen the installed CLI aft
           expect(new URLSearchParams(url.hash.slice(1)).get("environmentId")).toBe(
             publication.environmentId,
           );
-          expect((await (await fetch(url)).text()).includes("startBrowserPage")).toBe(true);
-          const asset = await fetch(new URL("/assets/browser-host.js", url));
+          const page = await fetch(url, { headers: { connection: "close" } });
+          expect((await page.text()).includes("startBrowserPage")).toBe(true);
+          const asset = await fetch(new URL("/assets/browser-host.js", url), {
+            headers: { connection: "close" },
+          });
           expect(asset.ok).toBe(true);
           await asset.text();
           await daemon.register(prompt);
