@@ -25,7 +25,7 @@ export function checkoutLease(state: string, directoryId: string) {
     db.run("BEGIN EXCLUSIVE");
     return db;
   } catch (error) {
-    db.close();
+    db.close(true);
     throw error;
   }
 }

@@ -391,5 +391,6 @@ export class GitStatusCache {
   }
   close() {
     for (const key of this.directories.keys()) this.forget(key);
+    return Promise.all(this.remote.active);
   }
 }
