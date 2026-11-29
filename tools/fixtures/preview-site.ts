@@ -37,7 +37,7 @@ import { accepted } from "./first-send";
 import { installedDirectory, ownerPrompt, pairingRecord, startInstalled } from "./installed";
 import { git } from "./isolated-start";
 import { commandId, connectDevice, startPairedProject } from "./paired-project";
-import { terminate, within } from "./replay-process";
+import { terminate, within, removeFixtureState } from "./replay-process";
 import { Journal } from "./route-network";
 import { verifyGone } from "./terminal-live";
 
@@ -340,14 +340,7 @@ export async function startPreviewSite({
     });
     for (const child of children) await step(() => verifyGone(child));
     // On Windows the browser's last helpers can release the profile a moment after they exit.
-    await step(() =>
-      rm(join(installed.state, "preview-profiles"), {
-        recursive: true,
-        force: true,
-        maxRetries: 20,
-        retryDelay: 250,
-      }),
-    );
+    await step(() => removeFixtureState(join(installed.state, "preview-profiles")));
     for (const socket of sockets) socket.destroy();
     await new Promise<void>((done) => bridge.close(() => done()));
     await rm(bridgeDir, { recursive: true, force: true });

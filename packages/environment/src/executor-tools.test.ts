@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as v from "valibot";
@@ -31,6 +31,7 @@ import { invokeExecutorTool } from "./executor-tools";
 import { WriterExecutorRegistry } from "./executor-registry";
 import { prepareChildResultTransfer } from "./child-results";
 import { applyInputCommand } from "./input-command";
+import { removeFixtureState } from "../../../tools/fixtures/replay-process";
 
 async function fixture(
   openNative?: (
@@ -55,10 +56,10 @@ async function fixture(
     store.db.close(true);
     connections.delete(store);
   };
-  const dispose = () => {
+  const dispose = async () => {
     for (const store of connections) close(store);
     lock.close();
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    await removeFixtureState(dir);
   };
   try {
     const store = open(),
@@ -205,16 +206,16 @@ async function fixture(
       checkoutReceipt,
       registration,
       binding,
-      [Symbol.dispose]: dispose,
+      [Symbol.asyncDispose]: dispose,
     };
   } catch (error) {
-    dispose();
+    await dispose();
     throw error;
   }
 }
 
 test("a tool grant reads only its bound thread", async () => {
-  using f = await fixture();
+  await using f = await fixture();
   const first = f.inspect();
   expect(f.invoke(first)).toEqual(f.checkoutReceipt(first.commandId, false));
   expect(f.invoke(first, () => false)).toMatchObject({
@@ -230,7 +231,7 @@ test("a tool grant reads only its bound thread", async () => {
 });
 
 test("a replaced binding expires the old grant", async () => {
-  using f = await fixture();
+  await using f = await fixture();
   const previous = f.inspect();
   f.invoke(previous);
   const next = { ...f.binding, epoch: 2 };
@@ -257,7 +258,7 @@ test("a replaced binding expires the old grant", async () => {
 });
 
 test("a stale attempt cannot read a successor checkout", async () => {
-  using f = await fixture();
+  await using f = await fixture();
   const first = f.inspect();
   f.invoke(first);
   f.store.db.run(
@@ -272,7 +273,7 @@ test("a stale attempt cannot read a successor checkout", async () => {
 });
 
 test("a shared directory reports shared", async () => {
-  using f = await fixture();
+  await using f = await fixture();
   f.start();
   const original = f.inspect();
   expect(f.invoke(original)).toEqual(f.checkoutReceipt(original.commandId, true));
@@ -288,7 +289,7 @@ test("a shared directory reports shared", async () => {
 });
 
 test("an executor cannot satisfy owner.decide", async () => {
-  using f = await fixture();
+  await using f = await fixture();
   const decision = f.request("todo.decide", {
     threadId: f.parent.threadId,
     todoRequestId: "approval",
@@ -302,7 +303,7 @@ test("an executor cannot satisfy owner.decide", async () => {
 });
 
 test("changing the instance version expires cached checkout receipts", async () => {
-  using f = await fixture();
+  await using f = await fixture();
   const first = f.inspect();
   expect(f.invoke(first).kind).toBe("accepted");
   f.store.db.run("UPDATE executor_registrations SET data=json_set(data,'$.version','2')");
@@ -314,7 +315,7 @@ test("changing the instance version expires cached checkout receipts", async () 
 });
 
 test("recovery preserves legacy rows without a verified parent address", async () => {
-  using f = await fixture();
+  await using f = await fixture();
   const data = JSON.stringify({
     taskId: "legacy",
     state: { kind: "completed", result: "unverified" },
@@ -341,7 +342,7 @@ test("recovery preserves legacy rows without a verified parent address", async (
 
 for (const stop of ["childSettled", "parentMessageCommitted", "returnCommitted"] as const) {
   test("resumes on the original parent round after " + stop, async () => {
-    using f = await fixture();
+    await using f = await fixture();
     const child = f.start(),
       initial = f.store.services.childTransfers;
     const record = v.parse(DelegatedChildRecordSchema, {
@@ -494,7 +495,7 @@ test("the replay peer installs private tools and reports each signed call's rece
     ]);
   }
   try {
-    using f = await fixture(async (attemptId, directory) => {
+    await using f = await fixture(async (attemptId, directory) => {
       const result = v.parse(
         v.object({
           kind: v.literal("opened"),

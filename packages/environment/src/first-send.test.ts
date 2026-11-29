@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, realpathSync, renameSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as v from "valibot";
@@ -16,6 +16,7 @@ import {
 import { openWriter, confirmWriter } from "./writer";
 import { openStore, readReceipt, readThread, readRound, readMessage } from "./first-send-store";
 import { acceptFirstInput, registerProject } from "./first-send";
+import { removeFixtureState } from "../../../tools/fixtures/replay-process";
 
 async function withWriter(run: (f: Awaited<ReturnType<typeof create>>) => Promise<void>) {
   const dir = mkdtempSync(join(tmpdir(), "kraka-first-"));
@@ -27,7 +28,7 @@ async function withWriter(run: (f: Awaited<ReturnType<typeof create>>) => Promis
       f.stop();
     }
   } finally {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    await removeFixtureState(dir);
   }
 }
 async function create(dir: string) {
@@ -120,7 +121,7 @@ test("opening a fresh writer commits its complete schema and initial rows once",
       lock.close();
     }
   } finally {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    await removeFixtureState(dir);
   }
 });
 test("a lost reply can be read after restart; a changed intent or revoked grant cannot reuse it", () =>

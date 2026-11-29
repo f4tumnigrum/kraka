@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as v from "valibot";
@@ -13,6 +13,7 @@ import {
   validateBranchRef,
 } from "./branch-operations";
 import { privateHooks } from "./private-git";
+import { removeFixtureState } from "../../../tools/fixtures/replay-process";
 
 function git(directory: string, ...args: string[]) {
   const result = Bun.spawnSync(["git", "-C", directory, ...args], {
@@ -98,7 +99,7 @@ async function fixture(
     git(other, "config", "core.eol", "lf");
     await run({ root, repo, remote, other, hooks: privateHooks(hooks) });
   } finally {
-    rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    await removeFixtureState(root);
   }
 }
 

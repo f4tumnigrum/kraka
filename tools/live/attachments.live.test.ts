@@ -1,6 +1,6 @@
 // Live cases 6; required groups ["1.", "2.", "3.", "4.", "5.", "6."]
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as v from "valibot";
@@ -22,6 +22,7 @@ import { accepted } from "../fixtures/first-send";
 import { openLocalInputs } from "../../packages/client-runtime/hosts/sqlite";
 import type { OutboxConnection } from "../../packages/client-runtime/src/outbox";
 import { id, toolScenario, type ToolScenario } from "../fixtures/executor-tools-scenario";
+import { removeFixtureState } from "../fixtures/replay-process";
 
 const png = Uint8Array.from(
   Buffer.from(
@@ -401,7 +402,7 @@ test(
         ).toEqual(png);
       } finally {
         local.close();
-        rmSync(sourceDirectory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+        await removeFixtureState(sourceDirectory);
       }
     }),
   150000,
@@ -598,7 +599,7 @@ test(
           }),
         ).toEqual(original);
       } finally {
-        rmSync(sourceDirectory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+        await removeFixtureState(sourceDirectory);
       }
     }),
   120000,
