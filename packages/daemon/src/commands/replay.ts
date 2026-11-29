@@ -2,7 +2,7 @@ import { parseArgs } from "node:util";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { createReplayAdapter, parseReplayRecording } from "@kraka/adapter-replay";
-import { runReplayTurn, type ProviderAdapter } from "@kraka/environment";
+import { ownDaemonDescendants, runReplayTurn, type ProviderAdapter } from "@kraka/environment";
 import { ReplayRunRequestSchema } from "@kraka/protocol";
 import * as v from "valibot";
 type SocketState = { claimed: boolean; controller: AbortController; terminal: boolean };
@@ -25,6 +25,7 @@ export async function run(args: string[]) {
     Number(values.port) > 65535
   )
     throw new Error("Expected replay --state-dir DIR --recording FILE --port 0..65535");
+  await ownDaemonDescendants();
   const workingDirectory = resolve(values["state-dir"]);
   const recording = parseReplayRecording(await Bun.file(resolve(values.recording)).text());
   const { shutdown, ready } = await listenReplay({
@@ -34,6 +35,7 @@ export async function run(args: string[]) {
     modelId: recording.modelId,
     adapter: createReplayAdapter(recording),
   });
+  if (process.connected) process.once("disconnect", shutdown);
   process.once("SIGTERM", shutdown);
   process.once("SIGINT", shutdown);
   process.stdout.write(ready);

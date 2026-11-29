@@ -1,7 +1,12 @@
 export { accountUsage } from "./account-usage";
 export { captures } from "./captures";
-export { executors } from "./executors";
+export { context } from "./context";
 export { diff } from "./diff";
+export { executors } from "./executors";
+export { forge } from "./forge";
 export { inputs } from "./inputs";
+export { rollbacks } from "./rollbacks";
 export { stops } from "./stops";
+export { terminals } from "./terminals";
+export { transitions } from "./transitions";
 export { worktrees } from "./worktrees";

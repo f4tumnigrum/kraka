@@ -32,9 +32,10 @@ type Model = SessionSetup["model"];
 type Target = { roundId: RoundId; attemptId: AttemptId };
 type Permit<C extends AdapterCommand> = Pick<
   ActionPermit<AdapterFamily, C["capability"]>,
-  "capabilityVersion" | "support"
+  "capabilityVersion" | "support" | "stillAllowed"
 >;
 type SessionView = {
+  pendingRoot?(): import("@kraka/protocol").NativeRootTurnId | null;
   requestOpen?(id: NativeRequestId): boolean;
   update?(payload: AdapterEventPayload, target: Target): ExecutorTurnUpdate | null;
   interrupted?(): { reason: string; message: string };
@@ -129,12 +130,26 @@ export interface FamilyProbe
     | "attemptedAt"
     | "authenticationReason"
   > {
+  canStartWithUnknownAccountAndModel?: boolean;
   declaration: CapabilityDeclaration;
   retryAt: number;
   /** Redacted metering identity verified by this family. */
   quotaAccount?: string | null;
   /** Stable identity for a session resumed after a process restart. */
   bindingContext: string;
+  sessionTransition?: {
+    account: string;
+    continuationKey: string;
+    handoff: boolean;
+    modelChange: "now" | "nextTurn" | null;
+    windowTokens?: (model: Model) => number | null;
+    handoffAllowance?: number;
+    hasLive?: (binding: AdapterSessionBinding) => boolean;
+    live?: (
+      binding: AdapterSessionBinding,
+      attemptId: AttemptId,
+    ) => Promise<ExecutorSession | null>;
+  };
   selectModel(selection: Model | null): Model | null;
   driver(previousEpoch: number): ExecutorDriver;
   refresh(scope?: ProbeScope): Promise<FamilyProbe>;

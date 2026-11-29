@@ -6,7 +6,7 @@ import { probeCodex, selectedModel, type CodexProbe } from "./discovery";
 
 export const codexFamily: ExecutorFamily = {
   family: "codex",
-  supports: (reg) => reg.driver.endpoint === null,
+  supports: (reg) => reg.driver.endpoint === null && !reg.driver.args?.length,
   async probe(reg, cwd, env, scope) {
     const executable = reg.driver.executable ?? "codex";
     if (reg.driver.configurationRoot) env.CODEX_HOME = reg.driver.configurationRoot;
@@ -29,6 +29,20 @@ export const codexFamily: ExecutorFamily = {
       );
       return {
         ...probe,
+        ...(probe.accountContext
+          ? {
+              sessionTransition: {
+                account: probe.accountContext,
+                continuationKey: canonicalJson([
+                  reg.driver.historyRoot,
+                  probe.nativeHome,
+                  reg.driver.configurationRoot,
+                ]),
+                handoff: false,
+                modelChange: null,
+              },
+            }
+          : {}),
         bindingContext: canonicalJson({
           instance: reg.instanceId,
           credential: reg.credential,

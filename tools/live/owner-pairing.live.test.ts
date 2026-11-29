@@ -166,7 +166,7 @@ test(
         }
         completed.add("admission");
       } finally {
-        await f.close();
+        await within(f.close(), 5000, "fixture cleanup: daemon and clients closed");
       }
     }),
   20000,
@@ -297,7 +297,7 @@ test(
         completed.add("pair");
       } finally {
         for (const close of open.reverse()) close();
-        await f.close();
+        await within(f.close(), 5000, "fixture cleanup: daemon and clients closed");
       }
     }),
   25000,

@@ -23,6 +23,7 @@ export async function run(args: string[]) {
     );
     if (writer.kind === "unconfirmed") throw new Error(writer.reason);
     if (writer.kind === "ready") {
+      if (process.connected) process.once("disconnect", writer.close);
       process.once("SIGTERM", writer.close);
       process.once("SIGINT", writer.close);
     }

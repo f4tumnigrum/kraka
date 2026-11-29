@@ -38,6 +38,7 @@ export type ExecutorRegistration = AdapterInstance & {
   enabled: boolean;
   driver: {
     executable: string | null;
+    args?: readonly string[] | undefined;
     endpoint: string | null;
     configurationRoot: string | null;
     historyRoot: string | null;
@@ -137,6 +138,7 @@ export type FrozenDelivery = {
   parts: readonly DeliveredPart[];
   appNotes?: AppNoteRead;
   handoff?: HandoffContext;
+  handoffEntries?: readonly import("@kraka/protocol").HandoffEntry[];
 };
 export interface DeliveryStore {
   read(deliveryId: DeliveryId): Promise<FrozenDelivery | null>;

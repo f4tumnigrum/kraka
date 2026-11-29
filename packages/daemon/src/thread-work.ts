@@ -1,4 +1,6 @@
 import { AccountQuota, type QuotaOptions } from "./account-quota";
+import { prepareForkSession } from "./fork-session";
+import { executorTransitions } from "./session-transitions";
 import { registerRecovery, draining } from "./writer-features/lifecycle";
 import { openAccessHost } from "./access";
 import {
@@ -6,6 +8,7 @@ import {
   type FixtureThreadCommand,
   type FixtureSettingReply,
 } from "./thread-connection";
+import { rollbackRuntime } from "./rollback-native";
 import { ExecutorInstances } from "./executor-instances";
 import {
   dispatchExecutor,
@@ -17,6 +20,7 @@ import {
   acceptFirstInput,
   OrdinaryStops,
   savedBinding,
+  pendingFork,
   recordCommand,
   prepareClaim,
   restoreForInput,
@@ -64,6 +68,7 @@ export type WriterLifecycle = {
   quota?: QuotaOptions;
   usageCommitted?: (thread: ThreadId, round: RoundId) => void;
   loginClock?: import("./instance-login").LoginClock;
+  families?: readonly import("@kraka/environment").ExecutorFamily[];
   accessHost?: Awaited<ReturnType<typeof openAccessHost>>;
   queueChanged?: (threadId: ThreadId) => void;
   preparation?: PreparationHook;
@@ -97,7 +102,13 @@ export function threadWork<H extends object>(
   lifecycle?: WriterLifecycle,
   stops = new OrdinaryStops(transaction),
 ) {
-  const accountQuota = new AccountQuota(transaction, executors, lifecycle?.quota);
+  const accountQuota = new AccountQuota(
+    transaction,
+    executors,
+    lifecycle?.quota,
+    transaction.services.accountUsage,
+  );
+  transaction.services.rollbacks.runtime = rollbackRuntime(transaction, executors, actor, authHost);
   const gitStatusCache = new GitStatusCache(Date.now, lifecycle?.gitProcess);
   const turns = new Map<string, Promise<void>>();
   const controller = new AbortController();
@@ -149,6 +160,14 @@ export function threadWork<H extends object>(
     return work;
   }
   const prepared = new Map<RoundId, PreparedSession>();
+  transaction.services.transitionDriver.current ??= executorTransitions(
+    transaction,
+    executors,
+    (round, session, thread) => {
+      prepared.set(round, session);
+      schedule(thread, v.parse(CommandIdSchema, round));
+    },
+  );
   function discardPrepared(roundId: RoundId) {
     const session = prepared.get(roundId);
     prepared.delete(roundId);
@@ -371,7 +390,40 @@ export function threadWork<H extends object>(
             recipients.delete(round.id);
             continue;
           }
-          const ready = prepared.get(round.id);
+          let ready = prepared.get(round.id);
+          const fork = pendingFork(transaction, threadId);
+          if (fork?.state === "pending") {
+            const msg = readMessage(transaction.db, round.messageId);
+            const who = msg?.author.kind === "person" ? msg.author.id : null;
+            const current = () =>
+              accepting &&
+              executors.current(selection.reg.instanceId, actor.id, selection.cwd)?.snapshot ===
+                selection.snapshot;
+            const candidate =
+              who &&
+              (await prepareForkSession(
+                transaction,
+                {
+                  id: who,
+                  environmentId: transaction.writer.environmentId,
+                  allows: (right, t) =>
+                    t.kind === "thread" && !!authHost.store.ceiling(who, t, right),
+                },
+                fork,
+                round,
+                selection,
+                current,
+              ));
+            if (!candidate) {
+              transaction.setPhase(round, {
+                kind: "notDelivered",
+                reason: "Fork context unavailable or unconfirmed",
+                lateReceipt: null,
+              });
+              return;
+            }
+            ready = candidate;
+          }
           prepared.delete(round.id);
           await dispatchExecutor(
             transaction,
@@ -392,7 +444,8 @@ export function threadWork<H extends object>(
             accountQuota,
             lifecycle?.usageCommitted,
           );
-        } else if (replay) {
+        } else if (pendingFork(transaction, threadId)?.state === "pending") return;
+        else if (replay) {
           await dispatchReplay(
             transaction,
             round,
@@ -474,7 +527,12 @@ export function threadWork<H extends object>(
       entry = await executors.lookup(id, actor.id, projectId);
     if (!accepting) throw Error("Writer closed");
     const model = req.payload.model;
-    const chosen = executors.select(entry, model);
+    const selected = executors.select(entry, model);
+    const chosen =
+      selected &&
+      (!req.payload.permission || req.payload.permission === selected.snapshot.permission.selected)
+        ? selected
+        : null;
     return acceptFirstInput({
       verifiedActor: actor,
       commandId: req.commandId,
@@ -486,6 +544,7 @@ export function threadWork<H extends object>(
             ? null
             : "unsupported"
           : replay &&
+              (!req.payload.permission || req.payload.permission === "ask") &&
               (!model || (model.id === replay.modelId && !Object.keys(model.options).length))
             ? null
             : "unsupported",
@@ -512,18 +571,20 @@ export function threadWork<H extends object>(
     });
     publish();
     const dispatched = Bun.sleep(0);
-    startupRecovery = dispatched
-      .then(() => transaction.recovery.run(controller.signal))
+    const dispatchWork = dispatched.then(() => {
+      if (accepting) afterReady();
+    });
+    startupRecovery = Promise.all([
+      dispatchWork,
+      dispatched.then(() => transaction.recovery.run(controller.signal)),
+    ])
+      .then(() => {})
       .finally(() => {
         startupRecoveryPending = false;
       });
 
     // The caller can print readiness before recovery or preparation starts synchronous Git.
-    void dispatched
-      .then(() => {
-        if (accepting) afterReady();
-      })
-      .catch((error) => console.error("Writer dispatch recovery failed", error));
+    void startupRecovery.catch((error) => console.error("Writer dispatch recovery failed", error));
   }
   const timer = setInterval(sweep, selectionSweepMs);
   timer.unref();
@@ -542,18 +603,23 @@ export function threadWork<H extends object>(
     get accepting() {
       return accepting;
     },
+    get recovered() {
+      return startupRecovery;
+    },
     get busy() {
       return startupRecoveryPending || !!turns.size || !!preparing.size;
     },
     async close() {
       accepting = false;
       clearInterval(timer);
-      gitStatusCache.close();
+      const gitStopped = gitStatusCache.close();
       controller.abort();
       await accountQuota.refreshes.close();
 
       await Promise.allSettled([
+        gitStopped,
         startupRecovery,
+        ...recovering.values(),
         ...turns.values(),
         ...preparing.values(),
         ...draining(transaction),

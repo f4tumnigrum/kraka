@@ -6,6 +6,7 @@ import {
   type QuotaClock,
   type QuotaSignal,
   type QuotaTarget,
+  type AccountUsageStore,
 } from "@kraka/environment";
 import {
   canonicalJson,
@@ -19,12 +20,15 @@ export type QuotaOptions = { clock: QuotaClock; signal(event: QuotaSignal): void
 export class AccountQuota {
   readonly refreshes: QuotaRefresh;
   private preparing = new Map<string, Promise<unknown>>();
+  private quotaReads: Set<Promise<unknown>>;
   constructor(
     private store: FirstSendStore,
     private executors: ExecutorInstances,
     options?: QuotaOptions,
+    accountUsage: AccountUsageStore = store.services.accountUsage,
   ) {
-    this.refreshes = new QuotaRefresh(store.services.accountUsage, options?.clock, options?.signal);
+    this.quotaReads = store.services.quotaReads;
+    this.refreshes = new QuotaRefresh(accountUsage, options?.clock, options?.signal);
   }
   target(id: ExecutorInstanceId): QuotaTarget | null {
     const reg = this.executors.registry.current(id);
@@ -48,6 +52,8 @@ export class AccountQuota {
         const support = entry?.snapshot.matrix.reportQuota;
         if (!reg.enabled || support?.kind === "unsupported") return { outcome: "unsupported" };
         if (!entry || !support) return { outcome: "probeFailed" };
+        const currentAccount = entry.probe.quotaAccount;
+        if (!currentAccount) return { outcome: "unsupported" as const };
         const work = entry.probe.driver(0).invokeInstance(
           { capabilityVersion: entry.snapshot.version, support },
           {
@@ -57,8 +63,8 @@ export class AccountQuota {
             deliveryId: v.parse(DeliveryIdSchema, crypto.randomUUID()),
           },
         );
-        this.store.services.quotaReads.add(work);
-        const result = await work.finally(() => this.store.services.quotaReads.delete(work));
+        this.quotaReads.add(work);
+        const result = await work.finally(() => this.quotaReads.delete(work));
         if (result.kind === "rejected")
           return {
             outcome:
@@ -83,16 +89,22 @@ export class AccountQuota {
       return;
     }
     const cwd = join(this.store.writer.stateDirectory, "quota-probe");
-    const work = mkdir(cwd, { recursive: true, mode: 0o700 }).then(() =>
-      this.executors.probe(reg, () => cwd, cwd, reg.credential?.ownerId ?? actor),
-    );
+    const work = mkdir(cwd, { recursive: true, mode: 0o700 }).then(async () => {
+      const work = this.executors.probe(reg, () => cwd, cwd, reg.credential?.ownerId ?? actor);
+      this.quotaReads.add(work);
+      try {
+        return await work;
+      } finally {
+        this.quotaReads.delete(work);
+      }
+    });
     this.preparing.set(key, work);
-    this.store.services.quotaReads.add(work);
+    this.quotaReads.add(work);
     try {
       await work;
     } finally {
       this.preparing.delete(key);
-      this.store.services.quotaReads.delete(work);
+      this.quotaReads.delete(work);
     }
   }
 }

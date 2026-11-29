@@ -28,7 +28,7 @@ export function directoryEnvironmentId(dir: string, registered?: EnvironmentId |
         if (row) initial = v.parse(EnvironmentIdSchema, row.id);
       }
     } finally {
-      db.close();
+      db.close(true);
     }
   }
   const temporary = path + "." + crypto.randomUUID() + ".tmp";

@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import * as v from "valibot";
 import {
   DevicePrincipalSchema,
@@ -33,7 +33,7 @@ import {
   type LocalDevice,
 } from "../../packages/cli-client/src";
 import { Journal, route } from "./route-network";
-import { terminate, within } from "./replay-process";
+import { removeFixtureState, terminate, within } from "./replay-process";
 
 export const commandId = () => v.parse(CommandIdSchema, crypto.randomUUID());
 export const principalKey = v.object({
@@ -172,7 +172,7 @@ export async function startTestHost(
         try {
           if (p.exitCode === null && p.signalCode === null) {
             await control("stop");
-            await within(p.exited, 2000, "Fixture shutdown");
+            await within(ended, 15000, "Fixture shutdown");
           }
         } finally {
           await terminate(p);
@@ -270,21 +270,24 @@ export async function startPairedProject({
   stage,
 }: {
   stateDir: string;
-  projectId: string;
+  projectId: string | ((stateDir: string) => Promise<string>);
   browser?: BrowserPeerOptions;
   requests: readonly (readonly PermissionItem[])[];
   devices?: { owner: LocalDevice; applicants: readonly LocalDevice[] };
   signal?: AbortSignal;
   stage?: (label: string) => void;
 }) {
-  const project = v.parse(ProjectIdSchema, projectId);
   const threadId = v.parse(ThreadIdSchema, crypto.randomUUID());
   const credentials: LocalDevice[] = [];
   const connections: Client[] = [];
   const clients: Client[] = [];
   const stateDir = await mkdtemp(join(parent, "paired-"));
+  const project = v.parse(
+    ProjectIdSchema,
+    typeof projectId === "string" ? projectId : await projectId(stateDir),
+  );
   let host = await startTestHost(stateDir, signal, browser, stage).catch(async (error) => {
-    await rm(stateDir, { recursive: true, force: true });
+    await removeFixtureState(stateDir);
     throw error;
   });
   const { identity } = host;
@@ -302,12 +305,15 @@ export async function startPairedProject({
     return c;
   }
   async function close() {
+    stage?.("close subscribed device sockets");
     for (const c of connections.splice(0)) c.close();
     try {
+      stage?.("stop pairing daemon");
       await host.stop();
     } finally {
+      stage?.("close credential stores and remove pairing state");
       for (const d of credentials.splice(0)) d.close();
-      await rm(stateDir, { recursive: true, force: true, maxRetries: 4, retryDelay: 50 });
+      await removeFixtureState(stateDir);
     }
   }
   try {

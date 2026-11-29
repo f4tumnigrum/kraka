@@ -27,6 +27,13 @@ export { InstanceLogins } from "./instance-login";
 export * from "./first-send";
 export * from "./first-send-store";
 export * from "./forge";
+export { GitHubAccounts, readGitHubConfig, githubConfigFile } from "./forge-account";
+export type {
+  GitHubAccountRead,
+  GitHubRequest,
+  GitHubResponse,
+  GitHubConfig,
+} from "./forge-account";
 export * from "./forge-history";
 export * from "./forge-recovery";
 export * from "./git-status";
@@ -51,15 +58,47 @@ export { transitionInputQueue } from "./queue";
 export { runReplayTurn } from "./replay-turn";
 export type { RejectionReason } from "./result";
 export type { TransitionResult } from "./result";
+export { reconcileRollback } from "./rollback-recovery";
+export {
+  type RollbackOperation,
+  type RollbackNative,
+  type RollbackActor,
+  RollbackOperationStore,
+} from "./rollback-store";
 export type { DeliveryRecovery } from "./round";
 export type { RoundReport } from "./round";
 export { recoverInputDelivery } from "./round";
 export { transitionRound } from "./round";
 export * from "./secret-file";
+export { SessionBindings } from "./session-binding";
+export { clearThreadSession } from "./session-clear";
+export { HandoffDeliveries, freezeTextHandoff } from "./session-delivery";
+export { pendingFork, forkAtRound, readForkRelationships } from "./session-fork";
+export {
+  previewSessionTransition,
+  loadPreview,
+  type PreviewInput,
+  type ApprovedPreview,
+  type TransitionTarget,
+  type TransitionFacts,
+  type VerifiedSession,
+} from "./session-preview";
+export {
+  readSessionTransition,
+  switchThreadSession,
+  type TransitionChannel,
+  type TransitionHost,
+} from "./session-transition";
+export {
+  readImportedSessionSource,
+  saveImportedSessionSource,
+} from "./session-source";
+export { historyAt, selectHandoff } from "./session-history";
 export { promoteSessionObservation } from "./session-observations";
 export * from "./setting-store";
 export * from "./settings";
 export * from "./terminal";
+export { TerminalLogStore } from "./terminal-store";
 export * from "./thread-lifecycle";
 export * from "./thread-pass";
 export type { AnswerEvent } from "./todo";
@@ -77,7 +116,12 @@ export * from "./tool-scope";
 export { managedView } from "./worktree-git";
 export * from "./worktree-prepare";
 export * from "./worktree-storage";
-export { runWorktreeWorker } from "./worktree-worker";
-export { worktreeWorkerCommand } from "./worktree-worker";
+export {
+  ownDaemonDescendants,
+  runWorktreeWorker,
+  writerStart,
+  worktreeWorkerCommand,
+} from "./worktree-worker";
 export * from "./worktrees";
 export * from "./writer";
+export { turnContent } from "./turn-content";

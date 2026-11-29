@@ -1,5 +1,5 @@
 import { mkdirSync, realpathSync } from "node:fs";
-import { confirmWriter, openReceiptReader, readReceipt } from "@kraka/environment";
+import { openReceiptReader, readReceipt } from "@kraka/environment";
 import {
   CommandIdSchema,
   type CommandReceipt,
@@ -64,10 +64,6 @@ export async function startFirstSendFixture({
         ...launcher,
         instance,
         endpoint: instance.endpoint,
-        async awaitRecovery(instanceId: string) {
-          const observed = await confirmWriter(instance.stateDirectory, performance.now() + 1000);
-          if (observed?.instanceId !== instanceId) throw Error("Recovery publication changed");
-        },
         client,
         project,
         payload,
