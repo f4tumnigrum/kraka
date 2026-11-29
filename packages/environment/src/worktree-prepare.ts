@@ -454,6 +454,7 @@ export async function restoreForInput(
       delete m.output;
       delete m.cleanup;
       delete m.cleanupFor;
+      delete m.removal;
       m.directory.binding.generation = nextGeneration;
       thread.directory = m.directory.binding;
       thread.version = nextVersion(thread.version);

@@ -1,4 +1,4 @@
-// Live cases 5; required groups ["1.", "2.", "3.", "4.", "5."]
+// Live cases 6; required groups ["1.", "2.", "3.", "4.", "5.", "6."]
 import { expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import {
@@ -7,10 +7,19 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { checkoutLease, hashId, readManaged, saveManaged } from "@kraka/environment";
+import * as v from "valibot";
+import { CommandIdSchema, GitObjectIdSchema } from "@kraka/protocol";
+import {
+  checkoutLease,
+  hashId,
+  readManaged,
+  saveManaged,
+  transitionWorktree,
+} from "@kraka/environment";
 import { accepted } from "../fixtures/first-send";
 import { peer } from "../fixtures/isolated-start";
 import { withState } from "../fixtures/replay-process";
@@ -636,6 +645,94 @@ test(
     expect(readFileSync(sentinel, "utf8")).toBe("SECRET=kept\n");
     expect(f.round(tree.thread.roundId)?.attempt.phase.kind).toBe("finished");
     expect(f.thread(threadId)).toMatchObject({ id: threadId, worktreeId });
+  }),
+  deadline,
+);
+
+test(
+  "6. An interrupted removal settles after restart",
+  suite({ remote: true }, async (f) => {
+    const trees = [];
+    for (const worktreeId of [crypto.randomUUID(), crypto.randomUUID()]) {
+      const tree = await prepared(f, worktreeId);
+      await (await f.watch(tree.thread.threadId)).finished(tree.thread.roundId);
+      git(tree.detail.path, "push", "-u", "origin", tree.view.status.branch);
+      trees.push({ ...tree, worktreeId, head: git(tree.detail.path, "rev-parse", "HEAD") });
+    }
+    const [finished, foreign] = trees;
+    if (!finished || !foreign) throw Error("Missing checkouts");
+    await f.stop();
+    // Leave both as Git leaves a checkout it has deregistered without deleting all of its directory.
+    const db = new Database(join(f.state, "environment.sqlite"));
+    try {
+      for (const tree of trees) {
+        const saved = readManaged(db, tree.worktreeId);
+        if (!saved?.admin) throw Error("Missing claim " + tree.worktreeId);
+        const removing = transitionWorktree(saved.claim, {
+          kind: "clean",
+          generation: saved.claim.generation,
+          operationId: v.parse(CommandIdSchema, crypto.randomUUID()),
+          inspection: {
+            kind: "inspected",
+            head: v.parse(GitObjectIdSchema, tree.head),
+            occupied: false,
+            staged: [],
+            unstaged: [],
+            untracked: [],
+            ignored: [],
+            publication: "published",
+          },
+        });
+        if (removing.kind !== "ok") throw Error("Fixture could not begin removal");
+        saveManaged(db, { ...saved, claim: { ...removing.value, settings: saved.claim.settings } });
+        rmSync(saved.admin.realPath, { recursive: true });
+        rmSync(join(tree.detail.path, ".gitignore"));
+      }
+    } finally {
+      db.close(true);
+    }
+    // A file that is not part of the checked commit appeared while the second removal was under way.
+    const note = join(foreign.detail.path, "notes.txt");
+    writeFileSync(note, "written during the removal");
+    expect(git(f.repo.path, "worktree", "list", "--porcelain")).not.toContain(
+      finished.view.status.branch,
+    );
+    await f.launch();
+
+    // Only unchanged files of the checked commit remained. The start finishes that removal.
+    const settled = await f.watch(finished.thread.threadId);
+    await settled.until(
+      finished.worktreeId,
+      (state) => state.status.phase.kind === "absent",
+      "absent state after restart",
+    );
+    const gone = await f.inspect(finished.worktreeId);
+    expect(gone.view).toMatchObject({
+      availability: "unavailable",
+      status: { phase: { kind: "absent", previousHead: finished.head } },
+    });
+    expect(gone.detail.cleanup).toMatchObject({ kind: "removed", previousHead: finished.head });
+    expect(existsSync(finished.detail.path)).toBe(false);
+    expect(git(f.repo.path, "rev-parse", `refs/heads/${finished.view.status.branch}`)).toBe(
+      finished.head,
+    );
+
+    // The other directory holds bytes nothing can account for. It is kept for inspection.
+    const waiting = await f.watch(foreign.thread.threadId);
+    await waiting.until(
+      foreign.worktreeId,
+      (state) => state.availability === "needsInspection",
+      "inspection state after restart",
+    );
+    const kept = await f.inspect(foreign.worktreeId);
+    expect(kept.view).toMatchObject({
+      availability: "needsInspection",
+      status: { phase: { kind: "removing", checkedHead: foreign.head } },
+    });
+    expect(kept.detail.cleanup).toEqual({ kind: "retained", reason: { kind: "uncertain" } });
+    expect(readFileSync(note, "utf8")).toBe("written during the removal");
+    expect(readFileSync(join(foreign.detail.path, "version.txt"), "utf8")).toBe("first");
+    expect(f.round(foreign.thread.roundId)?.attempt.phase.kind).toBe("finished");
   }),
   deadline,
 );

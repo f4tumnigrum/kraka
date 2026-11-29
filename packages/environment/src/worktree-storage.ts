@@ -83,6 +83,15 @@ export const managedSchema = v.strictObject({
   cleanup: v.optional(WorktreeCleanupSchema),
   /** The thread whose departure requested the pending cleanup. */
   cleanupFor: v.optional(ThreadIdSchema),
+  /** Removal attempts of this generation and what the last one could not delete. */
+  removal: v.optional(
+    v.strictObject({
+      attempts: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
+      lastError: v.optional(
+        v.strictObject({ code: v.string(), path: v.nullable(v.string()), detail: v.string() }),
+      ),
+    }),
+  ),
 });
 export type Managed = v.InferOutput<typeof managedSchema>;
 export function hashId(id: string) {

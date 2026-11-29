@@ -94,6 +94,8 @@ export async function runWriter(
   input: Buffer,
   register: (active: Active) => void,
   env?: Record<string, string>,
+  /** Keep the tail of the command's output. Setup always does. */
+  capture = kind === "setup",
 ) {
   const token = crypto.randomUUID(),
     { dir, result, log } = paths(state, token);
@@ -106,7 +108,7 @@ export async function runWriter(
     argv,
     seconds: kind === "git" ? 300 : 900,
     ...(env && { env }),
-    ...(kind === "setup" && { log }),
+    ...(capture && { log }),
   };
   const entry = Bun.isStandaloneExecutable ? [] : [Bun.main];
   const child = Bun.spawn(

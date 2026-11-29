@@ -148,7 +148,13 @@ export const WorktreeChildSchema = v.strictObject({
 });
 export type WorktreeChild = v.InferOutput<typeof WorktreeChildSchema>;
 export const WorktreeCleanupSchema = v.variant("kind", [
-  v.strictObject({ kind: v.literal("pending") }),
+  v.strictObject({
+    kind: v.literal("pending"),
+    /** Removal attempts so far. Absent before the first one. */
+    attempts: v.optional(v.pipe(v.number(), v.safeInteger(), v.minValue(1))),
+    /** Why the last attempt left the directory behind. The next start of the environment tries again. */
+    lastError: v.optional(v.strictObject({ code: name, path: v.nullable(name) })),
+  }),
   v.strictObject({ kind: v.literal("retained"), reason: WorktreeRetainedSchema }),
   v.strictObject({ kind: v.literal("removed"), previousHead: v.nullable(GitObjectIdSchema) }),
 ]);

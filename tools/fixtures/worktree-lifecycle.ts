@@ -1,4 +1,4 @@
-import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import * as v from "valibot";
 import {
@@ -9,7 +9,14 @@ import {
   type RequestResult,
   type SignedRequest,
 } from "@kraka/protocol";
-import { hashId, openReceiptReader, readRound, readThread } from "@kraka/environment";
+import {
+  hashId,
+  openReceiptReader,
+  readManaged,
+  readRound,
+  readThread,
+  worktreeUsers,
+} from "@kraka/environment";
 import { SqliteThreadCache } from "../../packages/cli-client/src/thread-cache";
 import { scopeKey } from "../../packages/client-runtime/src";
 import { accepted, configureLocalOwner, startFirstSendFixture } from "./first-send";
@@ -69,6 +76,15 @@ const setupReport = v.object({
 type SetupEvent =
   | ({ kind: "ready" } & v.InferOutput<typeof setupReport>)
   | { kind: "exit"; pid: number; role: string };
+/** Up to 50 entries left under a checkout directory, or why it could not be listed. */
+function remaining(root: string) {
+  if (!existsSync(root)) return "absent";
+  try {
+    return readdirSync(root, { recursive: true }).slice(0, 50).map(String);
+  } catch (error) {
+    return `unreadable: ${error instanceof Error ? error.message : error}`;
+  }
+}
 const long = 60000;
 /** A missed signal names what was awaited. */
 async function awaited<T>(
@@ -381,12 +397,36 @@ export async function lifecycleHost(
     /** Printed when a case fails, so a missed signal names the last ones that did arrive. */
     diagnostics: () =>
       JSON.stringify({
+        // Each claim's record and what is still on disk say how far a removal got and what stopped it.
+        worktrees: read((db) =>
+          db
+            .query<{ id: string }, []>("SELECT id FROM managed_worktrees")
+            .all()
+            .flatMap(({ id }) => {
+              const m = readManaged(db, id);
+              if (!m) return [];
+              return [
+                {
+                  worktreeId: id,
+                  phase: m.claim.phase.kind,
+                  inspection: m.inspection,
+                  writer: m.active,
+                  cleanup: m.cleanup ?? null,
+                  removal: m.removal ?? null,
+                  children: (m.children ?? []).slice(-4).map((c) => [c.step, c.exit]),
+                  users: worktreeUsers(db, id),
+                  path: m.directory.realPath,
+                  remaining: remaining(m.directory.realPath),
+                },
+              ];
+            }),
+        ),
         events: events.items.slice(-12),
         setup: setup.items.slice(-8),
         rounds: read((db) =>
           db
             .query<{ phase: string }, []>(
-              "SELECT json_extract(data,'$.attempt.phase') phase FROM rounds",
+              "SELECT json_extract(data,'$.attempt.phase.kind') phase FROM rounds",
             )
             .all()
             .map((row) => row.phase),
@@ -394,7 +434,7 @@ export async function lifecycleHost(
         writer: writer
           ?.stderrTail()
           .split("\n")
-          .filter((line) => !line.startsWith("Writer startup timing"))
+          .filter((line) => line && !/^(Writer startup|Checkpoint boundary) timing/.test(line))
           .slice(-12),
       }),
     thread: (id: string) => read((db) => readThread(db, id)),
