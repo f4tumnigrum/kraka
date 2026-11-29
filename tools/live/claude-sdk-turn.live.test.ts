@@ -142,8 +142,22 @@ test("2. File approval and diff", async () => {
     expect(await Bun.file(join(f.site.cwd, "note.txt")).text()).toBe("old\n");
     accepted(await a.rpc("todo.decide", { ...ask.target, decision: allow }), "todoAnswerStored");
     const { phase, data } = await settled(a);
-    const peerInit = f.control.recent().findLast((e) => e.kind === "init");
+    const peerInit = f.control
+      .recent()
+      .slice()
+      .reverse()
+      .find((e) => e.kind === "init");
+    if (
+      !peerInit ||
+      !peerInit.detail ||
+      typeof peerInit.detail !== "object" ||
+      !("cwd" in peerInit.detail) ||
+      typeof peerInit.detail.cwd !== "string"
+    )
+      throw Error("Missing peer init cwd");
     const path = join(f.site.cwd, "note.txt");
+    const note = await Bun.file(path).text();
+    const gitStatus = git(f.site.cwd, "status", "--short", "--untracked-files=all");
     console.log(
       "Claude approved edit diagnosis " +
         JSON.stringify({
@@ -157,7 +171,9 @@ test("2. File approval and diff", async () => {
           peerEvents: f.control.recent(),
         }),
     );
-    expect(await Bun.file(path).text()).toBe("new\n");
+    expect(realpathSync.native(peerInit.detail.cwd)).toBe(realpathSync.native(f.site.cwd));
+    expect(note).toBe("new\n");
+    expect(gitStatus).toContain("M note.txt");
     expect(data.todos[0]).toMatchObject({ id: ask.todo.id, state: { kind: "answered" } });
     expect(
       data.tools.some((t) => t.source.callId === "toolu_sample_cabinet" && t.phase === "ended"),
