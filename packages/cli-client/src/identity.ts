@@ -3,6 +3,7 @@ import { dirname, join, resolve } from "node:path";
 import {
   RouteIdSchema,
   type EnvironmentId,
+  type SessionConfiguration,
   type EnvironmentIdentity,
   type Route,
 } from "@kraka/protocol";
@@ -18,7 +19,7 @@ export function clientDeviceFile() {
   );
 }
 
-export async function verifiedIdentity(
+async function verifiedHost(
   local: LocalDevice,
   directory: DeviceRouteDirectory,
   environmentId: EnvironmentId,
@@ -65,7 +66,10 @@ export async function verifiedIdentity(
     };
   });
   if (saved.kind !== "ready") throw Error("Cannot open CLI route catalog");
-  const result = Promise.withResolvers<EnvironmentIdentity>();
+  const result = Promise.withResolvers<{
+    identity: EnvironmentIdentity;
+    configuration: SessionConfiguration;
+  }>();
   const connected = directory.connect(
     environmentId,
     {
@@ -76,7 +80,7 @@ export async function verifiedIdentity(
     },
     (event) => {
       if (event.kind === "sender" && event.configuration.environment.id === environmentId)
-        result.resolve(event.hello.identity);
+        result.resolve({ identity: event.hello.identity, configuration: event.configuration });
       if (event.kind === "diagnostic" && event.diagnostic.detail.stage === "authentication")
         result.reject(Error(event.diagnostic.detail.reason));
       if (
@@ -97,6 +101,28 @@ export async function verifiedIdentity(
   } finally {
     signal.removeEventListener("abort", abort);
     connected.selector.close();
+  }
+}
+
+export async function verifiedIdentity(...args: Parameters<typeof verifiedHost>) {
+  return (await verifiedHost(...args)).identity;
+}
+
+export async function localConfiguration(
+  environmentId: EnvironmentId,
+  endpoint: string,
+  signal: AbortSignal,
+) {
+  const device = await openDeviceCredentials(clientDeviceFile());
+  try {
+    const directory = new DeviceRouteDirectory(":memory:");
+    try {
+      return (await verifiedHost(device, directory, environmentId, endpoint, signal)).configuration;
+    } finally {
+      directory.close();
+    }
+  } finally {
+    device.close();
   }
 }
 

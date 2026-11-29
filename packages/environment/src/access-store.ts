@@ -200,6 +200,16 @@ export class AccessStore implements PairingStore {
       this.now() < actor.deviceKey.state.expiresAt
     );
   }
+  environmentOwner() {
+    const row = this.db
+      .query<{ device: DeviceId }, []>(
+        "SELECT device FROM devices WHERE first_owner=1 ORDER BY rowid LIMIT 1",
+      )
+      .get();
+    const owner = row && this.device(row.device);
+    if (!owner) throw Error("Environment owner unavailable");
+    return owner.principal.ownerId;
+  }
   registeredOwner(deviceId: DeviceId, keyId: DeviceKeyId, publicKey: string) {
     const device = this.device(deviceId);
     return this.usable(device, keyId) &&
