@@ -272,13 +272,13 @@ export class ForceStops {
             }
           : reject(reserved.reason);
       const { stop } = reserved;
-      const phase = readRound(this.store.db, stop.roundId)?.attempt;
+      const attempt = readRound(this.store.db, stop.roundId)?.attempt;
       if (
         !owner ||
-        phase?.attemptId !== stop.attemptId ||
-        phase.phase.kind !== "working" ||
-        phase.phase.root.id !== stop.rootId ||
-        phase.phase.root.sessionId !== stop.sessionId
+        attempt?.attemptId !== stop.attemptId ||
+        attempt.phase.kind !== "working" ||
+        attempt.phase.root.id !== stop.rootId ||
+        attempt.phase.root.sessionId !== stop.sessionId
       )
         return reject("invalidState");
       // A second command for the same target joins the reservation already in flight.

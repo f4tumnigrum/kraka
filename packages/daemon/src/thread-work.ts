@@ -75,6 +75,7 @@ export type WriterLifecycle = {
   quota?: QuotaOptions;
   usageCommitted?: (thread: ThreadId, round: RoundId) => void;
   loginClock?: import("./instance-login").LoginClock;
+  stopClock?: import("@kraka/environment").StopClock;
   families?: readonly import("@kraka/environment").ExecutorFamily[];
   accessHost?: Awaited<ReturnType<typeof openAccessHost>>;
   queueChanged?: (threadId: ThreadId) => void;

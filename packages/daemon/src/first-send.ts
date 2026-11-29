@@ -98,7 +98,12 @@ async function openDurableWriter<H extends object>(
     if (lifecycle?.capture) transaction.captures.hook = lifecycle.capture;
     lifecycle?.opened?.(transaction);
     markStartupDetail("owner.openedHook");
-    const opened = openWriterServices(transaction, lifecycle?.loginClock, lifecycle?.families);
+    const opened = openWriterServices(
+      transaction,
+      lifecycle?.loginClock,
+      lifecycle?.families,
+      lifecycle?.stopClock,
+    );
     cleanup.defer(opened.close);
     const { executors, stops } = opened;
     const owner = v.parse(
