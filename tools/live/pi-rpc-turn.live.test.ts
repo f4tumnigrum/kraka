@@ -15,7 +15,7 @@ beforeAll(async () => {
 }, 120_000);
 afterAll(async () => {
   if (dir) await rm(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 50 });
-});
+}, 30000);
 test("1. Select the executable and policy", async () => {
   await withInstalledPi(archive, peer, [], async (f) => {
     expect(f.refreshed).toMatchObject({

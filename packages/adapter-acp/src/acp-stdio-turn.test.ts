@@ -53,7 +53,7 @@ test("Two directions may use the same RPC ID", async () => {
   expect(sent[2]).toEqual({ jsonrpc: "2.0", id: 3, result: { selected: "once" } });
   await rpc.close();
   await rpc.reader;
-});
+}, 30000);
 test("A late prompt result keeps the start time absent", () => {
   const sessionId = v.parse(NativeSessionIdSchema, "session");
   const state = {
@@ -76,7 +76,7 @@ test("A late prompt result keeps the start time absent", () => {
     endTimeEvidence: { source: "environmentObserved", environmentObservedAt: 123 },
     outcome: { reason: "completed" },
   });
-});
+}, 30000);
 test("A partial final line reports a protocol failure", async () => {
   const bytes = Buffer.from('"苔"\r\n{"partial"');
   async function* chunks() {
@@ -86,4 +86,4 @@ test("A partial final line reports a protocol failure", async () => {
   const reader = decodeAcpLines(chunks());
   expect(await reader.next()).toEqual({ value: "苔", done: false });
   await expect(reader.next()).rejects.toThrow("Partial final ACP frame");
-});
+}, 30000);

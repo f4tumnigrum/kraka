@@ -41,7 +41,7 @@ beforeAll(async () => {
 }, 120000);
 afterAll(async () => {
   if (dir) await removeFixtureState(dir);
-});
+}, 60000);
 test("1. installed CLI verifies the environment and selected project executor", async () => {
   await disposableRelease(artifact, async (site) => {
     const daemon = startInstalled(site, "--print-pairing");

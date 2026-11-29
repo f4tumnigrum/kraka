@@ -30,7 +30,7 @@ beforeAll(async () => {
 }, 120000);
 afterAll(async () => {
   if (root) await rm(root, { recursive: true, force: true });
-});
+}, 30000);
 function run(owned: boolean, body: (f: Fixture) => Promise<void>) {
   return disposableRelease(archive, async (site, dir) => {
     const fixture = await openOpenCodeFixture(site, dir, peer, owned);

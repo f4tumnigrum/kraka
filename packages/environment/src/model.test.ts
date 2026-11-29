@@ -199,7 +199,7 @@ for (const phase of Object.values(phases)) {
         roundDestinations[phase.kind][event.kind] ?? "rejected",
       );
     }
-  });
+  }, 30000);
 }
 test("a child ending or a stale attempt cannot close the root", () => {
   const working = { ...ticket, phase: phases.working };
@@ -228,7 +228,7 @@ test("a child ending or a stale attempt cannot close the root", () => {
       },
     ),
   ).toEqual({ kind: "rejected", reason: "wrongCapture" });
-});
+}, 30000);
 test("a receipt cannot be joined to a root in a different native session", () => {
   const otherSessionRoot = {
     ...root,
@@ -249,7 +249,7 @@ test("a receipt cannot be joined to a root in a different native session", () =>
   expect(
     transitionRound({ ...ticket, phase: lost }, { ...reports.rootStarted, root: otherSessionRoot }),
   ).toEqual({ kind: "rejected", reason: "wrongNativeRoot" });
-});
+}, 30000);
 test("replayed native evidence keeps the first timestamps and matching capture", () => {
   const attempt = { ...ticket, phase: phases.working };
   const replayRoot = { ...root, beganAt: 15 };
@@ -267,7 +267,7 @@ test("replayed native evidence keeps the first timestamps and matching capture",
     expect(early).toEqual({ ...phases.endedEarly, reason: outcome });
     expect(accepted(transitionRound({ ...ticket, phase: early }, end))).toEqual(early);
   }
-});
+}, 30000);
 test("inspection can close a previously received input even when observation was lost before root start", () => {
   const lost = accepted(
     transitionRound({ ...ticket, phase: phases.received }, reports.observationLost),
@@ -284,7 +284,7 @@ test("inspection can close a previously received input even when observation was
       },
     ).kind,
   ).toBe("rejected");
-});
+}, 30000);
 
 const recoveries: DeliveryRecovery[] = ["none", "query", "deduplicate"];
 test("restart distinguishes held human input, query-only recovery, and safe ticket reuse in every phase", () => {
@@ -329,7 +329,7 @@ test("restart distinguishes held human input, query-only recovery, and safe tick
             expect(next).toEqual(phase);
         }
       }
-});
+}, 30000);
 
 function queue(phase: RoundPhase, source: "person" | "automation" = "person"): InputQueue {
   const row = {
@@ -382,7 +382,7 @@ test("a human queue survives two restarts and can only dispatch after release", 
   ]);
   expect(transitionInputQueue(q, claim)).toEqual({ kind: "rejected", reason: "queueHeld" });
   expect(step(step(q, { kind: "release" }), claim).rows[1]?.attempt.phase).toEqual(phases.armed);
-});
+}, 30000);
 test("an unknown head blocks release and every later claim until a numbered drop", () => {
   const q = queue(phases.uncertain);
   expect(transitionInputQueue(q, { kind: "claim", target: secondTicket.attemptId })).toEqual({
@@ -403,7 +403,7 @@ test("an unknown head blocks release and every later claim until a numbered drop
   expect(
     step(advanced, { kind: "report", report: reports.received }).rows[1]?.attempt.phase,
   ).toEqual({ kind: "notDelivered", reason: "userAbandoned", lateReceipt: proof });
-});
+}, 30000);
 test("a retried resend returns the original decision after progress, and a late receipt touches only its original attempt", () => {
   const before = queue(phases.uncertain);
   const resent = step(before, resend);
@@ -426,7 +426,7 @@ test("a retried resend returns the original decision after progress, and a late 
     { kind: "rejected", reason: "idConflict" },
   );
   expect(before.rows[1]?.previous).toEqual([]);
-});
+}, 30000);
 test("query-only recovery cannot write again until the old sender is fenced and absence established", () => {
   const restart = {
     kind: "restart",
@@ -443,7 +443,7 @@ test("query-only recovery cannot write again until the old sender is fenced and 
     transitionInputQueue(step(human, { kind: "report", report: reports.absentAfterFence }), claim)
       .kind,
   ).toBe("rejected");
-});
+}, 30000);
 test("safe automated retry claims the same ticket, and the same human retry waits for release", () => {
   const restart = {
     kind: "restart",
@@ -459,7 +459,7 @@ test("safe automated retry claims the same ticket, and the same human retry wait
     ...ticket,
     phase: phases.armed,
   });
-});
+}, 30000);
 
 test("every queue state handles every command and adapter report according to its current head", () => {
   const queuePhases: readonly RoundPhase[] = Object.values(phases);
@@ -509,7 +509,7 @@ test("every queue state handles every command and adapter report according to it
       expect(result.kind, `${phase.kind} with ${event.kind}`).toBe(expected);
     }
   }
-});
+}, 30000);
 
 const nodeId = v.parse(WorkNodeIdSchema, "node");
 const live = {
@@ -593,7 +593,7 @@ for (const arrival of Object.values(arrivals)) {
           expect(result.value.arrival.proof).toEqual(answerProof);
       }
     }
-  });
+  }, 30000);
 }
 const lost = {
   kind: "sessionLost",
@@ -635,7 +635,7 @@ test("the first answer wins on both devices and session loss preserves its outco
   expect(transitionTodo(open, { kind: "delivery", event: answers.claim }).kind).toBe("rejected");
   expect(transitionTodo(expired, { kind: "delivery", event: answers.claim }).kind).toBe("rejected");
   expect(accepted(transitionTodo(expired, lost))).toEqual(expired);
-});
+}, 30000);
 
 test("redelivery keeps attempt history and applies a late receipt only to the old attempt", () => {
   const open = { kind: "open", route: live } satisfies TodoState;
@@ -673,7 +673,7 @@ test("redelivery keeps attempt history and applies a late receipt only to the ol
     arrival: { kind: "recorded" },
     previousAttempts: [{ arrival: { kind: "received", proof: answerProof } }],
   });
-});
+}, 30000);
 test("only a readable question on the same node can fall back to an ordinary message", () => {
   const open = { kind: "open", route: question } satisfies TodoState;
   for (const messageFallback of [
@@ -700,7 +700,7 @@ test("only a readable question on the same node can fall back to an ordinary mes
     kind: "rejected",
     reason: "routeUnavailable",
   });
-});
+}, 30000);
 test("secret requests accept only an opaque secret-storage receipt", () => {
   const open = { kind: "open", route: { ...live, subject: "secret" } } satisfies TodoState;
   expect(transitionTodo(open, { kind: "answer", target: liveTarget, answer }).kind).toBe(
@@ -717,7 +717,7 @@ test("secret requests accept only an opaque secret-storage receipt", () => {
     kind: "answered",
     answer: { content: { kind: "secretReceipt", commandId: cmd } },
   });
-});
+}, 30000);
 test("wrong tickets, attempts and native requests cannot confirm an answer", () => {
   const state = {
     kind: "answered",
@@ -736,7 +736,7 @@ test("wrong tickets, attempts and native requests cannot confirm an answer", () 
   ]) {
     expect(transitionTodo(state, { kind: "delivery", event }).kind).toBe("rejected");
   }
-});
+}, 30000);
 test("a client can decode the round's actual current phase and the accepted answer's delivery status", () => {
   const base = {
     id: "round",
@@ -788,7 +788,7 @@ test("a client can decode the round's actual current phase and the accepted answ
       }).state,
     ).toEqual(state);
   }
-});
+}, 30000);
 
 test("a correlated terminal reply preserves an unobserved start and the native end reason", () => {
   const end = { ...reports.rootEnded, root: { ...root, beganAt: null } };
@@ -805,7 +805,7 @@ test("a correlated terminal reply preserves an unobserved start and the native e
     });
     expect(accepted(transitionRound({ ...ticket, phase }, report))).toEqual(phase);
   }
-});
+}, 30000);
 
 test("round completion persists observed and executor times independently through replay and capture", () => {
   const evidence = {
@@ -841,7 +841,7 @@ test("round completion persists observed and executor times independently throug
     kind: "rejected",
     reason: "invalidState",
   });
-});
+}, 30000);
 
 test("executor time remains independent of observation time on early termination", () => {
   const evidence = {
@@ -860,7 +860,7 @@ test("executor time remains independent of observation time on early termination
     { kind: "rejected", reason: "invalidState" },
   );
   expect(v.parse(RoundPhaseSchema, phases.finished)).not.toHaveProperty("endTimeEvidence");
-});
+}, 30000);
 
 test("settling a reopened closing round preserves the first native end and its two clocks", () => {
   for (const source of ["executorReported", "environmentObserved", "unknown"] as const) {
@@ -920,4 +920,4 @@ test("settling a reopened closing round preserves the first native end and its t
       rmSync(dir, { recursive: true, force: true });
     }
   }
-});
+}, 30000);

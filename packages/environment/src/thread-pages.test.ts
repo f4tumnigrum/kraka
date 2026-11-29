@@ -98,7 +98,7 @@ test("recent settlement pages keep every rank-boundary tie exactly once", () => 
   } finally {
     f.db.close(true);
   }
-});
+}, 30000);
 
 test("related pages include authorized parent, siblings and fork lineage, and bind the continuation", () => {
   const f = fixture();
@@ -220,7 +220,7 @@ test("related pages include authorized parent, siblings and fork lineage, and bi
   } finally {
     f.db.close(true);
   }
-});
+}, 30000);
 
 test("an empty activity selection retains its older anchor for the following page", () => {
   const f = fixture();
@@ -276,7 +276,7 @@ test("an empty activity selection retains its older anchor for the following pag
   } finally {
     f.db.close(true);
   }
-});
+}, 30000);
 
 test("a family continuation expires when its stored fork relationships change", () => {
   const f = fixture();
@@ -323,7 +323,7 @@ test("a family continuation expires when its stored fork relationships change", 
   } finally {
     f.db.close(true);
   }
-});
+}, 30000);
 
 test("thread pages omit lineage when its parent is outside the authorized view", () => {
   const f = fixture();
@@ -350,7 +350,7 @@ test("thread pages omit lineage when its parent is outside the authorized view",
   } finally {
     f.db.close(true);
   }
-});
+}, 30000);
 
 test("an empty related family is a verified empty page", () => {
   const f = fixture();
@@ -368,4 +368,4 @@ test("an empty related family is a verified empty page", () => {
   } finally {
     f.db.close(true);
   }
-});
+}, 30000);

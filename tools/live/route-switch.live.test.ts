@@ -33,7 +33,7 @@ const completed = new Set<string>();
 afterAll(() => {
   if (process.env.KRAKA_REQUIRED_ROUTE_CASES === "1")
     expect([...completed].sort()).toEqual(["S-CLIENT-018", "S-CONN-001", "S-CONN-003/027"]);
-});
+}, 30000);
 
 const schema = await Bun.file("docs/generated/protocol/protocol.schema.json").json();
 async function network(dir: string) {

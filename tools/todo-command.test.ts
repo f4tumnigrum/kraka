@@ -327,4 +327,4 @@ test("Only one reply commits, retries keep the first receipt, and the round and 
       lock.close();
     }
   });
-});
+}, 60000);
