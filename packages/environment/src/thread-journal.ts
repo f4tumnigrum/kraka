@@ -1,9 +1,9 @@
-import { ContextOperationSchema, type ContextOperation } from "@kraka/protocol";
+import { ContextOperationSchema, canonicalJson, type ContextOperation } from "@kraka/protocol";
 import { decodeJournalRow, encodeJournalRow } from "./journal-row";
 import { markStartupDetail } from "./capture-timing";
 import { ListIndex } from "./list-index";
 import type { ListScope } from "./list-pass";
-import type { PrincipalId, TodoRequest, Round, SyncPosition } from "@kraka/protocol";
+import type { TodoRequest, Round, SyncPosition } from "@kraka/protocol";
 import type { Database } from "bun:sqlite";
 import { promoteSessionObservation } from "./session-observations";
 import { AttemptIdSchema, ExecutorInstanceIdSchema, NativeSessionIdSchema } from "@kraka/protocol";
@@ -30,6 +30,13 @@ import {
   type ObjectKey,
   type ThreadId,
   type EnvironmentId,
+  type PrincipalId,
+  type ThreadPage,
+  type ThreadPageQuery,
+  type ThreadPageRow,
+  type ProjectId,
+  ThreadPageRowSchema,
+  ProjectIdSchema,
   type TextReturnedEvent,
   type TimelineItemId,
   type ToolActivityHistoryItem,
@@ -47,6 +54,12 @@ import {
   type StoredToolActivityVersion,
   type ToolActivityEvent,
 } from "./tool-activity";
+import {
+  decodeThreadPageContinuation,
+  readThreadPage,
+  selectThreadPageRows,
+  type ThreadPageReadView,
+} from "./thread-pages";
 
 const rowSchema = HistoryPageSchema.entries.rows.item;
 type Meta = { generation: string; head: string; floor: string };
@@ -100,7 +113,8 @@ export class ThreadJournal {
      CREATE TABLE IF NOT EXISTS sync_context_operations(source TEXT NOT NULL,id TEXT PRIMARY KEY,changed TEXT NOT NULL,data TEXT NOT NULL);
      CREATE TABLE IF NOT EXISTS sync_returns(source TEXT NOT NULL,id TEXT NOT NULL,changed TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(source,id));
      CREATE TABLE IF NOT EXISTS sync_anchors(id TEXT PRIMARY KEY,binding TEXT NOT NULL,high TEXT,low TEXT);
-     CREATE TABLE IF NOT EXISTS tool_activity_scoped_changes(thread_id TEXT NOT NULL,event_id TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(thread_id,event_id));`);
+     CREATE TABLE IF NOT EXISTS tool_activity_scoped_changes(thread_id TEXT NOT NULL,event_id TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(thread_id,event_id));
+     CREATE TABLE IF NOT EXISTS thread_page_views(id TEXT PRIMARY KEY,actor TEXT NOT NULL,query TEXT NOT NULL,environment TEXT NOT NULL,database_generation TEXT NOT NULL,visibility TEXT NOT NULL,head TEXT NOT NULL,rows TEXT NOT NULL,next_token TEXT NOT NULL);`);
       markStartupDetail("db.journal");
       const activities = ToolActivityStorage.open(db);
       markStartupDetail("db.activities");
@@ -446,6 +460,132 @@ export class ThreadJournal {
         canAnswer,
       );
     })();
+  }
+  readThreadPage({
+    actor,
+    query,
+    continuation,
+    visibility,
+    canRead,
+    canAnswer,
+  }: {
+    actor: PrincipalId;
+    query: ThreadPageQuery;
+    continuation: string | null;
+    visibility: string;
+    canRead: (id: ThreadId) => boolean;
+    canAnswer: (todo: TodoRequest) => boolean;
+  }): { kind: "page"; page: ThreadPage } | { kind: "notFound" | "cursorExpired" } {
+    type PageResult = { kind: "page"; page: ThreadPage } | { kind: "notFound" | "cursorExpired" };
+    return this.db
+      .transaction((): PageResult => {
+        const projectId: ProjectId | null =
+          query.kind === "related"
+            ? (() => {
+                if (!canRead(query.threadId)) return null;
+                const row = this.db
+                  .query<{ project: string }, [string]>(
+                    "SELECT json_extract(payload,'$.value.projectId') project FROM sync_rows WHERE source=? AND payload IS NOT NULL AND json_extract(key,'$[0]')='thread'",
+                  )
+                  .get(query.threadId);
+                return row ? v.parse(ProjectIdSchema, row.project) : null;
+              })()
+            : query.projectId;
+        if (query.kind === "related" && projectId === null) return { kind: "notFound" };
+        const scope = { kind: "list" as const, projectId };
+        const current = this.readList(scope, visibility, actor, canRead, canAnswer);
+        if (continuation === null) {
+          const rows = selectThreadPageRows(query, current);
+          if (rows === null) return { kind: "notFound" };
+          const readView: ThreadPageReadView = {
+            actor,
+            query,
+            head: current.head,
+            rows,
+            viewId: crypto.randomUUID(),
+            offset: 0,
+          };
+          const result = readThreadPage({ actor, query, continuation: null, readView });
+          if (result.kind !== "page") return result;
+          if (result.page.next)
+            this.db.run("INSERT INTO thread_page_views VALUES(?,?,?,?,?,?,?,?,?)", [
+              readView.viewId,
+              actor,
+              canonicalJson(query),
+              current.head.environmentId,
+              current.head.databaseGeneration,
+              current.head.visibilityGeneration,
+              JSON.stringify(current.head),
+              JSON.stringify(rows),
+              result.page.next,
+            ]);
+          return result;
+        }
+        const parsed = decodeThreadPageContinuation(continuation);
+        if (!parsed || parsed.actor !== actor) return { kind: "cursorExpired" };
+        const saved = this.db
+          .query<
+            {
+              query: string;
+              environment: EnvironmentId;
+              database_generation: string;
+              visibility: string;
+              head: string;
+              rows: string;
+              next_token: string;
+            },
+            [string, string]
+          >(
+            "SELECT query,environment,database_generation,visibility,head,rows,next_token FROM thread_page_views WHERE id=? AND actor=?",
+          )
+          .get(parsed.viewId, actor);
+        if (
+          !saved ||
+          saved.next_token !== continuation ||
+          saved.query !== canonicalJson(query) ||
+          saved.environment !== current.head.environmentId ||
+          saved.database_generation !== current.head.databaseGeneration ||
+          saved.visibility !== current.head.visibilityGeneration
+        )
+          return { kind: "cursorExpired" };
+        const savedHead = v.parse(SyncCursorSchema, JSON.parse(saved.head));
+        if (canonicalJson(current.head.scope) !== canonicalJson(savedHead.scope))
+          return { kind: "cursorExpired" };
+        if (query.kind === "related") {
+          const currentRows = selectThreadPageRows(query, current);
+          const relationship = (rows: ThreadPageRow[]) =>
+            rows.map((item) => [item.summary.threadId, item.lineage, item.createdPosition]);
+          if (
+            !currentRows ||
+            canonicalJson(relationship(currentRows)) !==
+              canonicalJson(
+                relationship(v.parse(v.array(ThreadPageRowSchema), JSON.parse(saved.rows))),
+              )
+          )
+            return { kind: "cursorExpired" };
+        }
+        const readView: ThreadPageReadView = {
+          actor,
+          query,
+          head: savedHead,
+          rows: v.parse(v.array(ThreadPageRowSchema), JSON.parse(saved.rows)),
+          viewId: parsed.viewId,
+          offset: parsed.offset,
+        };
+        const result = readThreadPage({ actor, query, continuation, readView });
+        if (result.kind !== "page") return result;
+        if (result.page.next)
+          this.db
+            .query("UPDATE thread_page_views SET next_token=? WHERE id=? AND actor=?")
+            .run(result.page.next, parsed.viewId, actor);
+        else
+          this.db.run("DELETE FROM thread_page_views WHERE id=? AND actor=?", [
+            parsed.viewId,
+            actor,
+          ]);
+        return result;
+      })
+      .immediate();
   }
   read(scope: AuthorizedScope, visibility: string): ThreadReadView {
     return this.db.transaction((): ThreadReadView => {

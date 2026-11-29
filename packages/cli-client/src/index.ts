@@ -10,4 +10,5 @@ export { detachTerminal } from "./terminal-detach";
 export * from "./thread-cache";
 export { followThread } from "./thread-follow";
 export * from "./thread-list";
+export * from "./thread-pages";
 export { openLocalInputs } from "@kraka/client-runtime/sqlite";

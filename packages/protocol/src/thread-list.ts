@@ -82,6 +82,7 @@ export const EarlierSettledPageSchema = v.strictObject({
   counts: ListCountsSchema,
   next: v.nullable(cursor),
 });
+
 export type ThreadChange = v.InferOutput<typeof ThreadChangeSchema>;
 export type ThreadSummary = v.InferOutput<typeof ThreadSummarySchema>;
 

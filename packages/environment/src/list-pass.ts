@@ -10,13 +10,19 @@ import {
   type SyncPosition,
   type ThreadSummary,
   type ThreadId,
+  type ThreadLineage,
   type TodoRequest,
 } from "@kraka/protocol";
 
 export type ListOpen = Extract<SignedRequest, { method: "subscription.openList" }>["payload"];
 type Earlier = Extract<SignedRequest, { method: "thread.readEarlierSettled" }>["payload"];
 export type ListScope = Extract<SyncCursor["scope"], { kind: "list" }>;
-export type ListSource = { summary: ThreadSummary; facts: AttentionFacts["root"] };
+export type ListSource = {
+  summary: ThreadSummary;
+  facts: AttentionFacts["root"];
+  lineage: ThreadLineage;
+  createdPosition: SyncPosition;
+};
 export type ListView = {
   head: SyncCursor;
   floor: SyncPosition;

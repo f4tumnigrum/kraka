@@ -475,6 +475,32 @@ export class ThreadSubscriptions {
         const page = earlierSettledPage(this.list(project), after);
         return page ? accepted({ kind: "earlierSettled", page }) : rejected("cursorExpired");
       }
+      case "thread.readPage": {
+        const { query, continuation } = req.payload;
+        const projectId = query.kind === "related" ? null : query.projectId;
+        if (
+          (query.kind === "related" && !this.access.canRead(query.threadId)) ||
+          (query.kind !== "related" && !this.access.canList(projectId))
+        )
+          return rejected("notFound");
+        const result = this.store.sync.readThreadPage({
+          actor: this.access.principal,
+          query,
+          continuation,
+          visibility: this.access.visibility(),
+          canRead: this.access.canRead,
+          canAnswer: this.access.canAnswer,
+        });
+        switch (result.kind) {
+          case "notFound":
+            return rejected("notFound");
+          case "cursorExpired":
+            return rejected("cursorExpired");
+          case "page":
+            return accepted({ kind: "threadPage", page: result.page });
+        }
+        return rejected("invalidState");
+      }
       case "subscription.openList":
       case "subscription.openThread": {
         const open = req.payload;
@@ -611,6 +637,7 @@ export class ThreadSubscriptions {
                 byteLength: data.length,
                 encoding: "utf8Json",
               });
+              this.wake();
               return null;
             }
             return chunk(offset, capacity);

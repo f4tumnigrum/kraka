@@ -59,6 +59,12 @@ import {
   EarlierSettledPageSchema,
 } from "./thread-list";
 import {
+  ThreadPageQuerySchema,
+  ThreadPageRequestSchema,
+  ThreadPageRowSchema,
+  ThreadPageSchema,
+} from "./thread-pages";
+import {
   RoundPhaseSchema,
   RoundAttemptSchema,
   AnswerAttemptSchema,
@@ -178,6 +184,10 @@ export const protocolSchemas = {
   ListCounts: ListCountsSchema,
   EarlierSettledRequest: EarlierSettledRequestSchema,
   EarlierSettledPage: EarlierSettledPageSchema,
+  ThreadPageQuery: ThreadPageQuerySchema,
+  ThreadPageRequest: ThreadPageRequestSchema,
+  ThreadPageRow: ThreadPageRowSchema,
+  ThreadPage: ThreadPageSchema,
   RepositoryIdentity: RepositoryIdentitySchema,
   ProjectRoot: ProjectRootSchema,
   DirectoryBinding: DirectoryBindingSchema,

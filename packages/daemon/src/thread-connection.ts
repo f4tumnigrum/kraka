@@ -365,7 +365,11 @@ export async function threadConnection(
           });
           if (result === undefined) return;
           if (result?.kind === "accepted") {
-            if (result.result.kind === "earlierSettled" || result.result.kind === "threadChanged") {
+            if (
+              result.result.kind === "earlierSettled" ||
+              result.result.kind === "threadChanged" ||
+              result.result.kind === "threadPage"
+            ) {
               const scope = visibility();
               disclose(result, () => scope === visibility());
               wake();

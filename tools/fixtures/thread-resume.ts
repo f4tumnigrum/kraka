@@ -15,10 +15,12 @@ import {
   type PrivateSecretRequest,
   type CommandId,
   SubscriptionIdSchema,
+  HistoryPageSchema,
   ThreadIdSchema,
   type SubscriptionPage,
   type SyncCursor,
   type EnvironmentIdentity,
+  type HistoryPage,
 } from "@kraka/protocol";
 import { verifyP256 } from "@kraka/protocol/web-crypto";
 import { startPairedProject, type Client } from "./paired-project";
@@ -41,6 +43,7 @@ type Options = {
   directoryDiff?: boolean;
   received?: (kind: string, message: unknown, at: number) => void;
   pageStaged?: (p: SubscriptionPage) => Promise<void> | void;
+  holdHistoryPage?: (page: HistoryPage) => Promise<void>;
   store?: ThreadCacheStore;
   commandId?: (method: string) => string;
   acknowledged?: (head: SyncCursor) => void;
@@ -72,6 +75,10 @@ export async function connectReplica(
     arrival = 0;
   const messages: Observation[] = [],
     heads: SyncCursor[] = [];
+  const historyTransfers = new Map<
+    number,
+    { transferId: string; length: number; received: number; chunks: Uint8Array[] }
+  >();
   const signer = {
     kind: "device" as const,
     deviceId: device.device.deviceId,
@@ -97,6 +104,40 @@ export async function connectReplica(
       opts.captureReply?.(wire);
       if (replica) {
         opts.wire?.(wire);
+        if (opts.holdHistoryPage) {
+          const frame = decodeFrame(wire, utf8);
+          if (frame.lane === "control" && frame.message.kind === "transport.content")
+            historyTransfers.set(frame.message.streamId, {
+              transferId: frame.message.transferId,
+              length: frame.message.byteLength,
+              received: 0,
+              chunks: [],
+            });
+          if (frame.lane === "data") {
+            let rawPage: unknown;
+            if ("payload" in frame && frame.message.kind === "content.chunk") {
+              const transfer = historyTransfers.get(frame.streamId);
+              if (transfer && transfer.transferId === frame.message.transferId) {
+                transfer.chunks.push(frame.payload.slice());
+                transfer.received += frame.payload.length;
+                if (transfer.received === transfer.length) {
+                  const bytes = new Uint8Array(transfer.length);
+                  let offset = 0;
+                  for (const chunk of transfer.chunks) {
+                    bytes.set(chunk, offset);
+                    offset += chunk.length;
+                  }
+                  rawPage = JSON.parse(utf8.decode(bytes));
+                  historyTransfers.delete(frame.streamId);
+                }
+              }
+            } else if (frame.message.kind === "history.page") rawPage = frame.message;
+            if (rawPage !== undefined) {
+              const page = v.safeParse(HistoryPageSchema, rawPage);
+              if (page.success) await opts.holdHistoryPage(page.output);
+            }
+          }
+        }
         if (held) await held;
         if (opts.holdSeal && typeof wire === "string") {
           const frame = decodeFrame(wire, utf8);

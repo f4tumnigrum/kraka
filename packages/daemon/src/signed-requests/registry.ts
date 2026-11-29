@@ -85,6 +85,7 @@ const routes = new Map<
   route("thread.markRead", subscription),
   route("thread.previewSession", session),
   route("thread.readEarlierSettled", subscription),
+  route("thread.readPage", subscription),
   route("thread.readHistory", subscription),
   route("thread.readRelationships", relationships),
   route("thread.readSessionTransition", session),

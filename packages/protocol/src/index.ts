@@ -44,6 +44,7 @@ export * from "./stream-receiver";
 export * from "./sync";
 export * from "./terminal";
 export * from "./thread-list";
+export * from "./thread-pages";
 export * from "./timeline";
 export * from "./tool-activity";
 export * from "./transport";

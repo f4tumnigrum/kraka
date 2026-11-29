@@ -16,6 +16,7 @@ export * from "./settings";
 export * from "./subscription-session";
 export * from "./terminal";
 export * from "./thread-installation";
+export * from "./thread-link";
 export * from "./thread-list";
 export * from "./thread-pass";
 export * from "./thread-replica";

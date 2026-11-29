@@ -14,6 +14,7 @@ export const subscription: Handler<
   | "subscription.pageSaved"
   | "thread.markRead"
   | "thread.readEarlierSettled"
+  | "thread.readPage"
   | "thread.readHistory"
   | "tool.readActivity"
 > = (m, { subs, gitStatus, peer }) => {
