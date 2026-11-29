@@ -1,3 +1,4 @@
+import { ExecutorToolHost } from "./executor-tool-host";
 import { prepareForkSession } from "./fork-session";
 import { executorTransitions } from "./session-transitions";
 import { registerRecovery, draining } from "./writer-features/lifecycle";
@@ -101,6 +102,14 @@ export function threadWork<H extends object>(
   lifecycle?: WriterLifecycle,
   stops = new OrdinaryStops(transaction),
 ) {
+  const toolHost = new ExecutorToolHost(
+    transaction,
+    authHost.store,
+    executors,
+    stops,
+    schedule,
+    (m) => resume(m),
+  );
   transaction.services.rollbacks.runtime = rollbackRuntime(transaction, executors, actor, authHost);
   const gitStatusCache = new GitStatusCache(Date.now, lifecycle?.gitProcess);
   const turns = new Map<string, Promise<void>>();
@@ -433,6 +442,7 @@ export function threadWork<H extends object>(
             stops,
             steers,
             ready,
+            toolHost,
           );
         } else if (pendingFork(transaction, threadId)?.state === "pending") return;
         else if (replay) {
@@ -503,6 +513,7 @@ export function threadWork<H extends object>(
       lifecycle?.settingReply,
       reportPermissions,
       lifecycle?.beforeInputReceipt,
+      toolHost,
     );
 
   async function startThread(
@@ -608,6 +619,7 @@ export function threadWork<H extends object>(
       return startupRecoveryPending || !!turns.size || !!preparing.size;
     },
     async close() {
+      toolHost.close();
       accepting = false;
       clearInterval(timer);
       const gitStopped = gitStatusCache.close();

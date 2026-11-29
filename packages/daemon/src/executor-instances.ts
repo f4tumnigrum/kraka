@@ -92,11 +92,24 @@ export class ExecutorInstances {
       thread.worktreeId ? () => this.store.directory(thread) : undefined,
     );
     if (entry?.reg.version !== saved.version) return null;
-    return this.select(
+    const choice = this.select(
       entry,
       v.parse(ChildModelSchema, JSON.parse(saved.model)),
       thread.requestedMode,
     );
+    const child = this.store.db
+      .query<{ mode: "ask" | "edits" | "open" }, [string]>(
+        "SELECT json_extract(data,'$.effectiveMode') AS mode FROM delegated_children WHERE json_extract(data,'$.childThreadId')=? LIMIT 1",
+      )
+      .get(thread.id);
+    if (!choice || !child) return choice;
+    return {
+      ...choice,
+      sessionPermission: v.parse(InstancePermissionSchema, {
+        ceiling: child.mode,
+        selected: child.mode,
+      }),
+    };
   }
   async close() {
     this.closed = true;
@@ -161,7 +174,7 @@ export class ExecutorInstances {
     return model &&
       permission.success &&
       entry.probe.declaration.permission.modes.includes(permission.output.selected)
-      ? { ...entry, model, permission: permission.output }
+      ? { ...entry, model, permission: permission.output, sessionPermission: permission.output }
       : null;
   }
   track<T>(work: Promise<T>) {
