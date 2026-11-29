@@ -3,7 +3,16 @@ import { writerGitPaths } from "./private-git";
 import { WriterRecovery } from "./writer-recovery";
 import { DiffCleanup, diffCleanupTables } from "./diff-cleanup";
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GitStatusCache, gitStatusProcessCount, readGitStatus } from "./git-status";
@@ -202,6 +211,40 @@ test("pins a working-tree comparison without changing the real index or HEAD", a
     });
     expect(git(repo.path, "rev-parse", "HEAD")).toBe(headBefore);
     expect(readFileSync(indexPath)).toEqual(indexBefore);
+  } finally {
+    repo.close();
+  }
+});
+
+// A one-second filesystem can give the edit, index entry, and index file the same timestamp.
+test("detects an equal-size edit when copying the scratch index advances its mtime", async () => {
+  const repo = repository();
+  try {
+    const note = join(repo.path, "note.txt");
+    writeFileSync(note, "old\n");
+    git(repo.path, "add", "note.txt");
+    git(repo.path, "commit", "-qm", "initial");
+    git(repo.path, "config", "core.trustctime", "false");
+    const indexPath = join(repo.path, git(repo.path, "rev-parse", "--git-path", "index"));
+    const coarseTime = new Date(1_600_000_000_000);
+    utimesSync(note, coarseTime, coarseTime);
+    git(repo.path, "update-index", "--refresh");
+    utimesSync(indexPath, coarseTime, coarseTime);
+    writeFileSync(note, "new\n");
+    utimesSync(note, coarseTime, coarseTime);
+    const result = await new LocalDiffService(repo.cleanup).readLocalDiff({
+      actor: { scope: "principal\0thread", directoryDiff: true },
+      query: {
+        kind: "workingTree",
+        threadId,
+        directoryId: target.directoryId,
+        generation: target.generation,
+      },
+      cursor: null,
+      resolvedDirectory: rootAddress(repo.path),
+    });
+    expect(result.kind).toBe("changed");
+    if (result.kind === "changed") expect(result.patch).toContain("-old\n+new\n");
   } finally {
     repo.close();
   }

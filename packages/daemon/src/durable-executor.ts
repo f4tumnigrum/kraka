@@ -1,3 +1,4 @@
+import { recordSessionCost } from "./session-cost";
 import { PermissionModeSchema } from "@kraka/protocol";
 import * as v from "valibot";
 
@@ -15,6 +16,7 @@ import {
   type ExecutorBinding,
   frozenInput,
   recordAdapterActivity,
+  recordUsageEvent,
   readThread,
   readRound,
   readMessage,
@@ -68,6 +70,8 @@ export async function reconcileExecutor(
     prior.attemptId !== initial.attempt.attemptId
   )
     return false;
+  const support = s.snapshot.matrix.readHistory;
+  if (support.kind !== "native") return false;
   const root = phase.seen.root;
   const { opened } = await resumeBinding(
     s,
@@ -84,8 +88,6 @@ export async function reconcileExecutor(
       !replaceBinding(store, prior, { ...prior, epoch: opened.value.epoch })
     )
       return false;
-    const support = s.snapshot.matrix.readHistory;
-    if (support.kind !== "native") return false;
     const result = await opened.value.invoke(
       { capabilityVersion: s.snapshot.version, support },
       {
@@ -138,6 +140,9 @@ export async function dispatchExecutor(
   stops: OrdinaryStops,
   steers: ActiveSteers,
   prepared?: PreparedSession,
+  now: () => number = Date.now,
+  quota?: import("./account-quota").AccountQuota,
+  usageCommitted?: (thread: Round["threadId"], round: Round["id"]) => void,
   toolHost?: ExecutorToolHost,
 ) {
   const thread = readThread(store.db, initial.threadId),
@@ -156,10 +161,10 @@ export async function dispatchExecutor(
     const result = recordInputEvidence(store, binding, event);
     if (result.kind === "rejected") throw Error(result.reason);
   }
-  const failed = (reason: string, message: string | null) => {
+  const failed = (reason: string, message: string | null, resetAt: number | null = null) => {
     const round = readRound(store.db, roundId);
     if (!round || round.attempt.attemptId !== attemptId) return;
-    if (reason === "usageLimited") store.sync.observeQuota(round, { resetAt: null });
+    if (reason === "usageLimited") store.sync.observeQuota(round, { resetAt });
     const current = round.attempt.phase;
     if (current.kind === "armed" && reason !== "unsafeToRetry" && reason !== "unexpectedExit")
       report({ kind: "refused", ...ticket, reason: message ?? reason });
@@ -337,7 +342,8 @@ export async function dispatchExecutor(
       { capabilityVersion: snapshot.version, support },
       { kind: "deliverInput", capability: "submitTextInput", ...ticket, input: claim.value.input },
     );
-    if (written.kind === "rejected") return failed(written.reason, written.message);
+    if (written.kind === "rejected")
+      return failed(written.reason, written.message, written.resetAt);
     if (
       written.value.kind === "service" &&
       Bun.deepEquals(written.value.result, { disposition: "handled" })
@@ -415,6 +421,42 @@ export async function dispatchExecutor(
       )
         throw new Error("Foreign executor event");
       switch (p.kind) {
+        case "permissionApplied": {
+          const current = readRound(store.db, roundId);
+          if (
+            current &&
+            current.attempt.attemptId === attemptId &&
+            p.mode === selection.sessionPermission.selected
+          )
+            store.setPhase(
+              {
+                ...current,
+                executor: {
+                  supportedModes: [...selection.probe.declaration.permission.modes].filter(
+                    (m): m is "ask" | "edits" | "open" =>
+                      m === "ask" || m === "edits" || m === "open",
+                  ),
+                  selectedMode: selection.sessionPermission.selected,
+                  enforcement: p.enforcement,
+                  nativeSessionId: sessionId,
+                },
+              },
+              current.attempt.phase,
+            );
+          break;
+        }
+        case "quotaUpdated": {
+          const target = isCurrent() && quota?.target(reg.instanceId);
+          if (target) quota?.refreshes.observe(target, p.account, p.windows);
+          break;
+        }
+        case "usageUpdated":
+          if (
+            isCurrent() &&
+            recordUsageEvent(store, binding, initial, selection.model.id, event, now())
+          )
+            usageCommitted?.(thread.id, roundId);
+          break;
         case "steerRead":
           recordSteerRead(store, thread.id, p.attemptId, p.messageId);
           break;
@@ -577,6 +619,15 @@ export async function dispatchExecutor(
             await store.services.childTransfers.returnToParent(prepared.value.id);
           } else store.db.transaction(finishRound)();
           stops.ended(attemptId);
+          await recordSessionCost(
+            store,
+            session,
+            selection,
+            initial,
+            deliveryId,
+            isCurrent,
+            now,
+          ).catch(() => {});
           if (p.outcome.reason === "failed")
             emit({
               kind: "executor.failed",
