@@ -255,7 +255,7 @@ test("2. Two imports, one thread (J-6.3)", async () => {
       30_000,
     );
     const [round] = rounds();
-    if (!round || round.attempt.phase.kind !== "finished") throw Error("Missing finished round");
+    if (round?.attempt.phase.kind !== "finished") throw Error("Missing finished round");
     const { transition } = await f.rpc(
       0,
       "thread.readSessionTransition",
