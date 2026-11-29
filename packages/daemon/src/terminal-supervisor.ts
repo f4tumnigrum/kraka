@@ -1,4 +1,3 @@
-import { userInfo } from "node:os";
 import { join } from "node:path";
 import * as v from "valibot";
 import {
@@ -19,6 +18,7 @@ import {
   type SignedRequest,
   type CommandReceipt,
 } from "@kraka/protocol";
+import { accountShell } from "./account-shell";
 import { cleanupShell } from "./terminal-process";
 type Running = Extract<TerminalSession, { kind: "running" }>;
 type Event =
@@ -109,8 +109,7 @@ class TerminalSupervisor {
     const windows = win ? await import("./terminal-windows") : null;
     const shell = win
       ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "cmd.exe")
-      : userInfo().shell;
-    if (!shell) throw Error("No account shell");
+      : accountShell();
     const a = addressOf(s);
     let head = s.head;
     let startup: Buffer[] | null = [];

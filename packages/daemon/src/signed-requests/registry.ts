@@ -5,7 +5,7 @@ import { rollback } from "./rollback";
 import { session } from "./session";
 import { fork, relationships } from "./session-fork";
 import { checkpoint } from "./checkpoint";
-import { editQueue, input } from "./inputs";
+import { editQueue, input, queueDecision } from "./inputs";
 import { lifecycle, rename, roundControl } from "./threads";
 import { git, subscription } from "./subscriptions";
 import { branches } from "./branches";
@@ -75,8 +75,11 @@ const routes = new Map<
   route("host.listDirectory", workspaceFiles),
   route("history.pageSaved", subscription),
   route("input.cancelQueued", editQueue),
+  route("input.dropUnknown", queueDecision),
   route("input.editQueued", editQueue),
+  route("input.releaseQueue", queueDecision),
   route("input.reorderQueue", editQueue),
+  route("input.resendUnknown", queueDecision),
   route("input.send", input),
   route("input.steer", roundControl),
   route("project.repositorySource", forgeRead),
