@@ -233,7 +233,7 @@ export async function openDeviceCredentials(filename: string) {
       },
     };
   } catch (e) {
-    db.close();
+    db.close(true);
     throw e;
   }
 }

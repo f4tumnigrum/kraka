@@ -61,6 +61,7 @@ type Observation = {
   pending: boolean;
 };
 export class RemoteStatusCache {
+  readonly active = new Set<Promise<void>>();
   private readonly states = new Map<string, Observation>();
   constructor(
     private readonly now: () => number,
@@ -100,7 +101,9 @@ export class RemoteStatusCache {
         entry.next = this.now() + (value ? 1000 : entry.retry);
         entry.retry = value ? 30000 : Math.min(900000, entry.retry * 2);
       };
-      void this.probe(directory, head, started).then(finish, () => finish(null));
+      const work = this.probe(directory, head, started).then(finish, () => finish(null));
+      this.active.add(work);
+      void work.then(() => this.active.delete(work));
     }
     return entry.value ?? { kind: "unverified" };
   }

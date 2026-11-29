@@ -122,6 +122,12 @@ async function setup(
       },
     },
   });
+  const peersClosed = () =>
+    within(
+      Promise.all([...disconnects.values()].map((peer) => peer.promise)),
+      5000,
+      "Native peers closed",
+    );
   const clean: (() => unknown | Promise<unknown>)[] = [];
   async function close() {
     try {
@@ -133,11 +139,7 @@ async function setup(
           errors.push(e);
         }
       }
-      await within(
-        Promise.all([...disconnects.values()].map((x) => x.promise)),
-        5000,
-        "Native peers closed",
-      );
+      await peersClosed();
       if (errors.length) throw new AggregateError(errors, "Codex fixture cleanup failed");
     } finally {
       await server.stop(true);
@@ -244,6 +246,7 @@ async function setup(
       client.close();
       if (abrupt) await writer.kill();
       else await writer.stop();
+      await peersClosed();
       const next = launchWriter(
         state,
         root,
