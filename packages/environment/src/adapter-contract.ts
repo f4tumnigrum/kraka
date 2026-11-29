@@ -138,6 +138,7 @@ export type ActionPermit<F extends AdapterFamily, C extends AdapterCapability> =
   support: Exclude<CapabilitySupport, { kind: "unsupported" }>;
 };
 export type SessionSetup = {
+  threadTitle?: string;
   workingDirectory: string;
   additionalDirectories: readonly string[];
   environment: Readonly<Record<string, string>>;
@@ -207,7 +208,13 @@ type ServiceCommand =
         threadId?: import("@kraka/protocol").ThreadId;
       }
     >
-  | Service<"startSession", { kind: "handoff" } & HandoffContext>
+  | Service<
+      "startSession",
+      {
+        kind: "handoff";
+        entries?: readonly import("@kraka/protocol").HandoffEntry[];
+      } & HandoffContext
+    >
   | Service<
       "provideTools",
       { kind: "provideTools"; tools: readonly { name: string; configuration: AdapterJsonValue }[] }

@@ -1,6 +1,8 @@
 import { terminal } from "./terminal";
 import { compact } from "./context-operations";
 import { rollback } from "./rollback";
+import { session } from "./session";
+import { fork, relationships } from "./session-fork";
 import { checkpoint } from "./checkpoint";
 import { editQueue, input } from "./inputs";
 import { lifecycle, rename, roundControl } from "./threads";
@@ -77,12 +79,18 @@ const routes = new Map<
   route("terminal.list", terminal),
   route("terminal.open", terminal),
   route("thread.changeLifecycle", lifecycle),
+  route("thread.clear", session),
   route("thread.compact", compact),
+  route("thread.fork", fork),
   route("thread.markRead", subscription),
+  route("thread.previewSession", session),
   route("thread.readEarlierSettled", subscription),
   route("thread.readHistory", subscription),
+  route("thread.readRelationships", relationships),
+  route("thread.readSessionTransition", session),
   route("thread.rename", rename),
   route("thread.start", executor),
+  route("thread.switchSession", session),
   route("todo.answer", todo),
   route("todo.decide", todo),
   route("todo.readAnswer", todo),

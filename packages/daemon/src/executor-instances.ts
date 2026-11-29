@@ -38,6 +38,10 @@ export class ExecutorInstances {
   private entries = new Map<string, InstanceEntry>();
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
   private closed = false;
+  private readonly cleanup = new Set<() => Promise<void>>();
+  private readonly onClose = (cleanup: () => Promise<void>) => {
+    this.cleanup.add(cleanup);
+  };
   readonly active = new Set<Promise<unknown>>();
   private readonly families;
   readonly login: LoginController;
@@ -68,7 +72,7 @@ export class ExecutorInstances {
   forThread(threadId: ThreadId) {
     return this.store.db
       .query<{ instance: string; version: string; model: string }, [string]>(
-        "SELECT instance,version,model FROM round_executors WHERE round=(SELECT id FROM rounds WHERE json_extract(data,'$.threadId')=? ORDER BY rowid LIMIT 1)",
+        "SELECT e.instance,e.version,e.model FROM round_executors e JOIN rounds r ON r.id=e.round WHERE json_extract(r.data,'$.threadId')=? ORDER BY r.rowid DESC LIMIT 1",
       )
       .get(threadId);
   }
@@ -93,6 +97,8 @@ export class ExecutorInstances {
     this.login.close();
     for (const timer of this.timers.values()) clearTimeout(timer);
     while (this.active.size) await Promise.allSettled([...this.active]);
+    await Promise.all([...this.cleanup].map((close) => close()));
+    this.cleanup.clear();
   }
   current(id: ExecutorInstanceId, owner: PrincipalId, cwd: string) {
     const entry = this.entries.get(id),
@@ -248,6 +254,7 @@ export class ExecutorInstances {
     const scope = {
       now: this.clock.now,
       authorize: valid,
+      onClose: this.onClose,
       ...(expectedAccount !== undefined && { expectedAccount }),
       ...(verifiedCatalog !== undefined && { verifiedCatalog }),
     };
@@ -355,7 +362,7 @@ export class ExecutorInstances {
           instanceId,
           snapshot,
           readiness: { ...probe.declaration.readiness },
-          ...(registration.family === "acp"
+          ...(registration.family === "acp" || registration.family === "opencode"
             ? {
                 sessionPolicy: {
                   supportedModes: v.parse(
