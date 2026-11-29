@@ -1,5 +1,5 @@
 import { beforeAll, afterAll, expect, test } from "bun:test";
-import { copyFile, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import * as v from "valibot";
@@ -26,6 +26,7 @@ import {
 import { installArtifact } from "./package-release";
 import { buildPeer } from "./fixtures/codex-turn";
 import { accepted } from "./fixtures/first-send";
+import { removeFixtureState } from "./fixtures/replay-process";
 let dir: string, opener: string, peer: string, artifact: Awaited<ReturnType<typeof hostRelease>>;
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), "kraka-release-test-"));
@@ -39,7 +40,7 @@ beforeAll(async () => {
   peer = await buildPeer(dir);
 }, 120000);
 afterAll(async () => {
-  if (dir) await rm(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 50 });
+  if (dir) await removeFixtureState(dir);
 });
 test("1. installed CLI verifies the environment and selected project executor", async () => {
   await disposableRelease(artifact, async (site) => {
@@ -218,8 +219,11 @@ test("3. print and open use clean installations and reopen the installed CLI aft
           expect(new URLSearchParams(url.hash.slice(1)).get("environmentId")).toBe(
             publication.environmentId,
           );
-          expect((await (await fetch(url)).text()).includes("startBrowserPage")).toBe(true);
-          const asset = await fetch(new URL("/assets/browser-host.js", url));
+          const page = await fetch(url, { headers: { connection: "close" } });
+          expect((await page.text()).includes("startBrowserPage")).toBe(true);
+          const asset = await fetch(new URL("/assets/browser-host.js", url), {
+            headers: { connection: "close" },
+          });
           expect(asset.ok).toBe(true);
           await asset.text();
           await daemon.register(prompt);
