@@ -35,6 +35,7 @@ export async function openOpenCodeFixture(
 ) {
   const ledger = new Journal<v.InferOutput<typeof entry>>();
   const holds = new Map<string, ReturnType<typeof Promise.withResolvers<void>>>();
+  let heldHistory: ReturnType<typeof Promise.withResolvers<void>> | undefined;
   let draining = false;
   const control = Bun.serve({
     hostname: "127.0.0.1",
@@ -47,7 +48,10 @@ export async function openOpenCodeFixture(
         holds.set(e.id, held);
         ledger.push(e);
         await held.promise;
-      } else ledger.push(e);
+      } else {
+        ledger.push(e);
+        if (!draining && e.kind === "history" && heldHistory) await heldHistory.promise;
+      }
       return new Response("ok");
     },
   });
@@ -63,6 +67,7 @@ export async function openOpenCodeFixture(
   let observeWindowsExit: (() => void) | undefined;
   async function close() {
     draining = true;
+    heldHistory?.resolve();
     for (const h of holds.values()) h.resolve();
     try {
       for (const item of cleanup.reverse()) await item();
@@ -216,6 +221,18 @@ export async function openOpenCodeFixture(
       await request("emit", frame);
       return id;
     };
+    const holdHistory = () => {
+      const held = Promise.withResolvers<void>();
+      const since = ledger.items.length;
+      heldHistory = held;
+      return {
+        seen: () => ledger.until((e) => e.kind === "history", since),
+        release: () => {
+          held.resolve();
+          heldHistory = undefined;
+        },
+      };
+    };
     const history = (rows: unknown[]) => request("history", rows);
     const linkedRoot = async (
       kind: "started" | "succeeded",
@@ -261,6 +278,7 @@ export async function openOpenCodeFixture(
       event,
       history,
       linkedRoot,
+      holdHistory,
       steer,
       send,
       release: (id: string) => holds.get(id)?.resolve(),

@@ -38,7 +38,10 @@ export class OpenCodeSessionHandle {
   private wake = Promise.withResolvers<void>();
   private stream?: Promise<void>;
   private readonly reportedConflicts = new Set<string>();
-  private readonly observations = new Map<string, { event: OpenCodeEvent; item: Event }>();
+  private readonly observations = new Map<
+    string,
+    { event: OpenCodeEvent; item: Event; lastLink?: OpenCodeHistoryLink }
+  >();
   private closing?: Promise<void>;
   constructor(
     readonly lease: Lease,
@@ -192,11 +195,18 @@ export class OpenCodeSessionHandle {
         /* Missing history leaves session evidence intact. */
       }
     }
-    for (const [id, { item, event }] of this.observations) {
+    for (const observation of this.observations.values()) {
+      const { item, event } = observation;
       const links = this.links(rows, event),
         link = links[0];
       const prompt = link && this.prompts.get(link.userItemId);
-      if (!prompt || !link || links.some((l) => !Bun.deepEquals(l, link))) continue;
+      if (
+        !prompt ||
+        !link ||
+        links.some((l) => !Bun.deepEquals(l, link)) ||
+        Bun.deepEquals(link, observation.lastLink)
+      )
+        continue;
       this.deliver({
         ...item,
         eventId: JSON.stringify([item.eventId, "link"]),
@@ -207,7 +217,7 @@ export class OpenCodeSessionHandle {
           relationship: link.relationship,
         },
       });
-      this.observations.delete(id);
+      observation.lastLink = link;
     }
     const frame: OpenCodeNativeFrame = {
       binding: this.binding,

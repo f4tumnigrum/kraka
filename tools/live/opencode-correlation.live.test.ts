@@ -151,7 +151,11 @@ test(
         executionID: "root-A",
       };
       await f.history([row]);
+      const page = f.holdHistory();
       await f.event("session.execution.started", a.sessionID);
+      await page.seen();
+      expect(find()).toEqual(before);
+      page.release();
       await f.wait(() => find()?.version === "2", "history assignment");
       const promoted = find()!;
       expect(promoted).toMatchObject({
