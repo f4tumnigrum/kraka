@@ -31,6 +31,10 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 | `checkpoint.retryFiles` | `workspace.change` | thread |
 | `git.readStatus` | `thread.view` | workspace |
 | `git.subscribeStatus` | `thread.view` | workspace |
+| `git.listBranches` | `thread.view` | workspace |
+| `git.createBranch` | `workspace.change` | workspace |
+| `git.checkoutBranch` | `workspace.change` | workspace |
+| `git.pullFastForward` | `workspace.change` | workspace |
 | `workspace.list` | `thread.view` | workspace |
 | `workspace.readFile` | `thread.view` | workspace |
 | `workspace.writeFile` | `workspace.change and thread.view` | workspace |
@@ -3410,6 +3414,209 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## BranchCheckout
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "target": {
+      "$ref": "#/$defs/WorkspaceTarget"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "target",
+    "name"
+  ],
+  "additionalProperties": false
+}
+```
+
+## BranchCreate
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "target": {
+      "$ref": "#/$defs/WorkspaceTarget"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "switchTo": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "target",
+    "name",
+    "switchTo"
+  ],
+  "additionalProperties": false
+}
+```
+
+## BranchList
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "target": {
+      "$ref": "#/$defs/WorkspaceTarget"
+    }
+  },
+  "required": [
+    "target"
+  ],
+  "additionalProperties": false
+}
+```
+
+## BranchLocations
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "branches": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/BranchView"
+      }
+    }
+  },
+  "required": [
+    "branches"
+  ],
+  "additionalProperties": false
+}
+```
+
+## BranchOperationRefusal
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "gitRefused"
+    },
+    "operation": {
+      "enum": [
+        "list",
+        "create",
+        "checkout",
+        "pull"
+      ],
+      "type": "string"
+    },
+    "reason": {
+      "enum": [
+        "invalidRef",
+        "branchExists",
+        "branchUnavailable",
+        "localChanges",
+        "upstreamUnavailable",
+        "notFastForward",
+        "repositoryUnavailable",
+        "observationFailed"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "kind",
+    "operation",
+    "reason"
+  ],
+  "additionalProperties": false
+}
+```
+
+## BranchPullFastForward
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "target": {
+      "$ref": "#/$defs/WorkspaceTarget"
+    }
+  },
+  "required": [
+    "target"
+  ],
+  "additionalProperties": false
+}
+```
+
+## BranchView
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "ref": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "tip": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GitObjectId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "upstream": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "checkoutDirectory": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "ref",
+    "tip",
+    "upstream",
+    "checkoutDirectory"
+  ],
+  "additionalProperties": false
+}
+```
+
 ## BrowserProfile
 
 ```json
@@ -5659,6 +5866,81 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "type": "object",
               "properties": {
                 "kind": {
+                  "const": "branchCreated"
+                },
+                "branch": {
+                  "$ref": "#/$defs/BranchView"
+                }
+              },
+              "required": [
+                "kind",
+                "branch"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "branchCheckedOut"
+                },
+                "branch": {
+                  "$ref": "#/$defs/BranchView"
+                }
+              },
+              "required": [
+                "kind",
+                "branch"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "fastForwardPulled"
+                },
+                "previousTip": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/GitObjectId"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "branch": {
+                  "$ref": "#/$defs/BranchView"
+                }
+              },
+              "required": [
+                "kind",
+                "previousTip",
+                "branch"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "branchesListed"
+                },
+                "locations": {
+                  "$ref": "#/$defs/BranchLocations"
+                }
+              },
+              "required": [
+                "kind",
+                "locations"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
                   "const": "directoryListed"
                 },
                 "directory": {
@@ -6985,6 +7267,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                 "kind"
               ],
               "additionalProperties": false
+            },
+            {
+              "$ref": "#/$defs/BranchOperationRefusal"
             }
           ]
         }
@@ -25801,6 +26086,18 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "$ref": "#/$defs/git.subscribeStatus"
     },
     {
+      "$ref": "#/$defs/git.listBranches"
+    },
+    {
+      "$ref": "#/$defs/git.createBranch"
+    },
+    {
+      "$ref": "#/$defs/git.checkoutBranch"
+    },
+    {
+      "$ref": "#/$defs/git.pullFastForward"
+    },
+    {
       "$ref": "#/$defs/workspace.list"
     },
     {
@@ -38563,6 +38860,426 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
   ],
   "additionalProperties": false,
   "description": "Requires workspace.change on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## git.checkoutBranch
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "git.checkoutBranch"
+    },
+    "payload": {
+      "$ref": "#/$defs/BranchCheckout"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires workspace.change on workspace. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## git.createBranch
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "git.createBranch"
+    },
+    "payload": {
+      "$ref": "#/$defs/BranchCreate"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires workspace.change on workspace. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## git.listBranches
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "git.listBranches"
+    },
+    "payload": {
+      "$ref": "#/$defs/BranchList"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on workspace. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## git.pullFastForward
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "git.pullFastForward"
+    },
+    "payload": {
+      "$ref": "#/$defs/BranchPullFastForward"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires workspace.change on workspace. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
 }
 ```
 

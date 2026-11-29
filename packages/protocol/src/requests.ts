@@ -54,6 +54,14 @@ import {
   WriteWorkspaceFileSchema,
   WorkspaceWriteResultSchema,
 } from "./workspace";
+import {
+  BranchCheckoutSchema,
+  BranchCreateSchema,
+  BranchListSchema,
+  BranchOperationResultSchema,
+  BranchOperationRefusalSchema,
+  BranchPullFastForwardSchema,
+} from "./git-branches";
 import { UpgradeViewSchema, EnvironmentDescriptionSchema, UpgradeRequestSchema } from "./upgrades";
 import {
   ForgeAccountViewSchema,
@@ -614,6 +622,30 @@ export const REQUEST_METHODS = {
     "workspace",
     GitSubscribeSchema,
   ),
+  listBranches: defineRequestMethod(
+    "git.listBranches",
+    "thread.view",
+    "workspace",
+    BranchListSchema,
+  ),
+  createBranch: defineRequestMethod(
+    "git.createBranch",
+    "workspace.change",
+    "workspace",
+    BranchCreateSchema,
+  ),
+  checkoutBranch: defineRequestMethod(
+    "git.checkoutBranch",
+    "workspace.change",
+    "workspace",
+    BranchCheckoutSchema,
+  ),
+  pullFastForward: defineRequestMethod(
+    "git.pullFastForward",
+    "workspace.change",
+    "workspace",
+    BranchPullFastForwardSchema,
+  ),
   browseWorkspace: defineRequestMethod(
     "workspace.list",
     "thread.view",
@@ -1143,6 +1175,7 @@ export const REQUEST_METHODS = {
 
 /** Resolve the target and every required permission through the business method, inside the active attempt. */
 export const EXECUTOR_TOOL_METHODS = {
+  listBranches: REQUEST_METHODS.listBranches,
   inspectCheckout: REQUEST_METHODS.inspectCheckout,
   sendInput: REQUEST_METHODS.sendInput,
   answerQuestion: REQUEST_METHODS.answerTodo,
@@ -1332,6 +1365,7 @@ export const RequestResultSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("threadChanged"), summary: ThreadSummarySchema }),
   v.strictObject({ kind: v.literal("queueUpdated"), update: QueueUpdateSchema }),
   v.strictObject({ kind: v.literal("gitStatus"), snapshot: GitStatusSchema }),
+  ...BranchOperationResultSchema.options,
   v.strictObject({ kind: v.literal("directoryListed"), directory: WorkspaceDirectorySchema }),
   v.strictObject({ kind: v.literal("fileRead"), file: WorkspaceFileReadSchema }),
   v.strictObject({ kind: v.literal("fileWritten"), write: WorkspaceWriteResultSchema }),
@@ -1491,6 +1525,7 @@ export const CommandReceiptSchema = v.variant("kind", [
           "sizeMismatch",
         ]),
       }),
+      BranchOperationRefusalSchema,
     ]),
   }),
   v.strictObject({
