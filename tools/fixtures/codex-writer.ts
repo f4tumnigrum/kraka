@@ -1,6 +1,5 @@
 import { readFileSync, existsSync, appendFileSync } from "node:fs";
 import { join } from "node:path";
-import { ownDaemonDescendants } from "@kraka/environment";
 import { startWriter } from "../../packages/daemon/src/first-send";
 import { CredentialBindingSchema, ExecutorInstanceIdSchema } from "@kraka/protocol";
 import * as v from "valibot";
@@ -50,7 +49,6 @@ if (process.send)
     if (r.fail) pending.reject(Error("fixtureSummaryFailed"));
     else pending.resolve();
   });
-await ownDaemonDescendants();
 const writer = await startWriter(state, null, {
   ...(process.send
     ? {

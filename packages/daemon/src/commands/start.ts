@@ -1,7 +1,6 @@
 import { parseInstalledCommand } from "./installed-arguments";
 import { resolve } from "node:path";
 import { createReplayAdapter, parseReplayRecording } from "@kraka/adapter-replay";
-import { ownDaemonDescendants } from "@kraka/environment";
 import { startWriter } from "../first-send";
 import { startForeground } from "../foreground";
 export async function run(args: string[]) {
@@ -12,7 +11,6 @@ export async function run(args: string[]) {
       parsed.recording === null
         ? null
         : parseReplayRecording(await Bun.file(resolve(parsed.recording)).text());
-    await ownDaemonDescendants();
     const writer = await startWriter(
       parsed.stateDir,
       recording

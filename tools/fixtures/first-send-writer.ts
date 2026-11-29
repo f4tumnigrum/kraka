@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createReplayAdapter, parseReplayRecording } from "@kraka/adapter-replay";
 import { runWorktreeWorker, worktreeWorkerCommand } from "@kraka/environment";
-import { ownDaemonDescendants } from "@kraka/environment";
 import { startWriter } from "../../packages/daemon/src/first-send";
 import { fixture } from "./replay-process";
 import { faults } from "./writer-scenarios/faults";
@@ -34,7 +33,6 @@ const setup = (scenarios.get(point) ?? faults)({
   adapter,
   recording,
 });
-await ownDaemonDescendants();
 const writer = await startWriter(
   stateDir,
   {

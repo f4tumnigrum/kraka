@@ -17,6 +17,8 @@ test.skipIf(process.platform !== "win32")(
   async () => {
     await withState(async (dir) => {
       await configureLocalOwner(dir);
+      const peers = new Map<string, v.InferOutput<typeof member>>();
+      const started = Promise.withResolvers<void>();
       const writer = Bun.spawn(
         [process.execPath, join(import.meta.dir, "fixtures/descendant-writer.ts"), "writer", dir],
         {
@@ -32,8 +34,6 @@ test.skipIf(process.platform !== "win32")(
           },
         },
       );
-      const peers = new Map<string, v.InferOutput<typeof member>>();
-      const started = Promise.withResolvers<void>();
       try {
         await within(
           Promise.race([

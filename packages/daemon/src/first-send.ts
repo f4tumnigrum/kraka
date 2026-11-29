@@ -13,6 +13,7 @@ import {
   inputMethods,
   openStore,
   openWriter,
+  ownDaemonDescendants,
   measureWriterStartup,
   markStartupDetail,
   type WriterStartupMark,
@@ -86,6 +87,7 @@ async function openDurableWriter<H extends object>(
   cleanup.defer(lock.close);
   let ownedAccess: Awaited<ReturnType<typeof openAccessHost>> | undefined;
   try {
+    await ownDaemonDescendants();
     lifecycle?.locked?.();
     const transaction = openStore(lock.lease, replay?.recovery);
     mark("databaseAndQueues");

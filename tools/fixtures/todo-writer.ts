@@ -10,7 +10,6 @@ import {
   PrincipalIdSchema,
 } from "@kraka/protocol";
 import { readReceipt, type FirstSendStore } from "@kraka/environment";
-import { ownDaemonDescendants } from "@kraka/environment";
 import { startWriter } from "../../packages/daemon/src/first-send";
 import { seedRound, round, todoFor, choices, native } from "./todo";
 import { terminate } from "./replay-process";
@@ -47,7 +46,6 @@ if (mode === "peer") {
   let stopPeer: () => Promise<void> = async () => {},
     acknowledge = () => {};
   let opened = Promise.resolve();
-  await ownDaemonDescendants();
   const writer = await startWriter(dir, null, {
     opened(s) {
       store = s;
