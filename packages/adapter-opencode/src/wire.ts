@@ -5,15 +5,12 @@ import type { OpenCodeEvent, OpenCodeReceipt } from "./native";
 
 const id = v.pipe(v.string(), v.minLength(1));
 const count = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
-export const location = v.object({ directory: v.string() });
-export const rules = v.array(
-  v.object({ action: v.string(), resource: v.string(), effect: v.string() }),
-);
+const location = v.object({ directory: v.string() });
+const rules = v.array(v.object({ action: v.string(), resource: v.string(), effect: v.string() }));
 export const sessionInfo = v.object({
   data: v.object({ id: NativeSessionIdSchema, location, permissions: rules }),
 });
-export const created = v.object({ time: v.object({ created: count }) });
-export const receiptSchema = v.object({
+const receiptSchema = v.object({
   id: NativeItemIdSchema,
   sessionID: NativeSessionIdSchema,
   type: v.literal("user"),
@@ -37,7 +34,7 @@ export const envelope = v.looseObject({
   durable: v.optional(v.looseObject({ aggregateID: id })),
   location: v.optional(location),
 });
-const json: v.GenericSchema<AdapterJsonValue> = v.lazy(() =>
+export const json: v.GenericSchema<AdapterJsonValue> = v.lazy(() =>
   v.union([
     v.null(),
     v.boolean(),

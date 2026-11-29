@@ -310,7 +310,16 @@ export async function dispatchExecutor(
     if (!isCurrent() || store.directory(thread) !== cwd)
       return failed("invalidState", "Directory changed before delivery");
     const events = session.events()[Symbol.asyncIterator]();
-    const first = events.next();
+    const activeBinding = binding;
+    const nextEvent = async () => {
+      let next = await events.next();
+      while (!next.done && next.value.payload.kind === "sessionObservation") {
+        recordAdapterActivity(store.sync, activeBinding, roundId, next.value, null);
+        next = await events.next();
+      }
+      return next;
+    };
+    const first = nextEvent();
     void first.catch(() => {});
     const written = await session.invoke(
       { capabilityVersion: snapshot.version, support },
@@ -374,20 +383,16 @@ export async function dispatchExecutor(
       if (p.kind === "contextOperation" && matchesAdapterEvent(binding, event)) {
         const endpoint = store.services.context.live.get(thread.id);
         if (endpoint?.binding === binding) store.services.context.observe(p.result, endpoint);
-        next = await events.next();
+        next = await nextEvent();
         continue;
       }
       if (todos.event(event)) {
-        next = await events.next();
+        next = await nextEvent();
         continue;
       }
-      if (
-        p.kind === "sessionObservation" ||
-        p.kind === "sessionObservationLinked" ||
-        p.kind === "fileChanged"
-      ) {
+      if (p.kind === "sessionObservationLinked" || p.kind === "fileChanged") {
         recordAdapterActivity(store.sync, binding, roundId, event, root);
-        next = await events.next();
+        next = await nextEvent();
         continue;
       }
       if (
@@ -553,7 +558,7 @@ export async function dispatchExecutor(
           return;
         }
       }
-      next = await events.next();
+      next = await nextEvent();
     }
     throw new Error("executor session ended before its root");
   } catch {

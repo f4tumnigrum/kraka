@@ -45,6 +45,12 @@ async function crossed(f: Fixture) {
   const a = await f.post(0);
   const b = await f.send();
   await f.event("session.inbox.delivered", a.sessionID, { inboxID: a.id });
+  const early = await f.event("session.execution.started", a.sessionID);
+  await f.wait(
+    () => f.observations().some((o) => o.source.sourceId === early),
+    "unassigned activity while HTTP is held",
+  );
+  expect(f.readRound()?.attempt.phase.kind).toBe("armed");
   f.release(a.id);
   await f.wait(() => f.readRound()?.attempt.phase.kind === "received", "first receipt");
   expect(f.readRound()?.attempt.phase).toMatchObject({

@@ -39,6 +39,9 @@ export class ExecutorInstances {
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
   private closed = false;
   private readonly cleanup = new Set<() => Promise<void>>();
+  private readonly onClose = (cleanup: () => Promise<void>) => {
+    this.cleanup.add(cleanup);
+  };
   readonly active = new Set<Promise<unknown>>();
   private readonly families;
   readonly login: LoginController;
@@ -251,9 +254,7 @@ export class ExecutorInstances {
     const scope = {
       now: this.clock.now,
       authorize: valid,
-      onClose: (cleanup: () => Promise<void>) => {
-        this.cleanup.add(cleanup);
-      },
+      onClose: this.onClose,
       ...(expectedAccount !== undefined && { expectedAccount }),
       ...(verifiedCatalog !== undefined && { verifiedCatalog }),
     };

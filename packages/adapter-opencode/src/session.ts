@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import { setTimeout as delay } from "node:timers/promises";
-import { NativeItemIdSchema, type AttemptId, type NativeSessionId } from "@kraka/protocol";
+import { NativeItemIdSchema, type AttemptId } from "@kraka/protocol";
 import type {
   AdapterEventEnvelope,
   AdapterCommand,
@@ -18,7 +18,7 @@ import type {
   OpenCodeState,
 } from "./native";
 import { deadline, type ServiceOwner } from "./service";
-import { page, projection, envelope, readSse, sessionEvent, nativeReceipt } from "./wire";
+import { page, projection, readSse, sessionEvent, nativeReceipt, json } from "./wire";
 type Lease = Awaited<ReturnType<ServiceOwner["borrow"]>>;
 type Event = AdapterEventEnvelope<"opencode">;
 type Send = Extract<AdapterCommand, { kind: "deliverInput" | "steer" }>;
@@ -37,6 +37,7 @@ export class OpenCodeSessionHandle {
   private readonly pending: Event[] = [];
   private wake = Promise.withResolvers<void>();
   private stream?: Promise<void>;
+  private readonly reportedConflicts = new Set<string>();
   private readonly observations = new Map<string, { event: OpenCodeEvent; item: Event }>();
   private closing?: Promise<void>;
   constructor(
@@ -225,16 +226,23 @@ export class OpenCodeSessionHandle {
     const result = translateOpenCodeFrame(frame, this.state);
     this.state = result.state;
     if (result.conflict) {
-      this.emit({
-        family: "opencode",
-        ...this.binding,
-        sessionId: this.binding.nativeSessionId,
-        eventId: e.id,
-        payload: {
-          kind: "sessionLost",
-          failure: { kind: "protocolError", message: "Conflicting OpenCode event ID" },
-        },
-      });
+      if (!this.reportedConflicts.has(e.id)) {
+        this.reportedConflicts.add(e.id);
+        this.emit({
+          family: "opencode",
+          instanceId: this.binding.instanceId,
+          sessionId: this.binding.nativeSessionId,
+          epoch: this.binding.epoch,
+          eventId: JSON.stringify([this.identity, e.id, "protocolError"]),
+          payload: {
+            kind: "sessionObservation",
+            category: "other",
+            sourceId: e.id,
+            observedAt,
+            redactedSummary: "OpenCode protocolError: conflicting event ID",
+          },
+        });
+      }
       return;
     }
     for (const item of result.events) {
@@ -252,6 +260,83 @@ export class OpenCodeSessionHandle {
       }
       this.wake = Promise.withResolvers<void>();
       await this.wake.promise;
+    }
+  }
+  private async findReceipt(prompt: FrozenPrompt) {
+    const matches = (raw: unknown) => {
+      const receipt = nativeReceipt(raw);
+      if (!receipt) return null;
+      const frame: OpenCodeNativeFrame = {
+        lease: this.identity,
+        binding: this.binding,
+        observedAt: Date.now(),
+        historyLinks: [],
+        source: { kind: "http", frozenItemId: prompt.itemId, receipt },
+      };
+      return correlate(frame, this.state).length ? receipt : null;
+    };
+    try {
+      const inbox = v.parse(
+        v.object({ data: v.array(v.unknown()) }),
+        await this.request(this.path("/inbox")),
+      );
+      for (const row of inbox.data) {
+        const match = matches(row);
+        if (match) return match;
+      }
+    } catch {
+      /* A promoted user item may still be present in history. */
+    }
+    try {
+      const response = v.parse(
+        v.object({
+          data: v.looseObject({
+            id: v.literal(prompt.itemId),
+            type: v.literal("user"),
+            text: v.literal(prompt.text),
+          }),
+        }),
+        await this.request(this.path("/message/" + encodeURIComponent(prompt.itemId))),
+      );
+      const { id, type, text, files, agents, skills } = response.data;
+      return matches({
+        id,
+        type,
+        sessionID: this.binding.nativeSessionId,
+        delivery: "steer",
+        payload: { text, files, skills, agents },
+      });
+    } catch {
+      return null;
+    }
+  }
+  async inspect(
+    c: Extract<AdapterCommand, { kind: "inspect" }>,
+  ): Promise<AdapterCallResult<InvocationResult>> {
+    const write = this.writes.get(c.deliveryId);
+    if (!write || write.prompt.subject !== c.subject || write.prompt.attemptId !== c.attemptId)
+      return { kind: "ok", value: { kind: "inspection", result: { kind: "unknown" } } };
+    const found = write.committed || (await this.findReceipt(write.prompt));
+    return {
+      kind: "ok",
+      value: {
+        kind: "inspection",
+        result: found ? { kind: "found", nativeId: write.prompt.itemId } : { kind: "unknown" },
+      },
+    };
+  }
+  async readHistory(): Promise<AdapterCallResult<InvocationResult>> {
+    try {
+      return {
+        kind: "ok",
+        value: { kind: "history", rows: v.parse(v.array(json), await this.history()), next: null },
+      };
+    } catch {
+      return {
+        kind: "rejected",
+        reason: "operationRejected",
+        message: "OpenCode history unavailable",
+      };
     }
   }
   async send(c: Send): Promise<AdapterCallResult<InvocationResult>> {
@@ -316,43 +401,9 @@ export class OpenCodeSessionHandle {
     } catch {
       /* A lost response can still have committed the frozen item. */
     }
-    try {
-      const inbox = v.parse(
-        v.object({ data: v.array(v.unknown()) }),
-        await this.request(this.path("/inbox")),
-      );
-      if (inbox.data.some(accept))
-        return { kind: "ok", value: { kind: "written", deliveryId: c.deliveryId } };
-    } catch {
-      /* The item may already have moved to history. */
-    }
-    try {
-      const history = await this.history();
-      for (const raw of history) {
-        const row = v.safeParse(
-          v.looseObject({
-            id: v.literal(itemId),
-            type: v.literal("user"),
-            text: v.literal(prompt.text),
-          }),
-          raw,
-        );
-        if (!row.success) continue;
-        const { id, type, text, files, skills, agents } = row.output;
-        if (
-          accept({
-            id,
-            type,
-            sessionID: this.binding.nativeSessionId,
-            delivery: "steer",
-            payload: { text, files, skills, agents },
-          })
-        )
-          return { kind: "ok", value: { kind: "written", deliveryId: c.deliveryId } };
-      }
-    } catch {
-      /* An empty or incomplete lookup cannot authorize another write. */
-    }
+    const found = await this.findReceipt(prompt);
+    if (found && accept(found))
+      return { kind: "ok", value: { kind: "written", deliveryId: c.deliveryId } };
     return uncertain;
   }
   close(reason: CloseReason) {

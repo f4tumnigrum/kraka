@@ -17,13 +17,14 @@ import type {
 } from "@kraka/environment";
 import { OpenCodeSessionHandle } from "./session";
 import { ServiceOwner } from "./service";
-import { declaration } from "./family";
+import { declaration } from "./capabilities";
 import { sessionInfo } from "./wire";
 export { OpenCodeSessionHandle } from "./session";
 type Instance = AdapterInstance<"opencode">;
 type Session = AdapterSession<"opencode", OpenCodeSessionHandle>;
 type Options = {
   owner: ServiceOwner;
+  cwd: string;
   instance: Instance;
   declaration: CapabilityDeclaration<"opencode">;
   previousEpoch: number;
@@ -37,6 +38,7 @@ export function createOpenCodeAdapter(
 ): ProviderAdapter<"opencode", OpenCodeSessionHandle> {
   const sessions = new WeakSet<OpenCodeSessionHandle>();
   const caps = options?.declaration ?? declaration(true, Date.now(), "open");
+  const defaultOwners = new Map<string, ServiceOwner>();
   const match = (i: Instance) =>
     i.family === "opencode" && (!options || options.instance.instanceId === i.instanceId);
   let epoch = options?.previousEpoch ?? 0;
@@ -72,6 +74,9 @@ export function createOpenCodeAdapter(
       s.epoch !== s.handle.binding.epoch
     )
       return reject("invalidState");
+    if (c.kind === "inspect") return s.handle.inspect(c);
+    if (c.kind === "nativeAction" && c.action === "readHistory" && c.target === null)
+      return s.handle.readHistory();
     if (c.kind === "deliverInput" || c.kind === "steer") return s.handle.send(c);
     return reject("unsupported");
   }
@@ -85,7 +90,7 @@ export function createOpenCodeAdapter(
       if (
         options &&
         (!Bun.deepEquals(options.permission, setup.permission) ||
-          options.owner.config.cwd !== setup.workingDirectory)
+          options.cwd !== setup.workingDirectory)
       )
         return reject("invalidState");
       if (
@@ -97,6 +102,7 @@ export function createOpenCodeAdapter(
         return reject("unsupported");
       const owner =
         options?.owner ??
+        defaultOwners.get(instance.instanceId) ??
         new ServiceOwner({
           endpoint: null,
           executable: "opencode",
@@ -104,6 +110,7 @@ export function createOpenCodeAdapter(
           cwd: setup.workingDirectory,
           environment: { ...setup.environment },
         });
+      if (!options) defaultOwners.set(instance.instanceId, owner);
       let handle: OpenCodeSessionHandle | undefined;
       let lease: Awaited<ReturnType<typeof owner.borrow>> | undefined;
       try {

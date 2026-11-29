@@ -2,105 +2,40 @@ import {
   bindExecutorAdapter,
   type ExecutorFamily,
   type FamilyProbe,
-  type CapabilityDeclaration,
+  type ProbeScope,
 } from "@kraka/environment";
-import {
-  CAPABILITY_IDS,
-  CapabilityMatrixSchema,
-  canonicalJson,
-  type CapabilityId,
-  type InstancePermission,
-} from "@kraka/protocol";
-import * as v from "valibot";
+import { canonicalJson } from "@kraka/protocol";
 import { ServiceOwner } from "./service";
 import { createOpenCodeAdapter } from "./adapter";
-export function declaration(
-  available: boolean,
-  checkedAt: number,
-  ceiling: InstancePermission["ceiling"],
-  version = 1,
-): CapabilityDeclaration<"opencode"> {
-  const supported = new Set<CapabilityId>([
-    "startSession",
-    "resumeSessionAfterProcessExit",
-    "submitTextInput",
-    "steerCurrentRound",
-    "readHistory",
-    "streamResponse",
-    "exposeReasoning",
-    "reportToolActivity",
-    "reportRoundEnd",
-    "declareTransport",
-    "configureWorkspace",
-    "configureEnvironment",
-  ]);
-  const unsupported = {
-    kind: "unsupported",
-    reason: "No verified OpenCode operation for this configuration",
-  } as const;
-  const matrix = v.parse(
-    CapabilityMatrixSchema,
-    Object.fromEntries(
-      CAPABILITY_IDS.map((id) => [
-        id,
-        available && supported.has(id) ? { kind: "native" } : unsupported,
-      ]),
-    ),
-  );
-  const ready = { state: available ? ("yes" as const) : ("no" as const), verifiedAt: checkedAt },
-    unknown = { state: "unknown", verifiedAt: null } as const;
-  const off = { support: unsupported, readReceipt: "no", accepts: [] } as const;
-  return {
-    family: "opencode",
-    version,
-    checkedAt,
-    readiness: {
-      configured: ready,
-      installed: ready,
-      authenticated: unknown,
-      model: unknown,
-      operation: ready,
-    },
-    matrix,
-    input: { receipt: "proof", deduplicate: "none", query: "sameSession" },
-    answer: { receipt: "none", deduplicate: "none", query: "none" },
-    steering: {
-      queueNext: off,
-      restartCurrent: off,
-      insertCurrent: { support: matrix.steerCurrentRound, accepts: ["text"], readReceipt: "yes" },
-    },
-    requests: {
-      question: { afterSessionLoss: "notResumable" },
-      approval: { afterSessionLoss: "notResumable" },
-    },
-    permission: {
-      enforcement: "native",
-      changeEffective: "restart",
-      modes: !available
-        ? []
-        : ceiling === "open"
-          ? ["ask", "edits", "open"]
-          : ceiling === "edits"
-            ? ["ask", "edits"]
-            : ["ask"],
-    },
-    endReasons: ["completed", "failed", "stopped", "superseded", "unknown"],
-    childWork: "unsupported",
-  };
-}
+import { declaration } from "./capabilities";
+const owners = new WeakMap<NonNullable<ProbeScope["onClose"]>, Map<string, ServiceOwner>>();
 export const opencodeFamily: ExecutorFamily = {
   family: "opencode",
   supports: (r) =>
     !!(r.driver.endpoint || r.driver.executable) &&
     !(r.driver.endpoint && (r.driver.executable || r.driver.args?.length)),
   async probe(reg, cwd, environment, scope) {
-    const owner = new ServiceOwner({
-      cwd,
-      environment,
-      endpoint: reg.driver.endpoint,
-      executable: reg.driver.executable ?? "opencode",
-      args: reg.driver.args ?? [],
-    });
+    const key = canonicalJson([reg.instanceId, reg.version]);
+    const register = scope?.onClose;
+    const services = (register && owners.get(register)) ?? new Map<string, ServiceOwner>();
+    const priorOwner = services.get(key);
+    const owner =
+      priorOwner ??
+      new ServiceOwner({
+        cwd,
+        environment,
+        endpoint: reg.driver.endpoint,
+        executable: reg.driver.executable ?? "opencode",
+        args: reg.driver.args ?? [],
+      });
+    if (register && !priorOwner) {
+      owners.set(register, services);
+      services.set(key, owner);
+      register(async () => {
+        services.delete(key);
+        await owner.stop();
+      });
+    }
     const instance = { family: "opencode" as const, instanceId: reg.instanceId };
     async function discover(prior?: FamilyProbe): Promise<FamilyProbe> {
       let available = false,
@@ -141,6 +76,7 @@ export const opencodeFamily: ExecutorFamily = {
             instance,
             createOpenCodeAdapter({
               owner,
+              cwd,
               instance,
               declaration: d,
               previousEpoch: epoch,
@@ -151,7 +87,6 @@ export const opencodeFamily: ExecutorFamily = {
       };
       return probe;
     }
-    scope?.onClose?.(() => owner.stop());
     return discover();
   },
 };
