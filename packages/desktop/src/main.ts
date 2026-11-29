@@ -17,6 +17,9 @@ import { observeNativeThread, type InstalledThread } from "@kraka/client-runtime
 import { dispatchDesktop, type DesktopMethod } from "./bridge";
 import { openDesktopProfile } from "./profile";
 import { desktopInstances } from "./instance";
+import { routeSwitch } from "./route-switch";
+import { SshForwardManager } from "./ssh-forward";
+import { freeLoopbackPort, spawnSystemSsh } from "./ssh-process";
 
 async function launch() {
   const environmentId = v.parse(
@@ -51,10 +54,70 @@ async function launch() {
   });
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event) => event.preventDefault());
-  let viewer: ReturnType<typeof observeNativeThread> | undefined;
-  let pending: Promise<"ready" | "unavailable"> | undefined,
-    closed = false;
+  type Viewer = ReturnType<typeof observeNativeThread>;
+  let viewer: Viewer | undefined;
+  let closed = false;
   let latest: InstalledThread | undefined;
+  let epochs = 0,
+    deviceSignatures = 0;
+  // Private to the main process. Each record carries IDs, counts and sanitized diagnostics only.
+  const observed = (record: object) => app.emit("kraka:host-observation", record);
+  const sshConfig = app.commandLine.getSwitchValue("ssh-config");
+  const forwards = new SshForwardManager({
+    profile: (key) =>
+      key.environmentId === environmentId && !closed
+        ? profile.sshProfile(key.routeId)
+        : Promise.resolve(null),
+    freePort: freeLoopbackPort,
+    spawn: spawnSystemSsh,
+    after(ms, callback) {
+      const timer = setTimeout(callback, ms);
+      return () => clearTimeout(timer);
+    },
+    epoch: () => ++epochs,
+    ...(sshConfig && { configFile: sshConfig }),
+    observe: observed,
+  });
+  const routes = routeSwitch<Viewer>({
+    environmentId,
+    route: (id) => profile.route(id),
+    forwards,
+    epoch: () => ++epochs,
+    utcMilliseconds: Date.now,
+    current(next) {
+      viewer = next ?? undefined;
+      latest = undefined;
+    },
+    settled: (result) => observed({ ...result, deviceSignatures }),
+    view(route, events, forward) {
+      // A dial can fail inside the constructor, before the session exists.
+      const own: { viewer?: Viewer } = {};
+      own.viewer = observeNativeThread({
+        route,
+        registration: profile.registration,
+        sign(text) {
+          deviceSignatures++;
+          return profile.sign(text);
+        },
+        store: profile.store,
+        threadId,
+        snapshot(s) {
+          if (viewer === own.viewer && s.phase !== "sendable") latest = undefined;
+          events.snapshot(s);
+        },
+        installed(record) {
+          if (viewer !== own.viewer) return;
+          latest = record;
+          if (!closed) window.webContents.send("kraka:installed", record);
+        },
+        failed() {},
+        diagnostic: events.diagnostic,
+        // The forward reports how SSH ended a connection that never produced a hello.
+        ...(forward && { transport: () => forward.watch() }),
+      });
+      return own.viewer;
+    },
+  });
   async function discoverLocalRoute() {
     const instance = await instances.read();
     if (closed || !instance || instance.environmentId !== environmentId) return "unavailable";
@@ -76,40 +139,11 @@ async function launch() {
     await profile.saveLocalRoute(discovered);
   }
   await discoverLocalRoute();
-  async function connect(): Promise<"ready" | "unavailable"> {
-    const route = await profile.route(routeId);
-    if (!route || route.kind !== "local" || closed) return "unavailable";
-    const first = Promise.withResolvers<"ready" | "unavailable">();
-    viewer?.close();
-    viewer = observeNativeThread({
-      route,
-      registration: profile.registration,
-      sign: profile.sign,
-      store: profile.store,
-      threadId,
-      snapshot(s) {
-        if (s.phase === "sendable") first.resolve("ready");
-        if (s.phase !== "sendable") latest = undefined;
-        if (s.phase === "closed" || s.phase === "failed") first.resolve("unavailable");
-      },
-      installed(record) {
-        latest = record;
-        if (!closed) window.webContents.send("kraka:installed", record);
-      },
-      failed() {
-        first.resolve("unavailable");
-      },
-    });
-    return first.promise;
-  }
   const bridge: NonNullable<ClientPlatformCapabilities["desktop"]> = {
     async connectRoute(input) {
-      if (input.environmentId !== environmentId || input.routeId !== routeId) return "unavailable";
-      if (viewer?.snapshot().phase === "sendable") return "ready";
-      pending ??= connect().finally(() => {
-        pending = undefined;
-      });
-      return pending;
+      // The target, port and SSH profile come from the saved route that these two IDs select.
+      if (input.environmentId !== environmentId || closed) return "unavailable";
+      return routes.connect(input.routeId);
     },
     async focusThread(input) {
       if (
@@ -240,6 +274,8 @@ async function launch() {
         }
       }
       await instances.close();
+      // Releasing a forward stops only its own SSH child. The remote daemon is not asked to stop.
+      await routes.close();
       approved = true;
       app.quit();
     })();
@@ -250,13 +286,15 @@ async function launch() {
       app.quit();
     }
   });
-  const foreground = () => viewer?.foreground();
+  const foreground = () => {
+    viewer?.foreground();
+    routes.foreground();
+  };
   powerMonitor.on("resume", foreground);
   window.on("focus", foreground);
   window.on("closed", () => {
     closed = true;
-    viewer?.close();
-    profile.close();
+    void routes.close().finally(() => profile.close());
     powerMonitor.off("resume", foreground);
     for (const method of Object.keys(DESKTOP_IPC)) ipcMain.removeHandler("kraka:" + method);
   });
