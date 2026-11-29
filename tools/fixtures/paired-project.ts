@@ -72,7 +72,12 @@ export async function connectDevice(
   });
   try {
     stage?.("authorize device and receive session configuration");
-    const ready = await events.until((e) => e.kind === "sender" || e.kind === "diagnostic");
+    const ready = await events.until(
+      (e) => e.kind === "sender" || e.kind === "diagnostic",
+      0,
+      undefined,
+      "device authorization on " + origin,
+    );
     if (ready.kind !== "sender")
       throw Error(`Device authorization failed: ${JSON.stringify(ready)}`);
     return {
@@ -90,6 +95,8 @@ export async function connectDevice(
         const event = await events.until(
           (e) => e.kind === "receipt" && e.receipt.commandId === cmd.commandId,
           start,
+          undefined,
+          "the receipt for " + input.method,
         );
         if (event.kind !== "receipt") throw Error("Missing command receipt");
         return event.receipt;
