@@ -18,6 +18,7 @@ import { connectCommands } from "../../packages/cli-client/src/first-send";
 import { SqliteThreadCache } from "../../packages/cli-client/src/thread-cache";
 import { executorPublicKey } from "../../packages/daemon/src/executor-tool-host";
 import { connectReplica } from "./thread-resume";
+import { connectGitClient } from "../../packages/cli-client/src/git-client";
 import { startPairedProject } from "./paired-project";
 import { accepted } from "./first-send";
 import { seedGit, git } from "./isolated-start";
@@ -197,27 +198,30 @@ async function openScenario(dir: string, stop: string) {
     const writer = active;
     try {
       await disconnect();
+      if (writer) {
+        writer.client.close();
+        try {
+          if (writer.child.exitCode === null && writer.child.signalCode === null) {
+            try {
+              await control("close");
+            } catch (error) {
+              if (writer.child.exitCode === null && writer.child.signalCode === null) throw error;
+            }
+          }
+          await writer.child.exited;
+        } finally {
+          await terminate(writer.child);
+        }
+      }
     } finally {
       try {
-        if (writer) {
-          writer.client.close();
-          await control("close");
-          await within(writer.child.exited, 15000, "Executor tools writer shutdown");
+        if (peer.exitCode === null && peer.signalCode === null) {
+          peer.send({ action: "close" });
+          await within(peer.exited, 15000, "Executor tools client shutdown");
         }
       } finally {
-        try {
-          if (writer) {
-            writer.client.close();
-            await terminate(writer.child);
-          }
-          if (peer.exitCode === null && peer.signalCode === null) {
-            peer.send({ action: "close" });
-            await within(peer.exited, 15000, "Executor tools client shutdown");
-          }
-        } finally {
-          await terminate(peer);
-          await pairing.close();
-        }
+        await terminate(peer);
+        await pairing.close();
       }
     }
   }
@@ -293,6 +297,22 @@ async function openScenario(dir: string, stop: string) {
       config,
       cwd,
       close,
+      send(method: string, payload: unknown, command: CommandId = id()) {
+        return current().client.send(method, payload, command);
+      },
+      gitClient(onUpdate: Parameters<typeof connectGitClient>[2]) {
+        const device = pairing.owner.device;
+        return connectGitClient(
+          current().publication.endpoint,
+          {
+            identity: pairing.identity,
+            principal: pairing.owner.principal,
+            signer: { kind: "device", deviceId: device.deviceId, keyId: device.keyId },
+            sign: (message) => device.sign(message),
+          },
+          onUpdate,
+        );
+      },
       read,
       async start(text: string, isolated = false) {
         const r = accepted(

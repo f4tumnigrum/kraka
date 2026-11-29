@@ -224,6 +224,11 @@ test("desktop channels and parent-thread tools have bounded targets", () => {
     false,
   );
   expect(EXECUTOR_TOOL_METHODS.launchChildren.target).toBe("thread");
+  expect(EXECUTOR_TOOL_METHODS.listBranches.method).toBe("git.listBranches");
+  expect(REQUEST_METHODS.createBranch.permission).toBe("workspace.change");
+  expect(REQUEST_METHODS.checkoutBranch.permission).toBe("workspace.change");
+  expect(REQUEST_METHODS.pullFastForward.permission).toBe("workspace.change");
+  expect(REQUEST_METHODS.listBranches.permission).toBe("thread.view");
   expect(REQUEST_METHODS.startThread.target).toBe("project");
   const page = {
     environmentId: "env",
