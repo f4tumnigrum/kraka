@@ -512,18 +512,20 @@ export function threadWork<H extends object>(
     });
     publish();
     const dispatched = Bun.sleep(0);
-    startupRecovery = dispatched
-      .then(() => transaction.recovery.run(controller.signal))
+    const dispatchWork = dispatched.then(() => {
+      if (accepting) afterReady();
+    });
+    startupRecovery = Promise.all([
+      dispatchWork,
+      dispatched.then(() => transaction.recovery.run(controller.signal)),
+    ])
+      .then(() => {})
       .finally(() => {
         startupRecoveryPending = false;
       });
 
     // The caller can print readiness before recovery or preparation starts synchronous Git.
-    void dispatched
-      .then(() => {
-        if (accepting) afterReady();
-      })
-      .catch((error) => console.error("Writer dispatch recovery failed", error));
+    void startupRecovery.catch((error) => console.error("Writer dispatch recovery failed", error));
   }
   const timer = setInterval(sweep, selectionSweepMs);
   timer.unref();
@@ -541,17 +543,22 @@ export function threadWork<H extends object>(
     get accepting() {
       return accepting;
     },
+    get recovered() {
+      return startupRecovery;
+    },
     get busy() {
       return startupRecoveryPending || !!turns.size || !!preparing.size;
     },
     async close() {
       accepting = false;
       clearInterval(timer);
-      gitStatusCache.close();
+      const gitStopped = gitStatusCache.close();
       controller.abort();
 
       await Promise.allSettled([
+        gitStopped,
         startupRecovery,
+        ...recovering.values(),
         ...turns.values(),
         ...preparing.values(),
         ...draining(transaction),

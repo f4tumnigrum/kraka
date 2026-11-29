@@ -2,6 +2,7 @@ import { RoundSchema, CommandIdSchema } from "@kraka/protocol";
 import * as v from "valibot";
 import type { WriterFeature } from "./types";
 export const captures = {
+  draining: (store) => store.captures.writers.draining,
   register({ store, schedule }) {
     const closing = store.db
       .query<{ data: string }, []>(

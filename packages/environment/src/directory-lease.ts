@@ -204,6 +204,9 @@ export class DirectoryWriters {
     private readonly state: string,
     private readonly resolve: (key: LeaseKey) => Physical | null,
   ) {}
+  get draining() {
+    return this.writers.values();
+  }
   async withDirectoryLease<T>(
     key: LeaseKey,
     callback: (lease: DirectoryLease) => Promise<T>,
