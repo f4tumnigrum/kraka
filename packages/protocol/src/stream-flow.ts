@@ -69,6 +69,7 @@ export class FlowSender {
   private readonly streams = new Map<number, Queue>();
   private readonly controls: Reservation[] = [];
   private lastId = 0;
+  private nextAssigned = 2_147_483_647;
   private lastSent = 0;
   private controlOffset = 0;
   private closed = false;
@@ -82,6 +83,9 @@ export class FlowSender {
   get pending() {
     return { data: this.dataBytes, control: this.controlBytes };
   }
+  get nextStreamId() {
+    return this.lastId + 1;
+  }
   snapshot(id: number): Readonly<SendStream> | undefined {
     const q = this.streams.get(id);
     return q && { ...q.state };
@@ -90,7 +94,7 @@ export class FlowSender {
     return (
       !this.closed &&
       id === this.lastId + 1 &&
-      id <= 2_147_483_647 &&
+      id <= this.nextAssigned &&
       this.streams.size < limits.maxActiveDataStreams
     );
   }
@@ -99,9 +103,18 @@ export class FlowSender {
     pull: PullFrame,
     accepted?: (frame: TransportFrame) => void,
     dispose?: () => void,
+    assignedId?: number,
   ) {
-    if (!this.canOpen(this.lastId + 1)) throw new Error("Stream capacity exhausted");
-    const streamId = ++this.lastId;
+    if (assignedId === undefined) {
+      if (!this.canOpen(this.lastId + 1)) throw new Error("Stream capacity exhausted");
+    } else if (
+      this.closed ||
+      assignedId !== this.nextAssigned ||
+      assignedId <= this.lastId ||
+      this.streams.size >= limits.maxActiveDataStreams
+    )
+      throw Error("Unexpected receiver-assigned stream");
+    const streamId = assignedId === undefined ? ++this.lastId : this.nextAssigned--;
     this.streams.set(streamId, {
       state: {
         epoch: this.epoch,
@@ -124,7 +137,12 @@ export class FlowSender {
   }
   window(w: FlowWindow, nowMs: number) {
     const q = this.streams.get(w.streamId);
-    if (w.epoch !== this.epoch || w.streamId < 1 || w.streamId > this.lastId) return "failure";
+    if (
+      w.epoch !== this.epoch ||
+      w.streamId < 1 ||
+      (w.streamId > this.lastId && w.streamId <= this.nextAssigned)
+    )
+      return "failure";
     if (!q || q.ending) return "stale";
     if (q.state.deadline !== null && nowMs >= q.state.deadline) {
       this.end(w.streamId, "acknowledgementTimeout");

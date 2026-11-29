@@ -27,6 +27,15 @@ import {
   type SubscriptionId,
   ToolActivityDetailFrameSchema,
   TOOL_ACTIVITY_DETAIL_MINOR,
+  ATTACHMENT_TRANSFERS_MINOR,
+  MAX_ATTACHMENT_BYTES,
+  ContentTransferIdSchema,
+  SubscriptionIdSchema,
+  binarySource,
+  type AttachmentReference,
+  type AttachmentTarget,
+  type UploadedAttachment,
+  type WorkspaceAssetSource,
   type ToolActivityDetailFrame,
 } from "@kraka/protocol";
 import { installEarlierPage } from "./thread-list";
@@ -54,6 +63,18 @@ function deferred<T>() {
   });
   return { promise, resolve, reject };
 }
+declare const crypto: {
+  subtle: { digest(algorithm: "SHA-256", bytes: Uint8Array<ArrayBuffer>): Promise<ArrayBuffer> };
+};
+type AttachmentDownloadState = {
+  transferId: string;
+  streamId: number | null;
+  byteLength: number | null;
+  digest: string | null;
+  chunks: Uint8Array[];
+  received: number;
+  result: ReturnType<typeof deferred<Uint8Array>>;
+};
 type Open = Extract<SignedRequest, { method: "subscription.openThread" }>;
 type ActivityOpen = Extract<SignedRequest, { method: "tool.readActivity" }>;
 type ActivityReadState = {
@@ -107,6 +128,8 @@ export class ThreadReplica {
     }
   >();
   private activityReads = new Map<number, ActivityReadState>();
+  private pendingDownloads = new Map<string, AttachmentDownloadState>();
+  private attachmentDownloads = new Map<number, AttachmentDownloadState>();
   private parts = new Map<
     number,
     { chunks: Uint8Array[]; length: number; received: number; transferId?: string }
@@ -132,6 +155,7 @@ export class ThreadReplica {
       control: (m) => this.control(m),
       data: (f, n) => this.data(f, n),
       discarded: (id) => {
+        this.attachmentDownloads.get(id)?.result.reject(Error("Attachment transfer interrupted"));
         const command = this.receiptStreams.get(id);
         if (command) {
           this.commands.get(command)?.done.reject(Error("Command receipt interrupted"));
@@ -251,6 +275,150 @@ export class ThreadReplica {
       );
       return this.request(await signed);
     });
+  }
+  async uploadAttachment(input: {
+    attachmentId: AttachmentReference["id"];
+    target: AttachmentTarget;
+    mediaType: string;
+    bytes: Uint8Array;
+  }): Promise<UploadedAttachment> {
+    if (
+      this.expected.protocolVersion.minor < ATTACHMENT_TRANSFERS_MINOR ||
+      !this.expected.features.includes("attachmentTransfers")
+    )
+      throw Error("Attachment transfers are not negotiated");
+    if (input.bytes.byteLength > MAX_ATTACHMENT_BYTES) throw Error("Attachment is too large");
+    const digest = await this.byteDigest(input.bytes);
+    const transferId = v.parse(ContentTransferIdSchema, this.host.id());
+    const receipt = await this.rpc("attachment.upload", {
+      transferId,
+      attachmentId: input.attachmentId,
+      target: input.target,
+      byteLength: input.bytes.byteLength,
+      mediaType: input.mediaType,
+      digest,
+    });
+    if (receipt.kind !== "accepted")
+      throw Error(receipt.kind === "rejected" ? receipt.failure.kind : "Upload failed");
+    if (receipt.result.kind === "attachmentUploaded") {
+      if (receipt.result.attachment.digest !== digest) throw Error("Upload digest changed");
+      return receipt.result.attachment;
+    }
+    if (receipt.result.kind !== "contentTransferOpened") throw Error("Upload was not opened");
+    const offsetBytes = receipt.result.offsetBytes ?? 0;
+    if (offsetBytes > input.bytes.byteLength) throw Error("Upload offset exceeds the file size");
+    if (offsetBytes < input.bytes.byteLength)
+      await this.sendAttachmentBytes({
+        transferId,
+        streamId: receipt.result.streamId,
+        bytes: input.bytes,
+        offsetBytes,
+      });
+    const status = await this.rpc("attachment.status", { attachmentId: input.attachmentId });
+    if (
+      status.kind !== "accepted" ||
+      status.result.kind !== "attachmentStatus" ||
+      status.result.status.kind !== "complete" ||
+      status.result.status.attachment.digest !== digest
+    )
+      throw Error("Attachment upload did not complete with the expected digest");
+    return status.result.status.attachment;
+  }
+
+  async downloadAttachment(
+    input:
+      | { threadId: ThreadId; source: { kind: "attachment"; attachment: AttachmentReference } }
+      | {
+          threadId: ThreadId;
+          source: WorkspaceAssetSource;
+        },
+  ) {
+    if (
+      this.expected.protocolVersion.minor < ATTACHMENT_TRANSFERS_MINOR ||
+      !this.expected.features.includes("attachmentTransfers")
+    )
+      throw Error("Attachment transfers are not negotiated");
+    const transferId = v.parse(ContentTransferIdSchema, this.host.id());
+    const state: AttachmentDownloadState = {
+      transferId,
+      streamId: null,
+      byteLength: null,
+      digest: null,
+      chunks: [],
+      received: 0,
+      result: deferred<Uint8Array>(),
+    };
+    void state.result.promise.catch(() => {});
+    this.pendingDownloads.set(transferId, state);
+    try {
+      const receipt = await this.rpc("attachment.download", {
+        ...input,
+        transferId,
+      });
+      if (
+        receipt.kind !== "accepted" ||
+        receipt.result.kind !== "attachmentDownloadOpened" ||
+        receipt.result.transferId !== transferId
+      )
+        throw Error(
+          receipt.kind === "rejected" ? receipt.failure.kind : "Attachment download failed",
+        );
+      if (state.byteLength === 0) {
+        const empty = new Uint8Array();
+        if ((await this.byteDigest(empty)) !== state.digest)
+          throw Error("Attachment digest mismatch");
+        return empty;
+      }
+      return await state.result.promise;
+    } finally {
+      this.pendingDownloads.delete(transferId);
+      if (state.streamId !== null) {
+        this.attachmentDownloads.delete(state.streamId);
+        this.peer.receive.cancel(state.streamId);
+      }
+    }
+  }
+
+  private async sendAttachmentBytes(input: {
+    transferId: string;
+    streamId: number;
+    bytes: Uint8Array;
+    offsetBytes: number;
+  }) {
+    const length = input.bytes.byteLength - input.offsetBytes;
+    if (length < 1) return;
+    const sent = deferred<void>();
+    let streamId = 0;
+    const pull = binarySource({
+      epoch: this.peer.epoch,
+      streamId: input.streamId,
+      transferId: v.parse(ContentTransferIdSchema, input.transferId),
+      length,
+      utf8: this.peer.port.utf8,
+      read: (offset, size) =>
+        input.bytes.subarray(input.offsetBytes + offset, input.offsetBytes + offset + size),
+    });
+    streamId = this.peer.send.open(
+      v.parse(SubscriptionIdSchema, input.transferId),
+      pull,
+      (frame) => {
+        if ("payload" in frame && frame.message.offsetBytes + frame.payload.byteLength === length)
+          this.peer.send.finishAfterConsumption(streamId);
+      },
+      () => sent.resolve(),
+      input.streamId,
+    );
+    if (streamId !== input.streamId) {
+      this.peer.send.finish(streamId);
+      throw Error(`Server assigned attachment stream ${input.streamId}, client opened ${streamId}`);
+    }
+    this.peer.pump();
+    await sent.promise;
+  }
+
+  private async byteDigest(bytes: Uint8Array) {
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", Uint8Array.from(bytes)));
+    return Array.from(digest, (part) => part.toString(16).padStart(2, "0")).join("");
   }
   private async invalidate(cursor: SyncCursor | null, listShapeChanged = false) {
     if (!cursor) return;
@@ -630,6 +798,22 @@ export class ThreadReplica {
       return;
     }
     if (m.kind === "transport.content") {
+      const download = this.pendingDownloads.get(m.transferId);
+      if (download) {
+        if (
+          download.streamId !== null ||
+          m.streamId !== this.lastId + 1 ||
+          m.byteLength < 1 ||
+          m.byteLength > MAX_ATTACHMENT_BYTES
+        )
+          throw Error("Invalid attachment download declaration");
+        this.lastId = m.streamId;
+        this.peer.receive.open(m.streamId);
+        this.peer.receive.declare(m.streamId, m.transferId, m.byteLength);
+        Object.assign(download, { streamId: m.streamId, byteLength: m.byteLength });
+        this.attachmentDownloads.set(m.streamId, download);
+        return;
+      }
       const request = this.commands.get(m.transferId)?.request;
       if (
         request &&
@@ -683,6 +867,27 @@ export class ThreadReplica {
         this.streams
           .get(pending.request.payload.streamId)
           ?.frame({ epoch: this.peer.epoch, streamId: 0, message: m });
+      if (
+        m.kind === "accepted" &&
+        m.result.kind === "attachmentDownloadOpened" &&
+        pending.request.method === "attachment.download"
+      ) {
+        const { streamId, transferId, byteLength, digest } = m.result;
+        const state = this.pendingDownloads.get(transferId);
+        if (state && pending.request.payload.transferId === transferId) {
+          if (state.streamId === null) {
+            if (byteLength !== 0 || streamId !== this.lastId + 1)
+              throw Error("Missing attachment download stream");
+            this.lastId = streamId;
+            this.peer.receive.open(streamId);
+            state.streamId = streamId;
+            this.attachmentDownloads.set(streamId, state);
+          } else if (streamId !== state.streamId || byteLength !== state.byteLength) {
+            throw Error("Attachment stream did not match its receipt");
+          }
+          state.digest = digest;
+        }
+      }
       this.commands.delete(m.commandId);
       if (
         pending.reflectInCache &&
@@ -694,6 +899,9 @@ export class ThreadReplica {
         );
       } else pending.done.resolve(m);
       return;
+    }
+    if (m.kind === "subscription.ended") {
+      this.pendingDownloads.get(m.subscriptionId)?.result.reject(Error(m.reason));
     }
     if ("subscriptionId" in m)
       for (const s of this.streams.values())
@@ -712,6 +920,37 @@ export class ThreadReplica {
   private data(f: Extract<TransportFrame, { lane: "data" }>, size: number) {
     let message: unknown = f.message;
     if ("payload" in f) {
+      const attachment = this.attachmentDownloads.get(f.streamId);
+      if (attachment) {
+        if (
+          attachment.transferId !== f.message.transferId ||
+          attachment.byteLength === null ||
+          attachment.digest === null
+        )
+          throw Error("Unexpected attachment chunk");
+        attachment.chunks.push(f.payload.slice());
+        attachment.received += f.payload.byteLength;
+        this.peer.control(this.peer.receive.consume(f.streamId, size));
+        if (attachment.received === attachment.byteLength) {
+          const bytes = new Uint8Array(attachment.byteLength);
+          let offset = 0;
+          for (const chunk of attachment.chunks) {
+            bytes.set(chunk, offset);
+            offset += chunk.byteLength;
+          }
+          void this.byteDigest(bytes)
+            .then((actual) => {
+              if (actual !== attachment.digest) throw Error("Attachment digest mismatch");
+              attachment.result.resolve(bytes);
+            })
+            .catch((error: unknown) => {
+              attachment.result.reject(error instanceof Error ? error : Error(String(error)));
+            });
+        } else if (attachment.received > attachment.byteLength) {
+          throw Error("Attachment exceeded its declared length");
+        }
+        return;
+      }
       const t = this.parts.get(f.streamId);
       if (!t) throw Error("Undeclared page");
       if (t.transferId !== f.message.transferId) throw Error("Unexpected content transfer");
@@ -800,6 +1039,7 @@ export class ThreadReplica {
     for (const sub of this.streams.values()) sub.close();
     for (const { done } of this.commands.values()) done.reject(error);
     for (const { result } of this.reads.values()) result.reject(error);
+    for (const attachment of this.attachmentDownloads.values()) attachment.result.reject(error);
     for (const [streamId, state] of this.activityReads) {
       state.onError?.(error);
       this.closeActivityLocal(streamId, state);
@@ -808,6 +1048,7 @@ export class ThreadReplica {
     this.commands.clear();
     this.streams.clear();
     this.reads.clear();
+    this.attachmentDownloads.clear();
     this.parts.clear();
     this.receiptStreams.clear();
   }
