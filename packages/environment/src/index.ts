@@ -30,6 +30,7 @@ export { invokeExecutorTool, type ExecutorToolGrant } from "./executor-tools";
 export { InstanceLogins } from "./instance-login";
 export * from "./first-send";
 export * from "./first-send-store";
+export * from "./force-stop";
 export * from "./forge";
 export { GitHubAccounts, readGitHubConfig, githubConfigFile } from "./forge-account";
 export type {
@@ -51,6 +52,7 @@ export * from "./local-diff";
 export * from "./migrations";
 export * from "./ordinary-stop";
 export * from "./pairing";
+export * from "./process-owner";
 export type { EditableQueue } from "./queue";
 export type { InputQueue } from "./queue";
 export type { QueueEvent } from "./queue";

@@ -43,6 +43,8 @@ import { threadWork, type ReplayWriter, type WriterLifecycle } from "./thread-wo
 const methods = v.variant("method", [
   REQUEST_METHODS.stopRound.schema,
   REQUEST_METHODS.readStop.schema,
+  REQUEST_METHODS.forceStopRound.schema,
+  REQUEST_METHODS.readForceStop.schema,
   REQUEST_METHODS.configureExecutor.schema,
   REQUEST_METHODS.refreshExecutor.schema,
   REQUEST_METHODS.registerProject.schema,
@@ -285,6 +287,10 @@ async function openDurableWriter<H extends object>(
               case "round.stop":
               case "round.readStop":
                 receipt = stops.command(context, req);
+                break;
+              case "round.forceStop":
+              case "round.forceStopStatus":
+                receipt = transaction.services.forceStops.command(context, req);
                 break;
               case "worktree.prepare":
                 receipt = selectWorktreeBase(context, req.payload);
