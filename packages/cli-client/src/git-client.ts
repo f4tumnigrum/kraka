@@ -24,12 +24,14 @@ export async function connectGitClient(
   device: GitClientIdentity,
   install: (update: GitStatusUpdate) => void,
   directoryDiff = true,
+  terminal?: (update: import("@kraka/client-runtime").TerminalUpdate) => void,
 ) {
   const nonce = base64url(crypto.getRandomValues(new Uint8Array(32)));
   const url = new URL("/ws", endpoint);
   url.searchParams.set("nonce", nonce);
-  const socket = new WebSocket(url);
+  const socket = terminal ? new WebSocket(url, "kraka.thread.v1") : new WebSocket(url);
   socket.binaryType = "arraybuffer";
+  const disconnected = Promise.withResolvers<void>();
   const ready = Promise.withResolvers<void>();
   const timeout = setTimeout(() => fail(Error("Git handshake timed out")), 10000);
   let session: SubscriptionSession | undefined,
@@ -46,7 +48,11 @@ export async function connectGitClient(
     socket.close();
   }
   let signing = Promise.resolve();
-  async function request(method: string, payload: unknown): Promise<CommandReceipt> {
+  async function request(
+    method: string,
+    payload: unknown,
+    commandId: string = crypto.randomUUID(),
+  ): Promise<CommandReceipt> {
     const turn = signing.then(async () => {
       if (!hello || !session) throw Error("Git client disconnected");
       const body = {
@@ -58,7 +64,7 @@ export async function connectGitClient(
         challenge: hello.challenge,
         signer: device.signer,
         sequence: sequence + 1,
-        commandId: crypto.randomUUID(),
+        commandId,
         method,
         payload,
       };
@@ -102,6 +108,7 @@ export async function connectGitClient(
   socket.onclose = () => {
     session?.close();
     ready.reject(Error("Git socket closed"));
+    disconnected.resolve();
   };
   const receive = async (wire: WireMessage) => {
     if (!session) {
@@ -147,6 +154,7 @@ export async function connectGitClient(
         undefined,
         install,
         ({ target, granularity }) => status({ target, granularity }),
+        terminal,
       );
       session.peer.input(wire);
       const auth = {
@@ -178,6 +186,7 @@ export async function connectGitClient(
   await ready.promise;
   return {
     request,
+    disconnected: disconnected.promise,
     status,
     async diff(query: DiffRequest, cursor: string | null = null) {
       const r = await request("checkpoint.diff", { query, cursor });

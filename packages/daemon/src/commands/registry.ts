@@ -1,3 +1,4 @@
+import { run as terminal } from "./terminal";
 import { worktreeWorkerCommand, runWorktreeWorker } from "@kraka/environment";
 import { accessCli } from "../access";
 import { threadListCli } from "@kraka/cli-client";
@@ -16,6 +17,10 @@ const commands: [string, (args: string[]) => Promise<unknown>][] = [
   ["instance", instance],
   ["replay", replay],
   ["start", start],
+  ["terminal attach", terminal("attach")],
+  ["terminal detach", terminal("detach")],
+  ["terminal list", terminal("list")],
+  ["terminal open", terminal("open")],
   ["thread follow", follow],
   ["thread list", threadListCli],
 ];

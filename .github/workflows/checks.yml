@@ -85,6 +85,21 @@ jobs:
           name: acp-stdio-${{ matrix.os }}
           path: live.xml
           if-no-files-found: error
+      - name: Restore the terminal fixture versions for this run
+        id: terminal-manifest
+        uses: actions/cache/restore@v4
+        with:
+          key: terminal-fixture-${{ github.run_id }}-${{ runner.os }}-${{ runner.arch }}
+          path: ${{ runner.temp }}/terminal-fixture.json
+      - name: Freeze the native terminal fixture before running its cases
+        shell: bash
+        run: bun tools/fixtures/terminal-manifest.ts "$RUNNER_TEMP/terminal-fixture.json"
+      - name: Save the native terminal fixture versions for reruns
+        if: steps.terminal-manifest.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          key: terminal-fixture-${{ github.run_id }}-${{ runner.os }}-${{ runner.arch }}
+          path: ${{ runner.temp }}/terminal-fixture.json
       - name: Run ordinary live suites and verify their groups
         uses: ./.github/actions/live-suites
       - name: Verify signed instance login and Pi RPC evidence

@@ -96,3 +96,25 @@ test("reports precisely the skipped range for one viewer before replaying retain
     ),
   ).toMatchObject({ kind: "ok", value: { next: "20" } });
 });
+
+test("detach releases only its viewer", () => {
+  const intact = { ...viewer, next: pos("4") };
+  const detached = {
+    ...viewer,
+    subscriptionId: v.parse(SubscriptionIdSchema, "departed"),
+    next: pos("0"),
+  };
+  const block = {
+    ...viewer,
+    kind: "terminal.output" as const,
+    from: pos("4"),
+    to: pos("7"),
+    content: bytes,
+  };
+  expect(advanceTerminalCursor(detached, block, 3n).kind).toBe("rejected");
+  expect(advanceTerminalCursor(intact, block, 2n).kind).toBe("rejected");
+  expect(advanceTerminalCursor(intact, block, 3n)).toMatchObject({
+    kind: "ok",
+    value: { next: "7" },
+  });
+});

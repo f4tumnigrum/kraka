@@ -8,5 +8,6 @@ export { queues } from "./queues";
 export { rollbacks } from "./rollbacks";
 export { sessions } from "./sessions";
 export { settings } from "./settings";
+export { terminals } from "./terminals";
 export { todos } from "./todos";
 export { worktrees } from "./worktrees";
