@@ -2,7 +2,7 @@
 // Live shell bash
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { join } from "node:path";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as v from "valibot";
 import {
@@ -31,6 +31,7 @@ import {
   type ThreadCache,
   type ThreadReplica,
 } from "../../packages/client-runtime/src";
+import { removeFixtureState } from "../fixtures/replay-process";
 
 type Fixture = {
   f: Awaited<ReturnType<typeof startFirstSendFixture>>;
@@ -54,9 +55,8 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
-  if (installedCliDirectory)
-    await rm(installedCliDirectory, { recursive: true, force: true, maxRetries: 4 });
-}, 30000);
+  if (installedCliDirectory) await removeFixtureState(installedCliDirectory);
+}, 60000);
 
 async function runInstalledCli(args: string[]) {
   const child = Bun.spawn([installedCli, ...args], {

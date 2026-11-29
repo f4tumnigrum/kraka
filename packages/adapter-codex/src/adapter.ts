@@ -1,4 +1,5 @@
 import { historyUsage } from "./usage-history";
+import { discoverCodexHistory } from "./history";
 import * as v from "valibot";
 import { rewindCodex } from "./rollback";
 import { NativeRootTurnIdSchema, type AttemptId, type NativeSessionId } from "@kraka/protocol";
@@ -369,6 +370,12 @@ export function createCodexAdapter(
       return denied("unsupported");
     if (!("handle" in target)) {
       if (cmd.kind !== "service") return denied("unsupported");
+      if (cmd.request.kind === "discover") {
+        if (cmd.request.instance.instanceId !== instance.instanceId)
+          return denied("invalidCapabilitySnapshot");
+        const page = await discoverCodexHistory(launch, probe, cmd.request, now);
+        return page.kind === "ok" ? ok({ kind: "service", result: page.value }) : page;
+      }
       let rpc: CodexConnection | undefined;
       try {
         const request = cmd.request;

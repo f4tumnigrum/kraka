@@ -8,6 +8,7 @@ export { developmentPreviews } from "./development-previews";
 export { executors } from "./executors";
 export { forceStops } from "./force-stops";
 export { inputs } from "./inputs";
+export { publicationScratch } from "./publication-scratch";
 export { rollbacks } from "./rollbacks";
 export { stops } from "./stops";
 export { terminals } from "./terminals";
