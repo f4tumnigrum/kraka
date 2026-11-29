@@ -1,3 +1,4 @@
+import { ownDaemonDescendants } from "@kraka/environment";
 import { parseArgs } from "node:util";
 import { listenBrowserDaemon } from "../browser-daemon";
 export async function run(args: string[]) {
@@ -14,6 +15,7 @@ export async function run(args: string[]) {
   });
   if (!values["state-dir"] || !values.listen || !values.port || !/^\d+$/.test(values.port))
     throw new Error("Expected daemon --state-dir DIR --listen 127.0.0.1 --port N");
+  await ownDaemonDescendants();
   const listener = await listenBrowserDaemon(values["state-dir"], {
     host: values.listen,
     port: Number(values.port),

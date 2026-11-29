@@ -2,7 +2,14 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { InstancePublicationSchema, readInstancePublication } from "@kraka/environment";
 import * as v from "valibot";
-import { captureStderr, entry, fixture, terminate, within } from "./replay-process";
+import {
+  captureStderr,
+  entry,
+  fixture,
+  stopConnectedChild,
+  terminate,
+  within,
+} from "./replay-process";
 export const productRoot = resolve(import.meta.dir, "../..");
 export type Fault =
   | "locked"
@@ -44,7 +51,7 @@ export function launchWriter(
       stdin: point === "codex" ? "pipe" : "ignore",
       stdout: "pipe",
       stderr: "pipe",
-      ...(ipc && { ipc }),
+      ...(ipc || point !== "codex" ? { ipc: ipc ?? (() => {}) } : {}),
     },
   );
   const { tail: stderrTail, drained: stderr } = captureStderr(child.stderr);
@@ -96,13 +103,17 @@ export function launchWriter(
     stderrTail,
     async stop() {
       try {
-        if (child.stdin && child.exitCode === null && child.signalCode === null) {
+        if (!child.stdin) {
+          await stopConnectedChild(child);
+          return;
+        }
+        if (child.exitCode === null && child.signalCode === null) {
           await child.stdin.end();
           const code = await within(child.exited, 10000, "Codex writer shutdown");
           if (code !== 0) throw Error(`Codex writer exited with ${code}: ${await stderr}`);
         }
       } finally {
-        await terminate(child, point === "settings" && ipc ? () => child.disconnect() : undefined);
+        await terminate(child);
         await Promise.all([drained, stderr]);
       }
     },

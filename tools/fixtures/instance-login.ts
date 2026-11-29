@@ -27,6 +27,7 @@ const notice = v.variant("kind", [
 ]);
 async function create(dir: string) {
   const cleanup: (() => unknown)[] = [];
+  const caches: SqliteThreadCache[] = [];
   const publicValues: unknown[] = [];
   const deviceValues: { A: unknown[]; B: unknown[] } = { A: [], B: [] };
   const logs: string[] = [];
@@ -41,6 +42,13 @@ async function create(dir: string) {
       } catch (e) {
         errors.push(e);
       }
+    for (const cache of caches.splice(0)) {
+      try {
+        cache.close();
+      } catch (error) {
+        errors.push(error);
+      }
+    }
     if (errors.length) throw new AggregateError(errors, "Login fixture shutdown failed");
   }
   try {
@@ -140,7 +148,7 @@ async function create(dir: string) {
     );
     async function connect(device: Client, id: Profile) {
       const cache = new SqliteThreadCache(join(dir, id + "-cache.sqlite"), device.principal.id);
-      cleanup.push(() => cache.close());
+      caches.push(cache);
       const s = await connectReplica(
         ready.kind === "ready" ? ready.instance.endpoint : "",
         pair.identity,
