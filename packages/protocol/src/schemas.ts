@@ -1,4 +1,15 @@
 import { ExecutorTurnUpdateSchema } from "./executor-instance";
+import {
+  AttachmentClaimAddressSchema,
+  AttachmentClaimStateSchema,
+  AttachmentDownloadSourceSchema,
+  AttachmentOwnerSchema,
+  AttachmentRefusalSchema,
+  AttachmentTargetSchema,
+  AttachmentUploadStatusSchema,
+  UploadedAttachmentSchema,
+  WorkspaceAssetSourceSchema,
+} from "./attachments";
 import { ReplayRunRequestSchema, ReplayTurnUpdateSchema } from "./replay";
 import { DeviceRegistrationSchema } from "./device-registration";
 import { AccessChangeSchema, UnusedInviteSchema } from "./access-management";
@@ -165,6 +176,15 @@ import {
   UpgradeRequestSchema,
 } from "./upgrades";
 export const protocolSchemas = {
+  AttachmentClaimAddress: AttachmentClaimAddressSchema,
+  AttachmentClaimState: AttachmentClaimStateSchema,
+  AttachmentDownloadSource: AttachmentDownloadSourceSchema,
+  AttachmentOwner: AttachmentOwnerSchema,
+  AttachmentRefusal: AttachmentRefusalSchema,
+  AttachmentTarget: AttachmentTargetSchema,
+  AttachmentUploadStatus: AttachmentUploadStatusSchema,
+  UploadedAttachment: UploadedAttachmentSchema,
+  WorkspaceAssetSource: WorkspaceAssetSourceSchema,
   ExecutorTurnUpdate: ExecutorTurnUpdateSchema,
   ReplayRunRequest: ReplayRunRequestSchema,
   ReplayTurnUpdate: ReplayTurnUpdateSchema,

@@ -14,10 +14,18 @@ export class FlowReceiver {
   private highest = 0;
   private controlOffset = 0;
   constructor(readonly epoch: ConnectionId) {}
+  private nextAssigned = 2_147_483_647;
+  assign() {
+    if (this.nextAssigned <= this.highest || this.streams.size >= limits.maxActiveDataStreams)
+      throw Error("Receive stream capacity exhausted");
+    const id = this.nextAssigned--;
+    this.streams.set(id, { received: 0, consumed: 0, transfer: null });
+    return id;
+  }
   open(id: number) {
     if (
       id !== this.highest + 1 ||
-      id > 2_147_483_647 ||
+      id > this.nextAssigned ||
       this.streams.size >= limits.maxActiveDataStreams
     )
       throw new Error("Invalid receive stream");
