@@ -107,11 +107,25 @@ export async function dispatchWindowsService(
   });
   try {
     await Promise.race([started.promise, earlyExit]);
-    await runWriter(
-      spec,
-      () => report(status.running),
-      Promise.race([stopping.promise, earlyExit]),
-    );
+    let stopRequested = false;
+    const stop = Promise.race([stopping.promise, earlyExit]).finally(() => {
+      stopRequested = true;
+    });
+    stop.catch(() => {});
+    // This process is the stable launcher. A writer that ends after the active release changed
+    // has handed over to that release, so the selected one starts in its place. A writer that
+    // ends under an unchanged selection stops the service.
+    for (;;) {
+      const current = await readActiveRelease(spec.root);
+      try {
+        await runWriter(spec, current, () => stopRequested || report(status.running), stop);
+        break;
+      } catch (error) {
+        if (stopRequested || (await readActiveRelease(spec.root)).version === current.version)
+          throw error;
+        trace.publish({ kind: "handover", from: current.version });
+      }
+    }
     report(status.stopped);
   } catch (error) {
     trace.publish({ kind: "failed", error: String(error) });
@@ -127,8 +141,12 @@ export async function dispatchWindowsService(
   }
 }
 
-async function runWriter(spec: ServiceSpec, ready: () => void, stop: Promise<void>) {
-  const current = await readActiveRelease(spec.root);
+async function runWriter(
+  spec: ServiceSpec,
+  current: Awaited<ReturnType<typeof readActiveRelease>>,
+  ready: () => void,
+  stop: Promise<void>,
+) {
   const child = Bun.spawn(
     [current.executable, "service", "worker", "--state-dir", spec.stateDirectory],
     { stdin: "pipe", stdout: "pipe", stderr: "ignore" },
