@@ -29,6 +29,7 @@ import { nativeService } from "../packages/daemon/src/service/host";
 import { readActiveRelease } from "../packages/client-runtime/hosts/installed-release";
 import { startUpgradeReleasePeer } from "./fixtures/upgrade-release-peer";
 import { openDeviceCredentials } from "../packages/cli-client/src";
+import { openAccessHost } from "../packages/daemon/src/access";
 
 const directory = process.env.CASE_DIR;
 if (!directory) console.info("Upgrade recovery cases unselected (CASE_DIR absent)");
@@ -250,6 +251,36 @@ async function beginUpgrade(crashPoint: CrashPoint | null, healthFailure = false
   );
   if (!pub) throw Error("Missing service publication");
   const device = await openDeviceCredentials(join(service.site.client, "device.sqlite"));
+  const accessHost = await openAccessHost(service.site.state, {
+    present: async () => true,
+    approve: async () => true,
+  });
+  try {
+    const ownerGrant = await accessHost.trusted.grantOwnerUpgrade({
+      environmentId: service.identity.id,
+      deviceId: device.deviceId,
+      keyId: device.keyId,
+      commandId: commandId(),
+    });
+    if (!ownerGrant)
+      throw Error(
+        "Fixture owner could not grant environment.upgrade " +
+          JSON.stringify({
+            operation: "host.grantOwnerUpgrade",
+            actor: service.principal,
+            signer: { deviceId: device.deviceId, keyId: device.keyId },
+            target: { kind: "environment", environmentId: service.identity.id },
+            accessHostEnvironment: accessHost.identity.id,
+            registeredOwner: !!accessHost.store.registeredOwner(
+              device.deviceId,
+              device.keyId,
+              device.publicKey,
+            ),
+          }),
+      );
+  } finally {
+    accessHost.close();
+  }
   const connection = await connectDevice(
     new URL(pub.endpoint.replace(/^ws:/, "http:")).origin,
     service.identity,
@@ -263,18 +294,6 @@ async function beginUpgrade(crashPoint: CrashPoint | null, healthFailure = false
       device.close();
     },
   };
-  const grant = await connection.request({
-    method: "access.grant",
-    commandId: commandId(),
-    payload: {
-      target: { kind: "environment", environmentId: service.identity.id },
-      principalId: service.principal.id,
-      permission: "environment.upgrade",
-      inheritance: "targetOnly",
-      modeCeiling: "open",
-    },
-  });
-  if (grant.kind !== "accepted") throw Error("Fixture could not grant upgrade permission");
   const terminal = await waitOpenTerminal(connection, service.threadId);
   const command = v.parse(ProtocolCommandIdSchema, crypto.randomUUID());
   const upgradeReceipt = await connection.request({

@@ -86,8 +86,9 @@ function managerVersion() {
     return nativeCommand([
       "powershell.exe",
       "-NoProfile",
+      "-NonInteractive",
       "-Command",
-      "(Get-Item ($env:SystemRoot+'\\System32\\services.exe')).VersionInfo.FileVersion",
+      "$ProgressPreference='SilentlyContinue'; (Get-Item ($env:SystemRoot+'\\System32\\services.exe')).VersionInfo.FileVersion",
     ]).text;
   nativeCommand(["systemctl", "--user", "show-environment"]);
   const version = nativeCommand(["systemctl", "--version"]).text.split("\n")[0];

@@ -13,7 +13,7 @@ function powershell(script: string, env: Record<string, string>, interactive = f
       ...(interactive ? [] : ["-NonInteractive"]),
       "-EncodedCommand",
       Buffer.from(
-        "$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); " +
+        "$ProgressPreference='SilentlyContinue'; $ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); " +
           script,
         "utf16le",
       ).toString("base64"),

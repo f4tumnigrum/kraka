@@ -1,5 +1,6 @@
 param([ValidateSet("prepare","claim","duplicate","remove")][string]$Action,[string]$Root,[string]$Name)
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $Name -notmatch '^kraka[0-9a-f]{12}$') { throw 'Disposable Windows runner required' }
 $credential = Join-Path $Root 'credential.xml'
 if ($Action -eq 'prepare') {
