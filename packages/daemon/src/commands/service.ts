@@ -3,7 +3,7 @@ import { realpath } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import { readActiveRelease } from "@kraka/client-runtime/installed-release";
 import { startForeground } from "../foreground";
-import { serviceSpec, hostService, nativeService } from "../service/host";
+import { serviceSpec, hostService, nativeService, serviceStatus } from "../service/host";
 export function serviceCommand(action: "install" | "status" | "repair" | "start" | "worker") {
   return async (args: string[]) => {
     const { values } = parseArgs({
@@ -18,6 +18,10 @@ export function serviceCommand(action: "install" | "status" | "repair" | "start"
     });
     const dir = values["state-dir"];
     if (typeof dir !== "string" || !dir) throw Error("Missing service state directory");
+    if (action === "status") {
+      console.log(JSON.stringify(await serviceStatus({ stateDirectory: dir })));
+      return;
+    }
     const spec = await serviceSpec(dir);
     const selected = await readActiveRelease(spec.root);
     if (action === "start" || action === "worker") {
@@ -50,10 +54,6 @@ export function serviceCommand(action: "install" | "status" | "repair" | "start"
       spec,
       typeof values["credential-file"] === "string" ? values["credential-file"] : undefined,
     );
-    if (action === "status") {
-      console.log(JSON.stringify(await port.inspect()));
-      return;
-    }
     const change = await port[action]();
     if (change.status.state === "broken" || change.status.state === "absent") process.exitCode = 1;
     else if (action === "install" || change.result === "repaired") {

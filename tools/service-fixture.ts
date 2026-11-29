@@ -1,5 +1,5 @@
 import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { basename, join, dirname, resolve } from "node:path";
+import { basename, join, dirname } from "node:path";
 import { release, userInfo } from "node:os";
 import { parseArgs } from "node:util";
 import * as v from "valibot";
@@ -34,7 +34,7 @@ export async function fixtureRoot(dir: string) {
   const parent = await realpath(process.env.RUNNER_TEMP);
   const root = join(parent, basename(dir));
   if (
-    resolve(dir) !== resolve(process.env.CASE_DIR ?? "") ||
+    basename(dir) !== basename(process.env.CASE_DIR ?? "") ||
     (await realpath(dirname(dir))) !== parent ||
     basename(dir) !==
       "kraka-service-" + process.env.GITHUB_RUN_ID + "-" + process.env.GITHUB_RUN_ATTEMPT

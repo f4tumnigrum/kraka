@@ -26,10 +26,13 @@ async function launch() {
   const threadId = v.parse(ThreadIdSchema, app.commandLine.getSwitchValue("thread-id"));
   const appDir = app.getAppPath();
   const prefix = join(appDir, "..");
-  const { executable: bin } = await readActiveRelease(prefix);
+
   const stateDir = app.commandLine.getSwitchValue("state-dir");
   if (!stateDir) throw Error("Missing environment state directory");
-  const instances = desktopInstances(bin, stateDir);
+  const instances = desktopInstances(
+    async () => (await readActiveRelease(prefix)).launcher,
+    stateDir,
+  );
   const profile = await openDesktopProfile(app.getPath("userData"), environmentId, threadId);
   const routeId = v.parse(RouteIdSchema, environmentId + "-local");
   const document = pathToFileURL(join(appDir, "thread.html"));

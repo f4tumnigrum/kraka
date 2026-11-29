@@ -1,4 +1,4 @@
-import { basename } from "node:path";
+import { basename, join } from "node:path";
 import { lstat, link } from "node:fs/promises";
 import { readActiveRelease } from "@kraka/client-runtime/installed-release";
 import type { ManagerRecord } from "@kraka/environment";
@@ -58,18 +58,17 @@ export function windowsService(spec: ServiceSpec, credentialFile?: string) {
   };
   const run = (s: string) => powershell(s, environment);
   async function inspect(): Promise<ManagerRecord> {
-    const { executable } = await readActiveRelease(spec.root);
     const raw = powershell(
       query +
         `if ($s) {
       $writer=0
       if ($s.ProcessId) {
-        $children=@(Get-CimInstance Win32_Process -Filter ("ParentProcessId="+$s.ProcessId) | Where-Object {$_.ExecutablePath -eq $env:KRAKA_SELECTED})
+        $children=@(Get-CimInstance Win32_Process -Filter ("ParentProcessId="+$s.ProcessId) | Where-Object { $_.ExecutablePath -and [IO.Path]::GetFileName($_.ExecutablePath) -ieq 'kraka.exe' -and [IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName($_.ExecutablePath)) -ieq $env:KRAKA_RELEASES })
         if ($children.Count -eq 1) {$writer=$children[0].ProcessId}
       }
       $s | Select-Object DisplayName,PathName,StartName,State,ProcessId,@{Name='writer';Expression={[int]$writer}} | ConvertTo-Json -Compress
     }`,
-      { ...environment, KRAKA_SELECTED: executable },
+      { ...environment, KRAKA_RELEASES: join(spec.root, "releases") },
     );
     if (!raw) return { kind: "absent" };
     const record = v.parse(recordSchema, JSON.parse(raw));

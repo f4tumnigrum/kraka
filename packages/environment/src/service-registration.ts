@@ -118,7 +118,12 @@ export function serviceManager(input: {
       await manager.repair();
       change = "repaired";
     }
-    const status = await inspect();
+    let status = await inspect();
+    if (repair && status.reason === "versionMismatch") {
+      await manager.start(true);
+      change = "repaired";
+      status = await inspect();
+    }
     return { result: status.state === "broken" ? status.reason : change, status };
   }
   return {

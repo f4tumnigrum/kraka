@@ -12,21 +12,25 @@ const identity = v.object({
   instanceId: HostInstanceIdSchema,
   endpoint: v.string(),
 });
-export function desktopInstances(executable: string, stateDir: string) {
+export function desktopInstances(executable: () => Promise<string>, stateDir: string) {
   let owned: { instance: v.InferOutput<typeof identity>; stop(): Promise<void> } | null = null;
   const read = async () =>
     v.parse(
       v.nullable(identity),
       JSON.parse(
         (
-          await promisify(execFile)(executable, ["instance", "--state-dir", stateDir, "--json"], {
-            timeout: 15000,
-          })
+          await promisify(execFile)(
+            await executable(),
+            ["instance", "--state-dir", stateDir, "--json"],
+            {
+              timeout: 15000,
+            },
+          )
         ).stdout,
       ),
     );
   async function start(): Promise<"running" | "externallyOwned"> {
-    const child = spawn(executable, ["desktop-start", "--state-dir", stateDir], {
+    const child = spawn(await executable(), ["desktop-start", "--state-dir", stateDir], {
       stdio: ["pipe", "pipe", "ignore"],
     });
     const exit = once(child, "close");
