@@ -179,12 +179,19 @@ async function openScenario(dir: string, stop: string) {
     try {
       await disconnect();
       if (active) {
-        active.client.close();
+        const writer = active;
+        writer.client.close();
         try {
-          await control("close");
-          await active.child.exited;
+          if (writer.child.exitCode === null && writer.child.signalCode === null) {
+            try {
+              await control("close");
+            } catch (error) {
+              if (writer.child.exitCode === null && writer.child.signalCode === null) throw error;
+            }
+          }
+          await writer.child.exited;
         } finally {
-          await terminate(active.child);
+          await terminate(writer.child);
         }
       }
     } finally {

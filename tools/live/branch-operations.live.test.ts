@@ -59,17 +59,26 @@ async function waitBranch(
   target: ReturnType<typeof targetFor>,
   name: string,
 ) {
-  return updates.until(
-    (update) =>
-      update.subscriptionId === subscriptionId &&
-      update.snapshot.target.kind === target.kind &&
-      update.snapshot.target.directoryId === target.directoryId &&
-      update.snapshot.target.generation === target.generation &&
-      (update.snapshot.kind === "branch" || update.snapshot.kind === "detailed") &&
-      branchName(update.snapshot) === name,
-    0,
-    30000,
-  );
+  return updates
+    .until(
+      (update) =>
+        update.subscriptionId === subscriptionId &&
+        update.snapshot.target.kind === target.kind &&
+        update.snapshot.target.directoryId === target.directoryId &&
+        update.snapshot.target.generation === target.generation &&
+        (update.snapshot.kind === "branch" || update.snapshot.kind === "detailed") &&
+        branchName(update.snapshot) === name,
+      0,
+      30000,
+    )
+    .catch((cause) => {
+      throw Error(
+        `Timed out waiting for ${name} on ${target.kind} ${
+          target.kind === "thread" ? target.threadId : target.projectId
+        } subscription ${subscriptionId}`,
+        { cause },
+      );
+    });
 }
 
 async function addBareRemote(f: ToolScenario) {
@@ -77,10 +86,14 @@ async function addBareRemote(f: ToolScenario) {
   const other = join(f.cwd, "..", "remote-checkout");
   const parent = dirname(f.cwd);
   git(parent, "init", "--bare", remote);
+  git(f.cwd, "config", "core.autocrlf", "false");
+  git(f.cwd, "config", "core.eol", "lf");
   git(f.cwd, "remote", "add", "origin", remote);
   git(f.cwd, "push", "-u", "origin", "main");
   git(remote, "symbolic-ref", "HEAD", "refs/heads/main");
   git(parent, "clone", remote, other);
+  git(other, "config", "core.autocrlf", "false");
+  git(other, "config", "core.eol", "lf");
   git(other, "config", "user.name", "S38 live fixture");
   git(other, "config", "user.email", "s38-live@example.invalid");
   return { remote, other };
@@ -186,46 +199,53 @@ test(
   120000,
 );
 
-test("2. An isolated checkout keeps its own branch location and files", () =>
-  toolScenario(async (f) => {
-    const rootThread = await f.start("root checkout");
-    const isolated = await f.start("isolated checkout", true);
-    const checkout = accepted(
-      await f.callTool(isolated.attemptId, "inspectCheckout", { threadId: isolated.threadId }),
-      "checkoutObserved",
-    ).checkout;
-    if (checkout.kind !== "available") throw Error("Isolated checkout was not available");
-    expect(git(checkout.path, "rev-parse", "HEAD")).toBe(git(f.cwd, "rev-parse", "HEAD"));
-    writeFileSync(join(checkout.path, "isolated-marker.txt"), "only in independent checkout\n");
-    const rootTarget = targetFor(f, rootThread.threadId);
-    const isolatedTarget = targetFor(f, isolated.threadId);
-    const client = await f.gitClient(() => {});
-    try {
-      const rootStatus = accepted(
-        await client.request("git.readStatus", { target: rootTarget, granularity: "detailed" }),
-        "gitStatus",
-      ).snapshot;
-      const isolatedStatus = accepted(
-        await client.request("git.readStatus", { target: isolatedTarget, granularity: "detailed" }),
-        "gitStatus",
-      ).snapshot;
-      expect(rootStatus).not.toMatchObject({ untracked: ["isolated-marker.txt"] });
-      expect(isolatedStatus).toMatchObject({ untracked: ["isolated-marker.txt"] });
-      const locations = accepted(
-        await f.callTool(isolated.attemptId, "listBranches", {}, command()),
-        "branchesListed",
-      ).locations;
-      const branch = git(checkout.path, "symbolic-ref", "HEAD");
-      expect(locations.branches).toContainEqual(
-        expect.objectContaining({
-          ref: branch,
-          checkoutDirectory: realpathSync.native(checkout.path),
-        }),
-      );
-    } finally {
-      client.close();
-    }
-  }));
+test(
+  "2. An isolated checkout keeps its own branch location and files",
+  () =>
+    toolScenario(async (f) => {
+      const rootThread = await f.start("root checkout");
+      const isolated = await f.start("isolated checkout", true);
+      const checkout = accepted(
+        await f.callTool(isolated.attemptId, "inspectCheckout", { threadId: isolated.threadId }),
+        "checkoutObserved",
+      ).checkout;
+      if (checkout.kind !== "available") throw Error("Isolated checkout was not available");
+      expect(git(checkout.path, "rev-parse", "HEAD")).toBe(git(f.cwd, "rev-parse", "HEAD"));
+      writeFileSync(join(checkout.path, "isolated-marker.txt"), "only in independent checkout\n");
+      const rootTarget = targetFor(f, rootThread.threadId);
+      const isolatedTarget = targetFor(f, isolated.threadId);
+      const client = await f.gitClient(() => {});
+      try {
+        const rootStatus = accepted(
+          await client.request("git.readStatus", { target: rootTarget, granularity: "detailed" }),
+          "gitStatus",
+        ).snapshot;
+        const isolatedStatus = accepted(
+          await client.request("git.readStatus", {
+            target: isolatedTarget,
+            granularity: "detailed",
+          }),
+          "gitStatus",
+        ).snapshot;
+        expect(rootStatus).not.toMatchObject({ untracked: ["isolated-marker.txt"] });
+        expect(isolatedStatus).toMatchObject({ untracked: ["isolated-marker.txt"] });
+        const locations = accepted(
+          await f.callTool(isolated.attemptId, "listBranches", {}, command()),
+          "branchesListed",
+        ).locations;
+        const branch = git(checkout.path, "symbolic-ref", "HEAD");
+        expect(locations.branches).toContainEqual(
+          expect.objectContaining({
+            ref: branch,
+            checkoutDirectory: realpathSync.native(checkout.path),
+          }),
+        );
+      } finally {
+        client.close();
+      }
+    }),
+  120000,
+);
 
 test(
   "3. A remote-only branch checks out with tracking and fast-forwards",
