@@ -5,6 +5,7 @@ export type GitStep = { step: string; ms: number };
 type CaptureTrace = { steps: GitStep[]; lockWaitMs: number };
 type StartupStep =
   | "writerLock"
+  | "upgradePreflight"
   | "databaseAndQueues"
   | "owner"
   | "access"
@@ -52,7 +53,12 @@ type StartupDetail =
   | "access.identity"
   | "access.tables"
   | "access.commit"
-  | "access.key";
+  | "access.key"
+  | "upgrade.pointer.read"
+  | "upgrade.state.read"
+  | "upgrade.release.hash"
+  | "upgrade.database.header"
+  | "upgrade.recovery";
 type StartupTrace = {
   active: boolean;
   gitProcesses: number;

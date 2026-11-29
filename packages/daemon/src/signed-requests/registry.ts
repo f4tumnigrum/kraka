@@ -15,6 +15,7 @@ import { executor } from "./executor";
 import { forgeRead } from "./forge";
 import { settings } from "./settings";
 import { preview } from "./preview";
+import { upgrade } from "./upgrade";
 import type { Request, RequestContext } from "./context";
 import type { CommandReceipt } from "@kraka/protocol";
 
@@ -55,6 +56,7 @@ const routes = new Map<
   route("checkpoint.retryFiles", rollback),
   route("checkpoint.rollback", rollback),
   route("checkpoint.rollbackDialogue", rollback),
+  route("environment.upgrade", upgrade),
   route("executor.cancelLogin", executor),
   route("executor.configure", executor),
   route("executor.readLogin", executor),

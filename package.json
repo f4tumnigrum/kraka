@@ -12,7 +12,7 @@
   ],
   "scripts": {
     "format:check": "biome format .",
-    "lint": "biome lint . && bun run check:boundaries && bun run check:test-timeouts",
+    "lint": "biome lint . --diagnostic-level=error && bun run check:boundaries && bun run check:test-timeouts",
     "typecheck": "bun check && bun check --project packages/client-runtime/tsconfig.json && bun check --project packages/browser-host/tsconfig.json",
     "test": "bun test",
     "build": "bun tools/prepare-package-output.ts && bun run --filter '*' build",
