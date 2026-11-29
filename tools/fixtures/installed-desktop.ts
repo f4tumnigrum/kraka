@@ -26,6 +26,7 @@ export async function installDesktop(prefix: string) {
     entrypoints: [join(import.meta.dir, "desktop-observations.ts")],
     target: "node",
     format: "cjs",
+    external: ["electron"],
     outdir: prefix,
     naming: "desktop-observations.cjs",
   });
@@ -37,6 +38,7 @@ export async function launchInstalledDesktop(input: {
   stateDir: string;
   environmentId: EnvironmentId;
   threadId: ThreadId;
+  startOwned?: boolean;
 }) {
   if (process.env.CI !== "true") throw Error("Electron 只在 CI 运行");
   const { installPrefix, profileDir, stateDir, environmentId, threadId } = input;
@@ -49,6 +51,7 @@ export async function launchInstalledDesktop(input: {
   const app = await _electron.launch({
     executablePath: executable,
     args: [
+      ...(input.startOwned ? ["--kraka-fixture-confirm-quit"] : []),
       "-r",
       join(installPrefix, "desktop-observations.cjs"),
       ...(process.platform === "linux" ? ["--disable-setuid-sandbox"] : []),
@@ -89,6 +92,22 @@ export async function launchInstalledDesktop(input: {
   try {
     const page = await app.firstWindow(),
       output = page.locator("output[data-installed]");
+    if (input.startOwned) {
+      await page.waitForLoadState();
+      await page.evaluate(
+        async ({ environmentId }) => {
+          const bridge = Reflect.get(globalThis, "desktop");
+          if ((await bridge.localEnvironment({ action: "start" })) !== "running")
+            throw Error("Desktop did not start its own writer");
+          if (
+            (await bridge.connectRoute({ environmentId, routeId: environmentId + "-local" })) !==
+            "ready"
+          )
+            throw Error("Desktop did not connect");
+        },
+        { environmentId },
+      );
+    }
     await output.waitFor({ state: "attached", timeout: 30000 });
     const read = async () =>
       v.parse(installedRecord, JSON.parse((await output.getAttribute("data-installed")) ?? "null"));

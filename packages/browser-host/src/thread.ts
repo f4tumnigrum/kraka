@@ -448,6 +448,15 @@ export async function openBrowserThread(input: BrowserSessionInput, threadId: Th
         return null;
       return replica.rpc("todo.answer", payload);
     },
+    async readCurrentHistory() {
+      const head = installation?.state.installed;
+      if (!current() || !replica || !head) return null;
+      return replica.history(
+        head,
+        null,
+        (row) => !("threadId" in row.value) || row.value.threadId === threadId,
+      );
+    },
     async readAnswer(
       todoRequestId: Extract<
         SignedRequest,

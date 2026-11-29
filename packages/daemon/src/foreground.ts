@@ -40,10 +40,17 @@ async function openBrowser(url: string) {
   if ((await child.exited) !== 0) throw Error("Browser opener failed");
 }
 
-export async function startForeground(stateDir: string, mode: "print" | "open") {
+export async function startForeground(
+  stateDir: string,
+  mode: "print" | "open" | "service" | "desktop",
+) {
   return measureWriterStartup((mark) => openForeground(stateDir, mode, mark));
 }
-async function openForeground(stateDir: string, mode: "print" | "open", mark: WriterStartupMark) {
+async function openForeground(
+  stateDir: string,
+  mode: "print" | "open" | "service" | "desktop",
+  mark: WriterStartupMark,
+) {
   await ownDaemonDescendants();
   const dir = await ownedDirectory(stateDir);
   const lock = await openWriter(
@@ -83,51 +90,64 @@ async function openForeground(stateDir: string, mode: "print" | "open", mark: Wr
     cleanup.push(() => store.db.close(true));
     const executors = new ExecutorInstances(store);
     cleanup.push(() => executors.close());
-    const local = await openDeviceCredentials(clientDeviceFile());
+    const local =
+      mode === "service" || mode === "desktop"
+        ? null
+        : await openDeviceCredentials(clientDeviceFile());
     mark("owner");
-    cleanup.push(local.close);
+    if (local) cleanup.push(local.close);
     let confirmed = false;
     const host = await openAccessHost(dir, {
       present: async () => confirmed && process.stdin.isTTY === true,
       approve: async (d) =>
         confirmed &&
         d.operation === "bootstrap" &&
-        d.deviceId === local.deviceId &&
-        d.keyId === local.keyId &&
-        d.publicKey === local.publicKey,
+        d.deviceId === local?.deviceId &&
+        d.keyId === local?.keyId &&
+        d.publicKey === local?.publicKey,
     });
     mark("access");
     cleanup.push(host.close);
     const environmentId = host.identity.id;
-    const localProject = registerProject({
-      environmentId,
-      transaction: store,
-      realPath: process.cwd(),
-      commandId: commandId(),
-      actor: {
-        id: v.parse(PrincipalIdSchema, "foreground-host"),
-        environmentId,
-        allows: (right) => right === "workspace.change",
-      },
-    });
-    if (localProject.kind !== "accepted" || localProject.result.kind !== "projectRegistered")
-      throw Error("Cannot register foreground working directory");
-    const projectId = localProject.result.project.id;
-    host.store.provisionProject(projectId);
-    const target = { kind: "project", projectId } as const;
-    const invite = createPairingInvite(
-      environmentId,
-      v.parse(PairingInviteIdSchema, crypto.randomUUID()),
-      target,
-      Date.now(),
-    );
-    if ((await host.store.create(invite)) !== "created")
-      throw Error("Cannot create pairing invitation");
+    const pairing =
+      mode === "service" || mode === "desktop"
+        ? null
+        : await (async () => {
+            const localProject = registerProject({
+              environmentId,
+              transaction: store,
+              realPath: process.cwd(),
+              commandId: commandId(),
+              actor: {
+                id: v.parse(PrincipalIdSchema, "foreground-host"),
+                environmentId,
+                allows: (right) => right === "workspace.change",
+              },
+            });
+            if (
+              localProject.kind !== "accepted" ||
+              localProject.result.kind !== "projectRegistered"
+            )
+              throw Error("Cannot register foreground working directory");
+            const projectId = localProject.result.project.id;
+            host.store.provisionProject(projectId);
+            const target = { kind: "project", projectId } as const;
+            const invite = createPairingInvite(
+              environmentId,
+              v.parse(PairingInviteIdSchema, crypto.randomUUID()),
+              target,
+              Date.now(),
+            );
+            if ((await host.store.create(invite)) !== "created")
+              throw Error("Cannot create pairing invitation");
+            return { projectId, target, invite };
+          })();
     const work = threadWork(
       store,
       host,
       {
         get id() {
+          if (!local) return host.store.environmentOwner();
           const owner = host.store.registeredOwner(local.deviceId, local.keyId, local.publicKey);
           if (!owner) throw Error("Foreground owner unavailable");
           return owner.principal.id;
@@ -181,7 +201,7 @@ async function openForeground(stateDir: string, mode: "print" | "open", mark: Wr
     };
     const applications = new Map<string, PairingPending>();
     host.port.pairingPending = (p) => {
-      if (p.inviteId === invite.inviteId) {
+      if (p.inviteId === pairing?.invite.inviteId) {
         applications.set(p.requestId, p);
         emit(p);
       }
@@ -196,17 +216,21 @@ async function openForeground(stateDir: string, mode: "print" | "open", mark: Wr
     };
     host.port.confirmInstance = (nonce) =>
       nonce.endsWith("?idle") && (executors.active.size || work.busy) ? null : lock.confirm(nonce);
-    host.port.configuration.description = {
-      owner: "foreground",
-      platform:
-        process.platform === "win32"
-          ? "windows"
-          : process.platform === "darwin"
-            ? "macos"
-            : "linux",
-      onLastWindow: "keepRunning",
-      onDesktopQuit: "keepRunning",
-    };
+    const platform =
+      process.platform === "win32" ? "windows" : process.platform === "darwin" ? "macos" : "linux";
+    host.port.configuration.description =
+      mode === "desktop"
+        ? platform === "macos"
+          ? { owner: "desktop", platform, onLastWindow: "keepRunning", onDesktopQuit: "stop" }
+          : { owner: "desktop", platform, onLastWindow: "stop", onDesktopQuit: "stop" }
+        : {
+            owner: mode === "service" ? "service" : "foreground",
+            platform,
+            onLastWindow: "keepRunning",
+            onDesktopQuit: "keepRunning",
+          };
+    if (mode === "service")
+      host.port.configuration.upgrade = { phase: "idle", activeVersion: lock.lease.version };
     const browserOrigin = process.env.KRAKA_BROWSER_ORIGIN;
     if (browserOrigin && !browserOrigin.startsWith("https://"))
       throw Error("Private browser route requires HTTPS");
@@ -227,6 +251,18 @@ async function openForeground(stateDir: string, mode: "print" | "open", mark: Wr
     if (process.connected) process.once("disconnect", close);
     process.once("SIGINT", close);
     process.once("SIGTERM", close);
+    if (!pairing || !local) {
+      if (mode === "desktop") {
+        const parent = createInterface({ input: process.stdin });
+        parent.on("line", (line) => {
+          if (line === "stop-owned") parent.close();
+        });
+        parent.once("close", () => void close());
+        cleanup.push(() => parent.close());
+      }
+      return close;
+    }
+    const { projectId, invite, target } = pairing;
     const url = new URL("/", listener.origin);
     url.hash = new URLSearchParams({
       environmentId,
@@ -243,6 +279,7 @@ async function openForeground(stateDir: string, mode: "print" | "open", mark: Wr
         url: url.href,
         expiresAt: invite.expiresAt,
       });
+    if (!local) return;
     const ownerCode = randomInt(1_000_000).toString().padStart(6, "0");
     const existing = local.load(environmentId);
     if (existing?.kind !== "registered")
@@ -265,6 +302,7 @@ async function openForeground(stateDir: string, mode: "print" | "open", mark: Wr
       if (line === "register " + ownerCode && !confirmed) {
         confirmed = true;
         try {
+          if (!local) throw Error("Owner unavailable");
           if (!host.store.registeredOwner(local.deviceId, local.keyId, local.publicKey))
             await host.trusted.confirm({
               kind: "bootstrap",
@@ -291,6 +329,7 @@ async function openForeground(stateDir: string, mode: "print" | "open", mark: Wr
         }
         return;
       }
+      if (!local) throw Error("Owner unavailable");
       const [action, id, code, ...rest] = line.trim().split(/\s+/);
       const pending = id ? applications.get(id) : undefined;
       const owner = host.store.registeredOwner(local.deviceId, local.keyId, local.publicKey);

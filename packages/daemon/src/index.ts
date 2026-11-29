@@ -3,6 +3,7 @@ export { parseInstalledCommand } from "./commands/installed-arguments";
 export { listenReplay } from "./commands/replay";
 export type { IdentityPort } from "./identity";
 export { listenIdentity } from "./identity";
+export { requestStart, serviceStatus } from "./service/host";
 declare const KRAKA_DAEMON_ENTRY: boolean;
 if ((typeof KRAKA_DAEMON_ENTRY !== "undefined" && KRAKA_DAEMON_ENTRY) || import.meta.main) {
   try {

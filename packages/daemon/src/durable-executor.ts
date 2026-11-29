@@ -20,6 +20,7 @@ import {
   claimNext,
   recordInputEvidence,
   recordSteerSubmission,
+  recordSteerRead,
   advanceQueue,
   type FirstSendStore,
   type FrozenDelivery,
@@ -33,8 +34,10 @@ export async function resumeBinding(
   savedThreadId: ExecutorBinding["nativeSessionId"] | null,
   expectedEpoch: number,
   attemptId: Round["attempt"]["attemptId"],
+  threadTitle?: string,
 ) {
   const opened = await s.probe.driver(expectedEpoch).open(savedThreadId, attemptId, {
+    ...(threadTitle !== undefined && { threadTitle }),
     workingDirectory: s.cwd,
     additionalDirectories: [],
     environment: {},
@@ -43,7 +46,7 @@ export async function resumeBinding(
   });
   return { opened };
 }
-export type PreparedSession = Awaited<ReturnType<typeof resumeBinding>>;
+export type PreparedSession = Awaited<ReturnType<typeof resumeBinding>> & { installed?: true };
 export async function reconcileExecutor(
   store: FirstSendStore,
   initial: Round,
@@ -191,7 +194,13 @@ export async function dispatchExecutor(
     return failed("invalidState", "Saved executor changed");
   const { opened } =
     prepared ??
-    (await resumeBinding(selection, saved, previous?.epoch ?? legacy?.epoch ?? 0, attemptId));
+    (await resumeBinding(
+      selection,
+      saved,
+      previous?.epoch ?? legacy?.epoch ?? 0,
+      attemptId,
+      thread.title,
+    ));
   if (opened.kind === "rejected") return failed(opened.reason, opened.message);
   const session = opened.value;
   const content = turnContent(store, initial, reg.instanceId);
@@ -207,7 +216,8 @@ export async function dispatchExecutor(
     if (
       !sessionId ||
       (saved !== null && saved !== sessionId) ||
-      session.epoch !== (previous?.epoch ?? legacy?.epoch ?? 0) + 1 ||
+      session.epoch !== (previous?.epoch ?? legacy?.epoch ?? 0) + (prepared?.installed ? 0 : 1) ||
+      (prepared?.installed && previous?.attemptId !== attemptId) ||
       !isCurrent() ||
       signal.aborted ||
       store.directory(thread) !== cwd
@@ -244,12 +254,16 @@ export async function dispatchExecutor(
       if (!Bun.deepEquals(savedBinding(store, thread.id), previous))
         return { kind: "rejected" } as const;
       const claim = claimNext(store, thread.id, delivery, selection.probe.declaration.input);
-      if (claim.kind === "ok" && !replaceBinding(store, previous, nextBinding, legacy?.epoch))
+      if (
+        claim.kind === "ok" &&
+        !prepared?.installed &&
+        !replaceBinding(store, previous, nextBinding, legacy?.epoch)
+      )
         throw Error("executor binding changed");
       return claim;
     })();
     if (claim.kind === "rejected") return;
-    if (reg.family === "acp") {
+    if (reg.family === "acp" || reg.family === "opencode") {
       const current = readRound(store.db, roundId);
       if (current)
         store.setPhase(
@@ -301,7 +315,16 @@ export async function dispatchExecutor(
     if (!isCurrent() || store.directory(thread) !== cwd)
       return failed("invalidState", "Directory changed before delivery");
     const events = session.events()[Symbol.asyncIterator]();
-    const first = events.next();
+    const activeBinding = binding;
+    const nextEvent = async () => {
+      let next = await events.next();
+      while (!next.done && next.value.payload.kind === "sessionObservation") {
+        recordAdapterActivity(store.sync, activeBinding, roundId, next.value, null);
+        next = await events.next();
+      }
+      return next;
+    };
+    const first = nextEvent();
     void first.catch(() => {});
     const written = await session.invoke(
       { capabilityVersion: snapshot.version, support },
@@ -365,20 +388,16 @@ export async function dispatchExecutor(
       if (p.kind === "contextOperation" && matchesAdapterEvent(binding, event)) {
         const endpoint = store.services.context.live.get(thread.id);
         if (endpoint?.binding === binding) store.services.context.observe(p.result, endpoint);
-        next = await events.next();
+        next = await nextEvent();
         continue;
       }
       if (todos.event(event)) {
-        next = await events.next();
+        next = await nextEvent();
         continue;
       }
-      if (
-        p.kind === "sessionObservation" ||
-        p.kind === "sessionObservationLinked" ||
-        p.kind === "fileChanged"
-      ) {
+      if (p.kind === "sessionObservationLinked" || p.kind === "fileChanged") {
         recordAdapterActivity(store.sync, binding, roundId, event, root);
-        next = await events.next();
+        next = await nextEvent();
         continue;
       }
       if (
@@ -413,6 +432,9 @@ export async function dispatchExecutor(
             );
           break;
         }
+        case "steerRead":
+          recordSteerRead(store, thread.id, p.attemptId, p.messageId);
+          break;
         case "deliveryReceived":
           if (p.receipt.kind === "input")
             report({
@@ -508,7 +530,10 @@ export async function dispatchExecutor(
           break;
         }
         case "contentDelta":
-          if (reg.family === "acp" && p.role === "assistant")
+          if (
+            p.role === "assistant" &&
+            (reg.family === "acp" || reg.family === "opencode" || p.finalText !== null)
+          )
             content(p.itemId, p.text, p.finalText);
           emit({
             kind: p.finalText === null ? "assistant.delta" : "assistant.final",
@@ -565,7 +590,7 @@ export async function dispatchExecutor(
           return;
         }
       }
-      next = await events.next();
+      next = await nextEvent();
     }
     throw new Error("executor session ended before its root");
   } catch {
