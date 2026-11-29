@@ -207,7 +207,13 @@ type ServiceCommand =
         threadId?: import("@kraka/protocol").ThreadId;
       }
     >
-  | Service<"startSession", { kind: "handoff" } & HandoffContext>
+  | Service<
+      "startSession",
+      {
+        kind: "handoff";
+        entries?: readonly import("@kraka/protocol").HandoffEntry[];
+      } & HandoffContext
+    >
   | Service<
       "provideTools",
       { kind: "provideTools"; tools: readonly { name: string; configuration: AdapterJsonValue }[] }
