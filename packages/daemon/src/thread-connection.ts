@@ -1,6 +1,9 @@
 import { executorPublicKey, type ExecutorToolHost } from "./executor-tool-host";
 import type { ExecutorToolGrant } from "@kraka/environment";
 import { recheckTerminals } from "./signed-requests/terminal";
+import { closePreviewRequests, recheckPreviews } from "./signed-requests/preview";
+import { PreviewHostManager } from "./preview-host";
+import { DevelopmentPortDiscovery } from "./port-discovery";
 import { dispatch } from "./signed-requests/registry";
 import { watchSettings } from "./signed-requests/settings";
 import { createPublicKey, randomBytes, verify } from "node:crypto";
@@ -72,6 +75,9 @@ export async function threadConnection(
   gitStatusCache: GitStatusCache,
   executors: import("./executor-instances").ExecutorInstances,
   startThread: import("./signed-requests/context").RequestContext["startThread"],
+  toolHost: ExecutorToolHost,
+  previewHosts: PreviewHostManager,
+  portDiscovery: DevelopmentPortDiscovery,
   fixtureCommand?: FixtureThreadCommand,
   inspectPage?: (page: SubscriptionPage) => SubscriptionPage,
   beforeTodo?: (id: CommandId, proceed: () => void) => void,
@@ -91,7 +97,6 @@ export async function threadConnection(
     deliver: () => void,
   ) => void,
   accountQuota?: import("./account-quota").AccountQuota,
-  toolHost?: ExecutorToolHost,
   upgradeEnvironment?: (
     actor: LocalActor,
     request: Extract<SignedRequest, { method: "environment.upgrade" }>,
@@ -506,6 +511,8 @@ export async function threadConnection(
             settingReply,
             watch,
             fixtureCommand,
+            previewHosts,
+            portDiscovery,
             beforeTodo,
             beforeInputReceipt,
             ...(upgradeEnvironment ? { upgradeEnvironment } : {}),
@@ -546,6 +553,7 @@ export async function threadConnection(
       check = () => {
         if (!session) return;
         recheckTerminals(peer, allows);
+        recheckPreviews(peer, allows);
         if (toolGrant) {
           for (const [id, entry] of disclosures) {
             if (
@@ -625,6 +633,7 @@ export async function threadConnection(
           diffService.close();
           subs?.close();
           gitStatus?.close();
+          closePreviewRequests(peer);
         },
       };
     },

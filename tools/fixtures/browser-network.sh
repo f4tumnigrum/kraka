@@ -7,7 +7,7 @@ router)
   for prefix in trusted other; do
     openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout "$prefix-ca.key" -out "$prefix-ca.pem" -subj "/CN=Kraka fixture $prefix" >/dev/null 2>&1
     openssl req -newkey rsa:2048 -nodes -keyout "$prefix-leaf.key" -out "$prefix.csr" -subj /CN=kraka.test >/dev/null 2>&1
-    openssl x509 -req -in "$prefix.csr" -CA "$prefix-ca.pem" -CAkey "$prefix-ca.key" -CAcreateserial -days 1 -extfile <(printf 'subjectAltName=DNS:kraka.test\nextendedKeyUsage=serverAuth\n') -out "$prefix-leaf.pem" >/dev/null 2>&1
+    openssl x509 -req -in "$prefix.csr" -CA "$prefix-ca.pem" -CAkey "$prefix-ca.key" -CAcreateserial -days 1 -extfile <(printf 'subjectAltName=DNS:kraka.test,DNS:*.kraka.test\nextendedKeyUsage=serverAuth\n') -out "$prefix-leaf.pem" >/dev/null 2>&1
     rm "$prefix-ca.key" "$prefix.csr"
   done
   mv trusted-ca.pem root.pem

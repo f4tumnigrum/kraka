@@ -20,6 +20,11 @@ import {
   TerminalSessionSchema,
 } from "./terminal";
 import { WorktreeViewSchema } from "./worktrees";
+import {
+  PreviewFrameSchema,
+  PreviewStateNotificationSchema,
+  PortObservationsNotificationSchema,
+} from "./preview";
 import * as v from "valibot";
 import { ListValueChangeSchema } from "./list-wire";
 import { AttentionFactsSchema } from "./attention";
@@ -164,6 +169,8 @@ export const ControlMessageSchema = v.union([
     subscriptionId: SubscriptionIdSchema,
     session: TerminalSessionSchema,
   }),
+  PreviewStateNotificationSchema,
+  PortObservationsNotificationSchema,
   ServerHelloSchema,
   ClientAuthenticationSchema,
   SessionAuthorizedSchema,
@@ -358,6 +365,12 @@ export const ContentChunkHeaderSchema = v.pipe(
 );
 export type ContentChunkHeader = v.InferOutput<typeof ContentChunkHeaderSchema>;
 
+const positiveFrameLength = v.pipe(
+  v.number(),
+  v.safeInteger(),
+  v.minValue(1),
+  v.maxValue(TRANSPORT_LIMITS.maxDataChunkBytes),
+);
 export const DataMessageSchema = v.union([
   v.strictObject({
     kind: v.literal("git.status"),
@@ -366,6 +379,7 @@ export const DataMessageSchema = v.union([
   }),
   TerminalSnapshotSchema,
   TerminalOutputSchema,
+  v.strictObject({ kind: v.literal("preview.frame"), ...PreviewFrameSchema.entries }),
   SubscriptionPageSchema,
   HistoryPageSchema,
   ToolActivityDetailFrameSchema,

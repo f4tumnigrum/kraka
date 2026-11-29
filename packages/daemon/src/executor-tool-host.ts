@@ -12,6 +12,8 @@ import {
   type Round,
   type ThreadId,
   type SignedRequest,
+  type PermissionItem,
+  ProcessIdentitySchema,
   withinPrincipalCeiling,
 } from "@kraka/protocol";
 import {
@@ -27,9 +29,11 @@ import {
   type LocalActor,
   type OrdinaryStops,
   type ThreadSessionBinding,
+  writerStart,
 } from "@kraka/environment";
 import type { ExecutorInstances, ExecutorSelection } from "./executor-instances";
 import { delegatedWork } from "./delegated-work";
+import type { DevelopmentPortDiscovery } from "./port-discovery";
 
 type Connection = {
   connectionId: string;
@@ -42,10 +46,20 @@ type Installed = {
   key: ReturnType<typeof createPublicKey>;
   canSend: () => boolean;
   canRead: () => boolean;
-  invoke: (request: SignedRequest, observe?: boolean) => CommandReceipt;
+  can: (thread: ThreadId, permission: PermissionItem) => boolean;
+  invoke: (
+    request: SignedRequest,
+    observe?: boolean,
+    previewResult?: import("@kraka/protocol").RequestResult,
+  ) => CommandReceipt;
   listBranches: (
     request: Extract<SignedRequest, { method: "git.listBranches" }>,
   ) => Promise<CommandReceipt>;
+};
+export type PreviewToolExecution = {
+  receipt: CommandReceipt;
+  afterCommit?: () => void;
+  onFailure?: () => void;
 };
 const toolNames = Object.keys(EXECUTOR_TOOL_METHODS).filter(
   (name): name is keyof typeof EXECUTOR_TOOL_METHODS => Object.hasOwn(EXECUTOR_TOOL_METHODS, name),
@@ -55,6 +69,8 @@ export class ExecutorToolHost {
   private closed = false;
   private server?: Bun.Server<Connection>;
   private readonly installed = new Map<string, Installed>();
+  private readonly previewCalls = new Map<string, Promise<CommandReceipt>>();
+  private readonly unregisterProcesses = new Map<string, () => void>();
   constructor(
     private readonly store: FirstSendStore,
     private readonly access: AccessStore,
@@ -62,6 +78,12 @@ export class ExecutorToolHost {
     private readonly stops: OrdinaryStops,
     private readonly schedule: (thread: ThreadId, command: CommandId) => void,
     private readonly prepare: (managed: NonNullable<ReturnType<typeof readManaged>>) => unknown,
+    private readonly previewTool?: (
+      grant: ExecutorToolGrant,
+      request: SignedRequest,
+      allows: (thread: ThreadId, permission: PermissionItem) => boolean,
+    ) => Promise<CommandReceipt | PreviewToolExecution>,
+    private readonly portDiscovery?: DevelopmentPortDiscovery,
   ) {}
 
   private listen() {
@@ -222,6 +244,21 @@ export class ExecutorToolHost {
       methods: toolNames,
     });
     if (!grant) throw Error("Tool binding changed");
+    let unregisterProcess: (() => void) | undefined;
+    const processId = session.view.processId?.();
+    // An adapter that runs inside the daemon has no process of its own to attribute listeners to.
+    if (processId && processId !== process.pid && this.portDiscovery) {
+      const startedAt = await writerStart(processId).catch(() => null);
+      if (startedAt !== null) {
+        unregisterProcess = this.portDiscovery.registerExecutorProcess({
+          projectId: thread.projectId,
+          threadId: thread.id,
+          instanceId: binding.instanceId,
+          attemptId: binding.attemptId,
+          process: v.parse(ProcessIdentitySchema, { pid: processId, startedAt }),
+        });
+      }
+    }
     const handleChild = delegatedWork({
       store: this.store,
       access: this.access,
@@ -239,7 +276,10 @@ export class ExecutorToolHost {
         !!this.access.ceiling(owner, { kind: "thread", threadId: thread.id }, "thread.send"),
       canRead: () =>
         !!this.access.ceiling(owner, { kind: "thread", threadId: thread.id }, "thread.view"),
-      invoke: (request, observe = false) =>
+      can: (threadId, permission) =>
+        threadId === thread.id &&
+        !!this.access.ceiling(owner, { kind: "thread", threadId }, permission),
+      invoke: (request, observe = false, previewResult) =>
         this.access.db
           .transaction(() =>
             invokeExecutorTool({
@@ -248,6 +288,7 @@ export class ExecutorToolHost {
               transaction: this.store,
               handleChild,
               observe,
+              previewResult,
               allows: (id, right) =>
                 !!this.access.ceiling(owner, { kind: "thread", threadId: id }, right),
             }),
@@ -258,6 +299,8 @@ export class ExecutorToolHost {
     this.installed.set(grant.keyId, installed);
     const revoke = () => {
       this.installed.delete(grant.keyId);
+      unregisterProcess?.();
+      this.unregisterProcesses.delete(grant.keyId);
       this.store.services.executorTools.revoke(grant);
       this.store.sync.notify();
     };
@@ -293,6 +336,7 @@ export class ExecutorToolHost {
       );
       if (reply.kind !== "ok" || reply.value.kind !== "service")
         throw Error("Could not install executor tools");
+      if (unregisterProcess) this.unregisterProcesses.set(grant.keyId, unregisterProcess);
       return revoke;
     } catch (error) {
       revoke();
@@ -318,6 +362,16 @@ export class ExecutorToolHost {
     const installed = this.installed.get(grant.keyId);
     if (!installed || installed.grant !== grant)
       return { kind: "rejected", commandId: request.commandId, failure: { kind: "expired" } };
+    if (request.method === "port.observe" || request.method.startsWith("preview.")) {
+      const key = grant.keyId + ":" + request.commandId;
+      const pending = this.previewCalls.get(key);
+      if (pending) return pending;
+      const execution = this.runPreviewTool(installed, request).finally(() =>
+        this.previewCalls.delete(key),
+      );
+      this.previewCalls.set(key, execution);
+      return execution;
+    }
     if (request.method === "git.listBranches") return installed.listBranches(request);
     if (
       request.method === "thread.readChild" &&
@@ -364,6 +418,34 @@ export class ExecutorToolHost {
         }
     }
     return result;
+  }
+
+  private async runPreviewTool(
+    installed: Installed,
+    request: SignedRequest,
+  ): Promise<CommandReceipt> {
+    if (readReceipt(this.store.db, installed.grant.principal.id, request.commandId))
+      return installed.invoke(request, true);
+    const authorized = installed.invoke(request, true);
+    if (authorized.kind !== "accepted" || authorized.result.kind !== "actionAccepted")
+      return authorized;
+    if (!this.previewTool)
+      return {
+        kind: "rejected" as const,
+        commandId: request.commandId,
+        failure: { kind: "unsupported" as const },
+      };
+    const operation = await this.previewTool(installed.grant, request, installed.can);
+    const result = "receipt" in operation ? operation.receipt : operation;
+    if (result.kind !== "accepted") return result;
+    if (!this.store.services.executorTools.isCurrent(installed.grant)) {
+      if ("onFailure" in operation) operation.onFailure?.();
+      return { kind: "rejected", commandId: request.commandId, failure: { kind: "expired" } };
+    }
+    const committed = installed.invoke(request, false, result.result);
+    if (committed.kind === "accepted" && "afterCommit" in operation) operation.afterCommit?.();
+    else if ("onFailure" in operation) operation.onFailure?.();
+    return committed;
   }
 
   private async listBranches(
@@ -450,6 +532,8 @@ export class ExecutorToolHost {
     this.closed = true;
     for (const { grant } of this.installed.values())
       this.store.services.executorTools.revoke(grant);
+    for (const unregister of this.unregisterProcesses.values()) unregister();
+    this.unregisterProcesses.clear();
     this.installed.clear();
     this.store.sync.notify();
     this.server?.stop(true);

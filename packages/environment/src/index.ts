@@ -23,6 +23,7 @@ export type { LocalActor } from "./command-receipts";
 export { checkCommand, commandIntent, recordCommand } from "./command-receipts";
 export { transitionContextOperation } from "./context-operations";
 export * from "./directory-lease";
+export * from "./development-preview";
 export * from "./environment-identity";
 export * from "./executor-records";
 export * from "./executor-registry";

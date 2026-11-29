@@ -63,6 +63,25 @@ jobs:
           set -euo pipefail
           bun test tools/browser-https.live.test.ts 2>&1 | tee "$RUNNER_TEMP/browser-native.log"
           for group in 1 2 3 4; do grep -F "(pass) native $group. " "$RUNNER_TEMP/browser-native.log"; done
+      - name: Verify three native development preview cases
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_id="kraka-preview-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          # The environment browser keeps its sandbox, which this runner image otherwise denies.
+          if [[ "$RUNNER_OS" == Linux ]]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; fi
+          trap 'bun tools/preview-fixture.ts clean --dir "$RUNNER_TEMP/$run_id"' EXIT
+          NO_COLOR=1 bun tools/preview-fixture.ts run --case-set native --dir "$RUNNER_TEMP/$run_id" 2>&1 | tee "$RUNNER_TEMP/preview-native.log"
+          grep -F "(pass) 1. Navigation and dimensions (native)" "$RUNNER_TEMP/preview-native.log"
+          grep -F "(pass) 2. TCP without HTTP (native, S-WORK-033)" "$RUNNER_TEMP/preview-native.log"
+          grep -F "(pass) 3. Read-only viewer (native, S-WORK-035)" "$RUNNER_TEMP/preview-native.log"
+          if grep -F "(pass) 4. " "$RUNNER_TEMP/preview-native.log"; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: development-preview-native-${{ matrix.os }}
+          path: ${{ runner.temp }}/preview-native.log
+          if-no-files-found: error
       - run: bun run format:check
       - run: bun run lint
       - run: bun run typecheck
@@ -261,6 +280,48 @@ jobs:
         with:
           name: browser-routed
           path: ${{ runner.temp }}/browser-routed.log
+
+  preview-routed:
+    name: Development preview routed
+    runs-on: ubuntu-24.04
+    env:
+      KRAKA_BROWSER: chromium
+      KRAKA_BROWSER_ROUTED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - uses: docker/setup-compose-action@v1
+        with:
+          version: v2.32.4
+      - name: Verify the phone-local preview case on the private route
+        shell: bash
+        run: |
+          set -euo pipefail
+          export RUN_ID="kraka-preview-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          dir="$RUNNER_TEMP/$RUN_ID"
+          trap 'bun tools/preview-fixture.ts clean --dir "$dir"' EXIT
+          NO_COLOR=1 bun tools/preview-fixture.ts run --case-set routed --dir "$dir" 2>&1 | tee "$RUNNER_TEMP/preview-routed.log"
+          grep -F "(pass) 4. Phone-local open (routed, S-WORK-031)" "$RUNNER_TEMP/preview-routed.log"
+          if grep -E "\(pass\) [123]\. " "$RUNNER_TEMP/preview-routed.log"; then exit 1; fi
+          evidence="$(grep -F "Phone-local evidence " "$RUNNER_TEMP/preview-routed.log")"
+          grep -F '"environmentMarker":"environment-service"' <<< "$evidence"
+          grep -F '"decoyMarker":"phone-decoy"' <<< "$evidence"
+          grep -F '"phoneCookie":"phone-cookie"' <<< "$evidence"
+          grep -F '"environmentCookie":"environment-cookie"' <<< "$evidence"
+          grep -F '"originalTab":{"host":{"kind":"environmentBrowser"}' <<< "$evidence"
+          grep -F '"phoneTab":{"host":{"kind":"deviceBrowser"' <<< "$evidence"
+          grep -F "Routed preview fixture " "$RUNNER_TEMP/preview-routed.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: development-preview-routed
+          path: ${{ runner.temp }}/preview-routed.log
+          if-no-files-found: error
 
   release:
     name: Package ${{ matrix.target }}

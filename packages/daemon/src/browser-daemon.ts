@@ -13,6 +13,7 @@ import { openAccessHost } from "./access";
 import { listenIdentity } from "./identity";
 import { startWriter } from "./first-send";
 import { browserAssets, preflight, type BrowserListenerOptions } from "./browser-listener";
+import { PrivatePreviewRoutes } from "./private-preview-routes";
 
 export async function listenBrowserDaemon(stateDir: string, options: BrowserListenerOptions) {
   const binding = await preflight(options);
@@ -33,6 +34,15 @@ export async function listenBrowserDaemon(stateDir: string, options: BrowserList
       let store: FirstSendStore | undefined;
       const writer = await startWriter(stateDir, null, {
         accessHost: host,
+        ...(binding.tls
+          ? {
+              previewRoutes: new PrivatePreviewRoutes({
+                bindHost: binding.host,
+                publishedHost: binding.publishedHost,
+                tls: binding.tls,
+              }),
+            }
+          : {}),
         opened: (s) => {
           store = s;
         },
