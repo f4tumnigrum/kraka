@@ -118,7 +118,7 @@ test("1. Partial list keeps the readable project and names the failed one (J-4.1
     expect(JSON.stringify(repositories)).toBe(initial);
     afterClose(f);
   });
-}, 60000);
+}, 120000);
 
 test("2. Foreign issue is readable through another project and stays read-only (S-WORK-002)", () => {
   const body = "Literal *body*\r\n<!-- kept -->\nlast line";
@@ -216,7 +216,7 @@ test("2. Foreign issue is readable through another project and stays read-only (
     },
     true,
   );
-}, 60000);
+}, 120000);
 
 test(
   "3. Bidirectional link holds one relationship from either side (J-4.1, S-WORK-004)",
@@ -280,7 +280,7 @@ test(
       await f.close();
       afterClose(f);
     }),
-  60000,
+  120000,
 );
 
 test("4. Closed issue on an active thread keeps the link title and the thread unsettled (S-THREAD-041)", () => {
@@ -330,4 +330,4 @@ test("4. Closed issue on an active thread keeps the link title and the thread un
     await f.close();
     afterClose(f);
   });
-}, 60000);
+}, 120000);

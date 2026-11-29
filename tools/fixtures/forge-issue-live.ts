@@ -1,5 +1,5 @@
 import { generateKeyPairSync } from "node:crypto";
-import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "playwright";
 import * as v from "valibot";
@@ -17,7 +17,7 @@ import {
 import { githubConfigFile } from "@kraka/environment";
 import { openAccessHost } from "../../packages/daemon/src/access";
 import { launchBrowser } from "./browser-selection";
-import { accepted, productRoot, startFirstSendFixture } from "./first-send";
+import { accepted, configureLocalOwner, productRoot, startFirstSendFixture } from "./first-send";
 import { startForgeFixture } from "./forge";
 import { issuePeer, type PeerRepository } from "./forge-issue-peer";
 import { git, seedGit } from "./isolated-start";
@@ -90,7 +90,6 @@ async function open(dir: string, repositories: PeerRepository[], single: boolean
   bound(a.path, first);
   console.log("Issue fixture", a.version);
   const state = join(root, "state");
-  mkdirSync(state, { recursive: true, mode: 0o700 });
 
   let origin = "";
   const peer = issuePeer({ host: forgeHost, origin: () => origin, repositories });
@@ -111,7 +110,13 @@ async function open(dir: string, repositories: PeerRepository[], single: boolean
     for (const closer of closers.splice(0).reverse()) await closer().catch((e) => errors.push(e));
     if (errors.length) throw new AggregateError(errors, "Issue fixture cleanup failed");
   }
+  // A failure while the scenario is being set up names the step it was on.
+  let stage = "creating the private state directory";
   try {
+    // The product's private directory entry creates the state directory. On Windows it rejects
+    // one that anything else made first, because that directory's owner is not this user.
+    await configureLocalOwner(state);
+    stage = "writing the GitHub host configuration and the browser bundle";
     writeFileSync(join(state, githubConfigFile), JSON.stringify(forge.config));
     const built = await Bun.build({
       entrypoints: [join(productRoot, "tools/fixtures/local-diff-browser.ts")],
@@ -127,6 +132,9 @@ async function open(dir: string, repositories: PeerRepository[], single: boolean
       projectDirectory: a.path,
       adapter: "replay",
       point: "local-diff",
+      onStage(name) {
+        stage = name;
+      },
       ipc(message) {
         const ended = v.safeParse(
           v.object({ event: v.literal("completed"), roundId: v.string(), threadId: v.string() }),
@@ -138,6 +146,7 @@ async function open(dir: string, repositories: PeerRepository[], single: boolean
     closers.push(() => daemon.close());
     let projectB: ProjectId | null = null;
     if (!single) {
+      stage = "registering project B";
       const path = join(root, "b");
       git(root, "init", "-b", "main", path);
       bound(path, second);
@@ -146,6 +155,7 @@ async function open(dir: string, repositories: PeerRepository[], single: boolean
       });
       projectB = accepted(receipt, "projectRegistered").project.id;
     }
+    stage = "registering the browser's device";
     const access = await openAccessHost(state, {
       present: async () => true,
       approve: async () => true,
@@ -189,10 +199,12 @@ async function open(dir: string, repositories: PeerRepository[], single: boolean
     } finally {
       access.close();
     }
+    stage = "launching the browser";
     const browser = await launchBrowser();
     closers.push(() => browser.close());
     const context = await browser.newContext();
     closers.push(() => context.close());
+    stage = "connecting the browser page to the daemon";
     const send = await browserClient(
       await context.newPage(),
       credentials,
@@ -215,9 +227,16 @@ async function open(dir: string, repositories: PeerRepository[], single: boolean
           (await daemon.client.send("thread.start", daemon.payload)).receipt,
           "threadStarted",
         );
-        await completed.untilDispatch(
-          (ended) => ended.roundId === turn.roundId && ended.threadId === turn.threadId,
-        );
+        await completed
+          .untilDispatch(
+            (ended) => ended.roundId === turn.roundId && ended.threadId === turn.threadId,
+          )
+          .catch((error) => {
+            throw Error(
+              `The thread's first round did not end. Daemon stderr:\n${daemon.stderrTail()}`,
+              { cause: error },
+            );
+          });
         return v.parse(ThreadIdSchema, turn.threadId);
       },
       /** Requests that reached the peer and were not reads. */
@@ -231,7 +250,8 @@ async function open(dir: string, repositories: PeerRepository[], single: boolean
     };
   } catch (error) {
     await close().catch(() => {});
-    throw error;
+    const reason = error instanceof Error ? error.message : String(error);
+    throw Error(`Issue fixture failed while ${stage}: ${reason}`, { cause: error });
   }
 }
 export type IssueScenario = Awaited<ReturnType<typeof open>>;
