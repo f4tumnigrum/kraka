@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, realpath, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -12,7 +12,13 @@ import { commandId, startPairedProject } from "./paired-project";
 import { connectReplica } from "./thread-resume";
 import { Journal } from "./route-network";
 import { SqliteThreadCache } from "../../packages/cli-client/src/thread-cache";
-import { sampleRequest, within, terminate, captureStderr } from "./replay-process";
+import {
+  sampleRequest,
+  within,
+  terminate,
+  captureStderr,
+  removeFixtureState,
+} from "./replay-process";
 import { seedGit } from "./isolated-start";
 
 export async function usageBinaries(dir: string) {
@@ -52,9 +58,7 @@ export const limits = (used: number, reset: number | null) => ({
 export const failure = { error: { code: -32000, message: "Synthetic probe failed" } };
 export async function usageCase(bins: Awaited<ReturnType<typeof usageBinaries>>) {
   const directory = await mkdtemp(join(tmpdir(), "kraka-account-case-"));
-  const cleanup: (() => void | Promise<unknown>)[] = [
-    () => rm(directory, { recursive: true, force: true, maxRetries: 4, retryDelay: 50 }),
-  ];
+  const cleanup: (() => void | Promise<unknown>)[] = [() => removeFixtureState(directory)];
   const held = new Set<() => void>(),
     ledger = new Journal<PeerCall>(),
     signals = new Journal<v.InferOutput<typeof note>>();

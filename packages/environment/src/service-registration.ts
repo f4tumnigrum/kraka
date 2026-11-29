@@ -130,7 +130,11 @@ export function serviceManager(input: {
     inspect,
     install: () => reconcile(false),
     repair: () => reconcile(true),
-    async requestStart(request: { stateDirectory: string; expectedVersion: string }) {
+    async requestStart(request: {
+      stateDirectory: string;
+      expectedVersion: string;
+      restart?: boolean;
+    }) {
       if (
         request.stateDirectory !== stateDirectory ||
         (await input.selected()).version !== request.expectedVersion
@@ -148,9 +152,10 @@ export function serviceManager(input: {
         if (status.state === "running") return { result: "alreadyRunning", status };
       }
       await manager.start(
-        typeof previous !== "string" &&
-          previous.pid === record.process &&
-          previous.version !== request.expectedVersion,
+        request.restart ??
+          (typeof previous !== "string" &&
+            previous.pid === record.process &&
+            previous.version !== request.expectedVersion),
       );
       const status = await inspect();
       return {

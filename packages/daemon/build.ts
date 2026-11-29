@@ -7,6 +7,7 @@ export async function compileDaemon(
   version: string,
   target?: Bun.Build.CompileTarget,
   entrypoint = join(import.meta.dir, "src/index.ts"),
+  upgradeFixture: "A" | "B" | false = false,
 ) {
   const asset = await browserAssets();
   const result = await Bun.build({
@@ -16,6 +17,7 @@ export async function compileDaemon(
       KRAKA_DAEMON_ENTRY: "true",
       KRAKA_BROWSER_JS: JSON.stringify(asset),
       KRAKA_RELEASE_VERSION: JSON.stringify(version),
+      KRAKA_UPGRADE_FIXTURE: JSON.stringify(upgradeFixture),
     },
   });
   if (!result.success) throw new AggregateError(result.logs, "Daemon build failed");

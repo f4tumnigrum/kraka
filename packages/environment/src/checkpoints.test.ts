@@ -51,6 +51,7 @@ import {
   type CaptureState,
   type RollbackEvent,
 } from "./checkpoints";
+import { removeFixtureState } from "../../../tools/fixtures/replay-process";
 const key = {
   id: v.parse(CaptureIdSchema, "first capture"),
   attemptId: v.parse(AttemptIdSchema, "first attempt"),
@@ -623,9 +624,9 @@ test("read-tree seeds the linked checkout's private index from an unrelated work
     expect(seeded).toBe(true);
     expect(readFileSync(realIndex)).toEqual(original);
   } finally {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+    await removeFixtureState(dir);
   }
-}, 30000);
+}, 60000);
 
 test("checkout arguments preserve Git's Windows output and private overrides replace mixed-case environment keys", () => {
   const checkout = { gitDir: "D:/source tree/.git/worktrees/linked", workTree: "D:/linked tree" };

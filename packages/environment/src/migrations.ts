@@ -20,11 +20,27 @@ export const MigrationSchema = v.strictObject({
   to: ordinal,
 });
 export type Migration = v.InferOutput<typeof MigrationSchema>;
+export const INPUT_ATTEMPTS_MIGRATION = v.parse(MigrationSchema, {
+  id: "input-attempts",
+  from: 1,
+  to: 2,
+});
 export const MigrationCatalogSchema = v.strictObject({
   initial: ordinal,
   steps: v.array(MigrationSchema),
 });
 export type MigrationCatalog = v.InferOutput<typeof MigrationCatalogSchema>;
+const fixtureFirst = v.parse(MigrationSchema, { id: "upgrade-fixture-first", from: 2, to: 3 });
+const fixtureSecond = v.parse(MigrationSchema, { id: "upgrade-fixture-second", from: 3, to: 4 });
+declare const KRAKA_UPGRADE_FIXTURE: "A" | "B" | false;
+const upgradeFixture = typeof KRAKA_UPGRADE_FIXTURE === "undefined" ? false : KRAKA_UPGRADE_FIXTURE;
+export const ENVIRONMENT_MIGRATION_CATALOG: MigrationCatalog = {
+  initial: 1,
+  steps: [
+    INPUT_ATTEMPTS_MIGRATION,
+    ...(upgradeFixture === "B" ? [fixtureFirst, fixtureSecond] : []),
+  ],
+};
 /** A ledger entry and its new format marker commit in the same transaction as the changed current rows. */
 export const DatabaseHeaderSchema = v.strictObject({
   format: ordinal,
@@ -228,6 +244,18 @@ export type UpgradeEvent =
   | { kind: "stage"; commandId: CommandId; target: Release }
   | { kind: "verify" | "beginMigration" | "commit" | "finish"; commandId: CommandId }
   | { kind: "beginRollback" | "rolledBack"; commandId: CommandId; reason: string };
+export const UpgradeEventSchema = v.variant("kind", [
+  v.strictObject({ kind: v.literal("stage"), commandId: CommandIdSchema, target: ReleaseSchema }),
+  v.strictObject({
+    kind: v.picklist(["verify", "beginMigration", "commit", "finish"]),
+    commandId: CommandIdSchema,
+  }),
+  v.strictObject({
+    kind: v.picklist(["beginRollback", "rolledBack"]),
+    commandId: CommandIdSchema,
+    reason: text,
+  }),
+]);
 export type UpgradeAction =
   | {
       kind:
@@ -248,6 +276,14 @@ export type UpgradeAction =
         | "inspect";
     }
   | { kind: "migrate"; step: Migration };
+
+export type ReleaseVerifier = {
+  verify(input: {
+    manifest: unknown;
+    executable: Uint8Array;
+    targetVersion: string;
+  }): Promise<{ release: Release }>;
+};
 
 /** Read persisted facts after every crash. An already committed new format always goes forward with its compatible binary. */
 export function recoverUpgrade(

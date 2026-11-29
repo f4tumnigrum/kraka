@@ -1,5 +1,6 @@
-param([ValidateSet("prepare","claim","duplicate","remove")][string]$Action,[string]$Root,[string]$Name)
+param([ValidateSet("prepare","claim","duplicate","refuse","remove")][string]$Action,[string]$Root,[string]$Name)
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $Name -notmatch '^kraka[0-9a-f]{12}$') { throw 'Disposable Windows runner required' }
 $credential = Join-Path $Root 'credential.xml'
 if ($Action -eq 'prepare') {
@@ -25,7 +26,8 @@ if ($Action -eq 'prepare') {
   $caseNumber = Get-Content -Raw (Join-Path $Root 'case')
   if ($caseNumber -notmatch '^[1-4]$') { throw 'Invalid service case' }
   $state = Join-Path $Root ("service-"+$caseNumber+"/state")
-  icacls (Join-Path $Root 'prefix') /grant ("${Name}:(OI)(CI)RX") /T | Out-Null
+  # The service account publishes a downloaded release and replaces the active pointer during an upgrade.
+  icacls (Join-Path $Root 'prefix') /grant ("${Name}:(OI)(CI)M") /T | Out-Null
   if ($LASTEXITCODE) {throw 'Cannot grant launch access'}
   icacls (Split-Path $state) /grant ("${Name}:(RX)") | Out-Null
   icacls $state /grant:r ("${Name}:(OI)(CI)F") '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' /T | Out-Null
@@ -42,6 +44,17 @@ if ($Action -eq 'prepare') {
   $p = Start-Process -FilePath $env:KRAKA_CASE_EXE -ArgumentList ('start --state-dir "'+$state+'"') -Credential $cred -WorkingDirectory $state -Wait -PassThru -RedirectStandardOutput (Join-Path $Root 'duplicate.json')
   if ($p.ExitCode) {throw 'Duplicate launch failed'}
   Get-Content (Join-Path $Root 'duplicate.json') -Raw
+} elseif ($Action -eq 'refuse') {
+  # Runs a release against the claimed state directory as its owner and reports how it ended.
+  $cred = Import-Clixml -LiteralPath $credential
+  $caseNumber = Get-Content -Raw (Join-Path $Root 'case')
+  if ($caseNumber -notmatch '^[1-4]$') { throw 'Invalid service case' }
+  $state = Join-Path $Root ("service-"+$caseNumber+"/state")
+  $out = Join-Path $Root 'refuse.out'
+  $err = Join-Path $Root 'refuse.err'
+  $p = Start-Process -FilePath $env:KRAKA_CASE_EXE -ArgumentList ('start --state-dir "'+$state+'"') -Credential $cred -WorkingDirectory $state -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+  # Get-Content returns a decorated string that ConvertTo-Json writes as an object.
+  @{ code = $p.ExitCode; stderr = [IO.File]::ReadAllText($err) } | ConvertTo-Json -Compress
 } else {
   $user = Get-LocalUser -Name $Name -ErrorAction SilentlyContinue
   if ($user) {
