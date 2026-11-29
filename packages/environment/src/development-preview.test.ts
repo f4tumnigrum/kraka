@@ -10,6 +10,7 @@ import {
   HostInstanceIdSchema,
   PreviewControlEpochSchema,
   PreviewHostSchema,
+  PreviewNavigationIdSchema,
   PortServiceIdSchema,
   PreviewStateVersionSchema,
   PrincipalIdSchema,
@@ -266,4 +267,28 @@ test("a device-loaded tab starts unclaimed and settles only its own navigation",
   });
   expect(opened.settle({ kind: "loadFailed", reason: "timeout", sampledAt: 9 })).toEqual(loaded);
   expect(previews.read(environmentTab.address)).toEqual(environmentTab);
+});
+
+test("a failed navigation reports the ID its caller chose", async () => {
+  const { previews, snapshot } = makePreviews(async () => ({
+    kind: "loadFailed",
+    reason: "network",
+    sampledAt: 7,
+  }));
+  const navigationId = v.parse(PreviewNavigationIdSchema, "nav-71");
+  const result = await navigatePreview({
+    previews,
+    address: snapshot.address,
+    controlEpoch: snapshot.control.epoch,
+    requestedUrl: "http://127.0.0.1:3000/raw",
+    timeoutMs: 10_000,
+    recheckService: async () => null,
+    navigationId,
+  });
+  expect(result).toMatchObject({
+    kind: "loadFailed",
+    snapshot: {
+      navigation: { kind: "loadFailed", navigationId, reason: "network", sampledAt: 7 },
+    },
+  });
 });

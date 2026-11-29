@@ -606,6 +606,7 @@ export async function navigatePreview({
   requestedUrl,
   timeoutMs,
   recheckService,
+  navigationId: requestedNavigation,
 }: {
   previews: DevelopmentPreviews;
   address: PreviewAddress;
@@ -613,6 +614,8 @@ export async function navigatePreview({
   requestedUrl: string;
   timeoutMs: number;
   recheckService: () => Promise<PortService | null>;
+  /** The caller's ID for this navigation. Its result is published under the same ID. */
+  navigationId?: string & v.Brand<"PreviewNavigationId">;
 }) {
   const snapshot = previews.read(address);
   if (!snapshot || snapshot.control.epoch !== controlEpoch)
@@ -623,7 +626,7 @@ export async function navigatePreview({
   const expectedService = previews.serviceFor(address);
   if (expectedService && !permitsDevelopmentServiceUrl(expectedService, requested.href))
     return { kind: "rejected" as const, reason: "serviceChanged" as const };
-  const navigationId = previews.nextNavigation();
+  const navigationId = requestedNavigation ?? previews.nextNavigation();
   const profileId = previews.profileFor(address);
   const host = profileId ? previews.host(address.host, address.hostGeneration, profileId) : null;
   if (!host) return { kind: "rejected" as const, reason: "unsupported" as const };

@@ -1,6 +1,8 @@
 import * as v from "valibot";
 import {
   ContentTransferIdSchema,
+  ControlMessageSchema,
+  TRANSPORT_LIMITS,
   type CommandReceipt,
   type ControlMessage,
   type FlowPeer,
@@ -35,6 +37,8 @@ export class PreviewObservations {
   private readonly watches = new Map<number, Watch>();
   private readonly latestStates = new Map<string, PreviewTabSnapshot>();
   private readonly refreshing = new Set<string>();
+  private readonly notices = new Map<number, { bytes: Uint8Array; received: number }>();
+  private observingPorts = false;
 
   constructor(
     private readonly peer: FlowPeer,
@@ -53,6 +57,29 @@ export class PreviewObservations {
       throw Error("Duplicate preview subscription");
     this.peer.receive.open(request.payload.streamId);
     this.watches.set(request.payload.streamId, { request, bound: false, frame: null, staged: [] });
+  }
+
+  observePorts() {
+    this.observingPorts = true;
+  }
+
+  /** A tab snapshot or listener sample too large for one control frame arrives as declared content. */
+  declare(message: Extract<ControlMessage, { kind: "transport.content" }>) {
+    if (!this.observingPorts && !this.watches.size) return false;
+    const staged = [...this.notices.values()].reduce((sum, notice) => sum + notice.bytes.length, 0);
+    if (
+      this.notices.has(message.streamId) ||
+      message.byteLength < 1 ||
+      staged + message.byteLength > TRANSPORT_LIMITS.maxPendingDataBytes
+    )
+      throw Error("Preview notice budget exceeded");
+    this.peer.receive.open(message.streamId);
+    this.peer.receive.declare(message.streamId, message.transferId, message.byteLength);
+    this.notices.set(message.streamId, {
+      bytes: new Uint8Array(message.byteLength),
+      received: 0,
+    });
+    return true;
   }
 
   bind(request: Extract<SignedRequest, { method: "preview.watch" }>, receipt: CommandReceipt) {
@@ -96,7 +123,29 @@ export class PreviewObservations {
     });
   }
 
-  data(frame: Extract<TransportFrame, { lane: "data" }>, size: number) {
+  data(
+    frame: Extract<TransportFrame, { lane: "data" }>,
+    size: number,
+    accept: (notice: ControlMessage) => void = (notice) => this.control(notice),
+  ) {
+    const notice = this.notices.get(frame.streamId);
+    if (notice) {
+      if (!("payload" in frame)) throw Error("Unexpected preview notice frame");
+      notice.bytes.set(frame.payload, notice.received);
+      notice.received += frame.payload.length;
+      this.peer.control(this.peer.receive.consume(frame.streamId, size));
+      if (notice.received !== notice.bytes.length) return true;
+      this.notices.delete(frame.streamId);
+      this.peer.receive.cancel(frame.streamId);
+      const message = v.parse(
+        ControlMessageSchema,
+        JSON.parse(this.peer.port.utf8.decode(notice.bytes)),
+      );
+      if (message.kind !== "preview.state" && message.kind !== "port.observations")
+        throw Error("Unexpected preview notice");
+      accept(message);
+      return true;
+    }
     const watch = this.watches.get(frame.streamId);
     if (!watch) return false;
     if ("payload" in frame) {
@@ -137,6 +186,7 @@ export class PreviewObservations {
   }
 
   close() {
+    this.notices.clear();
     this.watches.clear();
     this.latestStates.clear();
     this.refreshing.clear();

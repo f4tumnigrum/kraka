@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import * as v from "valibot";
 import {
   PortListeningAddressSchema,
@@ -27,9 +29,30 @@ type ProcessParent = { pid: number; parent: number };
 type ListenerRow = Omit<OsListeningSocket, "process"> & { pid: number | null };
 const shellRow = v.object({ pid: v.number(), parent: v.number() });
 
+/**
+ * The daemon's PATH may hold nothing but its own program, so every system tool is named by its path.
+ * macOS: lsof and ps. Linux: ss (iproute2) and ps. Windows: netstat and PowerShell.
+ */
+function systemTool(name: "lsof" | "ps" | "ss" | "netstat.exe" | "powershell.exe") {
+  const root = process.env.SystemRoot ?? "C:\\Windows";
+  const candidates =
+    name === "netstat.exe"
+      ? [join(root, "System32", name)]
+      : name === "powershell.exe"
+        ? [join(root, "System32", "WindowsPowerShell", "v1.0", name)]
+        : name === "ps"
+          ? ["/bin/ps", "/usr/bin/ps"]
+          : name === "lsof"
+            ? ["/usr/sbin/lsof", "/usr/bin/lsof"]
+            : ["/usr/bin/ss", "/usr/sbin/ss", "/sbin/ss", "/bin/ss"];
+  const found = candidates.find((path) => existsSync(path)) ?? Bun.which(name);
+  if (!found) throw Error("Operating system listener sample unavailable");
+  return found;
+}
+
 /** One awaited child per table keeps the daemon loop free while the operating system answers. */
-async function command(args: string[]) {
-  const child = Bun.spawn(args, {
+async function command(tool: Parameters<typeof systemTool>[0], args: string[]) {
+  const child = Bun.spawn([systemTool(tool), ...args], {
     stdin: "ignore",
     stdout: "pipe",
     stderr: "ignore",
@@ -68,7 +91,7 @@ function splitEndpoint(raw: string, family?: "ipv4" | "ipv6") {
 }
 
 async function linuxListeners(): Promise<ListenerRow[]> {
-  const lines = (await command(["ss", "-ltnpH"])).trim().split("\n").filter(Boolean);
+  const lines = (await command("ss", ["-ltnpH"])).trim().split("\n").filter(Boolean);
   const listeners: ListenerRow[] = [];
   for (const line of lines) {
     const fields = line.trim().split(/\s+/);
@@ -81,7 +104,7 @@ async function linuxListeners(): Promise<ListenerRow[]> {
 }
 
 async function macListeners(): Promise<ListenerRow[]> {
-  const output = await command(["lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fpnt"]);
+  const output = await command("lsof", ["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpnt"]);
   let pid: number | null = null;
   let family: "ipv4" | "ipv6" | undefined;
   const listeners: ListenerRow[] = [];
@@ -103,7 +126,7 @@ async function macListeners(): Promise<ListenerRow[]> {
 }
 
 async function windowsListeners(): Promise<ListenerRow[]> {
-  const output = await command(["netstat.exe", "-ano", "-p", "tcp"]);
+  const output = await command("netstat.exe", ["-ano", "-p", "tcp"]);
   const listeners: ListenerRow[] = [];
   for (const line of output.split("\n")) {
     const fields = line.trim().split(/\s+/);
@@ -128,14 +151,13 @@ async function processIdentity(pid: number): Promise<ProcessIdentity | null> {
 async function processParents(): Promise<ProcessParent[]> {
   const output =
     process.platform === "win32"
-      ? await command([
-          "powershell.exe",
+      ? await command("powershell.exe", [
           "-NoProfile",
           "-NonInteractive",
           "-Command",
           'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId)" }',
         ])
-      : await command(["ps", "-A", "-o", "pid=", "-o", "ppid="]);
+      : await command("ps", ["-A", "-o", "pid=", "-o", "ppid="]);
   return output
     .split("\n")
     .map((line) => line.trim().split(/\s+/).map(Number))
@@ -147,7 +169,7 @@ async function processParents(): Promise<ProcessParent[]> {
 
 type OsSample = { listeners: OsListeningSocket[]; parents: Map<number, number> };
 
-async function sampleOperatingSystem(): Promise<OsSample> {
+export async function sampleOperatingSystem(): Promise<OsSample> {
   const [rows, parents] = await Promise.all([
     process.platform === "darwin"
       ? macListeners()
@@ -255,12 +277,27 @@ export class DevelopmentPortDiscovery {
     const existing = views.get(thread);
     if (existing) return existing;
     let closed = false;
+    let published: string | undefined;
+    // Sample on every tick, and tell the viewer only when what it would read has changed.
     const poll = async () => {
       if (closed) return;
+      let result: v.InferOutput<typeof PortObservationResultSchema>;
       try {
-        publish(v.parse(PortObservationResultSchema, await this.observe(thread, actor)));
+        result = v.parse(PortObservationResultSchema, await this.observe(thread, actor));
       } catch {
-        publish({ kind: "unavailable", reason: "unsupported" });
+        result = { kind: "unavailable", reason: "unsupported" };
+      }
+      const content = JSON.stringify(
+        result.kind === "available"
+          ? result.observations.map((observation) => ({ ...observation, observedAt: 0 }))
+          : result,
+      );
+      if (closed || content === published) return;
+      published = content;
+      try {
+        publish(result);
+      } catch {
+        published = undefined;
       }
     };
     const timer = setInterval(() => void poll(), 3_000);

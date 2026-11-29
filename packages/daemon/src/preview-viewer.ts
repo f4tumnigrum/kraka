@@ -4,6 +4,9 @@ import {
   ContentTransferIdSchema,
   PREVIEW_LIMITS,
   PreviewFrameNumberSchema,
+  sendLogicalContent,
+  TRANSPORT_LIMITS,
+  type ControlMessage,
   type FlowPeer,
   type PreviewAddress,
   type PreviewFrame,
@@ -12,6 +15,18 @@ import {
   type TransportFrame,
 } from "@kraka/protocol";
 import type { PreviewLoadingHost } from "@kraka/environment";
+
+/** A tab snapshot or a host's listener sample can outgrow one control frame. */
+export function sendPreviewNotice(
+  peer: FlowPeer,
+  message: Extract<ControlMessage, { kind: "preview.state" | "port.observations" }>,
+) {
+  const utf8 = peer.port.utf8;
+  const data = utf8.encode(JSON.stringify(message));
+  if (data.length + utf8.encode(peer.epoch).length + 88 <= TRANSPORT_LIMITS.maxControlFrameBytes)
+    peer.control(message);
+  else sendLogicalContent(peer, data, crypto.randomUUID());
+}
 
 type Image = { bytes: Uint8Array; sampledAt: number };
 type InFlight = { number: PreviewFrame["frameNumber"]; image: Image };
@@ -59,7 +74,7 @@ export class PreviewViewer {
   update(snapshot: PreviewTabSnapshot) {
     if (this.closed || !Bun.deepEquals(snapshot.address, this.address)) return;
     this.snapshot = snapshot;
-    this.peer.control({ kind: "preview.state", snapshot });
+    sendPreviewNotice(this.peer, { kind: "preview.state", snapshot });
     void this.capture();
   }
 

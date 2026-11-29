@@ -30,7 +30,7 @@ import {
 } from "@kraka/environment";
 import type { DevelopmentPortDiscovery } from "../port-discovery";
 import type { PreviewHostManager } from "../preview-host";
-import { PreviewViewer } from "../preview-viewer";
+import { PreviewViewer, sendPreviewNotice } from "../preview-viewer";
 import type { Handler, RequestContext } from "./context";
 
 type PreviewMethod =
@@ -181,7 +181,7 @@ export const preview: Handler<PreviewMethod> = (request, context) => {
       void discovery
         .subscribe(context.peer, threadId, context.principal, (result) => {
           if (context.active() && context.allows(threadId, "thread.view")) {
-            context.peer.control({ kind: "port.observations", threadId, result });
+            sendPreviewNotice(context.peer, { kind: "port.observations", threadId, result });
             context.wake();
           }
         })
@@ -359,6 +359,7 @@ export const preview: Handler<PreviewMethod> = (request, context) => {
               requestedUrl: payload.requestedUrl,
               timeoutMs: payload.timeoutMs,
               recheckService,
+              navigationId: payload.navigationId,
             });
             return { kind: "actionAccepted" as const };
           },
@@ -588,7 +589,7 @@ export const preview: Handler<PreviewMethod> = (request, context) => {
         commandId,
         result: { kind: "subscriptionOpened", subscriptionId, streamId },
       });
-      context.peer.control({ kind: "preview.state", snapshot });
+      sendPreviewNotice(context.peer, { kind: "preview.state", snapshot });
       void viewer.start(detachState).catch(() => viewer.end("authorizationRevoked"));
       return;
     }
@@ -837,6 +838,7 @@ export async function executorPreviewTool(
         controlEpoch: request.payload.controlEpoch,
         requestedUrl: request.payload.requestedUrl,
         timeoutMs: request.payload.timeoutMs,
+        navigationId: request.payload.navigationId,
         recheckService: service
           ? () => discovery.currentService(threadId, service.serviceId, service.port, actor)
           : async () => null,

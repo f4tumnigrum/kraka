@@ -150,6 +150,7 @@ export class SubscriptionSession {
     if (request.method === "terminal.attach") this.terminals.open(request.payload);
     if (request.method === "git.subscribeStatus") this.git.open(request.payload);
     if (request.method === "preview.watch") this.previews.open(request);
+    if (request.method === "port.observe") this.previews.observePorts();
     if (
       request.method === "checkpoint.diff" &&
       "directoryId" in request.payload.query &&
@@ -264,9 +265,12 @@ export class SubscriptionSession {
           (e.request.method === "checkpoint.diff" ||
             e.request.method === "git.readStatus" ||
             e.request.method === "terminal.list" ||
-            e.request.method === "terminal.open"),
+            e.request.method === "terminal.open" ||
+            e.request.method === "port.observe" ||
+            e.request.method.startsWith("preview.")),
       );
       if (this.git.declare(m, receipt)) return;
+      if (!this.subs.has(m.streamId) && this.previews.declare(m)) return;
       const sub = this.subs.get(m.streamId);
       if (
         !sub?.pass ||
@@ -344,7 +348,7 @@ export class SubscriptionSession {
   }
   private data(frame: Extract<TransportFrame, { lane: "data" }>, size: number) {
     if (this.ready && this.terminals.data(frame, size)) return;
-    if (this.ready && this.previews.data(frame, size)) return;
+    if (this.ready && this.previews.data(frame, size, (notice) => this.control(notice))) return;
     if (this.ready && this.git.data(frame, size, (receipt) => this.control(receipt))) return;
     const sub = this.subs.get(frame.streamId);
     if (!sub || !this.ready) throw new Error("Data on unavailable subscription");

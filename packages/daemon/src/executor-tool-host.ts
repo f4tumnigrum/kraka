@@ -246,7 +246,8 @@ export class ExecutorToolHost {
     if (!grant) throw Error("Tool binding changed");
     let unregisterProcess: (() => void) | undefined;
     const processId = session.view.processId?.();
-    if (processId && this.portDiscovery) {
+    // An adapter that runs inside the daemon has no process of its own to attribute listeners to.
+    if (processId && processId !== process.pid && this.portDiscovery) {
       const startedAt = await writerStart(processId).catch(() => null);
       if (startedAt !== null) {
         unregisterProcess = this.portDiscovery.registerExecutorProcess({
