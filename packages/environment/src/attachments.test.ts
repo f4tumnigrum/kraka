@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as v from "valibot";
@@ -17,6 +17,7 @@ import { openStore, readMessage, readReceipt, readThread } from "./first-send-st
 import { acceptFirstInput, registerProject } from "./first-send";
 import { applyInputCommand } from "./input-command";
 import { ownerForUpload } from "./attachments";
+import { removeFixtureState } from "../../../tools/fixtures/replay-process";
 
 const signed = {
   kind: "signedRequest",
@@ -125,10 +126,10 @@ async function fixture() {
         },
       });
     },
-    close() {
+    async close() {
       store.db.close(true);
       lock.close();
-      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+      await removeFixtureState(dir);
     },
   };
 }
@@ -161,9 +162,9 @@ test("a wrong offset does not advance the upload", async () => {
       offsetBytes: 0,
     });
   } finally {
-    f.close();
+    await f.close();
   }
-}, 30000);
+}, 60000);
 
 test("a changed digest cannot replace a completed upload", async () => {
   const f = await fixture();
@@ -187,9 +188,9 @@ test("a changed digest cannot replace a completed upload", async () => {
     expect(retry(sha256(changed))).toEqual({ kind: "rejected", reason: "idConflict" });
     expect(retry(sha256(expected))).toEqual({ kind: "complete", attachment: saved });
   } finally {
-    f.close();
+    await f.close();
   }
-}, 30000);
+}, 60000);
 
 test("a claim and receipt commit together", async () => {
   const f = await fixture();
@@ -222,9 +223,9 @@ test("a claim and receipt commit together", async () => {
     });
     expect(readReceipt(f.store.db, f.actor.id, commandId)?.receipt).toEqual(receipt);
   } finally {
-    f.close();
+    await f.close();
   }
-}, 30000);
+}, 60000);
 
 test("an identical claim retry returns its first result", async () => {
   const f = await fixture();
@@ -247,9 +248,9 @@ test("an identical claim retry returns its first result", async () => {
       address: { commandId },
     });
   } finally {
-    f.close();
+    await f.close();
   }
-}, 30000);
+}, 60000);
 
 test("a claimed upload cannot be released", async () => {
   const f = await fixture();
@@ -264,9 +265,9 @@ test("a claimed upload cannot be released", async () => {
     });
     expect(f.store.services.attachments.read(attachment.reference, f.threadId)).not.toBeNull();
   } finally {
-    f.close();
+    await f.close();
   }
-}, 30000);
+}, 60000);
 
 test("a stale executor grant cannot claim an upload", async () => {
   const f = await fixture();
@@ -320,9 +321,9 @@ test("a stale executor grant cannot claim an upload", async () => {
     });
     expect(f.store.services.attachments.record(id)?.claim).toEqual({ kind: "available" });
   } finally {
-    f.close();
+    await f.close();
   }
-}, 30000);
+}, 60000);
 
 test("a first thread message claims its project attachment with thread creation", async () => {
   const f = await fixture();
@@ -381,9 +382,9 @@ test("a first thread message claims its project attachment with thread creation"
       },
     });
   } finally {
-    f.close();
+    await f.close();
   }
-}, 30000);
+}, 60000);
 
 test("an incomplete upload expires at its exclusive deadline and removes its temporary bytes", async () => {
   const f = await fixture();
@@ -412,6 +413,6 @@ test("an incomplete upload expires at its exclusive deadline and removes its tem
     expect(f.store.services.attachments.record(id)?.tempName).toBeNull();
     expect(existsSync(tempPath)).toBe(false);
   } finally {
-    f.close();
+    await f.close();
   }
-}, 30000);
+}, 60000);

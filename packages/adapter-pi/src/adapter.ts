@@ -13,6 +13,7 @@ import type {
   AdapterRejectedReason,
 } from "@kraka/environment";
 import { checkPiAccount, type PiProbe } from "./discovery";
+import { discoverPiHistory } from "./history";
 import { openPiProcess, type PiLaunch } from "./launch";
 import { PiError } from "./native";
 import { PiSessionHandle } from "./session";
@@ -65,6 +66,12 @@ export function createPiAdapter(
     )
       return reject("unsupported");
     if (!("handle" in target)) {
+      if (cmd.kind === "service" && cmd.request.kind === "discover") {
+        if (cmd.request.instance.instanceId !== instance.instanceId)
+          return reject("invalidCapabilitySnapshot");
+        const page = await discoverPiHistory(launch, cmd.request);
+        return page.kind === "ok" ? ok({ kind: "service", result: page.value }) : page;
+      }
       if (cmd.capability === "listModels" && probe.models)
         return ok({ kind: "service", result: probe.models });
       if (cmd.capability === "checkAuthentication")
