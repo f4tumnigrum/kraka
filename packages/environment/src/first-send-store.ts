@@ -28,18 +28,20 @@ import {
 import * as v from "valibot";
 import type { FrozenDelivery } from "./executor-records";
 import { type RecoveryScope } from "./input-store";
-import { DatabaseHeaderSchema, type DirectoryWriter, inspectDatabase } from "./migrations";
+import {
+  DatabaseHeaderSchema,
+  ENVIRONMENT_MIGRATION_CATALOG,
+  INPUT_ATTEMPTS_MIGRATION,
+  type DirectoryWriter,
+  inspectDatabase,
+} from "./migrations";
 import { physicalDirectory } from "./project-directory";
 import { directoryForThread } from "./worktrees";
 
 import { readManaged } from "./worktree-storage";
 import { managedView } from "./worktree-git";
-const step = v.parse(DatabaseHeaderSchema.entries.ledger.item, {
-  id: "input-attempts",
-  from: 1,
-  to: 2,
-});
-const catalog = { initial: 1, steps: [step] };
+const step = INPUT_ATTEMPTS_MIGRATION;
+const catalog = ENVIRONMENT_MIGRATION_CATALOG;
 const upgradeDeliveries = `
 ALTER TABLE deliveries RENAME TO first_deliveries;
 DROP INDEX unfinished;
@@ -92,6 +94,8 @@ export function openStore(writer: DirectoryWriter, recovery?: RecoveryScope) {
         );
     const compatibility = inspectDatabase(catalog, v.parse(DatabaseHeaderSchema, header));
     if (compatibility.kind === "refuse") throw new Error(compatibility.reason);
+    if (compatibility.kind === "migrationRequired" && compatibility.next.id !== step.id)
+      throw new Error("migrationRequired");
     if (!fresh && header.format !== format) throw new Error("invalidLedger");
     markStartupDetail("db.inspect");
     db.run("PRAGMA journal_mode=WAL");

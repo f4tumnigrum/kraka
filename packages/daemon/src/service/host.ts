@@ -1,6 +1,6 @@
 import { basename, dirname, join, resolve } from "node:path";
 import { realpath } from "node:fs/promises";
-import { serviceManager } from "@kraka/environment";
+import { readBootReport, serviceManager } from "@kraka/environment";
 import { localConfiguration } from "@kraka/cli-client";
 import { readActiveRelease } from "@kraka/client-runtime/installed-release";
 import { unixService, type ServiceSpec } from "./native";
@@ -46,7 +46,18 @@ export function hostService(spec: ServiceSpec, credential?: string) {
 }
 
 export async function serviceStatus({ stateDirectory }: { stateDirectory: string }) {
-  return hostService(await serviceSpec(stateDirectory)).inspect();
+  const spec = await serviceSpec(stateDirectory);
+  const [status, bootReport] = await Promise.all([
+    hostService(spec).inspect(),
+    readBootReport(spec.stateDirectory),
+  ]);
+  return {
+    ...status,
+    bootReport:
+      status.instanceId !== null && bootReport?.instanceId === status.instanceId
+        ? bootReport
+        : null,
+  };
 }
 export async function requestStart(request: { stateDirectory: string; expectedVersion: string }) {
   const spec = await serviceSpec(request.stateDirectory);

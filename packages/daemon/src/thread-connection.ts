@@ -30,6 +30,7 @@ import {
   type CommandId,
   type WorkspaceTargetSchema,
   workspaceAuthorizationTarget,
+  type AuthorizationTarget,
 } from "@kraka/protocol";
 import {
   type GitStatusCache,
@@ -89,6 +90,11 @@ export async function threadConnection(
   ) => void,
   accountQuota?: import("./account-quota").AccountQuota,
   toolHost?: ExecutorToolHost,
+  upgradeEnvironment?: (
+    actor: LocalActor,
+    request: Extract<SignedRequest, { method: "environment.upgrade" }>,
+  ) => Promise<CommandReceipt>,
+  accepting: () => boolean = () => true,
 ): Promise<SocketApplication | null> {
   if (host.identity.id !== store.writer.environmentId) return null;
   const epoch = v.parse(ConnectionIdSchema, crypto.randomUUID());
@@ -158,11 +164,13 @@ export async function threadConnection(
           ? d
           : null;
       }
-      const allowsTarget = (
-        target: { kind: "thread"; threadId: ThreadId } | { kind: "project"; projectId: ProjectId },
-        permission: PermissionItem,
-      ) => {
+      const allowsTarget = (target: AuthorizationTarget, permission: PermissionItem) => {
         if (!session || !usable(session.signer)) return false;
+        if (target.kind === "environment")
+          return (
+            target.environmentId === host.identity.id &&
+            !!host.store.ceiling(session.principal.id, target, permission)
+          );
         if (target.kind === "thread") {
           const thread = readThread(store.db, target.threadId);
           if (!thread || !host.store.ensureThread(target.threadId, thread.projectId)) return false;
@@ -366,9 +374,17 @@ export async function threadConnection(
           const principal: LocalActor = {
             id: actor.principal.id,
             environmentId: host.identity.id,
-            allows: (permission, target) =>
-              target.kind !== "environment" && allowsTarget(target, permission),
+            allows: (permission, target) => allowsTarget(target, permission),
           };
+          if (!accepting() && m.method !== "environment.upgrade") {
+            sendLogicalRequest(peer, {
+              kind: "rejected",
+              commandId: m.commandId,
+              failure: { kind: "invalidState" },
+            });
+            wake();
+            return;
+          }
           const disclose = (receipt: CommandReceipt, allowed: () => boolean) => {
             const stream = sendLogicalRequest(peer, receipt);
             disclosures.set(m.commandId, {
@@ -428,6 +444,8 @@ export async function threadConnection(
             fixtureCommand,
             beforeTodo,
             beforeInputReceipt,
+            ...(upgradeEnvironment ? { upgradeEnvironment } : {}),
+            accepting,
           });
           if (result === undefined) return;
           if (result?.kind === "accepted") {

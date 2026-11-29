@@ -147,11 +147,7 @@ export function serviceManager(input: {
         const status = await inspect();
         if (status.state === "running") return { result: "alreadyRunning", status };
       }
-      await manager.start(
-        typeof previous !== "string" &&
-          previous.pid === record.process &&
-          previous.version !== request.expectedVersion,
-      );
+      await manager.start(typeof record.process === "number");
       const status = await inspect();
       return {
         result:

@@ -93,6 +93,11 @@ export type WriterLifecycle = {
   update?: (event: ReplayTurnUpdate) => void;
   browserFixture?: (path: string) => Response | null;
   gitProcess?: (directory: string, granularity: "branch" | "detailed") => void;
+  upgradeEnvironment?: (
+    actor: LocalActor,
+    request: Extract<SignedRequest, { method: "environment.upgrade" }>,
+  ) => Promise<CommandReceipt>;
+  accepting?: () => boolean;
 };
 export function threadWork<H extends object>(
   transaction: FirstSendStore,
@@ -519,6 +524,8 @@ export function threadWork<H extends object>(
       lifecycle?.beforeInputReceipt,
       accountQuota,
       toolHost,
+      lifecycle?.upgradeEnvironment,
+      lifecycle?.accepting,
     );
 
   async function startThread(

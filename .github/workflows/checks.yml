@@ -460,6 +460,32 @@ jobs:
           assert Counter(c.get("name") for c in cases) == Counter(expected)
           assert all(c.find(tag) is None for c in cases for tag in ("skipped","failure","error"))
           PY
+      - name: Prepare the signed A/B upgrade releases
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun tools/service-fixture.ts up --dir "$CASE_DIR" | tee .build/upgrade-service-manifest.json
+          bun tools/service-fixture.ts check --dir "$CASE_DIR"
+      - name: Verify the six native upgrade recovery cases
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun test tools/upgrade-recovery.live.test.ts --reporter=junit --reporter-outfile=.build/upgrade-recovery.xml
+          python - <<'PY'
+          from collections import Counter
+          import xml.etree.ElementTree as ET
+          cases = ET.parse(".build/upgrade-recovery.xml").findall(".//testcase")
+          expected = [
+              "1. Before pointer change: backup is complete and the original command finishes",
+              "2. After pointer change: the target restarts and completes both migrations",
+              "3. Before step commit: SQLite rolls back rows and ledger, then applies once",
+              "4. Between migration commits: recovery resumes from the committed ledger prefix",
+              "5. After final format commit: target continues and older binary refuses future data",
+              "6. Definite target health failure restores only the matching verified backup",
+          ]
+          assert Counter(case.get("name") for case in cases) == Counter(expected)
+          assert all(case.find(tag) is None for case in cases for tag in ("skipped", "failure", "error"))
+          PY
       - name: Release the disposable service
         if: always() && env.CASE_DIR != ''
         shell: bash

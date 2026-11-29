@@ -85,6 +85,7 @@ export async function buildArtifact(
     ...input
   }: ReleaseTarget & { version: string; outputDirectory: string },
   entrypoint?: string,
+  upgradeFixture: "A" | "B" | false = false,
 ): Promise<Artifact> {
   const target = v.parse(targetSchema, input);
   v.parse(ReleaseVersionSchema, version);
@@ -103,7 +104,7 @@ export async function buildArtifact(
         : target.os === "win32"
           ? `bun-windows-${target.arch}`
           : `bun-darwin-${target.arch}`;
-    await compileDaemon(file, version, compileTarget, entrypoint);
+    await compileDaemon(file, version, compileTarget, entrypoint, upgradeFixture);
     const name = `kraka-${version}-${targetLabel(target)}.tar.gz`;
     const archive = join(out, name),
       temp = join(stage, name);
