@@ -59,7 +59,11 @@ export async function serviceStatus({ stateDirectory }: { stateDirectory: string
         : null,
   };
 }
-export async function requestStart(request: { stateDirectory: string; expectedVersion: string }) {
+export async function requestStart(request: {
+  stateDirectory: string;
+  expectedVersion: string;
+  restart?: boolean;
+}) {
   const spec = await serviceSpec(request.stateDirectory);
   return hostService(spec).requestStart({ ...request, stateDirectory: spec.stateDirectory });
 }

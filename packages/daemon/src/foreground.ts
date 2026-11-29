@@ -119,8 +119,12 @@ async function openForeground(
         installRoot,
         writer: lock.lease,
         binaryVersion,
-        requestStart: ({ expectedVersion }) =>
-          requestStart({ stateDirectory: dir, expectedVersion }),
+        requestStart: ({ expectedVersion, restart }) =>
+          requestStart({
+            stateDirectory: dir,
+            expectedVersion,
+            ...(restart === undefined ? {} : { restart }),
+          }),
       });
     }
     const store = openStore(lock.lease);
@@ -217,8 +221,12 @@ async function openForeground(
         writer: lock.lease,
         installRoot,
         release: boot.release,
-        requestStart: ({ expectedVersion }) =>
-          requestStart({ stateDirectory: dir, expectedVersion }),
+        requestStart: ({ expectedVersion, restart }) =>
+          requestStart({
+            stateDirectory: dir,
+            expectedVersion,
+            ...(restart === undefined ? {} : { restart }),
+          }),
         drain: async () => {
           await closeWork();
           await closeExecutors(executors);

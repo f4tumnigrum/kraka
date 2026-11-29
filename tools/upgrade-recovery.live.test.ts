@@ -26,7 +26,6 @@ import { within } from "./fixtures/replay-process";
 import { sampleRequest } from "./fixtures/replay-process";
 import { manifest, down, windowsFixture, specFor } from "./service-fixture";
 import { nativeService } from "../packages/daemon/src/service/host";
-import { serviceStatus } from "../packages/daemon/src/service/host";
 import { readActiveRelease } from "../packages/client-runtime/hosts/installed-release";
 import { startUpgradeReleasePeer } from "./fixtures/upgrade-release-peer";
 import { openDeviceCredentials } from "../packages/cli-client/src";
@@ -146,6 +145,9 @@ function cli(...args: string[]) {
   })();
 }
 
+const readServiceStatus = () =>
+  cli("service", "status", "--state-dir", service.site.state, "--json");
+
 async function waitForRelease(stateDirectory: string, priorInstance: string, version: string) {
   const result = Promise.withResolvers<{ instanceId: string; version: string }>();
   const watcher = watch(stateDirectory, (_, filename) => {
@@ -221,7 +223,7 @@ async function waitOpenTerminal(
 }
 
 async function beginUpgrade(crashPoint: CrashPoint | null, healthFailure = false) {
-  const status = await serviceStatus({ stateDirectory: service.site.state });
+  const status = await readServiceStatus();
   if (!status.instanceId) throw Error("Service did not publish its writer");
   const current = status.instanceId;
   const previousVersion = (await readActiveRelease(fixture.spec.root)).version;
@@ -295,7 +297,7 @@ async function finishAfterCrash(
     "Upgrade crash barrier",
   );
   if (barrier.point !== crashPoint) throw Error("Reached the wrong upgrade crash barrier");
-  const live = await serviceStatus({ stateDirectory: service.site.state });
+  const live = await readServiceStatus();
   if (!live.pid) throw Error("Missing writer PID at the upgrade barrier");
   const publication = await import("@kraka/environment").then(({ readInstancePublication }) =>
     readInstancePublication(service.site.state),
@@ -309,7 +311,7 @@ async function finishAfterCrash(
     await manager?.start(false);
   }
   await waitForRelease(service.site.state, publication.instanceId, fixture.upgradeArtifact.version);
-  const nextStatus = await serviceStatus({ stateDirectory: service.site.state });
+  const nextStatus = await readServiceStatus();
   expect(nextStatus).toMatchObject({
     state: "running",
     executableVersion: fixture.upgradeArtifact.version,
@@ -350,7 +352,7 @@ async function assertCommittedState(started: Awaited<ReturnType<typeof beginUpgr
   } finally {
     db.close(true);
   }
-  const status = await serviceStatus({ stateDirectory: service.site.state });
+  const status = await readServiceStatus();
   expect(status.bootReport).toMatchObject({
     activeReleaseVersion: fixture.upgradeArtifact.version,
     databaseFormat: 4,
@@ -481,7 +483,7 @@ async function prepareService() {
   const credential =
     process.platform === "win32" ? ["--credential-file", join(fixture.root, "credential.xml")] : [];
   await cli("service", "install", "--state-dir", service.site.state, ...credential);
-  const status = await serviceStatus({ stateDirectory: service.site.state });
+  const status = await readServiceStatus();
   if (status.state !== "running") throw Error("Upgrade test service did not start");
 }
 
