@@ -219,7 +219,9 @@ test("3. print and open use clean installations and reopen the installed CLI aft
             publication.environmentId,
           );
           expect((await (await fetch(url)).text()).includes("startBrowserPage")).toBe(true);
-          expect((await fetch(new URL("/assets/browser-host.js", url))).ok).toBe(true);
+          const asset = await fetch(new URL("/assets/browser-host.js", url));
+          expect(asset.ok).toBe(true);
+          await asset.text();
           await daemon.register(prompt);
           const link = new URLSearchParams(url.hash.slice(1));
           const identity = v.parse(EnvironmentIdentitySchema, {

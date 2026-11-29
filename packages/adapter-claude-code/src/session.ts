@@ -58,7 +58,8 @@ export class ClaudeCodeSessionHandle {
   private readonly picked = Promise.withResolvers<boolean>();
   private readonly inputEnd = Promise.withResolvers<void>();
   private readonly policyReady = Promise.withResolvers<boolean>();
-  private readonly childEnded = Promise.withResolvers<void>();
+  private readonly children = new Set<ChildProcessWithoutNullStreams>();
+  private readonly childClosures = new Set<Promise<void>>();
   private readonly consumed = new Map<string, string>();
   private child: ChildProcessWithoutNullStreams | undefined;
   private reader: Promise<void> | undefined;
@@ -123,13 +124,18 @@ export class ClaudeCodeSessionHandle {
             windowsHide: true,
           });
           this.child = child;
+          this.children.add(child);
+          const closed = Promise.withResolvers<void>();
+          this.childClosures.add(closed.promise);
           trace?.spawn(child.pid);
           if (trace) {
             child.stderr.on("data", (chunk: Buffer) => trace.stderr(child.pid, chunk));
             child.once("exit", (code, signal) => trace.exit(child.pid, code, signal));
           } else child.stderr.resume();
-          child.once("exit", () => this.childEnded.resolve());
-          child.once("error", () => this.childEnded.resolve());
+          child.once("close", () => {
+            this.children.delete(child);
+            closed.resolve();
+          });
           return child;
         },
       },
@@ -340,12 +346,13 @@ export class ClaudeCodeSessionHandle {
     this.inputEnd.resolve();
     this.notice.resolve();
     this.connection.close();
-    if (this.child) {
+    if (this.childClosures.size) {
       try {
-        await within(this.childEnded.promise, 2000);
+        await within(Promise.all(this.childClosures), 2000);
       } catch {
-        this.child.kill("SIGKILL");
-        await within(this.childEnded.promise, 2000);
+        for (const child of this.children)
+          if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+        await within(Promise.all(this.childClosures), 2000);
       }
     }
     this.controller.abort();
