@@ -141,10 +141,11 @@ export class ListIndex {
           created_at: number;
           activity_at: number;
           watermark: string | null;
+          created_position: string;
         },
         [string, string | null, string | null]
       >(
-        `SELECT s.*,w.position watermark FROM list_sources s LEFT JOIN list_watermarks w ON s.source=w.source AND w.owner=? WHERE s.thread IS NOT NULL AND (? IS NULL OR json_extract(s.thread,'$.projectId')=?)`,
+        `SELECT s.*,w.position watermark,COALESCE((SELECT created FROM sync_rows r WHERE r.source=s.source AND json_extract(r.key,'$[0]')='thread' LIMIT 1),'0') created_position FROM list_sources s LEFT JOIN list_watermarks w ON s.source=w.source AND w.owner=? WHERE s.thread IS NOT NULL AND (? IS NULL OR json_extract(s.thread,'$.projectId')=?)`,
       )
       .all(actor, scope.projectId, scope.projectId);
     for (const row of rows) {
@@ -177,6 +178,8 @@ export class ListIndex {
           requests: [],
           rounds: [],
         },
+        lineage: thread.lineage,
+        createdPosition: v.parse(SyncPositionSchema, row.created_position),
       });
     }
     for (const s of sources.values())

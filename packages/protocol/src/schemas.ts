@@ -70,6 +70,12 @@ import {
   EarlierSettledPageSchema,
 } from "./thread-list";
 import {
+  ThreadPageQuerySchema,
+  ThreadPageRequestSchema,
+  ThreadPageRowSchema,
+  ThreadPageSchema,
+} from "./thread-pages";
+import {
   RoundPhaseSchema,
   RoundAttemptSchema,
   AnswerAttemptSchema,
@@ -162,6 +168,15 @@ import { attentionSchemas } from "./attention";
 import { checkpointSchemas } from "./checkpoints";
 import { terminalSchemas } from "./terminal";
 import { worktreeSchemas } from "./worktrees";
+import {
+  BranchCheckoutSchema,
+  BranchCreateSchema,
+  BranchListSchema,
+  BranchLocationsSchema,
+  BranchOperationRefusalSchema,
+  BranchPullFastForwardSchema,
+  BranchViewSchema,
+} from "./git-branches";
 import { forgeSchemas } from "./forge";
 import {
   ReleaseVersionSchema,
@@ -199,11 +214,22 @@ export const protocolSchemas = {
   ListCounts: ListCountsSchema,
   EarlierSettledRequest: EarlierSettledRequestSchema,
   EarlierSettledPage: EarlierSettledPageSchema,
+  ThreadPageQuery: ThreadPageQuerySchema,
+  ThreadPageRequest: ThreadPageRequestSchema,
+  ThreadPageRow: ThreadPageRowSchema,
+  ThreadPage: ThreadPageSchema,
   RepositoryIdentity: RepositoryIdentitySchema,
   ProjectRoot: ProjectRootSchema,
   DirectoryBinding: DirectoryBindingSchema,
   DirectoryRecord: DirectoryRecordSchema,
   WorkspaceTarget: WorkspaceTargetSchema,
+  BranchCreate: BranchCreateSchema,
+  BranchCheckout: BranchCheckoutSchema,
+  BranchPullFastForward: BranchPullFastForwardSchema,
+  BranchList: BranchListSchema,
+  BranchView: BranchViewSchema,
+  BranchLocations: BranchLocationsSchema,
+  BranchOperationRefusal: BranchOperationRefusalSchema,
   GitStatus: GitStatusSchema,
   GitStatusRequest: GitStatusRequestSchema,
   GitSubscribe: GitSubscribeSchema,

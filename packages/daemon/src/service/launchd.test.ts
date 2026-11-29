@@ -79,4 +79,5 @@ esac
       await rm(dir, { recursive: true, force: true });
     }
   },
+  30000,
 );

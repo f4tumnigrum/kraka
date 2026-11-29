@@ -19,6 +19,7 @@ export {
 } from "./instance-login";
 export * from "./executor-tools";
 export * from "./flow-peer";
+export * from "./git-branches";
 export * from "./forge";
 export * from "./handoffs";
 export * from "./ids";
@@ -46,6 +47,7 @@ export * from "./stream-receiver";
 export * from "./sync";
 export * from "./terminal";
 export * from "./thread-list";
+export * from "./thread-pages";
 export * from "./timeline";
 export * from "./tool-activity";
 export * from "./transport";

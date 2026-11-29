@@ -1,4 +1,5 @@
 export { accountUsage } from "./account-usage";
+export { branches } from "./branches";
 export { captures } from "./captures";
 export { attachments } from "./attachments";
 export { children } from "./children";

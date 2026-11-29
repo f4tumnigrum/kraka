@@ -116,6 +116,32 @@ jobs:
       - name: Run ordinary live suites and verify their groups
         uses: ./.github/actions/live-suites
 
+      - name: Verify all five branch operation cases
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun test tools/live/branch-operations.live.test.ts --reporter=junit --reporter-outfile=.build/branch-operations.xml
+          python - <<'PY'
+          from collections import Counter
+          import xml.etree.ElementTree as ET
+          cases = ET.parse('.build/branch-operations.xml').findall('.//testcase')
+          expected = [
+              '1. Shared branch receipts reach both thread views and the executor tool',
+              '2. An isolated checkout keeps its own branch location and files',
+              '3. A remote-only branch checks out with tracking and fast-forwards',
+              '4. A divergent pull refuses while preserving HEAD and file bytes',
+              '5. A dirty checkout refuses and keeps the original branch and bytes',
+          ]
+          assert Counter(case.get('name') for case in cases) == Counter(expected)
+          assert all(case.find(tag) is None for case in cases for tag in ('skipped', 'failure', 'error'))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: branch-operations-${{ matrix.os }}
+          path: .build/branch-operations.xml
+          if-no-files-found: error
+
       - name: Verify four Claude SDK cases
         shell: python
         run: |

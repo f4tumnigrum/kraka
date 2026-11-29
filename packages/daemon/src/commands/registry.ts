@@ -3,7 +3,14 @@ import { desktopStart } from "./desktop-start";
 import { run as terminal } from "./terminal";
 import { worktreeWorkerCommand, runWorktreeWorker } from "@kraka/environment";
 import { accessCli } from "../access";
-import { threadListCli } from "@kraka/cli-client";
+import {
+  threadListCli,
+  threadsHistoryCli,
+  threadsListCli,
+  threadsOpenCli,
+  threadsRelatedCli,
+  threadsRestoreCli,
+} from "@kraka/cli-client";
 import { run as daemon } from "./daemon";
 import { run as identity } from "./identity";
 import { run as instance } from "./instance";
@@ -29,6 +36,11 @@ const commands: [string, (args: string[]) => Promise<unknown>][] = [
   ["terminal detach", terminal("detach")],
   ["terminal list", terminal("list")],
   ["terminal open", terminal("open")],
+  ["threads history", threadsHistoryCli],
+  ["threads list", threadsListCli],
+  ["threads open", threadsOpenCli],
+  ["threads related", threadsRelatedCli],
+  ["threads restore", threadsRestoreCli],
   ["thread follow", follow],
   ["thread list", threadListCli],
 ];

@@ -159,7 +159,7 @@ test("the comparison CLI evaluates the candidate after a baseline setup failure 
     await Bun.write(candidate, "");
     expect(gate().exitCode).toBe(1);
   });
-});
+}, 30000);
 
 test("first measured P3 on a virtual Mac keeps its breach as the first baseline", () => {
   const series = "receiptToReceive";

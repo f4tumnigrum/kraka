@@ -27,6 +27,7 @@ type StatusSubscription = {
 
 export class GitStatusSubscriptions {
   private readonly subscriptions = new Map<SubscriptionId, StatusSubscription>();
+  private readonly unlisten: () => void;
   private readonly timer: ReturnType<typeof setInterval>;
 
   constructor(
@@ -38,6 +39,11 @@ export class GitStatusSubscriptions {
     private readonly cache: GitStatusCache,
     private readonly threadSubscriptionExists: (id: SubscriptionId) => boolean,
   ) {
+    this.unlisten = this.cache.onCheckoutChange((path) => {
+      for (const [id, subscription] of this.subscriptions)
+        if (resolveWorkspaceTarget(this.store, subscription.target)?.directory === path)
+          this.refreshOne(id);
+    });
     this.timer = setInterval(() => this.refresh(), 250);
     this.timer.unref();
   }
@@ -121,7 +127,15 @@ export class GitStatusSubscriptions {
       if (!this.canRead(subscription.target)) this.end(subscription, "authorizationRevoked");
   }
 
+  beginDirectoryMutation(directory: string) {
+    this.cache.beginDirectoryMutation(directory);
+  }
+  finishDirectoryMutation(directory: string, changed: boolean) {
+    this.cache.finishDirectoryMutation(directory, changed);
+  }
+
   close() {
+    this.unlisten();
     clearInterval(this.timer);
     for (const subscription of this.subscriptions.values()) this.end(subscription, "clientClosed");
   }
