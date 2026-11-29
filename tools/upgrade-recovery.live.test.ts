@@ -516,6 +516,16 @@ async function prepareService() {
     expectedVersion: (await readActiveRelease(fixture.spec.root)).version,
     ...(previous ? { previousInstanceId: previous.instanceId } : {}),
   });
+  const startupLog = await readFile(join(service.site.state, "service-stderr.log"), "utf8").catch(
+    () => "",
+  );
+  const startupTiming = startupLog
+    .split("\n")
+    .filter((line) => line.startsWith("Writer startup timing "));
+  console.info(
+    "Upgrade fixture writer startup timings",
+    JSON.stringify({ instanceId: ready.publication.instanceId, startupTiming }),
+  );
   const status = await readServiceStatus();
   if (status.state !== "running" || status.pid !== ready.publication.pid)
     throw Error(

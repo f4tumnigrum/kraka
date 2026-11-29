@@ -3,7 +3,7 @@ import { openDeviceCredentials } from "../../packages/cli-client/src";
 import { readInstancePublication } from "../../packages/environment/src";
 import type { EnvironmentIdentity } from "@kraka/protocol";
 import type { DevicePrincipalSchema } from "@kraka/protocol";
-import * as v from "valibot";
+import type * as v from "valibot";
 import { connectDevice } from "./paired-project";
 import { within } from "./replay-process";
 

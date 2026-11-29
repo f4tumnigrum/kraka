@@ -42,7 +42,7 @@ describe.skipIf(!dir)("native service", () => {
         ? ["--credential-file", join(f.root, "credential.xml")]
         : []),
     );
-    let ready;
+    let ready: Awaited<ReturnType<typeof waitForServiceReady>>;
     try {
       ready = await waitForServiceReady({
         stateDirectory: service.site.state,
@@ -70,6 +70,16 @@ describe.skipIf(!dir)("native service", () => {
           }),
       );
     }
+    const startupLog = await readFile(join(service.site.state, "service-stderr.log"), "utf8").catch(
+      () => "",
+    );
+    const startupTiming = startupLog
+      .split("\n")
+      .filter((line) => line.startsWith("Writer startup timing "));
+    console.info(
+      "Native service writer startup timings",
+      JSON.stringify({ action, instanceId: ready.publication.instanceId, startupTiming }),
+    );
     try {
       expect(ready.configuration.description?.owner).toBe("service");
       expect(ready.configuration.upgrade?.activeVersion).toBe("0.1.0");
