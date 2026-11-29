@@ -253,7 +253,7 @@ export async function toolFamily(publish: (data: object) => void): Promise<Execu
               return { kind: "ok", value: undefined };
             },
           };
-          return bindExecutorAdapter(instance, adapter);
+          return bindExecutorAdapter(instance, adapter, () => ({ processId: () => process.pid }));
         },
       };
       return probe;

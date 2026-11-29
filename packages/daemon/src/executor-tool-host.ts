@@ -12,6 +12,7 @@ import {
   type ThreadId,
   type SignedRequest,
   type PermissionItem,
+  ProcessIdentitySchema,
 } from "@kraka/protocol";
 import {
   invokeExecutorTool,
@@ -24,9 +25,11 @@ import {
   type FirstSendStore,
   type OrdinaryStops,
   type ThreadSessionBinding,
+  writerStart,
 } from "@kraka/environment";
 import type { ExecutorInstances, ExecutorSelection } from "./executor-instances";
 import { delegatedWork } from "./delegated-work";
+import type { DevelopmentPortDiscovery } from "./port-discovery";
 
 type Connection = {
   connectionId: string;
@@ -60,6 +63,7 @@ export class ExecutorToolHost {
   private server?: Bun.Server<Connection>;
   private readonly installed = new Map<string, Installed>();
   private readonly previewCalls = new Map<string, Promise<CommandReceipt>>();
+  private readonly unregisterProcesses = new Map<string, () => void>();
   constructor(
     private readonly store: FirstSendStore,
     private readonly access: AccessStore,
@@ -72,6 +76,7 @@ export class ExecutorToolHost {
       request: SignedRequest,
       allows: (thread: ThreadId, permission: PermissionItem) => boolean,
     ) => Promise<CommandReceipt | PreviewToolExecution>,
+    private readonly portDiscovery?: DevelopmentPortDiscovery,
   ) {}
 
   private listen() {
@@ -232,6 +237,20 @@ export class ExecutorToolHost {
       methods: toolNames,
     });
     if (!grant) throw Error("Tool binding changed");
+    let unregisterProcess: (() => void) | undefined;
+    const processId = session.view.processId?.();
+    if (processId && this.portDiscovery) {
+      const startedAt = await writerStart(processId).catch(() => null);
+      if (startedAt !== null) {
+        unregisterProcess = this.portDiscovery.registerExecutorProcess({
+          projectId: thread.projectId,
+          threadId: thread.id,
+          instanceId: binding.instanceId,
+          attemptId: binding.attemptId,
+          process: v.parse(ProcessIdentitySchema, { pid: processId, startedAt }),
+        });
+      }
+    }
     const handleChild = delegatedWork({
       store: this.store,
       access: this.access,
@@ -271,6 +290,8 @@ export class ExecutorToolHost {
     this.installed.set(grant.keyId, installed);
     const revoke = () => {
       this.installed.delete(grant.keyId);
+      unregisterProcess?.();
+      this.unregisterProcesses.delete(grant.keyId);
       this.store.services.executorTools.revoke(grant);
       this.store.sync.notify();
     };
@@ -298,6 +319,7 @@ export class ExecutorToolHost {
       );
       if (reply.kind !== "ok" || reply.value.kind !== "service")
         throw Error("Could not install executor tools");
+      if (unregisterProcess) this.unregisterProcesses.set(grant.keyId, unregisterProcess);
       return revoke;
     } catch (error) {
       revoke();
@@ -411,6 +433,8 @@ export class ExecutorToolHost {
     this.closed = true;
     for (const { grant } of this.installed.values())
       this.store.services.executorTools.revoke(grant);
+    for (const unregister of this.unregisterProcesses.values()) unregister();
+    this.unregisterProcesses.clear();
     this.installed.clear();
     this.store.sync.notify();
     this.server?.stop(true);

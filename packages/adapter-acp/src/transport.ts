@@ -76,6 +76,9 @@ export function createAcpTransport(): AcpTransport<AcpConnection> {
   };
   const processes = new WeakMap<AcpConnection, Process>();
   return {
+    processId(connection) {
+      return processes.get(connection)?.child.pid ?? null;
+    },
     async open(spec) {
       if (!isAbsolute(spec.workingDirectory) || !spec.command)
         return {

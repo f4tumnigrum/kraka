@@ -7,6 +7,8 @@ import {
   type PortService,
   type ProcessIdentity,
   type ThreadId,
+  type ExecutorInstanceId,
+  type AttemptId,
 } from "@kraka/protocol";
 import {
   observeServices,
@@ -156,7 +158,11 @@ function processParents(): ProcessParent[] {
     .map(([pid, parent]) => v.parse(shellRow, { pid, parent }));
 }
 
-function isDescendant(pid: number, ancestor: number, parents: ReadonlyMap<number, number>) {
+export function isProcessInTree(
+  pid: number,
+  ancestor: number,
+  parents: ReadonlyMap<number, number>,
+) {
   let current = pid;
   const seen = new Set<number>();
   while (current !== ancestor && !seen.has(current)) {
@@ -170,8 +176,33 @@ function isDescendant(pid: number, ancestor: number, parents: ReadonlyMap<number
 
 export class DevelopmentPortDiscovery {
   private readonly listeners = new WeakMap<object, Map<ThreadId, { close(): void }>>();
+  private readonly executors = new Map<
+    string,
+    {
+      projectId: import("@kraka/protocol").ProjectId;
+      threadId: ThreadId;
+      instanceId: ExecutorInstanceId;
+      attemptId: AttemptId;
+      process: ProcessIdentity;
+    }
+  >();
 
   constructor(private readonly store: FirstSendStore) {}
+
+  registerExecutorProcess(input: {
+    projectId: import("@kraka/protocol").ProjectId;
+    threadId: ThreadId;
+    instanceId: ExecutorInstanceId;
+    attemptId: AttemptId;
+    process: ProcessIdentity;
+  }) {
+    const key = `${input.threadId}/${input.attemptId}`;
+    const record = { ...input };
+    this.executors.set(key, record);
+    return () => {
+      if (this.executors.get(key) === record) this.executors.delete(key);
+    };
+  }
 
   async observe(thread: ThreadId, actor: LocalActor) {
     const listeners =
@@ -181,7 +212,7 @@ export class DevelopmentPortDiscovery {
           ? windowsListeners()
           : linuxListeners();
     const parents = new Map(processParents().map(({ pid, parent }) => [pid, parent]));
-    const registrations = this.registrations(listeners, parents);
+    const registrations = await this.registrations(listeners, parents);
     return {
       kind: "available" as const,
       observations: observeServices({
@@ -249,22 +280,48 @@ export class DevelopmentPortDiscovery {
     return found?.service ?? null;
   }
 
-  private registrations(
+  private async registrations(
     listeners: readonly OsListeningSocket[],
     parents: ReadonlyMap<number, number>,
-  ): RegisteredDevelopmentService[] {
+  ): Promise<RegisteredDevelopmentService[]> {
     const sessions = this.store.services.terminals.current();
     const registrations: RegisteredDevelopmentService[] = [];
+    for (const executor of this.executors.values()) {
+      if (processIdentity(executor.process.pid)?.startedAt !== executor.process.startedAt) continue;
+      const thread = readThread(this.store.db, executor.threadId);
+      const binding = await this.store.services.executorTools.current(executor.threadId);
+      if (
+        !thread ||
+        thread.projectId !== executor.projectId ||
+        !binding ||
+        binding.attemptId !== executor.attemptId ||
+        binding.instanceId !== executor.instanceId
+      )
+        continue;
+      for (const listener of listeners.filter(
+        (item) => item.process && isProcessInTree(item.process.pid, executor.process.pid, parents),
+      )) {
+        if (!listener.process) continue;
+        registrations.push({
+          projectId: executor.projectId,
+          threadId: executor.threadId,
+          serviceId: v.parse(
+            PortServiceIdSchema,
+            `${executor.instanceId}/${executor.attemptId}/${listener.process.pid}/${listener.port}`,
+          ),
+          process: listener.process,
+          registration: { kind: "executor", instanceId: executor.instanceId },
+        });
+      }
+    }
     for (const { session } of sessions) {
       if (session.kind !== "running") continue;
-      if (writerStartSync(session.process.pid) !== session.process.startedAt) continue;
+      if (processIdentity(session.process.pid)?.startedAt !== session.process.startedAt) continue;
       const thread = readThread(this.store.db, session.threadId);
       if (!thread) continue;
       const serviceListeners = listeners.filter(
         (listener) =>
-          listener.process &&
-          (listener.process.pid === session.process.pid ||
-            isDescendant(listener.process.pid, session.process.pid, parents)),
+          listener.process && isProcessInTree(listener.process.pid, session.process.pid, parents),
       );
       for (const listener of serviceListeners) {
         const process = listener.process;

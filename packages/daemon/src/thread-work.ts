@@ -131,6 +131,7 @@ export function threadWork<H extends object>(
     (m) => resume(m),
     (grant, request, allows) =>
       executorPreviewTool(transaction, previewHosts, portDiscovery, grant, request, allows),
+    portDiscovery,
   );
   transaction.services.rollbacks.runtime = rollbackRuntime(transaction, executors, actor, authHost);
   const gitStatusCache = new GitStatusCache(Date.now, lifecycle?.gitProcess);
