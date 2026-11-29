@@ -327,7 +327,29 @@ test("a stale executor grant cannot claim an upload", async () => {
 test("a first thread message claims its project attachment with thread creation", async () => {
   const f = await fixture();
   try {
-    const attachment = f.upload(new Uint8Array([6, 2, 4]));
+    const bytes = new Uint8Array([6, 2, 4]);
+    const attachmentId = v.parse(AttachmentIdSchema, crypto.randomUUID());
+    const transferId = crypto.randomUUID();
+    const opened = f.store.services.attachments.beginUpload({
+      id: attachmentId,
+      transferId,
+      owner: f.owner,
+      target: { kind: "project", projectId: f.projectId },
+      byteLength: bytes.byteLength,
+      mediaType: "application/octet-stream",
+      now: f.now,
+    });
+    if (opened.kind !== "opened") throw Error("Project attachment upload did not open");
+    const completed = f.store.services.attachments.appendChunk(
+      attachmentId,
+      transferId,
+      0,
+      bytes,
+      f.now + 1,
+    );
+    if (completed.kind !== "accepted" || !completed.attachment)
+      throw Error("Project attachment upload did not complete");
+    const attachment = completed.attachment;
     const commandId = v.parse(CommandIdSchema, crypto.randomUUID());
     const receipt = acceptFirstInput({
       transaction: f.store,

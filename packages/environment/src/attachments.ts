@@ -250,8 +250,7 @@ export class AttachmentStore {
       }
       if (current.status === "expired") return { kind: "rejected", reason: "expired" };
       if (current.status === "released") return { kind: "rejected", reason: "invalidState" };
-      if (input.now >= current.expiresAt)
-        return { kind: "rejected", reason: "expired" };
+      if (input.now >= current.expiresAt) return { kind: "rejected", reason: "expired" };
       current.transferId = transferId;
       this.save(current);
       if (parsedLength === current.offsetBytes) {
@@ -365,8 +364,7 @@ export class AttachmentStore {
       return { kind: "complete" as const, attachment: this.publicAttachment(current) };
     if (current.status !== "uploading" || current.transferId !== transferId)
       return { kind: "rejected" as const, reason: "idConflict" as const };
-    if (now >= current.expiresAt)
-      return { kind: "rejected" as const, reason: "expired" as const };
+    if (now >= current.expiresAt) return { kind: "rejected" as const, reason: "expired" as const };
     if (current.offsetBytes !== current.byteLength)
       return { kind: "rejected" as const, reason: "invalidState" as const };
 
