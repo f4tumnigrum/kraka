@@ -12,13 +12,14 @@
   ],
   "scripts": {
     "format:check": "biome format .",
-    "lint": "biome lint . && bun run check:boundaries",
+    "lint": "biome lint . && bun run check:boundaries && bun run check:test-timeouts",
     "typecheck": "bun check && bun check --project packages/client-runtime/tsconfig.json && bun check --project packages/browser-host/tsconfig.json",
     "test": "bun test",
     "build": "bun tools/prepare-package-output.ts && bun run --filter '*' build",
     "protocol:reference": "bun tools/protocol-reference.ts",
     "protocol:reference:check": "bun tools/protocol-reference.ts --check",
     "check:boundaries": "bun tools/check-boundaries.ts",
+    "check:test-timeouts": "bun tools/check-test-timeouts.ts",
     "perf": "bun tools/perf.ts"
   },
   "devDependencies": {

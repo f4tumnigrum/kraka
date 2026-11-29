@@ -25,7 +25,7 @@ test("pinned threads survive idle and merged PR settlement, while manual settlem
   const unpinned = changeThreadLifecycle(pinned, { kind: "unpin" }, 100, false);
   if (!unpinned) throw new Error("Expected active thread");
   expect(settleThread(unpinned, "idle", 101).state.kind).toBe("settled");
-});
+}, 30000);
 
 test("unarchiving a settled thread preserves its settlement reason and history state", () => {
   const archived = v.parse(ThreadLifecycleSchema, {
@@ -36,7 +36,7 @@ test("unarchiving a settled thread preserves its settlement reason and history s
     archivedAt: null,
     state: { kind: "settled", at: 40, reason: "idle" },
   });
-});
+}, 30000);
 
 test("the list keeps every cutoff tie and visible ancestor and excludes an unreadable child's facts", () => {
   const db = new Database(":memory:");
@@ -102,4 +102,4 @@ test("the list keeps every cutoff tie and visible ancestor and excludes an unrea
   } finally {
     db.close(true);
   }
-});
+}, 30000);

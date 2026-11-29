@@ -47,7 +47,7 @@ const completed = new Set<string>();
 afterAll(() => {
   if (process.env.KRAKA_REQUIRED_PAIRING_CASES === "1")
     expect([...completed].sort()).toEqual(["admission", "pair", "revoke", "upgrade"]);
-});
+}, 30000);
 async function grants(client: Client, target: AuthorizationTarget) {
   let after: string | null = null;
   const rows: PermissionGrant[] = [];

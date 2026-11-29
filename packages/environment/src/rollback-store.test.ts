@@ -165,7 +165,7 @@ async function setup(dir: string) {
     },
   };
 }
-test("a retry reads the original operation", () =>
+test("a retry reads the original operation", { timeout: 30000 }, () =>
   fixture((f) => {
     f.start();
     const receipt = f.begin();
@@ -200,8 +200,9 @@ test("a retry reads the original operation", () =>
       files: { kind: "pending", execution: 2 },
     });
     expect(f.begin()).toEqual(receipt);
-  }));
-test("a completed dialogue leg never runs twice", () =>
+  }),
+);
+test("a completed dialogue leg never runs twice", { timeout: 30000 }, () =>
   fixture((f) => {
     f.insert();
     const ticket = { commandId: f.commandId, part: "dialogue", execution: 1 } as const;
@@ -213,8 +214,9 @@ test("a completed dialogue leg never runs twice", () =>
     expect(report("claim")).toBeNull();
     expect(report("retry")).toBeNull();
     expect(f.reopen().dialogue).toEqual({ kind: "succeeded", execution: 1 });
-  }));
-test("a shared directory leaves files unchanged", () =>
+  }),
+);
+test("a shared directory leaves files unchanged", { timeout: 30000 }, () =>
   fixture((f) => {
     f.start();
     f.begin();
@@ -226,8 +228,9 @@ test("a shared directory leaves files unchanged", () =>
     });
     expect(f.reopen().dialogue).toEqual({ kind: "notRequested" });
     expect(readFileSync(f.file, "utf8")).toBe("original");
-  }));
-test("a stale capture cannot claim file restore", () =>
+  }),
+);
+test("a stale capture cannot claim file restore", { timeout: 30000 }, () =>
   fixture((f) => {
     f.begin();
     const wrong = v.parse(CheckpointCaptureSchema, { ...f.capture, id: "other" });
@@ -244,8 +247,9 @@ test("a stale capture cannot claim file restore", () =>
     );
     expect(result).toBeNull();
     expect(f.reopen().files).toEqual({ kind: "pending", execution: 1 });
-  }));
-test("a changed attempt cannot settle a rollback", () =>
+  }),
+);
+test("a changed attempt cannot settle a rollback", { timeout: 30000 }, () =>
   fixture((f) => {
     f.begin();
     const op = { ...f.op, progress: f.progress() };
@@ -272,4 +276,5 @@ test("a changed attempt cannot settle a rollback", () =>
       }),
     ).toBeNull();
     expect(f.reopen().files).toEqual({ kind: "running", execution: 1 });
-  }));
+  }),
+);

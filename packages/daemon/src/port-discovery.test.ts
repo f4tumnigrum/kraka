@@ -13,7 +13,7 @@ test("executor listener ownership follows only current verified descendants", ()
   expect(isProcessInTree(21, 10, parents)).toBe(true);
   expect(isProcessInTree(30, 10, parents)).toBe(false);
   expect(isProcessInTree(99, 10, parents)).toBe(false);
-});
+}, 30000);
 
 test("the operating system sample names this process as the owner of its own listener", async () => {
   const server = Bun.listen({

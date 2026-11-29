@@ -33,7 +33,7 @@ beforeAll(async () => {
 }, 120000);
 afterAll(async () => {
   if (root) await rm(root, { recursive: true, force: true, maxRetries: 4, retryDelay: 50 });
-});
+}, 30000);
 type Fixture = Awaited<ReturnType<typeof installedClaude>>;
 type Replica = Awaited<ReturnType<Fixture["replica"]>>;
 const allow = { kind: "approval", choiceKey: "allow", decision: "allow", scope: "once" } as const;
