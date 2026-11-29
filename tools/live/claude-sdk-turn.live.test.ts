@@ -3,13 +3,14 @@
 import { beforeAll, afterAll, test, expect } from "bun:test";
 import { join } from "node:path";
 import { realpathSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { installArtifact } from "../package-release";
 import { hostRelease } from "../fixtures/installed";
 import { installedClaude } from "../fixtures/claude-installed";
 import { accepted } from "../fixtures/first-send";
 import { git } from "../fixtures/isolated-start";
+import { removeFixtureState } from "../fixtures/replay-process";
 
 let root: string, peer: string, binary: string;
 beforeAll(async () => {
@@ -32,8 +33,8 @@ beforeAll(async () => {
   if (code !== 0) throw Error(errors);
 }, 120000);
 afterAll(async () => {
-  if (root) await rm(root, { recursive: true, force: true, maxRetries: 4, retryDelay: 50 });
-}, 30000);
+  if (root) await removeFixtureState(root);
+}, 60000);
 type Fixture = Awaited<ReturnType<typeof installedClaude>>;
 type Replica = Awaited<ReturnType<Fixture["replica"]>>;
 const allow = { kind: "approval", choiceKey: "allow", decision: "allow", scope: "once" } as const;

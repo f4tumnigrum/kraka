@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, readFile, realpath, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import * as v from "valibot";
@@ -13,6 +13,7 @@ import {
 } from "@kraka/protocol";
 import { createPiAdapter, probePi, type PiLaunch } from "../../packages/adapter-pi/src";
 import { Journal } from "./route-network";
+import { removeFixtureState } from "./replay-process";
 export async function buildPiPeer(dir: string) {
   const exe = resolve(dir, process.platform === "win32" ? "pi-peer.exe" : "pi-peer");
   const p = Bun.spawn(
@@ -137,7 +138,7 @@ export async function piFixture(exe: string, hold?: string) {
         await Promise.all(Array.from(sessions, (s) => adapter.close(s, "shutdown")));
       } finally {
         await srv.stop(true);
-        await rm(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 50 });
+        await removeFixtureState(dir);
       }
     },
   };

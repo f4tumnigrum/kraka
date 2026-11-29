@@ -7,6 +7,7 @@ export { diff } from "./diff";
 export { developmentPreviews } from "./development-previews";
 export { executors } from "./executors";
 export { inputs } from "./inputs";
+export { publicationScratch } from "./publication-scratch";
 export { rollbacks } from "./rollbacks";
 export { stops } from "./stops";
 export { terminalInput } from "./terminal-input";

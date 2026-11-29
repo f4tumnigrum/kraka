@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join, normalize } from "node:path";
 import * as v from "valibot";
 import {
@@ -29,6 +29,7 @@ import { checkCommand, recordCommand, type LocalActor } from "./command-receipts
 import type { FrozenPublication, ForgeLookupDriver } from "./forge";
 import { parseForgeRemote } from "./forge-account";
 import { privateDirectory, privateHooks } from "./private-git";
+import { createPreflightScratch, releasePreflightScratch } from "./publication-scratch";
 import { readManaged, saveManaged } from "./worktree-storage";
 
 type WorkspaceTargetValue = v.InferOutput<typeof WorkspaceTargetSchema>;
@@ -533,7 +534,7 @@ async function selectedTreeFor(
   parent: GitObjectId,
 ): Promise<GitObjectId> {
   if (!request.commit) throw Error("publication.selectionMissing");
-  const tmp = mkdtempSync(join(checkout.stateDirectory, "publication-preflight-"));
+  const tmp = createPreflightScratch(checkout.stateDirectory);
   const index = join(tmp, "index");
   const objects = join(tmp, "objects");
   mkdirSync(objects, { recursive: true, mode: 0o700 });
@@ -580,7 +581,7 @@ async function selectedTreeFor(
 
     return selectedTree;
   } finally {
-    rmSync(tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+    await releasePreflightScratch(tmp);
   }
 }
 

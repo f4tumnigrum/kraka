@@ -1,7 +1,7 @@
 import type { ThreadCache } from "../packages/client-runtime/src";
 import type { InstalledThread } from "../packages/client-runtime/hosts/native-thread";
 import { beforeAll, afterAll, describe, test, expect } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "playwright";
@@ -34,7 +34,7 @@ import { handoffOrigin, handoffRoute } from "./fixtures/handoff-route";
 import { pin, phase, modulePath } from "./fixtures/browser";
 import { mobile, routedBrowser } from "./fixtures/browser-routed";
 import { approve } from "./fixtures/paired-project";
-import { within } from "./fixtures/replay-process";
+import { within, removeFixtureState } from "./fixtures/replay-process";
 
 const selected = process.env.KRAKA_DESKTOP_CASES;
 const native = process.env.CI === "true" && selected === "native";
@@ -122,7 +122,7 @@ test.skipIf(!native)(
         await host.close();
       }
     } finally {
-      await rm(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 50 });
+      await removeFixtureState(dir);
     }
   },
   120000,
@@ -347,10 +347,10 @@ describe.skipIf(!routed)("routed installed desktop handoff", () => {
       try {
         await f?.host.close();
       } finally {
-        if (dir) await rm(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 50 });
+        if (dir) await removeFixtureState(dir);
       }
     }
-  }, 30000);
+  }, 60000);
   test("handoff 1. private route pairs a distinct phone and opens the original E/T", async () => {
     await pin(phone, f.host.identity);
     await phone.getByLabel("Project ID").fill(f.host.projectId);

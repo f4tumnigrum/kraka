@@ -1,7 +1,7 @@
 // Live cases 6; required groups ["1.", "2.", "3.", "4.", "5.", "6."]
 // Live junit account-usage.xml
 import { beforeAll, afterAll, test, expect } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -12,14 +12,15 @@ import {
   type PeerCall,
 } from "../fixtures/account-usage-case";
 import { accepted } from "../fixtures/first-send";
+import { removeFixtureState } from "../fixtures/replay-process";
 let dir: string, binaries: Awaited<ReturnType<typeof usageBinaries>>;
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), "kraka-usage-bin-"));
   binaries = await usageBinaries(dir);
 }, 90000);
 afterAll(async () => {
-  if (dir) await rm(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 50 });
-}, 30000);
+  if (dir) await removeFixtureState(dir);
+}, 60000);
 type Case = Awaited<ReturnType<typeof usageCase>>;
 async function scenario(run: (fixture: Case) => Promise<void>) {
   const fixture = await usageCase(binaries);
