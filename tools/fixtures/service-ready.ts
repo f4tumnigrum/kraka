@@ -1,4 +1,5 @@
 import { watch } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { openDeviceCredentials } from "../../packages/cli-client/src";
 import { readInstancePublication } from "../../packages/environment/src";
 import type { EnvironmentIdentity } from "@kraka/protocol";
@@ -79,8 +80,18 @@ export async function waitForServiceReady(input: {
     try {
       return await within(ready.promise, 30000, "Signed service writer readiness");
     } catch (error) {
+      const [publicationFile, writerEvents, serviceError] = await Promise.all(
+        ["instance.json", "writer-events.jsonl", "service-stderr.log"].map((name) =>
+          readFile(`${input.stateDirectory}/${name}`, "utf8").catch(() => ""),
+        ),
+      );
+      const startupTiming = (serviceError ?? "")
+        .split("\n")
+        .reverse()
+        .find((line) => line.startsWith("Writer startup timing "));
       throw Error(
-        `${String(error)}. Last observed publication/configuration: ${diagnostic ?? "none"}`,
+        `${String(error)}. Last observed publication/configuration: ${diagnostic ?? "none"}. ` +
+          JSON.stringify({ publicationFile, writerEvents, startupTiming, serviceError }),
       );
     }
   } finally {
