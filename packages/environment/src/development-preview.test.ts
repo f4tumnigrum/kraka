@@ -3,6 +3,8 @@ import * as v from "valibot";
 import {
   DevelopmentUrlSchema,
   BrowserProfileIdSchema,
+  DeviceIdSchema,
+  PortServiceSchema,
   EnvironmentGenerationSchema,
   EnvironmentIdSchema,
   HostInstanceIdSchema,
@@ -15,6 +17,7 @@ import {
 } from "@kraka/protocol";
 import {
   DevelopmentPreviews,
+  beginDevicePreview,
   navigatePreview,
   observeServices,
   type PreviewLoadingHost,
@@ -207,4 +210,60 @@ test("listener discovery keeps unavailable process ownership scoped to the reque
     service: null,
     web: "unverified",
   });
+});
+
+test("a device-loaded tab starts unclaimed and settles only its own navigation", () => {
+  const { previews, snapshot: environmentTab } = makePreviews(async () => ({
+    kind: "success",
+    accessUrl: "http://127.0.0.1:3000/",
+    sampledAt: 1,
+    title: "environment",
+  }));
+  const deviceId = v.parse(DeviceIdSchema, "phone");
+  const service = v.parse(PortServiceSchema, {
+    environmentId,
+    environmentGeneration,
+    serviceId: "service",
+    port: 3000,
+    process: { pid: 7201, startedAt: 1795737599000 },
+    listeningAddress: { kind: "ipv4", address: "127.0.0.1" },
+  });
+  const input = { previews, thread: threadId, service, url: "http://localhost:3000/a", deviceId };
+  const actor = (permissions: string[]) => ({
+    id: v.parse(PrincipalIdSchema, "device"),
+    environmentId,
+    allows: (permission: string) => permissions.includes(permission),
+  });
+  expect(beginDevicePreview({ ...input, actor: actor(["thread.view"]) })).toEqual({
+    kind: "unavailable",
+    reason: "missingPermission",
+  });
+  const owner = actor(["thread.view", "workspace.change"]);
+  expect(
+    beginDevicePreview({ ...input, actor: owner, url: "http://127.0.0.1:3001/other-port" }),
+  ).toEqual({ kind: "unavailable", reason: "serviceChanged" });
+  expect(previews.list(threadId)).toEqual([environmentTab]);
+  const opened = beginDevicePreview({ ...input, actor: owner });
+  if (opened.kind !== "opened") throw Error("Expected a device-loaded tab");
+  expect(opened.snapshot).toMatchObject({
+    address: { host: { kind: "deviceBrowser", deviceId } },
+    profile: { host: { kind: "deviceBrowser", deviceId }, profileId: "default" },
+    control: { epoch: "1", owner: { kind: "unclaimed" } },
+    navigation: { kind: "loading", requestedUrl: "http://localhost:3000/a" },
+    stateVersion: "2",
+  });
+  expect(opened.snapshot.address.hostGeneration).not.toBe(environmentTab.address.hostGeneration);
+  const loaded = opened.settle({
+    kind: "success",
+    accessUrl: "https://p-0123.kraka.test:8444/a",
+    title: null,
+    sampledAt: 5,
+  });
+  expect(loaded).toMatchObject({
+    stateVersion: "3",
+    title: "http://localhost:3000/a",
+    navigation: { kind: "success", accessUrl: "https://p-0123.kraka.test:8444/a", sampledAt: 5 },
+  });
+  expect(opened.settle({ kind: "loadFailed", reason: "timeout", sampledAt: 9 })).toEqual(loaded);
+  expect(previews.read(environmentTab.address)).toEqual(environmentTab);
 });

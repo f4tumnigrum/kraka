@@ -71,6 +71,7 @@ export type ReplayWriter<H extends object> = {
   confirmFencedAbsence?: (id: import("@kraka/protocol").DeliveryId) => Promise<boolean>;
 } | null;
 export type WriterLifecycle = {
+  previewRoutes?: import("./private-preview-routes").PrivatePreviewRoutes;
   quota?: QuotaOptions;
   usageCommitted?: (thread: ThreadId, round: RoundId) => void;
   loginClock?: import("./instance-login").LoginClock;
@@ -120,6 +121,7 @@ export function threadWork<H extends object>(
       transaction.services.developmentPreviews.registerHost(host, generation, runtime, profileId),
     (host, generation, profileId) =>
       transaction.services.developmentPreviews.removeHost(host, generation, profileId),
+    lifecycle?.previewRoutes,
   );
   const portDiscovery = new DevelopmentPortDiscovery(transaction);
   const toolHost = new ExecutorToolHost(

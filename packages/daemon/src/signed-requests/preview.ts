@@ -19,6 +19,7 @@ import {
 import {
   navigatePreview,
   beginPreview,
+  beginDevicePreview,
   recordCommand,
   permitsDevelopmentServiceUrl,
   type DevelopmentPreviews,
@@ -54,6 +55,8 @@ type ControlEntry = {
 const viewers = new WeakMap<FlowPeer, Map<SubscriptionId, ViewerEntry>>();
 const ports = new WeakMap<FlowPeer, Map<ThreadId, PortEntry>>();
 const controls = new WeakMap<FlowPeer, Map<string, ControlEntry>>();
+type DeviceTabEntry = { address: PreviewAddress; previews: DevelopmentPreviews; revoke(): void };
+const deviceTabs = new WeakMap<FlowPeer, Map<string, DeviceTabEntry>>();
 const controlRestores = new WeakMap<FirstSendStore, Set<Promise<void>>>();
 
 function scheduleRestore(entry: ControlEntry) {
@@ -80,12 +83,18 @@ export function recheckPreviews(peer: FlowPeer, allows: RequestContext["allows"]
       scheduleRestore(entry);
       owned?.delete(id);
     }
+  // Watching needs only thread.view, so a read-only viewer survives every recheck.
   for (const { viewer } of viewers.get(peer)?.values() ?? [])
+    if (!allows(viewer.open.address.threadId, "thread.view")) viewer.end("authorizationRevoked");
+  const loaded = deviceTabs.get(peer);
+  for (const [id, entry] of loaded ?? [])
     if (
-      !allows(viewer.open.address.threadId, "thread.view") ||
-      !allows(viewer.open.address.threadId, "workspace.change")
-    )
-      viewer.end("authorizationRevoked");
+      !allows(entry.address.threadId, "thread.view") ||
+      !allows(entry.address.threadId, "workspace.change")
+    ) {
+      loaded?.delete(id);
+      closeDeviceTab(entry);
+    }
 }
 
 export function closePreviewRequests(peer: FlowPeer) {
@@ -95,6 +104,14 @@ export function closePreviewRequests(peer: FlowPeer) {
   viewers.delete(peer);
   for (const entry of ports.get(peer)?.values() ?? []) entry.close();
   ports.delete(peer);
+  for (const entry of deviceTabs.get(peer)?.values() ?? []) closeDeviceTab(entry);
+  deviceTabs.delete(peer);
+}
+
+/** The page lives in the device's browser, so its tab ends with the connection that opened it. */
+function closeDeviceTab(entry: DeviceTabEntry) {
+  entry.revoke();
+  void entry.previews.close(entry.address);
 }
 
 export const preview: Handler<PreviewMethod> = (request, context) => {
@@ -195,6 +212,12 @@ export const preview: Handler<PreviewMethod> = (request, context) => {
       });
       return;
     case "preview.open": {
+      if (request.payload.host.kind === "deviceBrowser") {
+        void openOnDevice(request, context)
+          .then(publish)
+          .catch(() => publish({ kind: "rejected", commandId, failure: { kind: "unsupported" } }));
+        return;
+      }
       const manager = context.previewHosts;
       if (!manager || !manager.supports(request.payload.host)) {
         publish({ kind: "rejected", commandId, failure: { kind: "unsupported" } });
@@ -589,6 +612,108 @@ export const preview: Handler<PreviewMethod> = (request, context) => {
     }
   }
 };
+
+/**
+ * The asking device loads the service through its own private HTTPS origin.
+ * Any tab the environment already loads stays as it is, whatever happens here.
+ */
+async function openOnDevice(
+  request: Extract<SignedRequest, { method: "preview.open" }>,
+  context: RequestContext,
+): Promise<CommandReceipt> {
+  const { commandId, payload } = request;
+  const threadId = payload.threadId;
+  const previews = context.store.services.developmentPreviews;
+  const fail = (kind: "unsupported" | "invalidState"): CommandReceipt => ({
+    kind: "rejected",
+    commandId,
+    failure: { kind },
+  });
+  if (
+    payload.host.kind !== "deviceBrowser" ||
+    context.principal.executor ||
+    payload.host.deviceId !== context.deviceId ||
+    !payload.service
+  )
+    return fail("unsupported");
+  const deviceId = payload.host.deviceId;
+  const service = v.parse(PortServiceSchema, payload.service);
+  const currentService = () =>
+    context.portDiscovery.currentService(
+      threadId,
+      service.serviceId,
+      service.port,
+      context.principal,
+    );
+  const current = await currentService();
+  if (!current || !previews.serviceIsCurrent(service, current)) return fail("invalidState");
+  const unavailable = (reason: "isolation" | "routing" | "tlsRejected"): CommandReceipt => ({
+    kind: "accepted",
+    commandId,
+    result: { kind: "previewUnavailable", reason },
+  });
+  const routes = context.previewHosts.privateRoutes;
+  if (!routes) return unavailable("routing");
+  let tab: Extract<ReturnType<typeof beginDevicePreview>, { kind: "opened" }> | undefined;
+  let early: Parameters<NonNullable<typeof tab>["settle"]>[0] | undefined;
+  const route = await routes.open({
+    service,
+    deviceId,
+    requestedUrl: payload.requestedUrl,
+    authorize: () =>
+      context.active() &&
+      context.allows(threadId, "thread.view") &&
+      context.allows(threadId, "workspace.change"),
+    currentService,
+    onDocument(result) {
+      if (tab) tab.settle(result);
+      else early = result;
+    },
+  });
+  if (route.kind !== "opened") return unavailable(route.reason);
+  const receipt = recordCommand(
+    { transaction: context.store, actor: context.principal, commandId },
+    REQUEST_METHODS.openPreview,
+    payload,
+    { kind: "thread", threadId },
+    () => {
+      const opened = beginDevicePreview({
+        previews,
+        actor: context.principal,
+        thread: threadId,
+        service,
+        url: payload.requestedUrl,
+        deviceId,
+      });
+      if (opened.kind !== "opened") return fail("invalidState");
+      tab = opened;
+      return {
+        kind: "previewOpened" as const,
+        snapshot: opened.snapshot,
+        entryUrl: route.entry.entryUrl,
+      };
+    },
+    ["workspace.change"],
+  );
+  if (!tab || !context.active()) {
+    // A replayed command or a refusal leaves the earlier answer standing and this ticket unused.
+    route.entry.revoke();
+    if (tab) void previews.close(tab.snapshot.address);
+    return receipt;
+  }
+  if (early) tab.settle(early);
+  let loaded = deviceTabs.get(context.peer);
+  if (!loaded) {
+    loaded = new Map();
+    deviceTabs.set(context.peer, loaded);
+  }
+  loaded.set(tab.snapshot.address.tabId, {
+    address: tab.snapshot.address,
+    previews,
+    revoke: route.entry.revoke,
+  });
+  return receipt;
+}
 
 export async function executorPreviewTool(
   store: FirstSendStore,

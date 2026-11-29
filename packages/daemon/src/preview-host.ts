@@ -521,6 +521,8 @@ export class PreviewHostManager {
       generation: import("@kraka/protocol").HostInstanceId,
       profileId: string,
     ) => void,
+    /** Present only where a TLS listener can serve a private preview origin to a device. */
+    readonly privateRoutes?: import("./private-preview-routes").PrivatePreviewRoutes,
   ) {}
 
   supports(host: PreviewHost) {
@@ -585,6 +587,7 @@ export class PreviewHostManager {
 
   async close() {
     this.closed = true;
+    await this.privateRoutes?.close();
     for (const [profileId, generation] of this.generations)
       this.remove({ kind: "environmentBrowser" }, generation, profileId);
     const results = await Promise.allSettled(

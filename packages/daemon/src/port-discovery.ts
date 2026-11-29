@@ -9,11 +9,14 @@ import {
   type ThreadId,
   type ExecutorInstanceId,
   type AttemptId,
+  type ProjectId,
+  ProcessIdentitySchema,
 } from "@kraka/protocol";
 import {
   observeServices,
   readProject,
   readThread,
+  writerStart,
   type FirstSendStore,
   type LocalActor,
   type OsListeningSocket,
@@ -21,134 +24,118 @@ import {
 } from "@kraka/environment";
 
 type ProcessParent = { pid: number; parent: number };
+type ListenerRow = Omit<OsListeningSocket, "process"> & { pid: number | null };
 const shellRow = v.object({ pid: v.number(), parent: v.number() });
 
-function command(args: string[]) {
-  const result = Bun.spawnSync(args, {
+/** One awaited child per table keeps the daemon loop free while the operating system answers. */
+async function command(args: string[]) {
+  const child = Bun.spawn(args, {
+    stdin: "ignore",
     stdout: "pipe",
     stderr: "ignore",
     env: { ...process.env, LC_ALL: "C" },
   });
-  if (result.exitCode !== 0) throw Error("Operating system listener sample unavailable");
-  return result.stdout.toString();
+  const [code, output] = await Promise.all([child.exited, new Response(child.stdout).text()]);
+  if (code !== 0) throw Error("Operating system listener sample unavailable");
+  return output;
 }
 
-function address(raw: string) {
-  const input = raw.replace(/^\[|\]$/g, "");
+function address(raw: string, family?: "ipv4" | "ipv6") {
+  const input = raw.replace(/^\[|\]$/g, "").replace(/%.*$/, "");
+  // lsof prints a wildcard bind as "*" and names its family in the type field.
+  if (input === "*")
+    return family
+      ? v.parse(PortListeningAddressSchema, {
+          kind: family,
+          address: family === "ipv4" ? "0.0.0.0" : "::",
+        })
+      : null;
   const ipv4 = v.safeParse(v.pipe(v.string(), v.ipv4()), input);
   if (ipv4.success)
     return v.parse(PortListeningAddressSchema, { kind: "ipv4", address: ipv4.output });
   const ipv6 = v.safeParse(v.pipe(v.string(), v.ipv6()), input);
-  return ipv6.success
-    ? v.parse(PortListeningAddressSchema, { kind: "ipv6", address: ipv6.output })
-    : null;
+  if (!ipv6.success) return null;
+  const parsed = v.safeParse(PortListeningAddressSchema, { kind: "ipv6", address: ipv6.output });
+  return parsed.success ? parsed.output : null;
 }
 
-function splitEndpoint(raw: string) {
+function splitEndpoint(raw: string, family?: "ipv4" | "ipv6") {
   const ipv6 = /^\[([^\]]+)\]:(\d+)$/.exec(raw);
-  const endpoint = ipv6 ?? /^([^:]+):(\d+)$/.exec(raw);
+  const endpoint = ipv6 ?? /^(.+):(\d+)$/.exec(raw);
   if (!endpoint) return null;
   const port = v.safeParse(PortNumberSchema, Number(endpoint[2]));
-  return port.success ? { port: port.output, address: address(endpoint[1]!) } : null;
+  return port.success ? { port: port.output, address: address(endpoint[1]!, family) } : null;
 }
 
-function linuxListeners(): OsListeningSocket[] {
-  const lines = command(["ss", "-ltnpH"]).trim().split("\n").filter(Boolean);
-  const listeners: OsListeningSocket[] = [];
+async function linuxListeners(): Promise<ListenerRow[]> {
+  const lines = (await command(["ss", "-ltnpH"])).trim().split("\n").filter(Boolean);
+  const listeners: ListenerRow[] = [];
   for (const line of lines) {
     const fields = line.trim().split(/\s+/);
     const endpoint = splitEndpoint(fields[3] ?? "");
     if (!endpoint) continue;
     const pid = /pid=(\d+)/.exec(line);
-    listeners.push({
-      ...endpoint,
-      process: pid ? processIdentity(Number(pid[1])) : null,
-    });
+    listeners.push({ ...endpoint, pid: pid ? Number(pid[1]) : null });
   }
   return listeners;
 }
 
-function macListeners(): OsListeningSocket[] {
-  const output = command(["lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"]);
+async function macListeners(): Promise<ListenerRow[]> {
+  const output = await command(["lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fpnt"]);
   let pid: number | null = null;
-  const listeners: OsListeningSocket[] = [];
+  let family: "ipv4" | "ipv6" | undefined;
+  const listeners: ListenerRow[] = [];
   for (const line of output.split("\n")) {
     if (line.startsWith("p")) {
       pid = Number(line.slice(1));
       continue;
     }
+    if (line.startsWith("t")) {
+      family = line === "tIPv4" ? "ipv4" : line === "tIPv6" ? "ipv6" : undefined;
+      continue;
+    }
     if (!line.startsWith("n")) continue;
-    const endpoint = splitEndpoint(line.slice(1).split("->")[0] ?? "");
+    const endpoint = splitEndpoint(line.slice(1).split("->")[0] ?? "", family);
     if (!endpoint) continue;
-    listeners.push({ ...endpoint, process: pid ? processIdentity(pid) : null });
+    listeners.push({ ...endpoint, pid });
   }
   return listeners;
 }
 
-function windowsListeners(): OsListeningSocket[] {
-  const output = command(["netstat.exe", "-ano", "-p", "tcp"]);
-  const listeners: OsListeningSocket[] = [];
+async function windowsListeners(): Promise<ListenerRow[]> {
+  const output = await command(["netstat.exe", "-ano", "-p", "tcp"]);
+  const listeners: ListenerRow[] = [];
   for (const line of output.split("\n")) {
     const fields = line.trim().split(/\s+/);
     if (fields[0]?.toUpperCase() !== "TCP" || fields[3]?.toUpperCase() !== "LISTENING") continue;
     const endpoint = splitEndpoint(fields[1] ?? "");
     const pid = Number(fields[4]);
     if (!endpoint || !Number.isSafeInteger(pid) || pid < 1) continue;
-    listeners.push({ ...endpoint, process: processIdentity(pid) });
+    listeners.push({ ...endpoint, pid });
   }
   return listeners;
 }
 
-function processIdentity(pid: number): ProcessIdentity | null {
+/** Terminal and executor registrations record `writerStart`, so ownership compares the same clock. */
+async function processIdentity(pid: number): Promise<ProcessIdentity | null> {
   try {
-    return { pid, startedAt: writerStartSync(pid) };
+    return v.parse(ProcessIdentitySchema, { pid, startedAt: await writerStart(pid) });
   } catch {
     return null;
   }
 }
 
-function writerStartSync(pid: number) {
-  if (process.platform === "win32") {
-    const output = command([
-      "powershell.exe",
-      "-NoProfile",
-      "-NonInteractive",
-      "-Command",
-      `(Get-Process -Id ${pid} -ErrorAction Stop).StartTime.ToUniversalTime().ToString('o')`,
-    ]).trim();
-    const startedAt = Date.parse(output);
-    if (!Number.isSafeInteger(startedAt)) throw Error("Invalid Windows process start time");
-    return startedAt;
-  }
-  const result = Bun.spawnSync(["ps", "-o", "lstart=", "-p", String(pid)], {
-    stdout: "pipe",
-    stderr: "ignore",
-    env: { ...process.env, LC_ALL: "C", TZ: "UTC" },
-  });
-  if (result.exitCode !== 0) throw Error("Cannot observe process identity");
-  const startedAt = Date.parse(`${result.stdout.toString().trim()} GMT`);
-  if (!Number.isSafeInteger(startedAt)) throw Error("Invalid process start time");
-  return startedAt;
-}
-
-function processParents(): ProcessParent[] {
-  if (process.platform === "win32") {
-    const output = command([
-      "powershell.exe",
-      "-NoProfile",
-      "-NonInteractive",
-      "-Command",
-      'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId)" }',
-    ]);
-    return output
-      .split("\n")
-      .map((line) => line.trim().split(/\s+/).map(Number))
-      .filter(
-        (row) => row.length === 2 && Number.isSafeInteger(row[0]) && Number.isSafeInteger(row[1]),
-      )
-      .map(([pid, parent]) => v.parse(shellRow, { pid, parent }));
-  }
-  const output = command(["ps", "-A", "-o", "pid=", "-o", "ppid="]);
+async function processParents(): Promise<ProcessParent[]> {
+  const output =
+    process.platform === "win32"
+      ? await command([
+          "powershell.exe",
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId)" }',
+        ])
+      : await command(["ps", "-A", "-o", "pid=", "-o", "ppid="]);
   return output
     .split("\n")
     .map((line) => line.trim().split(/\s+/).map(Number))
@@ -156,6 +143,29 @@ function processParents(): ProcessParent[] {
       (row) => row.length === 2 && Number.isSafeInteger(row[0]) && Number.isSafeInteger(row[1]),
     )
     .map(([pid, parent]) => v.parse(shellRow, { pid, parent }));
+}
+
+type OsSample = { listeners: OsListeningSocket[]; parents: Map<number, number> };
+
+async function sampleOperatingSystem(): Promise<OsSample> {
+  const [rows, parents] = await Promise.all([
+    process.platform === "darwin"
+      ? macListeners()
+      : process.platform === "win32"
+        ? windowsListeners()
+        : linuxListeners(),
+    processParents(),
+  ]);
+  const identities = new Map<number, ProcessIdentity | null>();
+  for (const pid of new Set(rows.flatMap((row) => (row.pid === null ? [] : [row.pid]))))
+    identities.set(pid, await processIdentity(pid));
+  return {
+    listeners: rows.map(({ pid, ...listener }) => ({
+      ...listener,
+      process: pid === null ? null : (identities.get(pid) ?? null),
+    })),
+    parents: new Map(parents.map(({ pid, parent }) => [pid, parent])),
+  };
 }
 
 export function isProcessInTree(
@@ -179,7 +189,7 @@ export class DevelopmentPortDiscovery {
   private readonly executors = new Map<
     string,
     {
-      projectId: import("@kraka/protocol").ProjectId;
+      projectId: ProjectId;
       threadId: ThreadId;
       instanceId: ExecutorInstanceId;
       attemptId: AttemptId;
@@ -190,7 +200,7 @@ export class DevelopmentPortDiscovery {
   constructor(private readonly store: FirstSendStore) {}
 
   registerExecutorProcess(input: {
-    projectId: import("@kraka/protocol").ProjectId;
+    projectId: ProjectId;
     threadId: ThreadId;
     instanceId: ExecutorInstanceId;
     attemptId: AttemptId;
@@ -204,14 +214,18 @@ export class DevelopmentPortDiscovery {
     };
   }
 
+  private sampling: Promise<OsSample> | undefined;
+
+  /** Callers arriving during one sample share it. The next call takes a new one. */
+  private sample() {
+    this.sampling ??= sampleOperatingSystem().finally(() => {
+      this.sampling = undefined;
+    });
+    return this.sampling;
+  }
+
   async observe(thread: ThreadId, actor: LocalActor) {
-    const listeners =
-      process.platform === "darwin"
-        ? macListeners()
-        : process.platform === "win32"
-          ? windowsListeners()
-          : linuxListeners();
-    const parents = new Map(processParents().map(({ pid, parent }) => [pid, parent]));
+    const { listeners, parents } = await this.sample();
     const registrations = await this.registrations(listeners, parents);
     return {
       kind: "available" as const,
@@ -287,7 +301,8 @@ export class DevelopmentPortDiscovery {
     const sessions = this.store.services.terminals.current();
     const registrations: RegisteredDevelopmentService[] = [];
     for (const executor of this.executors.values()) {
-      if (processIdentity(executor.process.pid)?.startedAt !== executor.process.startedAt) continue;
+      if ((await processIdentity(executor.process.pid))?.startedAt !== executor.process.startedAt)
+        continue;
       const thread = readThread(this.store.db, executor.threadId);
       const binding = await this.store.services.executorTools.current(executor.threadId);
       if (
@@ -316,7 +331,8 @@ export class DevelopmentPortDiscovery {
     }
     for (const { session } of sessions) {
       if (session.kind !== "running") continue;
-      if (processIdentity(session.process.pid)?.startedAt !== session.process.startedAt) continue;
+      if ((await processIdentity(session.process.pid))?.startedAt !== session.process.startedAt)
+        continue;
       const thread = readThread(this.store.db, session.threadId);
       if (!thread) continue;
       const serviceListeners = listeners.filter(

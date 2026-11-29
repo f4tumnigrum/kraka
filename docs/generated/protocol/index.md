@@ -6474,11 +6474,37 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                 },
                 "snapshot": {
                   "$ref": "#/$defs/PreviewTabSnapshot"
+                },
+                "entryUrl": {
+                  "type": "string",
+                  "format": "uri",
+                  "pattern": "^[hH][tT][tT][pP][sS]?:\\/\\/"
                 }
               },
               "required": [
                 "kind",
                 "snapshot"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "previewUnavailable"
+                },
+                "reason": {
+                  "enum": [
+                    "isolation",
+                    "routing",
+                    "tlsRejected"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "reason"
               ],
               "additionalProperties": false
             },

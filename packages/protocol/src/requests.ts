@@ -106,7 +106,7 @@ import {
   PreviewFrameAckSchema,
   PreviewTabSnapshotSchema,
 } from "./preview";
-import { PortObservationResultSchema } from "./ports";
+import { DevelopmentUrlSchema, PortObservationResultSchema } from "./ports";
 import {
   WorktreePrepareSchema,
   WorktreeSelectionSchema,
@@ -1472,7 +1472,17 @@ export const RequestResultSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("terminalInput"), receipt: TerminalInputReceiptSchema }),
   v.strictObject({ kind: v.literal("portObservations"), result: PortObservationResultSchema }),
   v.strictObject({ kind: v.literal("previewList"), tabs: v.array(PreviewTabSnapshotSchema) }),
-  v.strictObject({ kind: v.literal("previewOpened"), snapshot: PreviewTabSnapshotSchema }),
+  v.strictObject({
+    kind: v.literal("previewOpened"),
+    snapshot: PreviewTabSnapshotSchema,
+    /** Present only for a page the asking device loads itself. It carries a single-use ticket for the preview origin. */
+    entryUrl: v.optional(DevelopmentUrlSchema),
+  }),
+  /** The device keeps its existing viewer. Nothing was opened for it. */
+  v.strictObject({
+    kind: v.literal("previewUnavailable"),
+    reason: v.picklist(["isolation", "routing", "tlsRejected"]),
+  }),
   v.strictObject({ kind: v.literal("previewUpdated"), snapshot: PreviewTabSnapshotSchema }),
   WorktreeSelectionSchema,
   v.strictObject({ kind: v.literal("worktreeStatus"), view: WorktreeViewSchema }),

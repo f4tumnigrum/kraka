@@ -1,5 +1,6 @@
 import * as v from "valibot";
 import {
+  BrowserProfileIdSchema,
   HostInstanceIdSchema,
   PortNumberSchema,
   PortObservationSchema,
@@ -459,6 +460,91 @@ export function beginPreview({
           stateVersion: previews.nextVersion(snapshot.stateVersion),
         }));
       }
+    },
+  };
+}
+
+/** A device loads this tab in its own browser, so no environment host can drive or capture it. */
+export function beginDevicePreview({
+  previews,
+  actor,
+  thread,
+  service,
+  url,
+  deviceId,
+}: {
+  previews: DevelopmentPreviews;
+  actor: LocalActor;
+  thread: ThreadId;
+  service: PortService;
+  url: string;
+  deviceId: string & v.Brand<"DeviceId">;
+}) {
+  if (
+    actor.executor ||
+    !actor.allows("thread.view", { kind: "thread", threadId: thread }) ||
+    !actor.allows("workspace.change", { kind: "thread", threadId: thread })
+  )
+    return { kind: "unavailable" as const, reason: "missingPermission" as const };
+  if (
+    service.environmentId !== previews.environmentId ||
+    service.environmentGeneration !== previews.environmentGeneration ||
+    !permitsDevelopmentServiceUrl(service, url)
+  )
+    return { kind: "unavailable" as const, reason: "serviceChanged" as const };
+  const host: PreviewHost = { kind: "deviceBrowser", deviceId };
+  const requested = new URL(url);
+  const created = previews.create({
+    threadId: thread,
+    host,
+    hostGeneration: previews.nextHostGeneration(),
+    profile: {
+      environmentId: previews.environmentId,
+      host,
+      profileId: v.parse(BrowserProfileIdSchema, "default"),
+    },
+    title: requested.href,
+    service,
+    owner: { kind: "unclaimed" },
+  });
+  const navigationId = previews.nextNavigation();
+  const snapshot = previews.change(created.address, (current) => ({
+    ...current,
+    navigation: {
+      kind: "loading",
+      navigationId,
+      requestedUrl: requested.href,
+      startedAt: Date.now(),
+    },
+    stateVersion: previews.nextVersion(current.stateVersion),
+  }));
+  if (!snapshot) return { kind: "unavailable" as const, reason: "serviceChanged" as const };
+  return {
+    kind: "opened" as const,
+    snapshot,
+    /** Only this open's navigation can settle. A later one keeps its own result. */
+    settle(
+      result:
+        | { kind: "success"; accessUrl: string; title: string | null; sampledAt: number }
+        | { kind: "loadFailed"; reason: "network" | "timeout"; sampledAt: number },
+    ) {
+      return previews.change(created.address, (current) => {
+        if (
+          current.navigation.kind !== "loading" ||
+          current.navigation.navigationId !== navigationId
+        )
+          return current;
+        const settled = { navigationId, requestedUrl: requested.href, sampledAt: result.sampledAt };
+        return {
+          ...current,
+          title: result.kind === "success" ? (result.title ?? requested.href) : current.title,
+          navigation:
+            result.kind === "success"
+              ? { kind: "success", ...settled, accessUrl: result.accessUrl }
+              : { kind: "loadFailed", ...settled, reason: result.reason },
+          stateVersion: previews.nextVersion(current.stateVersion),
+        };
+      });
     },
   };
 }
