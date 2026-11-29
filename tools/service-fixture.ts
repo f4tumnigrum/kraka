@@ -1,4 +1,4 @@
-import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { basename, join, dirname } from "node:path";
 import { release, userInfo } from "node:os";
 import { parseArgs } from "node:util";
@@ -8,6 +8,7 @@ import { type ServiceSpec, nativeCommand } from "../packages/daemon/src/service/
 import daemonPackage from "../packages/daemon/package.json";
 import { buildArtifact, hostTarget, installArtifact } from "./package-release";
 import { installDesktop } from "./fixtures/installed-desktop";
+import { removeFixtureState } from "./fixtures/replay-process";
 export const caseNames = [
   "Desktop's last window",
   "Desktop quit with two owners",
@@ -125,7 +126,7 @@ export async function down(dir: string) {
   if (process.platform !== "win32" || (await Bun.file(join(root, "manifest.json")).exists()))
     await manager.remove();
   if (process.platform === "win32") windowsFixture("remove", root, id);
-  await rm(root, { recursive: true, force: true });
+  await removeFixtureState(root);
 }
 async function up(dir: string) {
   const root = await fixtureRoot(dir),

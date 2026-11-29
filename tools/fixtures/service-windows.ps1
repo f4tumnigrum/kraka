@@ -53,7 +53,8 @@ if ($Action -eq 'prepare') {
   $out = Join-Path $Root 'refuse.out'
   $err = Join-Path $Root 'refuse.err'
   $p = Start-Process -FilePath $env:KRAKA_CASE_EXE -ArgumentList ('start --state-dir "'+$state+'"') -Credential $cred -WorkingDirectory $state -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
-  @{ code = $p.ExitCode; stderr = (Get-Content $err -Raw) } | ConvertTo-Json -Compress
+  # Get-Content returns a decorated string that ConvertTo-Json writes as an object.
+  @{ code = $p.ExitCode; stderr = [IO.File]::ReadAllText($err) } | ConvertTo-Json -Compress
 } else {
   $user = Get-LocalUser -Name $Name -ErrorAction SilentlyContinue
   if ($user) {
