@@ -16,6 +16,7 @@ import { forgeRead } from "./forge";
 import { settings } from "./settings";
 import { preview } from "./preview";
 import { upgrade } from "./upgrade";
+import { workspaceFiles } from "./workspace-files";
 import type { Request, RequestContext } from "./context";
 import type { CommandReceipt } from "@kraka/protocol";
 
@@ -71,6 +72,7 @@ const routes = new Map<
   route("git.pullFastForward", branches),
   route("git.readStatus", git),
   route("git.subscribeStatus", git),
+  route("host.listDirectory", workspaceFiles),
   route("history.pageSaved", subscription),
   route("input.cancelQueued", editQueue),
   route("input.editQueued", editQueue),
@@ -124,6 +126,11 @@ const routes = new Map<
   route("todo.readSecretReceipt", todo),
   route("todo.submitSecret", todo),
   route("tool.readActivity", subscription),
+  route("workspace.list", workspaceFiles),
+  route("workspace.openEditor", workspaceFiles),
+  route("workspace.readFile", workspaceFiles),
+  route("workspace.search", workspaceFiles),
+  route("workspace.writeFile", workspaceFiles),
 ]);
 export function dispatch(req: Request, c: RequestContext) {
   const handler = routes.get(req.method);

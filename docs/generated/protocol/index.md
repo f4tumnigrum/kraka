@@ -6031,6 +6031,22 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "type": "object",
               "properties": {
                 "kind": {
+                  "const": "editorLaunch"
+                },
+                "launch": {
+                  "$ref": "#/$defs/WorkspaceEditorLaunch"
+                }
+              },
+              "required": [
+                "kind",
+                "launch"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
                   "const": "secretReceipt"
                 },
                 "receipt": {
@@ -7389,6 +7405,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
             },
             {
               "$ref": "#/$defs/BranchOperationRefusal"
+            },
+            {
+              "$ref": "#/$defs/WorkspaceRefusal"
             }
           ]
         }
@@ -33400,6 +33419,74 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## WorkspaceEditorLaunch
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "target": {
+      "$ref": "#/$defs/WorkspaceTarget"
+    },
+    "path": {
+      "type": "string",
+      "pattern": "^(?![A-Za-z]:)(?![/\\\\])(?![\\s\\S]*(?:^|[/\\\\])\\.\\.(?:[/\\\\]|$))[^\\x00]+$"
+    },
+    "line": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "column": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "outcome": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "launched"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "unknown"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "required": [
+    "target",
+    "path",
+    "line",
+    "column",
+    "outcome"
+  ],
+  "additionalProperties": false
+}
+```
+
 ## WorkspaceFileRead
 
 ```json
@@ -33479,6 +33566,53 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "additionalProperties": false
     }
   ]
+}
+```
+
+## WorkspaceRefusal
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "workspaceRefused"
+    },
+    "operation": {
+      "enum": [
+        "hostList",
+        "list",
+        "read",
+        "search",
+        "write",
+        "openEditor"
+      ],
+      "type": "string"
+    },
+    "reason": {
+      "enum": [
+        "bindingUnavailable",
+        "outsideRoot",
+        "danglingLink",
+        "privatePath",
+        "missing",
+        "notFile",
+        "notDirectory",
+        "notText",
+        "unreadable",
+        "cursorInvalid",
+        "contentMismatch",
+        "editorUnavailable"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "kind",
+    "operation",
+    "reason"
+  ],
+  "additionalProperties": false
 }
 ```
 

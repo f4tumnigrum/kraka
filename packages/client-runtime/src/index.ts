@@ -22,5 +22,13 @@ export * from "./thread-list";
 export * from "./thread-pass";
 export * from "./thread-replica";
 export * from "./tool-activity";
+export {
+  overwriteBase,
+  workspaceFiles,
+  type SaveBase,
+  type WorkspaceFileClient,
+  type WorkspaceFilePort,
+  type WorkspaceReply,
+} from "./workspace-files";
 
 export type { TerminalUpdate } from "./terminal-observations";

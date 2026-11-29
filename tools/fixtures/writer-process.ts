@@ -25,7 +25,8 @@ export type Fault =
   | "activity-ledger"
   | "resume"
   | "recovery"
-  | "settings";
+  | "settings"
+  | "workspace-files";
 export function launchWriter(
   stateDir: string,
   root: string,

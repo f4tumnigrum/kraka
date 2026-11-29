@@ -19,3 +19,4 @@ export { todos } from "./todos";
 export { transitions } from "./transitions";
 export { upgrades } from "./upgrades";
 export { worktrees } from "./worktrees";
+export { workspaceFiles } from "./workspace-files";

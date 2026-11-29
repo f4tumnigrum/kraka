@@ -275,6 +275,8 @@ export class SubscriptionSession {
             e.request.method === "terminal.list" ||
             e.request.method === "terminal.open" ||
             e.request.method === "port.observe" ||
+            e.request.method === "host.listDirectory" ||
+            e.request.method.startsWith("workspace.") ||
             e.request.method.startsWith("preview.")),
       );
       if (this.git.declare(m, receipt)) return;

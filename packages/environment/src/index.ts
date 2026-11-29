@@ -119,6 +119,13 @@ export type { ToolActivityEvent } from "./tool-activity";
 export { readActivity } from "./tool-activity";
 export { recordAdapterActivity } from "./tool-activity";
 export * from "./tool-scope";
+export {
+  WorkspaceFiles,
+  type EditorCommand,
+  type EditorOutcome,
+  type HostEditorLauncher,
+  type WorkspaceFileEvent,
+} from "./workspace-files";
 export { managedView } from "./worktree-git";
 export * from "./worktree-prepare";
 export * from "./worktree-storage";
