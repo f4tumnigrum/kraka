@@ -17,7 +17,7 @@ import {
 import { githubConfigFile } from "@kraka/environment";
 import { openAccessHost } from "../../packages/daemon/src/access";
 import { launchBrowser } from "./browser-selection";
-import { accepted, productRoot, startFirstSendFixture } from "./first-send";
+import { accepted, configureLocalOwner, productRoot, startFirstSendFixture } from "./first-send";
 import { startForgeFixture } from "./forge";
 import { pullPeer, type FileScript, type PeerObjects } from "./forge-pull-peer";
 import { git, seedGit } from "./isolated-start";
@@ -158,7 +158,6 @@ async function open(dir: string) {
   console.log("Pull request fixture", project.version);
 
   const state = join(dir, "state");
-  mkdirSync(state, { recursive: true, mode: 0o700 });
   const peer = pullPeer({
     owner: "team",
     name: "widget",
@@ -180,6 +179,9 @@ async function open(dir: string) {
     if (errors.length) throw new AggregateError(errors, "Pull request fixture cleanup failed");
   }
   try {
+    // The product's private directory entry creates the state directory. On Windows it rejects
+    // one that anything else made first, because that directory's owner is not this user.
+    await configureLocalOwner(state);
     writeFileSync(join(state, githubConfigFile), JSON.stringify(forge.config));
     const built = await Bun.build({
       entrypoints: [join(productRoot, "tools/fixtures/local-diff-browser.ts")],
