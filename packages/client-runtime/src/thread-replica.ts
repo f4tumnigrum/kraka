@@ -98,7 +98,10 @@ type Host = {
   ) => SignedRequest | Promise<SignedRequest>;
   id: () => SubscriptionId;
   handshake?: (
-    message: Extract<ControlMessage, { kind: "session.authorized" | "session.configuration" }>,
+    message: Extract<
+      ControlMessage,
+      { kind: "session.authorized" | "session.configuration" | "session.rejected" }
+    >,
   ) => void;
   opened?: (sub: ThreadInstallation) => void;
   staleBase?: () => void;
@@ -791,6 +794,12 @@ export class ThreadReplica {
       this.configured = true;
       this.host.handshake?.(m);
       this.readySignal.resolve();
+      return;
+    }
+    if (m.kind === "session.rejected" && !this.configured) {
+      // The route attempt keeps the environment's explicit reason, such as a revoked key.
+      this.host.handshake?.(m);
+      this.close();
       return;
     }
     if (!this.configured) {

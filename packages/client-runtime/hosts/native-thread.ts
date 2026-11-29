@@ -10,6 +10,7 @@ import {
   type HistoryRow,
   type HistoryPage,
   type Route,
+  type RouteDiagnostic,
   type RegisteredDevice,
   type TodoReplyRecord,
   type SyncCursor,
@@ -59,6 +60,13 @@ export function observeNativeThread(options: {
   installed(record: InstalledThread): void;
   failed(error: Error): void;
   snapshot?(state: SessionSnapshot): void;
+  /** Sanitized trust and authentication details of the route, as the supervisor reported them. */
+  diagnostic?(diagnostic: RouteDiagnostic): void;
+  /**
+   * Called at each dial of a host-owned transport such as an SSH forward. `closed` settles a socket
+   * that ended before its hello with what the host observed, for example a refused remote connect.
+   */
+  transport?(): { closed(): Promise<"connectionRefused" | undefined> };
 }) {
   const { registration, route, threadId, store } = options;
   let phase: SessionSnapshot = { phase: "opening", generation: 1 };
@@ -89,6 +97,21 @@ export function observeNativeThread(options: {
       size = 0;
     let replica: ThreadReplica | undefined, installation: ThreadInstallation | undefined;
     let ended = false;
+    const watch = options.transport?.();
+    let settling = false;
+    function closedEarly(code?: number) {
+      if (!watch || first) return false;
+      if (settling) return true;
+      settling = true;
+      void watch.closed().then((evidence) =>
+        receive({
+          kind: "closed",
+          ...(code !== undefined && { code }),
+          ...(evidence && { evidence }),
+        }),
+      );
+      return true;
+    }
     let publish = Promise.resolve();
     const answers = new Map<string, TodoReplyRecord>();
     const snapshots = new Map<string, InstalledThread>();
@@ -101,9 +124,11 @@ export function observeNativeThread(options: {
     }
     socket.onclose = ({ code }) => {
       dispose();
-      receive({ kind: "closed", code });
+      if (!closedEarly(code)) receive({ kind: "closed", code });
     };
-    socket.onerror = () => receive({ kind: "closed" });
+    socket.onerror = () => {
+      if (!closedEarly()) receive({ kind: "closed" });
+    };
     socket.onmessage = ({ data }) => {
       if (ended) return;
       try {
@@ -310,8 +335,10 @@ export function observeNativeThread(options: {
           failure: { stage: "route", reason: event.status.reason },
         });
       }
-      if (event.kind === "diagnostic")
+      if (event.kind === "diagnostic") {
+        options.diagnostic?.(event.diagnostic);
         options.failed(Error(`Route verification failed: ${event.diagnostic.detail.stage}`));
+      }
       if (event.kind !== "sender" || !authorization) return;
       const replica = sockets.get(event.hello.connectionId);
       if (!replica) throw Error("Missing authenticated thread connection");
