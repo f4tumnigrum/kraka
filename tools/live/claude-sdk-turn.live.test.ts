@@ -157,7 +157,6 @@ test("2. File approval and diff", async () => {
       throw Error("Missing peer init cwd");
     const path = join(f.site.cwd, "note.txt");
     const note = await Bun.file(path).text();
-    const gitStatus = git(f.site.cwd, "status", "--short", "--untracked-files=all");
     console.log(
       "Claude approved edit diagnosis " +
         JSON.stringify({
@@ -167,13 +166,11 @@ test("2. File approval and diff", async () => {
           realDirectory: realpathSync.native(f.site.cwd),
           directory: data.threads[0]?.directory,
           note: await Bun.file(path).text(),
-          gitStatus: git(f.site.cwd, "status", "--short", "--untracked-files=all"),
           peerEvents: f.control.recent(),
         }),
     );
     expect(realpathSync.native(peerInit.detail.cwd)).toBe(realpathSync.native(f.site.cwd));
     expect(note).toBe("new\n");
-    expect(gitStatus).toContain("M note.txt");
     expect(data.todos[0]).toMatchObject({ id: ask.todo.id, state: { kind: "answered" } });
     expect(
       data.tools.some((t) => t.source.callId === "toolu_sample_cabinet" && t.phase === "ended"),
@@ -197,16 +194,18 @@ test("2. File approval and diff", async () => {
         await a.rpc("checkpoint.diff", { query, cursor: null }),
         "checkpointDiff",
       ).diff;
+      const gitStatus = git(f.site.cwd, "status", "--short", "--untracked-files=all");
       console.log(
         "Claude signed diff diagnosis " +
           JSON.stringify({
             query,
             reply,
+            gitStatus,
             note: await Bun.file(join(f.site.cwd, "note.txt")).text(),
-            gitStatus: git(f.site.cwd, "status", "--short", "--untracked-files=all"),
             peerEvents: f.control.recent(),
           }),
       );
+      expect(gitStatus).toContain("M note.txt");
       if (reply.kind !== "changed") throw Error(JSON.stringify(reply));
       const result = reply;
       expect(result.files.map((x) => x.path)).toEqual(["note.txt"]);
