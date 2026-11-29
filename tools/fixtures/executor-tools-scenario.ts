@@ -194,26 +194,31 @@ async function openScenario(dir: string, stop: string) {
     for (const c of caches.splice(0)) c.close();
   }
   async function close() {
+    const writer = active;
     try {
       await disconnect();
-      if (active) {
-        const { child, client } = active;
+    } finally {
+      try {
+        if (writer) {
+          writer.client.close();
+          await control("close");
+          await within(writer.child.exited, 15000, "Executor tools writer shutdown");
+        }
+      } finally {
         try {
+          if (writer) {
+            writer.client.close();
+            await terminate(writer.child);
+          }
           if (peer.exitCode === null && peer.signalCode === null) {
             peer.send({ action: "close" });
             await within(peer.exited, 15000, "Executor tools client shutdown");
           }
-          client.close();
-          await control("close");
-          await within(child.exited, 15000, "Executor tools writer shutdown");
         } finally {
-          client.close();
-          await terminate(child);
+          await terminate(peer);
+          await pairing.close();
         }
       }
-    } finally {
-      await terminate(peer);
-      await pairing.close();
     }
   }
   try {
