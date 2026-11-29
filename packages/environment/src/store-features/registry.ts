@@ -1,3 +1,4 @@
+export { branches } from "./branches";
 export { captures } from "./captures";
 export { children } from "./children";
 export { context } from "./context";

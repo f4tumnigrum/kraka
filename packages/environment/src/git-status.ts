@@ -389,6 +389,11 @@ export class GitStatusCache {
       this.idle(key);
     };
   }
+  invalidateDirectory(path: string) {
+    for (const cache of this.caches.values())
+      for (const entry of cache.values())
+        if (entry.directory === path) entry.observedAt = -Infinity;
+  }
   close() {
     for (const key of this.directories.keys()) this.forget(key);
     return Promise.all(this.remote.active);

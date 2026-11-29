@@ -17,6 +17,7 @@ export {
 } from "./instance-login";
 export * from "./executor-tools";
 export * from "./flow-peer";
+export * from "./git-branches";
 export * from "./forge";
 export * from "./handoffs";
 export * from "./ids";

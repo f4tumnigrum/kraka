@@ -1,5 +1,6 @@
 export * from "./access-store";
 export * from "./adapter-contract";
+export * from "./branch-operations";
 export * from "./app-callback";
 export * from "./capture-boundary";
 export type { WriterStartupMark } from "./capture-timing";
@@ -12,7 +13,7 @@ export * from "./executor-bindings";
 export * from "./executor-family";
 export type { FirstSendContext } from "./command-receipts";
 export type { LocalActor } from "./command-receipts";
-export { checkCommand, recordCommand } from "./command-receipts";
+export { checkCommand, commandIntent, recordCommand } from "./command-receipts";
 export { transitionContextOperation } from "./context-operations";
 export * from "./directory-lease";
 export * from "./environment-identity";

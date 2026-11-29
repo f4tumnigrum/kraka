@@ -6,6 +6,7 @@ import {
   FileOwnershipSchema,
   CaptureIdSchema,
   DirectoryBindingSchema,
+  DirectoryRecordSchema,
   GitObjectIdSchema,
   CheckpointCaptureSchema,
   CheckpointResultSchema,
@@ -105,7 +106,17 @@ export class RoundCaptures {
       .get(key.directoryId, key.generation);
     const t = thread && readThread(this.store.db, thread.id);
     const path = t && this.store.directory(t);
-    return path ? physicalDirectory(path) : null;
+    if (path) return physicalDirectory(path);
+    const project = this.store.db
+      .query<{ id: string; directory: string }, [string, string, string]>(
+        "SELECT id,directory FROM projects WHERE environment=? AND json_extract(directory,'$.binding.directoryId')=? AND json_extract(directory,'$.binding.generation')=? LIMIT 1",
+      )
+      .get(key.environmentId, key.directoryId, key.generation);
+    if (!project) return null;
+    const record = v.parse(DirectoryRecordSchema, JSON.parse(project.directory));
+    if (record.binding.kind !== "projectRoot") return null;
+    const projectPath = this.store.projectDirectory(project.id);
+    return projectPath === record.realPath ? physicalDirectory(projectPath) : null;
   }
   id(round: Round) {
     const row = readIntent(this.store.db, round.id, round.attempt.attemptId);
