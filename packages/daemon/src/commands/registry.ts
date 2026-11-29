@@ -1,3 +1,5 @@
+import { serviceCommand } from "./service";
+import { desktopStart } from "./desktop-start";
 import { run as terminal } from "./terminal";
 import { worktreeWorkerCommand, runWorktreeWorker } from "@kraka/environment";
 import { accessCli } from "../access";
@@ -20,9 +22,15 @@ const commands: [string, (args: string[]) => Promise<unknown>][] = [
   [worktreeWorkerCommand, (args) => runWorktreeWorker(args[0])],
   ["access", accessCli],
   ["daemon", daemon],
+  ["desktop-start", desktopStart],
   ["identity", identity],
   ["instance", instance],
   ["replay", replay],
+  ["service install", serviceCommand("install")],
+  ["service repair", serviceCommand("repair")],
+  ["service start", serviceCommand("start")],
+  ["service status", serviceCommand("status")],
+  ["service worker", serviceCommand("worker")],
   ["start", start],
   ["terminal attach", terminal("attach")],
   ["terminal detach", terminal("detach")],

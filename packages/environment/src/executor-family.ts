@@ -133,6 +133,8 @@ export interface FamilyProbe
   canStartWithUnknownAccountAndModel?: boolean;
   declaration: CapabilityDeclaration;
   retryAt: number;
+  /** Redacted metering identity verified by this family. */
+  quotaAccount?: string | null;
   /** Stable identity for a session resumed after a process restart. */
   bindingContext: string;
   sessionTransition?: {
@@ -153,6 +155,7 @@ export interface FamilyProbe
   refresh(scope?: ProbeScope): Promise<FamilyProbe>;
 }
 export type ProbeScope = {
+  onClose?: (cleanup: () => Promise<void>) => void;
   now: () => number;
   authorize: () => boolean;
   expectedAccount?: string;

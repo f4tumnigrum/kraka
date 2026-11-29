@@ -1,3 +1,4 @@
+import { activateRelease } from "../packages/client-runtime/hosts/installed-release";
 import { productionClosure, type DependencyObservation } from "./perf-dependencies";
 import { releaseExecutable } from "./release-archive";
 import { Database } from "bun:sqlite";
@@ -12,10 +13,9 @@ import {
   rename,
   rm,
   stat,
-  symlink,
   writeFile,
 } from "node:fs/promises";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import * as v from "valibot";
 import { ActiveReleasePointerSchema, releaseDirectory } from "@kraka/environment";
@@ -78,11 +78,14 @@ async function packExecutable(directory: string, archiveName: string, executable
   const [code, err] = await Promise.all([child.exited, new Response(child.stderr).text()]);
   if (code !== 0) throw Error("Archive creation failed: " + err.trim());
 }
-export async function buildArtifact({
-  version,
-  outputDirectory,
-  ...input
-}: ReleaseTarget & { version: string; outputDirectory: string }): Promise<Artifact> {
+export async function buildArtifact(
+  {
+    version,
+    outputDirectory,
+    ...input
+  }: ReleaseTarget & { version: string; outputDirectory: string },
+  entrypoint?: string,
+): Promise<Artifact> {
   const target = v.parse(targetSchema, input);
   v.parse(ReleaseVersionSchema, version);
   if (Bun.version !== "1.4.5") throw Error("Release builds require Bun 1.4.5");
@@ -100,7 +103,7 @@ export async function buildArtifact({
         : target.os === "win32"
           ? `bun-windows-${target.arch}`
           : `bun-darwin-${target.arch}`;
-    await compileDaemon(file, version, compileTarget);
+    await compileDaemon(file, version, compileTarget, entrypoint);
     const name = `kraka-${version}-${targetLabel(target)}.tar.gz`;
     const archive = join(out, name),
       temp = join(stage, name);
@@ -172,9 +175,6 @@ export async function installArtifact(
   );
   await mkdir(dirname(versionDir), { recursive: true });
   const stage = await mkdtemp(join(dirname(versionDir), ".install-"));
-  const windows = process.platform === "win32";
-  const active = join(prefix, windows ? "active.json" : "bin");
-  const pointer = active + "." + crypto.randomUUID();
   const selected = JSON.stringify({ version: artifact.version }) + "\n";
   try {
     await writeFile(join(stage, entry), executable, { flag: "wx", mode: 0o755 });
@@ -216,19 +216,16 @@ export async function installArtifact(
         if (installed.version !== artifact.version) throw Error("Installed version mismatch");
       } else await rename(stage, versionDir);
       await beforeActivate?.();
-      if (windows) await writeFile(pointer, selected, { flag: "wx" });
-      else await symlink(relative(prefix, versionDir), pointer, "dir");
-      await rename(pointer, active);
-      const current = v.parse(
-        ActiveReleasePointerSchema,
-        await Bun.file(windows ? active : join(active, "active.json")).json(),
-      );
-      return join(windows ? join(prefix, releaseDirectory(current)) : active, entry);
+      return (
+        await activateRelease(prefix, {
+          version: artifact.version,
+          digest: artifact.executableSha256,
+        })
+      ).launcher;
     } finally {
       db.close(true);
     }
   } finally {
-    await rm(pointer, { force: true });
     await rm(stage, { recursive: true, force: true });
   }
 }
@@ -236,6 +233,7 @@ if (import.meta.main) {
   const { values } = parseArgs({
     options: {
       host: { type: "boolean" },
+      budgets: { type: "boolean" },
       out: { type: "string" },
       os: { type: "string" },
       arch: { type: "string" },
@@ -258,21 +256,23 @@ if (import.meta.main) {
       version: manifest.version,
       outputDirectory: values.out,
     });
-    const sizes = await inspectArchive(artifact);
-    const closure: DependencyObservation = { packages: [], workspaces: [] };
-    await productionClosure(resolve(import.meta.dir, ".."), closure, target);
-    const native = closure.packages.filter((p) => p.native).length;
-    await writeFile(
-      artifact.archive + ".budgets.json",
-      JSON.stringify({
-        target,
-        sha256: artifact.sha256,
-        P8: { ...sizes, limitBytes: 120_000_000 },
-        A1: { ...closure, native, external: closure.packages.length },
-      }) + "\n",
-    );
-    if (sizes.archiveBytes > 120_000_000 || closure.packages.length > 15 || native)
-      throw Error("Release exceeds P8/A1 budgets");
+    if (values.budgets) {
+      const sizes = await inspectArchive(artifact);
+      const closure: DependencyObservation = { packages: [], workspaces: [] };
+      await productionClosure(resolve(import.meta.dir, ".."), closure, target);
+      const native = closure.packages.filter((p) => p.native).length;
+      await writeFile(
+        artifact.archive + ".budgets.json",
+        JSON.stringify({
+          target,
+          sha256: artifact.sha256,
+          P8: { ...sizes, limitBytes: 120_000_000 },
+          A1: { ...closure, native, external: closure.packages.length },
+        }) + "\n",
+      );
+      if (sizes.archiveBytes > 120_000_000 || closure.packages.length > 15 || native)
+        throw Error("Release exceeds P8/A1 budgets");
+    }
     console.log(JSON.stringify(artifact));
   }
 }

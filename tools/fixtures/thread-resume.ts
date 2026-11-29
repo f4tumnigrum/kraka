@@ -21,6 +21,8 @@ import {
   type SyncCursor,
   type EnvironmentIdentity,
   type HistoryPage,
+  type ExecutorPrincipal,
+  type SignedRequest,
 } from "@kraka/protocol";
 import { verifyP256 } from "@kraka/protocol/web-crypto";
 import { startPairedProject, type Client } from "./paired-project";
@@ -31,6 +33,7 @@ type Observation = { kind: string; message: unknown; at: number };
 type Options = {
   subprotocol?: "kraka.thread.v1";
   minor?: 0 | 1 | 2;
+  installedDaemon?: boolean;
   wire?: (data: import("@kraka/protocol").WireMessage) => void;
   write?: (
     data: import("@kraka/protocol").WireMessage,
@@ -52,7 +55,13 @@ type Options = {
 export async function connectReplica(
   url: string,
   identity: EnvironmentIdentity,
-  device: Pick<Client, "device" | "principal">,
+  device:
+    | Pick<Client, "device" | "principal">
+    | {
+        principal: ExecutorPrincipal;
+        signer: Extract<SignedRequest["signer"], { kind: "executor" }>;
+        sign: (data: string) => Promise<string>;
+      },
   cache: SqliteThreadCache,
   opts: Options = {},
 ) {
@@ -60,7 +69,7 @@ export async function connectReplica(
   const nonce = base64url(crypto.getRandomValues(new Uint8Array(32)));
   const socket = new WebSocket(
     url.replace("/commands", "/ws") + "?nonce=" + nonce,
-    opts.subprotocol,
+    opts.subprotocol ?? (opts.installedDaemon ? "kraka.thread.v1" : undefined),
   );
   socket.binaryType = "arraybuffer";
   const ready = Promise.withResolvers<ThreadReplica>(),
@@ -79,11 +88,15 @@ export async function connectReplica(
     number,
     { transferId: string; length: number; received: number; chunks: Uint8Array[] }
   >();
-  const signer = {
-    kind: "device" as const,
-    deviceId: device.device.deviceId,
-    keyId: device.device.keyId,
-  };
+  const sign = "device" in device ? (data: string) => device.device.sign(data) : device.sign;
+  const signer =
+    "signer" in device
+      ? device.signer
+      : {
+          kind: "device" as const,
+          deviceId: device.device.deviceId,
+          keyId: device.device.keyId,
+        };
   const fail = (e: unknown) => {
     ready.reject(e);
     socket.terminate();
@@ -194,7 +207,7 @@ export async function connectReplica(
         };
         return v.parse(PrivateSecretRequestSchema, {
           ...req,
-          signature: await device.device.sign(canonicalJson(req)),
+          signature: await sign(canonicalJson(req)),
         });
       };
       const r = new ThreadReplica(
@@ -247,7 +260,7 @@ export async function connectReplica(
             };
             return v.parse(SignedRequestSchema, {
               ...request,
-              signature: await device.device.sign(canonicalJson(request)),
+              signature: await sign(canonicalJson(request)),
             });
           },
           ...(opts.acknowledged ? { acknowledged: opts.acknowledged } : {}),
@@ -271,7 +284,7 @@ export async function connectReplica(
         wireBytes(wire, utf8),
         v.parse(ClientAuthenticationSchema, {
           ...auth,
-          signature: await device.device.sign(canonicalJson(auth)),
+          signature: await sign(canonicalJson(auth)),
         }),
       );
     } catch (err) {

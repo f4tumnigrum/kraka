@@ -412,6 +412,7 @@ async function openDurableWriter<H extends object>(
     return {
       kind: "ready" as const,
       instance,
+      quotaCounts: () => work.accountQuota.refreshes.counts(),
       openThread,
       recovered: work.recovered,
       close: () => (closing ??= cleanup.disposeAsync()),

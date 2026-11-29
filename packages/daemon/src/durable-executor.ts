@@ -1,10 +1,13 @@
+import { recordSessionCost } from "./session-cost";
 import { PermissionModeSchema } from "@kraka/protocol";
 import * as v from "valibot";
 
+import type { ExecutorToolHost } from "./executor-tool-host";
 import type { ActiveSteers } from "./durable-replay";
 import { DeliveryIdSchema, type Round, type ExecutorTurnUpdate } from "@kraka/protocol";
 import {
   matchesAdapterEvent,
+  prepareChildResultTransfer,
   turnContent,
   savedBinding,
   replaceBinding,
@@ -13,6 +16,7 @@ import {
   type ExecutorBinding,
   frozenInput,
   recordAdapterActivity,
+  recordUsageEvent,
   readThread,
   readRound,
   readMessage,
@@ -20,6 +24,7 @@ import {
   claimNext,
   recordInputEvidence,
   recordSteerSubmission,
+  recordSteerRead,
   advanceQueue,
   type FirstSendStore,
   type FrozenDelivery,
@@ -33,13 +38,15 @@ export async function resumeBinding(
   savedThreadId: ExecutorBinding["nativeSessionId"] | null,
   expectedEpoch: number,
   attemptId: Round["attempt"]["attemptId"],
+  threadTitle?: string,
 ) {
   const opened = await s.probe.driver(expectedEpoch).open(savedThreadId, attemptId, {
+    ...(threadTitle !== undefined && { threadTitle }),
     workingDirectory: s.cwd,
     additionalDirectories: [],
     environment: {},
     model: s.model,
-    permission: s.snapshot.permission,
+    permission: s.sessionPermission,
   });
   return { opened };
 }
@@ -63,6 +70,8 @@ export async function reconcileExecutor(
     prior.attemptId !== initial.attempt.attemptId
   )
     return false;
+  const support = s.snapshot.matrix.readHistory;
+  if (support.kind !== "native") return false;
   const root = phase.seen.root;
   const { opened } = await resumeBinding(
     s,
@@ -79,8 +88,6 @@ export async function reconcileExecutor(
       !replaceBinding(store, prior, { ...prior, epoch: opened.value.epoch })
     )
       return false;
-    const support = s.snapshot.matrix.readHistory;
-    if (support.kind !== "native") return false;
     const result = await opened.value.invoke(
       { capabilityVersion: s.snapshot.version, support },
       {
@@ -133,6 +140,10 @@ export async function dispatchExecutor(
   stops: OrdinaryStops,
   steers: ActiveSteers,
   prepared?: PreparedSession,
+  now: () => number = Date.now,
+  quota?: import("./account-quota").AccountQuota,
+  usageCommitted?: (thread: Round["threadId"], round: Round["id"]) => void,
+  toolHost?: ExecutorToolHost,
 ) {
   const thread = readThread(store.db, initial.threadId),
     message = readMessage(store.db, initial.messageId);
@@ -150,10 +161,10 @@ export async function dispatchExecutor(
     const result = recordInputEvidence(store, binding, event);
     if (result.kind === "rejected") throw Error(result.reason);
   }
-  const failed = (reason: string, message: string | null) => {
+  const failed = (reason: string, message: string | null, resetAt: number | null = null) => {
     const round = readRound(store.db, roundId);
     if (!round || round.attempt.attemptId !== attemptId) return;
-    if (reason === "usageLimited") store.sync.observeQuota(round, { resetAt: null });
+    if (reason === "usageLimited") store.sync.observeQuota(round, { resetAt });
     const current = round.attempt.phase;
     if (current.kind === "armed" && reason !== "unsafeToRetry" && reason !== "unexpectedExit")
       report({ kind: "refused", ...ticket, reason: message ?? reason });
@@ -191,13 +202,21 @@ export async function dispatchExecutor(
     return failed("invalidState", "Saved executor changed");
   const { opened } =
     prepared ??
-    (await resumeBinding(selection, saved, previous?.epoch ?? legacy?.epoch ?? 0, attemptId));
+    (await resumeBinding(
+      selection,
+      saved,
+      previous?.epoch ?? legacy?.epoch ?? 0,
+      attemptId,
+      thread.title,
+    ));
   if (opened.kind === "rejected") return failed(opened.reason, opened.message);
   const session = opened.value;
   const content = turnContent(store, initial, reg.instanceId);
   const todos = session.todos(store.todos, initial, selection.probe.declaration);
+  let revokeTools: (() => void) | undefined;
   let closing: ReturnType<typeof session.close> | undefined;
   const release = () => {
+    revokeTools?.();
     closing ??= session.close("shutdown");
     void closing.catch(() => {});
   };
@@ -254,7 +273,8 @@ export async function dispatchExecutor(
       return claim;
     })();
     if (claim.kind === "rejected") return;
-    if (reg.family === "acp") {
+    revokeTools = await toolHost?.install(session, binding, initial, selection);
+    if (reg.family === "acp" || reg.family === "opencode") {
       const current = readRound(store.db, roundId);
       if (current)
         store.setPhase(
@@ -262,7 +282,7 @@ export async function dispatchExecutor(
             ...current,
             executor: {
               nativeSessionId: sessionId,
-              selectedMode: snapshot.permission.selected,
+              selectedMode: selection.sessionPermission.selected,
               supportedModes: v.parse(
                 v.array(PermissionModeSchema),
                 selection.probe.declaration.permission.modes,
@@ -305,14 +325,25 @@ export async function dispatchExecutor(
     signal.throwIfAborted();
     if (!isCurrent() || store.directory(thread) !== cwd)
       return failed("invalidState", "Directory changed before delivery");
+    const childSession = store.services.childTransfers.byRound(initial.id);
     const events = session.events()[Symbol.asyncIterator]();
-    const first = events.next();
+    const activeBinding = binding;
+    const nextEvent = async () => {
+      let next = await events.next();
+      while (!next.done && next.value.payload.kind === "sessionObservation") {
+        recordAdapterActivity(store.sync, activeBinding, roundId, next.value, null);
+        next = await events.next();
+      }
+      return next;
+    };
+    const first = nextEvent();
     void first.catch(() => {});
     const written = await session.invoke(
       { capabilityVersion: snapshot.version, support },
       { kind: "deliverInput", capability: "submitTextInput", ...ticket, input: claim.value.input },
     );
-    if (written.kind === "rejected") return failed(written.reason, written.message);
+    if (written.kind === "rejected")
+      return failed(written.reason, written.message, written.resetAt);
     if (
       written.value.kind === "service" &&
       Bun.deepEquals(written.value.result, { disposition: "handled" })
@@ -370,20 +401,16 @@ export async function dispatchExecutor(
       if (p.kind === "contextOperation" && matchesAdapterEvent(binding, event)) {
         const endpoint = store.services.context.live.get(thread.id);
         if (endpoint?.binding === binding) store.services.context.observe(p.result, endpoint);
-        next = await events.next();
+        next = await nextEvent();
         continue;
       }
       if (todos.event(event)) {
-        next = await events.next();
+        next = await nextEvent();
         continue;
       }
-      if (
-        p.kind === "sessionObservation" ||
-        p.kind === "sessionObservationLinked" ||
-        p.kind === "fileChanged"
-      ) {
+      if (p.kind === "sessionObservationLinked" || p.kind === "fileChanged") {
         recordAdapterActivity(store.sync, binding, roundId, event, root);
-        next = await events.next();
+        next = await nextEvent();
         continue;
       }
       if (
@@ -394,6 +421,45 @@ export async function dispatchExecutor(
       )
         throw new Error("Foreign executor event");
       switch (p.kind) {
+        case "permissionApplied": {
+          const current = readRound(store.db, roundId);
+          if (
+            current &&
+            current.attempt.attemptId === attemptId &&
+            p.mode === selection.sessionPermission.selected
+          )
+            store.setPhase(
+              {
+                ...current,
+                executor: {
+                  supportedModes: [...selection.probe.declaration.permission.modes].filter(
+                    (m): m is "ask" | "edits" | "open" =>
+                      m === "ask" || m === "edits" || m === "open",
+                  ),
+                  selectedMode: selection.sessionPermission.selected,
+                  enforcement: p.enforcement,
+                  nativeSessionId: sessionId,
+                },
+              },
+              current.attempt.phase,
+            );
+          break;
+        }
+        case "quotaUpdated": {
+          const target = isCurrent() && quota?.target(reg.instanceId);
+          if (target) quota?.refreshes.observe(target, p.account, p.windows);
+          break;
+        }
+        case "usageUpdated":
+          if (
+            isCurrent() &&
+            recordUsageEvent(store, binding, initial, selection.model.id, event, now())
+          )
+            usageCommitted?.(thread.id, roundId);
+          break;
+        case "steerRead":
+          recordSteerRead(store, thread.id, p.attemptId, p.messageId);
+          break;
         case "deliveryReceived":
           if (p.receipt.kind === "input")
             report({
@@ -489,7 +555,13 @@ export async function dispatchExecutor(
           break;
         }
         case "contentDelta":
-          if (p.role === "assistant" && (reg.family === "acp" || p.finalText !== null))
+          if (
+            p.role === "assistant" &&
+            (childSession ||
+              reg.family === "acp" ||
+              reg.family === "opencode" ||
+              p.finalText !== null)
+          )
             content(p.itemId, p.text, p.finalText);
           emit({
             kind: p.finalText === null ? "assistant.delta" : "assistant.final",
@@ -501,7 +573,7 @@ export async function dispatchExecutor(
 
         case "roundEnded": {
           const root = { id: p.nativeRootTurnId, sessionId, beganAt: null };
-          store.db.transaction(() => {
+          const finishRound = () => {
             if (p.outcome.reason === "failed" && p.outcome.failure.kind === "usageLimit")
               store.sync.observeQuota(initial, { resetAt: p.outcome.failure.resetAt });
             report({
@@ -523,8 +595,39 @@ export async function dispatchExecutor(
                   } as const)
                 : { outcome: p.outcome.reason }),
             });
-          })();
+          };
+          revokeTools?.();
+          const child = p.outcome.reason === "completed" && childSession;
+          if (child) {
+            const completed = {
+              ...child,
+              state: {
+                kind: "completed" as const,
+                result: content.text(),
+              },
+            };
+            const prepared = prepareChildResultTransfer(completed);
+            if (
+              prepared.kind !== "ok" ||
+              (await store.services.childTransfers.settle(
+                completed,
+                prepared.value,
+                finishRound,
+              )) === "conflict"
+            )
+              throw Error("Conflicting child completion");
+            await store.services.childTransfers.returnToParent(prepared.value.id);
+          } else store.db.transaction(finishRound)();
           stops.ended(attemptId);
+          await recordSessionCost(
+            store,
+            session,
+            selection,
+            initial,
+            deliveryId,
+            isCurrent,
+            now,
+          ).catch(() => {});
           if (p.outcome.reason === "failed")
             emit({
               kind: "executor.failed",
@@ -546,7 +649,7 @@ export async function dispatchExecutor(
           return;
         }
       }
-      next = await events.next();
+      next = await nextEvent();
     }
     throw new Error("executor session ended before its root");
   } catch {
@@ -558,6 +661,7 @@ export async function dispatchExecutor(
   } finally {
     stops.endpoints.delete(attemptId);
     steers.delete(attemptId);
+    revokeTools?.();
     const endpoint = store.services.context.live.get(thread.id);
     if (endpoint && endpoint.binding === binding) {
       store.services.context.detach(endpoint);

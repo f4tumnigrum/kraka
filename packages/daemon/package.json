@@ -19,6 +19,7 @@
     "build": "bun build.ts"
   },
   "dependencies": {
+    "@kraka/client-runtime": "workspace:*",
     "@kraka/environment": "workspace:*",
     "@kraka/cli-client": "workspace:*",
     "@kraka/protocol": "workspace:*",

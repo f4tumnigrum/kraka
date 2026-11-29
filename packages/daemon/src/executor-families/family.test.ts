@@ -27,13 +27,17 @@ import {
 } from "@kraka/environment";
 import {
   CommandIdSchema,
+  MessageIdSchema,
+  REQUEST_METHODS,
   PrincipalIdSchema,
   HostInstanceIdSchema,
   ExecutorInstanceIdSchema,
   NativeRootTurnIdSchema,
   NativeSessionIdSchema,
   type AttemptId,
+  type MessageId,
 } from "@kraka/protocol";
+import { codex } from "./registry";
 import { ExecutorInstances } from "../executor-instances";
 import { openAccessHost } from "../access";
 import { threadWork } from "../thread-work";
@@ -41,7 +45,18 @@ import { threadWork } from "../thread-work";
 const nativeSessionId = v.parse(NativeSessionIdSchema, "fixture-session");
 const root = v.parse(NativeRootTurnIdSchema, "fixture-root");
 const command = () => v.parse(CommandIdSchema, crypto.randomUUID());
-async function testFamily(log: string[]) {
+function steerProbe() {
+  return {
+    working: Promise.withResolvers<void>(),
+    input: Promise.withResolvers<MessageId>(),
+    release: Promise.withResolvers<void>(),
+    consumed: Promise.withResolvers<void>(),
+    replay: Promise.withResolvers<void>(),
+    replayed: Promise.withResolvers<void>(),
+  };
+}
+async function testFamily(log: string[], steer?: ReturnType<typeof steerProbe>) {
+  const name = steer ? codex.family : "pi";
   const sample = await createReplayAdapter().capabilities({
     family: "replay",
     instanceId: v.parse(ExecutorInstanceIdSchema, "replay"),
@@ -49,11 +64,21 @@ async function testFamily(log: string[]) {
   if (sample.kind !== "ok") throw Error("Missing fixture declaration");
   const declaration = {
     ...sample.value,
-    family: "pi" as const,
+    family: name,
+    steering: steer
+      ? {
+          ...sample.value.steering,
+          insertCurrent: {
+            support: { kind: "native" },
+            readReceipt: "yes",
+            accepts: ["text"],
+          } as const,
+        }
+      : sample.value.steering,
     matrix: { ...sample.value.matrix, readHistory: { kind: "native" as const } },
   };
   const family: ExecutorFamily = {
-    family: "pi",
+    family: name,
     supports: (r) => r.driver.endpoint === null,
     async probe(reg) {
       const probe: FamilyProbe = {
@@ -67,31 +92,35 @@ async function testFamily(log: string[]) {
         selectModel: () => ({ id: "test", options: {} }),
         refresh: async () => probe,
         driver(epoch) {
-          const instance = { family: "pi" as const, instanceId: reg.instanceId };
+          const instance = { family: name, instanceId: reg.instanceId };
           type Handle = {
             attempt: AttemptId;
             sent: ReturnType<typeof Promise.withResolvers<void>>;
             history: boolean;
           };
-          type Session = AdapterSession<"pi", Handle>;
+          type Session = AdapterSession<typeof name, Handle>;
           async function invoke<C extends InstanceServiceCommand>(
-            i: AdapterInstance<"pi">,
-            p: ActionPermit<"pi", C["capability"]>,
+            i: AdapterInstance<typeof name>,
+            p: ActionPermit<typeof name, C["capability"]>,
             c: C,
           ): Promise<AdapterCallResult<InstanceServiceResult<C>>>;
           async function invoke<C extends AdapterCommand>(
             s: Session,
-            p: ActionPermit<"pi", C["capability"]>,
+            p: ActionPermit<typeof name, C["capability"]>,
             c: C,
           ): Promise<AdapterCallResult<SessionInvocationResult<C>>>;
           async function invoke(
-            target: Session | AdapterInstance<"pi">,
-            _p: ActionPermit<"pi", AdapterCapability>,
+            target: Session | AdapterInstance<typeof name>,
+            _p: ActionPermit<typeof name, AdapterCapability>,
             c: AdapterCommand,
           ): Promise<
             AdapterCallResult<InvocationResult | InstanceServiceResult<InstanceServiceCommand>>
           > {
             if ("handle" in target) {
+              if (c.kind === "steer" && steer) {
+                steer.input.resolve(c.input.id);
+                return { kind: "ok", value: { kind: "written", deliveryId: c.deliveryId } };
+              }
               if (c.kind === "deliverInput") {
                 log.push(c.input.text);
                 target.handle.sent.resolve();
@@ -110,7 +139,7 @@ async function testFamily(log: string[]) {
             }
             return { kind: "rejected", reason: "unsupported", message: null };
           }
-          const adapter: ProviderAdapter<"pi", Handle> = {
+          const adapter: ProviderAdapter<typeof name, Handle> = {
             capabilities: async () => ({ kind: "ok", value: declaration }),
             invoke,
             async open({ attemptId, resume }) {
@@ -140,12 +169,27 @@ async function testFamily(log: string[]) {
                 eventId: "1",
               };
               const attemptId = s.handle.attempt;
-              if (!s.handle.history)
+              if (!s.handle.history) {
                 yield {
                   ...common,
                   payload: { kind: "roundStarted", attemptId, nativeRootTurnId: root, at: 10 },
                 };
-              else
+                if (steer) {
+                  steer.working.resolve();
+                  const messageId = await steer.input.promise;
+                  await steer.release.promise;
+                  const event = {
+                    ...common,
+                    eventId: "read",
+                    payload: { kind: "steerRead" as const, attemptId, messageId },
+                  };
+                  yield event;
+                  steer.consumed.resolve();
+                  await steer.replay.promise;
+                  yield event;
+                  steer.replayed.resolve();
+                }
+              } else
                 yield {
                   ...common,
                   payload: {
@@ -175,7 +219,7 @@ async function testFamily(log: string[]) {
   return family;
 }
 
-test("a registered family dispatches a thread and recovers its original root after reopening the store", async () => {
+async function exerciseFamily(steer?: ReturnType<typeof steerProbe>) {
   const dir = mkdtempSync(join(tmpdir(), "kraka-family-"));
   const projectPath = join(dir, "project");
   mkdirSync(projectPath);
@@ -192,7 +236,7 @@ test("a registered family dispatches a thread and recovers its original root aft
     allows: () => true,
   };
   const log: string[] = [];
-  const family = await testFamily(log);
+  const family = await testFamily(log, steer);
   const open = () => {
     const store = openStore(lock.lease);
     const instances = new ExecutorInstances(store, [family]);
@@ -222,7 +266,7 @@ test("a registered family dispatches a thread and recovers its original root aft
     const projectId = project.result.project.id;
     const instanceId = v.parse(ExecutorInstanceIdSchema, "test-family");
     const registration = {
-      family: "pi" as const,
+      family: family.family,
       instanceId,
       displayName: "Fixture",
       enabled: true,
@@ -241,7 +285,7 @@ test("a registered family dispatches a thread and recovers its original root aft
     expect(
       site.instances.configure(ctx(), {
         expectedVersion: null,
-        registration: { ...registration, family: "codex" },
+        registration: { ...registration, family: "acp" },
       }),
     ).toMatchObject({ kind: "rejected", failure: { kind: "unsupported" } });
     expect(site.instances.configure(ctx(), { expectedVersion: null, registration })).toMatchObject({
@@ -259,6 +303,55 @@ test("a registered family dispatches a thread and recovers its original root aft
     if (start.kind !== "accepted" || start.result.kind !== "threadStarted")
       throw Error("Test thread was refused");
     const { roundId, threadId } = start.result;
+    if (steer) {
+      site.work.schedule(threadId, start.commandId);
+      await steer.working.promise;
+      const round = () => readRound(site.store.db, roundId);
+      const attemptId = start.result.attemptId;
+      const submitted = Promise.withResolvers<void>();
+      const unsubscribe = site.store.sync.subscribe(() => {
+        if (round()?.steering?.some((s) => s.submission === "submitted")) submitted.resolve();
+      });
+      try {
+        const cmd = v.parse(REQUEST_METHODS.steerInput.schema, {
+          kind: "signedRequest",
+          protocolVersion: { major: 1, minor: 1 },
+          environmentId: actor.environmentId,
+          connectionId: "test",
+          challengeId: "test",
+          challenge: "A".repeat(43),
+          signer: { kind: "device", deviceId: "test", keyId: "test" },
+          sequence: 1,
+          commandId: command(),
+          method: "input.steer",
+          payload: {
+            threadId,
+            attemptId,
+            mode: "insertCurrent",
+            content: { text: "fixture input", references: [], attachments: [] },
+          },
+          signature: "A".repeat(86),
+        });
+        const scheduled = site.work.steerInput(actor, cmd);
+        if (scheduled.kind !== "accepted" || scheduled.result.kind !== "inputScheduled")
+          throw Error("Steer refused");
+        const { messageId } = scheduled.result;
+        expect(await steer.input.promise).toBe(messageId);
+        await submitted.promise;
+        const stored = () => round()?.steering?.find((s) => s.messageId === messageId);
+        expect(stored()).toMatchObject({ attemptId, submission: "submitted", state: "pending" });
+        steer.release.resolve();
+        await steer.consumed.promise;
+        expect(stored()?.state).toBe("completed");
+        const version = round()?.version;
+        steer.replay.resolve();
+        await steer.replayed.promise;
+        expect(round()?.version).toBe(version);
+      } finally {
+        unsubscribe();
+      }
+      return;
+    }
     async function phase(kind: "unobserved" | "finished", act: () => void) {
       const seen = Promise.withResolvers<void>();
       const unsub = site.store.sync.subscribe(() => {
@@ -276,15 +369,30 @@ test("a registered family dispatches a thread and recovers its original root aft
     site = open();
     await phase("finished", () => site.work.recover(() => {}));
     expect(savedBinding(site.store, threadId)).toMatchObject({
-      family: "pi",
+      family: family.family,
       nativeSessionId,
       epoch: 2,
     });
     expect(log).toEqual(["open", "fixture input", nativeSessionId, "read original root"]);
   } finally {
+    steer?.input.resolve(v.parse(MessageIdSchema, crypto.randomUUID()));
+    steer?.release.resolve();
+    steer?.replay.resolve();
     await site.close();
     host.close();
     lock.close();
     rmSync(dir, { recursive: true, force: true });
   }
-}, 15000);
+}
+
+test(
+  "a registered family dispatches a thread and recovers its original root after reopening the store",
+  () => exerciseFamily(),
+  15000,
+);
+
+test(
+  "the registered Codex family dispatch path persists a verified steer read once",
+  () => exerciseFamily(steerProbe()),
+  15000,
+);

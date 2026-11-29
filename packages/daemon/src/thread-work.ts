@@ -1,3 +1,5 @@
+import { AccountQuota, type QuotaOptions } from "./account-quota";
+import { ExecutorToolHost } from "./executor-tool-host";
 import { prepareForkSession } from "./fork-session";
 import { executorTransitions } from "./session-transitions";
 import { registerRecovery, draining } from "./writer-features/lifecycle";
@@ -42,6 +44,8 @@ import {
   GitStatusCache,
 } from "@kraka/environment";
 import {
+  InstancePermissionSchema,
+  type PermissionMode,
   type CommandId,
   CommandIdSchema,
   AttemptIdSchema,
@@ -64,6 +68,8 @@ export type ReplayWriter<H extends object> = {
   confirmFencedAbsence?: (id: import("@kraka/protocol").DeliveryId) => Promise<boolean>;
 } | null;
 export type WriterLifecycle = {
+  quota?: QuotaOptions;
+  usageCommitted?: (thread: ThreadId, round: RoundId) => void;
   loginClock?: import("./instance-login").LoginClock;
   families?: readonly import("@kraka/environment").ExecutorFamily[];
   accessHost?: Awaited<ReturnType<typeof openAccessHost>>;
@@ -99,6 +105,20 @@ export function threadWork<H extends object>(
   lifecycle?: WriterLifecycle,
   stops = new OrdinaryStops(transaction),
 ) {
+  const accountQuota = new AccountQuota(
+    transaction,
+    executors,
+    lifecycle?.quota,
+    transaction.services.accountUsage,
+  );
+  const toolHost = new ExecutorToolHost(
+    transaction,
+    authHost.store,
+    executors,
+    stops,
+    schedule,
+    (m) => resume(m),
+  );
   transaction.services.rollbacks.runtime = rollbackRuntime(transaction, executors, actor, authHost);
   const gitStatusCache = new GitStatusCache(Date.now, lifecycle?.gitProcess);
   const turns = new Map<string, Promise<void>>();
@@ -431,6 +451,10 @@ export function threadWork<H extends object>(
             stops,
             steers,
             ready,
+            lifecycle?.quota?.clock.now,
+            accountQuota,
+            lifecycle?.usageCommitted,
+            toolHost,
           );
         } else if (pendingFork(transaction, threadId)?.state === "pending") return;
         else if (replay) {
@@ -465,7 +489,13 @@ export function threadWork<H extends object>(
     principal: LocalActor,
     req: Extract<SignedRequest, { method: "thread.start" }>,
   ) {
-    const receipt = await startThread(principal, req);
+    const receipt = await startThread(principal, req, () =>
+      authHost.store.ceiling(
+        principal.id,
+        { kind: "project", projectId: req.payload.projectId },
+        "thread.send",
+      ),
+    );
     if (receipt.kind === "accepted" && receipt.result.kind === "threadStarted") {
       const claim = req.payload.worktreeId && readManaged(transaction.db, req.payload.worktreeId);
       if (
@@ -495,11 +525,14 @@ export function threadWork<H extends object>(
       lifecycle?.settingReply,
       reportPermissions,
       lifecycle?.beforeInputReceipt,
+      accountQuota,
+      toolHost,
     );
 
   async function startThread(
     actor: LocalActor,
     req: Pick<Extract<SignedRequest, { method: "thread.start" }>, "commandId" | "payload">,
+    grantCeiling?: () => PermissionMode | null,
   ) {
     const { projectId } = req.payload;
     const id = req.payload.instanceId ?? executors.registry.defaultFor(projectId);
@@ -514,12 +547,15 @@ export function threadWork<H extends object>(
       entry = await executors.lookup(id, actor.id, projectId);
     if (!accepting) throw Error("Writer closed");
     const model = req.payload.model;
-    const selected = executors.select(entry, model);
-    const chosen =
-      selected &&
-      (!req.payload.permission || req.payload.permission === selected.snapshot.permission.selected)
-        ? selected
-        : null;
+    const requestedMode = req.payload.requestedMode ?? req.payload.permission;
+    const chosen = executors.select(entry, model, requestedMode);
+    const authorizedMode = () =>
+      !grantCeiling ||
+      (chosen &&
+        v.safeParse(InstancePermissionSchema, {
+          ceiling: grantCeiling(),
+          selected: chosen.permission.selected,
+        }).success);
     return acceptFirstInput({
       verifiedActor: actor,
       commandId: req.commandId,
@@ -527,11 +563,11 @@ export function threadWork<H extends object>(
       transaction,
       validate: () =>
         id
-          ? chosen
+          ? chosen && authorizedMode()
             ? null
             : "unsupported"
           : replay &&
-              (!req.payload.permission || req.payload.permission === "ask") &&
+              (!requestedMode || requestedMode === "ask") &&
               (!model || (model.id === replay.modelId && !Object.keys(model.options).length))
             ? null
             : "unsupported",
@@ -577,6 +613,7 @@ export function threadWork<H extends object>(
   timer.unref();
   return {
     openThread,
+    accountQuota,
     startAndSchedule,
     startThread,
     schedule,
@@ -596,10 +633,12 @@ export function threadWork<H extends object>(
       return startupRecoveryPending || !!turns.size || !!preparing.size;
     },
     async close() {
+      toolHost.close();
       accepting = false;
       clearInterval(timer);
       const gitStopped = gitStatusCache.close();
       controller.abort();
+      await accountQuota.refreshes.close();
 
       await Promise.allSettled([
         gitStopped,

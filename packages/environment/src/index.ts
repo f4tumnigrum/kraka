@@ -1,3 +1,8 @@
+export { QuotaRefresh } from "./quota-refresh";
+export type { QuotaClock, QuotaSignal, QuotaTarget } from "./quota-refresh";
+export { readThreadUsage, recordUsageEvent } from "./thread-usage";
+export { AccountUsageStore } from "./account-usage";
+export type { AccountBinding, PriceTable, QuotaObservation } from "./account-usage";
 export * from "./access-store";
 export * from "./adapter-contract";
 export * from "./app-callback";
@@ -18,6 +23,7 @@ export * from "./directory-lease";
 export * from "./environment-identity";
 export * from "./executor-records";
 export * from "./executor-registry";
+export { invokeExecutorTool, type ExecutorToolGrant } from "./executor-tools";
 export { InstanceLogins } from "./instance-login";
 export * from "./first-send";
 export * from "./first-send-store";
@@ -121,3 +127,10 @@ export {
 export * from "./worktrees";
 export * from "./writer";
 export { turnContent } from "./turn-content";
+export {
+  serviceManager,
+  type ServiceManagerPort,
+  type ServiceRegistration,
+  type NativeService,
+  type ManagerRecord,
+} from "./service-registration";

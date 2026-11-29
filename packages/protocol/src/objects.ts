@@ -1,5 +1,5 @@
-import { PermissionModeSchema } from "./access";
 import * as v from "valibot";
+import { PermissionModeSchema } from "./access";
 import { CheckpointResultSchema } from "./checkpoints";
 import { HistoryCoverageSchema } from "./handoffs";
 import {
@@ -10,6 +10,7 @@ import {
   EnvironmentIdSchema,
   ExecutorInstanceIdSchema,
   MessageIdSchema,
+  NativeItemIdSchema,
   NativeSessionIdSchema,
   ObjectVersionSchema,
   PrincipalIdSchema,
@@ -62,6 +63,7 @@ export const ThreadLineageSchema = v.variant("kind", [
 ]);
 
 export const ThreadSchema = v.strictObject({
+  requestedMode: v.optional(PermissionModeSchema),
   lifecycle: v.optional(ThreadLifecycleSchema),
   directory: v.optional(DirectoryBindingSchema),
   id: ThreadIdSchema,
@@ -170,6 +172,7 @@ export const TodoRequestBodySchema = v.variant("kind", [
   v.strictObject({
     kind: v.literal("approval"),
     tool: v.picklist(["command", "file", "other"]),
+    requestedTool: v.optional(v.strictObject({ id: NativeItemIdSchema, target: v.string() })),
     choices: v.array(
       v.strictObject({
         key: v.string(),

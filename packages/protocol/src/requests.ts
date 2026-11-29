@@ -13,6 +13,7 @@ import {
   sessionResults,
 } from "./session-transitions";
 import { TextReturnResultSchema } from "./handoffs";
+import { AccountQuotaSnapshotSchema, UsageReadSchema } from "./account-usage";
 import { ContextOperationReceiptSchema } from "./context-operations";
 import { ToolActivityReadResultSchema } from "./tool-activity";
 import {
@@ -123,6 +124,7 @@ import {
   P256SignatureSchema,
   ActivePrincipalSchema,
   DevicePrincipalSchema,
+  ExecutorPrincipalSchema,
   DEFAULT_DEVICE_PERMISSIONS,
   type PermissionItem,
 } from "./access";
@@ -301,7 +303,7 @@ export const TodoReplyContentSchema = v.variant("kind", [
   TodoDecisionSchema.options[0],
 ]);
 export type TodoReplyContent = v.InferOutput<typeof TodoReplyContentSchema>;
-export const TodoReplyRecordSchema = v.strictObject({
+const DeviceReplyRecordSchema = v.strictObject({
   kind: v.literal("todoAnswerRead"),
   todoRequestId: TodoRequestIdSchema,
   messageId: MessageIdSchema,
@@ -310,6 +312,18 @@ export const TodoReplyRecordSchema = v.strictObject({
   at: unixMilliseconds,
   content: TodoReplyContentSchema,
 });
+const ExecutorReplyRecordSchema = v.strictObject({
+  kind: v.literal("executorAnswerRead"),
+  todoRequestId: TodoRequestIdSchema,
+  messageId: MessageIdSchema,
+  executor: ExecutorPrincipalSchema,
+  at: unixMilliseconds,
+  content: TodoReplyContentSchema.options[0],
+});
+export const TodoReplyRecordSchema = v.variant("kind", [
+  DeviceReplyRecordSchema,
+  ExecutorReplyRecordSchema,
+]);
 export type TodoReplyRecord = v.InferOutput<typeof TodoReplyRecordSchema>;
 
 export const MethodTargetSchema = v.picklist([
@@ -379,6 +393,7 @@ function defineRequestMethod<
 const ThreadStartPayloadSchema = v.strictObject({
   projectId: ProjectIdSchema,
   worktreeId: v.nullable(WorktreeIdSchema),
+  requestedMode: v.optional(PermissionModeSchema),
   instanceId: v.optional(ExecutorInstanceIdSchema),
   permission: v.optional(PermissionModeSchema),
   model: v.optional(ChildModelSchema),
@@ -832,6 +847,24 @@ export const REQUEST_METHODS = {
     "thread",
     AttentionReadSchema,
   ),
+  readQuota: defineRequestMethod(
+    "executor.readQuota",
+    "thread.view",
+    "environment",
+    v.strictObject({ instanceId: ExecutorInstanceIdSchema, subscribe: v.optional(v.boolean()) }),
+  ),
+  refreshQuota: defineRequestMethod(
+    "executor.refreshQuota",
+    "thread.view",
+    "environment",
+    v.strictObject({ instanceId: ExecutorInstanceIdSchema }),
+  ),
+  readUsage: defineRequestMethod(
+    "thread.readUsage",
+    "thread.view",
+    "thread",
+    v.strictObject({ threadId: ThreadIdSchema }),
+  ),
   startLogin: defineRequestMethod(
     "executor.startLogin",
     "settings.change",
@@ -1232,6 +1265,8 @@ export const StopResultSchema = v.strictObject({
 });
 export type StopResult = v.InferOutput<typeof StopResultSchema>;
 export const RequestResultSchema = v.variant("kind", [
+  v.strictObject({ kind: v.literal("accountQuota"), snapshot: AccountQuotaSnapshotSchema }),
+  UsageReadSchema,
   ...sessionResults,
   StopResultSchema,
   ToolActivityReadResultSchema,
