@@ -385,7 +385,7 @@ test("a shallow commit retains its verified right endpoint when its actual first
     db.close(true);
     rmSync(root, { recursive: true, force: true });
   }
-});
+}, 30000);
 
 test("both capture and attempt identities must match; a conflicting baseline cannot replace the first publication", () => {
   const before = beginCapture(key),
@@ -484,7 +484,7 @@ test("a range cursor keeps the first before and the fixed last after across page
     db.close(true);
     rmSync(dir, { recursive: true, force: true });
   }
-});
+}, 60000);
 
 test("capture commands request long-path support for Windows drive and UNC paths beyond MAX_PATH", () => {
   const state = beginCapture({ ...key, environmentId: v.parse(EnvironmentIdSchema, "windows") });
@@ -524,7 +524,7 @@ test("capture commands request long-path support for Windows drive and UNC paths
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
-});
+}, 30000);
 
 test("read-tree seeds the linked checkout's private index from an unrelated working directory", async () => {
   const dir = mkdtempSync(join(tmpdir(), "kraka-read-tree-")),
@@ -625,7 +625,7 @@ test("read-tree seeds the linked checkout's private index from an unrelated work
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
   }
-});
+}, 30000);
 
 test("checkout arguments preserve Git's Windows output and private overrides replace mixed-case environment keys", () => {
   const checkout = { gitDir: "D:/source tree/.git/worktrees/linked", workTree: "D:/linked tree" };

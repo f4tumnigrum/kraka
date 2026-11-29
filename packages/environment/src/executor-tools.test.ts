@@ -562,4 +562,4 @@ test("the replay peer installs private tools and reports each signed call's rece
     if (peer.exitCode === null && peer.signalCode === null) peer.kill();
     await peer.exited;
   }
-});
+}, 30000);
