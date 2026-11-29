@@ -183,6 +183,15 @@ import {
   ObjectKeySchema,
   TodoRequestSchema,
 } from "./objects";
+import {
+  AttachmentDigestSchema,
+  AttachmentDownloadSourceSchema,
+  MAX_ATTACHMENT_BYTES,
+  AttachmentTargetSchema,
+  AttachmentRefusalSchema,
+  AttachmentUploadStatusSchema,
+  UploadedAttachmentSchema,
+} from "./attachments";
 import { ExecutorCapabilitiesSchema } from "./executor-capabilities";
 import { TransportLimitsSchema } from "./transport-limits";
 
@@ -213,6 +222,7 @@ export const PROTOCOL_FEATURES = [
   "queueEditing",
   "timelineItems",
   "directoryDiff",
+  "attachmentTransfers",
 ] as const;
 export const ProtocolFeatureSchema = v.picklist(PROTOCOL_FEATURES);
 export const ProtocolFeatureSetSchema = v.pipe(
@@ -294,6 +304,7 @@ export type InputContent = v.InferOutput<typeof InputContentSchema>;
 export const QuestionAnswerSchema = v.strictObject({
   questionKey: v.pipe(v.string(), v.minLength(1), v.maxLength(256)),
   answer: v.pipe(v.string(), v.maxLength(8_192)),
+  attachments: v.optional(v.array(AttachmentReferenceSchema)),
 });
 
 export const TodoDecisionSchema = v.variant("kind", [
@@ -404,15 +415,17 @@ function defineRequestMethod<
 const ThreadStartPayloadSchema = v.strictObject({
   projectId: ProjectIdSchema,
   worktreeId: v.nullable(WorktreeIdSchema),
+  requestedMode: v.optional(PermissionModeSchema),
   instanceId: v.optional(ExecutorInstanceIdSchema),
   permission: v.optional(PermissionModeSchema),
   model: v.optional(ChildModelSchema),
   content: InputContentSchema,
 });
-const UploadTargetSchema = v.variant("kind", [
-  v.strictObject({ kind: v.literal("project"), projectId: ProjectIdSchema }),
-  v.strictObject({ kind: v.literal("thread"), threadId: ThreadIdSchema }),
-]);
+const UploadTargetSchema = AttachmentTargetSchema;
+const attachmentDownloadAddress = {
+  transferId: ContentTransferIdSchema,
+  threadId: ThreadIdSchema,
+};
 const SendInputPayloadSchema = v.strictObject({
   threadId: ThreadIdSchema,
   content: InputContentSchema,
@@ -1153,20 +1166,35 @@ export const REQUEST_METHODS = {
       transferId: ContentTransferIdSchema,
       attachmentId: AttachmentIdSchema,
       target: UploadTargetSchema,
-      byteLength: safeCounter,
+      byteLength: v.pipe(safeCounter, v.maxValue(MAX_ATTACHMENT_BYTES)),
       mediaType: v.pipe(v.string(), v.minLength(1), v.maxLength(128)),
+      digest: v.optional(AttachmentDigestSchema),
     }),
+  ),
+  readAttachmentStatus: defineRequestMethod(
+    "attachment.status",
+    "thread.send",
+    "attachment",
+    v.strictObject({ attachmentId: AttachmentIdSchema }),
+  ),
+  releaseAttachment: defineRequestMethod(
+    "attachment.release",
+    "thread.send",
+    "attachment",
+    v.strictObject({ attachmentId: AttachmentIdSchema }),
   ),
   beginAttachmentDownload: defineRequestMethod(
     "attachment.download",
     "thread.view",
     "attachment",
-    v.strictObject({
-      transferId: ContentTransferIdSchema,
-      threadId: ThreadIdSchema,
-      attachment: AttachmentReferenceSchema,
-      streamId: v.pipe(v.number(), v.safeInteger(), v.minValue(1), v.maxValue(2_147_483_647)),
-    }),
+    v.union([
+      v.strictObject({ ...attachmentDownloadAddress, source: AttachmentDownloadSourceSchema }),
+      v.strictObject({
+        ...attachmentDownloadAddress,
+        attachment: AttachmentReferenceSchema,
+        streamId: v.pipe(v.number(), v.safeInteger(), v.minValue(1), v.maxValue(2_147_483_647)),
+      }),
+    ]),
   ),
 } as const satisfies Readonly<Record<string, RequestMethodDefinition>>;
 
@@ -1176,6 +1204,8 @@ export const EXECUTOR_TOOL_METHODS = {
   sendInput: REQUEST_METHODS.sendInput,
   answerQuestion: REQUEST_METHODS.answerTodo,
   prepareAttachment: REQUEST_METHODS.beginAttachmentUpload,
+  attachmentStatus: REQUEST_METHODS.readAttachmentStatus,
+  releaseAttachment: REQUEST_METHODS.releaseAttachment,
   launchChildren: REQUEST_METHODS.launchChildren,
   readChild: REQUEST_METHODS.readChild,
   cancelChild: REQUEST_METHODS.cancelChild,
@@ -1435,6 +1465,9 @@ export const RequestResultSchema = v.variant("kind", [
   }),
   TodoReplyRecordSchema,
   v.strictObject({ kind: v.literal("todoAnswerStored"), todoRequestId: TodoRequestIdSchema }),
+  v.strictObject({ kind: v.literal("attachmentStatus"), status: AttachmentUploadStatusSchema }),
+  v.strictObject({ kind: v.literal("attachmentUploaded"), attachment: UploadedAttachmentSchema }),
+  v.strictObject({ kind: v.literal("attachmentReleased"), attachmentId: AttachmentIdSchema }),
   v.strictObject({ kind: v.literal("accessChanged"), grantId: AccessGrantIdSchema }),
   v.strictObject({
     kind: v.literal("pairingInvited"),
@@ -1463,6 +1496,14 @@ export const RequestResultSchema = v.variant("kind", [
     kind: v.literal("contentTransferOpened"),
     transferId: ContentTransferIdSchema,
     streamId: v.pipe(v.number(), v.safeInteger(), v.minValue(1), v.maxValue(2_147_483_647)),
+    offsetBytes: v.optional(safeCounter),
+  }),
+  v.strictObject({
+    kind: v.literal("attachmentDownloadOpened"),
+    transferId: ContentTransferIdSchema,
+    streamId: v.pipe(v.number(), v.safeInteger(), v.minValue(1), v.maxValue(2_147_483_647)),
+    byteLength: v.pipe(safeCounter, v.maxValue(MAX_ATTACHMENT_BYTES)),
+    digest: AttachmentDigestSchema,
   }),
   v.strictObject({
     kind: v.literal("historyReadStarted"),
@@ -1497,6 +1538,7 @@ export const CommandReceiptSchema = v.variant("kind", [
         currentVersion: ObjectVersionSchema,
       }),
       SettingWriteFailureSchema,
+      AttachmentRefusalSchema,
       v.strictObject({ kind: v.literal("todoChanged"), current: TodoRequestSchema }),
       v.strictObject({
         kind: v.picklist([
@@ -1512,6 +1554,7 @@ export const CommandReceiptSchema = v.variant("kind", [
           "cursorExpired",
           "staleSequence",
           "invalidProof",
+          "sizeMismatch",
         ]),
       }),
     ]),
@@ -1525,6 +1568,7 @@ export const CommandReceiptSchema = v.variant("kind", [
 export type CommandReceipt = v.InferOutput<typeof CommandReceiptSchema>;
 
 export const SETTING_GENERATION_MINOR = 2;
+export const ATTACHMENT_TRANSFERS_MINOR = 3;
 
 /** Older strict readers understand repository paths and versions, but not directory generations. */
 export function settingReceiptForVersion(receipt: CommandReceipt, minor: number): CommandReceipt {

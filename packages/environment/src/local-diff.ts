@@ -6,6 +6,8 @@ import {
   openSync,
   readSync,
   rmSync,
+  statSync,
+  utimesSync,
 } from "node:fs";
 import type { DiffCleanup } from "./diff-cleanup";
 import { join } from "node:path";
@@ -108,8 +110,17 @@ function treeAtWorkingDirectory(directory: string, head: GitObjectId | null, tem
     ]);
     if (original.exitCode !== 0) return null;
     const originalPath = original.stdout.toString().replace(/\r?\n$/, "");
-    if (existsSync(originalPath)) copyFileSync(originalPath, index);
-    else if (
+    if (existsSync(originalPath)) {
+      const originalStat = statSync(originalPath, { bigint: true });
+      copyFileSync(originalPath, index);
+      // Preserve Git's racy-clean timestamp check on the disposable index.
+      // copyFileSync otherwise makes it look newer than same-tick workspace edits.
+      utimesSync(
+        index,
+        Number(originalStat.atimeNs) / 1_000_000_000,
+        Number(originalStat.mtimeNs) / 1_000_000_000,
+      );
+    } else if (
       runGit(directory, head ? ["read-tree", head] : ["read-tree", "--empty"], {
         env: { GIT_INDEX_FILE: index },
       }).exitCode !== 0

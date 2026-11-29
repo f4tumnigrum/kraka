@@ -70,6 +70,8 @@ export async function reconcileExecutor(
     prior.attemptId !== initial.attempt.attemptId
   )
     return false;
+  const support = s.snapshot.matrix.readHistory;
+  if (support.kind !== "native") return false;
   const root = phase.seen.root;
   const { opened } = await resumeBinding(
     s,
@@ -86,8 +88,6 @@ export async function reconcileExecutor(
       !replaceBinding(store, prior, { ...prior, epoch: opened.value.epoch })
     )
       return false;
-    const support = s.snapshot.matrix.readHistory;
-    if (support.kind !== "native") return false;
     const result = await opened.value.invoke(
       { capabilityVersion: s.snapshot.version, support },
       {
@@ -421,6 +421,30 @@ export async function dispatchExecutor(
       )
         throw new Error("Foreign executor event");
       switch (p.kind) {
+        case "permissionApplied": {
+          const current = readRound(store.db, roundId);
+          if (
+            current &&
+            current.attempt.attemptId === attemptId &&
+            p.mode === selection.sessionPermission.selected
+          )
+            store.setPhase(
+              {
+                ...current,
+                executor: {
+                  supportedModes: [...selection.probe.declaration.permission.modes].filter(
+                    (m): m is "ask" | "edits" | "open" =>
+                      m === "ask" || m === "edits" || m === "open",
+                  ),
+                  selectedMode: selection.sessionPermission.selected,
+                  enforcement: p.enforcement,
+                  nativeSessionId: sessionId,
+                },
+              },
+              current.attempt.phase,
+            );
+          break;
+        }
         case "quotaUpdated": {
           const target = isCurrent() && quota?.target(reg.instanceId);
           if (target) quota?.refreshes.observe(target, p.account, p.windows);

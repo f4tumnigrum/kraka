@@ -216,7 +216,7 @@ test("each observed trust failure has only its public detail and suppresses auto
     {
       stage: "protocolVersion",
       reason: "unsupportedProtocolVersion",
-      localVersion: { major: 1, minor: 0 },
+      localVersion: { major: 1, minor: 3 },
       remoteVersion: { major: 2, minor: 1 },
     },
   ] as const) {

@@ -22,6 +22,7 @@ import {
   TOOL_ACTIVITY_DETAIL_MINOR,
   RequestUploads,
   SETTING_GENERATION_MINOR,
+  ATTACHMENT_TRANSFERS_MINOR,
   type SubscriptionPage,
   type SessionAuthorized,
   type SignedRequest,
@@ -43,6 +44,7 @@ import {
   type FirstSendStore,
 } from "@kraka/environment";
 import { ThreadSubscriptions } from "./thread-subscriptions";
+import { AttachmentTransfers } from "./attachment-transfers";
 import { GitStatusSubscriptions } from "./git-status-subscriptions";
 import type { openAccessHost } from "./access";
 import type { SocketApplication } from "./flow-socket";
@@ -105,7 +107,11 @@ export async function threadConnection(
     clientNonce: nonce,
     protocolVersion: {
       major: 1,
-      minor: Math.max(TOOL_ACTIVITY_DETAIL_MINOR, SETTING_GENERATION_MINOR),
+      minor: Math.max(
+        TOOL_ACTIVITY_DETAIL_MINOR,
+        SETTING_GENERATION_MINOR,
+        ATTACHMENT_TRANSFERS_MINOR,
+      ),
     },
     features: [
       "strictSchemas",
@@ -115,6 +121,7 @@ export async function threadConnection(
       "binaryContentChunks",
       "timelineItems",
       "directoryDiff",
+      "attachmentTransfers",
       "privateSecretSubmission",
       "queueEditing",
     ],
@@ -148,6 +155,7 @@ export async function threadConnection(
         subs: ThreadSubscriptions | null = null,
         gitStatus: GitStatusSubscriptions | null = null;
       const uploads = new RequestUploads(peer);
+      const attachmentTransfers = new AttachmentTransfers(store.services.attachments, peer, wake);
       const disclosures = new Map<
         CommandId,
         { stream: number | undefined; allowed: () => boolean; sensitive?: boolean }
@@ -326,6 +334,27 @@ export async function threadConnection(
             (id) => subs?.has(id) ?? false,
           );
         } else {
+          const attachmentBearingRequest =
+            m.method === "attachment.upload" ||
+            m.method === "attachment.status" ||
+            m.method === "attachment.release" ||
+            m.method === "attachment.download" ||
+            ((m.method === "input.send" || m.method === "thread.start") &&
+              m.payload.content.attachments.length > 0) ||
+            (m.method === "todo.answer" &&
+              m.payload.answers.some((answer) => answer.attachments?.length));
+          if (
+            attachmentBearingRequest &&
+            (!session?.features.includes("attachmentTransfers") ||
+              m.protocolVersion.minor < ATTACHMENT_TRANSFERS_MINOR)
+          ) {
+            peer.control({
+              kind: "rejected",
+              commandId: m.commandId,
+              failure: { kind: "unsupported" },
+            });
+            return;
+          }
           if (session && executor && toolHost && toolGrant === executor) {
             if (m.method === "todo.submitSecret" || m.method === "settings.write") {
               peer.control({
@@ -339,15 +368,49 @@ export async function threadConnection(
               .call(executor, m)
               .then((result) => {
                 if (!session) return;
-                if (result.kind === "accepted" && !toolHost.canDisclose(executor, m)) {
+                let disclosed = result;
+                if (
+                  m.method === "attachment.upload" &&
+                  result.kind === "accepted" &&
+                  result.result.kind === "contentTransferOpened"
+                ) {
+                  const status = store.services.attachments.status(m.payload.attachmentId);
+                  const streamId =
+                    status?.kind === "uploading"
+                      ? attachmentTransfers.openUpload({
+                          attachmentId: m.payload.attachmentId,
+                          transferId: m.payload.transferId,
+                          allowed: () => toolHost.canDisclose(executor, m),
+                          totalBytes: m.payload.byteLength,
+                          offsetBytes: status.offsetBytes,
+                        })
+                      : null;
+                  disclosed = streamId
+                    ? {
+                        ...result,
+                        result: {
+                          ...result.result,
+                          streamId,
+                          ...(status?.kind === "uploading"
+                            ? { offsetBytes: status.offsetBytes }
+                            : {}),
+                        },
+                      }
+                    : {
+                        kind: "rejected",
+                        commandId: m.commandId,
+                        failure: { kind: "invalidState" },
+                      };
+                }
+                if (disclosed.kind === "accepted" && !toolHost.canDisclose(executor, m)) {
                   peer.control({
                     kind: "rejected",
                     commandId: m.commandId,
                     failure: { kind: "expired" },
                   });
                 } else {
-                  const stream = sendLogicalRequest(peer, result);
-                  if (result.kind === "accepted")
+                  const stream = sendLogicalRequest(peer, disclosed);
+                  if (disclosed.kind === "accepted")
                     disclosures.set(m.commandId, {
                       stream,
                       allowed: () => toolHost.canDisclose(executor, m),
@@ -391,6 +454,7 @@ export async function threadConnection(
             store,
             host,
             executors,
+            attachmentTransfers,
             startThread,
             loginSession: {
               id: session.environmentSessionId,
@@ -520,14 +584,20 @@ export async function threadConnection(
             uploads.declare(m);
           else if (m.kind === "transport.probe" && session && (toolGrant || usable(session.signer)))
             peer.control({ kind: "transport.echo", serial: m.serial });
-          else if (m.kind !== "stream.reset") throw Error("Unexpected thread control");
+          else if (m.kind === "stream.reset") {
+            uploads.drop(m.streamId);
+            attachmentTransfers.discarded(m.streamId);
+            peer.receive.cancel(m.streamId);
+          } else throw Error("Unexpected thread control");
         },
         data(frame, size) {
+          if (attachmentTransfers.data(frame, size)) return;
           const req = uploads.data(frame, size, session?.features);
           if (req) accept(req);
         },
         discarded(id) {
           uploads.drop(id);
+          attachmentTransfers.discarded(id);
         },
         close() {
           quotaSession?.abort();
@@ -536,6 +606,7 @@ export async function threadConnection(
           watch.close();
           session = null;
           sessionLifetime.abort();
+          attachmentTransfers.close();
           clearInterval(timer);
           diffService.close();
           subs?.close();

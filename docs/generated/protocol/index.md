@@ -119,6 +119,8 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 | `subscription.installed` | `thread.view` | subscription |
 | `subscription.gap` | `thread.view` | subscription |
 | `attachment.upload` | `thread.send` | authorizationTarget |
+| `attachment.status` | `thread.send` | attachment |
+| `attachment.release` | `thread.send` | attachment |
 | `attachment.download` | `thread.view` | attachment |
 
 Pairing and authentication exchange proofs before an authorized session exists. Replies, flow windows and subscription pages belong to that connection or its already authorized stream.
@@ -1095,12 +1097,233 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## AttachmentClaimAddress
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "message"
+        },
+        "commandId": {
+          "$ref": "#/$defs/CommandId"
+        },
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "messageId": {
+          "$ref": "#/$defs/MessageId"
+        }
+      },
+      "required": [
+        "kind",
+        "commandId",
+        "threadId",
+        "messageId"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "answer"
+        },
+        "commandId": {
+          "$ref": "#/$defs/CommandId"
+        },
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "messageId": {
+          "$ref": "#/$defs/MessageId"
+        },
+        "todoRequestId": {
+          "$ref": "#/$defs/TodoRequestId"
+        },
+        "questionKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "kind",
+        "commandId",
+        "threadId",
+        "messageId",
+        "todoRequestId",
+        "questionKey"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
+## AttachmentClaimState
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "available"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "claimed"
+        },
+        "address": {
+          "$ref": "#/$defs/AttachmentClaimAddress"
+        }
+      },
+      "required": [
+        "kind",
+        "address"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "released"
+        },
+        "releasedAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "kind",
+        "releasedAt"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "expired"
+        },
+        "expiredAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "kind",
+        "expiredAt"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
+## AttachmentDownloadSource
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "attachment"
+        },
+        "attachment": {
+          "$ref": "#/$defs/AttachmentReference"
+        }
+      },
+      "required": [
+        "kind",
+        "attachment"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "$ref": "#/$defs/WorkspaceAssetSource"
+    }
+  ]
+}
+```
+
 ## AttachmentId
 
 ```json
 {
   "type": "string",
   "minLength": 1
+}
+```
+
+## AttachmentOwner
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "person"
+        },
+        "principalId": {
+          "$ref": "#/$defs/PrincipalId"
+        }
+      },
+      "required": [
+        "kind",
+        "principalId"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "executor"
+        },
+        "principalId": {
+          "$ref": "#/$defs/PrincipalId"
+        },
+        "instanceId": {
+          "$ref": "#/$defs/ExecutorInstanceId"
+        },
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "attemptId": {
+          "$ref": "#/$defs/AttemptId"
+        }
+      },
+      "required": [
+        "kind",
+        "principalId",
+        "instanceId",
+        "threadId",
+        "attemptId"
+      ],
+      "additionalProperties": false
+    }
+  ]
 }
 ```
 
@@ -1131,6 +1354,179 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "version"
   ],
   "additionalProperties": false
+}
+```
+
+## AttachmentRefusal
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "attachmentRefused"
+    },
+    "attachmentId": {
+      "$ref": "#/$defs/AttachmentId"
+    },
+    "reason": {
+      "enum": [
+        "expired",
+        "idConflict",
+        "invalidState",
+        "notFound"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "kind",
+    "attachmentId",
+    "reason"
+  ],
+  "additionalProperties": false
+}
+```
+
+## AttachmentTarget
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "project"
+        },
+        "projectId": {
+          "$ref": "#/$defs/ProjectId"
+        }
+      },
+      "required": [
+        "kind",
+        "projectId"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "thread"
+        },
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        }
+      },
+      "required": [
+        "kind",
+        "threadId"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
+## AttachmentUploadStatus
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "uploading"
+        },
+        "attachmentId": {
+          "$ref": "#/$defs/AttachmentId"
+        },
+        "target": {
+          "$ref": "#/$defs/AttachmentTarget"
+        },
+        "mediaType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "byteLength": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20000000
+        },
+        "offsetBytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "expiresAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "kind",
+        "attachmentId",
+        "target",
+        "mediaType",
+        "byteLength",
+        "offsetBytes",
+        "expiresAt"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "released",
+            "expired"
+          ],
+          "type": "string"
+        },
+        "attachmentId": {
+          "$ref": "#/$defs/AttachmentId"
+        },
+        "offsetBytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "kind",
+        "attachmentId",
+        "offsetBytes",
+        "at"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "complete"
+        },
+        "attachment": {
+          "$ref": "#/$defs/UploadedAttachment"
+        }
+      },
+      "required": [
+        "kind",
+        "attachment"
+      ],
+      "additionalProperties": false
+    }
+  ]
 }
 ```
 
@@ -1215,6 +1611,22 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                               "other"
                             ],
                             "type": "string"
+                          },
+                          "requestedTool": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "$ref": "#/$defs/NativeItemId"
+                              },
+                              "target": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "target"
+                            ],
+                            "additionalProperties": false
                           },
                           "choices": {
                             "type": "array",
@@ -1559,6 +1971,22 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                 "other"
                               ],
                               "type": "string"
+                            },
+                            "requestedTool": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "$ref": "#/$defs/NativeItemId"
+                                },
+                                "target": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "target"
+                              ],
+                              "additionalProperties": false
                             },
                             "choices": {
                               "type": "array",
@@ -2163,6 +2591,22 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                         "other"
                       ],
                       "type": "string"
+                    },
+                    "requestedTool": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "$ref": "#/$defs/NativeItemId"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "target"
+                      ],
+                      "additionalProperties": false
                     },
                     "choices": {
                       "type": "array",
@@ -5991,6 +6435,12 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                     "answer": {
                                       "type": "string",
                                       "maxLength": 8192
+                                    },
+                                    "attachments": {
+                                      "type": "array",
+                                      "items": {
+                                        "$ref": "#/$defs/AttachmentReference"
+                                      }
                                     }
                                   },
                                   "required": [
@@ -6012,6 +6462,12 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                   "answer": {
                                     "type": "string",
                                     "maxLength": 8192
+                                  },
+                                  "attachments": {
+                                    "type": "array",
+                                    "items": {
+                                      "$ref": "#/$defs/AttachmentReference"
+                                    }
                                   }
                                 },
                                 "required": [
@@ -6119,6 +6575,12 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                 "answer": {
                                   "type": "string",
                                   "maxLength": 8192
+                                },
+                                "attachments": {
+                                  "type": "array",
+                                  "items": {
+                                    "$ref": "#/$defs/AttachmentReference"
+                                  }
                                 }
                               },
                               "required": [
@@ -6140,6 +6602,12 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                               "answer": {
                                 "type": "string",
                                 "maxLength": 8192
+                              },
+                              "attachments": {
+                                "type": "array",
+                                "items": {
+                                  "$ref": "#/$defs/AttachmentReference"
+                                }
                               }
                             },
                             "required": [
@@ -6182,6 +6650,54 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "required": [
                 "kind",
                 "todoRequestId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "attachmentStatus"
+                },
+                "status": {
+                  "$ref": "#/$defs/AttachmentUploadStatus"
+                }
+              },
+              "required": [
+                "kind",
+                "status"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "attachmentUploaded"
+                },
+                "attachment": {
+                  "$ref": "#/$defs/UploadedAttachment"
+                }
+              },
+              "required": [
+                "kind",
+                "attachment"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "attachmentReleased"
+                },
+                "attachmentId": {
+                  "$ref": "#/$defs/AttachmentId"
+                }
+              },
+              "required": [
+                "kind",
+                "attachmentId"
               ],
               "additionalProperties": false
             },
@@ -6348,12 +6864,50 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                   "type": "integer",
                   "minimum": 1,
                   "maximum": 2147483647
+                },
+                "offsetBytes": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
                 }
               },
               "required": [
                 "kind",
                 "transferId",
                 "streamId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "attachmentDownloadOpened"
+                },
+                "transferId": {
+                  "$ref": "#/$defs/ContentTransferId"
+                },
+                "streamId": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "byteLength": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 20000000
+                },
+                "digest": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                }
+              },
+              "required": [
+                "kind",
+                "transferId",
+                "streamId",
+                "byteLength",
+                "digest"
               ],
               "additionalProperties": false
             },
@@ -6463,6 +7017,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "$ref": "#/$defs/SettingWriteFailure"
             },
             {
+              "$ref": "#/$defs/AttachmentRefusal"
+            },
+            {
               "type": "object",
               "properties": {
                 "kind": {
@@ -6494,7 +7051,8 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                     "unsafeToRetry",
                     "cursorExpired",
                     "staleSequence",
-                    "invalidProof"
+                    "invalidProof",
+                    "sizeMismatch"
                   ],
                   "type": "string"
                 }
@@ -9923,9 +10481,16 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
           "$ref": "#/$defs/NativeSessionId"
         },
         "startedAt": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "selectedMode": {
           "$ref": "#/$defs/PermissionMode"
@@ -16176,11 +16741,12 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "privateSecretSubmission",
       "queueEditing",
       "timelineItems",
-      "directoryDiff"
+      "directoryDiff",
+      "attachmentTransfers"
     ],
     "type": "string"
   },
-  "maxItems": 9
+  "maxItems": 10
 }
 ```
 
@@ -25975,6 +26541,12 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "$ref": "#/$defs/attachment.upload"
     },
     {
+      "$ref": "#/$defs/attachment.status"
+    },
+    {
+      "$ref": "#/$defs/attachment.release"
+    },
+    {
       "$ref": "#/$defs/attachment.download"
     }
   ]
@@ -26495,6 +27067,22 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                                     "other"
                                                   ],
                                                   "type": "string"
+                                                },
+                                                "requestedTool": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "id": {
+                                                      "$ref": "#/$defs/NativeItemId"
+                                                    },
+                                                    "target": {
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "id",
+                                                    "target"
+                                                  ],
+                                                  "additionalProperties": false
                                                 },
                                                 "choices": {
                                                   "type": "array",
@@ -27680,6 +28268,22 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                                       "other"
                                                     ],
                                                     "type": "string"
+                                                  },
+                                                  "requestedTool": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "id": {
+                                                        "$ref": "#/$defs/NativeItemId"
+                                                      },
+                                                      "target": {
+                                                        "type": "string"
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "id",
+                                                      "target"
+                                                    ],
+                                                    "additionalProperties": false
                                                   },
                                                   "choices": {
                                                     "type": "array",
@@ -29886,6 +30490,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 {
   "type": "object",
   "properties": {
+    "requestedMode": {
+      "$ref": "#/$defs/PermissionMode"
+    },
     "lifecycle": {
       "$ref": "#/$defs/ThreadLifecycle"
     },
@@ -30543,6 +31150,22 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                 "other"
               ],
               "type": "string"
+            },
+            "requestedTool": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "$ref": "#/$defs/NativeItemId"
+                },
+                "target": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "target"
+              ],
+              "additionalProperties": false
             },
             "choices": {
               "type": "array",
@@ -31760,6 +32383,66 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## UploadedAttachment
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/AttachmentId"
+    },
+    "reference": {
+      "$ref": "#/$defs/AttachmentReference"
+    },
+    "owner": {
+      "$ref": "#/$defs/AttachmentOwner"
+    },
+    "target": {
+      "$ref": "#/$defs/AttachmentTarget"
+    },
+    "mediaType": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "byteLength": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 20000000
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "version": {
+      "$ref": "#/$defs/ObjectVersion"
+    },
+    "expiresAt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "claim": {
+      "$ref": "#/$defs/AttachmentClaimState"
+    }
+  },
+  "required": [
+    "id",
+    "reference",
+    "owner",
+    "target",
+    "mediaType",
+    "byteLength",
+    "digest",
+    "version",
+    "expiresAt",
+    "claim"
+  ],
+  "additionalProperties": false
+}
+```
+
 ## UsageBucket
 
 ```json
@@ -32099,6 +32782,36 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "additionalProperties": false
     }
   ]
+}
+```
+
+## WorkspaceAssetSource
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "workspaceAsset"
+    },
+    "binding": {
+      "$ref": "#/$defs/DirectoryBinding"
+    },
+    "generation": {
+      "$ref": "#/$defs/WorktreeGeneration"
+    },
+    "path": {
+      "type": "string",
+      "pattern": "^(?![A-Za-z]:)(?![/\\\\])(?![\\s\\S]*(?:^|[/\\\\])\\.\\.(?:[/\\\\]|$))[^\\x00]+$"
+    }
+  },
+  "required": [
+    "kind",
+    "binding",
+    "generation",
+    "path"
+  ],
+  "additionalProperties": false
 }
 ```
 
@@ -34264,28 +34977,166 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "const": "attachment.download"
     },
     "payload": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "transferId": {
+              "$ref": "#/$defs/ContentTransferId"
+            },
+            "threadId": {
+              "$ref": "#/$defs/ThreadId"
+            },
+            "source": {
+              "$ref": "#/$defs/AttachmentDownloadSource"
+            }
+          },
+          "required": [
+            "transferId",
+            "threadId",
+            "source"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "transferId": {
+              "$ref": "#/$defs/ContentTransferId"
+            },
+            "threadId": {
+              "$ref": "#/$defs/ThreadId"
+            },
+            "attachment": {
+              "$ref": "#/$defs/AttachmentReference"
+            },
+            "streamId": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          },
+          "required": [
+            "transferId",
+            "threadId",
+            "attachment",
+            "streamId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on attachment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## attachment.release
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "attachment.release"
+    },
+    "payload": {
       "type": "object",
       "properties": {
-        "transferId": {
-          "$ref": "#/$defs/ContentTransferId"
-        },
-        "threadId": {
-          "$ref": "#/$defs/ThreadId"
-        },
-        "attachment": {
-          "$ref": "#/$defs/AttachmentReference"
-        },
-        "streamId": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 2147483647
+        "attachmentId": {
+          "$ref": "#/$defs/AttachmentId"
         }
       },
       "required": [
-        "transferId",
-        "threadId",
-        "attachment",
-        "streamId"
+        "attachmentId"
       ],
       "additionalProperties": false
     },
@@ -34308,7 +35159,121 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "signature"
   ],
   "additionalProperties": false,
-  "description": "Requires thread.view on attachment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+  "description": "Requires thread.send on attachment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## attachment.status
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "attachment.status"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "attachmentId": {
+          "$ref": "#/$defs/AttachmentId"
+        }
+      },
+      "required": [
+        "attachmentId"
+      ],
+      "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.send on attachment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
 }
 ```
 
@@ -34401,50 +35366,21 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
           "$ref": "#/$defs/AttachmentId"
         },
         "target": {
-          "oneOf": [
-            {
-              "type": "object",
-              "properties": {
-                "kind": {
-                  "const": "project"
-                },
-                "projectId": {
-                  "$ref": "#/$defs/ProjectId"
-                }
-              },
-              "required": [
-                "kind",
-                "projectId"
-              ],
-              "additionalProperties": false
-            },
-            {
-              "type": "object",
-              "properties": {
-                "kind": {
-                  "const": "thread"
-                },
-                "threadId": {
-                  "$ref": "#/$defs/ThreadId"
-                }
-              },
-              "required": [
-                "kind",
-                "threadId"
-              ],
-              "additionalProperties": false
-            }
-          ]
+          "$ref": "#/$defs/AttachmentTarget"
         },
         "byteLength": {
           "type": "integer",
           "minimum": 0,
-          "maximum": 9007199254740991
+          "maximum": 20000000
         },
         "mediaType": {
           "type": "string",
           "minLength": 1,
           "maxLength": 128
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
         }
       },
       "required": [
@@ -45301,6 +46237,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
             }
           ]
         },
+        "requestedMode": {
+          "$ref": "#/$defs/PermissionMode"
+        },
         "instanceId": {
           "$ref": "#/$defs/ExecutorInstanceId"
         },
@@ -45614,6 +46553,12 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                 "answer": {
                   "type": "string",
                   "maxLength": 8192
+                },
+                "attachments": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/AttachmentReference"
+                  }
                 }
               },
               "required": [
@@ -45635,6 +46580,12 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "answer": {
                 "type": "string",
                 "maxLength": 8192
+              },
+              "attachments": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/AttachmentReference"
+                }
               }
             },
             "required": [

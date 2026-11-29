@@ -24,17 +24,56 @@ if (!dir || !process.send) throw Error("Expected private writer");
 const publish = process.send.bind(process);
 const recovery = Promise.withResolvers<void>();
 const barrier = Promise.withResolvers<void>();
+let fixtureNow = Date.now();
+let dropReceiptCommand: string | null = null;
+let refuseInputCommand: string | null = null;
 let store: FirstSendStore;
 const family = await toolFamily(publish);
 const writer = await startWriter(dir, null, {
   families: [family],
   opened(s) {
     store = s;
+    s.services.attachments.clock = () => fixtureNow;
+    s.services.attachments.observer = (event) => publish({ event: event.kind, ...event });
     s.services.childTransfers.afterCommit = async (event) => {
       publish({ event: event.kind, ...event });
       if (event.kind === stop) await barrier.promise;
     };
     if (hold === "hold") s.services.childTransfers.beforeRecovery = () => recovery.promise;
+  },
+  beforeInputReceipt(request, receipt, deliver) {
+    if (
+      request.method === "input.send" &&
+      receipt.kind === "accepted" &&
+      receipt.result.kind === "inputScheduled" &&
+      request.commandId === dropReceiptCommand
+    ) {
+      dropReceiptCommand = null;
+      const claims = request.payload.content.attachments.map((reference) => {
+        const attachment = store.services.attachments.record(reference.id);
+        return { reference, claim: attachment?.claim };
+      });
+      publish({
+        event: "claimCommitted",
+        commandId: request.commandId,
+        messageId: receipt.result.messageId,
+        references: request.payload.content.attachments,
+        claims,
+      });
+      return;
+    }
+    deliver();
+  },
+  threadCommand(request) {
+    if (request.method === "input.send" && request.commandId === refuseInputCommand) {
+      refuseInputCommand = null;
+      return {
+        kind: "rejected",
+        commandId: request.commandId,
+        failure: { kind: "invalidState" },
+      };
+    }
+    return null;
   },
 });
 if (writer.kind !== "ready") throw Error("Expected owned writer");
@@ -46,6 +85,9 @@ const control = v.variant("action", [
     text: v.string(),
   }),
   v.object({ action: v.picklist(["release", "fence", "close"]) }),
+  v.object({ action: v.literal("dropReceipt"), commandId: v.string() }),
+  v.object({ action: v.literal("refuseInput"), commandId: v.string() }),
+  v.object({ action: v.literal("advanceClock"), at: v.number() }),
   v.object({
     action: v.literal("default"),
     project: ProjectIdSchema,
@@ -68,6 +110,16 @@ process.on("message", async (raw) => {
         break;
       case "release":
         recovery.resolve();
+        break;
+      case "dropReceipt":
+        dropReceiptCommand = msg.commandId;
+        break;
+      case "refuseInput":
+        refuseInputCommand = msg.commandId;
+        break;
+      case "advanceClock":
+        fixtureNow = msg.at;
+        result = store.services.attachments.expire(fixtureNow);
         break;
       case "fence":
         break;

@@ -5,6 +5,7 @@ export { AccountUsageStore } from "./account-usage";
 export type { AccountBinding, PriceTable, QuotaObservation } from "./account-usage";
 export * from "./access-store";
 export * from "./adapter-contract";
+export * from "./attachments";
 export * from "./app-callback";
 export * from "./capture-boundary";
 export type { WriterStartupMark } from "./capture-timing";

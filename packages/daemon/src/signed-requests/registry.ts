@@ -9,6 +9,7 @@ import { editQueue, input } from "./inputs";
 import { lifecycle, rename, roundControl } from "./threads";
 import { git, subscription } from "./subscriptions";
 import { todo } from "./todos";
+import { attachment } from "./attachments";
 import { executor } from "./executor";
 import { forgeRead } from "./forge";
 import { settings } from "./settings";
@@ -41,6 +42,10 @@ const routes = new Map<
   Request["method"],
   (req: Request, c: RequestContext) => CommandReceipt | null | void
 >([
+  route("attachment.upload", attachment),
+  route("attachment.status", attachment),
+  route("attachment.release", attachment),
+  route("attachment.download", attachment),
   route("checkpoint.diff", checkpoint),
   route("checkpoint.previewRollback", rollback),
   route("checkpoint.readRollbackPart", rollback),

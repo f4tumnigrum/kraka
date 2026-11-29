@@ -29,6 +29,7 @@ import { type FirstSendStore, readReceipt, readThread } from "./first-send-store
 import { commandIntent, checkCommand, type LocalActor } from "./command-receipts";
 import { advanceQueue, fileInputRound, loadQueue } from "./input-store";
 import { transitionTodo } from "./todo";
+import { ownerForUpload } from "./attachments";
 type TodoCommand =
   | Extract<
       SignedRequest,
@@ -99,7 +100,10 @@ function storePublicReply(
       record.content.kind === "approval"
         ? record.content.choiceKey
         : record.content.answers.map((a) => a.answer).join("\n"),
-    attachments: [],
+    attachments:
+      record.content.kind === "question"
+        ? record.content.answers.flatMap((answer) => answer.attachments ?? [])
+        : [],
     references: [],
   });
   writer.db.run("INSERT INTO messages VALUES(?,?)", [message.id, JSON.stringify(message)]);
@@ -126,7 +130,7 @@ export function acceptTodoReply({
   const ids = privateRequest ? cmd.payload.target : cmd.payload;
   const { commandId } = cmd;
   const target: AuthorizationTarget = { kind: "thread", threadId: ids.threadId };
-  const fail = (kind: "notFound" | "invalidState" | "idConflict" | "unsupported") =>
+  const fail = (kind: "notFound" | "invalidState" | "idConflict" | "unsupported" | "expired") =>
     reject(commandId, { kind });
   const denied = (permission: PermissionItem) =>
     reject(commandId, { kind: "missingPermission", permission, target });
@@ -312,7 +316,7 @@ export function acceptTodoReply({
           !binding.approval?.choices.some((c) => canonicalJson(c) === canonicalJson(content)))
       )
         return fail("invalidState");
-      const at = Date.now();
+      const at = writer.services.attachments.clock();
       const link =
         content.kind === "secret"
           ? { kind: "secretReceipt" as const, commandId: content.receiptCommandId }
@@ -343,6 +347,34 @@ export function acceptTodoReply({
         target: route.kind === "live" ? route : null,
       });
       if (next.kind === "rejected") return fail("invalidState");
+      if (record?.content.kind === "question") {
+        const thread = readThread(writer.db, todo.threadId);
+        if (!thread) return fail("notFound");
+        const references = record.content.answers.flatMap((question) =>
+          (question.attachments ?? []).map((reference) => ({
+            reference,
+            questionKey: question.questionKey,
+          })),
+        );
+        const claim = writer.services.attachments.prepareClaim(
+          references,
+          {
+            owner: ownerForUpload(actor),
+            threadId: todo.threadId,
+            projectId: thread.projectId,
+            address: { commandId, threadId: todo.threadId, messageId: record.messageId },
+            todoRequestId: todo.id,
+          },
+          at,
+        );
+        if (claim.kind === "rejected")
+          return reject(commandId, {
+            kind: "attachmentRefused",
+            attachmentId: claim.attachmentId,
+            reason: claim.reason,
+          });
+        claim.commit();
+      }
       writer.todos.save(
         todo,
         next.value,

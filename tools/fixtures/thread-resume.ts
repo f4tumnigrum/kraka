@@ -30,7 +30,8 @@ import { within, withState } from "./replay-process";
 type Observation = { kind: string; message: unknown; at: number };
 type Options = {
   subprotocol?: "kraka.thread.v1";
-  minor?: 0 | 1 | 2;
+  minor?: 0 | 1 | 2 | 3;
+  installedDaemon?: boolean;
   wire?: (data: import("@kraka/protocol").WireMessage) => void;
   write?: (
     data: import("@kraka/protocol").WireMessage,
@@ -65,7 +66,7 @@ export async function connectReplica(
   const nonce = base64url(crypto.getRandomValues(new Uint8Array(32)));
   const socket = new WebSocket(
     url.replace("/commands", "/ws") + "?nonce=" + nonce,
-    opts.subprotocol,
+    opts.subprotocol ?? (opts.installedDaemon ? "kraka.thread.v1" : undefined),
   );
   socket.binaryType = "arraybuffer";
   const ready = Promise.withResolvers<ThreadReplica>(),
