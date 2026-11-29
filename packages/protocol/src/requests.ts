@@ -13,6 +13,11 @@ import {
   sessionResults,
 } from "./session-transitions";
 import { TextReturnResultSchema } from "./handoffs";
+import {
+  ImportNativeSessionPayloadSchema,
+  ListNativeSessionsPayloadSchema,
+  nativeSessionResults,
+} from "./native-sessions";
 import { AccountQuotaSnapshotSchema, UsageReadSchema } from "./account-usage";
 import { ContextOperationReceiptSchema } from "./context-operations";
 import { ToolActivityReadResultSchema } from "./tool-activity";
@@ -1003,6 +1008,18 @@ export const REQUEST_METHODS = {
       force: v.optional(v.boolean()),
     }),
   ),
+  listNativeSessions: defineRequestMethod(
+    "executor.listNativeSessions",
+    "thread.view",
+    "project",
+    ListNativeSessionsPayloadSchema,
+  ),
+  importNativeSession: defineRequestMethod(
+    "executor.importNativeSession",
+    "thread.send",
+    "project",
+    ImportNativeSessionPayloadSchema,
+  ),
   registerProject: defineRequestMethod(
     "project.register",
     "workspace.change",
@@ -1038,6 +1055,28 @@ export const REQUEST_METHODS = {
     v.strictObject({ threadId: ThreadIdSchema, stopCommandId: CommandIdSchema }),
   ),
   stopRound: defineRequestMethod("round.stop", "thread.send", "thread", RoundTargetPayloadSchema),
+  forceStopRound: defineRequestMethod(
+    "round.forceStop",
+    "thread.send",
+    "thread",
+    v.pipe(
+      v.strictObject({
+        threadId: ThreadIdSchema,
+        roundId: RoundIdSchema,
+        attemptId: AttemptIdSchema,
+        stopCommandId: CommandIdSchema,
+      }),
+      v.description(
+        "Names the ordinary stop that timed out. The envelope command ID identifies this force operation.",
+      ),
+    ),
+  ),
+  readForceStop: defineRequestMethod(
+    "round.forceStopStatus",
+    "thread.view",
+    "thread",
+    v.strictObject({ threadId: ThreadIdSchema, forceCommandId: CommandIdSchema }),
+  ),
   resendUnknownInput: defineRequestMethod(
     "input.resendUnknown",
     "thread.send",
@@ -1388,11 +1427,44 @@ export const StopResultSchema = v.strictObject({
   disposition: v.picklist(["pending", "unconfirmed", "stopped", "alreadyEnded"]),
 });
 export type StopResult = v.InferOutput<typeof StopResultSchema>;
+export const ForceStopOutcomeSchema = v.variant("kind", [
+  v.strictObject({ kind: v.literal("releasing") }),
+  v.strictObject({ kind: v.literal("released"), releasedAt: unixMilliseconds }),
+  v.strictObject({ kind: v.literal("killed"), exitedAt: unixMilliseconds }),
+  v.strictObject({
+    kind: v.literal("shared"),
+    sharedWithThreadIds: v.array(ThreadIdSchema),
+  }),
+]);
+export type ForceStopOutcome = v.InferOutput<typeof ForceStopOutcomeSchema>;
+export const ForceStopViewSchema = v.pipe(
+  v.strictObject({
+    kind: v.literal("forceStop"),
+    forceCommandId: CommandIdSchema,
+    stopCommandId: CommandIdSchema,
+    threadId: ThreadIdSchema,
+    roundId: RoundIdSchema,
+    attemptId: AttemptIdSchema,
+    instanceId: ExecutorInstanceIdSchema,
+    epoch: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
+    sessionId: NativeSessionIdSchema,
+    rootId: NativeRootTurnIdSchema,
+    requestedAt: unixMilliseconds,
+    dispatchedAt: v.nullable(unixMilliseconds),
+    outcome: v.nullable(ForceStopOutcomeSchema),
+  }),
+  v.description(
+    "Progress of one force operation on the native process, kept apart from the round phase. The outcome is null until the process owner answers. Only a confirmed exit after the targeted action reads killed. A shared process keeps running and lists the other threads the reader may view.",
+  ),
+);
+export type ForceStopView = v.InferOutput<typeof ForceStopViewSchema>;
 export const RequestResultSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("accountQuota"), snapshot: AccountQuotaSnapshotSchema }),
   UsageReadSchema,
   ...sessionResults,
+  ...nativeSessionResults,
   StopResultSchema,
+  ForceStopViewSchema,
   ToolActivityReadResultSchema,
   ExecutorRefreshedSchema,
   InstanceLoginResultSchema,

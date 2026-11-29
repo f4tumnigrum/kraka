@@ -513,6 +513,28 @@ export async function dispatchExecutor(
                   );
               },
             });
+          store.services.forceStops.live.set(attemptId, {
+            root: p.nativeRootTurnId,
+            identity: () =>
+              stopSupport.kind === "native" ? (session.view.childIdentity?.() ?? null) : null,
+            async act(reservation) {
+              if (stopSupport.kind !== "native") return null;
+              const result = await session.invoke(
+                { capabilityVersion: snapshot.version, support: stopSupport },
+                {
+                  kind: "forceStop",
+                  capability: "stopRound",
+                  deliveryId: reservation.dispatchId,
+                  attemptId: reservation.attemptId,
+                  root: reservation.root,
+                  process: reservation.process,
+                },
+              );
+              return result.kind === "ok" && result.value.kind === "forceStop"
+                ? result.value.action
+                : null;
+            },
+          });
           const steer = selection.probe.declaration.steering.insertCurrent;
           if (steer.support.kind === "native" && steer.accepts.includes("text")) {
             const support = steer.support;
@@ -660,6 +682,7 @@ export async function dispatchExecutor(
     );
   } finally {
     stops.endpoints.delete(attemptId);
+    store.services.forceStops.live.delete(attemptId);
     steers.delete(attemptId);
     revokeTools?.();
     const endpoint = store.services.context.live.get(thread.id);

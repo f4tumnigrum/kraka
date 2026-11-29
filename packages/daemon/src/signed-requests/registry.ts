@@ -12,6 +12,8 @@ import { branches } from "./branches";
 import { todo } from "./todos";
 import { attachment } from "./attachments";
 import { executor } from "./executor";
+import { forceStop } from "./force-stop";
+import { nativeSessions } from "./native-sessions";
 import { forgeRead } from "./forge";
 import { settings } from "./settings";
 import { preview } from "./preview";
@@ -59,6 +61,8 @@ const routes = new Map<
   route("environment.upgrade", upgrade),
   route("executor.cancelLogin", executor),
   route("executor.configure", executor),
+  route("executor.importNativeSession", nativeSessions),
+  route("executor.listNativeSessions", nativeSessions),
   route("executor.readLogin", executor),
   route("executor.readQuota", accountQuota),
   route("executor.refresh", executor),
@@ -90,6 +94,8 @@ const routes = new Map<
   route("preview.resize", preview),
   route("preview.takeControl", preview),
   route("preview.watch", preview),
+  route("round.forceStop", forceStop),
+  route("round.forceStopStatus", forceStop),
   route("round.readStop", roundControl),
   route("round.stop", roundControl),
   route("settings.read", settings),

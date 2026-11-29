@@ -61,6 +61,7 @@ export const codexFamily: ExecutorFamily = {
             createCodexAdapter(instance, launch, probe, epoch, check?.now),
             (handle, setup) => ({
               processId: () => handle.rpc.child.pid,
+              childIdentity: () => handle.owner?.identity ?? null,
               requestOpen: (id) => !handle.lost && !handle.closed && handle.callbacks.has(id),
               interrupted() {
                 const child = handle.rpc.child;

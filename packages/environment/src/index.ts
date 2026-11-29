@@ -1,3 +1,15 @@
+export {
+  NativeSessionImports,
+  canonicalNativeSource,
+  nativeSourceKey,
+  readNativeImport,
+  readNativeImportForThread,
+  type ImportResult,
+  type NativeHistoryHost,
+  type NativeHistoryInstance,
+  type NativeImportBounds,
+  type NativeImportHooks,
+} from "./native-session-import";
 export { QuotaRefresh } from "./quota-refresh";
 export type { QuotaClock, QuotaSignal, QuotaTarget } from "./quota-refresh";
 export { readThreadUsage, recordUsageEvent } from "./thread-usage";
@@ -31,6 +43,7 @@ export { invokeExecutorTool, type ExecutorToolGrant } from "./executor-tools";
 export { InstanceLogins } from "./instance-login";
 export * from "./first-send";
 export * from "./first-send-store";
+export * from "./force-stop";
 export * from "./forge";
 export { GitHubAccounts, readGitHubConfig, githubConfigFile } from "./forge-account";
 export type {
@@ -52,6 +65,7 @@ export * from "./local-diff";
 export * from "./migrations";
 export * from "./ordinary-stop";
 export * from "./pairing";
+export * from "./process-owner";
 export { abandonedPreflightScratch, releasePreflightScratch } from "./publication-scratch";
 export type { EditableQueue } from "./queue";
 export type { InputQueue } from "./queue";

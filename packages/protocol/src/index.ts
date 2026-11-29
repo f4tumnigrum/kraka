@@ -27,6 +27,7 @@ export * from "./lifecycle";
 export { listWireChange } from "./list-wire";
 export { subscriptionWirePage } from "./list-wire";
 export * from "./logical-control";
+export * from "./native-sessions";
 export * from "./objects";
 export * from "./origins";
 export * from "./ports";

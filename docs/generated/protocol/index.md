@@ -94,6 +94,8 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 | `executor.cancelLogin` | `settings.change` | environment |
 | `executor.configure` | `settings.change` | environment |
 | `executor.refresh` | `thread.view` | project |
+| `executor.listNativeSessions` | `thread.view` | project |
+| `executor.importNativeSession` | `thread.send` | project |
 | `project.register` | `workspace.change` | environment |
 | `thread.rename` | `thread.send` | thread |
 | `thread.start` | `thread.send` | project |
@@ -102,6 +104,8 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 | `input.releaseQueue` | `thread.send` | thread |
 | `round.readStop` | `thread.view` | thread |
 | `round.stop` | `thread.send` | thread |
+| `round.forceStop` | `thread.send` | thread |
+| `round.forceStopStatus` | `thread.view` | thread |
 | `input.resendUnknown` | `thread.send` | thread |
 | `input.dropUnknown` | `thread.send` | thread |
 | `todo.readAnswer` | `thread.view` | thread |
@@ -4970,6 +4974,12 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "additionalProperties": false
             },
             {
+              "$ref": "#/$defs/NativeSessionsListed"
+            },
+            {
+              "$ref": "#/$defs/NativeSessionImported"
+            },
+            {
               "type": "object",
               "properties": {
                 "kind": {
@@ -5069,6 +5079,155 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                 "disposition"
               ],
               "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "forceStop"
+                },
+                "forceCommandId": {
+                  "$ref": "#/$defs/CommandId"
+                },
+                "stopCommandId": {
+                  "$ref": "#/$defs/CommandId"
+                },
+                "threadId": {
+                  "$ref": "#/$defs/ThreadId"
+                },
+                "roundId": {
+                  "$ref": "#/$defs/RoundId"
+                },
+                "attemptId": {
+                  "$ref": "#/$defs/AttemptId"
+                },
+                "instanceId": {
+                  "$ref": "#/$defs/ExecutorInstanceId"
+                },
+                "epoch": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "sessionId": {
+                  "$ref": "#/$defs/NativeSessionId"
+                },
+                "rootId": {
+                  "$ref": "#/$defs/NativeRootTurnId"
+                },
+                "requestedAt": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "dispatchedAt": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "outcome": {
+                  "anyOf": [
+                    {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "releasing"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "released"
+                            },
+                            "releasedAt": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "releasedAt"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "killed"
+                            },
+                            "exitedAt": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "exitedAt"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "shared"
+                            },
+                            "sharedWithThreadIds": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/ThreadId"
+                              }
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "sharedWithThreadIds"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "forceCommandId",
+                "stopCommandId",
+                "threadId",
+                "roundId",
+                "attemptId",
+                "instanceId",
+                "epoch",
+                "sessionId",
+                "rootId",
+                "requestedAt",
+                "dispatchedAt",
+                "outcome"
+              ],
+              "additionalProperties": false,
+              "description": "Progress of one force operation on the native process, kept apart from the round phase. The outcome is null until the process owner answers. Only a confirmed exit after the targeted action reads killed. A shared process keeps running and lists the other threads the reader may view."
             },
             {
               "$ref": "#/$defs/ToolActivityReadResult"
@@ -14242,6 +14401,304 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## NativeContinuation
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "source": {
+      "$ref": "#/$defs/NativeSessionSource"
+    },
+    "target": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "$ref": "#/$defs/ExecutorInstanceId"
+        },
+        "family": {
+          "$ref": "#/$defs/AdapterFamily"
+        },
+        "account": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "options": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "options"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "readiness": {
+          "type": "object",
+          "properties": {
+            "configured": {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "enum": [
+                    "yes",
+                    "no",
+                    "unknown"
+                  ],
+                  "type": "string"
+                },
+                "verifiedAt": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "state",
+                "verifiedAt"
+              ],
+              "additionalProperties": false
+            },
+            "installed": {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "enum": [
+                    "yes",
+                    "no",
+                    "unknown"
+                  ],
+                  "type": "string"
+                },
+                "verifiedAt": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "state",
+                "verifiedAt"
+              ],
+              "additionalProperties": false
+            },
+            "authenticated": {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "enum": [
+                    "yes",
+                    "no",
+                    "unknown"
+                  ],
+                  "type": "string"
+                },
+                "verifiedAt": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "state",
+                "verifiedAt"
+              ],
+              "additionalProperties": false
+            },
+            "model": {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "enum": [
+                    "yes",
+                    "no",
+                    "unknown"
+                  ],
+                  "type": "string"
+                },
+                "verifiedAt": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "state",
+                "verifiedAt"
+              ],
+              "additionalProperties": false
+            },
+            "operation": {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "enum": [
+                    "yes",
+                    "no",
+                    "unknown"
+                  ],
+                  "type": "string"
+                },
+                "verifiedAt": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "state",
+                "verifiedAt"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "configured",
+            "installed",
+            "authenticated",
+            "model",
+            "operation"
+          ],
+          "additionalProperties": false
+        },
+        "permission": {
+          "$ref": "#/$defs/InstancePermission"
+        }
+      },
+      "required": [
+        "instanceId",
+        "family",
+        "account",
+        "model",
+        "readiness",
+        "permission"
+      ],
+      "additionalProperties": false
+    },
+    "choice": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "nativeResume"
+            },
+            "nativeSessionId": {
+              "$ref": "#/$defs/NativeSessionId"
+            }
+          },
+          "required": [
+            "kind",
+            "nativeSessionId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "unavailable"
+            },
+            "reason": {
+              "enum": [
+                "targetDisabled",
+                "targetNotReady",
+                "modeOverCeiling",
+                "resumeUnsupported",
+                "identityChanged"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "required": [
+    "source",
+    "target",
+    "choice"
+  ],
+  "additionalProperties": false
+}
+```
+
 ## NativeItemId
 
 ```json
@@ -14336,6 +14793,319 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 {
   "type": "string",
   "minLength": 1
+}
+```
+
+## NativeSessionImported
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "nativeSessionImported"
+    },
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "source": {
+      "$ref": "#/$defs/NativeSessionSource"
+    },
+    "family": {
+      "$ref": "#/$defs/AdapterFamily"
+    },
+    "version": {
+      "$ref": "#/$defs/ObjectVersion"
+    },
+    "imported": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "skipped": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "history": {
+      "type": "object",
+      "properties": {
+        "coverage": {
+          "enum": [
+            "complete",
+            "partial"
+          ],
+          "type": "string"
+        },
+        "omitted": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "coverage",
+        "omitted"
+      ],
+      "additionalProperties": false
+    },
+    "continuation": {
+      "$ref": "#/$defs/NativeContinuation"
+    }
+  },
+  "required": [
+    "kind",
+    "threadId",
+    "source",
+    "family",
+    "version",
+    "imported",
+    "skipped",
+    "history",
+    "continuation"
+  ],
+  "additionalProperties": false
+}
+```
+
+## NativeSessionListing
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "available"
+        },
+        "sessions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NativeSessionRow"
+          }
+        },
+        "coverage": {
+          "enum": [
+            "complete",
+            "partial"
+          ],
+          "type": "string"
+        },
+        "skipped": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "next": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8192
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "sessions",
+        "coverage",
+        "skipped",
+        "next"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "unavailable"
+        },
+        "reason": {
+          "enum": [
+            "instanceDisabled",
+            "instanceNotReady",
+            "historyUnsupported",
+            "resumeOnly",
+            "accountUnverified",
+            "discoveryFailed"
+          ],
+          "type": "string"
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "reason",
+        "detail"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
+## NativeSessionRow
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "source": {
+      "$ref": "#/$defs/NativeSessionSource"
+    },
+    "family": {
+      "$ref": "#/$defs/AdapterFamily"
+    },
+    "title": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "createdAt": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "updatedAt": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "threadId": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ThreadId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "source",
+    "family",
+    "title",
+    "createdAt",
+    "updatedAt",
+    "threadId"
+  ],
+  "additionalProperties": false
+}
+```
+
+## NativeSessionSource
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "projectId": {
+      "$ref": "#/$defs/ProjectId"
+    },
+    "instanceId": {
+      "$ref": "#/$defs/ExecutorInstanceId"
+    },
+    "account": {
+      "type": "string",
+      "minLength": 1
+    },
+    "directory": {
+      "type": "string",
+      "minLength": 1
+    },
+    "historySource": {
+      "type": "string",
+      "minLength": 1
+    },
+    "nativeSessionId": {
+      "$ref": "#/$defs/NativeSessionId"
+    }
+  },
+  "required": [
+    "projectId",
+    "instanceId",
+    "account",
+    "directory",
+    "historySource",
+    "nativeSessionId"
+  ],
+  "additionalProperties": false
+}
+```
+
+## NativeSessionsListed
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "nativeSessionsListed"
+    },
+    "projectId": {
+      "$ref": "#/$defs/ProjectId"
+    },
+    "directory": {
+      "type": "string",
+      "minLength": 1
+    },
+    "instanceId": {
+      "$ref": "#/$defs/ExecutorInstanceId"
+    },
+    "displayName": {
+      "type": "string"
+    },
+    "family": {
+      "$ref": "#/$defs/AdapterFamily"
+    },
+    "listing": {
+      "$ref": "#/$defs/NativeSessionListing"
+    }
+  },
+  "required": [
+    "kind",
+    "projectId",
+    "directory",
+    "instanceId",
+    "displayName",
+    "family",
+    "listing"
+  ],
+  "additionalProperties": false
 }
 ```
 
@@ -26793,6 +27563,12 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "$ref": "#/$defs/executor.refresh"
     },
     {
+      "$ref": "#/$defs/executor.listNativeSessions"
+    },
+    {
+      "$ref": "#/$defs/executor.importNativeSession"
+    },
+    {
       "$ref": "#/$defs/project.register"
     },
     {
@@ -26815,6 +27591,12 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     },
     {
       "$ref": "#/$defs/round.stop"
+    },
+    {
+      "$ref": "#/$defs/round.forceStop"
+    },
+    {
+      "$ref": "#/$defs/round.forceStopStatus"
     },
     {
       "$ref": "#/$defs/input.resendUnknown"
@@ -38330,6 +39112,307 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## executor.importNativeSession
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "executor.importNativeSession"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "$ref": "#/$defs/ProjectId"
+        },
+        "source": {
+          "$ref": "#/$defs/NativeSessionSource"
+        },
+        "expectedBinding": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "family": {
+                  "$ref": "#/$defs/AdapterFamily"
+                },
+                "instanceId": {
+                  "$ref": "#/$defs/ExecutorInstanceId"
+                },
+                "nativeSessionId": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/NativeSessionId"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "epoch": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "threadId": {
+                  "$ref": "#/$defs/ThreadId"
+                },
+                "attemptId": {
+                  "$ref": "#/$defs/AttemptId"
+                }
+              },
+              "required": [
+                "family",
+                "instanceId",
+                "nativeSessionId",
+                "epoch",
+                "threadId",
+                "attemptId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "requestedMode": {
+          "$ref": "#/$defs/PermissionMode"
+        }
+      },
+      "required": [
+        "projectId",
+        "source",
+        "expectedBinding"
+      ],
+      "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.send on project. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## executor.listNativeSessions
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "executor.listNativeSessions"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "$ref": "#/$defs/ProjectId"
+        },
+        "instanceId": {
+          "$ref": "#/$defs/ExecutorInstanceId"
+        },
+        "cursor": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8192
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "projectId",
+        "instanceId",
+        "cursor"
+      ],
+      "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on project. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
 ## executor.readLogin
 
 ```json
@@ -42701,6 +43784,251 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
   ],
   "additionalProperties": false,
   "description": "Requires thread.view on project. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## round.forceStop
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "round.forceStop"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "roundId": {
+          "$ref": "#/$defs/RoundId"
+        },
+        "attemptId": {
+          "$ref": "#/$defs/AttemptId"
+        },
+        "stopCommandId": {
+          "$ref": "#/$defs/CommandId"
+        }
+      },
+      "required": [
+        "threadId",
+        "roundId",
+        "attemptId",
+        "stopCommandId"
+      ],
+      "additionalProperties": false,
+      "description": "Names the ordinary stop that timed out. The envelope command ID identifies this force operation."
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.send on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## round.forceStopStatus
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "round.forceStopStatus"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "forceCommandId": {
+          "$ref": "#/$defs/CommandId"
+        }
+      },
+      "required": [
+        "threadId",
+        "forceCommandId"
+      ],
+      "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
 }
 ```
 
