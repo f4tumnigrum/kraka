@@ -16,6 +16,7 @@ import {
   HostInstanceIdSchema,
   PrincipalIdSchema,
   ThreadIdSchema,
+  TerminalAddressSchema,
   TerminalSessionSchema,
   CommandReceiptSchema,
   type TerminalSession,
@@ -41,6 +42,14 @@ const eventSchema = v.object({
   cwd: v.optional(v.string()),
   launches: v.optional(v.number()),
   writes: v.optional(v.number()),
+  // Shared-terminal evidence: a settled writer operation, the child's grid and the lines it read.
+  commandId: v.optional(v.nullable(v.string())),
+  address: v.optional(TerminalAddressSchema),
+  resizes: v.optional(v.number()),
+  cols: v.optional(v.number()),
+  rows: v.optional(v.number()),
+  text: v.optional(v.string()),
+  lines: v.optional(v.array(v.string())),
 });
 type Event = v.InferOutput<typeof eventSchema>;
 export function git(cwd: string, ...args: string[]) {
@@ -163,13 +172,14 @@ export async function terminalSite(dir: string, bin: string, origin: string) {
   };
   const installed = { ...site, state: join(pair.stateDir, "host"), client: clientDir, env };
   let daemon: ReturnType<typeof startInstalled> | undefined;
+  let invitation: v.InferOutput<typeof pairingRecord> | undefined;
   let childIdentity: { pid: number; startedAt: number } | undefined;
   const clients = new Set<Awaited<ReturnType<typeof connectGitClient>>>();
   async function start(first: boolean) {
     daemon = startInstalled(installed, "--print-pairing");
     const ready = await daemon.ready();
     if (ready.environmentId !== pair.identity.id) throw Error("Wrong published identity");
-    const invitation = await daemon.next(pairingRecord);
+    invitation = await daemon.next(pairingRecord);
     if (invitation.environmentId !== ready.environmentId) throw Error("Wrong invitation");
     if (first) {
       const prompt = await daemon.next(ownerPrompt);
@@ -212,8 +222,23 @@ export async function terminalSite(dir: string, bin: string, origin: string) {
       thread,
       site: installed,
       events,
+      identity: pair.identity,
+      owner: pair.owner,
       get publication() {
         return ready;
+      },
+      /** The running daemon, for records it prints and lines its host types. */
+      get daemon() {
+        if (!daemon) throw Error("Missing daemon");
+        return daemon;
+      },
+      get invitation() {
+        return invitation;
+      },
+      /** Ask the producer inside the PTY for a private observation. */
+      ask(line: string) {
+        if (!producer) throw Error("No producer");
+        producer.write(line + "\n");
       },
       close,
       async cli(...args: string[]) {
@@ -314,10 +339,10 @@ export async function terminalSite(dir: string, bin: string, origin: string) {
         clients.add(c);
         return c;
       },
-      async produce(id: string) {
+      async produce(id: string, mode?: "shared") {
         const connected = events.until((e) => e.kind === "producer");
         if (!observer) throw Error("Missing private observer");
-        observer.write(id + "\n");
+        observer.write(id + (mode ? " " + mode : "") + "\n");
         const e = await connected;
         if (!e.pid || !e.startedAt) throw Error("Missing producer identity");
         childIdentity = { pid: e.pid, startedAt: e.startedAt };

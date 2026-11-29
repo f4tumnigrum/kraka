@@ -1,5 +1,6 @@
 export { pagePairing } from "./page";
 export { pageSession } from "./page";
+export { pageTerminal } from "./page";
 export { pageThread } from "./page";
 export { startBrowserPage } from "./page";
 export * from "./platform";
@@ -11,6 +12,8 @@ export { browserPins } from "./storage";
 export { createBrowserCredentials } from "./storage";
 export { createBrowserPlatform } from "./storage";
 export { readBrowserCatalog } from "./storage";
+export { openBrowserTerminal } from "./terminal";
+export type { BrowserTerminalView } from "./terminal";
 export { browserInputs } from "./thread";
 export { openBrowserThread } from "./thread";
 export { openBrowserList } from "./thread-list";
