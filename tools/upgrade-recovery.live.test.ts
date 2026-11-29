@@ -5,6 +5,7 @@ import { watch } from "node:fs";
 import { Database } from "bun:sqlite";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { createHash } from "node:crypto";
 import * as v from "valibot";
 import {
   acceptFirstInput,
@@ -12,12 +13,12 @@ import {
   MigrationIdSchema,
   openStore,
   openWriter,
-  UpgradeStateSchema,
+  UpgradeCoordinator,
 } from "@kraka/environment";
 import {
   CommandIdSchema as ProtocolCommandIdSchema,
+  CommandReceiptSchema,
   HostInstanceIdSchema,
-  ThreadIdSchema,
   type CommandReceipt,
 } from "@kraka/protocol";
 import { connectDevice, commandId } from "./fixtures/paired-project";
@@ -26,7 +27,11 @@ import { within } from "./fixtures/replay-process";
 import { sampleRequest } from "./fixtures/replay-process";
 import { manifest, down, windowsFixture, specFor } from "./service-fixture";
 import { nativeService } from "../packages/daemon/src/service/host";
-import { readActiveRelease } from "../packages/client-runtime/hosts/installed-release";
+import daemonPackage from "../packages/daemon/package.json";
+import {
+  activateRelease,
+  readActiveRelease,
+} from "../packages/client-runtime/hosts/installed-release";
 import { startUpgradeReleasePeer } from "./fixtures/upgrade-release-peer";
 import { openDeviceCredentials } from "../packages/cli-client/src";
 import { openAccessHost } from "../packages/daemon/src/access";
@@ -51,9 +56,9 @@ let controller: UpgradeController | undefined;
 let selectedToken = "";
 
 type UpgradeController = {
-  path: string;
+  endpoint: { pipePath: string } | { port: number };
   server: ReturnType<typeof createServer>;
-  hit: Promise<{ point: CrashPoint; commandId: string; step?: string }>;
+  hit: Promise<{ point: CrashPoint; commandId: string; pid: number; step?: string }>;
   held: (point: CrashPoint) => boolean;
   close(): Promise<void>;
 };
@@ -63,12 +68,18 @@ async function startController(
   target: CrashPoint | null,
   token: string,
 ): Promise<UpgradeController> {
+  // POSIX keeps the controller socket inside the private state directory. On Windows the service
+  // runs under another account that cannot write to this process's pipe, so the controller takes
+  // a loopback port and relies on the token in the private fixture file.
   const pipePath =
-    process.platform === "win32"
-      ? `\\\\.\\pipe\\kraka-upgrade-${crypto.randomUUID()}`
-      : join(stateDirectory, "upgrade", "controller.sock");
+    process.platform === "win32" ? null : join(stateDirectory, "upgrade", "controller.sock");
   await mkdir(join(stateDirectory, "upgrade"), { recursive: true });
-  const hit = Promise.withResolvers<{ point: CrashPoint; commandId: string; step?: string }>();
+  const hit = Promise.withResolvers<{
+    point: CrashPoint;
+    commandId: string;
+    pid: number;
+    step?: string;
+  }>();
   let hasHeld = false;
   const sockets = new Set<Socket>();
   const server = createServer((socket: Socket) => {
@@ -92,6 +103,7 @@ async function startController(
             "finalHeaderCommitted",
           ]),
           commandId: v.string(),
+          pid: v.number(),
           step: v.optional(v.string()),
         }),
         JSON.parse(buffer.slice(0, newline)),
@@ -105,6 +117,7 @@ async function startController(
         hit.resolve({
           point: message.point,
           commandId: message.commandId,
+          pid: message.pid,
           ...(message.step && { step: message.step }),
         });
       } else socket.write("release\n");
@@ -112,10 +125,18 @@ async function startController(
   });
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
-    server.listen(pipePath, resolve);
+    if (pipePath) server.listen(pipePath, resolve);
+    else server.listen(0, "127.0.0.1", resolve);
   });
+  const address = server.address();
+  const endpoint = pipePath
+    ? { pipePath }
+    : address && typeof address !== "string"
+      ? { port: address.port }
+      : null;
+  if (!endpoint) throw Error("Upgrade fixture controller has no loopback port");
   return {
-    path: pipePath,
+    endpoint,
     server,
     hit: hit.promise,
     held: (point) => hasHeld && target === point,
@@ -124,7 +145,7 @@ async function startController(
       await new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),
       );
-      if (process.platform !== "win32") await rm(pipePath, { force: true });
+      if (pipePath) await rm(pipePath, { force: true });
     },
   };
 }
@@ -150,32 +171,33 @@ function cli(...args: string[]) {
 const readServiceStatus = () =>
   cli("service", "status", "--state-dir", service.site.state, "--json");
 
-async function waitForRelease(stateDirectory: string, priorInstance: string, version: string) {
-  const result = Promise.withResolvers<{ instanceId: string; version: string }>();
-  const watcher = watch(stateDirectory, (_, filename) => {
-    if (filename !== "instance.json") return;
-    void readFile(join(stateDirectory, "instance.json"), "utf8")
-      .then((contents) => {
-        const publication = v.parse(
-          v.object({ version: v.string(), instanceId: v.string() }),
-          JSON.parse(contents),
-        );
-        if (publication.version === version && publication.instanceId !== priorInstance)
-          result.resolve(publication);
-      })
-      .catch(() => {});
+function waitForRelease(priorInstance: string | undefined, version: string) {
+  return waitForServiceReady({
+    stateDirectory: service.site.state,
+    clientDirectory: service.site.client,
+    identity: service.identity,
+    principal: service.principal,
+    expectedVersion: version,
+    ...(priorInstance ? { replacedInstanceId: priorInstance } : {}),
+    deadlineMs: 45000,
   });
-  try {
-    const current = await readFile(join(stateDirectory, "instance.json"), "utf8").catch(() => null);
-    if (current) {
-      const publication = JSON.parse(current);
-      if (publication.version === version && publication.instanceId !== priorInstance)
-        result.resolve(publication);
-    }
-    return await within(result.promise, 45000, "Recovered writer publication");
-  } finally {
-    watcher.close();
-  }
+}
+
+// Release A opens the state directory itself, so it runs as the account that owns it: the test's
+// own account on POSIX and the service account on Windows.
+async function startBaseRelease() {
+  if (process.platform === "win32")
+    return v.parse(
+      v.object({ code: v.number(), stderr: v.nullable(v.string()) }),
+      JSON.parse(windowsFixture("refuse", fixture.root, fixture.id, baseExecutable())),
+    );
+  const old = Bun.spawn([baseExecutable(), "start", "--state-dir", service.site.state], {
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [code, stderr] = await Promise.all([old.exited, new Response(old.stderr).text()]);
+  return { code, stderr };
 }
 
 async function killWriter(pid: number) {
@@ -185,6 +207,15 @@ async function killWriter(pid: number) {
     return;
   }
   process.kill(pid, "SIGKILL");
+}
+
+// SCM accepts the next start only after the process it launched is gone, which is later than
+// that process's stopped status.
+async function observeDispatcherExit() {
+  const record = await manager?.inspect();
+  if (record?.kind !== "owned" || !record.managerPid)
+    throw Error("Missing Windows service process at the upgrade barrier");
+  return (await import("./fixtures/terminal-exit")).observeExit(record.managerPid);
 }
 
 async function waitWindowsServiceStopped(stateDirectory: string) {
@@ -210,17 +241,26 @@ async function waitWindowsServiceStopped(stateDirectory: string) {
   }
 }
 
-async function waitOpenTerminal(
-  client: Awaited<ReturnType<typeof connectDevice>>,
-  threadId: string,
-) {
-  const receipt = await client.request({
-    method: "terminal.open",
-    commandId: commandId(),
-    payload: { threadId: v.parse(ThreadIdSchema, threadId), grid: { cols: 80, rows: 24 } },
-  });
+// Terminal requests belong to the thread client, so they go through the installed CLI.
+async function terminalReceipt(kind: "open" | "list", ...args: string[]) {
+  return v.parse(
+    CommandReceiptSchema,
+    await cli(
+      "terminal",
+      kind,
+      "--state-dir",
+      service.site.state,
+      "--thread",
+      service.threadId,
+      ...args,
+    ),
+  );
+}
+
+async function openTerminal() {
+  const receipt = await terminalReceipt("open", "--cols", "80", "--rows", "24");
   if (receipt.kind !== "accepted" || receipt.result.kind !== "terminalSession")
-    throw Error("Terminal did not open");
+    throw Error("Terminal did not open " + JSON.stringify(receipt));
   return receipt.result.session;
 }
 
@@ -244,7 +284,7 @@ async function beginUpgrade(crashPoint: CrashPoint | null, healthFailure = false
   );
   await writeFile(
     join(service.site.state, "upgrade", "fixture.json"),
-    JSON.stringify({ pipePath: controller.path, token: selectedToken, healthFailure }),
+    JSON.stringify({ ...controller.endpoint, token: selectedToken, healthFailure }),
     { mode: 0o600 },
   );
   const pub = await import("@kraka/environment").then(({ readInstancePublication }) =>
@@ -265,7 +305,7 @@ async function beginUpgrade(crashPoint: CrashPoint | null, healthFailure = false
       device.close();
     },
   };
-  const terminal = await waitOpenTerminal(connection, service.threadId);
+  const terminal = await openTerminal();
   const command = v.parse(ProtocolCommandIdSchema, crypto.randomUUID());
   const upgradeReceipt = await connection.request({
     method: "environment.upgrade",
@@ -273,7 +313,7 @@ async function beginUpgrade(crashPoint: CrashPoint | null, healthFailure = false
     payload: { targetVersion: fixture.upgradeArtifact.version },
   });
   if (upgradeReceipt.kind !== "accepted" || upgradeReceipt.result.kind !== "actionAccepted")
-    throw Error("Environment upgrade request was not accepted");
+    throw Error("Environment upgrade request was not accepted " + JSON.stringify(upgradeReceipt));
   return { current, previousVersion, command, terminal, upgradeReceipt };
 }
 
@@ -287,20 +327,28 @@ async function finishAfterCrash(
     "Upgrade crash barrier",
   );
   if (barrier.point !== crashPoint) throw Error("Reached the wrong upgrade crash barrier");
-  const live = await readServiceStatus();
-  if (!live.pid) throw Error("Missing writer PID at the upgrade barrier");
+  // The paused process is the old writer before the pointer changes and the unpublished target
+  // after it, so the barrier itself names the process to terminate.
   const publication = await import("@kraka/environment").then(({ readInstancePublication }) =>
     readInstancePublication(service.site.state),
   );
-  if (!publication) throw Error("Missing writer publication at the upgrade barrier");
+  // launchd and systemd start the service again by themselves. The Windows dispatcher starts the
+  // selected release only when the ended writer ran a different one; otherwise the service stops
+  // and the test starts it, as an administrator would.
+  const handsOver =
+    publication && publication.version !== (await readActiveRelease(fixture.spec.root)).version;
   const serviceStopped =
-    process.platform === "win32" ? waitWindowsServiceStopped(service.site.state) : null;
-  await killWriter(live.pid);
-  if (serviceStopped) {
+    process.platform === "win32" && !handsOver
+      ? waitWindowsServiceStopped(service.site.state)
+      : null;
+  const dispatcherExited = serviceStopped ? await observeDispatcherExit() : null;
+  await killWriter(barrier.pid);
+  if (serviceStopped && dispatcherExited) {
     await serviceStopped;
+    dispatcherExited();
     await manager?.start(false);
   }
-  await waitForRelease(service.site.state, publication.instanceId, fixture.upgradeArtifact.version);
+  await waitForRelease(publication?.instanceId, fixture.upgradeArtifact.version);
   const nextStatus = await readServiceStatus();
   expect(nextStatus).toMatchObject({
     state: "running",
@@ -349,51 +397,21 @@ async function assertCommittedState(started: Awaited<ReturnType<typeof beginUpgr
     serviceOwner: "service",
     writerStatus: "ready",
   });
-  const activeClient = await connectAgain();
-  try {
-    const report = await activeClient.request({
-      method: "terminal.list",
-      commandId: commandId(),
-      payload: { threadId: service.threadId },
-    });
-    if (report.kind !== "accepted" || report.result.kind !== "terminalList")
-      throw Error("Recovered terminal history is unavailable");
-    const old = report.result.sessions.find(
-      (session) =>
-        session.terminalId === started.terminal.terminalId &&
-        session.generation === started.terminal.generation,
-    );
-    const next = report.result.sessions.find(
-      (session) =>
-        session.terminalId === started.terminal.terminalId &&
-        BigInt(session.generation) > BigInt(started.terminal.generation),
-    );
-    expect(old).toMatchObject({ kind: "exited", reason: "environmentStopped" });
-    expect(next).toMatchObject({ kind: "running", head: "0" });
-  } finally {
-    activeClient.close();
-  }
-}
-
-async function connectAgain() {
-  const publication = await import("@kraka/environment").then(({ readInstancePublication }) =>
-    readInstancePublication(service.site.state),
+  const report = await terminalReceipt("list");
+  if (report.kind !== "accepted" || report.result.kind !== "terminalList")
+    throw Error("Recovered terminal history is unavailable " + JSON.stringify(report));
+  const old = report.result.sessions.find(
+    (session) =>
+      session.terminalId === started.terminal.terminalId &&
+      session.generation === started.terminal.generation,
   );
-  if (!publication) throw Error("Missing recovered publication");
-  const device = await openDeviceCredentials(join(service.site.client, "device.sqlite"));
-  const connection = await connectDevice(
-    new URL(publication.endpoint.replace(/^ws:/, "http:")).origin,
-    service.identity,
-    device,
-    service.principal,
+  const next = report.result.sessions.find(
+    (session) =>
+      session.terminalId === started.terminal.terminalId &&
+      BigInt(session.generation) > BigInt(started.terminal.generation),
   );
-  return {
-    ...connection,
-    close() {
-      connection.close();
-      device.close();
-    },
-  };
+  expect(old).toMatchObject({ kind: "exited", reason: "environmentStopped" });
+  expect(next).toMatchObject({ kind: "running", head: "0" });
 }
 
 async function doUpgrade(point: CrashPoint) {
@@ -426,9 +444,28 @@ afterAll(async () => {
   if (fixture) await down(fixture.root);
 }, 60000);
 
+// `fixture.executable` is the launcher, which follows the active release on POSIX. Release A's own
+// program stays at its versioned path.
+const baseVersion = daemonPackage.version;
+const releasePath = (version: string) => join(fixture.spec.root, "releases", version);
+const baseExecutable = () => join(releasePath(baseVersion), fixture.upgradeArtifact.executableName);
+
+// The cases share one install root. An earlier case leaves release B selected and B's manifest,
+// signed by that case's ephemeral key, published; each case starts again from release A alone.
+async function selectBaseRelease() {
+  await activateRelease(fixture.spec.root, {
+    version: baseVersion,
+    digest: createHash("sha256")
+      .update(await readFile(baseExecutable()))
+      .digest("hex"),
+  });
+  await rm(releasePath(fixture.upgradeArtifact.version), { recursive: true, force: true });
+}
+
 async function prepareService() {
   if (!directory) throw Error("Native service fixture is not selected");
   fixture = await manifest(directory);
+  await selectBaseRelease();
   selectedToken = crypto.randomUUID();
   await writeFile(join(fixture.root, "case"), "1");
   service = await seed(join(fixture.root, "service-1"), fixture.executable);
@@ -587,23 +624,28 @@ test.skipIf(!directory)(
     await finishAfterCrash(started, "finalHeaderCommitted");
     await manager?.remove();
     const dbPath = join(service.site.state, "environment.sqlite");
+    // The database and its WAL hold the data. The -shm file is SQLite's rebuildable index of the
+    // WAL, which any connection may rewrite, so it is not part of the image. Digests keep a
+    // mismatch readable: the failure names the file instead of printing its bytes.
     async function databaseImage() {
-      return Promise.all(
-        ["", "-wal", "-shm"].map(async (suffix) => {
-          const path = dbPath + suffix;
-          return (await Bun.file(path).exists()) ? await readFile(path) : null;
-        }),
+      return Object.fromEntries(
+        await Promise.all(
+          ["", "-wal"].map(async (suffix) => {
+            const path = dbPath + suffix;
+            if (!(await Bun.file(path).exists())) return [suffix || "database", null] as const;
+            const bytes = await readFile(path);
+            return [
+              suffix || "database",
+              { bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") },
+            ] as const;
+          }),
+        ),
       );
     }
     const before = await databaseImage();
-    const old = Bun.spawn([fixture.executable, "start", "--state-dir", service.site.state], {
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    const [code, stderr] = await Promise.all([old.exited, new Response(old.stderr).text()]);
+    const { code, stderr } = await startBaseRelease();
     expect(code).not.toBe(0);
-    expect(stderr).toContain("futureFormat");
+    expect(stderr ?? "").toContain("futureFormat");
     expect(await databaseImage()).toEqual(before);
   },
   180000,
@@ -614,13 +656,10 @@ test.skipIf(!directory)(
   async () => {
     await prepareService();
     const started = await beginUpgrade(null, true);
-    await waitForRelease(service.site.state, started.current, started.previousVersion);
+    await waitForRelease(started.current, started.previousVersion);
     expect((await readActiveRelease(fixture.spec.root)).version).toBe(started.previousVersion);
-    const state = v.parse(
-      UpgradeStateSchema,
-      JSON.parse(await readFile(join(service.site.state, "upgrade", "state.json"), "utf8")),
-    );
-    expect(state.phase).toBe("idle");
+    const journal = await new UpgradeCoordinator(service.site.state).read();
+    expect(journal?.state).toMatchObject({ phase: "idle", active: { version: baseVersion } });
     const db = new Database(join(service.site.state, "environment.sqlite"), {
       readonly: true,
       strict: true,

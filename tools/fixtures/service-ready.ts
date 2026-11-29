@@ -20,6 +20,9 @@ export async function waitForServiceReady(input: {
   identity: EnvironmentIdentity;
   principal: Principal;
   expectedVersion: string;
+  /** Set only when a restart is certain: the writer that the awaited one replaces. */
+  replacedInstanceId?: string;
+  deadlineMs?: number;
 }) {
   const ready = Promise.withResolvers<{
     publication: NonNullable<Awaited<ReturnType<typeof readInstancePublication>>>;
@@ -38,7 +41,12 @@ export async function waitForServiceReady(input: {
       retry = false;
       try {
         const publication = await readInstancePublication(input.stateDirectory);
-        if (!publication || publication.version !== input.expectedVersion) continue;
+        if (
+          !publication ||
+          publication.version !== input.expectedVersion ||
+          publication.instanceId === input.replacedInstanceId
+        )
+          continue;
         const device = await openDeviceCredentials(`${input.clientDirectory}/device.sqlite`);
         try {
           const connection = await connectDevice(
@@ -76,7 +84,11 @@ export async function waitForServiceReady(input: {
   try {
     void check();
     try {
-      return await within(ready.promise, 30000, "Signed service writer readiness");
+      return await within(
+        ready.promise,
+        input.deadlineMs ?? 30000,
+        "Signed service writer readiness",
+      );
     } catch (error) {
       const [publicationFile, writerEvents, serviceError] = await Promise.all(
         ["instance.json", "writer-events.jsonl", "service-stderr.log"].map((name) =>

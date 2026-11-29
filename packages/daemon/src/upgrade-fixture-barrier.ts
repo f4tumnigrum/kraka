@@ -3,8 +3,12 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import * as v from "valibot";
 
+// The controller listens on a socket inside the private state directory. Windows runs the service
+// under another account, which the default pipe ACL lets read but not write, so there the
+// controller listens on a loopback port and the token from this private file identifies the peer.
 const configSchema = v.strictObject({
-  pipePath: v.pipe(v.string(), v.minLength(1)),
+  pipePath: v.optional(v.pipe(v.string(), v.minLength(1))),
+  port: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(65535))),
   token: v.pipe(v.string(), v.minLength(32)),
   healthFailure: v.optional(v.boolean()),
 });
@@ -30,7 +34,10 @@ export async function pauseAtBarrier(input: {
     throw error;
   }
   const config = v.parse(configSchema, JSON.parse(raw));
-  const socket = createConnection(config.pipePath);
+  if (!config.pipePath === !config.port) throw Error("Invalid upgrade fixture controller");
+  const socket = config.port
+    ? createConnection({ host: "127.0.0.1", port: config.port })
+    : createConnection(config.pipePath ?? "");
   const closed = Promise.withResolvers<void>();
   let buffer = "";
   socket.on("data", (chunk) => {
@@ -43,7 +50,7 @@ export async function pauseAtBarrier(input: {
     socket.once("connect", resolve);
     socket.once("error", reject);
   });
-  socket.write(JSON.stringify({ token: config.token, ...input }) + "\n", "utf8");
+  socket.write(JSON.stringify({ token: config.token, pid: process.pid, ...input }) + "\n", "utf8");
   await closed.promise;
   socket.end();
 }
