@@ -12,6 +12,7 @@ export * from "./capture-boundary";
 export type { WriterStartupMark } from "./capture-timing";
 export { markStartupDetail } from "./capture-timing";
 export { measureWriterStartup } from "./capture-timing";
+export * from "./upgrade-coordinator";
 export * from "./checkpoints";
 export { prepareChildResultTransfer } from "./child-results";
 export { transitionChildResultReturn } from "./child-results";

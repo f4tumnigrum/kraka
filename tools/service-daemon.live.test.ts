@@ -1,6 +1,5 @@
 import { readFile, writeFile, rm } from "node:fs/promises";
 import { beforeAll, beforeEach, afterEach, afterAll, describe, test, expect } from "bun:test";
-import { watch } from "node:fs";
 import { dirname, join } from "node:path";
 import { readInstancePublication, InstancePublicationSchema } from "@kraka/environment";
 import * as v from "valibot";
@@ -9,7 +8,7 @@ import { nativeService } from "../packages/daemon/src/service/host";
 import { launchInstalledDesktop } from "./fixtures/installed-desktop";
 import { seed, phoneProfile, phoneRead, onlineRead } from "./fixtures/service-client";
 import { installedFollow } from "./fixtures/handoff-host";
-import { within } from "./fixtures/replay-process";
+import { waitForServiceReady } from "./fixtures/service-ready";
 
 const dir = process.env.CASE_DIR;
 if (!dir) console.info("Native service cases unselected (CASE_DIR absent)");
@@ -32,34 +31,95 @@ describe.skipIf(!dir)("native service", () => {
   };
   const status = () => cli("service", "status", "--state-dir", f.spec.stateDirectory, "--json");
   async function installed(action: "install" | "repair") {
-    const published = Promise.withResolvers<void>();
-    const watcher = watch(service.site.state, (_, name) => {
-      if (name === "instance.json") published.resolve();
-    });
+    let serviceError = "";
+    const change = await cli(
+      "service",
+      action,
+      "--state-dir",
+      service.site.state,
+      ...(action === "install" && process.platform === "win32"
+        ? ["--credential-file", join(f.root, "credential.xml")]
+        : []),
+    );
+    let ready: Awaited<ReturnType<typeof waitForServiceReady>>;
     try {
-      const change = await cli(
-        "service",
-        action,
-        "--state-dir",
-        service.site.state,
-        ...(action === "install" && process.platform === "win32"
-          ? ["--credential-file", join(f.root, "credential.xml")]
-          : []),
+      ready = await waitForServiceReady({
+        stateDirectory: service.site.state,
+        clientDirectory: service.site.client,
+        identity: service.identity,
+        principal: service.principal,
+        expectedVersion: "0.1.0",
+      });
+    } catch (error) {
+      serviceError = await readFile(join(service.site.state, "service-stderr.log"), "utf8").catch(
+        () => serviceError,
       );
-      if (!(await readInstancePublication(service.site.state)))
-        await within(published.promise, 30000, "Service publication");
+      const startupTiming = serviceError
+        .split("\n")
+        .reverse()
+        .find((line) => line.startsWith("Writer startup timing "));
+      throw Error(
+        "Service writer did not reach signed readiness " +
+          JSON.stringify({
+            error: String(error),
+            serviceError,
+            startupTiming,
+            manager: await nativeService(f.spec).inspect(),
+          }),
+      );
+    }
+    const startupLog = await readFile(join(service.site.state, "service-stderr.log"), "utf8").catch(
+      () => "",
+    );
+    const startupTiming = startupLog
+      .split("\n")
+      .filter((line) => line.startsWith("Writer startup timing "));
+    console.info(
+      "Native service writer startup timings",
+      JSON.stringify({ action, instanceId: ready.publication.instanceId, startupTiming }),
+    );
+    try {
+      expect(ready.configuration.description?.owner).toBe("service");
+      expect(ready.configuration.upgrade?.activeVersion).toBe("0.1.0");
       const current = await status();
+      if (current.state !== "running")
+        console.info(
+          "Service registration readiness diagnostic",
+          JSON.stringify({
+            status: current,
+            publication: ready.publication,
+            manager: await nativeService(f.spec).inspect(),
+            configuration: ready.configuration,
+          }),
+        );
       expect(current).toMatchObject({
         owner: "service",
         state: "running",
         environmentId: service.identity.id,
         executableVersion: "0.1.0",
       });
-      expect(current.pid).toBe((await readInstancePublication(service.site.state))?.pid);
+      expect(current.pid).toBe(ready.publication.pid);
       expect(current.routes).toHaveLength(1);
       return { current, change };
-    } finally {
-      watcher.close();
+    } catch (error) {
+      serviceError = await readFile(join(service.site.state, "service-stderr.log"), "utf8").catch(
+        () => serviceError,
+      );
+      const startupTiming = serviceError
+        .split("\n")
+        .reverse()
+        .find((line) => line.startsWith("Writer startup timing "));
+      throw Error(
+        "Service status did not confirm its signed writer " +
+          JSON.stringify({
+            error: String(error),
+            serviceError,
+            startupTiming,
+            publication: ready.publication,
+            configuration: ready.configuration,
+            manager: await nativeService(f.spec).inspect(),
+          }),
+      );
     }
   }
   beforeAll(async () => {
