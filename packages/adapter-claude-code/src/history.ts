@@ -9,7 +9,11 @@ import type {
   NativeDiscoveryPage,
   NativeDiscoveryRequest,
 } from "@kraka/environment";
-import { claudeHistoryCommand, claudeHistoryReply, type claudeHistoryRequest } from "./history-worker";
+import {
+  claudeHistoryCommand,
+  claudeHistoryReply,
+  type claudeHistoryRequest,
+} from "./history-worker";
 
 const pageSize = 50;
 const row = v.object({
