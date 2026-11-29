@@ -222,10 +222,11 @@ export async function threadConnection(
           m.environmentId === host.identity.id &&
           m.connectionId === epoch &&
           m.challenge === hello.challenge &&
-          m.challengeId === hello.challengeId
+          m.challengeId === hello.challengeId &&
+          Date.now() - issued <= PAIRING_LIMITS.challengeMs
         ) {
-          // The client asked with this connection's challenge. It gets the explicit reason, keeps
-          // no session, and closes the connection itself.
+          // The client asked with this connection's live challenge. It gets the explicit reason,
+          // keeps no session, and closes the connection itself.
           const known = host.port.registration(m.signer);
           refused = true;
           peer.control({
