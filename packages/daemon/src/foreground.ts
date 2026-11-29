@@ -57,6 +57,7 @@ export async function startForeground(stateDir: string, mode: "print" | "open") 
     closing ??= (async () => {
       process.off("SIGINT", close);
       process.off("SIGTERM", close);
+      process.off("disconnect", close);
       const errors: unknown[] = [];
       for (const stop of cleanup.reverse()) {
         try {
@@ -65,6 +66,7 @@ export async function startForeground(stateDir: string, mode: "print" | "open") 
           errors.push(error);
         }
       }
+      if (process.connected) process.disconnect?.();
       if (errors.length) throw new AggregateError(errors, "Foreground shutdown failed");
     })();
     return closing;
