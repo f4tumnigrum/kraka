@@ -9,6 +9,7 @@ export { developmentPreviews } from "./development-previews";
 export { executorTools } from "./executor-tools";
 export { executors } from "./executors";
 export { forge } from "./forge";
+export { forgePulls } from "./forge-pulls";
 export { logins } from "./logins";
 export { queues } from "./queues";
 export { rollbacks } from "./rollbacks";
