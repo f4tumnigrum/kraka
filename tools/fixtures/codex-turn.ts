@@ -223,7 +223,8 @@ export async function codexFixture(
           );
         },
         close() {
-          return (closing ??= (async () => {
+          if (closing) return closing;
+          closing = (async () => {
             signals?.release();
             client.close();
             const errors: unknown[] = [];
@@ -243,7 +244,8 @@ export async function codexFixture(
               errors.push(error);
             }
             if (errors.length) throw new AggregateError(errors, "Codex fixture shutdown failed");
-          })());
+          })();
+          return closing;
         },
       };
     } catch (error) {
