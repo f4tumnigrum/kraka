@@ -14,6 +14,7 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 | `device.pairing.listApplications` | `access.give` | authorizationTarget |
 | `device.pairing.cancel` | `access.give` | authorizationTarget |
 | `thread.readEarlierSettled` | `thread.view` | authorizationTarget |
+| `thread.readPage` | `thread.view` | authorizationTarget |
 | `thread.changeLifecycle` | `thread.send` | thread |
 | `thread.previewSession` | `thread.view` | thread |
 | `thread.switchSession` | `thread.send` | thread |
@@ -5806,6 +5807,22 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                 },
                 "page": {
                   "$ref": "#/$defs/EarlierSettledPage"
+                }
+              },
+              "required": [
+                "kind",
+                "page"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "threadPage"
+                },
+                "page": {
+                  "$ref": "#/$defs/ThreadPage"
                 }
               },
               "required": [
@@ -26035,6 +26052,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "$ref": "#/$defs/thread.readEarlierSettled"
     },
     {
+      "$ref": "#/$defs/thread.readPage"
+    },
+    {
       "$ref": "#/$defs/thread.changeLifecycle"
     },
     {
@@ -30610,6 +30630,199 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "additionalProperties": false
     }
   ]
+}
+```
+
+## ThreadPage
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "verifiedAt": {
+      "$ref": "#/$defs/SyncCursor"
+    },
+    "rows": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ThreadPageRow"
+      }
+    },
+    "next": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "verifiedAt",
+    "rows",
+    "next"
+  ],
+  "additionalProperties": false
+}
+```
+
+## ThreadPageQuery
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "recent"
+        },
+        "projectId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProjectId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "projectId"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "settled"
+        },
+        "projectId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProjectId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "projectId"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "archived"
+        },
+        "projectId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProjectId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "projectId"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "related"
+        },
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        }
+      },
+      "required": [
+        "kind",
+        "threadId"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
+## ThreadPageRequest
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "query": {
+      "$ref": "#/$defs/ThreadPageQuery"
+    },
+    "continuation": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "query",
+    "continuation"
+  ],
+  "additionalProperties": false
+}
+```
+
+## ThreadPageRow
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "summary": {
+      "$ref": "#/$defs/ThreadSummary"
+    },
+    "createdPosition": {
+      "$ref": "#/$defs/SyncPosition"
+    },
+    "lineage": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ThreadLineage"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "summary",
+    "createdPosition",
+    "lineage"
+  ],
+  "additionalProperties": false
 }
 ```
 
@@ -44934,6 +45147,111 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
   ],
   "additionalProperties": false,
   "description": "Requires thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## thread.readPage
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "thread.readPage"
+    },
+    "payload": {
+      "$ref": "#/$defs/ThreadPageRequest"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on authorizationTarget. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
 }
 ```
 

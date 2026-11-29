@@ -4,6 +4,11 @@ import {
   ObjectVersionSchema,
   TextReturnedEventSchema,
   SyncCursorSchema,
+  HistoryPageSchema,
+  TimelineItemIdSchema,
+  ThreadIdSchema,
+  ToolActivityHistoryItemSchema,
+  keyString,
   WorkRelationshipSchema,
   HistoryCoverageSchema,
 } from "@kraka/protocol";
@@ -11,6 +16,7 @@ import { fixtureSession } from "../../../tools/fixtures/flow-session";
 import { ThreadInstallation } from "../src/thread-installation";
 import {
   emptyThreadCache,
+  installHistoryPage,
   relationshipCoverage,
   scopeKey,
   type ThreadCacheStore,
@@ -231,4 +237,78 @@ test("one returned text retains its input identity and coverage when resumed or 
   await s.sub.settled;
   expect(f.read()).toEqual(before);
   expect(f.acks.at(-1)).toBe("subscription.gap");
+});
+
+test("a late history page cannot replace a newer timeline version or merge a reused native call across sources", async () => {
+  const f = fixture(),
+    threadId = v.parse(ThreadIdSchema, "t"),
+    otherThreadId = v.parse(ThreadIdSchema, "other-thread"),
+    itemId = v.parse(TimelineItemIdSchema, "activity"),
+    item = (sourceThreadId: string, version: string, phase: "started" | "ended") =>
+      v.parse(ToolActivityHistoryItemSchema, {
+        kind: "toolActivity",
+        id: itemId,
+        threadId: sourceThreadId,
+        source: {
+          instanceId: "codex",
+          nativeSessionId: "session",
+          epoch: 1,
+          eventId: "event-1",
+          sourceId: "native-item",
+          callId: "native-call",
+        },
+        assignment: { kind: "session" },
+        phase,
+        inputSummary: "command",
+        outputSummary: phase === "ended" ? "complete" : null,
+        createdAt: 10,
+        createdPosition: "9",
+        version,
+      });
+  const ended = { objectType: "timelineItem" as const, value: item("t", "2", "ended") },
+    otherSource = {
+      objectType: "timelineItem" as const,
+      value: item(otherThreadId, "1", "started"),
+    };
+  await f.store.transact((cache) => ({
+    next: {
+      ...cache,
+      rows: {
+        ...cache.rows,
+        [keyString({ objectType: "timelineItem", threadId, id: itemId })]: {
+          version: v.parse(ObjectVersionSchema, "2"),
+          row: ended,
+        },
+        [keyString({ objectType: "timelineItem", threadId: otherThreadId, id: itemId })]: {
+          version: v.parse(ObjectVersionSchema, "1"),
+          row: otherSource,
+        },
+      },
+    },
+    result: undefined,
+  }));
+  const page = v.parse(HistoryPageSchema, {
+    kind: "history.page",
+    threadId,
+    anchor: "anchor",
+    verifiedAt: head("3"),
+    pageNumber: 0,
+    pageCount: 1,
+    rows: [{ objectType: "timelineItem", value: item("t", "1", "started") }],
+    olderAnchor: null,
+  });
+  await installHistoryPage(f.store, page, {
+    head: head("1"),
+    threadId,
+    anchor: null,
+    timelineItems: true,
+    allows: () => true,
+  });
+  const saved = f.read().rows[keyString({ objectType: "timelineItem", threadId, id: itemId })];
+  expect(String(saved?.version)).toBe("2");
+  expect(saved?.row).toEqual(ended);
+  expect(
+    f.read().rows[keyString({ objectType: "timelineItem", threadId: otherThreadId, id: itemId })]
+      ?.row,
+  ).toEqual(otherSource);
 });

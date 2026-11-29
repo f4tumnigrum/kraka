@@ -12,10 +12,12 @@ import {
   type SignedRequest,
   type ProjectId,
   type SyncCursor,
+  type ThreadPageQuery,
+  type ThreadPage,
 } from "@kraka/protocol";
 import { ThreadReplica } from "./thread-replica";
 import { installedList } from "./thread-list";
-import { type ThreadCache, type ThreadCacheStore } from "./thread-pass";
+import type { ThreadCache, ThreadCacheStore } from "./thread-pass";
 
 export type ListReading = NonNullable<ReturnType<typeof installedList>>;
 export function listConnection(opts: {
@@ -165,6 +167,13 @@ export function listConnection(opts: {
     },
     reading() {
       return sub ? installedList(opts.read(), sub.state) : null;
+    },
+    async readPage(query: ThreadPageQuery, continuation: string | null): Promise<ThreadPage> {
+      if (!replica) throw Error("List connection is unavailable");
+      const receipt = await replica.rpc("thread.readPage", { query, continuation });
+      if (receipt.kind !== "accepted" || receipt.result.kind !== "threadPage")
+        throw Error(receipt.kind === "rejected" ? receipt.failure.kind : "Thread page unavailable");
+      return receipt.result.page;
     },
     close() {
       closed = true;

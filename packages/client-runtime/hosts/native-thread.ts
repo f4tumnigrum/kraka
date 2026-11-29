@@ -8,6 +8,7 @@ import {
   SubscriptionIdSchema,
   wireBytes,
   type HistoryRow,
+  type HistoryPage,
   type Route,
   type RegisteredDevice,
   type TodoReplyRecord,
@@ -64,6 +65,7 @@ export function observeNativeThread(options: {
   let active: ThreadReplica | undefined;
   let currentInstallation: ThreadInstallation | undefined;
   let authorization: Extract<SessionSnapshot, { phase: "sendable" }>["authorization"] | undefined;
+  let installedHead: SyncCursor | null = null;
   const sockets = new Map<string, ThreadReplica>();
   const set = (s: SessionSnapshot) => {
     phase = s;
@@ -195,6 +197,7 @@ export function observeNativeThread(options: {
             installed(head) {
               if (!installation || head.scope.kind !== "thread" || head.scope.threadId !== threadId)
                 return;
+              installedHead = head;
               const cache = store.read(),
                 members = cache.scopes[scopeKey(head)]?.members ?? {};
               const rows = Object.keys(members).flatMap((key) => cache.rows[key]?.row ?? []);
@@ -297,6 +300,7 @@ export function observeNativeThread(options: {
         active = undefined;
         authorization = undefined;
         currentInstallation = undefined;
+        installedHead = null;
         set({ phase: "opening", generation: phase.generation + 1 });
       }
       if (event.kind === "route" && event.status.kind === "unavailable") {
@@ -307,7 +311,7 @@ export function observeNativeThread(options: {
         });
       }
       if (event.kind === "diagnostic")
-        options.failed(Error("Route verification failed: " + event.diagnostic.detail.stage));
+        options.failed(Error(`Route verification failed: ${event.diagnostic.detail.stage}`));
       if (event.kind !== "sender" || !authorization) return;
       const replica = sockets.get(event.hello.connectionId);
       if (!replica) throw Error("Missing authenticated thread connection");
@@ -334,5 +338,14 @@ export function observeNativeThread(options: {
     snapshot: () => phase,
     current: () =>
       !!active && phase.phase === "sendable" && currentInstallation?.state.status === "current",
+    rpc(method: Parameters<ThreadReplica["rpc"]>[0], payload: unknown) {
+      if (!active || phase.phase !== "sendable") throw Error("Thread connection is unavailable");
+      return active.rpc(method, payload);
+    },
+    history(anchor: HistoryPage["anchor"] | null = null) {
+      if (!active || !installedHead || !this.current())
+        throw Error("Thread must be installed before reading history");
+      return active.history(installedHead, anchor, () => true);
+    },
   };
 }
