@@ -1,4 +1,5 @@
 import { AccountQuota, type QuotaOptions } from "./account-quota";
+import { ExecutorToolHost } from "./executor-tool-host";
 import { prepareForkSession } from "./fork-session";
 import { executorTransitions } from "./session-transitions";
 import { registerRecovery, draining } from "./writer-features/lifecycle";
@@ -107,6 +108,14 @@ export function threadWork<H extends object>(
     executors,
     lifecycle?.quota,
     transaction.services.accountUsage,
+  );
+  const toolHost = new ExecutorToolHost(
+    transaction,
+    authHost.store,
+    executors,
+    stops,
+    schedule,
+    (m) => resume(m),
   );
   transaction.services.rollbacks.runtime = rollbackRuntime(transaction, executors, actor, authHost);
   const gitStatusCache = new GitStatusCache(Date.now, lifecycle?.gitProcess);
@@ -443,6 +452,7 @@ export function threadWork<H extends object>(
             lifecycle?.quota?.clock.now,
             accountQuota,
             lifecycle?.usageCommitted,
+            toolHost,
           );
         } else if (pendingFork(transaction, threadId)?.state === "pending") return;
         else if (replay) {
@@ -508,6 +518,7 @@ export function threadWork<H extends object>(
       reportPermissions,
       lifecycle?.beforeInputReceipt,
       accountQuota,
+      toolHost,
     );
 
   async function startThread(
@@ -610,6 +621,7 @@ export function threadWork<H extends object>(
       return startupRecoveryPending || !!turns.size || !!preparing.size;
     },
     async close() {
+      toolHost.close();
       accepting = false;
       clearInterval(timer);
       const gitStopped = gitStatusCache.close();
