@@ -28,6 +28,7 @@ import {
   recordCommand,
   prepareClaim,
   restoreForInput,
+  restoreScratch,
   readManaged,
   selectionSweepMs,
   type Managed,
@@ -306,8 +307,17 @@ export function threadWork<H extends object>(
     actor: LocalActor,
     command: Extract<SignedRequest, { method: "input.send" }>,
     preparedAttempt?: import("@kraka/protocol").AttemptId,
-  ) =>
-    restoreForInput(
+  ) => {
+    const { threadId } = command.payload;
+    // A removed Scratch directory comes back empty, in a new generation, before the queue reads it.
+    if (
+      actor.allows("thread.send", { kind: "thread", threadId }) &&
+      restoreScratch(transaction.db, threadId, (thread) =>
+        transaction.sync.record([{ objectType: "thread", value: thread }]),
+      )
+    )
+      transaction.sync.notify();
+    return restoreForInput(
       { actor, transaction, commandId: command.commandId },
       command.payload,
       (m) => resume(m),
@@ -319,6 +329,7 @@ export function threadWork<H extends object>(
           ...(preparedAttempt ? { preparedAttempt } : {}),
         }),
     );
+  };
   let accepting = true;
   const steers: ActiveSteers = new Map();
   function steerInput(actor: LocalActor, cmd: Extract<SignedRequest, { method: "input.steer" }>) {

@@ -33,6 +33,7 @@ export * from "./origins";
 export * from "./ports";
 export * from "./preview";
 export * from "./private-secrets";
+export * from "./projects";
 export * from "./queue-changes";
 export * from "./replay";
 export { validateReplayUpdate } from "./replay-sequence";

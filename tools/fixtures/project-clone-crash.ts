@@ -1,0 +1,55 @@
+// An owner that dies at a chosen point of one clone, leaving the operation for the next writer to settle.
+import * as v from "valibot";
+import { openStore, openWriter } from "@kraka/environment";
+import { CommandIdSchema, HostInstanceIdSchema, PrincipalIdSchema } from "@kraka/protocol";
+
+const options = v.parse(
+  v.strictObject({
+    state: v.string(),
+    source: v.string(),
+    destination: v.string(),
+    operationId: CommandIdSchema,
+    helper: v.array(v.string()),
+    cloneOptions: v.array(v.string()),
+    point: v.picklist(["childStarted", "progress"]),
+    /** Ends the helper's whole group first, so Git cannot remove what it wrote. POSIX only. */
+    killGroup: v.boolean(),
+  }),
+  JSON.parse(process.argv[2] ?? "null"),
+);
+const lock = await openWriter(
+  options.state,
+  v.parse(HostInstanceIdSchema, crypto.randomUUID()),
+  performance.now() + 5000,
+);
+if (lock.kind !== "writer") throw Error("Crash fixture needs the writer lock");
+const store = openStore(lock.lease);
+const service = store.services.projects;
+service.helper = options.helper;
+service.cloneOptions = options.cloneOptions;
+service.hook = (point) => {
+  if (point !== options.point) return;
+  if (options.killGroup) {
+    const row = store.db
+      .query<{ pid: number }, [string]>(
+        "SELECT json_extract(data,'$.clone.child.pid') AS pid FROM project_creations WHERE id=?",
+      )
+      .get(options.operationId);
+    if (!row?.pid) throw Error("Clone helper was not recorded");
+    process.kill(-row.pid, "SIGKILL");
+  }
+  process.kill(process.pid, "SIGKILL");
+};
+const receipt = service.clone(
+  {
+    actor: {
+      id: v.parse(PrincipalIdSchema, "owner"),
+      environmentId: lock.lease.environmentId,
+      allows: () => true,
+    },
+    commandId: options.operationId,
+    transaction: store,
+  },
+  { source: options.source, destination: options.destination },
+);
+if (receipt.kind !== "accepted") throw Error("Clone was refused: " + JSON.stringify(receipt));

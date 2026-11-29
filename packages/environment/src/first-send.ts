@@ -3,8 +3,6 @@ import { isTerminalRoundPhase } from "@kraka/protocol";
 import { changeThreadLifecycle } from "./thread-lifecycle";
 import * as v from "valibot";
 import {
-  DirectoryRecordSchema,
-  ProjectSchema,
   ThreadSchema,
   ThreadIdSchema,
   RoundIdSchema,
@@ -18,7 +16,8 @@ import {
   type ThreadId,
 } from "@kraka/protocol";
 import { type FirstSendStore, readProject, readThread } from "./first-send-store";
-import { physicalDirectory, projectRoot } from "./project-directory";
+import { physicalDirectory } from "./project-directory";
+import { allocateScratch, installProject } from "./project-registration";
 
 import { recordCommand, reject, type FirstSendContext, type LocalActor } from "./command-receipts";
 import { acceptIsolatedStart } from "./isolated-start";
@@ -38,43 +37,10 @@ export function registerProject(
     { kind: "environment", environmentId },
     () => {
       if (!physical) return reject(commandId, "notFound");
-      const old = transaction.db
-        .query<{ identity: string; data: string }, [string, string]>(
-          "SELECT identity,data FROM projects WHERE environment=? AND path=?",
-        )
-        .get(environmentId, realPath);
-      if (old)
-        return old.identity === physical.identity
-          ? { kind: "projectRegistered", project: v.parse(ProjectSchema, JSON.parse(old.data)) }
-          : reject(commandId, "invalidState");
-      const root = projectRoot(realPath);
-      const project = v.parse(ProjectSchema, {
-        id: crypto.randomUUID(),
-        environmentId,
-        version: "1",
-        root,
-      });
-      const directory = v.parse(DirectoryRecordSchema, {
-        environmentId,
-        projectId: project.id,
-        realPath,
-        binding: {
-          kind: "projectRoot",
-          directoryId: root.directoryId,
-          generation: root.generation,
-        },
-      });
-      transaction.db
-        .query("INSERT INTO projects VALUES(?,?,?,?,?,?)")
-        .run(
-          project.id,
-          environmentId,
-          realPath,
-          physical.identity,
-          JSON.stringify(project),
-          JSON.stringify(directory),
-        );
-      return { kind: "projectRegistered", project };
+      const installed = installProject(transaction.db, environmentId, physical);
+      return installed
+        ? { kind: "projectRegistered", project: installed.project }
+        : reject(commandId, "invalidState");
     },
   );
 }
@@ -103,11 +69,17 @@ export function acceptFirstInput({
       const invalid = validate?.();
       if (invalid) return reject(commandId, invalid);
       const project = readProject(transaction.db, projectId);
-      if (!project?.root || project.environmentId !== verifiedActor.environmentId)
+      const scratch = project?.source?.kind === "scratch" && worktreeId === null;
+      if (
+        !project ||
+        (!project.root && !scratch) ||
+        project.environmentId !== verifiedActor.environmentId
+      )
         return reject(commandId, "notFound");
       if (content.references.some((ref) => ref.kind !== "mention"))
         return reject(commandId, "unsupported");
-      if (worktreeId === null && transaction.services.rollbacks.reserves(project.root.realPath))
+      const root = project.root;
+      if (worktreeId === null && root && transaction.services.rollbacks.reserves(root.realPath))
         return reject(commandId, "invalidState");
       const threadId = v.parse(ThreadIdSchema, crypto.randomUUID()),
         roundId = v.parse(RoundIdSchema, crypto.randomUUID());
@@ -144,11 +116,9 @@ export function acceptFirstInput({
               worktreeId,
               selectedOrigin: selection(transaction.db, verifiedActor.id, projectId, worktreeId),
             })
-          : {
-              kind: "projectRoot",
-              directoryId: project.root.directoryId,
-              generation: project.root.generation,
-            };
+          : root
+            ? { kind: "projectRoot", directoryId: root.directoryId, generation: root.generation }
+            : allocateScratch(transaction.db, transaction.writer, project, threadId);
       if (!directory) return reject(commandId, "invalidState");
       const thread = v.parse(ThreadSchema, {
         id: threadId,

@@ -1,4 +1,5 @@
 import { applyInputCommand } from "@kraka/environment";
+import { sendLogicalRequest } from "@kraka/protocol";
 import type { Handler } from "./context";
 export const editQueue: Handler<
   "input.editQueued" | "input.cancelQueued" | "input.reorderQueue"
@@ -43,7 +44,8 @@ export const input: Handler<"input.send"> = (
       if (receipt.kind === "accepted") schedule(m.payload.threadId, m.commandId);
       const deliver = () => {
         if (active()) {
-          peer.control(receipt);
+          // A worktree restore failure carries the whole view, which can outgrow one control frame.
+          sendLogicalRequest(peer, receipt);
           wake();
         }
       };

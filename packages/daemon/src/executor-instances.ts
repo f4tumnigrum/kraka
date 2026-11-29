@@ -93,7 +93,9 @@ export class ExecutorInstances {
       id,
       actor,
       thread.projectId,
-      thread.worktreeId ? () => this.store.directory(thread) : undefined,
+      thread.worktreeId || thread.directory?.kind === "temporary"
+        ? () => this.store.directory(thread)
+        : undefined,
     );
     if (entry?.reg.version !== saved.version) return null;
     const choice = this.select(
