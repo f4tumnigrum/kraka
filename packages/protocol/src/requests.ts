@@ -6,6 +6,7 @@ import {
   EarlierSettledPageSchema,
   ThreadSummarySchema,
 } from "./thread-list";
+import { ThreadPageRequestSchema, ThreadPageSchema } from "./thread-pages";
 import {
   SessionBindingSchema,
   SessionPreviewIdSchema,
@@ -509,6 +510,12 @@ export const REQUEST_METHODS = {
     "thread.view",
     "authorizationTarget",
     EarlierSettledRequestSchema,
+  ),
+  readThreadPage: defineRequestMethod(
+    "thread.readPage",
+    "thread.view",
+    "authorizationTarget",
+    ThreadPageRequestSchema,
   ),
   changeThreadLifecycle: defineRequestMethod(
     "thread.changeLifecycle",
@@ -1362,6 +1369,7 @@ export const RequestResultSchema = v.variant("kind", [
   }),
   v.strictObject({ kind: v.literal("inviteCancelled"), inviteId: PairingInviteIdSchema }),
   v.strictObject({ kind: v.literal("earlierSettled"), page: EarlierSettledPageSchema }),
+  v.strictObject({ kind: v.literal("threadPage"), page: ThreadPageSchema }),
   v.strictObject({ kind: v.literal("threadChanged"), summary: ThreadSummarySchema }),
   v.strictObject({ kind: v.literal("queueUpdated"), update: QueueUpdateSchema }),
   v.strictObject({ kind: v.literal("gitStatus"), snapshot: GitStatusSchema }),
