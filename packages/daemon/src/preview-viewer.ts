@@ -29,6 +29,9 @@ export class PreviewViewer {
   private chunks: ReturnType<typeof binarySource> | null = null;
   private off: (() => void) | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private sampler: ReturnType<typeof setInterval> | undefined;
+  private capturing = false;
+  private captureAgain = false;
 
   constructor(
     readonly open: PreviewWatch,
@@ -47,6 +50,7 @@ export class PreviewViewer {
         this.closed = true;
         this.off?.();
         clearTimeout(this.timer);
+        clearInterval(this.sampler);
         dispose();
       },
     );
@@ -62,6 +66,7 @@ export class PreviewViewer {
   async start(off: () => void) {
     this.off = off;
     await this.capture();
+    this.sampler = setInterval(() => void this.capture(), 250);
   }
 
   ack(through: PreviewFrame["frameNumber"]) {
@@ -82,6 +87,7 @@ export class PreviewViewer {
     this.closed = true;
     this.off?.();
     clearTimeout(this.timer);
+    clearInterval(this.sampler);
     this.peer.send.withdraw(this.streamId);
     this.peer.send.end(this.streamId, reason);
     this.wake();
@@ -89,6 +95,11 @@ export class PreviewViewer {
 
   private async capture() {
     if (this.closed) return;
+    if (this.capturing) {
+      this.captureAgain = true;
+      return;
+    }
+    this.capturing = true;
     try {
       const image = await this.host.capture({ address: this.address });
       if (this.closed) return;
@@ -97,6 +108,12 @@ export class PreviewViewer {
       this.wake();
     } catch {
       this.end("authorizationRevoked");
+    } finally {
+      this.capturing = false;
+      if (this.captureAgain && !this.closed) {
+        this.captureAgain = false;
+        void this.capture();
+      }
     }
   }
 

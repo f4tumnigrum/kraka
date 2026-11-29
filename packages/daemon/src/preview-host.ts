@@ -30,7 +30,11 @@ const loadedUrlSchema = v.object({
   title: v.string(),
   width: v.number(),
   height: v.number(),
+  cookieMarker: v.nullable(v.string()),
+  instanceMarker: v.string(),
 });
+const previewPageExpression =
+  "JSON.stringify({url:location.href,title:document.title,width:innerWidth,height:innerHeight,cookieMarker:document.cookie.match(/(?:^|;\\s*)fixture=([^;]*)/)?.[1]??null,instanceMarker:document.querySelector('[data-instance]')?.getAttribute('data-instance')??''})";
 const portTextSchema = v.pipe(v.string(), v.regex(/^\d+\n/));
 
 function browserExecutable() {
@@ -376,8 +380,7 @@ class PreviewBrowser implements PreviewLoadingHost {
           await this.connection.command(
             "Runtime.evaluate",
             {
-              expression:
-                "JSON.stringify({url:location.href,title:document.title,width:innerWidth,height:innerHeight})",
+              expression: previewPageExpression,
               returnByValue: true,
             },
             target.session,
@@ -446,6 +449,22 @@ class PreviewBrowser implements PreviewLoadingHost {
       ),
     );
     return { bytes: new Uint8Array(Buffer.from(response.data, "base64")), sampledAt: Date.now() };
+  }
+
+  async inspect(address: PreviewAddress) {
+    const target = this.target(address);
+    const evaluation = v.parse(
+      evaluationSchema,
+      await this.connection.command(
+        "Runtime.evaluate",
+        {
+          expression: previewPageExpression,
+          returnByValue: true,
+        },
+        target.session,
+      ),
+    );
+    return v.parse(loadedUrlSchema, JSON.parse(String(evaluation.result.value)));
   }
 
   async close(address: PreviewAddress) {
@@ -548,6 +567,10 @@ export class PreviewHostManager {
     };
     this.register(host, generation, runtime, profileId);
     return runtime;
+  }
+
+  async inspect(address: PreviewAddress, profileId: string) {
+    return (await this.browser(profileId)).inspect(address);
   }
 
   private readonly profiles = new Map<string, string>();
