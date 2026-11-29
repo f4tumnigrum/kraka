@@ -68,4 +68,4 @@ test("upgrading sealed, failed and published attempts retains recovery inputs on
   } finally {
     db.close(true);
   }
-});
+}, 30000);

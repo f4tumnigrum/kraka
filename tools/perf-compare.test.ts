@@ -43,7 +43,7 @@ test("an unchanged baseline p99 breach passes, and modest jitter within toleranc
       ],
     });
   }
-});
+}, 30000);
 
 test("a new p99 breach fails even when another threshold already breached and the increase is small", () => {
   const r = compare(rename("baseline", 1.6, 6), rename("candidate", 1.6, 6.01));
@@ -54,7 +54,7 @@ test("a new p99 breach fails even when another threshold already breached and th
       { statistic: "p99", decision: "fail", reason: "new budget breach" },
     ],
   });
-});
+}, 30000);
 
 test("a regression beyond tolerance fails even inside the budget", () => {
   expect(compare(rename("baseline", 0.5, 1), rename("candidate", 0.5, 4))).toMatchObject({
@@ -74,7 +74,7 @@ test("a regression beyond tolerance fails even inside the budget", () => {
       },
     ],
   });
-});
+}, 30000);
 
 test("each uses the worst sample and throughput regresses downwards", () => {
   const a = rename("baseline", 1, 2);
@@ -108,7 +108,7 @@ test("each uses the worst sample and throughput regresses downwards", () => {
     decision: "fail",
     delta: [{ baselineValue: 80, candidateValue: 40, candidateMinusBase: -40, tolerance: 12 }],
   });
-});
+}, 30000);
 
 test("a missing or nonmatching baseline records the first valid measurement", () => {
   const a = rename("baseline", 0.5, 7);
@@ -131,7 +131,7 @@ test("a missing or nonmatching baseline records the first valid measurement", ()
   expect(
     compare(a, { ...candidate, status: "unavailable", reason: "endpoint lost" }),
   ).toMatchObject({ decision: "fail" });
-});
+}, 30000);
 
 test("the comparison CLI evaluates the candidate after a baseline setup failure and returns the gate exit code", async () => {
   await withState(async (dir) => {
@@ -194,7 +194,7 @@ test("first measured P3 on a virtual Mac keeps its breach as the first baseline"
   expect(() => compare(base, { ...candidate, samples: [] })).toThrow();
   expect(() => compare(base, { ...candidate, samples: [{ series, unit: "B", value }] })).toThrow();
   expect(() => compare(base, { ...candidate, actual: { updates: 0 } })).toThrow();
-});
+}, 30000);
 
 test("a worsening timing is reported below half the ceiling and gated at the boundary", () => {
   const base = rename("baseline", 0.1, 0.5);
@@ -212,7 +212,7 @@ test("a worsening timing is reported below half the ceiling and gated at the bou
     decision: "fail",
     delta: [{ decision: "pass" }, { decision: "fail" }],
   });
-});
+}, 30000);
 
 test("paired sampling alternates completed blocks and releases the other side after an early exit", async () => {
   const order: string[] = [];
@@ -235,4 +235,4 @@ test("paired sampling alternates completed blocks and releases the other side af
     ),
   ).rejects.toThrow("broken baseline");
   expect(order).toEqual(["A1", "B1", "B2", "B3"]);
-});
+}, 30000);

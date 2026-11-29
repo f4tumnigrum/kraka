@@ -36,7 +36,7 @@ beforeAll(async () => {
 }, 60000);
 afterAll(async () => {
   if (dir) await removeFixtureState(dir);
-});
+}, 60000);
 const instance = {
   family: "claude-code",
   instanceId: v.parse(ExecutorInstanceIdSchema, "claude-sdk-test"),

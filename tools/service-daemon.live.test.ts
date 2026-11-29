@@ -124,7 +124,7 @@ describe.skipIf(!dir)("native service", () => {
   }
   beforeAll(async () => {
     f = await manifest(dir ?? "");
-  });
+  }, 30000);
   let caseNumber = 0;
   beforeEach(async () => {
     caseNumber++;

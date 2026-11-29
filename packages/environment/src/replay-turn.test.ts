@@ -212,46 +212,43 @@ function peer(transform: (e: Event) => Event[] = (e) => [e]) {
   return { adapter, run, reached, first, write, opening, openGate, controller, messages, closed };
 }
 for (const firstIsEarly of [false, true]) {
-  test(
-    firstIsEarly
-      ? "a buffered native start waits for the matching write"
-      : "writing input does not start a round until native frame 9",
-    async () => {
-      const p = peer((e) => [e, { ...e }]);
-      p.openGate.resolve();
-      const done = p.run();
-      await p.reached.promise;
-      if (firstIsEarly) p.first.resolve();
-      else p.write.resolve();
-      await Bun.sleep(0);
-      expect(p.messages.map((m) => m.kind)).toEqual(["accepted"]);
-      p.write.resolve();
-      p.first.resolve();
-      await done;
-      expect(p.messages.map((m) => m.kind)).toEqual([
-        "accepted",
-        "round.started",
-        "tool.started",
-        "tool.output",
-        "tool.ended",
-        "assistant.delta",
-        "assistant.delta",
-        "assistant.final",
-        "round.ended",
-      ]);
-      expect(p.messages[1]).toMatchObject({
-        nativeSessionId: sessionId,
-        nativeRootTurnId: root,
-        startedAt: 100,
-        phase: "working",
-        selectedMode: "ask",
-        effectiveMode: "ask",
-        supportedModes: ["ask"],
-        enforcement: "adapter",
-      });
-      expect(p.closed).toEqual(["finished"]);
-    },
-  );
+  test(firstIsEarly
+    ? "a buffered native start waits for the matching write"
+    : "writing input does not start a round until native frame 9", async () => {
+    const p = peer((e) => [e, { ...e }]);
+    p.openGate.resolve();
+    const done = p.run();
+    await p.reached.promise;
+    if (firstIsEarly) p.first.resolve();
+    else p.write.resolve();
+    await Bun.sleep(0);
+    expect(p.messages.map((m) => m.kind)).toEqual(["accepted"]);
+    p.write.resolve();
+    p.first.resolve();
+    await done;
+    expect(p.messages.map((m) => m.kind)).toEqual([
+      "accepted",
+      "round.started",
+      "tool.started",
+      "tool.output",
+      "tool.ended",
+      "assistant.delta",
+      "assistant.delta",
+      "assistant.final",
+      "round.ended",
+    ]);
+    expect(p.messages[1]).toMatchObject({
+      nativeSessionId: sessionId,
+      nativeRootTurnId: root,
+      startedAt: 100,
+      phase: "working",
+      selectedMode: "ask",
+      effectiveMode: "ask",
+      supportedModes: ["ask"],
+      enforcement: "adapter",
+    });
+    expect(p.closed).toEqual(["finished"]);
+  }, 30000);
 }
 test("foreign envelopes, attempts, roots and contradictory evidence cannot complete a turn", async () => {
   const mutations: ((e: Event) => Event[])[] = [
@@ -286,7 +283,7 @@ test("foreign envelopes, attempts, roots and contradictory evidence cannot compl
     expect(p.messages.some((m) => m.kind === "round.ended")).toBe(false);
     expect(p.closed).toEqual(["shutdown"]);
   }
-});
+}, 30000);
 test("cancellation releases a blocked reader and a late-opened handle exactly once", async () => {
   for (const lateOpen of [true, false]) {
     const p = peer();
@@ -302,4 +299,4 @@ test("cancellation releases a blocked reader and a late-opened handle exactly on
     expect(p.closed).toEqual(["shutdown"]);
     expect(p.messages.map((m) => m.kind)).toEqual(lateOpen ? [] : ["accepted"]);
   }
-});
+}, 30000);

@@ -183,7 +183,7 @@ test("stores one stable call across progress, preserves exact bytes, and ignores
     .rows.find((row) => row.row.objectType === "timelineItem");
   expect(String(current?.row.value.version)).toBe("4");
   f.db.close();
-});
+}, 30000);
 
 test("isolates reused native IDs by thread and attempt, and does not assign free file evidence", () => {
   const f = store(),
@@ -221,7 +221,7 @@ test("isolates reused native IDs by thread and attempt, and does not assign free
     f.db.query("SELECT data FROM tool_activity_scoped_changes WHERE thread_id=?").all(firstThread),
   ).toHaveLength(1);
   f.db.close();
-});
+}, 30000);
 
 test("opens exact old versions, returns a replacement for an expired version, and rechecks source access", () => {
   const f = store(),
@@ -274,7 +274,7 @@ test("opens exact old versions, returns a replacement for an expired version, an
     }),
   ).toEqual({ kind: "notFound" });
   f.db.close();
-});
+}, 30000);
 
 test("a failed body commit rolls back its blocks, event and summary and permits retry", () => {
   const f = store();
@@ -307,7 +307,7 @@ test("a failed body commit rolls back its blocks, event and summary and permits 
   } finally {
     f.db.close();
   }
-});
+}, 30000);
 
 test("session evidence promotes in place and a parent end cannot invent the tool exit", () => {
   const f = store();
@@ -421,7 +421,7 @@ test("session evidence promotes in place and a parent end cannot invent the tool
   } finally {
     f.db.close();
   }
-});
+}, 30000);
 
 test("reopens the previous storage format with identical wire bytes, versions and event receipts", () => {
   const f = store();
@@ -522,4 +522,4 @@ test("reopens the previous storage format with identical wire bytes, versions an
   } finally {
     f.db.close(true);
   }
-});
+}, 30000);

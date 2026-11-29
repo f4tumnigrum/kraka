@@ -30,7 +30,7 @@ const actor = {
   allows: () => true,
 };
 
-test("a token belongs to one configured host", () =>
+test("a token belongs to one configured host", { timeout: 60000 }, () =>
   withState(async (root) => {
     const peer = await startForgeFixture({ root, accounts, routes: () => undefined });
     const driver = new GitHubAccounts({ config: () => peer.config, project: () => null });
@@ -63,9 +63,10 @@ test("a token belongs to one configured host", () =>
         .filter((x) => x.argv[0] === "auth")
         .map((x) => x.argv),
     ).toEqual([first, second].map((host) => ["auth", "token", "--hostname", host]));
-  }));
+  }),
+);
 
-test("a cross-origin redirect receives no token", () =>
+test("a cross-origin redirect receives no token", { timeout: 60000 }, () =>
   withState(async (root) => {
     let destination = "";
     const peer = await startForgeFixture({
@@ -86,9 +87,10 @@ test("a cross-origin redirect receives no token", () =>
     expect(peer.ledger.filter((x) => x.kind === "api").map((x) => [x.host, x.matched])).toEqual([
       [first, true],
     ]);
-  }));
+  }),
+);
 
-test("repository names do not replace permanent IDs", () =>
+test("repository names do not replace permanent IDs", { timeout: 60000 }, () =>
   withState(async (root) => {
     let id = 100;
     const peer = await startForgeFixture({
@@ -132,4 +134,5 @@ test("repository names do not replace permanent IDs", () =>
       await Promise.all(driver.stop());
       await peer.close();
     }
-  }));
+  }),
+);

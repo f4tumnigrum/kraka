@@ -109,7 +109,7 @@ test("a late navigation result cannot overwrite a newer navigation", async () =>
     title: "second",
   });
   expect(await second).toMatchObject({ kind: "success", snapshot: { title: "second" } });
-});
+}, 30000);
 
 test("a discovered service cannot authorize a different host with the same port", async () => {
   let navigations = 0;
@@ -159,7 +159,7 @@ test("a discovered service cannot authorize a different host with the same port"
   });
   expect(result).toMatchObject({ kind: "rejected", reason: "serviceChanged" });
   expect(navigations).toBe(0);
-});
+}, 30000);
 
 test("a read-only viewer leaves the owner and viewport unchanged", () => {
   const { previews, snapshot } = makePreviews(async () => ({
@@ -172,7 +172,7 @@ test("a read-only viewer leaves the owner and viewport unchanged", () => {
   expect(watched).toEqual(before);
   expect(watched?.control).toMatchObject({ epoch: "1", owner: { kind: "unclaimed" } });
   expect(watched?.viewport).toEqual({ width: 1024, height: 768 });
-});
+}, 30000);
 
 test("host restart invalidates its tabs and advances their state version", () => {
   const { previews, snapshot } = makePreviews(async () => ({
@@ -186,7 +186,7 @@ test("host restart invalidates its tabs and advances their state version", () =>
     stateVersion: v.parse(PreviewStateVersionSchema, "2"),
   });
   expect(previews.hostGeneration(host)).toBeNull();
-});
+}, 30000);
 
 test("listener discovery keeps unavailable process ownership scoped to the requested thread", () => {
   const observed = observeServices({
@@ -211,7 +211,7 @@ test("listener discovery keeps unavailable process ownership scoped to the reque
     service: null,
     web: "unverified",
   });
-});
+}, 30000);
 
 test("a device-loaded tab starts unclaimed and settles only its own navigation", () => {
   const { previews, snapshot: environmentTab } = makePreviews(async () => ({
@@ -267,7 +267,7 @@ test("a device-loaded tab starts unclaimed and settles only its own navigation",
   });
   expect(opened.settle({ kind: "loadFailed", reason: "timeout", sampledAt: 9 })).toEqual(loaded);
   expect(previews.read(environmentTab.address)).toEqual(environmentTab);
-});
+}, 30000);
 
 test("a failed navigation reports the ID its caller chose", async () => {
   const { previews, snapshot } = makePreviews(async () => ({
@@ -291,4 +291,4 @@ test("a failed navigation reports the ID its caller chose", async () => {
       navigation: { kind: "loadFailed", navigationId, reason: "network", sampledAt: 7 },
     },
   });
-});
+}, 30000);

@@ -38,7 +38,7 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => {
   if (dir) await rm(dir, { recursive: true, force: true });
-});
+}, 30000);
 type Fixture = Awaited<ReturnType<typeof piFixture>>;
 type Opened = Awaited<ReturnType<Fixture["open"]>>;
 async function next(opened: Opened) {

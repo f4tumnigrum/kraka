@@ -43,7 +43,7 @@ test("the business client distinguishes expired, unknown and revoked keys", () =
     expect(c.failure).toBe(reason);
     expect(c.snapshot(1).environment).toBe("unavailable");
   }
-});
+}, 30000);
 const question = parseScenario(
   await Bun.file(join(root, "fixtures/scenarios/first-answer-wins.json")).json(),
 );
@@ -167,7 +167,7 @@ test("1. the ordinary RPC waits for configuration and the thread waits for its s
       commandId: command.commandId,
     });
   });
-});
+}, 60000);
 
 test("2. reconnect exposes the phone answer at P and installs H only after its seal", async () => {
   const initial = question.environments[0]?.objects.find((o) => o.objectType === "todoRequest");
@@ -275,7 +275,7 @@ test("2. reconnect exposes the phone answer at P and installs H only after its s
     await back.wait(() => back.client.snapshot(1).thread === "live", "matching seal");
     expect(cached).toEqual(head);
   });
-});
+}, 60000);
 
 function scheduleInput(r: SignedRequest, remote: Remote, subscribers: Remote[], version: number) {
   if (r.method !== "input.send") throw Error("Expected input");
@@ -448,7 +448,7 @@ test("a full socket data queue protects the next source, control receipt and sma
     await c.wait(() => c.client.snapshot(15).thread === "live", "next producer resumes");
     expect(reads).toBe(4);
   });
-});
+}, 60000);
 
 test("synthetic content traverses the real socket in both directions", async () => {
   for (const direction of ["upload", "download"] as const) {

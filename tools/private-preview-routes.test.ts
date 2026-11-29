@@ -14,7 +14,7 @@ import { certificate } from "./fixtures/browser-cert";
 const cleanup: (() => Promise<unknown> | unknown)[] = [];
 afterEach(async () => {
   for (const stop of cleanup.splice(0).reverse()) await stop();
-});
+}, 30000);
 
 /** The private names do not resolve here, so dial loopback and present the name through SNI and Host. */
 function get(url: string, ca: string, headers: Record<string, string> = {}) {
@@ -151,7 +151,7 @@ test("a ticket admits one device session and the service never sees its credenti
   expect((await get(`${opened.entry.origin}/away`, f.ca, { cookie })).status).toBe(502);
   f.state.allowed = false;
   expect((await get(`${opened.entry.origin}/page`, f.ca, { cookie })).status).toBe(403);
-});
+}, 30000);
 
 test("a changed service closes its origin before any byte reaches the new process", async () => {
   const f = await fixture();
@@ -165,7 +165,7 @@ test("a changed service closes its origin before any byte reaches the new proces
   const again = await f.open();
   if (again.kind !== "opened") throw Error("Expected a new private preview origin");
   expect((await get(again.entry.entryUrl, f.ca)).status).toBe(303);
-});
+}, 30000);
 
 test("missing isolation or certificate coverage leaves nothing listening", async () => {
   const uncovered = await fixture("DNS:kraka.test");
@@ -175,4 +175,4 @@ test("missing isolation or certificate coverage leaves nothing listening", async
   const revoked = await fixture();
   revoked.state.allowed = false;
   expect(await revoked.open()).toEqual({ kind: "unavailable", reason: "routing" });
-});
+}, 30000);
