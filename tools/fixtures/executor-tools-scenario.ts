@@ -21,7 +21,7 @@ import { startPairedProject } from "./paired-project";
 import { accepted } from "./first-send";
 import { seedGit, git } from "./isolated-start";
 import { Journal, dispatchObservationMs } from "./route-network";
-import { terminate, withState } from "./replay-process";
+import { terminate, within, withState } from "./replay-process";
 
 export const id = () => v.parse(CommandIdSchema, crypto.randomUUID());
 const row = v.object({
@@ -88,11 +88,12 @@ async function openScenario(dir: string, stop: string) {
     event: string,
     fields: { id?: string; attempt?: string; text?: string } = {},
     since = 0,
+    ignoreUnmatchedErrors = false,
   ) => {
     const entry = await log
       .until(
         (x) =>
-          x.event === "error" ||
+          (x.event === "error" && !(ignoreUnmatchedErrors && x.id !== fields.id)) ||
           (x.event === event &&
             Object.entries(fields).every(([k, value]) => Reflect.get(x, k) === value)),
         since,
@@ -168,7 +169,7 @@ async function openScenario(dir: string, stop: string) {
     const key = id(),
       since = log.items.length;
     current().child.send({ id: key, action, ...fields });
-    return (await until("ack", { id: key }, since)).result;
+    return (await until("ack", { id: key }, since, action === "close")).result;
   }
   async function disconnect() {
     for (const s of sockets.splice(0)) await s.close();
@@ -178,12 +179,18 @@ async function openScenario(dir: string, stop: string) {
     try {
       await disconnect();
       if (active) {
-        active.client.close();
+        const { child, client } = active;
         try {
+          if (peer.exitCode === null && peer.signalCode === null) {
+            peer.send({ action: "close" });
+            await within(peer.exited, 15000, "Executor tools client shutdown");
+          }
+          client.close();
           await control("close");
-          await active.child.exited;
+          await within(child.exited, 15000, "Executor tools writer shutdown");
         } finally {
-          await terminate(active.child);
+          client.close();
+          await terminate(child);
         }
       }
     } finally {

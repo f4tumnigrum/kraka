@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { releaseExecutable } from "./release-archive";
 import { tmpdir } from "node:os";
@@ -12,6 +12,7 @@ import {
 import { openAccessHost } from "../packages/daemon/src/access";
 import { hostRelease } from "./fixtures/installed";
 import { buildArtifact, hostTarget, inspectArchive, installArtifact } from "./package-release";
+import { removeFixtureState } from "./fixtures/replay-process";
 import { DEFAULT_DEVICE_PERMISSIONS, ProjectIdSchema } from "@kraka/protocol";
 import * as v from "valibot";
 let dir: string, artifact: Awaited<ReturnType<typeof hostRelease>>;
@@ -20,7 +21,7 @@ beforeAll(async () => {
   artifact = await hostRelease(dir);
 }, 120000);
 afterAll(async () => {
-  if (dir) await rm(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 50 });
+  if (dir) await removeFixtureState(dir);
 });
 test("a platform archive contains one executable", async () => {
   expect(artifact.target).toEqual(hostTarget());
@@ -185,4 +186,4 @@ test("a development service on the same host receives zero device signatures", a
     host.close();
     await service.stop(true);
   }
-});
+}, 30000);

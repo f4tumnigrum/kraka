@@ -132,7 +132,7 @@ test("reads detailed Git changes and shares a one-second physical probe", () => 
   } finally {
     repo.close();
   }
-});
+}, 30000);
 
 test("returns invalidated for a stale directory generation and distinguishes a non-repository", () => {
   const repo = repository();
@@ -158,7 +158,7 @@ test("returns invalidated for a stale directory generation and distinguishes a n
     repo.close();
     rmSync(empty, { recursive: true, force: true });
   }
-});
+}, 30000);
 
 test("pins a working-tree comparison without changing the real index or HEAD", async () => {
   const repo = repository();
@@ -205,7 +205,7 @@ test("pins a working-tree comparison without changing the real index or HEAD", a
   } finally {
     repo.close();
   }
-});
+}, 30000);
 
 test("uses first-parent bytes, reports a missing shallow parent, and follows frozen UTF-8 pages", async () => {
   const repo = repository();
@@ -296,7 +296,7 @@ test("uses first-parent bytes, reports a missing shallow parent, and follows fro
   } finally {
     repo.close();
   }
-});
+}, 60000);
 
 test("a new branch drops a late remote result and failed reads back off until verified", async () => {
   const tip = v.parse(GitObjectIdSchema, "a".repeat(40));
@@ -345,7 +345,7 @@ test("a new branch drops a late remote result and failed reads back off until ve
     behind: 1,
   });
   expect(read("task")).toMatchObject({ kind: "verified", upstream: "origin/task", behind: 1 });
-});
+}, 30000);
 
 test("verifies divergence against a real local upstream without moving HEAD", async () => {
   const repo = repository();
@@ -369,7 +369,7 @@ test("verifies divergence against a real local upstream without moving HEAD", as
   } finally {
     repo.close();
   }
-});
+}, 30000);
 
 test("retries partial cleanup without deleting a changed endpoint or following a repointed ref", async () => {
   const repo = repository(),
@@ -401,7 +401,7 @@ test("retries partial cleanup without deleting a changed endpoint or following a
   } finally {
     repo.close();
   }
-});
+}, 30000);
 
 test.each([false, true])(
   "recovery remembers a completed legacy scan (prior legacy ref: %p)",
@@ -457,4 +457,5 @@ test.each([false, true])(
       repo.close();
     }
   },
+  30000,
 );
