@@ -36,6 +36,8 @@ type Permit<C extends AdapterCommand> = Pick<
 >;
 type SessionView = {
   processId?(): number | null;
+  /** The still-open native child of this session. Absent when the provider cannot end one child safely. */
+  childIdentity?(): import("./process-owner").ChildIdentity | null;
   pendingRoot?(): import("@kraka/protocol").NativeRootTurnId | null;
   requestOpen?(id: NativeRequestId): boolean;
   update?(payload: AdapterEventPayload, target: Target): ExecutorTurnUpdate | null;
