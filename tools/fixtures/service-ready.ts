@@ -20,7 +20,6 @@ export async function waitForServiceReady(input: {
   identity: EnvironmentIdentity;
   principal: Principal;
   expectedVersion: string;
-  previousInstanceId?: string;
 }) {
   const ready = Promise.withResolvers<{
     publication: NonNullable<Awaited<ReturnType<typeof readInstancePublication>>>;
@@ -39,12 +38,7 @@ export async function waitForServiceReady(input: {
       retry = false;
       try {
         const publication = await readInstancePublication(input.stateDirectory);
-        if (
-          !publication ||
-          publication.version !== input.expectedVersion ||
-          (input.previousInstanceId && publication.instanceId === input.previousInstanceId)
-        )
-          continue;
+        if (!publication || publication.version !== input.expectedVersion) continue;
         const device = await openDeviceCredentials(`${input.clientDirectory}/device.sqlite`);
         try {
           const connection = await connectDevice(
@@ -77,7 +71,7 @@ export async function waitForServiceReady(input: {
     checking = false;
   };
   const watcher = watch(input.stateDirectory, (_event, filename) => {
-    if (filename?.toString() === "instance.json") void check();
+    if (!filename || filename.toString() === "instance.json") void check();
   });
   try {
     void check();

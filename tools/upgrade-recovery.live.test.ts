@@ -504,9 +504,6 @@ async function prepareService() {
   if (process.platform === "win32") windowsFixture("claim", fixture.root, fixture.id);
   const credential =
     process.platform === "win32" ? ["--credential-file", join(fixture.root, "credential.xml")] : [];
-  const previous = await import("@kraka/environment").then(({ readInstancePublication }) =>
-    readInstancePublication(service.site.state),
-  );
   await cli("service", "install", "--state-dir", service.site.state, ...credential);
   const ready = await waitForServiceReady({
     stateDirectory: service.site.state,
@@ -514,7 +511,6 @@ async function prepareService() {
     identity: service.identity,
     principal: service.principal,
     expectedVersion: (await readActiveRelease(fixture.spec.root)).version,
-    ...(previous ? { previousInstanceId: previous.instanceId } : {}),
   });
   const startupLog = await readFile(join(service.site.state, "service-stderr.log"), "utf8").catch(
     () => "",

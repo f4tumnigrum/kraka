@@ -31,7 +31,6 @@ describe.skipIf(!dir)("native service", () => {
   };
   const status = () => cli("service", "status", "--state-dir", f.spec.stateDirectory, "--json");
   async function installed(action: "install" | "repair") {
-    const before = await readInstancePublication(service.site.state);
     let serviceError = "";
     const change = await cli(
       "service",
@@ -50,7 +49,6 @@ describe.skipIf(!dir)("native service", () => {
         identity: service.identity,
         principal: service.principal,
         expectedVersion: "0.1.0",
-        ...(before ? { previousInstanceId: before.instanceId } : {}),
       });
     } catch (error) {
       serviceError = await readFile(join(service.site.state, "service-stderr.log"), "utf8").catch(
