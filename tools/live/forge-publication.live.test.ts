@@ -400,6 +400,13 @@ test(
       await f.held(operation, "pullRequest");
       expect(f.github.posts()).toBe(1);
       expect(f.peer.pulls.map((pull) => pull.number)).toEqual([42]);
+      // The daemon's signal and this device's subscription are separate streams. Wait for the
+      // device's own installed state; the held worker keeps the step issued until the restart.
+      const shown = await first.progress(
+        operation,
+        (progress) => progress.steps.pullRequest.kind === "issued",
+      );
+      includes(shown.steps.pullRequest, { kind: "issued", attemptId: issued.attempt });
       // The device stops reading before any terminal state exists.
       includes(first.states.items.at(-1)?.steps.pullRequest, { kind: "issued" });
       await first.close();

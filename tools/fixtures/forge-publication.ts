@@ -319,12 +319,19 @@ async function open(tool: ToolScenario, github: Awaited<ReturnType<typeof startP
           return states
             .until((item) => item.commandId === operation && matches(item), since, waitMs)
             .catch((cause) => {
-              const seen = states.items.filter((item) => item.commandId === operation).at(-1);
+              // Every state this device's own subscription installed for the operation, in order.
+              const installed = states.items
+                .filter((item) => item.commandId === operation)
+                .map((item) =>
+                  Object.entries(item.steps)
+                    .map(([step, state]) => `${step}=${state.kind}`)
+                    .join(" "),
+                );
               const stalled = tool.log.items
                 .filter((item) => item.event === "forgeStalled" && item.id === operation)
                 .map((item) => `${item.text}:${item.reason}`);
               throw Error(
-                `No matching installed progress; last ${JSON.stringify(seen?.steps)}; stalled ${stalled.join(", ")}`,
+                `No matching installed progress. This device installed ${installed.length} states: [${installed.join("] [")}]; stalled ${stalled.join(", ")}`,
                 { cause },
               );
             });
