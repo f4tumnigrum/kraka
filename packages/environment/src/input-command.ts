@@ -21,6 +21,7 @@ import {
   transitionInputQueue,
   type UnknownDeliveryDecision,
 } from "./queue";
+import { ownerForUpload } from "./attachments";
 
 export const inputMethods = [
   REQUEST_METHODS.sendInput,
@@ -52,7 +53,15 @@ export function applyInputCommand({
   const operation = inputMethods.find((o) => o.method === command.method);
   if (!operation) throw Error("Unknown input method");
   const refuse = (
-    kind: "notFound" | "invalidState" | "unsupported" | "notQueueHead" | "queueHeld" | "idConflict",
+    kind:
+      | "notFound"
+      | "invalidState"
+      | "unsupported"
+      | "notQueueHead"
+      | "queueHeld"
+      | "idConflict"
+      | "expired"
+      | "sizeMismatch",
   ): CommandReceipt => ({ kind: "rejected", commandId, failure: { kind } });
   return recordCommand(
     { actor, commandId, transaction },
@@ -82,6 +91,15 @@ export function applyInputCommand({
           command,
           row ? readMessage(transaction.db, row.messageId) : null,
         );
+        if (
+          change.message &&
+          row &&
+          !Bun.deepEquals(
+            change.message.attachments,
+            readMessage(transaction.db, row.messageId)?.attachments,
+          )
+        )
+          return refuse("unsupported");
         if (change.receipt.kind === "accepted") {
           persistQueue(transaction, queue, change.queue);
           transaction.db.run("INSERT OR REPLACE INTO queues VALUES(?,?)", [
@@ -109,7 +127,12 @@ export function applyInputCommand({
           return refuse("invalidState");
         if (!transaction.directory(thread)) return refuse("invalidState");
         const { content } = command.payload;
-        if (content.references.length || content.attachments.length) return refuse("unsupported");
+        if (
+          content.references.some((ref) => ref.kind !== "mention") ||
+          (command.method === "input.steer" &&
+            (content.attachments.length || content.references.length))
+        )
+          return refuse("unsupported");
         let active = false;
         if (command.method === "input.steer") {
           if (
@@ -136,6 +159,27 @@ export function applyInputCommand({
           ...content,
           version: "1",
         });
+        const claim = transaction.services.attachments.prepareClaim(
+          content.attachments.map((reference) => ({ reference })),
+          {
+            owner: ownerForUpload(actor),
+            threadId,
+            projectId: thread.projectId,
+            address: { commandId, threadId, messageId: message.id },
+          },
+          transaction.services.attachments.clock(),
+        );
+        if (claim.kind === "rejected")
+          return {
+            kind: "rejected",
+            commandId,
+            failure: {
+              kind: "attachmentRefused",
+              attachmentId: claim.attachmentId,
+              reason: claim.reason,
+            },
+          };
+        claim.commit();
         const deliveryId = v.parse(DeliveryIdSchema, crypto.randomUUID());
         const attemptId =
           active && head
