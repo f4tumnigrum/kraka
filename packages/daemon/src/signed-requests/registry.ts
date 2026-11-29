@@ -12,6 +12,7 @@ import { branches } from "./branches";
 import { todo } from "./todos";
 import { attachment } from "./attachments";
 import { executor } from "./executor";
+import { nativeSessions } from "./native-sessions";
 import { forgeRead } from "./forge";
 import { settings } from "./settings";
 import { preview } from "./preview";
@@ -57,6 +58,8 @@ const routes = new Map<
   route("checkpoint.rollbackDialogue", rollback),
   route("executor.cancelLogin", executor),
   route("executor.configure", executor),
+  route("executor.importNativeSession", nativeSessions),
+  route("executor.listNativeSessions", nativeSessions),
   route("executor.readLogin", executor),
   route("executor.readQuota", accountQuota),
   route("executor.refresh", executor),
