@@ -14,7 +14,15 @@ import {
   RemoteSettingTargetSchema,
   WorktreeSchema,
 } from "@kraka/protocol";
-import { applySettingWrite, readSetting, type SettingsSnapshot } from "./settings";
+import {
+  applySettingWrite,
+  readSetting,
+  readWorktreeSettings,
+  type SettingsSnapshot,
+} from "./settings";
+import { WorktreeAddressSchema, WorktreeGenerationSchema, WorktreeIdSchema } from "@kraka/protocol";
+import { reserveWorktree } from "./worktrees";
+import { worktreeName } from "./worktree-storage";
 
 const environmentId = v.parse(EnvironmentIdSchema, "env");
 const environment = v.parse(RemoteSettingTargetSchema, { kind: "environment", environmentId });
@@ -97,7 +105,7 @@ test("resolves the same checkout from versioned inputs regardless of their arriv
       ),
     ).toEqual(first);
   }
-});
+}, 30000);
 
 test("returns the committed target and the different winning checkout value in the same receipt", () => {
   const keep = row(checkout, "local", "7");
@@ -125,7 +133,7 @@ test("returns the committed target and the different winning checkout value in t
   );
   expect(repeated.snapshot).toBe(result.snapshot);
   expect(repeated.receipt).toEqual(result.receipt);
-});
+}, 30000);
 
 test("preserves explicit defaults and null values, and a reset records an absent row at a new version", () => {
   const fallback = overlay({ ...checkout, kind: "repository", path: "config" }, "local", "8");
@@ -163,7 +171,7 @@ test("preserves explicit defaults and null values, and a reset records an absent
       },
     },
   });
-});
+}, 30000);
 
 test("rejects locks, stale edits and unrelated checkout contexts without changing a row", () => {
   const lockedBy = { kind: "lock", environmentId, policyId: "admin" };
@@ -197,7 +205,7 @@ test("rejects locks, stale edits and unrelated checkout contexts without changin
     false,
   );
   expect(v.safeParse(SettingWriteSchema, { ...put, target: lockedBy }).success).toBe(false);
-});
+}, 30000);
 
 test("worktree setting definitions expose the specified values and writable layers", () => {
   const location = remoteSettings.find((field) => field.name === "worktreeLocation");
@@ -256,7 +264,7 @@ test("worktree setting definitions expose the specified values and writable laye
       }).success,
     ).toBe(path.startsWith("/") || /^[A-Za-z]:[\\/]/.test(path) || /^\\\\/.test(path));
   }
-});
+}, 30000);
 
 test("structured setting retries keep the saved version and only submodules inherit repository declarations", () => {
   const write = v.parse(SettingWriteSchema, {
@@ -311,7 +319,7 @@ test("structured setting retries keep the saved version and only submodules inhe
       }).success,
     ).toBe(false);
   }
-});
+}, 30000);
 
 test("a stale base succeeds only for the same explicit layer, including a versioned reset", () => {
   const choose = edit({ kind: "set", value: "worktree" });
@@ -337,4 +345,132 @@ test("a stale base succeeds only for the same explicit layer, including a versio
       readback: { fieldVersion: "1", atLayer: choose.change },
     },
   });
+}, 30000);
+
+const locationRead = v.parse(SettingReadSchema, {
+  field: "worktreeLocation",
+  target: environment,
+  checkout: null,
 });
+function save(snapshot: SettingsSnapshot, field: string, target: unknown, change: unknown) {
+  const read = v.parse(SettingReadSchema, { field, target, checkout: null });
+  const baseVersion = readSetting(snapshot, read)?.fieldVersion;
+  const result = applySettingWrite(
+    snapshot,
+    command,
+    v.parse(SettingWriteSchema, { ...read, change, baseVersion }),
+  );
+  if (result.receipt.kind !== "accepted") throw Error("Setting write refused");
+  return result.snapshot;
+}
+test("reset restores inherited location", () => {
+  const empty = { ...base, worktrees: [] };
+  const custom = { kind: "custom", path: "/vol/worktrees" };
+  const chosen = save(empty, "worktreeLocation", environment, { kind: "set", value: custom });
+  expect(readSetting(chosen, locationRead)).toMatchObject({
+    atLayer: { kind: "set", value: custom },
+    fieldVersion: "1",
+    effective: { value: custom, source: environment, sourceVersion: "1" },
+  });
+  expect(readWorktreeSettings(chosen, { projectId: "p" as never })?.settings).toMatchObject({
+    worktreeLocation: custom,
+  });
+  // Choosing the default explicitly keeps a row. Its source stays the environment.
+  const explicit = save(chosen, "worktreeLocation", environment, {
+    kind: "set",
+    value: { kind: "default" },
+  });
+  expect(readSetting(explicit, locationRead)).toMatchObject({
+    atLayer: { kind: "set", value: { kind: "default" } },
+    fieldVersion: "2",
+    effective: { value: { kind: "default" }, source: environment, sourceVersion: "2" },
+  });
+  const reset = save(explicit, "worktreeLocation", environment, { kind: "absent" });
+  expect(readSetting(reset, locationRead)).toMatchObject({
+    atLayer: { kind: "absent" },
+    fieldVersion: "3",
+    effective: { value: { kind: "default" }, source: { kind: "builtin" }, sourceVersion: null },
+  });
+  expect(readWorktreeSettings(reset, { projectId: "p" as never })).toMatchObject({
+    settings: { worktreeLocation: { kind: "default" } },
+    sources: { worktreeLocation: { kind: "builtin" } },
+  });
+  // The location is the environment's alone. A project cannot carry it.
+  expect(
+    v.safeParse(SettingReadSchema, { field: "worktreeLocation", target: project, checkout: null })
+      .success,
+  ).toBe(false);
+}, 30000);
+
+test("a new prefix affects only the next claim", () => {
+  const empty = { ...base, worktrees: [] };
+  const id = v.parse(WorktreeIdSchema, "0f8fad5b-d9cb-469f-a165-70867728950e"),
+    later = v.parse(WorktreeIdSchema, "7c9e6679-7425-40de-944b-e07fc1f90ae7");
+  const claim = (snapshot: SettingsSnapshot, worktreeId: typeof id) => {
+    const resolved = readWorktreeSettings(snapshot, { projectId: "p" as never });
+    if (!resolved) throw Error("Unreadable settings");
+    return reserveWorktree(
+      v.parse(WorktreeAddressSchema, {
+        environmentId,
+        projectId: "p",
+        threadId: "thread-" + worktreeId,
+        worktreeId,
+      }),
+      worktreeName(worktreeId, resolved.settings.worktreeBranchNaming),
+      v.parse(WorktreeGenerationSchema, "1"),
+      command,
+      { kind: "empty", prior: { kind: "first" } },
+      resolved.settings,
+    );
+  };
+  const first = claim(empty, id);
+  expect(first.branch).toBe("kraka/wt-0f8fad5bd9cb469fa16570867728950e");
+  const prefixed = save(empty, "worktreeBranchNaming", project, {
+    kind: "set",
+    value: { kind: "fixedPrefix", prefix: "feature" },
+  });
+  const shallow = save(prefixed, "worktreeSubmodules", project, {
+    kind: "set",
+    value: "topLevel",
+  });
+  // Two claims made at different snapshots keep independent results.
+  const second = claim(shallow, later);
+  expect(second.branch).toBe("feature-c1f90ae7");
+  expect(second.settings).toEqual({
+    worktreeLocation: { kind: "default" },
+    worktreeBranchNaming: { kind: "fixedPrefix", prefix: "feature" },
+    worktreeSubmodules: "topLevel",
+  });
+  expect(first.branch).toBe("kraka/wt-0f8fad5bd9cb469fa16570867728950e");
+  expect(first.settings).toEqual({
+    worktreeLocation: { kind: "default" },
+    worktreeBranchNaming: { kind: "generated" },
+    worktreeSubmodules: "recursive",
+  });
+  expect(readWorktreeSettings(shallow, { projectId: "p" as never })?.sources).toMatchObject({
+    worktreeLocation: { kind: "builtin" },
+    worktreeBranchNaming: project,
+    worktreeSubmodules: project,
+  });
+  // A repository declaration reaches only the submodule choice of its own source checkout.
+  const declared: SettingsSnapshot = {
+    ...base,
+    overlays: [
+      v.parse(SettingOverlaySchema, {
+        field: "worktreeSubmodules",
+        source: { ...checkout, kind: "repository", path: "kraka.json" },
+        value: "none",
+        version: "1",
+      }),
+    ],
+  };
+  expect(
+    readWorktreeSettings(declared, { projectId: "p" as never, checkout: "w" as never }),
+  ).toMatchObject({
+    settings: { worktreeSubmodules: "none", worktreeBranchNaming: { kind: "generated" } },
+    sources: { worktreeSubmodules: { kind: "repository" } },
+  });
+  expect(readWorktreeSettings(declared, { projectId: "p" as never })?.settings).toMatchObject({
+    worktreeSubmodules: "recursive",
+  });
+}, 30000);

@@ -103,6 +103,7 @@ export * from "./setting-store";
 export * from "./settings";
 export * from "./terminal";
 export { TerminalLogStore } from "./terminal-store";
+export { deleteThread, type ThreadDeletion } from "./thread-delete";
 export * from "./thread-lifecycle";
 export * from "./thread-pass";
 export * from "./thread-pages";
@@ -118,8 +119,10 @@ export type { ToolActivityEvent } from "./tool-activity";
 export { readActivity } from "./tool-activity";
 export { recordAdapterActivity } from "./tool-activity";
 export * from "./tool-scope";
+export * from "./worktree-cleanup";
 export { managedView } from "./worktree-git";
 export * from "./worktree-prepare";
+export { cancelWriter, checkoutLease } from "./worktree-runner";
 export * from "./worktree-storage";
 export {
   ownDaemonDescendants,

@@ -10,11 +10,16 @@ const exitRecord = v.strictObject({
   ...ProcessIdentitySchema.entries,
   token: v.string(),
   code: v.number(),
+  stopped: v.optional(v.picklist(["requested", "deadline", "descendants"])),
 });
+export type WriterExit = Pick<v.InferOutput<typeof exitRecord>, "code" | "stopped">;
+const outputRecord = v.strictObject({ truncated: v.boolean(), text: v.string() });
+/** Writers this daemon started and can still reach over their permission pipe. */
+const live = new Map<string, { cancel(): boolean }>();
 type Active = NonNullable<Managed["active"]>;
 function paths(state: string, token: string) {
   const dir = join(state, "worktree-writers");
-  return { dir, result: join(dir, `${token}.exit`) };
+  return { dir, result: join(dir, `${token}.exit`), log: join(dir, `${token}.log`) };
 }
 export function checkoutLease(state: string, directoryId: string) {
   const directory = join(state, "worktree-writers");
@@ -30,6 +35,31 @@ export function checkoutLease(state: string, directoryId: string) {
   }
 }
 export function outcome(state: string, active: Active) {
+  return exitEvidence(state, active)?.code ?? null;
+}
+/** The setup helper writes its output tail before the exit record. */
+export function writerOutput(state: string, token: string) {
+  const path = paths(state, token).log;
+  if (!exists(path)) return null;
+  const parsed = v.safeParse(outputRecord, JSON.parse(readFileSync(path, "utf8")));
+  return parsed.success ? parsed.output : null;
+}
+/** Ask one identified writer to stop. A replaced or exited process is never signalled. */
+export async function cancelWriter(active: Active) {
+  const handle = live.get(active.token);
+  if (handle) return handle.cancel();
+  // Windows ends orphaned writers with the daemon's job. POSIX orphans keep their own group.
+  if (process.platform === "win32") return false;
+  const started = await writerStart(active.process.pid).catch(() => null);
+  if (started !== active.process.startedAt) return false;
+  try {
+    process.kill(active.process.pid, "SIGTERM");
+    return true;
+  } catch {
+    return false;
+  }
+}
+export function exitEvidence(state: string, active: Active): WriterExit | null {
   const path = paths(state, active.token).result;
   if (!exists(path)) return null;
   const record = v.parse(exitRecord, JSON.parse(readFileSync(path, "utf8")));
@@ -39,20 +69,21 @@ export function outcome(state: string, active: Active) {
     record.startedAt !== active.process.startedAt
   )
     throw Error("Foreign writer evidence");
-  return record.code;
+  return { code: record.code, ...(record.stopped && { stopped: record.stopped }) };
 }
 export function forgetOutcome(state: string, token: string) {
   rmSync(paths(state, token).result, { force: true });
+  rmSync(paths(state, token).log, { force: true });
 }
 export async function waitForOriginal(state: string, active: Active) {
   const deadline = performance.now() + (active.kind === "git" ? 300000 : 900000) + 4000;
   while (outcome(state, active) === null) {
     const started = await writerStart(active.process.pid).catch(() => null);
     if (started !== active.process.startedAt || performance.now() >= deadline)
-      return outcome(state, active);
+      return exitEvidence(state, active);
     await Bun.sleep(50);
   }
-  return outcome(state, active);
+  return exitEvidence(state, active);
 }
 export async function runWriter(
   state: string,
@@ -62,9 +93,10 @@ export async function runWriter(
   argv: string[],
   input: Buffer,
   register: (active: Active) => void,
+  env?: Record<string, string>,
 ) {
   const token = crypto.randomUUID(),
-    { dir, result } = paths(state, token);
+    { dir, result, log } = paths(state, token);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const task = {
     token,
@@ -73,6 +105,8 @@ export async function runWriter(
     cwd,
     argv,
     seconds: kind === "git" ? 300 : 900,
+    ...(env && { env }),
+    ...(kind === "setup" && { log }),
   };
   const entry = Bun.isStandaloneExecutable ? [] : [Bun.main];
   const child = Bun.spawn(
@@ -98,14 +132,27 @@ export async function runWriter(
     if (identity.pid !== child.pid) throw Error("Wrong writer");
     const active = { token, kind, process: identity };
     register(active);
-    child.stdin.write(JSON.stringify({ token, input: input.toString("base64") }));
-    await child.stdin.end();
+    live.set(token, {
+      cancel() {
+        try {
+          child.stdin.write(`${JSON.stringify({ cancel: token })}\n`);
+          child.stdin.flush();
+          return true;
+        } catch {
+          return false;
+        }
+      },
+    });
+    // The pipe stays open after the permit so this daemon can cancel the same writer.
+    child.stdin.write(`${JSON.stringify({ token, input: input.toString("base64") })}\n`);
+    child.stdin.flush();
     const status = await child.exited;
     if (status !== 0) throw Error(`Unconfirmed writer exit: ${await errors}`);
-    const code = outcome(state, active);
-    if (code === null) throw Error("Missing writer exit");
-    return { code, active };
+    const exit = exitEvidence(state, active);
+    if (exit === null) throw Error("Missing writer exit");
+    return { code: exit.code, stopped: exit.stopped ?? null, active };
   } finally {
+    live.delete(token);
     child.stdin.end();
     await child.exited;
     await errors;

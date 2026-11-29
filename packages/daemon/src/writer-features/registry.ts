@@ -11,4 +11,5 @@ export { rollbacks } from "./rollbacks";
 export { stops } from "./stops";
 export { terminals } from "./terminals";
 export { transitions } from "./transitions";
+export { worktreeLifecycle } from "./worktree-lifecycle";
 export { worktrees } from "./worktrees";

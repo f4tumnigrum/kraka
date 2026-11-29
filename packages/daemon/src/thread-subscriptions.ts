@@ -27,6 +27,9 @@ import {
 } from "@kraka/protocol";
 import {
   readActivity,
+  readThread,
+  readManaged,
+  managedView,
   planThreadPass,
   planListPass,
   earlierSettledPage,
@@ -433,6 +436,18 @@ export class ThreadSubscriptions {
           progress: this.store.services.rollbacks.project(actor, op),
         });
       }
+      // The first pass carries the checkout's state at its cursor. Later passes carry only a newer state.
+      const worktreeId = readThread(this.store.db, open.threadId)?.worktreeId;
+      const newer =
+        worktreeId &&
+        (!open.after ||
+          this.store.db
+            .query<{ changed: string }, [string, string, string]>(
+              "SELECT changed FROM worktree_changes WHERE worktree=? AND CAST(changed AS INTEGER)>CAST(? AS INTEGER) AND CAST(changed AS INTEGER)<=CAST(? AS INTEGER)",
+            )
+            .get(worktreeId, after, plan.through.through));
+      const managed = worktreeId && newer ? readManaged(this.store.db, worktreeId) : null;
+      if (managed) plan.changes.push({ kind: "worktree.state", view: managedView(managed) });
     }
     return plan;
   }

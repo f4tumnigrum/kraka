@@ -9,6 +9,12 @@ import {
   WorktreeIdSchema,
 } from "./ids";
 import { GitObjectIdSchema } from "./checkpoints";
+import {
+  WorktreeBranchNamingSchema,
+  WorktreeLocationSchema,
+  WorktreeSubmodulesSchema,
+} from "./settings";
+import { ProcessIdentitySchema } from "./terminal";
 
 const name = v.pipe(v.string(), v.minLength(1));
 const prior = v.variant("kind", [
@@ -92,7 +98,8 @@ export const WorktreePrepareSchema = v.union([
   v.strictObject({
     projectId: ProjectIdSchema,
     worktreeId: WorktreeIdSchema,
-    branch: name,
+    /** Null leaves the name to the branch naming setting read with the claim. */
+    branch: v.nullable(name),
     baseRef: name,
   }),
 ]);
@@ -100,7 +107,7 @@ export const WorktreeSelectionSchema = v.strictObject({
   kind: v.literal("worktreeBaseSelected"),
   projectId: ProjectIdSchema,
   worktreeId: WorktreeIdSchema,
-  branch: name,
+  branch: v.nullable(name),
   baseRef: name,
   commit: GitObjectIdSchema,
 });
@@ -114,6 +121,57 @@ export const WorktreeRetrySchema = v.strictObject({
   ...WorktreeCleanSchema.entries,
   previousAttemptId: AttemptIdSchema,
 });
+/** A stopped or replaced attempt is not cancelled. The attempt ID selects one launched setup process. */
+export const WorktreeCancelSetupSchema = v.strictObject({
+  ...WorktreeCleanSchema.entries,
+  attemptId: AttemptIdSchema,
+});
+/** The host resolves a path to its managed claim. Clients then address cleanup by identity and generation. */
+export const WorktreeInspectSchema = v.strictObject({
+  projectId: ProjectIdSchema,
+  target: v.variant("kind", [
+    v.strictObject({ kind: v.literal("worktree"), worktreeId: WorktreeIdSchema }),
+    v.strictObject({ kind: v.literal("path"), path: name }),
+  ]),
+});
+/** One Git or setup child of this generation. An unknown exit keeps the checkout unavailable. */
+export const WorktreeChildSchema = v.strictObject({
+  step: v.picklist(["branch", "registration", "checkout", "submodules", "setup", "removal"]),
+  attemptId: v.nullable(AttemptIdSchema),
+  process: ProcessIdentitySchema,
+  exit: v.variant("kind", [
+    v.strictObject({ kind: v.literal("running") }),
+    v.strictObject({ kind: v.literal("exited"), code: v.pipe(v.number(), v.safeInteger()) }),
+    v.strictObject({ kind: v.literal("cancelled"), reason: v.picklist(["requested", "deadline"]) }),
+    v.strictObject({ kind: v.literal("unknown") }),
+  ]),
+});
+export type WorktreeChild = v.InferOutput<typeof WorktreeChildSchema>;
+export const WorktreeCleanupSchema = v.variant("kind", [
+  v.strictObject({ kind: v.literal("pending") }),
+  v.strictObject({ kind: v.literal("retained"), reason: WorktreeRetainedSchema }),
+  v.strictObject({ kind: v.literal("removed"), previousHead: v.nullable(GitObjectIdSchema) }),
+]);
+export type WorktreeCleanup = v.InferOutput<typeof WorktreeCleanupSchema>;
+/** Null settings mean the claim predates recorded settings. Current settings do not describe it. */
+export const WorktreeDetailSchema = v.strictObject({
+  path: name,
+  settings: v.nullable(
+    v.strictObject({
+      worktreeLocation: WorktreeLocationSchema,
+      worktreeBranchNaming: WorktreeBranchNamingSchema,
+      worktreeSubmodules: WorktreeSubmodulesSchema,
+    }),
+  ),
+  users: v.array(ThreadIdSchema),
+  children: v.array(WorktreeChildSchema),
+  /** The tail of the latest setup attempt's combined output. Later attempts replace it. */
+  output: v.nullable(
+    v.strictObject({ attemptId: AttemptIdSchema, truncated: v.boolean(), text: v.string() }),
+  ),
+  cleanup: v.nullable(WorktreeCleanupSchema),
+});
+export type WorktreeDetail = v.InferOutput<typeof WorktreeDetailSchema>;
 export const worktreeSchemas = {
   WorktreeView: WorktreeViewSchema,
   WorktreeGeneration: WorktreeGenerationSchema,
@@ -122,4 +180,7 @@ export const worktreeSchemas = {
   WorktreeAddress: WorktreeAddressSchema,
   WorktreeStatus: WorktreeStatusSchema,
   WorktreeRetained: WorktreeRetainedSchema,
+  WorktreeChild: WorktreeChildSchema,
+  WorktreeCleanup: WorktreeCleanupSchema,
+  WorktreeDetail: WorktreeDetailSchema,
 };
