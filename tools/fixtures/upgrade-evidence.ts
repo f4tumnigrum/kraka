@@ -334,6 +334,12 @@ export async function startUpgradeEvidence(input: {
 
     return {
       close,
+      /** What the peers have reported so far and how many are still connected. */
+      state: () => ({
+        events: events.items.map((row) => row.event + "@" + row.handle),
+        connected: open.size,
+        ledger: ledger.rows().map((row) => row.event + "@" + row.handle),
+      }),
       root: { ...root, turn, report },
       queue: { threadId: a.threadId, receipts: [a, b, c], positions },
       /** Reads one recovered service: the root's outcome, the held queue, and the peer's ledger. */

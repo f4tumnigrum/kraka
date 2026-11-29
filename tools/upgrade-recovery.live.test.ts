@@ -59,6 +59,20 @@ let controller: UpgradeController | undefined;
 let evidencePeer: Awaited<ReturnType<typeof installEvidencePeer>>;
 let evidence: Awaited<ReturnType<typeof startUpgradeEvidence>> | undefined;
 let selectedToken = "";
+let caseCompleted = false;
+
+function upgradeCase(name: string, body: () => Promise<void>) {
+  test.skipIf(!directory)(
+    name,
+    async () => {
+      caseCompleted = false;
+      await prepareService();
+      await body();
+      caseCompleted = true;
+    },
+    180000,
+  );
+}
 
 type UpgradeController = {
   endpoint: { pipePath: string } | { port: number };
@@ -68,6 +82,8 @@ type UpgradeController = {
   /** Holds the next thread at its dispatch gate and resolves with that thread. */
   holdDispatch(): Promise<string>;
   releaseDispatch(): void;
+  /** Every barrier the service reached, and whether a dispatch is still held. */
+  state(): { seen: string[]; dispatchHeld: number | null };
   close(): Promise<void>;
 };
 
@@ -89,6 +105,7 @@ async function startController(
     step?: string;
   }>();
   let hasHeld = false;
+  const seen: string[] = [];
   let dispatch: { held: Socket[]; first: ReturnType<typeof Promise.withResolvers<string>> } | null =
     null;
   const sockets = new Set<Socket>();
@@ -123,6 +140,7 @@ async function startController(
         socket.destroy(Error("Invalid upgrade fixture barrier"));
         return;
       }
+      seen.push(`${message.point}@${message.pid}${message.step ? ":" + message.step : ""}`);
       if (message.point === "dispatch") {
         if (!dispatch) socket.write("release\n");
         else {
@@ -165,6 +183,7 @@ async function startController(
       for (const socket of dispatch?.held ?? []) socket.write("release\n");
       dispatch = null;
     },
+    state: () => ({ seen: [...seen], dispatchHeld: dispatch ? dispatch.held.length : null }),
     async close() {
       for (const socket of sockets) socket.destroy();
       await new Promise<void>((resolve, reject) =>
@@ -232,6 +251,44 @@ async function killWriter(pid: number) {
     return;
   }
   process.kill(pid, "SIGKILL");
+}
+
+// Where an upgrade stood when a wait gave up: its persisted phase, the barriers and peers the
+// service reached, each terminal generation, and what the writer logged.
+async function upgradeDiagnostics() {
+  const text = (name: string) => readFile(join(service.site.state, name), "utf8").catch(() => "");
+  let terminals: unknown = null;
+  try {
+    const db = new Database(join(service.site.state, "environment.sqlite"), { readonly: true });
+    try {
+      terminals = db
+        .query<{ generation: string; session: string }, []>(
+          "SELECT generation, session FROM terminal_generations",
+        )
+        .all()
+        .map((row) => {
+          const session = JSON.parse(row.session);
+          return [row.generation, session.kind, session.reason ?? null];
+        });
+    } finally {
+      db.close(true);
+    }
+  } catch (error) {
+    terminals = String(error);
+  }
+  return JSON.stringify({
+    upgradeState: (await text(join("upgrade", "state.json"))).slice(0, 300),
+    controller: controller?.state() ?? null,
+    peers: evidence?.state() ?? null,
+    terminals,
+    writerEvents: (await text("writer-events.jsonl")).slice(-600),
+    serviceError: (await text("service-stderr.log"))
+      .split("\n")
+      .filter((line) => !line.startsWith("Writer startup timing "))
+      .join("\n")
+      .slice(-2000),
+    scmEvents: (await scmEvents()).slice(-1500),
+  });
 }
 
 const scmEvents = () =>
@@ -371,7 +428,9 @@ async function finishAfterCrash(
     controller?.hit ?? Promise.reject(Error("Missing controller")),
     30000,
     "Upgrade crash barrier",
-  );
+  ).catch(async (error) => {
+    throw Error(`${String(error)} ${await upgradeDiagnostics()}`);
+  });
   if (barrier.point !== crashPoint) throw Error("Reached the wrong upgrade crash barrier");
   // The paused process is the old writer before the pointer changes and the unpublished target
   // after it, so the barrier itself names the process to terminate.
@@ -654,12 +713,28 @@ afterEach(async () => {
   if (peer) await peer.close();
   peer = undefined;
   if (manager) {
-    await manager.remove().catch(() => {});
-    if (process.platform === "win32") console.info("Windows SCM evidence", await scmEvents());
-    await removeFixtureState(join(fixture.root, "service-1"));
+    try {
+      await removeService(manager, !caseCompleted);
+    } finally {
+      if (process.platform === "win32") console.info("Windows SCM evidence", await scmEvents());
+      await removeFixtureState(join(fixture.root, "service-1"));
+    }
   }
   manager = undefined;
-}, 60000);
+}, 120000);
+
+// A case that failed can leave a writer that will not stop, and stopping it politely can then
+// wait for as long as the hook lasts. Its processes are ended first, so that the next case starts
+// on a free service name and an empty directory.
+async function removeService(service: ReturnType<typeof nativeService>, forced: boolean) {
+  if (forced) {
+    const record = await service.inspect().catch(() => null);
+    if (record?.kind === "owned")
+      for (const pid of new Set([record.managerPid, record.process]))
+        if (typeof pid === "number") await killWriter(pid).catch(() => {});
+  }
+  await service.remove();
+}
 
 afterAll(async () => {
   if (fixture) await down(fixture.root);
@@ -801,46 +876,37 @@ async function prepareService() {
     );
 }
 
-test.skipIf(!directory)(
+upgradeCase(
   "1. Before pointer change: backup is complete and the original command finishes",
   async () => {
-    await prepareService();
     await doUpgrade("backupVerified");
   },
-  180000,
 );
 
-test.skipIf(!directory)(
+upgradeCase(
   "2. After pointer change: the target restarts and completes both migrations",
   async () => {
-    await prepareService();
     await doUpgrade("pointerSelected");
   },
-  180000,
 );
 
-test.skipIf(!directory)(
+upgradeCase(
   "3. Before step commit: SQLite rolls back rows and ledger, then applies once",
   async () => {
-    await prepareService();
     await doUpgrade("beforeStepCommit");
   },
-  180000,
 );
 
-test.skipIf(!directory)(
+upgradeCase(
   "4. Between migration commits: recovery resumes from the committed ledger prefix",
   async () => {
-    await prepareService();
     await doUpgrade("afterStepCommit");
   },
-  180000,
 );
 
-test.skipIf(!directory)(
+upgradeCase(
   "5. After final format commit: target continues and older binary refuses future data",
   async () => {
-    await prepareService();
     const started = await beginUpgrade("finalHeaderCommitted");
     await finishAfterCrash(started, "finalHeaderCommitted");
     await manager?.remove();
@@ -869,13 +935,11 @@ test.skipIf(!directory)(
     expect(stderr ?? "").toContain("futureFormat");
     expect(await databaseImage()).toEqual(before);
   },
-  180000,
 );
 
-test.skipIf(!directory)(
+upgradeCase(
   "6. Definite target health failure restores only the matching verified backup",
   async () => {
-    await prepareService();
     const started = await beginUpgrade(null, true);
     await waitForRelease(started.current, started.previousVersion);
     expect((await readActiveRelease(fixture.spec.root)).version).toBe(started.previousVersion);
@@ -907,5 +971,4 @@ test.skipIf(!directory)(
     }
     await assertRecoveredWork(started);
   },
-  180000,
 );
