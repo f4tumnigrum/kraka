@@ -51,6 +51,7 @@ type UpgradeRequest = Extract<SignedRequest, { method: "environment.upgrade" }>;
 type RequestStart = (request: {
   stateDirectory: string;
   expectedVersion: string;
+  restart?: boolean;
 }) => Promise<unknown>;
 
 function digest(bytes: Uint8Array) {
@@ -395,6 +396,7 @@ export class UpgradeRuntime {
     await requestStart({
       stateDirectory: writer.stateDirectory,
       expectedVersion: state.target.version,
+      restart: true,
     });
     if ((await readActiveRelease(installRoot)).version !== state.target.version)
       throw Error("Service restart did not select the target release");
@@ -634,7 +636,7 @@ export async function prepareUpgradeBoot(input: {
       });
       if (state.phase === "verified")
         await fixtureBarrier(stateDirectory, "pointerSelected", state.commandId);
-      await requestStart({ stateDirectory, expectedVersion: state.target.version });
+      await requestStart({ stateDirectory, expectedVersion: state.target.version, restart: true });
       restartRequested = true;
       throw Error("Target service restart was requested");
     }
@@ -727,7 +729,11 @@ export async function prepareUpgradeBoot(input: {
         version: state.previous.version,
         digest: state.previous.digest,
       });
-      await requestStart({ stateDirectory, expectedVersion: state.previous.version });
+      await requestStart({
+        stateDirectory,
+        expectedVersion: state.previous.version,
+        restart: true,
+      });
       restartRequested = true;
       throw Error("Previous service restart was requested");
     }
