@@ -52,6 +52,7 @@ export * from "./local-diff";
 export * from "./migrations";
 export * from "./ordinary-stop";
 export * from "./pairing";
+export { abandonedPreflightScratch, releasePreflightScratch } from "./publication-scratch";
 export type { EditableQueue } from "./queue";
 export type { InputQueue } from "./queue";
 export type { QueueEvent } from "./queue";

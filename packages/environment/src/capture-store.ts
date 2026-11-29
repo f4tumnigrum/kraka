@@ -1,7 +1,7 @@
 import { readManaged } from "./worktree-storage";
 import { measureCaptureBoundary } from "./capture-timing";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { lstatSync, rmSync } from "node:fs";
+import { lstatSync } from "node:fs";
 import {
   FileOwnershipSchema,
   CaptureIdSchema,
@@ -42,6 +42,7 @@ import {
 } from "./capture-storage";
 import { DirectoryWriters, type LeaseKey } from "./directory-lease";
 import { physicalDirectory } from "./project-directory";
+import { removalHeld, removeTree } from "./remove-tree";
 import { readThread, readRound, type FirstSendStore } from "./first-send-store";
 import { advanceQueue } from "./input-store";
 import { transitionRound } from "./round";
@@ -139,19 +140,17 @@ export class RoundCaptures {
       ...(binding.kind === "projectRoot" ? { projectRoot: binding } : {}),
     });
   }
-  private clean(path: string) {
+  private async clean(path: string) {
     try {
-      rmSync(path, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+      await removeTree(path);
     } catch (error) {
-      if (
-        process.platform !== "win32" ||
-        !(error instanceof Error) ||
-        !("code" in error) ||
-        !["EBUSY", "EPERM", "ENOTEMPTY"].includes(String(error.code))
-      )
-        throw error;
-      // The cleanup row was committed with the boundary. Restart can finish it.
-      console.warn("Checkpoint scratch cleanup deferred", error.message);
+      if (process.platform !== "win32" || !removalHeld(error)) throw error;
+      // Still held after the retries. The cleanup row was committed with the boundary, so the
+      // next writer start finishes it.
+      console.warn(
+        "Checkpoint scratch cleanup deferred",
+        error instanceof Error ? error.message : String(error),
+      );
       return;
     }
     this.store.db.run("DELETE FROM capture_cleanup WHERE path=?", [path]);
@@ -545,7 +544,7 @@ export class RoundCaptures {
         }),
       )();
     }
-    this.clean(tmp);
+    await this.clean(tmp);
     await this.hook?.("settled", boundary, state);
   }
 

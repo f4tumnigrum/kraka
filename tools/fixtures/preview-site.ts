@@ -1,5 +1,4 @@
 import { createServer, type Socket } from "node:net";
-import { existsSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { join } from "node:path";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -38,7 +37,7 @@ import { accepted } from "./first-send";
 import { installedDirectory, ownerPrompt, pairingRecord, startInstalled } from "./installed";
 import { git } from "./isolated-start";
 import { commandId, connectDevice, startPairedProject } from "./paired-project";
-import { terminate, within } from "./replay-process";
+import { terminate, within, removeFixtureState } from "./replay-process";
 import { Journal } from "./route-network";
 import { verifyGone } from "./terminal-live";
 
@@ -284,14 +283,14 @@ export async function startPreviewSite({
   await mkdir(home);
   // The environment browser needs the user's real home: on macOS a browser started with an
   // empty one never sends a request. The shell's own startup files are kept out separately.
-  // The terminal starts the account shell, which Bun reads from SHELL. A container's exec sets none.
-  const accountShell =
-    process.platform === "win32" || process.env.SHELL
-      ? {}
-      : { SHELL: existsSync("/bin/bash") ? "/bin/bash" : "/bin/sh" };
+  // The daemon starts without SHELL, as under a container's exec or a service manager, so the
+  // terminal has to find the account shell itself.
+  const inherited = Object.fromEntries(
+    Object.entries(site.env).filter(([name]) => name !== "SHELL"),
+  );
   const env = {
-    ...site.env,
-    ...accountShell,
+    ...inherited,
+    PATH: site.env.PATH,
     ZDOTDIR: home,
     HISTFILE: join(home, "history"),
     KRAKA_CLIENT_DIR: clientDir,
@@ -341,14 +340,7 @@ export async function startPreviewSite({
     });
     for (const child of children) await step(() => verifyGone(child));
     // On Windows the browser's last helpers can release the profile a moment after they exit.
-    await step(() =>
-      rm(join(installed.state, "preview-profiles"), {
-        recursive: true,
-        force: true,
-        maxRetries: 20,
-        retryDelay: 250,
-      }),
-    );
+    await step(() => removeFixtureState(join(installed.state, "preview-profiles")));
     for (const socket of sockets) socket.destroy();
     await new Promise<void>((done) => bridge.close(() => done()));
     await rm(bridgeDir, { recursive: true, force: true });
@@ -607,9 +599,7 @@ export async function startPreviewSite({
           });
         }
         if (receipt.kind !== "accepted")
-          throw Error(
-            `Terminal did not open: ${JSON.stringify(receipt)}; account shell ${env.SHELL ?? "unset"}`,
-          );
+          throw Error(`Terminal did not open: ${JSON.stringify(receipt)}`);
         const session = accepted(receipt, "terminalSession").session;
         if (session.kind !== "running") throw Error("Missing live shell");
         await until(

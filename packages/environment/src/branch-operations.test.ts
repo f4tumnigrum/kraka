@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as v from "valibot";
@@ -13,6 +13,7 @@ import {
   validateBranchRef,
 } from "./branch-operations";
 import { privateHooks } from "./private-git";
+import { removeFixtureState } from "../../../tools/fixtures/replay-process";
 
 function git(directory: string, ...args: string[]) {
   const result = Bun.spawnSync(["git", "-C", directory, ...args], {
@@ -98,13 +99,13 @@ async function fixture(
     git(other, "config", "core.eol", "lf");
     await run({ root, repo, remote, other, hooks: privateHooks(hooks) });
   } finally {
-    rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    await removeFixtureState(root);
   }
 }
 
 const command = () => v.parse(CommandIdSchema, crypto.randomUUID());
 
-test("a non-switching branch creation leaves the current branch", { timeout: 30000 }, () =>
+test("a non-switching branch creation leaves the current branch", { timeout: 60000 }, () =>
   fixture(async ({ repo, hooks }) => {
     const active = lease(repo, command());
     const result = await createBranchInCheckout({
@@ -125,7 +126,7 @@ test("a non-switching branch creation leaves the current branch", { timeout: 300
   }),
 );
 
-test("a switching branch creation returns the newly checked-out branch", { timeout: 30000 }, () =>
+test("a switching branch creation returns the newly checked-out branch", { timeout: 60000 }, () =>
   fixture(async ({ repo, hooks }) => {
     const result = await createBranchInCheckout({
       lease: lease(repo, command()),
@@ -150,7 +151,7 @@ test("a switching branch creation returns the newly checked-out branch", { timeo
   }),
 );
 
-test("a dirty checkout preserves its files", { timeout: 30000 }, () =>
+test("a dirty checkout preserves its files", { timeout: 60000 }, () =>
   fixture(async ({ repo, hooks }) => {
     await createBranchInCheckout({
       lease: lease(repo, command()),
@@ -180,7 +181,7 @@ test("a dirty checkout preserves its files", { timeout: 30000 }, () =>
   }),
 );
 
-test("a divergent pull preserves HEAD", { timeout: 30000 }, () =>
+test("a divergent pull preserves HEAD", { timeout: 60000 }, () =>
   fixture(async ({ repo, other, hooks }) => {
     git(repo, "branch", "--set-upstream-to=origin/main", "main");
     writeFileSync(join(other, "value.txt"), "remote commit\n");
@@ -206,7 +207,7 @@ test("a divergent pull preserves HEAD", { timeout: 30000 }, () =>
   }),
 );
 
-test("shared threads read the branch Git checked out", { timeout: 30000 }, () =>
+test("shared threads read the branch Git checked out", { timeout: 60000 }, () =>
   fixture(async ({ repo, root, hooks }) => {
     await createBranchInCheckout({
       lease: lease(repo, command()),
@@ -230,7 +231,7 @@ test("shared threads read the branch Git checked out", { timeout: 30000 }, () =>
   }),
 );
 
-test("a tracking checkout follows its remote and fast-forwards", { timeout: 30000 }, () =>
+test("a tracking checkout follows its remote and fast-forwards", { timeout: 60000 }, () =>
   fixture(async ({ repo, other, hooks }) => {
     const localCreated = await createBranchInCheckout({
       lease: lease(repo, command()),

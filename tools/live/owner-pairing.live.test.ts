@@ -1,7 +1,7 @@
 // Live cases 4; required groups []
 // Live env KRAKA_REQUIRED_PAIRING_CASES=1
 import { afterAll, beforeAll, describe, expect, onTestFinished, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { connect } from "node:net";
 import { randomBytes } from "node:crypto";
@@ -26,7 +26,7 @@ import {
   pairingConnection,
   openDeviceCredentials,
 } from "../../packages/cli-client/src";
-import { withState, within } from "../fixtures/replay-process";
+import { withState, within, removeFixtureState } from "../fixtures/replay-process";
 import {
   startPairedProject,
   commandId,
@@ -334,9 +334,9 @@ function pairedDeviceCase(
         await fixture?.close();
       } finally {
         lifetime.abort();
-        if (dir) await rm(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 50 });
+        if (dir) await removeFixtureState(dir);
       }
-    }, 20000);
+    }, 60000);
     test(title, async () => {
       if (!fixture) throw Error("Paired device unavailable");
       await run(fixture, stage);
