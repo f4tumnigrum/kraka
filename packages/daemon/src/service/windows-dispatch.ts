@@ -1,93 +1,149 @@
-import { dlopen, JSCallback } from "bun:ffi";
-import { join } from "node:path";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { dlopen, JSCallback, ptr } from "bun:ffi";
+import { Worker } from "node:worker_threads";
+import { channel } from "node:diagnostics_channel";
 import { readActiveRelease } from "@kraka/client-runtime/installed-release";
 import { InstancePublicationSchema, readInstancePublication } from "@kraka/environment";
 import * as v from "valibot";
 import type { ServiceSpec } from "./native";
-declare const KRAKA_SERVICE_DLL: string;
+import dispatcherSource from "./windows-dispatch-worker.txt" with { type: "text" };
+
+const serviceName = Buffer.from("Kraka\0", "utf16le");
+const status = { stopped: 1, starting: 2, stopping: 3, running: 4 } as const;
+const control = { stop: 1, interrogate: 4, shutdown: 5 } as const;
+const trace = channel("kraka.service-manager");
 
 export async function dispatchWindowsService(spec: ServiceSpec) {
-  const temp = await mkdtemp(join(tmpdir(), "kraka-scm-"));
-  const file = join(temp, "service.dll");
-  try {
-    await writeFile(file, Buffer.from(KRAKA_SERVICE_DLL, "base64"), { flag: "wx" });
-    const dll = dlopen(file, {
-      service_begin: { args: ["function", "function", "function"], returns: "int" },
-      service_finished: { args: [], returns: "int" },
-      service_ready: { args: [], returns: "void" },
-      service_end: { args: ["u32"], returns: "void" },
-    });
-    const start = Promise.withResolvers<void>(),
-      stop = Promise.withResolvers<void>(),
-      exit = Promise.withResolvers<void>();
-    const cb = (fn: () => void) =>
-      new JSCallback(fn, { args: [], returns: "void", threadsafe: true });
-    const started = cb(start.resolve),
-      stopped = cb(stop.resolve),
-      ended = cb(exit.resolve);
-    // The native dispatch thread is outside Bun's event loop.
-    const keepAlive = setInterval(() => {}, 2147483647);
-    try {
-      if (!dll.symbols.service_begin(started.ptr, stopped.ptr, ended.ptr))
-        throw Error("SCM dispatcher unavailable");
-      await Promise.race([
-        start.promise,
-        exit.promise.then(() => {
-          throw Error("SCM did not start this process");
-        }),
-      ]);
+  const { symbols: scm } = dlopen("advapi32.dll", {
+    RegisterServiceCtrlHandlerExW: { args: ["ptr", "function", "ptr"], returns: "u64" },
+    SetServiceStatus: { args: ["u64", "ptr"], returns: "i32" },
+  });
+  const { symbols: kernel } = dlopen("kernel32.dll", {
+    GetLastError: { args: [], returns: "u32" },
+  });
+  const started = Promise.withResolvers<void>(),
+    stopping = Promise.withResolvers<void>();
+  let handle = 0n,
+    state: number = status.starting;
+  function report(next: number, error = 0) {
+    const pending = next === status.starting || next === status.stopping;
+    const fields = new Uint32Array([
+      0x10,
+      next,
+      next === status.running ? 1 | 4 : 0,
+      error,
+      0,
+      pending ? 1 : 0,
+      pending ? 30000 : 0,
+    ]);
+    if (!scm.SetServiceStatus(handle, ptr(fields)))
+      throw Error(`SetServiceStatus(${next}) failed (${kernel.GetLastError()})`);
+    state = next;
+    trace.publish({ kind: "status", state, error });
+  }
+  const handler = new JSCallback(
+    (code: number) => {
+      trace.publish({ kind: "control", code });
       try {
-        const current = await readActiveRelease(spec.root);
-        const child = Bun.spawn(
-          [current.executable, "service", "worker", "--state-dir", spec.stateDirectory],
-          { stdin: "pipe", stdout: "pipe", stderr: "ignore" },
-        );
-        try {
-          const published = await readReady(child.stdout);
-          const observed = await readInstancePublication(spec.stateDirectory);
-          if (
-            !observed ||
-            observed.pid !== child.pid ||
-            observed.version !== current.version ||
-            !Bun.deepEquals(observed, published)
-          )
-            throw Error("Service writer unavailable");
-          dll.symbols.service_ready();
-          await Promise.race([
-            stop.promise,
-            child.exited.then(() => {
-              throw Error("Service writer exited");
-            }),
-          ]);
-        } finally {
-          if (child.exitCode === null) {
-            child.stdin.write("stop-owned\n");
-            await child.stdin.end();
-          }
-          await child.exited;
-        }
-        dll.symbols.service_end(0);
-      } catch (error) {
-        dll.symbols.service_end(1);
-        throw error;
-      } finally {
-        await exit.promise;
+        if ((code === control.stop || code === control.shutdown) && state === status.running) {
+          report(status.stopping);
+          stopping.resolve();
+        } else if (code === control.interrogate) report(state);
+        return 0;
+      } catch (e) {
+        stopping.reject(e);
+        return 1;
       }
-    } finally {
-      while (!dll.symbols.service_finished())
-        await new Promise<void>((resolve) => setImmediate(resolve));
-      clearInterval(keepAlive);
-      started.close();
-      stopped.close();
-      ended.close();
-      dll.close();
-    }
+    },
+    { args: ["u32", "u32", "ptr", "ptr"], returns: "u32", threadsafe: true },
+  );
+  const main = new JSCallback(
+    () => {
+      trace.publish({ kind: "serviceMain" });
+      try {
+        handle = scm.RegisterServiceCtrlHandlerExW(ptr(serviceName), handler.ptr, null);
+        if (!handle) throw Error(`RegisterServiceCtrlHandlerExW failed (${kernel.GetLastError()})`);
+        report(status.starting);
+        started.resolve();
+      } catch (e) {
+        started.reject(e);
+      }
+    },
+    { args: ["u32", "ptr"], returns: "void", threadsafe: true },
+  );
+  // The dispatch call blocks until SCM releases the process. Keep the callback
+  // owners on the event loop and both entries of SERVICE_TABLE_ENTRYW alive.
+  const table = new BigUint64Array(new SharedArrayBuffer(32));
+  if (!main.ptr) throw Error("ServiceMain callback unavailable");
+  table.set([BigInt(ptr(serviceName)), BigInt(main.ptr)]);
+  trace.publish({ kind: "dispatchRequested", bun: Bun.version });
+  const worker = new Worker(dispatcherSource, { eval: true, workerData: table.buffer });
+  const exited = new Promise<void>((resolve, reject) => {
+    worker.on("message", (error: number) => {
+      trace.publish({ kind: "dispatcherReturned", error });
+      if (error) reject(Error(`StartServiceCtrlDispatcherW failed (${error})`));
+    });
+    worker.once("error", reject);
+    worker.once("exit", (code) =>
+      code === 0 ? resolve() : reject(Error(`Dispatcher worker exited (${code})`)),
+    );
+  });
+  const earlyExit = exited.then(() => {
+    throw Error("SCM dispatcher exited before the writer stopped");
+  });
+  try {
+    await Promise.race([started.promise, earlyExit]);
+    await runWriter(
+      spec,
+      () => report(status.running),
+      Promise.race([stopping.promise, earlyExit]),
+    );
+    report(status.stopped);
+  } catch (error) {
+    trace.publish({ kind: "failed", error: String(error) });
+    if (handle && state !== status.stopped) report(status.stopped, 1);
+    throw error;
   } finally {
-    await rm(temp, { recursive: true, force: true });
+    try {
+      await exited;
+    } finally {
+      main.close();
+      handler.close();
+    }
   }
 }
+
+async function runWriter(spec: ServiceSpec, ready: () => void, stop: Promise<void>) {
+  const current = await readActiveRelease(spec.root);
+  const child = Bun.spawn(
+    [current.executable, "service", "worker", "--state-dir", spec.stateDirectory],
+    { stdin: "pipe", stdout: "pipe", stderr: "ignore" },
+  );
+  try {
+    const published = await readReady(child.stdout);
+    const observed = await readInstancePublication(spec.stateDirectory);
+    if (
+      !observed ||
+      observed.pid !== child.pid ||
+      observed.version !== current.version ||
+      !Bun.deepEquals(observed, published)
+    )
+      throw Error("Service writer unavailable");
+    ready();
+    await Promise.race([
+      stop,
+      child.exited.then(() => {
+        throw Error("Service writer exited");
+      }),
+    ]);
+  } finally {
+    if (child.exitCode === null) {
+      child.stdin.write("stop-owned\n");
+      await child.stdin.end();
+    }
+    await child.exited;
+  }
+}
+
 async function readReady(stream: ReadableStream<Uint8Array>) {
   const reader = stream.getReader(),
     decoder = new TextDecoder();

@@ -15,4 +15,14 @@ channel("kraka.directory-writer").subscribe((raw) => {
     mode: 0o600,
   });
 });
+const stateDirAt = process.argv.indexOf("--state-dir");
+if (process.platform === "win32" && stateDirAt >= 0) {
+  const directory = process.argv[stateDirAt + 1];
+  if (directory)
+    channel("kraka.service-manager").subscribe((raw) => {
+      appendFileSync(join(directory, "scm-events.jsonl"), JSON.stringify(raw) + "\n", {
+        mode: 0o600,
+      });
+    });
+}
 await import("../../packages/daemon/src/index");

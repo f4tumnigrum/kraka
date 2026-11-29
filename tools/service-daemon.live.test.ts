@@ -75,7 +75,15 @@ describe.skipIf(!dir)("native service", () => {
   }, 60000);
   afterEach(async () => {
     if (!f) return;
-    await nativeService(f.spec).remove();
+    try {
+      await nativeService(f.spec).remove();
+    } finally {
+      if (process.platform === "win32") {
+        const file = join(f.spec.stateDirectory, "scm-events.jsonl");
+        if (await Bun.file(file).exists())
+          console.info("Windows SCM evidence", await readFile(file, "utf8"));
+      }
+    }
     await rm(dirname(f.spec.stateDirectory), { recursive: true, force: true });
   }, 60000);
   afterAll(async () => {
