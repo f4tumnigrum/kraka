@@ -73,7 +73,12 @@ export type AdapterRejectedReason =
 /** Expected operational failures are values. An adapter implementation bug throws as a program error. */
 export type AdapterCallResult<T> =
   | { kind: "ok"; value: T }
-  | { kind: "rejected"; reason: AdapterRejectedReason; message: string | null };
+  | {
+      kind: "rejected";
+      reason: AdapterRejectedReason;
+      message: string | null;
+      resetAt?: number | null;
+    };
 
 export type AdapterInstance<F extends AdapterFamily = AdapterFamily> = {
   family: F;
@@ -198,7 +203,7 @@ type ServiceCommand =
       { kind: "setModelOptions"; options: SessionSetup["model"]["options"] }
     >
   | Service<"reportTokenUsage", { kind: "usage"; scope: "round" | "session" }>
-  | Service<"reportQuota", { kind: "quota" }>
+  | Service<"reportQuota", { kind: "quota"; signal?: AbortSignal }>
   | Service<"reportCost", { kind: "cost"; scope: "round" | "session" }>
   | Service<
       "compactContext",
@@ -223,9 +228,21 @@ type ServiceCommand =
 export type ServiceRequest = ServiceCommand["request"];
 export type InstanceServiceCommand = Extract<
   ServiceCommand,
-  { capability: "generateText" | "startLogin" | "checkAuthentication" | "listModels" }
+  {
+    capability:
+      | "reportQuota"
+      | "generateText"
+      | "startLogin"
+      | "checkAuthentication"
+      | "listModels";
+  }
 >;
 type InstanceResults = {
+  reportQuota: {
+    account: string;
+    mode: "full" | "partial";
+    windows: import("@kraka/protocol").QuotaWindow[];
+  };
   startLogin: LoginResult;
   checkAuthentication: AuthenticationResult;
   listModels: ModelCatalog;
@@ -401,7 +418,14 @@ export type AdapterEventPayload =
       patch: string | null;
     }
   | {
+      kind: "quotaUpdated";
+      attemptId: AttemptId;
+      account: string;
+      windows: import("@kraka/protocol").QuotaWindow[];
+    }
+  | {
       kind: "usageUpdated";
+      sourceId?: string;
       attemptId: AttemptId;
       scope: "step" | "round" | "session";
       counters: Readonly<Record<string, number | null>>;

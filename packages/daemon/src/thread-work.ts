@@ -1,3 +1,4 @@
+import { AccountQuota, type QuotaOptions } from "./account-quota";
 import { ExecutorToolHost } from "./executor-tool-host";
 import { prepareForkSession } from "./fork-session";
 import { executorTransitions } from "./session-transitions";
@@ -67,6 +68,8 @@ export type ReplayWriter<H extends object> = {
   confirmFencedAbsence?: (id: import("@kraka/protocol").DeliveryId) => Promise<boolean>;
 } | null;
 export type WriterLifecycle = {
+  quota?: QuotaOptions;
+  usageCommitted?: (thread: ThreadId, round: RoundId) => void;
   loginClock?: import("./instance-login").LoginClock;
   families?: readonly import("@kraka/environment").ExecutorFamily[];
   accessHost?: Awaited<ReturnType<typeof openAccessHost>>;
@@ -102,6 +105,12 @@ export function threadWork<H extends object>(
   lifecycle?: WriterLifecycle,
   stops = new OrdinaryStops(transaction),
 ) {
+  const accountQuota = new AccountQuota(
+    transaction,
+    executors,
+    lifecycle?.quota,
+    transaction.services.accountUsage,
+  );
   const toolHost = new ExecutorToolHost(
     transaction,
     authHost.store,
@@ -442,6 +451,9 @@ export function threadWork<H extends object>(
             stops,
             steers,
             ready,
+            lifecycle?.quota?.clock.now,
+            accountQuota,
+            lifecycle?.usageCommitted,
             toolHost,
           );
         } else if (pendingFork(transaction, threadId)?.state === "pending") return;
@@ -513,6 +525,7 @@ export function threadWork<H extends object>(
       lifecycle?.settingReply,
       reportPermissions,
       lifecycle?.beforeInputReceipt,
+      accountQuota,
       toolHost,
     );
 
@@ -600,6 +613,7 @@ export function threadWork<H extends object>(
   timer.unref();
   return {
     openThread,
+    accountQuota,
     startAndSchedule,
     startThread,
     schedule,
@@ -624,6 +638,7 @@ export function threadWork<H extends object>(
       clearInterval(timer);
       const gitStopped = gitStatusCache.close();
       controller.abort();
+      await accountQuota.refreshes.close();
 
       await Promise.allSettled([
         gitStopped,

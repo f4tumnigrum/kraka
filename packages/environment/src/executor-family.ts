@@ -133,6 +133,8 @@ export interface FamilyProbe
   canStartWithUnknownAccountAndModel?: boolean;
   declaration: CapabilityDeclaration;
   retryAt: number;
+  /** Redacted metering identity verified by this family. */
+  quotaAccount?: string | null;
   /** Stable identity for a session resumed after a process restart. */
   bindingContext: string;
   sessionTransition?: {
