@@ -25,6 +25,15 @@ export function nativeCommand(argv: string[], allowFailure = false) {
     error: result.stderr.toString().trim(),
   };
 }
+function processExited(pid: number) {
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ESRCH") return true;
+    throw Error("Could not confirm that the previous launchd service process exited.");
+  }
+}
 export const invalidPath = (s: string) =>
   Array.from(s).some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127);
 const escapeXML = (s: string) =>
@@ -102,6 +111,34 @@ export function unixService(spec: ServiceSpec) {
       overridden: !!props.DropInPaths,
     };
   }
+  function loadAgent() {
+    const result = nativeCommand(["launchctl", "bootstrap", domain, file], true);
+    if (result.code !== 0)
+      throw Error(
+        "launchd could not load com.kraka.daemon from its LaunchAgents file. Check the installed launcher and the signed-in user's launchd session, then retry service install.",
+      );
+  }
+  async function unloadAgent() {
+    const previous = registration();
+    if (!previous.present) return;
+    if (previous.path !== file) throw Error("serviceConflict");
+    const result = nativeCommand(["launchctl", "bootout", job], true);
+    const deadline = performance.now() + 30_000;
+    for (;;) {
+      const current = registration();
+      if (current.present && current.path !== file) throw Error("serviceConflict");
+      if (!current.present && (!previous.pid || processExited(previous.pid))) return;
+      if (result.code !== 0 && result.code !== 5)
+        throw Error(
+          "launchd could not unload com.kraka.daemon. Check the signed-in user's launchd session before retrying.",
+        );
+      if (performance.now() >= deadline)
+        throw Error(
+          "launchd has not finished unloading com.kraka.daemon. Retry after the previous service exits.",
+        );
+      await Bun.sleep(50);
+    }
+  }
   async function inspect(): Promise<ManagerRecord> {
     const manager = registration();
     if (
@@ -136,10 +173,10 @@ export function unixService(spec: ServiceSpec) {
       await writeFile(temp, definition, { flag: "wx", mode: 0o600 });
       const r = await inspect();
       if (repair ? r.kind !== "owned" : r.kind !== "absent") throw Error("serviceConflict");
-      if (repair && mac && registration().present) nativeCommand(["launchctl", "bootout", job]);
+      if (repair && mac) await unloadAgent();
       if (repair) await rename(temp, file);
       else await link(temp, file);
-      if (mac) nativeCommand(["launchctl", "bootstrap", domain, file]);
+      if (mac) loadAgent();
       else {
         ctl("daemon-reload");
         ctl("enable", label);
@@ -154,8 +191,14 @@ export function unixService(spec: ServiceSpec) {
     repair: () => write(true),
     async start(restart: boolean) {
       if (mac) {
-        if (!registration().present) nativeCommand(["launchctl", "bootstrap", domain, file]);
-        else nativeCommand(["launchctl", "kickstart", ...(restart ? ["-k"] : []), job]);
+        if (!registration().present) loadAgent();
+        else if (
+          nativeCommand(["launchctl", "kickstart", ...(restart ? ["-k"] : []), job], true).code !==
+          0
+        )
+          throw Error(
+            "launchd could not start com.kraka.daemon. Check the service registration with service status.",
+          );
       } else ctl(restart ? "restart" : "start", label);
     },
     async remove() {
@@ -163,7 +206,7 @@ export function unixService(spec: ServiceSpec) {
       if (record.kind === "absent") return;
       if (record.kind !== "owned") throw Error("serviceConflict");
       if (mac) {
-        if (registration().present) nativeCommand(["launchctl", "bootout", job]);
+        await unloadAgent();
       } else ctl("disable", "--now", label);
       await rm(file);
       if (!mac) ctl("daemon-reload");
