@@ -6,6 +6,8 @@ import { Database } from "bun:sqlite";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
+import { createInterface } from "node:readline";
+import { Readable } from "node:stream";
 import * as v from "valibot";
 import {
   acceptFirstInput,
@@ -23,8 +25,8 @@ import {
 } from "@kraka/protocol";
 import { connectDevice, commandId } from "./fixtures/paired-project";
 import { seed } from "./fixtures/service-client";
-import { within } from "./fixtures/replay-process";
-import { sampleRequest } from "./fixtures/replay-process";
+import { sampleRequest, terminate, within } from "./fixtures/replay-process";
+import { Journal } from "./fixtures/route-network";
 import { manifest, down, windowsFixture, specFor } from "./service-fixture";
 import { nativeService } from "../packages/daemon/src/service/host";
 import daemonPackage from "../packages/daemon/package.json";
@@ -411,7 +413,84 @@ async function assertCommittedState(started: Awaited<ReturnType<typeof beginUpgr
       BigInt(session.generation) > BigInt(started.terminal.generation),
   );
   expect(old).toMatchObject({ kind: "exited", reason: "environmentStopped" });
-  expect(next).toMatchObject({ kind: "running", head: "0" });
+  if (old?.kind !== "exited" || next?.kind !== "running")
+    throw Error("Terminal generation recovery incomplete " + JSON.stringify(report.result));
+  expect(next).toMatchObject({
+    generation: String(BigInt(old.generation) + 1n),
+    previous: { generation: old.generation, head: old.head, reason: "environmentRestart" },
+  });
+  expect(next.process).not.toEqual(old.process);
+  // Each generation counts its own bytes from zero, and the head of the new one moves as soon as
+  // its shell prints a prompt. The origin is therefore read from an attach at zero: a generation
+  // that began anywhere else would answer with a gap or a later snapshot.
+  expect(await firstTerminalBlock(next)).toMatchObject({
+    kind: "terminal.snapshot",
+    retainedFrom: "0",
+    from: "0",
+  });
+}
+
+async function firstTerminalBlock(session: { terminalId: string; generation: string }) {
+  const env = { ...process.env, KRAKA_CLIENT_DIR: service.site.client };
+  const child = Bun.spawn(
+    [
+      fixture.executable,
+      "terminal",
+      "attach",
+      "--state-dir",
+      service.site.state,
+      "--thread",
+      service.threadId,
+      "--terminal",
+      session.terminalId,
+      "--generation",
+      session.generation,
+      "--after",
+      "0",
+    ],
+    { env, stdin: "ignore", stdout: "pipe", stderr: "pipe" },
+  );
+  const stderr = new Response(child.stderr).text();
+  const seen = new Journal<unknown>();
+  const reader = createInterface({ input: Readable.fromWeb(child.stdout) });
+  reader.on("line", (line) => seen.push(JSON.parse(line)));
+  const bound = v.object({
+    kind: v.literal("accepted"),
+    result: v.object({ kind: v.literal("subscriptionOpened"), subscriptionId: v.string() }),
+  });
+  const block = v.object({ kind: v.picklist(["terminal.snapshot", "terminal.gap"]) });
+  try {
+    const observed = (async () => {
+      const { subscriptionId } = v.parse(
+        bound,
+        await seen.until((record) => v.is(bound, record), 0, 15000),
+      ).result;
+      const first = await seen.until((record) => v.is(block, record), 0, 15000);
+      return { subscriptionId, first };
+    })();
+    const { subscriptionId, first } = await Promise.race([
+      observed,
+      child.exited.then(async (code) => {
+        throw Error(`Terminal attach ended (${code}) before its first block: ${await stderr}`);
+      }),
+    ]);
+    const detach = Bun.spawn(
+      [fixture.executable, "terminal", "detach", "--subscription", subscriptionId],
+      {
+        env,
+        stdin: "ignore",
+        stdout: "ignore",
+        stderr: "pipe",
+      },
+    );
+    const [code, error] = await Promise.all([detach.exited, new Response(detach.stderr).text()]);
+    if (code !== 0) throw Error("Terminal detach failed: " + error);
+    await within(child.exited, 5000, "Owning terminal attach exit");
+    return first;
+  } finally {
+    reader.close();
+    await terminate(child);
+  }
 }
 
 async function doUpgrade(point: CrashPoint) {
