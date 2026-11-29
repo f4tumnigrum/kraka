@@ -1,5 +1,6 @@
 import { bindExecutorAdapter, type ExecutorFamily, type FamilyProbe } from "@kraka/environment";
-import { canonicalJson } from "@kraka/protocol";
+import { canonicalJson, type CapabilitySupport } from "@kraka/protocol";
+import { acpHistorySupport } from "./history";
 import { AcpDuplex } from "./rpc";
 import { createAcpTransport } from "./transport";
 import { createAcpAdapter, initializeAcp } from "./adapter";
@@ -19,6 +20,7 @@ export const acpFamily: ExecutorFamily = {
     async function discover(previous?: FamilyProbe): Promise<FamilyProbe> {
       const transport = createAcpTransport();
       const opened = await transport.open(launch);
+      let history: CapabilitySupport | null = null;
       let available = false,
         resumable = false,
         version: string | null = null;
@@ -31,6 +33,7 @@ export const acpFamily: ExecutorFamily = {
             peer.agentCapabilities.loadSession ||
             !!peer.agentCapabilities.sessionCapabilities?.resume;
           version = peer.agentInfo?.version ?? null;
+          history = acpHistorySupport(peer.agentCapabilities);
         } catch {
           /* An incompatible peer cannot accept a session. */
         } finally {
@@ -43,6 +46,7 @@ export const acpFamily: ExecutorFamily = {
         previous?.declaration.version ?? 1,
       );
       if (resumable) declaration.matrix.resumeSessionAfterProcessExit = { kind: "native" };
+      if (history) declaration.matrix.readHistory = history;
       if (previous && !Bun.deepEquals(previous.declaration.matrix, declaration.matrix))
         declaration.version++;
       const probe: FamilyProbe = {
