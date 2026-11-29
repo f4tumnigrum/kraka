@@ -70,6 +70,10 @@ export class ClaudeCodeSessionHandle {
   private handed = false;
   private early: { raw: unknown; observedAt: number }[] = [];
 
+  get processId() {
+    return this.child?.pid ?? null;
+  }
+
   constructor(
     readonly binding: Binding,
     readonly attemptId: Input["attemptId"],

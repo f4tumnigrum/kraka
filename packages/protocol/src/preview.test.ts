@@ -46,9 +46,11 @@ test("a listener remains web-unverified until an explicit configured URL respond
     environmentId: "environment",
     environmentGeneration: generation,
     port: 3000,
+    listeningAddress: { kind: "ipv4", address: "127.0.0.1" },
     observedAt: 101,
     kind: "listening",
     ownership: { kind: "unverified", reason: "registrationMissing" },
+    service: null,
     web: "unverified",
   };
   expect(v.safeParse(PortObservationSchema, observed).success).toBe(true);

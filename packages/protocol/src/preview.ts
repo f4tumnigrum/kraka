@@ -16,9 +16,11 @@ import {
   SubscriptionIdSchema,
   ThreadIdSchema,
 } from "./ids";
-import { DevelopmentUrlSchema } from "./ports";
+import { DevelopmentUrlSchema, PortObservationResultSchema, PortServiceSchema } from "./ports";
 
 const time = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
+const cssPixel = v.pipe(v.number(), v.safeInteger(), v.minValue(1));
+const streamId = v.pipe(v.number(), v.safeInteger(), v.minValue(1), v.maxValue(2_147_483_647));
 function counter<const T extends string>(brand: T) {
   return v.pipe(v.string(), v.regex(/^[1-9][0-9]*$/), v.brand(brand));
 }
@@ -80,6 +82,7 @@ export const PreviewAddressSchema = v.strictObject({
   hostGeneration: HostInstanceIdSchema,
   tabId: PreviewTabIdSchema,
 });
+export const PreviewViewportSchema = v.strictObject({ width: cssPixel, height: cssPixel });
 export const PreviewControlSchema = v.strictObject({
   epoch: PreviewControlEpochSchema,
   owner: v.variant("kind", [
@@ -120,6 +123,7 @@ export const PreviewTabSnapshotSchema = v.strictObject({
   profile: BrowserProfileIdentitySchema,
   availability: v.picklist(["available", "hostDisconnected", "closed"]),
   visibility: v.picklist(["visible", "hidden"]),
+  viewport: v.optional(PreviewViewportSchema),
   navigation: PreviewNavigationSchema,
   control: PreviewControlSchema,
 });
@@ -131,15 +135,38 @@ export const PreviewElementReferenceSchema = v.strictObject({
   elementId: v.pipe(v.string(), v.minLength(1)),
 });
 export const PreviewNavigateSchema = v.strictObject({
-  commandId: CommandIdSchema,
   address: PreviewAddressSchema,
   controlEpoch: PreviewControlEpochSchema,
   navigationId: PreviewNavigationIdSchema,
   requestedUrl: DevelopmentUrlSchema,
-  timeoutMs: v.optional(
-    v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
-    PREVIEW_LIMITS.navigationTimeoutMs,
-  ),
+  /**
+   * Absent means PREVIEW_LIMITS.navigationTimeoutMs. The schema adds no default, because a
+   * signature covers the request exactly as its sender wrote it.
+   */
+  timeoutMs: v.optional(v.pipe(v.number(), v.safeInteger(), v.minValue(1))),
+});
+export const PreviewOpenSchema = v.strictObject({
+  threadId: ThreadIdSchema,
+  service: v.nullish(PortServiceSchema),
+  requestedUrl: DevelopmentUrlSchema,
+  host: PreviewHostSchema,
+  profile: v.optional(BrowserProfileIdentitySchema),
+});
+export const PreviewListSchema = v.strictObject({ threadId: ThreadIdSchema });
+export const PreviewResizeSchema = v.strictObject({
+  address: PreviewAddressSchema,
+  controlEpoch: PreviewControlEpochSchema,
+  ...PreviewViewportSchema.entries,
+});
+export const PreviewTakeControlSchema = v.strictObject({
+  address: PreviewAddressSchema,
+  controlEpoch: PreviewControlEpochSchema,
+});
+export const PreviewReleaseControlSchema = PreviewTakeControlSchema;
+export const PreviewWatchSchema = v.strictObject({
+  address: PreviewAddressSchema,
+  subscriptionId: SubscriptionIdSchema,
+  streamId,
 });
 const condition = v.variant("kind", [
   v.strictObject({
@@ -173,7 +200,17 @@ export const PreviewFrameSchema = v.strictObject({
   subscriptionId: SubscriptionIdSchema,
   frameNumber: PreviewFrameNumberSchema,
   sampledAt: time,
+  byteLength: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
   content: ContentTransferIdSchema,
+});
+export const PreviewStateNotificationSchema = v.strictObject({
+  kind: v.literal("preview.state"),
+  snapshot: PreviewTabSnapshotSchema,
+});
+export const PortObservationsNotificationSchema = v.strictObject({
+  kind: v.literal("port.observations"),
+  threadId: ThreadIdSchema,
+  result: PortObservationResultSchema,
 });
 export const PreviewFrameAckSchema = v.strictObject({
   address: PreviewAddressSchema,
@@ -181,11 +218,16 @@ export const PreviewFrameAckSchema = v.strictObject({
   through: PreviewFrameNumberSchema,
 });
 export type PreviewAddress = v.InferOutput<typeof PreviewAddressSchema>;
+export type PreviewViewport = v.InferOutput<typeof PreviewViewportSchema>;
 export type PreviewControl = v.InferOutput<typeof PreviewControlSchema>;
 export type PreviewTabSnapshot = v.InferOutput<typeof PreviewTabSnapshotSchema>;
 export type PreviewElementReference = v.InferOutput<typeof PreviewElementReferenceSchema>;
 export type PreviewWait = v.InferOutput<typeof PreviewWaitSchema>;
 export type PreviewNavigate = v.InferOutput<typeof PreviewNavigateSchema>;
+export type PreviewOpen = v.InferOutput<typeof PreviewOpenSchema>;
+export type PreviewResize = v.InferOutput<typeof PreviewResizeSchema>;
+export type PreviewTakeControl = v.InferOutput<typeof PreviewTakeControlSchema>;
+export type PreviewWatch = v.InferOutput<typeof PreviewWatchSchema>;
 export type PreviewWaitResult = v.InferOutput<typeof PreviewWaitResultSchema>;
 export type PreviewFrame = v.InferOutput<typeof PreviewFrameSchema>;
 export type PreviewFrameAck = v.InferOutput<typeof PreviewFrameAckSchema>;
@@ -241,13 +283,22 @@ export const previewSchemas = {
   BrowserProfiles: BrowserProfilesSchema,
   BrowserProfileClearResult: BrowserProfileClearResultSchema,
   PreviewAddress: PreviewAddressSchema,
+  PreviewViewport: PreviewViewportSchema,
   PreviewControl: PreviewControlSchema,
   PreviewNavigation: PreviewNavigationSchema,
   PreviewTabSnapshot: PreviewTabSnapshotSchema,
   PreviewElementReference: PreviewElementReferenceSchema,
   PreviewNavigate: PreviewNavigateSchema,
+  PreviewOpen: PreviewOpenSchema,
+  PreviewList: PreviewListSchema,
+  PreviewResize: PreviewResizeSchema,
+  PreviewTakeControl: PreviewTakeControlSchema,
+  PreviewReleaseControl: PreviewReleaseControlSchema,
+  PreviewWatch: PreviewWatchSchema,
   PreviewWait: PreviewWaitSchema,
   PreviewWaitResult: PreviewWaitResultSchema,
   PreviewFrame: PreviewFrameSchema,
+  PreviewStateNotification: PreviewStateNotificationSchema,
+  PortObservationsNotification: PortObservationsNotificationSchema,
   PreviewFrameAck: PreviewFrameAckSchema,
 };

@@ -114,6 +114,7 @@ export const claudeCodeFamily: ExecutorFamily = {
               ...(verifiedCli && { verifiedCli }),
             }),
             (h, setup) => ({
+              processId: () => h.processId,
               requestOpen: (id) => !h.closed && !h.failure && h.approvals.pending.has(id),
               interrupted: () => ({
                 reason: h.failure?.kind ?? "unsafeToRetry",

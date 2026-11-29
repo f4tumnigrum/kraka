@@ -12,6 +12,7 @@ export type AcpLaunchSpec = {
 /** The ACP package owns shared frame transport mechanics. Family packages own versioned frame schemas and translation. */
 export interface AcpTransport<Connection extends AcpConnection> {
   open(spec: AcpLaunchSpec): Promise<AdapterCallResult<Connection>>;
+  processId?(connection: Connection): number | null;
   send(connection: Connection, frame: AcpFrame): Promise<AdapterCallResult<void>>;
   frames(
     connection: Connection,

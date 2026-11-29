@@ -65,6 +65,8 @@ export interface RequestContext {
   settingReply: FixtureSettingReply | undefined;
   watch: ReturnType<typeof watchSettings>;
   fixtureCommand: FixtureThreadCommand | undefined;
+  previewHosts: import("../preview-host").PreviewHostManager;
+  portDiscovery: import("../port-discovery").DevelopmentPortDiscovery;
   beforeTodo: ((id: CommandId, proceed: () => void) => void) | undefined;
   beforeInputReceipt:
     | ((request: SignedRequest, receipt: CommandReceipt, deliver: () => void) => void)

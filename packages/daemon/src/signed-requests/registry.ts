@@ -14,6 +14,7 @@ import { attachment } from "./attachments";
 import { executor } from "./executor";
 import { forgeRead } from "./forge";
 import { settings } from "./settings";
+import { preview } from "./preview";
 import type { Request, RequestContext } from "./context";
 import type { CommandReceipt } from "@kraka/protocol";
 
@@ -75,6 +76,15 @@ const routes = new Map<
   route("input.send", input),
   route("input.steer", roundControl),
   route("project.repositorySource", forgeRead),
+  route("port.observe", preview),
+  route("preview.ackFrame", preview),
+  route("preview.list", preview),
+  route("preview.navigate", preview),
+  route("preview.open", preview),
+  route("preview.releaseControl", preview),
+  route("preview.resize", preview),
+  route("preview.takeControl", preview),
+  route("preview.watch", preview),
   route("round.readStop", roundControl),
   route("round.stop", roundControl),
   route("settings.read", settings),
