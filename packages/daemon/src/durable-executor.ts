@@ -20,6 +20,7 @@ import {
   claimNext,
   recordInputEvidence,
   recordSteerSubmission,
+  recordSteerRead,
   advanceQueue,
   type FirstSendStore,
   type FrozenDelivery,
@@ -33,8 +34,10 @@ export async function resumeBinding(
   savedThreadId: ExecutorBinding["nativeSessionId"] | null,
   expectedEpoch: number,
   attemptId: Round["attempt"]["attemptId"],
+  threadTitle?: string,
 ) {
   const opened = await s.probe.driver(expectedEpoch).open(savedThreadId, attemptId, {
+    ...(threadTitle !== undefined && { threadTitle }),
     workingDirectory: s.cwd,
     additionalDirectories: [],
     environment: {},
@@ -191,7 +194,13 @@ export async function dispatchExecutor(
     return failed("invalidState", "Saved executor changed");
   const { opened } =
     prepared ??
-    (await resumeBinding(selection, saved, previous?.epoch ?? legacy?.epoch ?? 0, attemptId));
+    (await resumeBinding(
+      selection,
+      saved,
+      previous?.epoch ?? legacy?.epoch ?? 0,
+      attemptId,
+      thread.title,
+    ));
   if (opened.kind === "rejected") return failed(opened.reason, opened.message);
   const session = opened.value;
   const content = turnContent(store, initial, reg.instanceId);
@@ -249,7 +258,7 @@ export async function dispatchExecutor(
       return claim;
     })();
     if (claim.kind === "rejected") return;
-    if (reg.family === "acp") {
+    if (reg.family === "acp" || reg.family === "opencode") {
       const current = readRound(store.db, roundId);
       if (current)
         store.setPhase(
@@ -346,7 +355,11 @@ export async function dispatchExecutor(
         next = await events.next();
         continue;
       }
-      if (p.kind === "sessionObservation" || p.kind === "fileChanged") {
+      if (
+        p.kind === "sessionObservation" ||
+        p.kind === "observationLinked" ||
+        p.kind === "fileChanged"
+      ) {
         recordAdapterActivity(store.sync, binding, roundId, event, root);
         next = await events.next();
         continue;
@@ -359,6 +372,9 @@ export async function dispatchExecutor(
       )
         throw new Error("Foreign executor event");
       switch (p.kind) {
+        case "steerRead":
+          recordSteerRead(store, thread.id, p.attemptId, p.messageId);
+          break;
         case "deliveryReceived":
           if (p.receipt.kind === "input")
             report({
@@ -443,7 +459,7 @@ export async function dispatchExecutor(
           break;
         }
         case "contentDelta":
-          if (reg.family === "acp" && p.role === "assistant")
+          if ((reg.family === "acp" || reg.family === "opencode") && p.role === "assistant")
             content(p.itemId, p.text, p.finalText);
           emit({
             kind: p.finalText === null ? "assistant.delta" : "assistant.final",

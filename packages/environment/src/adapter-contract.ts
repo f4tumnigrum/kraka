@@ -138,6 +138,7 @@ export type ActionPermit<F extends AdapterFamily, C extends AdapterCapability> =
   support: Exclude<CapabilitySupport, { kind: "unsupported" }>;
 };
 export type SessionSetup = {
+  threadTitle?: string;
   workingDirectory: string;
   additionalDirectories: readonly string[];
   environment: Readonly<Record<string, string>>;
@@ -426,6 +427,13 @@ export type AdapterEventPayload =
       endedAt: number;
       endTimeEvidence: RoundEndTimeEvidence;
       outcome: RoundEnd;
+    }
+  | {
+      kind: "observationLinked";
+      attemptId: AttemptId;
+      eventId: string;
+      sourceId: string;
+      relationship: NativeObservationRelationship;
     }
   | ({ kind: "sessionObservation"; sourceId: string } & ExecutorSessionObservationPayload)
   | { kind: "contextOperation"; result: ContextOperationObservation }

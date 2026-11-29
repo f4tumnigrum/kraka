@@ -21,6 +21,7 @@ import type { ThreadSessionBinding } from "./executor-records";
 
 import { TOOL_ACTIVITY_DETAIL_MINOR, ToolActivityHistoryItemSchema } from "@kraka/protocol";
 import * as v from "valibot";
+import { promoteSessionObservation } from "./session-observations";
 import type { ThreadJournal } from "./thread-journal";
 import { visibleThreadRows, type AuthorizedScope } from "./thread-pass";
 
@@ -270,6 +271,26 @@ export function recordAdapterActivity(
 ) {
   const p = event.payload;
   if (!matchesAdapterEvent(binding, event)) throw Error("Foreign activity handle");
+  if (p.kind === "observationLinked") {
+    if (p.attemptId !== binding.attemptId) throw Error("Foreign observation attempt");
+    const source = {
+      instanceId: event.instanceId,
+      nativeSessionId: event.sessionId,
+      epoch: event.epoch,
+      eventId: p.eventId,
+      sourceId: p.sourceId,
+    };
+    return journal.saveObservation(binding.threadId, source, (prior) => {
+      if (!prior) throw Error("Unknown observation source");
+      const result = promoteSessionObservation(prior, {
+        kind: "attempt",
+        source,
+        attemptId: p.attemptId,
+        relationship: p.relationship,
+      });
+      return result.kind === "ok" ? result.value : prior;
+    });
+  }
   if (p.kind === "sessionObservation") {
     const { kind, sourceId, ...payload } = p;
     const source = {

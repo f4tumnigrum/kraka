@@ -102,6 +102,22 @@ jobs:
           path: ${{ runner.temp }}/terminal-fixture.json
       - name: Run ordinary live suites and verify their groups
         uses: ./.github/actions/live-suites
+      - name: Verify OpenCode correlation evidence
+        shell: bash
+        run: |
+          python - <<'PYTHON'
+          import os, pathlib, xml.etree.ElementTree as ET
+          cases = ET.parse(pathlib.Path(os.environ['RUNNER_TEMP']) / 'opencode-correlation.xml').findall('.//testcase')
+          expected = ['1. Receipt crosses an SSE event (J-1.5, S-STATE-007)', '2. A steer has one reader (S-STATE-028)', '3. Ambiguous activity gains one assignment', '4. The lease determines shutdown']
+          assert sorted(c.get('name') for c in cases) == sorted(expected)
+          assert all(c.find(tag) is None for c in cases for tag in ('failure', 'skipped', 'error'))
+          PYTHON
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: opencode-correlation-${{ matrix.os }}
+          path: ${{ runner.temp }}/opencode-correlation.xml
+          if-no-files-found: error
       - name: Verify signed instance login evidence
         shell: bash
         run: |
