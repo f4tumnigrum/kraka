@@ -2,6 +2,7 @@
 // Live junit claude-sdk-turn.xml
 import { beforeAll, afterAll, test, expect } from "bun:test";
 import { join } from "node:path";
+import { realpathSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { installArtifact } from "../package-release";
@@ -141,6 +142,22 @@ test("2. File approval and diff", async () => {
     expect(await Bun.file(join(f.site.cwd, "note.txt")).text()).toBe("old\n");
     accepted(await a.rpc("todo.decide", { ...ask.target, decision: allow }), "todoAnswerStored");
     const { phase, data } = await settled(a);
+    const peerInit = f.control.recent().findLast((e) => e.kind === "init");
+    const path = join(f.site.cwd, "note.txt");
+    console.log(
+      "Claude approved edit diagnosis " +
+        JSON.stringify({
+          session,
+          peerInit: peerInit?.detail,
+          configuredDirectory: f.site.cwd,
+          realDirectory: realpathSync.native(f.site.cwd),
+          directory: data.threads[0]?.directory,
+          note: await Bun.file(path).text(),
+          gitStatus: git(f.site.cwd, "status", "--short", "--untracked-files=all"),
+          peerEvents: f.control.recent(),
+        }),
+    );
+    expect(await Bun.file(path).text()).toBe("new\n");
     expect(data.todos[0]).toMatchObject({ id: ask.todo.id, state: { kind: "answered" } });
     expect(
       data.tools.some((t) => t.source.callId === "toolu_sample_cabinet" && t.phase === "ended"),
@@ -160,11 +177,22 @@ test("2. File approval and diff", async () => {
       { kind: "workingTree" as const, ...base },
       { kind: "round" as const, ...base, captureId: phase.captureId },
     ]) {
-      const result = accepted(
+      const reply = accepted(
         await a.rpc("checkpoint.diff", { query, cursor: null }),
         "checkpointDiff",
       ).diff;
-      if (result.kind !== "changed") throw Error(JSON.stringify(result));
+      console.log(
+        "Claude signed diff diagnosis " +
+          JSON.stringify({
+            query,
+            reply,
+            note: await Bun.file(join(f.site.cwd, "note.txt")).text(),
+            gitStatus: git(f.site.cwd, "status", "--short", "--untracked-files=all"),
+            peerEvents: f.control.recent(),
+          }),
+      );
+      if (reply.kind !== "changed") throw Error(JSON.stringify(reply));
+      const result = reply;
       expect(result.files.map((x) => x.path)).toEqual(["note.txt"]);
       expect(result.patch).toContain("-old\n");
       expect(result.patch).toContain("+new\n");

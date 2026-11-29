@@ -9,7 +9,7 @@ const row = v.object({
 });
 export function claudePeerControl() {
   const events = new Journal<v.InferOutput<typeof row>>();
-  const recent: { at: number; kind: string; session: string; key: string }[] = [];
+  const recent: { at: number; kind: string; session: string; key: string; detail: unknown }[] = [];
   const peers = new Map<string, Bun.ServerWebSocket<null>>();
   const server = Bun.serve({
     hostname: "127.0.0.1",
@@ -24,7 +24,13 @@ export function claudePeerControl() {
         const e = v.parse(row, JSON.parse(String(raw)));
         peers.set(e.session, ws);
         events.push(e);
-        recent.push({ at: Date.now(), kind: e.kind, session: e.session, key: e.key });
+        recent.push({
+          at: Date.now(),
+          kind: e.kind,
+          session: e.session,
+          key: e.key,
+          detail: e.detail,
+        });
       },
     },
   });

@@ -220,7 +220,7 @@ async function run() {
           emit(10);
           for (const n of [11, 12, 13, 14]) emit(n);
         }
-        send("completed", toolUseID);
+        send("completed", toolUseID, { cwd: process.cwd() });
         finish();
       } else if (row.type !== "keep_alive") throw Error("Unexpected SDK input " + row.type);
     }
