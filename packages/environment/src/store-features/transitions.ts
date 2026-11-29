@@ -7,6 +7,12 @@ export const transitions = {
       return {
         transitionDriver: { current: null as TransitionHost | null },
         transitionJobs: new Set<Promise<void>>(),
+        /** Test-only gate before a clear's conditional binding write. Null in production. */
+        sessionHooks: {
+          bindingCommitHeld: null as
+            | null
+            | ((deliveryId: import("@kraka/protocol").DeliveryId) => Promise<void>),
+        },
       };
     },
   },

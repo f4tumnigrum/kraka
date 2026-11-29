@@ -348,6 +348,8 @@ export type AdapterCommand =
       deliveryId: DeliveryId;
       action: "fork" | "rollback" | "clear" | "readHistory";
       target: NativeRootTurnId | null;
+      /** The host thread a clear reports on. An adapter cannot derive it from the native session. */
+      threadId?: import("@kraka/protocol").ThreadId;
     }
   | {
       kind: "rewind";

@@ -407,6 +407,9 @@ export class ExecutorInstances {
                 },
               }
             : {}),
+          ...(registration.family === "codex"
+            ? { permissionChange: probe.declaration.permission.changeEffective }
+            : {}),
           models: probe.models,
           authenticationReason: probe.authenticationReason ?? null,
           attemptedAt: probe.attemptedAt ?? probe.declaration.checkedAt,

@@ -33,7 +33,70 @@ export type CodexProbe = {
   versionAdvisory: string | null;
   retryAt: number;
   transient: boolean;
+  /** Client requests this app-server lists in its own schema. Optional actions are sent only when listed. */
+  nativeMethods?: readonly string[];
 };
+const missing = (method: string) => `This Codex version does not advertise ${method}`;
+const later = "this adapter version";
+/** Why each row is unavailable once the instance itself is ready. */
+export const CODEX_UNAVAILABLE: Readonly<Record<CapabilityId, string>> = {
+  startSession: "The basic turn protocol was not verified",
+  resumeSessionAfterProcessExit: missing("thread/resume"),
+  resumeSessionAfterHostRestart: missing("thread/resume"),
+  submitTextInput: "The basic turn protocol was not verified",
+  submitImageInput: `Image carriers are not sent by ${later}`,
+  submitFileInput: `File carriers are not sent by ${later}`,
+  streamResponse: "The basic turn protocol was not verified",
+  exposeReasoning: `Reasoning items are not translated by ${later}`,
+  reportToolActivity: "The basic turn protocol was not verified",
+  reportRoundEnd: "The basic turn protocol was not verified",
+  reportFileChanges: `File changes are item patches, not verified disk state, in ${later}`,
+  updatePlan: `turn/plan/updated is not translated by ${later}`,
+  stopRound: missing("turn/interrupt"),
+  steerCurrentRound: missing("turn/steer with text input"),
+  queueNextInput: "Experimental thread/queue/add was not negotiated",
+  steerCurrentWithAttachments: `Attachment carriers are not sent with turn/steer by ${later}`,
+  requestCommandApproval: missing("item/commandExecution/requestApproval"),
+  requestFileApproval: missing("item/fileChange/requestApproval"),
+  askStructuredQuestion: missing("item/tool/requestUserInput"),
+  answerApprovalChoices: "No approval or question callback is advertised",
+  answerAfterDisconnect: "A callback cannot be answered after its app-server process exits",
+  selectPermissionMode: "The basic turn protocol was not verified",
+  changePermissionDuringRun:
+    "Experimental turn/settings/update was not negotiated. A new mode applies at the next turn",
+  declareSandboxEnforcement: "The basic turn protocol was not verified",
+  forkAtRound: missing("thread/fork"),
+  rollbackRounds: missing("thread/revert or thread/rollback"),
+  compactContext: missing("thread/compact/start"),
+  clearSession: "The basic turn protocol was not verified",
+  readHistory: "Codex history could not be verified",
+  reportChildWork: `Collaboration and sub-agent items are not translated by ${later}`,
+  isolateAccounts: `Separate CODEX_HOME roots are not verified per account by ${later}`,
+  checkAuthentication: missing("account/read"),
+  startLogin: missing("account/login/start with its completion notice"),
+  listModels: missing("model/list"),
+  changeModel: "The model is submitted when the next turn opens. A live session cannot switch it",
+  setModelOptions:
+    "Model options are submitted when the next turn opens. A live session cannot change them",
+  reportTokenUsage: missing("thread/tokenUsage/updated"),
+  reportQuota: "No verified ChatGPT account with account/rateLimits/read",
+  reportCost: "No verified ChatGPT account with account/usage/read",
+  classifyErrors: `Error classes are not published as a separate row by ${later}`,
+  declareTransport: "Codex app-server did not complete initialize",
+  negotiateProtocol: "Codex app-server did not complete initialize",
+  declareTerms: "Subscription terms are not verified for this account",
+  provideTools: "Experimental dynamic tools were not negotiated",
+  configureWorkspace: `Additional workspace roots are not submitted by ${later}`,
+  configureEnvironment: `Instance variables are applied at spawn and not declared as a row by ${later}`,
+};
+const beforeReady: readonly CapabilityId[] = [
+  "declareTransport",
+  "negotiateProtocol",
+  "checkAuthentication",
+  "startLogin",
+  "listModels",
+  "declareTerms",
+];
 const basic: CapabilityId[] = [
   "startSession",
   "submitTextInput",
@@ -50,10 +113,18 @@ function declaration(
   supported: Set<CapabilityId>,
   mode: PermissionMode,
 ): CapabilityDeclaration<"codex"> {
-  const unsupported = {
-    kind: "unsupported",
-    reason: "Unavailable in this instance's verified basic protocol",
-  } as const;
+  const layers = ["configured", "installed", "authenticated", "model", "operation"] as const;
+  const blocked = layers.find((layer) => readiness[layer].state !== "yes");
+  // A row is judged on its own only after the checks it depends on have passed.
+  const unavailable = (id: CapabilityId) =>
+    ({
+      kind: "unsupported",
+      reason:
+        blocked && (!beforeReady.includes(id) || blocked === "configured" || blocked === "installed")
+          ? `Not verified because the ${blocked} check has not passed`
+          : CODEX_UNAVAILABLE[id],
+    }) as const;
+  const unsupported = unavailable("queueNextInput");
   const none = { receipt: "none", deduplicate: "none", query: "none" } as const;
   const steer = { support: unsupported, readReceipt: "no", accepts: [] } as const;
   const request = { afterSessionLoss: "notResumable" } as const;
@@ -65,7 +136,7 @@ function declaration(
     matrix: v.parse(
       CapabilityMatrixSchema,
       Object.fromEntries(
-        CAPABILITY_IDS.map((id) => [id, supported.has(id) ? { kind: "native" } : unsupported]),
+        CAPABILITY_IDS.map((id) => [id, supported.has(id) ? { kind: "native" } : unavailable(id)]),
       ),
     ),
     input: { ...none, receipt: "proof" },
@@ -81,7 +152,7 @@ function declaration(
     permission: {
       modes: supported.has("selectPermissionMode") ? [mode] : [],
       enforcement: supported.has("declareSandboxEnforcement") ? "native" : "unknown",
-      changeEffective: "now",
+      changeEffective: "nextTurn",
     },
     endReasons: ["completed", "failed", "stopped", "unknown"],
     childWork: "unsupported",
@@ -403,6 +474,7 @@ export async function probeCodex(
     versionAdvisory: string | null = null;
   let retryAt = now() + 300000;
   let transient = false;
+  let nativeMethods: readonly string[] = [];
   const supported = new Set<CapabilityId>();
   const result = () => ({
     binaryVersion,
@@ -417,6 +489,7 @@ export async function probeCodex(
     versionAdvisory,
     retryAt,
     transient,
+    nativeMethods,
     declaration: declaration(
       Number(reg.version),
       now(),
@@ -453,6 +526,7 @@ export async function probeCodex(
     supported.add("negotiateProtocol");
     if (!authorize()) return result();
     const methods = await basicMethods(launch).catch(() => false as const);
+    if (methods) nativeMethods = [...methods.requests].sort();
     if (
       methods &&
       methods.requests.has("account/login/start") &&
@@ -505,7 +579,12 @@ export async function probeCodex(
       supported.add("resumeSessionAfterProcessExit");
       supported.add("resumeSessionAfterHostRestart");
     }
-    if (methods.requests.has("thread/rollback")) supported.add("rollbackRounds");
+    if (methods.requests.has("thread/rollback") || methods.requests.has("thread/revert"))
+      supported.add("rollbackRounds");
+    if (methods.requests.has("thread/fork")) supported.add("forkAtRound");
+    if (methods.requests.has("thread/compact/start")) supported.add("compactContext");
+    // A clear is the verified `thread/start` this probe has just exercised.
+    supported.add("clearSession");
     if (methods.requests.has("turn/interrupt")) supported.add("stopRound");
     if (methods.requests.has("turn/steer")) supported.add("steerCurrentRound");
     for (const [method, id] of [
