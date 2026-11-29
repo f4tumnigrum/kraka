@@ -52,6 +52,7 @@ const native: readonly CapabilityId[] = [
   "reportRoundEnd",
   "stopRound",
   "askStructuredQuestion",
+  "readHistory",
   "isolateAccounts",
   "listModels",
   "checkAuthentication",

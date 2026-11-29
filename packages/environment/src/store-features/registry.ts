@@ -11,6 +11,7 @@ export { executors } from "./executors";
 export { forgeIssues } from "./forge-issues";
 export { forge } from "./forge";
 export { logins } from "./logins";
+export { nativeImports } from "./native-imports";
 export { queues } from "./queues";
 export { rollbacks } from "./rollbacks";
 export { sessions } from "./sessions";
