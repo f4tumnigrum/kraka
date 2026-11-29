@@ -8,6 +8,7 @@ export { diff } from "./diff";
 export { developmentPreviews } from "./development-previews";
 export { executorTools } from "./executor-tools";
 export { executors } from "./executors";
+export { forgeIssues } from "./forge-issues";
 export { forge } from "./forge";
 export { logins } from "./logins";
 export { queues } from "./queues";
