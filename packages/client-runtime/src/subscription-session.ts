@@ -1,5 +1,11 @@
 import { TerminalObservations, type TerminalUpdate } from "./terminal-observations";
 import { GitObservations, type GitStatusUpdate } from "./git-observations";
+import {
+  PreviewObservations,
+  type PortObservationUpdate,
+  type PreviewUpdate,
+} from "./preview-observations";
+export type { PortObservationUpdate, PreviewUpdate } from "./preview-observations";
 export type { GitStatusUpdate } from "./git-observations";
 import {
   FlowPeer,
@@ -23,6 +29,10 @@ import {
   type SubscriptionId,
   type TransportFrame,
   type ContentTransferId,
+  type PreviewAddress,
+  type PreviewFrame,
+  type PreviewWatch,
+  type ThreadId,
 } from "@kraka/protocol";
 
 type Open = Extract<SignedRequest, { method: "subscription.openThread" | "subscription.openList" }>;
@@ -53,9 +63,15 @@ export class SubscriptionSession {
   readonly peer: FlowPeer;
   private readonly terminals: TerminalObservations;
   private readonly git: GitObservations;
+  private readonly previews: PreviewObservations;
   private authorization: SessionAuthorized | null = null;
   private ready = false;
   private closed = false;
+  private lastServerStream = 0;
+  /** The environment numbers its streams in order. A new subscription must name the next one. */
+  get nextStreamId() {
+    return this.lastServerStream + 1;
+  }
   failure: Extract<ControlMessage, { kind: "session.rejected" }>["reason"] | null = null;
   private readonly subs = new Map<number, Sub>();
   private readonly requests = new Map<
@@ -76,6 +92,16 @@ export class SubscriptionSession {
       throw Error("Git status refresh unavailable");
     },
     onTerminal: (update: TerminalUpdate) => void = () => {},
+    onPreview: (update: PreviewUpdate) => void = () => {},
+    onPorts: (update: PortObservationUpdate) => void = () => {},
+    acknowledgePreview: (
+      address: PreviewAddress,
+      subscriptionId: PreviewWatch["subscriptionId"],
+      through: PreviewFrame["frameNumber"],
+    ) => void = () => {},
+    refreshPreview: (
+      threadId: ThreadId,
+    ) => Promise<readonly import("@kraka/protocol").PreviewTabSnapshot[]> = async () => [],
   ) {
     this.peer = new FlowPeer(verifiedHello.connectionId, port, {
       control: (m) => this.control(m),
@@ -84,6 +110,13 @@ export class SubscriptionSession {
     });
     this.terminals = new TerminalObservations(this.peer, onTerminal);
     this.git = new GitObservations(this.peer, onGitStatus, refreshGit);
+    this.previews = new PreviewObservations(
+      this.peer,
+      onPreview,
+      acknowledgePreview,
+      onPorts,
+      refreshPreview,
+    );
   }
   snapshot(id: number) {
     const sub = this.subs.get(id);
@@ -121,6 +154,8 @@ export class SubscriptionSession {
     }
     if (request.method === "terminal.attach") this.terminals.open(request.payload);
     if (request.method === "git.subscribeStatus") this.git.open(request.payload);
+    if (request.method === "preview.watch") this.previews.open(request);
+    if (request.method === "port.observe") this.previews.observePorts();
     if (
       request.method === "checkpoint.diff" &&
       "directoryId" in request.payload.query &&
@@ -135,6 +170,7 @@ export class SubscriptionSession {
       } catch (error) {
         if (request.method === "terminal.attach") this.terminals.drop(request.payload.streamId);
         if (request.method === "git.subscribeStatus") this.git.drop(request.payload.streamId);
+        if (request.method === "preview.watch") this.previews.drop(request.payload.streamId);
         this.requests.delete(request.commandId);
         if (
           request.method === "subscription.openList" ||
@@ -223,19 +259,26 @@ export class SubscriptionSession {
           return;
         }
       }
+      if (r.method === "preview.watch") this.previews.bind(r, m);
+      if (m.kind === "accepted" && m.result.kind === "subscriptionOpened")
+        this.lastServerStream = Math.max(this.lastServerStream, m.result.streamId);
       entry.resolve(m);
       return;
     }
     if (m.kind === "transport.content") {
+      this.lastServerStream = Math.max(this.lastServerStream, m.streamId);
       const receipt = [...this.requests.values()].some(
         (e) =>
           String(e.request.commandId) === String(m.transferId) &&
           (e.request.method === "checkpoint.diff" ||
             e.request.method === "git.readStatus" ||
             e.request.method === "terminal.list" ||
-            e.request.method === "terminal.open"),
+            e.request.method === "terminal.open" ||
+            e.request.method === "port.observe" ||
+            e.request.method.startsWith("preview.")),
       );
       if (this.git.declare(m, receipt)) return;
+      if (!this.subs.has(m.streamId) && this.previews.declare(m)) return;
       const sub = this.subs.get(m.streamId);
       if (
         !sub?.pass ||
@@ -251,6 +294,7 @@ export class SubscriptionSession {
       return;
     }
     this.terminals.control(m);
+    this.previews.control(m);
     if (!("subscriptionId" in m)) return;
     if (m.kind === "subscription.ended" || m.kind === "subscription.reset")
       this.git.ended(m.subscriptionId);
@@ -312,6 +356,7 @@ export class SubscriptionSession {
   }
   private data(frame: Extract<TransportFrame, { lane: "data" }>, size: number) {
     if (this.ready && this.terminals.data(frame, size)) return;
+    if (this.ready && this.previews.data(frame, size, (notice) => this.control(notice))) return;
     if (this.ready && this.git.data(frame, size, (receipt) => this.control(receipt))) return;
     const sub = this.subs.get(frame.streamId);
     if (!sub || !this.ready) throw new Error("Data on unavailable subscription");
@@ -390,6 +435,7 @@ export class SubscriptionSession {
     this.closed = true;
     this.ready = false;
     this.terminals.close();
+    this.previews.close();
     this.git.close();
     this.peer.close();
     this.subs.clear();

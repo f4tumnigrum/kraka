@@ -82,6 +82,9 @@ export const opencodeFamily: ExecutorFamily = {
               previousEpoch: epoch,
               permission: reg.permission,
             }),
+            (handle) => ({
+              processId: () => handle.lease.value.child?.pid ?? null,
+            }),
           ),
         refresh: () => discover(probe),
       };

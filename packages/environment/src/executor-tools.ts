@@ -53,6 +53,7 @@ export type ExecutorToolGrant = {
   readonly roundId: RoundId;
   readonly instanceVersion: ObjectVersion;
   readonly methods: ReadonlySet<ToolName>;
+  checkout: Extract<RequestResult, { kind: "checkoutObserved" }>["checkout"] | null;
 };
 
 export class ExecutorTools implements Pick<ThreadBindingStore, "current"> {
@@ -121,6 +122,7 @@ export class ExecutorTools implements Pick<ThreadBindingStore, "current"> {
           instanceVersion,
           publicKey,
           methods: new Set(methods),
+          checkout: null,
         };
         if (!this.attemptMatches(grant)) return null;
         const write = db
@@ -199,8 +201,10 @@ export function invokeExecutorTool({
   allows,
   handleChild,
   observe = false,
+  previewResult,
 }: {
   observe?: boolean;
+  previewResult?: RequestResult | undefined;
   handleChild?: (
     request: Extract<SignedRequest, { method: "thread.launchChildren" | "thread.cancelChild" }>,
     actor: LocalActor,
@@ -251,7 +255,9 @@ export function invokeExecutorTool({
             ? attachment.target
             : "threadId" in request.payload
               ? { kind: "thread" as const, threadId: request.payload.threadId }
-              : null;
+              : "address" in request.payload
+                ? { kind: "thread" as const, threadId: request.payload.address.threadId }
+                : null;
       if (target?.kind !== "thread" || target.threadId !== grant.principal.threadId)
         return refuse("notFound");
       const rights = [operation.permission, ...(operation.additionalPermissions ?? [])];
@@ -305,6 +311,18 @@ export function invokeExecutorTool({
       const intent = commandIntent(actor, request.method, target, request.payload);
       if (prior && prior.intent !== intent) return refuse("idConflict");
       if (request.method !== "thread.inspectCheckout") {
+        if (request.method.startsWith("preview.") || request.method === "port.observe") {
+          if (observe) return { kind: "accepted", commandId, result: { kind: "actionAccepted" } };
+          if (!previewResult) return refuse("unsupported");
+          const receipt: CommandReceipt = { kind: "accepted", commandId, result: previewResult };
+          store.db.run("INSERT INTO receipts(actor,command,intent,data) VALUES(?,?,?,?)", [
+            actor.id,
+            commandId,
+            intent,
+            JSON.stringify(receipt),
+          ]);
+          return receipt;
+        }
         if (request.method === "thread.readChild" || request.method === "thread.cancelChild") {
           const child = store.services.childTransfers.status(request.payload.taskId, thread.id);
           if (!child) return refuse("notFound");
@@ -413,6 +431,7 @@ export function invokeExecutorTool({
         commandId,
         result: { kind: "checkoutObserved", checkout },
       };
+      grant.checkout = checkout;
       store.db.run("INSERT INTO receipts(actor,command,intent,data) VALUES(?,?,?,?)", [
         grant.principal.id,
         commandId,

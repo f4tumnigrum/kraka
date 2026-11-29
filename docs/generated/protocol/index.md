@@ -63,6 +63,15 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 | `checkpoint.restoreFiles` | `workspace.change` | thread |
 | `checkpoint.rollback` | `thread.send and workspace.change` | thread |
 | `terminal.list` | `term.view and thread.view` | thread |
+| `port.observe` | `thread.view` | thread |
+| `preview.list` | `thread.view` | thread |
+| `preview.open` | `thread.view and workspace.change` | thread |
+| `preview.navigate` | `thread.view and workspace.change` | thread |
+| `preview.resize` | `thread.view and workspace.change` | thread |
+| `preview.takeControl` | `thread.view and workspace.change` | thread |
+| `preview.releaseControl` | `thread.view and workspace.change` | thread |
+| `preview.watch` | `thread.view` | thread |
+| `preview.ackFrame` | `thread.view` | thread |
 | `terminal.open` | `term.input` | thread |
 | `terminal.attach` | `term.view` | thread |
 | `terminal.control` | `term.input` | thread |
@@ -6426,6 +6435,99 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "type": "object",
               "properties": {
                 "kind": {
+                  "const": "portObservations"
+                },
+                "result": {
+                  "$ref": "#/$defs/PortObservationResult"
+                }
+              },
+              "required": [
+                "kind",
+                "result"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "previewList"
+                },
+                "tabs": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/PreviewTabSnapshot"
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "tabs"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "previewOpened"
+                },
+                "snapshot": {
+                  "$ref": "#/$defs/PreviewTabSnapshot"
+                },
+                "entryUrl": {
+                  "type": "string",
+                  "format": "uri",
+                  "pattern": "^[hH][tT][tT][pP][sS]?:\\/\\/"
+                }
+              },
+              "required": [
+                "kind",
+                "snapshot"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "previewUnavailable"
+                },
+                "reason": {
+                  "enum": [
+                    "isolation",
+                    "routing",
+                    "tlsRejected"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "reason"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "previewUpdated"
+                },
+                "snapshot": {
+                  "$ref": "#/$defs/PreviewTabSnapshot"
+                }
+              },
+              "required": [
+                "kind",
+                "snapshot"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
                   "const": "worktreeBaseSelected"
                 },
                 "projectId": {
@@ -8039,6 +8141,12 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "additionalProperties": false
     },
     {
+      "$ref": "#/$defs/PreviewStateNotification"
+    },
+    {
+      "$ref": "#/$defs/PortObservationsNotification"
+    },
+    {
       "$ref": "#/$defs/ServerHello"
     },
     {
@@ -8427,6 +8535,46 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     },
     {
       "$ref": "#/$defs/TerminalOutput"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "preview.frame"
+        },
+        "address": {
+          "$ref": "#/$defs/PreviewAddress"
+        },
+        "subscriptionId": {
+          "$ref": "#/$defs/SubscriptionId"
+        },
+        "frameNumber": {
+          "$ref": "#/$defs/PreviewFrameNumber"
+        },
+        "sampledAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "byteLength": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "content": {
+          "$ref": "#/$defs/ContentTransferId"
+        }
+      },
+      "required": [
+        "kind",
+        "address",
+        "subscriptionId",
+        "frameNumber",
+        "sampledAt",
+        "byteLength",
+        "content"
+      ],
+      "additionalProperties": false
     },
     {
       "$ref": "#/$defs/SubscriptionPage"
@@ -15134,6 +15282,51 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## PortListeningAddress
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "ipv4"
+        },
+        "address": {
+          "type": "string",
+          "pattern": "^(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(?:\\.(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])){3}$"
+        }
+      },
+      "required": [
+        "kind",
+        "address"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "ipv6"
+        },
+        "address": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 39,
+          "pattern": "^(?=.{2,39}$)(?!.*:::)(?!.*::.*::)(?=.*:)[0-9A-Fa-f:]+$"
+        }
+      },
+      "required": [
+        "kind",
+        "address"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
 ## PortMappingId
 
 ```json
@@ -15168,6 +15361,16 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "port": {
       "$ref": "#/$defs/PortNumber"
     },
+    "listeningAddress": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PortListeningAddress"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "observedAt": {
       "type": "integer",
       "minimum": 0,
@@ -15178,6 +15381,16 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     },
     "ownership": {
       "$ref": "#/$defs/PortOwnership"
+    },
+    "service": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PortService"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "web": {
       "const": "unverified"
@@ -15191,6 +15404,75 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "kind",
     "ownership",
     "web"
+  ],
+  "additionalProperties": false
+}
+```
+
+## PortObservationResult
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "available"
+        },
+        "observations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PortObservation"
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "observations"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "unavailable"
+        },
+        "reason": {
+          "const": "unsupported"
+        }
+      },
+      "required": [
+        "kind",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
+## PortObservationsNotification
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "port.observations"
+    },
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "result": {
+      "$ref": "#/$defs/PortObservationResult"
+    }
+  },
+  "required": [
+    "kind",
+    "threadId",
+    "result"
   ],
   "additionalProperties": false
 }
@@ -15323,6 +15605,16 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     },
     "process": {
       "$ref": "#/$defs/ProcessIdentity"
+    },
+    "listeningAddress": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PortListeningAddress"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [
@@ -15606,6 +15898,11 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "minimum": 0,
       "maximum": 9007199254740991
     },
+    "byteLength": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
     "content": {
       "$ref": "#/$defs/ContentTransferId"
     }
@@ -15615,6 +15912,7 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "subscriptionId",
     "frameNumber",
     "sampledAt",
+    "byteLength",
     "content"
   ],
   "additionalProperties": false
@@ -15708,15 +16006,29 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## PreviewList
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    }
+  },
+  "required": [
+    "threadId"
+  ],
+  "additionalProperties": false
+}
+```
+
 ## PreviewNavigate
 
 ```json
 {
   "type": "object",
   "properties": {
-    "commandId": {
-      "$ref": "#/$defs/CommandId"
-    },
     "address": {
       "$ref": "#/$defs/PreviewAddress"
     },
@@ -15734,12 +16046,10 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "timeoutMs": {
       "type": "integer",
       "minimum": 1,
-      "maximum": 9007199254740991,
-      "default": 10000
+      "maximum": 9007199254740991
     }
   },
   "required": [
-    "commandId",
     "address",
     "controlEpoch",
     "navigationId",
@@ -15880,12 +16190,127 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## PreviewOpen
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "service": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PortService"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "requestedUrl": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^[hH][tT][tT][pP][sS]?:\\/\\/"
+    },
+    "host": {
+      "$ref": "#/$defs/PreviewHost"
+    },
+    "profile": {
+      "$ref": "#/$defs/BrowserProfileIdentity"
+    }
+  },
+  "required": [
+    "threadId",
+    "requestedUrl",
+    "host"
+  ],
+  "additionalProperties": false
+}
+```
+
+## PreviewReleaseControl
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "address": {
+      "$ref": "#/$defs/PreviewAddress"
+    },
+    "controlEpoch": {
+      "$ref": "#/$defs/PreviewControlEpoch"
+    }
+  },
+  "required": [
+    "address",
+    "controlEpoch"
+  ],
+  "additionalProperties": false
+}
+```
+
+## PreviewResize
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "address": {
+      "$ref": "#/$defs/PreviewAddress"
+    },
+    "controlEpoch": {
+      "$ref": "#/$defs/PreviewControlEpoch"
+    },
+    "width": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "height": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    }
+  },
+  "required": [
+    "address",
+    "controlEpoch",
+    "width",
+    "height"
+  ],
+  "additionalProperties": false
+}
+```
+
 ## PreviewSnapshotId
 
 ```json
 {
   "type": "string",
   "minLength": 1
+}
+```
+
+## PreviewStateNotification
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "preview.state"
+    },
+    "snapshot": {
+      "$ref": "#/$defs/PreviewTabSnapshot"
+    }
+  },
+  "required": [
+    "kind",
+    "snapshot"
+  ],
+  "additionalProperties": false
 }
 ```
 
@@ -15940,6 +16365,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       ],
       "type": "string"
     },
+    "viewport": {
+      "$ref": "#/$defs/PreviewViewport"
+    },
     "navigation": {
       "$ref": "#/$defs/PreviewNavigation"
     },
@@ -15956,6 +16384,52 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "visibility",
     "navigation",
     "control"
+  ],
+  "additionalProperties": false
+}
+```
+
+## PreviewTakeControl
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "address": {
+      "$ref": "#/$defs/PreviewAddress"
+    },
+    "controlEpoch": {
+      "$ref": "#/$defs/PreviewControlEpoch"
+    }
+  },
+  "required": [
+    "address",
+    "controlEpoch"
+  ],
+  "additionalProperties": false
+}
+```
+
+## PreviewViewport
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "width": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "height": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    }
+  },
+  "required": [
+    "width",
+    "height"
   ],
   "additionalProperties": false
 }
@@ -16167,6 +16641,33 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "navigationId",
     "sampledAt",
     "outcome"
+  ],
+  "additionalProperties": false
+}
+```
+
+## PreviewWatch
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "address": {
+      "$ref": "#/$defs/PreviewAddress"
+    },
+    "subscriptionId": {
+      "$ref": "#/$defs/SubscriptionId"
+    },
+    "streamId": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    }
+  },
+  "required": [
+    "address",
+    "subscriptionId",
+    "streamId"
   ],
   "additionalProperties": false
 }
@@ -26197,6 +26698,33 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     },
     {
       "$ref": "#/$defs/terminal.list"
+    },
+    {
+      "$ref": "#/$defs/port.observe"
+    },
+    {
+      "$ref": "#/$defs/preview.list"
+    },
+    {
+      "$ref": "#/$defs/preview.open"
+    },
+    {
+      "$ref": "#/$defs/preview.navigate"
+    },
+    {
+      "$ref": "#/$defs/preview.resize"
+    },
+    {
+      "$ref": "#/$defs/preview.takeControl"
+    },
+    {
+      "$ref": "#/$defs/preview.releaseControl"
+    },
+    {
+      "$ref": "#/$defs/preview.watch"
+    },
+    {
+      "$ref": "#/$defs/preview.ackFrame"
     },
     {
       "$ref": "#/$defs/terminal.open"
@@ -40957,6 +41485,960 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
   ],
   "additionalProperties": false,
   "description": "Requires thread.send on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## port.observe
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "port.observe"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        }
+      },
+      "required": [
+        "threadId"
+      ],
+      "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## preview.ackFrame
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "preview.ackFrame"
+    },
+    "payload": {
+      "$ref": "#/$defs/PreviewFrameAck"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## preview.list
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "preview.list"
+    },
+    "payload": {
+      "$ref": "#/$defs/PreviewList"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## preview.navigate
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "preview.navigate"
+    },
+    "payload": {
+      "$ref": "#/$defs/PreviewNavigate"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view and workspace.change on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## preview.open
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "preview.open"
+    },
+    "payload": {
+      "$ref": "#/$defs/PreviewOpen"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view and workspace.change on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## preview.releaseControl
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "preview.releaseControl"
+    },
+    "payload": {
+      "$ref": "#/$defs/PreviewTakeControl"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view and workspace.change on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## preview.resize
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "preview.resize"
+    },
+    "payload": {
+      "$ref": "#/$defs/PreviewResize"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view and workspace.change on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## preview.takeControl
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "preview.takeControl"
+    },
+    "payload": {
+      "$ref": "#/$defs/PreviewTakeControl"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view and workspace.change on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## preview.watch
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "preview.watch"
+    },
+    "payload": {
+      "$ref": "#/$defs/PreviewWatch"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
 }
 ```
 

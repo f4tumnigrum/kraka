@@ -35,6 +35,7 @@ type Permit<C extends AdapterCommand> = Pick<
   "capabilityVersion" | "support" | "stillAllowed"
 >;
 type SessionView = {
+  processId?(): number | null;
   pendingRoot?(): import("@kraka/protocol").NativeRootTurnId | null;
   requestOpen?(id: NativeRequestId): boolean;
   update?(payload: AdapterEventPayload, target: Target): ExecutorTurnUpdate | null;

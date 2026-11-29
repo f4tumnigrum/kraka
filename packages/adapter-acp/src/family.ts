@@ -62,7 +62,11 @@ export const acpFamily: ExecutorFamily = {
           bindExecutorAdapter(
             instance,
             createAcpAdapter(transport, { launch, instance, previousEpoch, declaration }),
-            (h) => ({ requestOpen: h.available, pendingRoot: h.pendingRoot }),
+            (h) => ({
+              processId: () => h.rpc.transport.processId?.(h.rpc.connection) ?? null,
+              requestOpen: h.available,
+              pendingRoot: h.pendingRoot,
+            }),
           ),
         refresh: () => discover(probe),
       };

@@ -4,6 +4,7 @@ export { attachments } from "./attachments";
 export { children } from "./children";
 export { context } from "./context";
 export { diff } from "./diff";
+export { developmentPreviews } from "./development-previews";
 export { executors } from "./executors";
 export { inputs } from "./inputs";
 export { rollbacks } from "./rollbacks";

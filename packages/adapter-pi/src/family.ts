@@ -55,6 +55,7 @@ export const piFamily: ExecutorFamily = {
             instance,
             createPiAdapter(instance, launch, probe, epoch),
             (handle, setup) => ({
+              processId: () => handle.process.rpc.child.pid ?? null,
               requestOpen: (id) => handle.hasCallback(id),
               update(p, target) {
                 if (p.kind !== "roundStarted") return null;
