@@ -172,6 +172,7 @@ export async function codexFixture(
         });
       const refresh = () => client.send("executor.refresh", { projectId: project.id, instanceId });
       const payload = { projectId: project.id, worktreeId: null, content: sampleRequest.input };
+      let closing: Promise<void> | undefined;
       return {
         ...launch,
         instance,
@@ -193,14 +194,25 @@ export async function codexFixture(
             (e) => e.kind === "round.ended" || e.kind === "executor.failed",
           );
         },
-        async close() {
-          signals?.release();
-          client.close();
-          try {
-            await launch.stop();
-          } finally {
-            await signals?.close();
-          }
+        close() {
+          if (closing) return closing;
+          closing = (async () => {
+            signals?.release();
+            client.close();
+            const errors: unknown[] = [];
+            try {
+              await launch.stop();
+            } catch (error) {
+              errors.push(error);
+            }
+            try {
+              await signals?.close();
+            } catch (error) {
+              errors.push(error);
+            }
+            if (errors.length) throw new AggregateError(errors, "Codex fixture shutdown failed");
+          })();
+          return closing;
         },
       };
     } catch (error) {

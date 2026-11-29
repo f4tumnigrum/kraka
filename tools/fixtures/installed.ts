@@ -206,12 +206,28 @@ export async function disposableRelease<T>(
   run: (site: Installation, dir: string) => Promise<T>,
 ) {
   const dir = await mkdtemp(join(tmpdir(), "kraka-installed-"));
+  let outcome: { kind: "success"; value: T } | { kind: "failure"; error: unknown };
   try {
-    return await run(
-      await installedDirectory(dir, await installArtifact(artifact, join(dir, "prefix"))),
-      dir,
-    );
-  } finally {
-    await removeFixtureState(dir);
+    outcome = {
+      kind: "success",
+      value: await run(
+        await installedDirectory(dir, await installArtifact(artifact, join(dir, "prefix"))),
+        dir,
+      ),
+    };
+  } catch (error) {
+    outcome = { kind: "failure", error };
   }
+  try {
+    await removeFixtureState(dir);
+  } catch (error) {
+    if (outcome.kind === "failure")
+      throw new AggregateError(
+        [outcome.error, error],
+        "Installed fixture failed and its directory could not be removed",
+      );
+    throw error;
+  }
+  if (outcome.kind === "failure") throw outcome.error;
+  return outcome.value;
 }
