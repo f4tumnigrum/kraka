@@ -25,11 +25,14 @@ export async function connectGitClient(
   install: (update: GitStatusUpdate) => void,
   directoryDiff = true,
   terminal?: (update: import("@kraka/client-runtime").TerminalUpdate) => void,
+  preview?: (update: import("@kraka/client-runtime").PreviewUpdate) => void,
+  ports?: (update: import("@kraka/client-runtime").PortObservationUpdate) => void,
 ) {
   const nonce = base64url(crypto.getRandomValues(new Uint8Array(32)));
   const url = new URL("/ws", endpoint);
   url.searchParams.set("nonce", nonce);
-  const socket = terminal ? new WebSocket(url, "kraka.thread.v1") : new WebSocket(url);
+  const threaded = terminal || preview || ports;
+  const socket = threaded ? new WebSocket(url, "kraka.thread.v1") : new WebSocket(url);
   socket.binaryType = "arraybuffer";
   const disconnected = Promise.withResolvers<void>();
   const ready = Promise.withResolvers<void>();
@@ -155,6 +158,17 @@ export async function connectGitClient(
         install,
         ({ target, granularity }) => status({ target, granularity }),
         terminal,
+        preview,
+        ports,
+        (address, subscriptionId, through) => {
+          void request("preview.ackFrame", { address, subscriptionId, through }).catch(() => {});
+        },
+        async (threadId) => {
+          const receipt = await request("preview.list", { threadId });
+          return receipt.kind === "accepted" && receipt.result.kind === "previewList"
+            ? receipt.result.tabs
+            : [];
+        },
       );
       session.peer.input(wire);
       const auth = {

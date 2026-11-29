@@ -1,5 +1,8 @@
 import { AccountQuota, type QuotaOptions } from "./account-quota";
 import { ExecutorToolHost } from "./executor-tool-host";
+import { PreviewHostManager } from "./preview-host";
+import { DevelopmentPortDiscovery } from "./port-discovery";
+import { executorPreviewTool } from "./signed-requests/preview";
 import { prepareForkSession } from "./fork-session";
 import { executorTransitions } from "./session-transitions";
 import { registerRecovery, draining } from "./writer-features/lifecycle";
@@ -109,6 +112,14 @@ export function threadWork<H extends object>(
     lifecycle?.quota,
     transaction.services.accountUsage,
   );
+  const previewHosts = new PreviewHostManager(
+    transaction.writer.stateDirectory,
+    (host, generation, runtime, profileId) =>
+      transaction.services.developmentPreviews.registerHost(host, generation, runtime, profileId),
+    (host, generation, profileId) =>
+      transaction.services.developmentPreviews.removeHost(host, generation, profileId),
+  );
+  const portDiscovery = new DevelopmentPortDiscovery(transaction);
   const toolHost = new ExecutorToolHost(
     transaction,
     authHost.store,
@@ -116,6 +127,8 @@ export function threadWork<H extends object>(
     stops,
     schedule,
     (m) => resume(m),
+    (grant, request, allows) =>
+      executorPreviewTool(transaction, previewHosts, portDiscovery, grant, request, allows),
   );
   transaction.services.rollbacks.runtime = rollbackRuntime(transaction, executors, actor, authHost);
   const gitStatusCache = new GitStatusCache(Date.now, lifecycle?.gitProcess);
@@ -509,6 +522,9 @@ export function threadWork<H extends object>(
       gitStatusCache,
       executors,
       startAndSchedule,
+      toolHost,
+      previewHosts,
+      portDiscovery,
       lifecycle?.threadCommand,
       lifecycle?.inspectPage,
       lifecycle?.beforeTodo,
@@ -518,7 +534,6 @@ export function threadWork<H extends object>(
       reportPermissions,
       lifecycle?.beforeInputReceipt,
       accountQuota,
-      toolHost,
     );
 
   async function startThread(
@@ -640,6 +655,7 @@ export function threadWork<H extends object>(
       for (const r of prepared.values())
         if (r.opened.kind === "ok") await r.opened.value.close("shutdown");
 
+      await previewHosts.close();
       stops.close();
     },
   };

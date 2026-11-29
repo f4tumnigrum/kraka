@@ -15,6 +15,18 @@ import {
 import { ProcessIdentitySchema, TerminalAddressSchema } from "./terminal";
 
 const time = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
+const ipv4Address = v.pipe(
+  v.string(),
+  v.regex(
+    /^(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(?:\.(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])){3}$/,
+  ),
+);
+const ipv6Address = v.pipe(
+  v.string(),
+  v.minLength(2),
+  v.maxLength(39),
+  v.regex(/^(?=.{2,39}$)(?!.*:::)(?!.*::.*::)(?=.*:)[0-9A-Fa-f:]+$/),
+);
 export const PortNumberSchema = v.pipe(
   v.number(),
   v.safeInteger(),
@@ -26,6 +38,10 @@ export const DevelopmentUrlSchema = v.pipe(
   v.url(),
   v.regex(/^[hH][tT][tT][pP][sS]?:\/\//),
 );
+export const PortListeningAddressSchema = v.variant("kind", [
+  v.strictObject({ kind: v.literal("ipv4"), address: ipv4Address }),
+  v.strictObject({ kind: v.literal("ipv6"), address: ipv6Address }),
+]);
 export const PORT_LIMITS = {
   discoveryIntervalMs: 3_000,
   probeCacheMs: 15_000,
@@ -42,17 +58,22 @@ export const PortServiceSchema = v.strictObject({
   serviceId: PortServiceIdSchema,
   port: PortNumberSchema,
   process: ProcessIdentitySchema,
+  listeningAddress: v.optional(v.nullable(PortListeningAddressSchema)),
 });
 export type PortService = v.InferOutput<typeof PortServiceSchema>;
 
 export function matchesPortService(expected: PortService, current: PortService): boolean {
+  const expectedAddress = expected.listeningAddress ?? null;
+  const currentAddress = current.listeningAddress ?? null;
   return (
     expected.environmentId === current.environmentId &&
     expected.environmentGeneration === current.environmentGeneration &&
     expected.serviceId === current.serviceId &&
     expected.port === current.port &&
     expected.process.pid === current.process.pid &&
-    expected.process.startedAt === current.process.startedAt
+    expected.process.startedAt === current.process.startedAt &&
+    (expectedAddress?.kind ?? null) === (currentAddress?.kind ?? null) &&
+    (expectedAddress?.address ?? null) === (currentAddress?.address ?? null)
   );
 }
 export const PortOwnershipSchema = v.variant("kind", [
@@ -79,11 +100,17 @@ export const PortObservationSchema = v.strictObject({
   environmentId: EnvironmentIdSchema,
   environmentGeneration: EnvironmentGenerationSchema,
   port: PortNumberSchema,
+  listeningAddress: v.optional(v.nullable(PortListeningAddressSchema)),
   observedAt: time,
   kind: v.literal("listening"),
   ownership: PortOwnershipSchema,
+  service: v.optional(v.nullable(PortServiceSchema)),
   web: v.literal("unverified"),
 });
+export const PortObservationResultSchema = v.variant("kind", [
+  v.strictObject({ kind: v.literal("available"), observations: v.array(PortObservationSchema) }),
+  v.strictObject({ kind: v.literal("unavailable"), reason: v.literal("unsupported") }),
+]);
 export const PortUrlProbeResultSchema = v.strictObject({
   environmentId: EnvironmentIdSchema,
   projectId: ProjectIdSchema,
@@ -140,6 +167,8 @@ export const portSchemas = {
   PortService: PortServiceSchema,
   PortOwnership: PortOwnershipSchema,
   PortObservation: PortObservationSchema,
+  PortListeningAddress: PortListeningAddressSchema,
+  PortObservationResult: PortObservationResultSchema,
   PortUrlProbeResult: PortUrlProbeResultSchema,
   PortAuthorizationTicket: PortAuthorizationTicketSchema,
   DesktopPortMapping: DesktopPortMappingSchema,

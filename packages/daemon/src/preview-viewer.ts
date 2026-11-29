@@ -1,0 +1,168 @@
+import * as v from "valibot";
+import {
+  binarySource,
+  ContentTransferIdSchema,
+  PREVIEW_LIMITS,
+  PreviewFrameNumberSchema,
+  type FlowPeer,
+  type PreviewAddress,
+  type PreviewFrame,
+  type PreviewTabSnapshot,
+  type PreviewWatch,
+  type TransportFrame,
+} from "@kraka/protocol";
+import type { PreviewLoadingHost } from "@kraka/environment";
+
+type Image = { bytes: Uint8Array; sampledAt: number };
+type InFlight = { number: PreviewFrame["frameNumber"]; image: Image };
+
+export class PreviewViewer {
+  readonly streamId: number;
+  private readonly address: PreviewAddress;
+  private frame = 0n;
+  private inFlight: InFlight | null = null;
+  private pending: Image | null = null;
+  private closed = false;
+  private descriptor = false;
+  private sourceEnded = false;
+  private transferId: v.InferOutput<typeof ContentTransferIdSchema> | null = null;
+  private chunks: ReturnType<typeof binarySource> | null = null;
+  private off: (() => void) | undefined;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(
+    readonly open: PreviewWatch,
+    private snapshot: PreviewTabSnapshot,
+    private readonly host: PreviewLoadingHost,
+    private readonly peer: FlowPeer,
+    private readonly wake: () => void,
+    dispose: () => void,
+  ) {
+    this.address = open.address;
+    this.streamId = peer.send.open(
+      open.subscriptionId,
+      (offset, cap) => this.pull(offset, cap),
+      (frame) => this.sent(frame),
+      () => {
+        this.closed = true;
+        this.off?.();
+        clearTimeout(this.timer);
+        dispose();
+      },
+    );
+  }
+
+  update(snapshot: PreviewTabSnapshot) {
+    if (this.closed || !Bun.deepEquals(snapshot.address, this.address)) return;
+    this.snapshot = snapshot;
+    this.peer.control({ kind: "preview.state", snapshot });
+    void this.capture();
+  }
+
+  async start(off: () => void) {
+    this.off = off;
+    await this.capture();
+  }
+
+  ack(through: PreviewFrame["frameNumber"]) {
+    if (!this.inFlight || through !== this.inFlight.number || !this.sourceEnded) return false;
+    this.inFlight = null;
+    clearTimeout(this.timer);
+    if (this.pending) {
+      const image = this.pending;
+      this.pending = null;
+      this.send(image);
+    }
+    this.wake();
+    return true;
+  }
+
+  end(reason: "clientClosed" | "authorizationRevoked" | "acknowledgementTimeout") {
+    if (this.closed) return;
+    this.closed = true;
+    this.off?.();
+    clearTimeout(this.timer);
+    this.peer.send.withdraw(this.streamId);
+    this.peer.send.end(this.streamId, reason);
+    this.wake();
+  }
+
+  private async capture() {
+    if (this.closed) return;
+    try {
+      const image = await this.host.capture({ address: this.address });
+      if (this.closed) return;
+      if (this.inFlight) this.pending = image;
+      else this.send(image);
+      this.wake();
+    } catch {
+      this.end("authorizationRevoked");
+    }
+  }
+
+  private send(image: Image) {
+    this.inFlight = {
+      number: v.parse(PreviewFrameNumberSchema, String(++this.frame)),
+      image,
+    };
+    this.transferId = v.parse(ContentTransferIdSchema, crypto.randomUUID());
+    this.descriptor = false;
+    this.sourceEnded = false;
+    this.chunks = binarySource({
+      epoch: this.peer.epoch,
+      streamId: this.streamId,
+      transferId: this.transferId,
+      length: image.bytes.length,
+      utf8: this.peer.port.utf8,
+      read: (offset, length) => {
+        this.sourceEnded = offset + length === image.bytes.length;
+        return image.bytes.subarray(offset, offset + length);
+      },
+    });
+    clearTimeout(this.timer);
+  }
+
+  private pull(offset: number, capacity: number): ReturnType<import("@kraka/protocol").PullFrame> {
+    const current = this.inFlight;
+    if (!current || this.closed) return null;
+    if (!this.descriptor) {
+      const frame = {
+        lane: "data" as const,
+        epoch: this.peer.epoch,
+        streamId: this.streamId,
+        offsetBytes: offset,
+        message: {
+          kind: "preview.frame" as const,
+          address: this.address,
+          subscriptionId: this.open.subscriptionId,
+          frameNumber: current.number,
+          sampledAt: current.image.sampledAt,
+          content: this.transferId!,
+          byteLength: current.image.bytes.byteLength,
+        },
+      };
+      if (this.peer.port.utf8.encode(JSON.stringify(frame)).length > capacity) return null;
+      this.descriptor = true;
+      return frame;
+    }
+    if (!this.chunks) return null;
+    const frame = this.chunks(offset, capacity);
+    return frame;
+  }
+
+  private sent(frame: TransportFrame) {
+    const current = this.inFlight;
+    if (!current || frame.lane !== "data") return;
+    if (
+      !("payload" in frame) ||
+      frame.message.offsetBytes + frame.message.byteLength !== current.image.bytes.length
+    )
+      return;
+    this.chunks = null;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(
+      () => this.end("acknowledgementTimeout"),
+      PREVIEW_LIMITS.frameAckTimeoutMs,
+    );
+  }
+}

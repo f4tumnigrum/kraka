@@ -11,6 +11,7 @@ import {
   type Round,
   type ThreadId,
   type SignedRequest,
+  type PermissionItem,
 } from "@kraka/protocol";
 import {
   invokeExecutorTool,
@@ -37,7 +38,17 @@ type Installed = {
   grant: ExecutorToolGrant;
   key: ReturnType<typeof createPublicKey>;
   canRead: () => boolean;
-  invoke: (request: SignedRequest, observe?: boolean) => CommandReceipt;
+  can: (thread: ThreadId, permission: PermissionItem) => boolean;
+  invoke: (
+    request: SignedRequest,
+    observe?: boolean,
+    previewResult?: import("@kraka/protocol").RequestResult,
+  ) => CommandReceipt;
+};
+export type PreviewToolExecution = {
+  receipt: CommandReceipt;
+  afterCommit?: () => void;
+  onFailure?: () => void;
 };
 const toolNames = Object.keys(EXECUTOR_TOOL_METHODS).filter(
   (name): name is keyof typeof EXECUTOR_TOOL_METHODS => Object.hasOwn(EXECUTOR_TOOL_METHODS, name),
@@ -47,6 +58,7 @@ export class ExecutorToolHost {
   private closed = false;
   private server?: Bun.Server<Connection>;
   private readonly installed = new Map<string, Installed>();
+  private readonly previewCalls = new Map<string, Promise<CommandReceipt>>();
   constructor(
     private readonly store: FirstSendStore,
     private readonly access: AccessStore,
@@ -54,6 +66,11 @@ export class ExecutorToolHost {
     private readonly stops: OrdinaryStops,
     private readonly schedule: (thread: ThreadId, command: CommandId) => void,
     private readonly prepare: (managed: NonNullable<ReturnType<typeof readManaged>>) => unknown,
+    private readonly previewTool?: (
+      grant: ExecutorToolGrant,
+      request: SignedRequest,
+      allows: (thread: ThreadId, permission: PermissionItem) => boolean,
+    ) => Promise<CommandReceipt | PreviewToolExecution>,
   ) {}
 
   private listen() {
@@ -229,7 +246,10 @@ export class ExecutorToolHost {
       key: keys.publicKey,
       canRead: () =>
         !!this.access.ceiling(owner, { kind: "thread", threadId: thread.id }, "thread.view"),
-      invoke: (request, observe = false) =>
+      can: (threadId, permission) =>
+        threadId === thread.id &&
+        !!this.access.ceiling(owner, { kind: "thread", threadId }, permission),
+      invoke: (request, observe = false, previewResult) =>
         this.access.db
           .transaction(() =>
             invokeExecutorTool({
@@ -238,6 +258,7 @@ export class ExecutorToolHost {
               transaction: this.store,
               handleChild,
               observe,
+              previewResult,
               allows: (id, right) =>
                 !!this.access.ceiling(owner, { kind: "thread", threadId: id }, right),
             }),
@@ -296,6 +317,16 @@ export class ExecutorToolHost {
     const installed = this.installed.get(grant.keyId);
     if (!installed || installed.grant !== grant)
       return { kind: "rejected", commandId: request.commandId, failure: { kind: "expired" } };
+    if (request.method === "port.observe" || request.method.startsWith("preview.")) {
+      const key = grant.keyId + ":" + request.commandId;
+      const pending = this.previewCalls.get(key);
+      if (pending) return pending;
+      const execution = this.runPreviewTool(installed, request).finally(() =>
+        this.previewCalls.delete(key),
+      );
+      this.previewCalls.set(key, execution);
+      return execution;
+    }
     if (
       request.method === "thread.readChild" &&
       request.payload.waitMs &&
@@ -341,6 +372,34 @@ export class ExecutorToolHost {
         }
     }
     return result;
+  }
+
+  private async runPreviewTool(
+    installed: Installed,
+    request: SignedRequest,
+  ): Promise<CommandReceipt> {
+    if (readReceipt(this.store.db, installed.grant.principal.id, request.commandId))
+      return installed.invoke(request, true);
+    const authorized = installed.invoke(request, true);
+    if (authorized.kind !== "accepted" || authorized.result.kind !== "actionAccepted")
+      return authorized;
+    if (!this.previewTool)
+      return {
+        kind: "rejected" as const,
+        commandId: request.commandId,
+        failure: { kind: "unsupported" as const },
+      };
+    const operation = await this.previewTool(installed.grant, request, installed.can);
+    const result = "receipt" in operation ? operation.receipt : operation;
+    if (result.kind !== "accepted") return result;
+    if (!this.store.services.executorTools.isCurrent(installed.grant)) {
+      if ("onFailure" in operation) operation.onFailure?.();
+      return { kind: "rejected", commandId: request.commandId, failure: { kind: "expired" } };
+    }
+    const committed = installed.invoke(request, false, result.result);
+    if (committed.kind === "accepted" && "afterCommit" in operation) operation.afterCommit?.();
+    else if ("onFailure" in operation) operation.onFailure?.();
+    return committed;
   }
 
   close() {

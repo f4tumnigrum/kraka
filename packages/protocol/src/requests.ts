@@ -87,6 +87,18 @@ import {
   TerminalInputReceiptSchema,
 } from "./terminal";
 import {
+  PreviewListSchema,
+  PreviewNavigateSchema,
+  PreviewOpenSchema,
+  PreviewReleaseControlSchema,
+  PreviewResizeSchema,
+  PreviewTakeControlSchema,
+  PreviewWatchSchema,
+  PreviewFrameAckSchema,
+  PreviewTabSnapshotSchema,
+} from "./preview";
+import { PortObservationResultSchema } from "./ports";
+import {
   WorktreePrepareSchema,
   WorktreeSelectionSchema,
   WorktreeRetrySchema,
@@ -770,6 +782,51 @@ export const REQUEST_METHODS = {
     v.strictObject({ threadId: ThreadIdSchema }),
     ["thread.view"],
   ),
+  observePorts: defineRequestMethod(
+    "port.observe",
+    "thread.view",
+    "thread",
+    v.strictObject({ threadId: ThreadIdSchema }),
+  ),
+  listPreviews: defineRequestMethod("preview.list", "thread.view", "thread", PreviewListSchema),
+  openPreview: defineRequestMethod("preview.open", "thread.view", "thread", PreviewOpenSchema, [
+    "workspace.change",
+  ]),
+  navigatePreview: defineRequestMethod(
+    "preview.navigate",
+    "thread.view",
+    "thread",
+    PreviewNavigateSchema,
+    ["workspace.change"],
+  ),
+  resizePreview: defineRequestMethod(
+    "preview.resize",
+    "thread.view",
+    "thread",
+    PreviewResizeSchema,
+    ["workspace.change"],
+  ),
+  takePreviewControl: defineRequestMethod(
+    "preview.takeControl",
+    "thread.view",
+    "thread",
+    PreviewTakeControlSchema,
+    ["workspace.change"],
+  ),
+  releasePreviewControl: defineRequestMethod(
+    "preview.releaseControl",
+    "thread.view",
+    "thread",
+    PreviewReleaseControlSchema,
+    ["workspace.change"],
+  ),
+  watchPreview: defineRequestMethod("preview.watch", "thread.view", "thread", PreviewWatchSchema),
+  ackPreviewFrame: defineRequestMethod(
+    "preview.ackFrame",
+    "thread.view",
+    "thread",
+    PreviewFrameAckSchema,
+  ),
   openTerminal: defineRequestMethod("terminal.open", "term.input", "thread", TerminalOpenSchema),
   attachTerminal: defineRequestMethod(
     "terminal.attach",
@@ -1122,6 +1179,11 @@ export const EXECUTOR_TOOL_METHODS = {
   launchChildren: REQUEST_METHODS.launchChildren,
   readChild: REQUEST_METHODS.readChild,
   cancelChild: REQUEST_METHODS.cancelChild,
+  "port.observe": REQUEST_METHODS.observePorts,
+  "preview.list": REQUEST_METHODS.listPreviews,
+  "preview.open": REQUEST_METHODS.openPreview,
+  "preview.navigate": REQUEST_METHODS.navigatePreview,
+  "preview.resize": REQUEST_METHODS.resizePreview,
 } as const;
 
 const privateSubmit = defineRequestMethod(
@@ -1336,6 +1398,10 @@ export const RequestResultSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("terminalList"), sessions: v.array(TerminalSessionSchema) }),
   v.strictObject({ kind: v.literal("terminalSession"), session: TerminalSessionSchema }),
   v.strictObject({ kind: v.literal("terminalInput"), receipt: TerminalInputReceiptSchema }),
+  v.strictObject({ kind: v.literal("portObservations"), result: PortObservationResultSchema }),
+  v.strictObject({ kind: v.literal("previewList"), tabs: v.array(PreviewTabSnapshotSchema) }),
+  v.strictObject({ kind: v.literal("previewOpened"), snapshot: PreviewTabSnapshotSchema }),
+  v.strictObject({ kind: v.literal("previewUpdated"), snapshot: PreviewTabSnapshotSchema }),
   WorktreeSelectionSchema,
   v.strictObject({ kind: v.literal("worktreeStatus"), view: WorktreeViewSchema }),
   v.strictObject({
