@@ -89,6 +89,7 @@ export async function threadConnection(
     receipt: CommandReceipt,
     deliver: () => void,
   ) => void,
+  accountQuota?: import("./account-quota").AccountQuota,
   toolHost?: ExecutorToolHost,
 ): Promise<SocketApplication | null> {
   if (host.identity.id !== store.writer.environmentId) return null;
@@ -131,6 +132,16 @@ export async function threadConnection(
     epoch,
     beforeSend: () => check(),
     attach(peer, wake) {
+      let quotaSession: AbortController | undefined;
+      const quotaViews = new Map<string, () => void>();
+      const allowsEnvironmentView = () =>
+        !!session &&
+        !!usable(session.signer) &&
+        !!host.store.ceiling(
+          session.principal.id,
+          { kind: "environment", environmentId: host.identity.id },
+          "thread.view",
+        );
       const watch = watchSettings(store);
       let toolGrant: ExecutorToolGrant | null = null;
       const sessionLifetime = new AbortController();
@@ -429,6 +440,7 @@ export async function threadConnection(
               sensitive:
                 receipt.kind === "accepted" &&
                 (receipt.result.kind === "instanceLogin" ||
+                  receipt.result.kind === "accountQuota" ||
                   receipt.result.kind === "terminalList" ||
                   receipt.result.kind === "terminalSession"),
             });
@@ -446,6 +458,13 @@ export async function threadConnection(
               active: () => session !== null && !!usable(m.signer),
             },
             principal,
+            accountQuota,
+            quotaViews,
+            quotaSignal() {
+              quotaSession ??= new AbortController();
+              return quotaSession.signal;
+            },
+            allowsEnvironmentView,
             deviceId: device.deviceId,
             session,
             subs,
@@ -524,7 +543,7 @@ export async function threadConnection(
           )
             disclosures.delete(id);
           else if ((d.sensitive || next !== last) && !d.allowed())
-            throw Error("Todo read authority expired");
+            throw Error("Read authority expired");
         }
         if (next === last && Date.now() < expires && expires !== Infinity) return;
         const device = usable(session.signer);
@@ -532,6 +551,12 @@ export async function threadConnection(
           throw Error("Device registration ended");
         expires = device.deviceKey.state.expiresAt;
         if (next !== last) {
+          if ((quotaSession || quotaViews.size) && !allowsEnvironmentView()) {
+            quotaSession?.abort();
+            quotaSession = undefined;
+            for (const detach of quotaViews.values()) detach();
+            quotaViews.clear();
+          }
           subs?.recheckAccess();
           gitStatus?.recheckAccess();
         }
@@ -567,6 +592,9 @@ export async function threadConnection(
           attachmentTransfers.discarded(id);
         },
         close() {
+          quotaSession?.abort();
+          for (const detach of quotaViews.values()) detach();
+          quotaViews.clear();
           watch.close();
           session = null;
           sessionLifetime.abort();

@@ -24,6 +24,10 @@ export type Handler<M extends Request["method"]> = (
 ) => CommandReceipt | null | void;
 export interface RequestContext {
   store: FirstSendStore;
+  accountQuota: import("../account-quota").AccountQuota | undefined;
+  quotaViews: Map<string, () => void>;
+  allowsEnvironmentView(): boolean;
+  quotaSignal(): AbortSignal;
   executors: import("../executor-instances").ExecutorInstances;
   startThread: (
     actor: LocalActor,

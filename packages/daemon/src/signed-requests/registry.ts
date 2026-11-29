@@ -1,3 +1,4 @@
+import { accountQuota, threadUsage } from "./account-usage";
 import { terminal } from "./terminal";
 import { compact } from "./context-operations";
 import { rollback } from "./rollback";
@@ -55,7 +56,9 @@ const routes = new Map<
   route("executor.cancelLogin", executor),
   route("executor.configure", executor),
   route("executor.readLogin", executor),
+  route("executor.readQuota", accountQuota),
   route("executor.refresh", executor),
+  route("executor.refreshQuota", accountQuota),
   route("executor.startLogin", executor),
   route("forge.account", forgeRead),
   route("git.readStatus", git),
@@ -91,6 +94,7 @@ const routes = new Map<
   route("thread.previewSession", session),
   route("thread.readEarlierSettled", subscription),
   route("thread.readHistory", subscription),
+  route("thread.readUsage", threadUsage),
   route("thread.readRelationships", relationships),
   route("thread.readSessionTransition", session),
   route("thread.rename", rename),
