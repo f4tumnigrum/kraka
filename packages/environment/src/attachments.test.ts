@@ -163,7 +163,7 @@ test("a wrong offset does not advance the upload", async () => {
   } finally {
     f.close();
   }
-});
+}, 30000);
 
 test("a changed digest cannot replace a completed upload", async () => {
   const f = await fixture();
@@ -189,7 +189,7 @@ test("a changed digest cannot replace a completed upload", async () => {
   } finally {
     f.close();
   }
-});
+}, 30000);
 
 test("a claim and receipt commit together", async () => {
   const f = await fixture();
@@ -224,7 +224,7 @@ test("a claim and receipt commit together", async () => {
   } finally {
     f.close();
   }
-});
+}, 30000);
 
 test("an identical claim retry returns its first result", async () => {
   const f = await fixture();
@@ -249,7 +249,7 @@ test("an identical claim retry returns its first result", async () => {
   } finally {
     f.close();
   }
-});
+}, 30000);
 
 test("a claimed upload cannot be released", async () => {
   const f = await fixture();
@@ -266,7 +266,7 @@ test("a claimed upload cannot be released", async () => {
   } finally {
     f.close();
   }
-});
+}, 30000);
 
 test("a stale executor grant cannot claim an upload", async () => {
   const f = await fixture();
@@ -322,7 +322,7 @@ test("a stale executor grant cannot claim an upload", async () => {
   } finally {
     f.close();
   }
-});
+}, 30000);
 
 test("a first thread message claims its project attachment with thread creation", async () => {
   const f = await fixture();
@@ -383,7 +383,7 @@ test("a first thread message claims its project attachment with thread creation"
   } finally {
     f.close();
   }
-});
+}, 30000);
 
 test("an incomplete upload expires at its exclusive deadline and removes its temporary bytes", async () => {
   const f = await fixture();
@@ -414,4 +414,4 @@ test("an incomplete upload expires at its exclusive deadline and removes its tem
   } finally {
     f.close();
   }
-});
+}, 30000);

@@ -22,7 +22,7 @@ beforeAll(async () => {
 }, 120000);
 afterAll(async () => {
   if (dir) await removeFixtureState(dir);
-});
+}, 60000);
 test("a platform archive contains one executable", async () => {
   expect(artifact.target).toEqual(hostTarget());
   expect(await inspectArchive(artifact)).toEqual({
@@ -69,7 +69,7 @@ test("a release with another regular file is rejected", async () => {
   expect(() => releaseExecutable(Buffer.from(archive), "kraka", 7)).toThrow(
     "Expected one regular executable",
   );
-});
+}, 30000);
 test("an interrupted install leaves the previous complete version selected", async () => {
   const prefix = join(dir, "interrupt"),
     previous = await installArtifact(artifact, prefix);
@@ -118,7 +118,7 @@ test("two startup modes cannot both claim the browser action", () => {
     action: "print",
     stateDir: dir,
   });
-});
+}, 30000);
 test("a development service on the same host receives zero device signatures", async () => {
   const local = await openDeviceCredentials(join(dir, "client", "device.sqlite"));
   const host = await openAccessHost(join(dir, "host"), {

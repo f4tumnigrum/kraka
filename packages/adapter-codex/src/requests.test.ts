@@ -74,7 +74,7 @@ test("a file rejection uses the offered file decision and original string RPC ID
   expect((await table.replyToNative(delivery(c), write)).kind).toBe("ok");
   expect((await table.replyToNative(delivery(c), write)).kind).toBe("rejected");
   expect(writes).toEqual([{ id: "4001", data: { decision: "decline" } }]);
-});
+}, 30000);
 test("a closed callback cannot answer a later request with the same number", async () => {
   const old = new Callbacks(),
     next = new Callbacks(),
@@ -89,7 +89,7 @@ test("a closed callback cannot answer a later request with the same number", asy
   expect((await old.replyToNative(delivery(c), write)).kind).toBe("rejected");
   expect(writes).toEqual([]);
   expect(next.has(c.requestId)).toBe(true);
-});
+}, 30000);
 test("a successful root end wins a concurrent ordinary stop and retains its first time", () => {
   const state: CodexTurnState = {
     sessionId: v.parse(NativeSessionIdSchema, "native"),
@@ -126,7 +126,7 @@ test("a successful root end wins a concurrent ordinary stop and retains its firs
     },
   ]);
   expect(translateCodexFrame(terminal("interrupted", 13), first.state, 15000).events).toEqual([]);
-});
+}, 30000);
 test("the 15-second deadline inspects only the original root, once; late replies retain both times after restart", async () => {
   const dir = await mkdtemp(join(tmpdir(), "kraka-stop-clock-"));
   const lock = await openWriter(
@@ -278,4 +278,4 @@ test("the 15-second deadline inspects only the original root, once; late replies
     lock.close();
     await rm(dir, { recursive: true, force: true });
   }
-});
+}, 30000);

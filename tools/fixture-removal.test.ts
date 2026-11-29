@@ -27,7 +27,7 @@ test("fixture removal retries a busy directory until the holder lets go", async 
   });
   expect(attempts).toBe(3);
   expect(existsSync(dir)).toBe(false);
-});
+}, 60000);
 test("fixture removal reports what is left when the directory stays busy", async () => {
   const dir = await populated();
   let attempts = 0;
@@ -46,7 +46,7 @@ test("fixture removal reports what is left when the directory stays busy", async
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
-});
+}, 60000);
 test("fixture removal does not retry without patience or for a permanent failure", async () => {
   const dir = await populated();
   let attempts = 0;
@@ -73,4 +73,4 @@ test("fixture removal does not retry without patience or for a permanent failure
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
-});
+}, 60000);

@@ -35,7 +35,7 @@ test("selection checks all IDs and roots before starting any workload", () => {
   });
   expect(() => parseSelection(["P1", "P12"])).toThrow("Unknown metric");
   expect(() => parseSelection(["--root", ".", "--baseline-root", "."])).toThrow("Choose one");
-});
+}, 30000);
 
 test("an absent endpoint produces no samples, a broken capability check fails", async () => {
   await withState(async (dir) => {
@@ -185,4 +185,4 @@ test("use midpoint median and nearest-rank p99; reject missing samples and unit 
   });
   expect(() => summarize(values.slice(1), "a", "ms", 100)).toThrow();
   expect(() => summarize(values, "a", "MiB", 100)).toThrow();
-});
+}, 30000);

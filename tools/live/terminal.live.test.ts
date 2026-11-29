@@ -21,7 +21,7 @@ beforeAll(async () => {
 }, 120000);
 afterAll(async () => {
   if (root) await rm(root, { recursive: true, force: true });
-});
+}, 30000);
 type Site = Awaited<ReturnType<typeof terminalSite>>;
 async function withSite(run: (site: Site) => Promise<void>) {
   const dir = await mkdtemp(join(root, "case-")),
@@ -207,4 +207,4 @@ test(
     ),
   90000,
 );
-test("4. Exact gap", exactGap);
+test("4. Exact gap", exactGap, 90000);

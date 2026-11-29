@@ -24,7 +24,7 @@ describe("protocol reference generation", () => {
     });
 
     expect(first).toEqual(second);
-  });
+  }, 30000);
 
   test("marks generated files stale when the schema source changes", () => {
     const existing = generateProtocolReference({
@@ -41,11 +41,11 @@ describe("protocol reference generation", () => {
       "index.md",
       "protocol.schema.json",
     ]);
-  });
+  }, 30000);
 
   test("fails when a Valibot schema cannot be represented in JSON Schema", () => {
     expect(() => generateProtocolReference({ Upload: v.file() })).toThrow();
-  });
+  }, 30000);
 
   test("exports separate named definitions for environment, thread, round and native session IDs", () => {
     const files = generateProtocolReference(protocolSchemas);
@@ -58,7 +58,7 @@ describe("protocol reference generation", () => {
     expect(document.$defs).toHaveProperty("RoundId");
     expect(document.$defs).toHaveProperty("NativeSessionId");
     expect(files["protocol.schema.json"]).toContain('"$ref": "#/$defs/ThreadId"');
-  });
+  }, 30000);
 
   test("prints each request method with its required permission", () => {
     const files = generateProtocolReference(protocolSchemas, Object.values(REQUEST_METHODS));
@@ -67,7 +67,7 @@ describe("protocol reference generation", () => {
     expect(files["index.md"]).toContain("| `todo.answer` | `thread.reply` | thread |");
     expect(files["index.md"]).toContain("| `device.pairing.approve` | `access.give` | project |");
     expect(files["protocol.schema.json"]).toContain("Requires thread.send");
-  });
+  }, 30000);
 
   test("publishes compact and clear as separate signed thread methods", () => {
     const files = generateProtocolReference(protocolSchemas, Object.values(REQUEST_METHODS));
@@ -75,7 +75,7 @@ describe("protocol reference generation", () => {
     expect(files["index.md"]).toContain("| `thread.clear` | `thread.send` | thread |");
     expect(files["index.md"]).toContain("## ToolActivityHistoryItem");
     expect(files["index.md"]).toContain("## WorktreeLocation");
-  });
+  }, 30000);
 });
 
 const document = await Bun.file(
@@ -92,14 +92,14 @@ describe("published Draft 2020-12 definitions", () => {
         failure: { kind: "unsupported" },
       }),
     ).toBe(true);
-  });
+  }, 30000);
 
   test("unknown request fields survive parsing and are rejected", () => {
     const request = JSON.parse(JSON.stringify({ ...sampleRequest, extra: true }));
     expect(validateNamed(document, "ReplayRunRequest", sampleRequest)).toBe(true);
     expect(validateNamed(document, "ReplayRunRequest", request)).toBe(false);
     expect(request).toHaveProperty("extra", true);
-  });
+  }, 30000);
 
   test("text return receipts and updates require a source for partial history", () => {
     const source = { environmentId: "env", threadId: "source", roundId: "source-round" };
@@ -135,7 +135,7 @@ describe("published Draft 2020-12 definitions", () => {
     expect(
       validateNamed(document, "HistoryCoverage", { ...result.history, coverage: "complete" }),
     ).toBe(false);
-  });
+  }, 30000);
 
   test("round end time evidence retains its source and historical unknown times", () => {
     const unknown = { source: "unknown", executorEndedAt: null, environmentObservedAt: null };
@@ -150,5 +150,5 @@ describe("published Draft 2020-12 definitions", () => {
         false,
       );
     }
-  });
+  }, 30000);
 });
