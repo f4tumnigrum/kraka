@@ -14,6 +14,7 @@ import {
   type ExecutorRefreshed,
 } from "@kraka/protocol";
 import type { CapabilityDeclaration, ExecutorRegistration, SessionSetup } from "@kraka/environment";
+import { verifiedQuotaAccount } from "./account-usage";
 import { CodexConnection, type Launch } from "./stdio";
 import { NativeError, object } from "./native";
 
@@ -21,6 +22,7 @@ type Catalog = NonNullable<ExecutorRefreshed["models"]>;
 export type CodexProbe = {
   declaration: CapabilityDeclaration<"codex">;
   accountContext: string | null;
+  quotaAccount?: string | null;
   authenticationReason: string | null;
   attemptedAt: number;
   nativeHome: string | null;
@@ -246,6 +248,10 @@ export async function openThread(
     throw new NativeError("unsupported", "Codex returned incompatible effective session settings");
   return {
     nativeSessionId: v.parse(NativeSessionIdSchema, thread.id),
+    history:
+      historyRoot && typeof thread.path === "string"
+        ? { root: historyRoot, path: thread.path }
+        : null,
     policy: v.parse(CodexEffectivePolicySchema, r),
   };
 }
@@ -388,6 +394,7 @@ export async function probeCodex(
     model: unknown,
     operation: unknown,
   };
+  let quotaAccount: string | null = null;
   let accountContext: string | null = null,
     nativeHome: string | null = null;
   let binaryVersion: string | null = null,
@@ -400,6 +407,7 @@ export async function probeCodex(
   const result = () => ({
     binaryVersion,
     accountContext,
+    quotaAccount,
     attemptedAt,
     authenticationReason,
     nativeHome,
@@ -461,6 +469,7 @@ export async function probeCodex(
     if (a.account !== null && typeof object(a.account).type !== "string")
       throw new Error("Invalid Codex account");
     accountContext = accountFingerprint(a);
+    quotaAccount = verifiedQuotaAccount(a);
     readiness.authenticated = verified(
       a.account === null ? (a.requiresOpenaiAuth === false ? "yes" : "no") : "yes",
     );
@@ -488,6 +497,10 @@ export async function probeCodex(
     readiness.operation = verified("yes");
     for (const id of basic) supported.add(id);
     supported.add("readHistory");
+    if (quotaAccount && methods.requests.has("account/rateLimits/read"))
+      supported.add("reportQuota");
+    if (quotaAccount && methods.requests.has("account/usage/read")) supported.add("reportCost");
+    if (methods.notices.has("thread/tokenUsage/updated")) supported.add("reportTokenUsage");
     if (methods.requests.has("thread/resume")) {
       supported.add("resumeSessionAfterProcessExit");
       supported.add("resumeSessionAfterHostRestart");

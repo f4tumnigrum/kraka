@@ -70,6 +70,10 @@ export class ExecutorInstances {
       this.login.registrationChanged(payload.registration.instanceId);
     return receipt;
   }
+  verified(id: ExecutorInstanceId) {
+    const entry = this.entries.get(id);
+    return entry && entry.reg.version === this.registry.current(id)?.version ? entry : null;
+  }
   forThread(threadId: ThreadId) {
     return this.store.db
       .query<{ instance: string; version: string; model: string }, [string]>(

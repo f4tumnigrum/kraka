@@ -38,5 +38,5 @@ export function registerRecovery(context: RecoveryContext) {
   };
 }
 export function draining(store: FirstSendStore) {
-  return features.flatMap((f) => ("draining" in f ? [...f.draining(store)] : []));
+  return features.flatMap<Promise<unknown>>((f) => ("draining" in f ? [...f.draining(store)] : []));
 }
