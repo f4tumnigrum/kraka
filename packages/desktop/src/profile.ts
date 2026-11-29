@@ -184,28 +184,34 @@ export async function openDesktopProfile(
         };
       });
     },
-    /** Save an SSH route and its profile in one commit. The pinned identity and earlier rows stay as they are. */
+    /** Save an SSH route and its profile in one commit. The pin, the preferred route and earlier rows stay as they are. */
     async saveSshRoute(route: CatalogRoute, sshProfile: SshProfile) {
       await local.state.transact([catalogKey, SSH_PROFILES_KEY], ([data, saved]) => {
         const current = catalog(data);
         const old = current.environments.find((e) => e.environmentId === environmentId);
         if (
-          !old?.pinnedIdentity ||
+          old?.pinnedIdentity &&
           !sameEnvironmentIdentity(registration.identity, old.pinnedIdentity)
         )
-          throw Error("Pin the environment before saving an SSH route");
+          throw Error("Conflicting environment pin");
         const plan = planSshRoute(
           readSshProfiles(saved),
-          old.routes,
+          old?.routes ?? [],
           environmentId,
           route,
           sshProfile,
         );
+        const entry = {
+          environmentId,
+          pinnedIdentity: registration.identity,
+          preferredRouteId: old?.preferredRouteId ?? null,
+          routes: plan.routes,
+        };
         const next = {
           ...current,
-          environments: current.environments.map((e) =>
-            e === old ? { ...old, routes: plan.routes } : e,
-          ),
+          environments: old
+            ? current.environments.map((e) => (e === old ? entry : e))
+            : [...current.environments, entry],
         };
         if (migrateRouteCatalog(next).kind !== "ready") throw Error("Invalid SSH route");
         return {

@@ -13,13 +13,11 @@ import {
   type Route,
 } from "@kraka/protocol";
 import { readDeviceSetting, type ClientPlatformCapabilities } from "@kraka/client-runtime";
-import { observeNativeThread, type InstalledThread } from "@kraka/client-runtime/native-thread";
+import type { InstalledThread } from "@kraka/client-runtime/native-thread";
 import { dispatchDesktop, type DesktopMethod } from "./bridge";
 import { openDesktopProfile } from "./profile";
 import { desktopInstances } from "./instance";
-import { routeSwitch } from "./route-switch";
-import { SshForwardManager } from "./ssh-forward";
-import { freeLoopbackPort, spawnSystemSsh } from "./ssh-process";
+import { savedRoutes } from "./saved-routes";
 
 async function launch() {
   const environmentId = v.parse(
@@ -54,68 +52,19 @@ async function launch() {
   });
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event) => event.preventDefault());
-  type Viewer = ReturnType<typeof observeNativeThread>;
-  let viewer: Viewer | undefined;
   let closed = false;
   let latest: InstalledThread | undefined;
-  let epochs = 0,
-    deviceSignatures = 0;
-  // Private to the main process. Each record carries IDs, counts and sanitized diagnostics only.
-  const observed = (record: object) => app.emit("kraka:host-observation", record);
   const sshConfig = app.commandLine.getSwitchValue("ssh-config");
-  const forwards = new SshForwardManager({
-    profile: (key) =>
-      key.environmentId === environmentId && !closed
-        ? profile.sshProfile(key.routeId)
-        : Promise.resolve(null),
-    freePort: freeLoopbackPort,
-    spawn: spawnSystemSsh,
-    after(ms, callback) {
-      const timer = setTimeout(callback, ms);
-      return () => clearTimeout(timer);
-    },
-    epoch: () => ++epochs,
-    ...(sshConfig && { configFile: sshConfig }),
-    observe: observed,
-  });
-  const routes = routeSwitch<Viewer>({
+  const routes = savedRoutes({
     environmentId,
-    route: (id) => profile.route(id),
-    forwards,
-    epoch: () => ++epochs,
-    utcMilliseconds: Date.now,
-    current(next) {
-      viewer = next ?? undefined;
-      latest = undefined;
-    },
-    settled: (result) => observed({ ...result, deviceSignatures }),
-    view(route, events, forward) {
-      // A dial can fail inside the constructor, before the session exists.
-      const own: { viewer?: Viewer } = {};
-      own.viewer = observeNativeThread({
-        route,
-        registration: profile.registration,
-        sign(text) {
-          deviceSignatures++;
-          return profile.sign(text);
-        },
-        store: profile.store,
-        threadId,
-        snapshot(s) {
-          if (viewer === own.viewer && s.phase !== "sendable") latest = undefined;
-          events.snapshot(s);
-        },
-        installed(record) {
-          if (viewer !== own.viewer) return;
-          latest = record;
-          if (!closed) window.webContents.send("kraka:installed", record);
-        },
-        failed() {},
-        diagnostic: events.diagnostic,
-        // The forward reports how SSH ended a connection that never produced a hello.
-        ...(forward && { transport: () => forward.watch() }),
-      });
-      return own.viewer;
+    threadId,
+    profile,
+    ...(sshConfig && { sshConfig }),
+    // Private to the main process. No renderer can subscribe to this emitter.
+    observed: (record) => app.emit("kraka:host-observation", record),
+    installed(record) {
+      latest = record;
+      if (record && !closed) window.webContents.send("kraka:installed", record);
     },
   });
   async function discoverLocalRoute() {
@@ -151,7 +100,7 @@ async function launch() {
         input.environmentId !== environmentId ||
         input.threadId !== threadId ||
         !latest ||
-        !viewer?.current()
+        !routes.viewer()?.current()
       )
         throw Error("Thread unavailable");
       window.show();
@@ -168,7 +117,7 @@ async function launch() {
         obj = key.object;
       if (
         !latest ||
-        !viewer?.current() ||
+        !routes.viewer()?.current() ||
         key.environmentId !== environmentId ||
         key.threadId !== threadId ||
         key.ownerId !== profile.registration.principal.id ||
@@ -211,7 +160,7 @@ async function launch() {
         (row) => row.objectType === "project" && row.value.id === input.projectId,
       );
       if (
-        !viewer?.current() ||
+        !routes.viewer()?.current() ||
         input.environmentId !== environmentId ||
         project?.objectType !== "project" ||
         project.value.environmentId !== environmentId ||
@@ -286,10 +235,7 @@ async function launch() {
       app.quit();
     }
   });
-  const foreground = () => {
-    viewer?.foreground();
-    routes.foreground();
-  };
+  const foreground = () => routes.foreground();
   powerMonitor.on("resume", foreground);
   window.on("focus", foreground);
   window.on("closed", () => {

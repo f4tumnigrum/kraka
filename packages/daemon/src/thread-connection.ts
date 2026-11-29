@@ -203,6 +203,7 @@ export async function threadConnection(
       const allowsWorkspace = (target: WorkspaceTarget) =>
         allowsTarget(workspaceAuthorizationTarget(target), "thread.view");
       const diffService = new LocalDiffService(store.diffCleanup);
+      let refused = false;
       function accept(
         m: SignedRequest | InboundSettingWrite | PrivateSecretRequest | ClientAuthentication,
       ) {
@@ -212,6 +213,32 @@ export async function threadConnection(
             ? (toolGrant ?? store.services.executorTools.lookup(m.signer))
             : null;
         const actor = device ?? executor;
+        if (refused) throw Error("Rejected session");
+        if (
+          !actor &&
+          !session &&
+          m.kind === "client.authenticate" &&
+          m.signer.kind === "device" &&
+          m.environmentId === host.identity.id &&
+          m.connectionId === epoch &&
+          m.challenge === hello.challenge &&
+          m.challengeId === hello.challengeId
+        ) {
+          // The client asked with this connection's challenge. It gets the explicit reason, keeps
+          // no session, and closes the connection itself.
+          const known = host.port.registration(m.signer);
+          refused = true;
+          peer.control({
+            kind: "session.rejected",
+            reason:
+              !known || known.keyId !== m.signer.keyId
+                ? "unknownKey"
+                : known.deviceKey.state.kind === "revoked"
+                  ? "revokedKey"
+                  : "keyExpired",
+          });
+          return;
+        }
         if (
           !actor ||
           m.environmentId !== host.identity.id ||
