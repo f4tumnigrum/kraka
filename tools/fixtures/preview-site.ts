@@ -333,6 +333,15 @@ export async function startPreviewSite({
       for (const wait of exits) wait();
     });
     for (const child of children) await step(() => verifyGone(child));
+    // On Windows the browser's last helpers can release the profile a moment after they exit.
+    await step(() =>
+      rm(join(installed.state, "preview-profiles"), {
+        recursive: true,
+        force: true,
+        maxRetries: 20,
+        retryDelay: 250,
+      }),
+    );
     for (const socket of sockets) socket.destroy();
     await new Promise<void>((done) => bridge.close(() => done()));
     await rm(bridgeDir, { recursive: true, force: true });

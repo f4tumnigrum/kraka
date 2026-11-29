@@ -199,6 +199,8 @@ class PreviewBrowser implements PreviewLoadingHost {
       "--no-first-run",
       "--no-default-browser-check",
       "--disable-background-networking",
+      // No crash handler stays behind holding the profile after the browser closes.
+      "--disable-breakpad",
       "about:blank",
     ];
     if (process.platform === "linux" && process.getuid?.() === 0) args.splice(1, 0, "--no-sandbox");
@@ -615,7 +617,8 @@ export class PreviewHostManager {
     if (this.closed) return Promise.reject(Error("Preview host is shutting down"));
     let pending = this.browsers.get(profile);
     if (!pending) {
-      const directoryName = createHash("sha256").update(profile).digest("hex");
+      // A short name keeps the browser's own nested paths inside Windows path limits.
+      const directoryName = createHash("sha256").update(profile).digest("hex").slice(0, 16);
       const directory = join(this.stateDirectory, "preview-profiles", directoryName);
       const generation =
         this.generations.get(profile) ?? v.parse(HostInstanceIdSchema, crypto.randomUUID());

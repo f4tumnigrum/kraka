@@ -95,7 +95,8 @@ async function linuxListeners(): Promise<ListenerRow[]> {
   const listeners: ListenerRow[] = [];
   for (const line of lines) {
     const fields = line.trim().split(/\s+/);
-    const endpoint = splitEndpoint(fields[3] ?? "");
+    // ss prints a dual-stack IPv6 wildcard as "*".
+    const endpoint = splitEndpoint(fields[3] ?? "", "ipv6");
     if (!endpoint) continue;
     const pid = /pid=(\d+)/.exec(line);
     listeners.push({ ...endpoint, pid: pid ? Number(pid[1]) : null });
@@ -126,7 +127,7 @@ async function macListeners(): Promise<ListenerRow[]> {
 }
 
 async function windowsListeners(): Promise<ListenerRow[]> {
-  const output = await command("netstat.exe", ["-ano", "-p", "tcp"]);
+  const output = await command("netstat.exe", ["-ano"]);
   const listeners: ListenerRow[] = [];
   for (const line of output.split("\n")) {
     const fields = line.trim().split(/\s+/);
