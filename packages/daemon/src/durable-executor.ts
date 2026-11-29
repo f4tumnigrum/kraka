@@ -20,6 +20,7 @@ import {
   claimNext,
   recordInputEvidence,
   recordSteerSubmission,
+  recordSteerRead,
   advanceQueue,
   type FirstSendStore,
   type FrozenDelivery,
@@ -33,8 +34,10 @@ export async function resumeBinding(
   savedThreadId: ExecutorBinding["nativeSessionId"] | null,
   expectedEpoch: number,
   attemptId: Round["attempt"]["attemptId"],
+  threadTitle?: string,
 ) {
   const opened = await s.probe.driver(expectedEpoch).open(savedThreadId, attemptId, {
+    ...(threadTitle !== undefined && { threadTitle }),
     workingDirectory: s.cwd,
     additionalDirectories: [],
     environment: {},
@@ -191,7 +194,13 @@ export async function dispatchExecutor(
     return failed("invalidState", "Saved executor changed");
   const { opened } =
     prepared ??
-    (await resumeBinding(selection, saved, previous?.epoch ?? legacy?.epoch ?? 0, attemptId));
+    (await resumeBinding(
+      selection,
+      saved,
+      previous?.epoch ?? legacy?.epoch ?? 0,
+      attemptId,
+      thread.title,
+    ));
   if (opened.kind === "rejected") return failed(opened.reason, opened.message);
   const session = opened.value;
   const content = turnContent(store, initial, reg.instanceId);
@@ -254,7 +263,7 @@ export async function dispatchExecutor(
       return claim;
     })();
     if (claim.kind === "rejected") return;
-    if (reg.family === "acp") {
+    if (reg.family === "acp" || reg.family === "opencode") {
       const current = readRound(store.db, roundId);
       if (current)
         store.setPhase(
@@ -306,7 +315,16 @@ export async function dispatchExecutor(
     if (!isCurrent() || store.directory(thread) !== cwd)
       return failed("invalidState", "Directory changed before delivery");
     const events = session.events()[Symbol.asyncIterator]();
-    const first = events.next();
+    const activeBinding = binding;
+    const nextEvent = async () => {
+      let next = await events.next();
+      while (!next.done && next.value.payload.kind === "sessionObservation") {
+        recordAdapterActivity(store.sync, activeBinding, roundId, next.value, null);
+        next = await events.next();
+      }
+      return next;
+    };
+    const first = nextEvent();
     void first.catch(() => {});
     const written = await session.invoke(
       { capabilityVersion: snapshot.version, support },
@@ -370,20 +388,16 @@ export async function dispatchExecutor(
       if (p.kind === "contextOperation" && matchesAdapterEvent(binding, event)) {
         const endpoint = store.services.context.live.get(thread.id);
         if (endpoint?.binding === binding) store.services.context.observe(p.result, endpoint);
-        next = await events.next();
+        next = await nextEvent();
         continue;
       }
       if (todos.event(event)) {
-        next = await events.next();
+        next = await nextEvent();
         continue;
       }
-      if (
-        p.kind === "sessionObservation" ||
-        p.kind === "sessionObservationLinked" ||
-        p.kind === "fileChanged"
-      ) {
+      if (p.kind === "sessionObservationLinked" || p.kind === "fileChanged") {
         recordAdapterActivity(store.sync, binding, roundId, event, root);
-        next = await events.next();
+        next = await nextEvent();
         continue;
       }
       if (
@@ -394,6 +408,9 @@ export async function dispatchExecutor(
       )
         throw new Error("Foreign executor event");
       switch (p.kind) {
+        case "steerRead":
+          recordSteerRead(store, thread.id, p.attemptId, p.messageId);
+          break;
         case "deliveryReceived":
           if (p.receipt.kind === "input")
             report({
@@ -489,7 +506,10 @@ export async function dispatchExecutor(
           break;
         }
         case "contentDelta":
-          if (p.role === "assistant" && (reg.family === "acp" || p.finalText !== null))
+          if (
+            p.role === "assistant" &&
+            (reg.family === "acp" || reg.family === "opencode" || p.finalText !== null)
+          )
             content(p.itemId, p.text, p.finalText);
           emit({
             kind: p.finalText === null ? "assistant.delta" : "assistant.final",
@@ -546,7 +566,7 @@ export async function dispatchExecutor(
           return;
         }
       }
-      next = await events.next();
+      next = await nextEvent();
     }
     throw new Error("executor session ended before its root");
   } catch {
