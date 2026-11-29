@@ -1,7 +1,7 @@
 // Live cases 4; required groups ["outbox 1.", "outbox 2.", "outbox 3.", "outbox 4."]
 // Live shell bash
 import { beforeAll, afterAll, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { dispatchObservationMs } from "../fixtures/route-network";
@@ -27,7 +27,7 @@ import {
 import { certificate } from "../fixtures/browser-cert";
 import { launchBrowserProfile, nativeBrowserSkipReason } from "../fixtures/browser-selection";
 import { pin, phase } from "../fixtures/browser";
-import { sampleRequest, within } from "../fixtures/replay-process";
+import { sampleRequest, within, removeFixtureState } from "../fixtures/replay-process";
 import { tlsDial } from "../measure-browser";
 import { choices, todoFor } from "../fixtures/todo";
 
@@ -124,7 +124,7 @@ async function fixture(mode: "send" | "reject" | "approval") {
       }
       if (errors.length) throw new AggregateError(errors, "Browser fixture cleanup failed");
     } finally {
-      await rm(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 50 });
+      await removeFixtureState(dir);
     }
   }
   try {
