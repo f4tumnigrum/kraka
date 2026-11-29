@@ -19,9 +19,10 @@ import {
   type FirstSendStore,
   type LocalActor,
 } from "@kraka/environment";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { removeFixtureState } from "./replay-process";
 export const tid = v.parse(ThreadIdSchema, "thread-A"),
   rid = v.parse(RoundIdSchema, "round-R");
 export const original = v.parse(SessionBindingSchema, {
@@ -151,6 +152,6 @@ export async function withTransitionStore<T>(
       lease.close();
     }
   } finally {
-    await rm(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 50 });
+    await removeFixtureState(dir);
   }
 }

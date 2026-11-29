@@ -1,21 +1,22 @@
 // Live cases 4; required groups ["1.", "2.", "3.", "4."]
 // Live junit pi-rpc-turn.xml
 import { beforeAll, afterAll, expect, test } from "bun:test";
-import { mkdtemp, rm, realpath } from "node:fs/promises";
+import { mkdtemp, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { accepted } from "../fixtures/first-send";
 import { hostRelease } from "../fixtures/installed";
 import { buildPiPeer } from "../fixtures/pi-rpc";
 import { withInstalledPi } from "../fixtures/pi-installed";
+import { removeFixtureState } from "../fixtures/replay-process";
 let dir: string, peer: string, archive: Awaited<ReturnType<typeof hostRelease>>;
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), "kraka-pi-installed-"));
   [peer, archive] = await Promise.all([buildPiPeer(dir), hostRelease(dir)]);
 }, 120_000);
 afterAll(async () => {
-  if (dir) await rm(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 50 });
-}, 30000);
+  if (dir) await removeFixtureState(dir);
+}, 60000);
 test("1. Select the executable and policy", async () => {
   await withInstalledPi(archive, peer, [], async (f) => {
     expect(f.refreshed).toMatchObject({
