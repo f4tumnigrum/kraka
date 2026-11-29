@@ -1,7 +1,7 @@
 import { createServer, type Socket } from "node:net";
 import { createInterface } from "node:readline";
 import { join } from "node:path";
-import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as v from "valibot";
 import {
@@ -15,6 +15,7 @@ import {
   AttemptIdSchema,
   CommandIdSchema,
   CommandReceiptSchema,
+  DEFAULT_DEVICE_PERMISSIONS,
   HostInstanceIdSchema,
   PrincipalIdSchema,
   TerminalSessionSchema,
@@ -29,11 +30,12 @@ import {
 } from "@kraka/protocol";
 import { connectGitClient, ownedDirectory } from "../../packages/cli-client/src";
 import type { PortObservationUpdate, PreviewUpdate } from "../../packages/client-runtime/src";
+import { connectCommands } from "../../packages/cli-client/src/first-send";
 import { browserAssets } from "../../packages/daemon/src/browser-listener";
+import { executorPublicKey } from "../../packages/daemon/src/executor-tool-host";
 import { accepted } from "./first-send";
-import { connectFirstSend } from "./first-send-client";
 import { installedDirectory, ownerPrompt, pairingRecord, startInstalled } from "./installed";
-import { seedGit } from "./isolated-start";
+import { git } from "./isolated-start";
 import { commandId, connectDevice, startPairedProject } from "./paired-project";
 import { terminate, within } from "./replay-process";
 import { Journal } from "./route-network";
@@ -83,8 +85,11 @@ export async function previewBuild(dir: string) {
       {
         name: "preview-fixture-families",
         setup(build) {
+          // The fixture registry re-exports the real one, so its own import must pass through.
           build.onResolve({ filter: /executor-families\/registry$/ }, (args) =>
-            args.importer === registry ? undefined : { path: registry },
+            args.importer.replaceAll("\\", "/").endsWith("/tools/fixtures/preview-registry.ts")
+              ? undefined
+              : { path: registry },
           );
         },
       },
@@ -178,10 +183,19 @@ export async function startPreviewSite({
         certificate: string;
         privateKey: string;
         publicOrigin: string;
+        /** Where this process dials the listener when the public name does not resolve here. */
+        connect?: string;
       };
 }) {
   const site = await installedDirectory(dir, bin);
-  const repository = seedGit(dir, "workspace");
+  // The routed container carries an older Git than the native runners, so this seeds without
+  // the version gate of the checkout fixtures. Bytes are never compared, but keep them as written.
+  const repository = { path: join(await realpath(dir), "workspace") };
+  git(dir, "init", "-b", "main", repository.path);
+  git(repository.path, "config", "core.autocrlf", "false");
+  await writeFile(join(repository.path, "version.txt"), "first\n");
+  git(repository.path, "add", "version.txt");
+  git(repository.path, "commit", "-m", "first");
   const parent = await ownedDirectory(join(dir, "private"));
   const requests: PermissionItem[][] = [["thread.view"], ["thread.view", "workspace.change"]];
   const pair = await startPairedProject({
@@ -351,8 +365,24 @@ export async function startPreviewSite({
       origin = http.origin;
     } else {
       // The TLS listener hosts the writer once the paired state names its local owner.
-      const { configureLocalOwner } = await import("./local-owner");
-      await configureLocalOwner(installed.state);
+      const signer = {
+        kind: "device" as const,
+        deviceId: owner.device.deviceId,
+        keyId: owner.device.keyId,
+      };
+      await writeFile(
+        join(installed.state, "local-owner.json"),
+        JSON.stringify({
+          principalId: owner.principal.id,
+          signer,
+          publicKey: executorPublicKey(owner.device.publicKey).export({
+            format: "pem",
+            type: "spki",
+          }),
+          permissions: DEFAULT_DEVICE_PERMISSIONS,
+        }),
+        { mode: 0o600 },
+      );
       browserDaemon = Bun.spawn(
         [
           installed.bin,
@@ -383,7 +413,7 @@ export async function startPreviewSite({
       );
       if (!ready.origin) throw Error("The TLS daemon published no origin");
       origin = mode.publicOrigin;
-      const secure = new URL("/ws", mode.publicOrigin);
+      const secure = new URL("/ws", mode.connect ?? mode.publicOrigin);
       secure.protocol = "wss:";
       endpoint = secure.href;
     }
@@ -409,7 +439,12 @@ export async function startPreviewSite({
       // The TLS listener leaves thread and executor commands to the writer's own local endpoint.
       const publication = await readInstancePublication(installed.state);
       if (!publication) throw Error("The TLS daemon published no writer instance");
-      const admin = await connectFirstSend(installed.state, publication);
+      const admin = await connectCommands(
+        publication,
+        { kind: "device", deviceId: owner.device.deviceId, keyId: owner.device.keyId },
+        (value) => owner.device.sign(value),
+        () => {},
+      );
       control = admin;
       send = async (method, payload) => (await admin.send(method, payload)).receipt;
     }
@@ -517,37 +552,46 @@ export async function startPreviewSite({
       },
       /** Open the thread's terminal and run one startup command on its real PTY. */
       async startService(marker: string) {
-        const id = v.parse(CommandIdSchema, crypto.randomUUID());
-        const child = Bun.spawn(
-          [
-            installed.bin,
-            "terminal",
-            "open",
-            "--thread",
-            threadId,
-            "--cols",
-            "120",
-            "--rows",
-            "40",
-            "--command-id",
-            id,
-            "--state-dir",
-            installed.state,
-          ],
-          { env, cwd: installed.cwd, stdout: "pipe", stderr: "pipe" },
-        );
-        const [code, out, err] = await Promise.all([
-          child.exited,
-          new Response(child.stdout).text(),
-          new Response(child.stderr).text(),
-        ]);
-        if (!out.trim()) throw Error("Terminal CLI failed (" + code + "): " + err);
-        const session = accepted(
-          v.parse(CommandReceiptSchema, JSON.parse(out.trim())),
-          "terminalSession",
-        ).session;
-        if (session.kind !== "running") throw Error("Missing live shell");
         const since = events.items.length;
+        let receipt: import("@kraka/protocol").CommandReceipt;
+        if (mode.kind === "foreground") {
+          // The installed command line opens the terminal with the registered owner's device.
+          const id = v.parse(CommandIdSchema, crypto.randomUUID());
+          const child = Bun.spawn(
+            [
+              installed.bin,
+              "terminal",
+              "open",
+              "--thread",
+              threadId,
+              "--cols",
+              "120",
+              "--rows",
+              "40",
+              "--command-id",
+              id,
+              "--state-dir",
+              installed.state,
+            ],
+            { env, cwd: installed.cwd, stdout: "pipe", stderr: "pipe" },
+          );
+          const [code, out, err] = await Promise.all([
+            child.exited,
+            new Response(child.stdout).text(),
+            new Response(child.stderr).text(),
+          ]);
+          if (!out.trim()) throw Error("Terminal CLI failed (" + code + "): " + err);
+          receipt = v.parse(CommandReceiptSchema, JSON.parse(out.trim()));
+        } else {
+          // The TLS listener registers no command-line device, so the paired owner asks directly.
+          const device = await open("owner");
+          receipt = await device.request("terminal.open", {
+            threadId,
+            grid: { cols: 120, rows: 40 },
+          });
+        }
+        const session = accepted(receipt, "terminalSession").session;
+        if (session.kind !== "running") throw Error("Missing live shell");
         await until(
           "the terminal's PTY",
           (e) => e.kind === "opened" && e.session?.terminalId === session.terminalId,

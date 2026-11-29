@@ -267,10 +267,11 @@ if (import.meta.main) {
   const directoryIndex = options.indexOf("--dir");
   const directory = directoryIndex >= 0 ? options[directoryIndex + 1] : undefined;
   if (!directory || directory.startsWith("-")) throw Error("Expected --dir DIR");
-  await mkdir(directory, { recursive: true });
-  const root = await realpath(directory);
-  if (action === "clean") await cleanPreviewCases(root);
+  // Cleaning twice, or after a run that already cleaned, finds nothing and succeeds.
+  if (action === "clean") await cleanPreviewCases(directory);
   else if (action === "run") {
+    await mkdir(directory, { recursive: true });
+    const root = await realpath(directory);
     const caseSet = v.parse(
       v.picklist(["native", "routed"]),
       options[options.indexOf("--case-set") + 1],
@@ -338,7 +339,23 @@ if (import.meta.main) {
           "docker",
           compose(runId, "exec", "-T", "-d", "mobile", "bun", "tools/fixtures/preview-decoy.ts"),
         );
-        if (decoy !== 0) throw Error("The phone loopback decoy did not start");
+        const listening =
+          decoy === 0 &&
+          (await run(
+            "docker",
+            compose(
+              runId,
+              "exec",
+              "-T",
+              "mobile",
+              "timeout",
+              "30",
+              "sh",
+              "-c",
+              "until [ -S /fixture/preview-decoy.sock ]; do sleep 0.2; done",
+            ),
+          )) === 0;
+        if (!listening) throw Error("The phone loopback decoy did not start");
         result = await run(
           "docker",
           compose(
