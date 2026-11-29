@@ -442,6 +442,9 @@ jobs:
           assert Counter(c.get("name") for c in cases) == Counter(expected)
           assert all(c.find(tag) is None for c in cases for tag in ("skipped","failure","error"))
           PY
+      - name: Verify Windows shutdown and HandlerEx return values
+        if: runner.os == 'Windows'
+        run: bun tools/fixtures/service-control-callback.ts
       - name: Release the disposable service
         if: always() && env.CASE_DIR != ''
         shell: bash

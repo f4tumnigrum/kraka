@@ -9,8 +9,27 @@ import dispatcherSource from "./windows-dispatch-worker.txt" with { type: "text"
 
 const serviceName = Buffer.from("Kraka\0", "utf16le");
 const status = { stopped: 1, starting: 2, stopping: 3, running: 4 } as const;
-const control = { stop: 1, interrogate: 4, shutdown: 5 } as const;
 const trace = channel("kraka.service-manager");
+
+export function serviceControlHandler(
+  handle: (code: 1 | 4 | 5) => void,
+  failed: (e: unknown) => void,
+) {
+  return new JSCallback(
+    (code: number) => {
+      trace.publish({ kind: "control", code });
+      if (code !== 1 && code !== 4 && code !== 5) return 120; // ERROR_CALL_NOT_IMPLEMENTED
+      try {
+        handle(code);
+        return 0;
+      } catch (e) {
+        failed(e);
+        return 1;
+      }
+    },
+    { args: ["u32", "u32", "ptr", "ptr"], returns: "u32", threadsafe: true },
+  );
+}
 
 export async function dispatchWindowsService(spec: ServiceSpec) {
   const { symbols: scm } = dlopen("advapi32.dll", {
@@ -40,22 +59,13 @@ export async function dispatchWindowsService(spec: ServiceSpec) {
     state = next;
     trace.publish({ kind: "status", state, error });
   }
-  const handler = new JSCallback(
-    (code: number) => {
-      trace.publish({ kind: "control", code });
-      try {
-        if ((code === control.stop || code === control.shutdown) && state === status.running) {
-          report(status.stopping);
-          stopping.resolve();
-        } else if (code === control.interrogate) report(state);
-        return 0;
-      } catch (e) {
-        stopping.reject(e);
-        return 1;
-      }
-    },
-    { args: ["u32", "u32", "ptr", "ptr"], returns: "u32", threadsafe: true },
-  );
+  const handler = serviceControlHandler((code) => {
+    if (code === 4) report(state);
+    else if (state === status.running) {
+      report(status.stopping);
+      stopping.resolve();
+    }
+  }, stopping.reject);
   const main = new JSCallback(
     () => {
       trace.publish({ kind: "serviceMain" });
@@ -140,7 +150,8 @@ async function runWriter(spec: ServiceSpec, ready: () => void, stop: Promise<voi
       child.stdin.write("stop-owned\n");
       await child.stdin.end();
     }
-    await child.exited;
+    const exitCode = await child.exited;
+    trace.publish({ kind: "writerExited", pid: child.pid, exitCode });
   }
 }
 
