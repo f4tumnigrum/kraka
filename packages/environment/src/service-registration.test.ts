@@ -34,8 +34,8 @@ function fixture(initial: ManagerRecord) {
         writes.push("repair");
         record = saved;
       },
-      start: async () => {
-        writes.push("start");
+      start: async (restart) => {
+        writes.push(restart ? "restart" : "start");
       },
     },
   });
@@ -93,7 +93,9 @@ test("a service status reports unknown without process evidence", async () => {
     routes: [],
     pid: null,
   });
-  expect((await f.port.requestStart({ stateDirectory: dir, expectedVersion: "1" })).result).toBe(
-    "startRequested",
-  );
+  expect(
+    (await f.port.requestStart({ stateDirectory: dir, expectedVersion: "1", restart: true }))
+      .result,
+  ).toBe("startRequested");
+  expect(f.writes).toEqual(["restart"]);
 });

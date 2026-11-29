@@ -8,7 +8,10 @@ import {
   openStore,
   openWriter,
   ownDaemonDescendants,
+  persistBootReport,
+  readDatabaseHeader,
   registerProject,
+  upgradeView,
 } from "@kraka/environment";
 import {
   CommandIdSchema,
@@ -17,6 +20,8 @@ import {
   PairingCompletedSchema,
   PairingInviteIdSchema,
   PrincipalIdSchema,
+  type CommandReceipt,
+  type SignedRequest,
   type PairingPending,
 } from "@kraka/protocol";
 import * as v from "valibot";
@@ -26,9 +31,26 @@ import { browserAssets, preflight } from "./browser-listener";
 import { ExecutorInstances } from "./executor-instances";
 import { threadWork } from "./thread-work";
 import { listenIdentity } from "./identity";
+import {
+  finishUpgradeBoot,
+  fixtureDispatchGate,
+  prepareUpgradeBoot,
+  UpgradeRuntime,
+} from "./upgrade";
+import { requestStart } from "./service/host";
+import daemonManifest from "../package.json";
+
+declare const KRAKA_RELEASE_VERSION: string;
 
 const emit = (record: unknown) => process.stdout.write(JSON.stringify(record) + "\n");
 const commandId = () => v.parse(CommandIdSchema, crypto.randomUUID());
+const unavailableUpgrade = (
+  request: Extract<SignedRequest, { method: "environment.upgrade" }>,
+): CommandReceipt => ({
+  kind: "rejected",
+  commandId: request.commandId,
+  failure: { kind: "unsupported" },
+});
 async function openBrowser(url: string) {
   const custom = process.env.KRAKA_URL_OPENER;
   const argv = custom
@@ -43,12 +65,14 @@ async function openBrowser(url: string) {
 export async function startForeground(
   stateDir: string,
   mode: "print" | "open" | "service" | "desktop",
+  installRoot?: string,
 ) {
-  return measureWriterStartup((mark) => openForeground(stateDir, mode, mark));
+  return measureWriterStartup((mark) => openForeground(stateDir, mode, installRoot, mark));
 }
 async function openForeground(
   stateDir: string,
   mode: "print" | "open" | "service" | "desktop",
+  installRoot: string | undefined,
   mark: WriterStartupMark,
 ) {
   await ownDaemonDescendants();
@@ -84,12 +108,37 @@ async function openForeground(
     })();
     return closing;
   }
+  let boot: Awaited<ReturnType<typeof prepareUpgradeBoot>> | null = null;
+  let upgradeRuntime: UpgradeRuntime | null = null;
+  let executorsClosing: Promise<void> | null = null;
+  const closeExecutors = (executors: ExecutorInstances) => (executorsClosing ??= executors.close());
   try {
+    if (mode === "service") {
+      if (!installRoot) throw Error("Installed service is missing its installation root");
+      const binaryVersion =
+        typeof KRAKA_RELEASE_VERSION === "undefined"
+          ? daemonManifest.version
+          : KRAKA_RELEASE_VERSION;
+      boot = await prepareUpgradeBoot({
+        stateDirectory: dir,
+        installRoot,
+        writer: lock.lease,
+        binaryVersion,
+        requestStart: ({ expectedVersion, restart }) =>
+          requestStart({
+            stateDirectory: dir,
+            expectedVersion,
+            ...(restart === undefined ? {} : { restart }),
+          }),
+      });
+      mark("upgradePreflight");
+    }
     const store = openStore(lock.lease);
     mark("databaseAndQueues");
     cleanup.push(() => store.db.close(true));
+    if (mode === "service") await store.services.upgradeCoordinator.repairAcceptedReceipt(store.db);
     const executors = new ExecutorInstances(store);
-    cleanup.push(() => executors.close());
+    cleanup.push(() => closeExecutors(executors));
     const local =
       mode === "service" || mode === "desktop"
         ? null
@@ -142,6 +191,19 @@ async function openForeground(
               throw Error("Cannot create pairing invitation");
             return { projectId, target, invite };
           })();
+    const workLifecycle =
+      mode === "service"
+        ? {
+            accepting: () => !upgradeRuntime?.isFrozen(),
+            upgradeEnvironment: (
+              actor: Parameters<UpgradeRuntime["accept"]>[0],
+              request: Parameters<UpgradeRuntime["accept"]>[1],
+            ) =>
+              upgradeRuntime?.accept(actor, request) ??
+              Promise.resolve(unavailableUpgrade(request)),
+            ...fixtureDispatchGate(dir),
+          }
+        : undefined;
     const work = threadWork(
       store,
       host,
@@ -155,8 +217,29 @@ async function openForeground(
       },
       executors,
       null,
+      workLifecycle,
     );
-    cleanup.push(() => work.close());
+    let workClosing: Promise<void> | null = null;
+    const closeWork = () => (workClosing ??= work.close());
+    cleanup.push(closeWork);
+    if (mode === "service" && boot && installRoot) {
+      upgradeRuntime = new UpgradeRuntime({
+        store,
+        writer: lock.lease,
+        installRoot,
+        release: boot.release,
+        requestStart: ({ expectedVersion, restart }) =>
+          requestStart({
+            stateDirectory: dir,
+            expectedVersion,
+            ...(restart === undefined ? {} : { restart }),
+          }),
+        drain: async () => {
+          await closeWork();
+          await closeExecutors(executors);
+        },
+      });
+    }
     host.port.openThread = (nonce) => work.openThread(nonce, true);
     host.port.login = (device, req, session) =>
       executors.track(
@@ -185,6 +268,14 @@ async function openForeground(
         ) => Boolean(host.store.ceiling(device.principal.id, object, right)),
       };
       const context = { actor, transaction: store, commandId: r.commandId };
+      if (upgradeRuntime?.isFrozen() && r.method !== "environment.upgrade")
+        return {
+          kind: "rejected",
+          commandId: r.commandId,
+          failure: { kind: "invalidState" },
+        };
+      if (r.method === "environment.upgrade" && upgradeRuntime)
+        return upgradeRuntime.accept(actor, r);
       if (r.method === "thread.start") return work.startAndSchedule(actor, r);
       if (r.method === "executor.configure") return executors.configure(context, r.payload);
       if (r.method === "executor.refresh")
@@ -229,8 +320,20 @@ async function openForeground(
             onLastWindow: "keepRunning",
             onDesktopQuit: "keepRunning",
           };
-    if (mode === "service")
-      host.port.configuration.upgrade = { phase: "idle", activeVersion: lock.lease.version };
+    if (mode === "service" && boot) {
+      const journal = await store.services.upgradeCoordinator.read();
+      const header = readDatabaseHeader(store.db);
+      if (!journal || !header) throw Error("Service boot state is incomplete");
+      host.port.configuration.upgrade = upgradeView(journal.state, boot.release.version);
+      await persistBootReport(dir, {
+        instanceId: lock.lease.instanceId,
+        activeReleaseVersion: boot.release.version,
+        databaseFormat: header.format,
+        serviceOwner: "service",
+        writerStatus: "ready",
+        recoveryOutcome: boot.recoveryOutcome,
+      });
+    }
     const browserOrigin = process.env.KRAKA_BROWSER_ORIGIN;
     if (browserOrigin && !browserOrigin.startsWith("https://"))
       throw Error("Private browser route requires HTTPS");
@@ -239,9 +342,15 @@ async function openForeground(
       asset: await browserAssets(),
     });
     cleanup.push(listener.close);
+    mark("listener");
     const endpoint = new URL("/ws", listener.origin);
     endpoint.protocol = "ws:";
-    mark("listener");
+    if (mode === "service" && boot) {
+      await finishUpgradeBoot({ store, writer: lock.lease, activeVersion: boot.release.version });
+      const journal = await store.services.upgradeCoordinator.read();
+      if (journal)
+        host.port.configuration.upgrade = upgradeView(journal.state, boot.release.version);
+    }
     work.recover(() => {
       mark("registerRecovery");
       const publication = lock.publish(endpoint.href);

@@ -17,4 +17,5 @@ export { settings } from "./settings";
 export { terminals } from "./terminals";
 export { todos } from "./todos";
 export { transitions } from "./transitions";
+export { upgrades } from "./upgrades";
 export { worktrees } from "./worktrees";

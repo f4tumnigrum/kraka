@@ -1,4 +1,4 @@
-import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { basename, join, dirname } from "node:path";
 import { release, userInfo } from "node:os";
 import { parseArgs } from "node:util";
@@ -8,6 +8,7 @@ import { type ServiceSpec, nativeCommand } from "../packages/daemon/src/service/
 import daemonPackage from "../packages/daemon/package.json";
 import { buildArtifact, hostTarget, installArtifact } from "./package-release";
 import { installDesktop } from "./fixtures/installed-desktop";
+import { removeFixtureState } from "./fixtures/replay-process";
 export const caseNames = [
   "Desktop's last window",
   "Desktop quit with two owners",
@@ -23,6 +24,13 @@ const schema = v.strictObject({
   bun: v.literal("1.4.5"),
   electron: v.literal("38.0.0"),
   executable: v.string(),
+  upgradeArtifact: v.strictObject({
+    version: v.string(),
+    archive: v.string(),
+    executableName: v.picklist(["kraka", "kraka.exe"]),
+    executableBytes: v.number(),
+    digest: v.string(),
+  }),
 });
 export async function fixtureRoot(dir: string) {
   if (
@@ -79,8 +87,9 @@ function managerVersion() {
     return nativeCommand([
       "powershell.exe",
       "-NoProfile",
+      "-NonInteractive",
       "-Command",
-      "(Get-Item ($env:SystemRoot+'\\System32\\services.exe')).VersionInfo.FileVersion",
+      "$ProgressPreference='SilentlyContinue'; (Get-Item ($env:SystemRoot+'\\System32\\services.exe')).VersionInfo.FileVersion",
     ]).text;
   nativeCommand(["systemctl", "--user", "show-environment"]);
   const version = nativeCommand(["systemctl", "--version"]).text.split("\n")[0];
@@ -117,7 +126,7 @@ export async function down(dir: string) {
   if (process.platform !== "win32" || (await Bun.file(join(root, "manifest.json")).exists()))
     await manager.remove();
   if (process.platform === "win32") windowsFixture("remove", root, id);
-  await rm(root, { recursive: true, force: true });
+  await removeFixtureState(root);
 }
 async function up(dir: string) {
   const root = await fixtureRoot(dir),
@@ -141,12 +150,17 @@ async function up(dir: string) {
   await writeFile(join(root, "reservation"), id, { flag: "wx", mode: 0o600 });
   try {
     if (process.platform === "win32") windowsFixture("prepare", root, id);
-    const executable = await installArtifact(
-      await buildArtifact(
-        { ...hostTarget(), version: daemonPackage.version, outputDirectory: root },
-        join(import.meta.dir, "fixtures/service-entry.ts"),
-      ),
-      spec.root,
+    const entrypoint = join(import.meta.dir, "fixtures/service-entry.ts");
+    const previousArtifact = await buildArtifact(
+      { ...hostTarget(), version: daemonPackage.version, outputDirectory: root },
+      entrypoint,
+      "A",
+    );
+    const executable = await installArtifact(previousArtifact, spec.root);
+    const targetArtifact = await buildArtifact(
+      { ...hostTarget(), version: "0.1.1", outputDirectory: root },
+      entrypoint,
+      "B",
     );
     await installDesktop(spec.root);
     const info = v.parse(schema, {
@@ -160,6 +174,13 @@ async function up(dir: string) {
         .trim()
         .replace(/^v/, ""),
       executable,
+      upgradeArtifact: {
+        version: targetArtifact.version,
+        archive: targetArtifact.archive,
+        executableName: targetArtifact.executableName,
+        executableBytes: targetArtifact.executableBytes,
+        digest: targetArtifact.executableSha256,
+      },
     });
     await writeFile(join(root, "manifest.json"), JSON.stringify(info), { flag: "wx" });
     console.log(JSON.stringify(info));
