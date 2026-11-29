@@ -118,12 +118,12 @@ export const NativeSessionImportedSchema = v.strictObject({
   }),
   continuation: NativeContinuationSchema,
 });
-export const listNativeSessionsPayload = v.strictObject({
+export const ListNativeSessionsPayloadSchema = v.strictObject({
   projectId: ProjectIdSchema,
   instanceId: ExecutorInstanceIdSchema,
   cursor: v.nullable(v.pipe(v.string(), v.minLength(1), v.maxLength(8_192))),
 });
-export const importNativeSessionPayload = v.strictObject({
+export const ImportNativeSessionPayloadSchema = v.strictObject({
   projectId: ProjectIdSchema,
   source: NativeSessionSourceSchema,
   expectedBinding: v.nullable(SessionBindingSchema),

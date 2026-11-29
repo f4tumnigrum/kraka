@@ -14,8 +14,8 @@ import {
 } from "./session-transitions";
 import { TextReturnResultSchema } from "./handoffs";
 import {
-  importNativeSessionPayload,
-  listNativeSessionsPayload,
+  ImportNativeSessionPayloadSchema,
+  ListNativeSessionsPayloadSchema,
   nativeSessionResults,
 } from "./native-sessions";
 import { AccountQuotaSnapshotSchema, UsageReadSchema } from "./account-usage";
@@ -1012,13 +1012,13 @@ export const REQUEST_METHODS = {
     "executor.listNativeSessions",
     "thread.view",
     "project",
-    listNativeSessionsPayload,
+    ListNativeSessionsPayloadSchema,
   ),
   importNativeSession: defineRequestMethod(
     "executor.importNativeSession",
     "thread.send",
     "project",
-    importNativeSessionPayload,
+    ImportNativeSessionPayloadSchema,
   ),
   registerProject: defineRequestMethod(
     "project.register",
