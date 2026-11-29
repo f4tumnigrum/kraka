@@ -200,10 +200,9 @@ export class OpenCodeSessionHandle {
         ...item,
         eventId: JSON.stringify([item.eventId, "link"]),
         payload: {
-          kind: "observationLinked",
+          kind: "sessionObservationLinked",
           attemptId: prompt.attemptId,
-          eventId: item.eventId,
-          sourceId: link.source.sourceId,
+          observation: { eventId: item.eventId, sourceId: link.source.sourceId },
           relationship: link.relationship,
         },
       });

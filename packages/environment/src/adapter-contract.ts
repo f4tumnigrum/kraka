@@ -429,15 +429,14 @@ export type AdapterEventPayload =
       outcome: RoundEnd;
     }
   | {
-      kind: "observationLinked";
+      kind: "sessionObservationLinked";
       attemptId: AttemptId;
-      eventId: string;
-      sourceId: string;
+      observation: { eventId: string; sourceId: string };
       relationship: NativeObservationRelationship;
     }
   | ({ kind: "sessionObservation"; sourceId: string } & ExecutorSessionObservationPayload)
   | { kind: "contextOperation"; result: ContextOperationObservation }
-  | { kind: "sessionLost"; failure: AdapterFailure };
+  | { kind: "sessionLost"; failure: AdapterFailure; observedAt?: number };
 export type AdapterEventEnvelope<F extends AdapterFamily = AdapterFamily> = AdapterInstance<F> & {
   sessionId: NativeSessionId;
   epoch: number;

@@ -1,3 +1,4 @@
+import { promoteSessionObservation } from "./session-observations";
 import type {
   EnvironmentId,
   ObjectVersion,
@@ -21,7 +22,6 @@ import type { ThreadSessionBinding } from "./executor-records";
 
 import { TOOL_ACTIVITY_DETAIL_MINOR, ToolActivityHistoryItemSchema } from "@kraka/protocol";
 import * as v from "valibot";
-import { promoteSessionObservation } from "./session-observations";
 import type { ThreadJournal } from "./thread-journal";
 import { visibleThreadRows, type AuthorizedScope } from "./thread-pass";
 
@@ -271,25 +271,31 @@ export function recordAdapterActivity(
 ) {
   const p = event.payload;
   if (!matchesAdapterEvent(binding, event)) throw Error("Foreign activity handle");
-  if (p.kind === "observationLinked") {
+  if (p.kind === "sessionObservationLinked") {
     if (p.attemptId !== binding.attemptId) throw Error("Foreign observation attempt");
     const source = {
       instanceId: event.instanceId,
       nativeSessionId: event.sessionId,
       epoch: event.epoch,
-      eventId: p.eventId,
-      sourceId: p.sourceId,
+      ...p.observation,
     };
-    return journal.saveObservation(binding.threadId, source, (prior) => {
-      if (!prior) throw Error("Unknown observation source");
-      const result = promoteSessionObservation(prior, {
+    let refused: "wrongAttempt" | "idConflict" | undefined;
+    const changed = journal.saveObservation(binding.threadId, source, (prior) => {
+      if (!prior) {
+        refused = "wrongAttempt";
+        return null;
+      }
+      const linked = promoteSessionObservation(prior, {
         kind: "attempt",
         source,
         attemptId: p.attemptId,
         relationship: p.relationship,
       });
-      return result.kind === "ok" ? result.value : prior;
+      if (linked.kind === "ok") return linked.value;
+      refused = linked.reason === "idConflict" ? "idConflict" : "wrongAttempt";
+      return prior;
     });
+    return refused ?? changed;
   }
   if (p.kind === "sessionObservation") {
     const { kind, sourceId, ...payload } = p;
