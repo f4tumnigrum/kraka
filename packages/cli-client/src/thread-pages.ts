@@ -124,8 +124,10 @@ function websocketEndpoint(endpoint: string) {
 
 function routeForEndpoint(endpoint: string, environmentId: string) {
   const url = new URL(endpoint);
-  if (url.protocol === "ws:" || url.protocol === "wss:")
-    url.protocol = url.protocol === "wss:" ? "https:" : "http:";
+  if (!["http:", "https:", "ws:", "wss:"].includes(url.protocol) || url.username || url.password)
+    throw Error("Invalid thread endpoint");
+  if (url.protocol === "ws:") url.protocol = "http:";
+  if (url.protocol === "wss:") url.protocol = "https:";
   return v.parse(RouteSchema, {
     id: v.parse(RouteIdSchema, `${environmentId}-cli`),
     environmentId,
@@ -243,6 +245,7 @@ export async function threadsListCli(args: string[]) {
       }
     }
     if (!endpoint) throw Error("Expected a saved route, --endpoint or KRAKA_ENDPOINT");
+    endpoint = routeForEndpoint(endpoint, environmentId).endpoint;
     const projectValue = values.project ?? process.env.KRAKA_PROJECT,
       projectId = projectValue
         ? v.parse(ProjectIdSchema, projectValue)

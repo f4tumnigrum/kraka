@@ -118,7 +118,7 @@ export class ThreadJournal {
      CREATE TABLE IF NOT EXISTS sync_child_returns(source TEXT NOT NULL,id TEXT NOT NULL,changed TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(source,id));
      CREATE TABLE IF NOT EXISTS sync_anchors(id TEXT PRIMARY KEY,binding TEXT NOT NULL,high TEXT,low TEXT);
      CREATE TABLE IF NOT EXISTS tool_activity_scoped_changes(thread_id TEXT NOT NULL,event_id TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(thread_id,event_id));
-     CREATE TABLE IF NOT EXISTS thread_page_views(id TEXT PRIMARY KEY,actor TEXT NOT NULL,query TEXT NOT NULL,environment TEXT NOT NULL,database_generation TEXT NOT NULL,visibility TEXT NOT NULL,head TEXT NOT NULL,rows TEXT NOT NULL,next_token TEXT NOT NULL);`);
+     CREATE TABLE IF NOT EXISTS thread_page_views(id TEXT PRIMARY KEY,actor TEXT NOT NULL,query TEXT NOT NULL,environment TEXT NOT NULL,database_generation TEXT NOT NULL,visibility TEXT NOT NULL,head TEXT NOT NULL,rows TEXT NOT NULL);`);
       markStartupDetail("db.journal");
       const activities = ToolActivityStorage.open(db);
       markStartupDetail("db.activities");
@@ -526,7 +526,7 @@ export class ThreadJournal {
                 "DELETE FROM thread_page_views WHERE rowid NOT IN (SELECT rowid FROM thread_page_views ORDER BY rowid DESC LIMIT ?)",
               )
               .run(maximumOpenPageViews - 1);
-            this.db.run("INSERT INTO thread_page_views VALUES(?,?,?,?,?,?,?,?,?)", [
+            this.db.run("INSERT INTO thread_page_views VALUES(?,?,?,?,?,?,?,?)", [
               readView.viewId,
               actor,
               canonicalJson(query),
@@ -535,7 +535,6 @@ export class ThreadJournal {
               current.head.visibilityGeneration,
               JSON.stringify(current.head),
               JSON.stringify(rows),
-              result.page.next,
             ]);
           }
           return result;
@@ -551,11 +550,10 @@ export class ThreadJournal {
               visibility: string;
               head: string;
               rows: string;
-              next_token: string;
             },
             [string, string]
           >(
-            "SELECT query,environment,database_generation,visibility,head,rows,next_token FROM thread_page_views WHERE id=? AND actor=?",
+            "SELECT query,environment,database_generation,visibility,head,rows FROM thread_page_views WHERE id=? AND actor=?",
           )
           .get(parsed.viewId, actor);
         if (
