@@ -9,6 +9,7 @@ export { executors } from "./executors";
 export { forge } from "./forge";
 export { forgePublications } from "./forge-publications";
 export { inputs } from "./inputs";
+export { publicationScratch } from "./publication-scratch";
 export { rollbacks } from "./rollbacks";
 export { stops } from "./stops";
 export { terminals } from "./terminals";

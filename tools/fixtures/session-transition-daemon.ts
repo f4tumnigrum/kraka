@@ -18,7 +18,7 @@ import { peerFamily } from "./transition-family";
 import { stateSchema, proposal, type PeerState } from "./transition-host";
 import { seedTransition, command, tid } from "./transition-store";
 
-async function launchPeer(dir: string, name: string) {
+export async function launchPeer(dir: string, name: string) {
   const ready = Promise.withResolvers<void>(),
     pending = new Map<string, ReturnType<typeof Promise.withResolvers<unknown>>>();
   const child = Bun.spawn(

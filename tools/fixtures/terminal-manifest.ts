@@ -1,11 +1,11 @@
-import { userInfo, release } from "node:os";
+import { release } from "node:os";
 import { join } from "node:path";
+import { accountShell } from "../../packages/daemon/src/account-shell";
 export async function captureManifest(path: string) {
   const windows = process.platform === "win32";
   const shell = windows
     ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "cmd.exe")
-    : userInfo().shell;
-  if (!shell) throw Error("Missing account shell");
+    : accountShell();
   function version(argv: string[]) {
     const r = Bun.spawnSync(argv);
     if (r.exitCode !== 0 || !r.stdout.length) throw Error("Missing version for " + argv[0]);

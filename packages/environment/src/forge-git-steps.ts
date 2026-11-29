@@ -1,4 +1,3 @@
-import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import * as v from "valibot";
 import {
@@ -18,6 +17,7 @@ import {
 } from "./forge";
 import { gitPath } from "./git-process";
 import { privateHooks } from "./private-git";
+import { createPreflightScratch, releasePreflightScratch } from "./publication-scratch";
 
 /** One Git step, from the first child to the last readback of that attempt. */
 export const GIT_STEP_DEADLINE_MS = 120_000;
@@ -240,7 +240,8 @@ async function commit(checkout: CheckoutLease, pinned: Pinned, repository: Forge
   const hooks = privateHooks(checkout.stateDirectory);
   const ref = "refs/heads/" + request.source.name;
   const selection = Buffer.from(request.commit.paths.join("\0") + "\0");
-  const tmp = mkdtempSync(join(checkout.stateDirectory, "publication-commit-"));
+  // The same private scratch the preflight uses, so a directory left by a killed writer is swept with them.
+  const tmp = createPreflightScratch(checkout.stateDirectory);
   try {
     const env = { GIT_INDEX_FILE: gitPath(join(tmp, "index")) };
     const steps: [string[], Buffer][] = [
@@ -267,7 +268,7 @@ async function commit(checkout: CheckoutLease, pinned: Pinned, repository: Forge
     if (written.exitCode !== 0 || oid(written.stdout.toString()) !== intent.selectedTree)
       return { kind: "refused", reason: "selectionChanged" } as const;
   } finally {
-    rmSync(tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+    await releasePreflightScratch(tmp);
   }
   const stored = await git.git(
     ["hash-object", "-t", "commit", "-w", "--stdin"],
