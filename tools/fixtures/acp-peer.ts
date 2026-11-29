@@ -22,10 +22,14 @@ const sessionId = v.parse(v.object({ result: v.object({ sessionId: v.string() })
 async function event(kind: string, key: string | number, wire?: unknown) {
   const response = await fetch(control ?? "", {
     method: "POST",
-    body: JSON.stringify({ peer, sessionId, kind, key, wire }),
+    body: JSON.stringify({ peer, sessionId, kind, key, wire, scenario, cwd: process.cwd() }),
   });
   if (!response.ok) throw Error("Test controller closed");
+  return response;
 }
+// In these scenarios the test controller owns every frame this peer writes.
+const scripted = scenario === "history" || scenario === "resume-only";
+const script = v.object({ frames: v.array(v.unknown()) });
 const write = (value: unknown) =>
   new Promise<void>((resolve, reject) =>
     process.stdout.write(JSON.stringify(value) + "\n", (error) =>
@@ -44,7 +48,11 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
   const raw = JSON.parse(line);
   const request = v.parse(schema, raw);
   const key = request.id ?? "notification";
-  await event(request.method ?? "reply", key, raw);
+  const answered = await event(request.method ?? "reply", key, raw);
+  if (scripted) {
+    for (const reply of v.parse(script, await answered.json()).frames) await write(reply);
+    continue;
+  }
   if (request.method === "initialize") {
     if (!Bun.deepEquals(raw, frame(1))) throw Error("Unexpected initialize");
     await write(frame(2));
