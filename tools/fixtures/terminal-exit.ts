@@ -6,12 +6,12 @@ const api = dlopen("kernel32.dll", {
 }).symbols;
 
 // Retain this process object across daemon death and possible PID reuse.
-export function observeExit(pid: number) {
+export function observeExit(pid: number, timeoutMs = 4000) {
   const handle = api.OpenProcess(0x100000, 0, pid);
   if (!handle) throw Error("Cannot observe fixture process exit");
   return () => {
     try {
-      if (api.WaitForSingleObject(handle, 4000) !== 0)
+      if (api.WaitForSingleObject(handle, timeoutMs) !== 0)
         throw Error("Fixture process exit unconfirmed");
     } finally {
       api.CloseHandle(handle);

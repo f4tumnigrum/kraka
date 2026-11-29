@@ -71,4 +71,9 @@ export interface RequestContext {
   beforeInputReceipt:
     | ((request: SignedRequest, receipt: CommandReceipt, deliver: () => void) => void)
     | undefined;
+  upgradeEnvironment?: (
+    actor: LocalActor,
+    request: Extract<SignedRequest, { method: "environment.upgrade" }>,
+  ) => Promise<CommandReceipt>;
+  accepting(): boolean;
 }
