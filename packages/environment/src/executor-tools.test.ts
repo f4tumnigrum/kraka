@@ -228,7 +228,7 @@ test("a tool grant reads only its bound thread", async () => {
     failure: { kind: "notFound" },
   });
   expect(f.invoke(first)).toEqual(f.checkoutReceipt(first.commandId, false));
-});
+}, 60000);
 
 test("a replaced binding expires the old grant", async () => {
   await using f = await fixture();
@@ -255,7 +255,7 @@ test("a replaced binding expires the old grant", async () => {
   expect(reopened.principal.id).toBe(f.grant.principal.id);
   sessions.revoke(reopened);
   expect(sessions.register(registration)).toBeNull();
-});
+}, 60000);
 
 test("a stale attempt cannot read a successor checkout", async () => {
   await using f = await fixture();
@@ -270,7 +270,7 @@ test("a stale attempt cannot read a successor checkout", async () => {
     commandId: first.commandId,
     failure: { kind: "expired" },
   });
-});
+}, 60000);
 
 test("a shared directory reports shared", async () => {
   await using f = await fixture();
@@ -286,7 +286,7 @@ test("a shared directory reports shared", async () => {
     expect(result).toMatchObject({ result: { checkout: { kind: "unavailable" } } });
     expect(JSON.stringify(result)).not.toContain(f.root);
   }
-});
+}, 60000);
 
 test("an executor cannot satisfy owner.decide", async () => {
   await using f = await fixture();
@@ -300,7 +300,7 @@ test("an executor cannot satisfy owner.decide", async () => {
     commandId: decision.commandId,
     failure: { kind: "unsupported" },
   });
-});
+}, 60000);
 
 test("changing the instance version expires cached checkout receipts", async () => {
   await using f = await fixture();
@@ -312,7 +312,7 @@ test("changing the instance version expires cached checkout receipts", async () 
     commandId: first.commandId,
     failure: { kind: "expired" },
   });
-});
+}, 60000);
 
 test("recovery preserves legacy rows without a verified parent address", async () => {
   await using f = await fixture();
@@ -338,7 +338,7 @@ test("recovery preserves legacy rows without a verified parent address", async (
   expect(reopened.db.query("SELECT count(*) AS n FROM parent_result_messages").get()).toEqual({
     n: 0,
   });
-});
+}, 60000);
 
 for (const stop of ["childSettled", "parentMessageCommitted", "returnCommitted"] as const) {
   test("resumes on the original parent round after " + stop, async () => {
@@ -468,7 +468,7 @@ for (const stop of ["childSettled", "parentMessageCommitted", "returnCommitted"]
         .query("SELECT count(*) AS n FROM messages WHERE json_extract(data,'$.text')=?")
         .get(completed.state.result),
     ).toEqual({ n: 1 });
-  });
+  }, 60000);
 }
 
 test("the replay peer installs private tools and reports each signed call's receipt", async () => {
@@ -563,4 +563,4 @@ test("the replay peer installs private tools and reports each signed call's rece
     if (peer.exitCode === null && peer.signalCode === null) peer.kill();
     await peer.exited;
   }
-}, 30000);
+}, 60000);

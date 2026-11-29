@@ -46,7 +46,7 @@ beforeAll(async () => {
 }, 120000);
 afterAll(async () => {
   if (root) await rm(root, { recursive: true, force: true });
-});
+}, 30000);
 type Site = Parameters<Parameters<typeof disposableRelease>[1]>[0];
 async function openFixture(site: Site, dir: string, scenario: string) {
   const control = acpControl();

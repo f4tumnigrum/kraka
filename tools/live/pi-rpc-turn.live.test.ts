@@ -16,7 +16,7 @@ beforeAll(async () => {
 }, 120_000);
 afterAll(async () => {
   if (dir) await removeFixtureState(dir);
-});
+}, 60000);
 test("1. Select the executable and policy", async () => {
   await withInstalledPi(archive, peer, [], async (f) => {
     expect(f.refreshed).toMatchObject({

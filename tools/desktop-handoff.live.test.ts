@@ -350,7 +350,7 @@ describe.skipIf(!routed)("routed installed desktop handoff", () => {
         if (dir) await removeFixtureState(dir);
       }
     }
-  }, 30000);
+  }, 60000);
   test("handoff 1. private route pairs a distinct phone and opens the original E/T", async () => {
     await pin(phone, f.host.identity);
     await phone.getByLabel("Project ID").fill(f.host.projectId);

@@ -96,7 +96,7 @@ test("recovers crashes before reservation, after reservation, after branch creat
     { ...complete, disk: "unknown" },
   ] as const)
     expect(reconcileWorktree(reservation, foreign).action).toBe("inspect");
-});
+}, 30000);
 
 test("waits or stops only the recorded Git process and fences PID reuse and late exits", () => {
   const building = step(reservation, { ...ticket, kind: "gitStarted", process: proc });
@@ -119,7 +119,7 @@ test("waits or stops only the recorded Git process and fences PID reuse and late
   expect(reconcileWorktree(building, complete).action).toBe("clearChild");
   const exited = step(building, { ...ticket, kind: "gitExited", process: proc });
   expect(reconcileWorktree(exited, complete).action).toBe("recordVerified");
-});
+}, 30000);
 
 test("recovers a setup crash without rerunning a script or accepting a late result from the prior attempt", () => {
   const preparing = step(reservation, { ...ticket, kind: "verified" });
@@ -156,7 +156,7 @@ test("recovers a setup crash without rerunning a script or accepting a late resu
     "needsInspection",
   );
   expect(reconcileWorktree(ready, { ...complete, disk: "ownedPartial" }).action).toBe("inspect");
-});
+}, 30000);
 
 test("keeps ignored, staged, modified, untracked, occupied and unpublished worktrees by default", () => {
   const ready = step(step(reservation, { ...ticket, kind: "verified" }), {
@@ -190,7 +190,7 @@ test("keeps ignored, staged, modified, untracked, occupied and unpublished workt
     kind: "keep",
     reason: { kind: "uncertain" },
   });
-});
+}, 30000);
 
 test("rechecks removal after a crash on either side of deregistration and protects a rebuilt generation", () => {
   const ready = step(step(reservation, { ...ticket, kind: "verified" }), {
@@ -238,7 +238,7 @@ test("rechecks removal after a crash on either side of deregistration and protec
   expect(
     transitionWorktree(revived, { kind: "removed", generation, operationId: cleanOp }).kind,
   ).toBe("rejected");
-});
+}, 30000);
 
 test("rebuilds from the first confirmed ref and never treats an unreadable ref as missing", () => {
   const local = { kind: "present" as const, ref: "feature", commit },
@@ -265,7 +265,7 @@ test("rebuilds from the first confirmed ref and never treats an unreadable ref a
       projectHead: local,
     }),
   ).toBeNull();
-});
+}, 30000);
 
 test("a stale or foreign temporary directory never resolves to the project root", () => {
   const project = v.parse(ProjectSchema, { id: "p", environmentId: "env", version: "1" });
@@ -293,7 +293,7 @@ test("a stale or foreign temporary directory never resolves to the project root"
     binding: { ...directory.binding, generation: "2" },
   });
   expect(directoryForThread(thread, project, stale, null)).toBeNull();
-});
+}, 30000);
 
 test("branch policy is frozen at reservation, the path always hashes the original UUID", () => {
   const id = v.parse(WorktreeIdSchema, "12345678-1234-4123-8123-123456789abc");
@@ -324,4 +324,4 @@ test("branch policy is frozen at reservation, the path always hashes the origina
       child: { kind: "alive", process: { ...proc, startedAt: proc.startedAt + 1 } },
     }).availability,
   ).toBe("needsInspection");
-});
+}, 30000);

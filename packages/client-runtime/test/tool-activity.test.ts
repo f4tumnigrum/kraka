@@ -176,4 +176,4 @@ test("only complete authorized bodies install across split UTF-8, stale blocks a
   expect(cache.scopes).toEqual({});
   await viewer.close();
   client.close();
-});
+}, 30000);

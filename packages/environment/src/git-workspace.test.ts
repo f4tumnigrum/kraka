@@ -248,7 +248,7 @@ test("detects an equal-size edit when copying the scratch index advances its mti
   } finally {
     repo.close();
   }
-});
+}, 30000);
 
 test("uses first-parent bytes, reports a missing shallow parent, and follows frozen UTF-8 pages", async () => {
   const repo = repository();

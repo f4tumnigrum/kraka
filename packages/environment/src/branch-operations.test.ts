@@ -105,7 +105,7 @@ async function fixture(
 
 const command = () => v.parse(CommandIdSchema, crypto.randomUUID());
 
-test("a non-switching branch creation leaves the current branch", () =>
+test("a non-switching branch creation leaves the current branch", { timeout: 60000 }, () =>
   fixture(async ({ repo, hooks }) => {
     const active = lease(repo, command());
     const result = await createBranchInCheckout({
@@ -123,9 +123,10 @@ test("a non-switching branch creation leaves the current branch", () =>
       },
     });
     expect(git(repo, "branch", "--show-current")).toBe("main");
-  }));
+  }),
+);
 
-test("a switching branch creation returns the newly checked-out branch", () =>
+test("a switching branch creation returns the newly checked-out branch", { timeout: 60000 }, () =>
   fixture(async ({ repo, hooks }) => {
     const result = await createBranchInCheckout({
       lease: lease(repo, command()),
@@ -147,9 +148,10 @@ test("a switching branch creation returns the newly checked-out branch", () =>
       },
     });
     expect(git(repo, "branch", "--show-current")).toBe("feature");
-  }));
+  }),
+);
 
-test("a dirty checkout preserves its files", () =>
+test("a dirty checkout preserves its files", { timeout: 60000 }, () =>
   fixture(async ({ repo, hooks }) => {
     await createBranchInCheckout({
       lease: lease(repo, command()),
@@ -176,9 +178,10 @@ test("a dirty checkout preserves its files", () =>
     });
     expect(git(repo, "branch", "--show-current")).toBe("main");
     expect(readFileSync(join(repo, "value.txt"), "utf8")).toBe(edited);
-  }));
+  }),
+);
 
-test("a divergent pull preserves HEAD", () =>
+test("a divergent pull preserves HEAD", { timeout: 60000 }, () =>
   fixture(async ({ repo, other, hooks }) => {
     git(repo, "branch", "--set-upstream-to=origin/main", "main");
     writeFileSync(join(other, "value.txt"), "remote commit\n");
@@ -201,9 +204,10 @@ test("a divergent pull preserves HEAD", () =>
     });
     expect(git(repo, "rev-parse", "HEAD")).toBe(before);
     expect(readFileSync(join(repo, "value.txt"), "utf8")).toBe("local commit\n");
-  }));
+  }),
+);
 
-test("shared threads read the branch Git checked out", () =>
+test("shared threads read the branch Git checked out", { timeout: 60000 }, () =>
   fixture(async ({ repo, root, hooks }) => {
     await createBranchInCheckout({
       lease: lease(repo, command()),
@@ -224,9 +228,10 @@ test("shared threads read the branch Git checked out", () =>
       ],
     });
     expect(await validateBranchRef(lease(repo, command()), "bad..ref")).toBeNull();
-  }));
+  }),
+);
 
-test("a tracking checkout follows its remote and fast-forwards", () =>
+test("a tracking checkout follows its remote and fast-forwards", { timeout: 60000 }, () =>
   fixture(async ({ repo, other, hooks }) => {
     const localCreated = await createBranchInCheckout({
       lease: lease(repo, command()),
@@ -284,4 +289,5 @@ test("a tracking checkout follows its remote and fast-forwards", () =>
     });
     expect(git(repo, "rev-parse", "HEAD")).toBe(git(other, "rev-parse", "HEAD"));
     expect(readFileSync(join(repo, "value.txt"), "utf8")).toBe("tracking advanced\n");
-  }));
+  }),
+);

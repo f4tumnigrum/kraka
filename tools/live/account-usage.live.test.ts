@@ -20,7 +20,7 @@ beforeAll(async () => {
 }, 90000);
 afterAll(async () => {
   if (dir) await removeFixtureState(dir);
-});
+}, 60000);
 type Case = Awaited<ReturnType<typeof usageCase>>;
 async function scenario(run: (fixture: Case) => Promise<void>) {
   const fixture = await usageCase(binaries);

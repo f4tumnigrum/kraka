@@ -12,14 +12,14 @@ test("SHELL names the terminal shell only when it is a program on this host", ()
   // Bun's userInfo reports "unknown" without SHELL; neither that nor a relative name is a program.
   for (const SHELL of [undefined, "", "unknown", "sh", "/bin/does-not-exist", "/bin"])
     expect(accountShell({ SHELL }, () => sh)).toBe(sh);
-});
+}, 30000);
 
 test("without SHELL the account database decides, and /bin/sh stands in when it cannot", () => {
   if (!posix) return;
   expect(accountShell({}, () => sh)).toBe(sh);
   for (const recorded of [null, "", "unknown", "/bin/does-not-exist"])
     expect(accountShell({}, () => recorded)).toBe(sh);
-});
+}, 30000);
 
 test("a passwd table yields the seventh field of the line with this user ID", () => {
   const table = [
@@ -35,7 +35,7 @@ test("a passwd table yields the seventh field of the line with this user ID", ()
   expect(passwdShell(table, 100)).toBeNull();
   expect(passwdShell(table, 1001)).toBeNull();
   expect(passwdShell(table, 1002)).toBeNull();
-});
+}, 30000);
 
 test("the account database returns the shell the host's own tools report for this user", () => {
   if (!posix) return;

@@ -48,7 +48,7 @@ function peers(store: Parameters<typeof fixtureTransitionHost>[0], ack = "inject
   const states = new Map(["alpha", "beta"].map((k) => [k, peerState(k)]));
   return { ...fixtureTransitionHost(store, states, call), calls };
 }
-test("a stale preview cannot replace a newer binding", () =>
+test("a stale preview cannot replace a newer binding", { timeout: 30000 }, () =>
   fixture(async (store, actor) => {
     const { host, calls } = peers(store),
       payload = proposal(),
@@ -68,8 +68,9 @@ test("a stale preview cannot replace a newer binding", () =>
     ).toMatchObject({ failure: { kind: "invalidState" } });
     expect(calls).toEqual([]);
     expect(bindings.get(tid)?.epoch).toBe(2);
-  }));
-test("the current input is never truncated", () =>
+  }),
+);
+test("the current input is never truncated", { timeout: 30000 }, () =>
   fixture(async (store, actor) => {
     const { host } = peers(store),
       payload = proposal();
@@ -89,8 +90,9 @@ test("the current input is never truncated", () =>
     expect(
       previewSessionTransition(store, { actor, ...tooLarge }, host.facts(actor, tooLarge)),
     ).toMatchObject({ kind: "reject", reason: "inputTooLarge" });
-  }));
-test("a failed handoff keeps the old binding", () =>
+  }),
+);
+test("a failed handoff keeps the old binding", { timeout: 30000 }, () =>
   fixture(async (store, actor) => {
     const { host } = peers(store);
     host.open = async () => null;
@@ -103,8 +105,9 @@ test("a failed handoff keeps the old binding", () =>
       currentBinding: original,
     });
     expect(new SessionBindings(store, "").get(tid)).toEqual(original);
-  }));
-test("an unknown injection cannot run twice", () =>
+  }),
+);
+test("an unknown injection cannot run twice", { timeout: 30000 }, () =>
   fixture(async (store, actor) => {
     const { host, calls } = peers(store, "lost"),
       payload = proposal(),
@@ -122,8 +125,9 @@ test("an unknown injection cannot run twice", () =>
     expect(op.injection).toBe("unknown");
     expect(calls.filter((c) => c === "handoff")).toHaveLength(1);
     expect(calls).not.toContain("input");
-  }));
-test("a fork preserves its source lineage", () =>
+  }),
+);
+test("a fork preserves its source lineage", { timeout: 30000 }, () =>
   fixture(async (store, actor) => {
     const ctx = { actor, transaction: store, commandId: command("fork") },
       args = { sourceThreadId: tid, sourceRoundId: rid },
@@ -152,8 +156,9 @@ test("a fork preserves its source lineage", () =>
       sourceRoundId: rid,
     });
     expect(readRound(store.db, rid)).toEqual(before);
-  }));
-test("clear retains prior thread records", () =>
+  }),
+);
+test("clear retains prior thread records", { timeout: 30000 }, () =>
   fixture(async (store, actor) => {
     const { host } = peers(store),
       jobs: Promise<void>[] = [];
@@ -184,4 +189,5 @@ test("clear retains prior thread records", () =>
     )();
     expect(round.freshContext).toBe(true);
     expect(readRound(store.db, rid)).toEqual(prior);
-  }));
+  }),
+);

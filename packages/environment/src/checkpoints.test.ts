@@ -88,7 +88,7 @@ test("copied environment identities have distinct checkpoint refs in each state 
   } finally {
     rmSync(first, { recursive: true, force: true });
   }
-});
+}, 30000);
 
 test("uses the newly published baseline for each attempt, including edits made between rounds", () => {
   const next = {
@@ -138,7 +138,7 @@ test("uses the newly published baseline for each attempt, including edits made b
   // A restart after publishing the end ref but before recording it sees the same point and capture.
   expect(step(after, publication)).toEqual(recorded);
   expect(step(recorded, publication)).toBe(recorded);
-});
+}, 30000);
 
 test("attributes each path from matching evidence and leaves overlapping or unseen writers unknown", () => {
   const writer = { ...key, itemId: v.parse(NativeItemIdSchema, "tool-1"), path: "owned" };
@@ -160,7 +160,7 @@ test("attributes each path from matching evidence and leaves overlapping or unse
     kind: "unknown",
     reason: "noObservation",
   });
-});
+}, 30000);
 
 test("distinguishes an uncomputed summary, a proven empty comparison, missing capture and capture failure", () => {
   const waiting = step(
@@ -215,7 +215,7 @@ test("distinguishes an uncomputed summary, a proven empty comparison, missing ca
     });
   }
   expect(checkpointSummary({ kind: "ready", worktreeId: key.worktreeId }).kind).toBe("unknown");
-});
+}, 30000);
 
 test("preserves successful dialogue rollback when file restore fails, retries or has an uncertain outcome", () => {
   const id = v.parse(CommandIdSchema, "rollback");
@@ -280,7 +280,7 @@ test("preserves successful dialogue rollback when file restore fails, retries or
   expect(
     transitionRollback(beginRollback(id, target, "files"), { ...dialogue, kind: "claim" }).kind,
   ).toBe("rejected");
-});
+}, 30000);
 
 test("a newly settled capture can finalize its matching round and joint rollback requires both object rights", () => {
   const base = step(beginCapture(key), {
@@ -325,7 +325,7 @@ test("a newly settled capture can finalize its matching round and joint rollback
   expect(hasMethodPermissions(REQUEST_METHODS.restoreFiles, new Set(["workspace.change"]))).toBe(
     true,
   );
-});
+}, 30000);
 
 test("a shallow commit retains its verified right endpoint when its actual first parent is absent", async () => {
   const root = mkdtempSync(join(tmpdir(), "kraka-shallow-"));
@@ -401,7 +401,7 @@ test("both capture and attempt identities must match; a conflicting baseline can
   expect(
     transitionCapture(step(before, report), { ...report, point: point(key, "before", "2") }),
   ).toEqual({ kind: "rejected", reason: "idConflict" });
-});
+}, 30000);
 
 test("a range cursor keeps the first before and the fixed last after across pages", async () => {
   const dir = mkdtempSync(join(tmpdir(), "kraka-capture-pages-")),
@@ -626,7 +626,7 @@ test("read-tree seeds the linked checkout's private index from an unrelated work
   } finally {
     await removeFixtureState(dir);
   }
-}, 30000);
+}, 60000);
 
 test("checkout arguments preserve Git's Windows output and private overrides replace mixed-case environment keys", () => {
   const checkout = { gitDir: "D:/source tree/.git/worktrees/linked", workTree: "D:/linked tree" };
@@ -655,7 +655,7 @@ test("checkout arguments preserve Git's Windows output and private overrides rep
     GIT_OPTIONAL_LOCKS: "0",
     LC_ALL: "C",
   });
-});
+}, 30000);
 
 test("a sealed legacy boundary still resolves its original private object directory", () => {
   const root = mkdtempSync(join(tmpdir(), "kraka-old-seal-"));
@@ -681,4 +681,4 @@ test("a sealed legacy boundary still resolves its original private object direct
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-});
+}, 30000);

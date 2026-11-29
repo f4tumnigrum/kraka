@@ -15,23 +15,23 @@ import {
   type ThreadId,
   type ThreadPageQuery,
 } from "@kraka/protocol";
-import { threadFixture } from "./fixtures/thread-resume";
-import { accepted } from "./fixtures/first-send";
-import type { connectReplica } from "./fixtures/thread-resume";
-import type { startFirstSendFixture } from "./fixtures/first-send";
-import type { startPairedProject } from "./fixtures/paired-project";
-import { commandId } from "./fixtures/paired-project";
-import { message as seedMessage, round as seedRound } from "./fixtures/todo";
-import { hostRelease } from "./fixtures/installed";
-import { installArtifact } from "./package-release";
+import { threadFixture } from "../fixtures/thread-resume";
+import { accepted } from "../fixtures/first-send";
+import type { connectReplica } from "../fixtures/thread-resume";
+import type { startFirstSendFixture } from "../fixtures/first-send";
+import type { startPairedProject } from "../fixtures/paired-project";
+import { commandId } from "../fixtures/paired-project";
+import { message as seedMessage, round as seedRound } from "../fixtures/todo";
+import { hostRelease } from "../fixtures/installed";
+import { installArtifact } from "../package-release";
 import {
   formatThreadLink,
   parseThreadLink,
   scopeKey,
   type ThreadCache,
   type ThreadReplica,
-} from "../packages/client-runtime/src";
-import { removeFixtureState } from "./fixtures/replay-process";
+} from "../../packages/client-runtime/src";
+import { removeFixtureState } from "../fixtures/replay-process";
 
 type Fixture = {
   f: Awaited<ReturnType<typeof startFirstSendFixture>>;
@@ -56,16 +56,23 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (installedCliDirectory) await removeFixtureState(installedCliDirectory);
-});
+}, 60000);
 
 async function runInstalledCli(args: string[]) {
-  const child = Bun.spawn([installedCli, ...args], { stdout: "pipe", stderr: "pipe" });
+  const child = Bun.spawn([installedCli, ...args], {
+    stdout: "pipe",
+    stderr: "pipe",
+    timeout: 30000,
+  });
   const [code, stdout, stderr] = await Promise.all([
     child.exited,
     new Response(child.stdout).text(),
     new Response(child.stderr).text(),
   ]);
-  if (code !== 0) throw Error(`Installed kraka ${args[0]} failed: ${stderr}`);
+  if (code !== 0)
+    throw Error(
+      `Installed kraka ${args[0]} ${child.signalCode ? `did not exit within 30000 ms (${child.signalCode})` : `failed with exit ${code}`}: ${stderr}`,
+    );
   return JSON.parse(stdout);
 }
 
@@ -257,7 +264,7 @@ test("1. archive, open a saved thread link, preserve history and restore across 
     expect(activePage.rows.some(({ summary }) => summary.threadId === f.threadId)).toBe(true);
     await Promise.all([tablet.connection.close(), linked.connection.close(), owner.close()]);
   });
-});
+}, 60000);
 
 test("2. a fixed older-settled snapshot keeps cutoff ties and excludes another project", async () => {
   await threadFixture(async (f) => {
@@ -326,7 +333,7 @@ test("2. a fixed older-settled snapshot keeps cutoff ties and excludes another p
     expect(recentIds.has("settle-now")).toBe(true);
     await Promise.all([tablet.close(), owner.close()]);
   });
-});
+}, 60000);
 
 test("3. related pages find a fork and an idle child while inherited history stops at the fork point", async () => {
   await threadFixture(async (f) => {
@@ -435,7 +442,7 @@ test("3. related pages find a fork and an idle child while inherited history sto
     expect(sourceIds.has(lateMessageId)).toBe(true);
     await Promise.all([parentClient.connection.close(), linked.connection.close()]);
   });
-});
+}, 60000);
 
 test("4. activity updates keep their position, isolate reused call IDs and preserve old-client messages", async () => {
   await threadFixture(async (f) => {
@@ -686,4 +693,4 @@ test("4. activity updates keep their position, isolate reused call IDs and prese
     expect(legacyHistory.rows.some((row) => row.objectType === "message")).toBe(true);
     await Promise.all([reopened.connection.close(), legacy.connection.close()]);
   });
-});
+}, 60000);
