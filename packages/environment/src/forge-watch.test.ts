@@ -48,15 +48,11 @@ import {
   type WatchReads,
 } from "./forge-watch-store";
 
-const repository = v.parse(
-  ForgeRepositorySchema,
-  {
-    platform: "github",
-    host: "one.example",
-    id: "101",
-  },
-  30000,
-);
+const repository = v.parse(ForgeRepositorySchema, {
+  platform: "github",
+  host: "one.example",
+  id: "101",
+});
 const threadId = v.parse(ThreadIdSchema, "thread");
 const pull = { repository, number: 42 };
 const command = (text: string) => v.parse(CommandIdSchema, text);
@@ -132,20 +128,14 @@ function watch(db: Database, generation: string, at: number) {
   };
   return insertWatch(db, record);
 }
-const check = (id: string, at: number, result: "failed" | "passed" | "pending"): WatchEvent => (
-  {
-    event: { kind: "check", id, version: result, at, head, result },
-    detail: { name: "build", runId: id, attempt: Number(id.at(-1)) },
-  },
-  30000
-);
-const comment = (id: string, at: number): WatchEvent => (
-  {
-    event: { kind: "comment", id, version: String(at), at, author: "bob" },
-    detail: { author: "bob", excerpt: "please look" },
-  },
-  30000
-);
+const check = (id: string, at: number, result: "failed" | "passed" | "pending"): WatchEvent => ({
+  event: { kind: "check", id, version: result, at, head, result },
+  detail: { name: "build", runId: id, attempt: Number(id.at(-1)) },
+});
+const comment = (id: string, at: number): WatchEvent => ({
+  event: { kind: "comment", id, version: String(at), at, author: "bob" },
+  detail: { author: "bob", excerpt: "please look" },
+});
 function reads(
   through: number,
   parts: {
