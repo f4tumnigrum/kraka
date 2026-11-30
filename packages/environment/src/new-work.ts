@@ -121,8 +121,7 @@ export function resolveNewWork({
   const commit =
     baseRef === null ? gitRefs.head() : (explicitRequest?.commit ?? gitRefs.resolve(baseRef));
   if (!commit) return refuse("noCommit");
-  const branch =
-    explicitRequest?.branch ?? worktreeName(worktreeId, settings.worktreeBranchNaming);
+  const branch = explicitRequest?.branch ?? worktreeName(worktreeId, settings.worktreeBranchNaming);
   if (!gitRefs.validBranch(branch)) return refuse("invalidBranch");
   if (gitRefs.branchExists(branch) !== false) return refuse("branchOccupied");
   return {
