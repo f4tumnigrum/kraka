@@ -21,7 +21,7 @@ import type { ExecutorInstances } from "./executor-instances";
  * own daemon. The product passes no barrier and nothing about one is saved.
  */
 export type MoveBarrier = (
-  point: "accepted" | "targetReady",
+  point: "accepted" | "targetReady" | "settled",
   operationId: CommandId,
 ) => void | Promise<void>;
 
@@ -91,7 +91,12 @@ export function checkoutMoveDriver({
     const work = Bun.sleep(0)
       .then(() => run(operationId))
       .catch((error) => console.error("Checkout move did not settle", { operationId }, error))
-      .finally(() => running.delete(operationId));
+      .finally(() => {
+        running.delete(operationId);
+        // An observer reads the saved operation only after the run that settled it has ended.
+        if (moveProgress(store, operationId)?.step === "settled")
+          void barrier?.("settled", operationId);
+      });
     running.set(operationId, work);
   }
   return {
