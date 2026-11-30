@@ -1,5 +1,11 @@
-import type { AdapterEventPayload, RoundEnd } from "@kraka/environment";
-import type { AttemptId, DeliveryId, NativeRootTurnId, NativeSessionId } from "@kraka/protocol";
+import type { AdapterEventPayload, PermissionEffectiveAt, RoundEnd } from "@kraka/environment";
+import type {
+  AttemptId,
+  DeliveryId,
+  NativeItemId,
+  NativeRootTurnId,
+  NativeSessionId,
+} from "@kraka/protocol";
 import type { CodexNativeFrame } from "./native";
 type TokenReport = Extract<CodexNativeFrame, { method: "thread/tokenUsage/updated" }>["last"];
 const categories = [
@@ -213,4 +219,208 @@ export function translateCodexFrame(
     }
   }
   return { state: next, events, lookup };
+}
+
+export type CompactionBinding = { nativeSessionId: NativeSessionId; epoch: number };
+type TurnEnd = "completed" | "failed" | "interrupted" | "unknown";
+export type CompactionEvidence = {
+  binding: { issued: CompactionBinding; observed: CompactionBinding };
+  deliveryId: DeliveryId;
+  compactionItemId: NativeItemId | null;
+  nativeTurnId: NativeRootTurnId | null;
+  itemStatus: "unseen" | "started" | "completed";
+  turnStatus: "unseen" | "inProgress" | TurnEnd;
+};
+export type CompactionOutcome =
+  | { kind: "isolated" | "pending" | "completed" | "unknown" }
+  | { kind: "failed"; reason: string };
+/** A compact settles on the completed item and the end of the turn that carried it, never on one alone. */
+export function observeCompaction(e: CompactionEvidence): CompactionOutcome {
+  const { issued, observed } = e.binding;
+  if (issued.nativeSessionId !== observed.nativeSessionId || issued.epoch !== observed.epoch)
+    return { kind: "isolated" };
+  if (e.compactionItemId === null || e.nativeTurnId === null) return { kind: "pending" };
+  if (e.turnStatus === "failed" || e.turnStatus === "interrupted")
+    return { kind: "failed", reason: `Codex compaction turn ${e.turnStatus}` };
+  if (e.turnStatus === "unknown") return { kind: "unknown" };
+  if (e.turnStatus !== "completed") return { kind: "pending" };
+  return { kind: e.itemStatus === "completed" ? "completed" : "unknown" };
+}
+export type CompactionWatch = Omit<CompactionEvidence, "binding"> & {
+  binding: CompactionBinding;
+  summary: string | null;
+  firstKeptEntryId: string | null;
+  /** Ends seen before the compaction item named its turn. */
+  turnEnds: readonly { id: NativeRootTurnId; status: TurnEnd }[];
+};
+export function compactionWatch(binding: CompactionBinding, deliveryId: DeliveryId) {
+  const watch: CompactionWatch = {
+    binding,
+    deliveryId,
+    compactionItemId: null,
+    nativeTurnId: null,
+    itemStatus: "unseen",
+    turnStatus: "unseen",
+    summary: null,
+    firstKeptEntryId: null,
+    turnEnds: [],
+  };
+  return watch;
+}
+/** Pair maintenance frames with one compact delivery. The business root and foreign bindings never match. */
+export function translateCompactionFrame(
+  frame: CodexNativeFrame,
+  watch: CompactionWatch,
+  observed: CompactionBinding,
+  businessRoot: NativeRootTurnId | null,
+): { watch: CompactionWatch; outcome: CompactionOutcome } {
+  let next = watch;
+  const result = () => ({
+    watch: next,
+    outcome: observeCompaction({ ...next, binding: { issued: watch.binding, observed } }),
+  });
+  if (
+    frame.threadId !== watch.binding.nativeSessionId ||
+    observed.nativeSessionId !== watch.binding.nativeSessionId ||
+    observed.epoch !== watch.binding.epoch
+  )
+    return { watch, outcome: { kind: "isolated" } };
+  if ("turn" in frame) {
+    const { turn } = frame;
+    if (turn.id === businessRoot || (turn.rootTurnId != null && turn.rootTurnId !== turn.id))
+      return result();
+    const status: TurnEnd | "inProgress" =
+      frame.method === "turn/started" || turn.status === "inProgress"
+        ? "inProgress"
+        : turn.status === "completed" || turn.status === "failed" || turn.status === "interrupted"
+          ? turn.status
+          : "unknown";
+    if (status === "inProgress") {
+      if (turn.id === watch.nativeTurnId && watch.turnStatus === "unseen")
+        next = { ...watch, turnStatus: status };
+    } else if (watch.nativeTurnId === null) {
+      if (!watch.turnEnds.some((t) => t.id === turn.id))
+        next = { ...watch, turnEnds: [...watch.turnEnds.slice(-15), { id: turn.id, status }] };
+    } else if (
+      turn.id === watch.nativeTurnId &&
+      (watch.turnStatus === "unseen" || watch.turnStatus === "inProgress")
+    )
+      next = { ...watch, turnStatus: status };
+    return result();
+  }
+  if (
+    (frame.method !== "item/started" && frame.method !== "item/completed") ||
+    frame.item.type !== "contextCompaction" ||
+    frame.turnId === businessRoot
+  )
+    return result();
+  const { item } = frame;
+  if (watch.compactionItemId === null) {
+    const ended = watch.turnEnds.find((t) => t.id === frame.turnId);
+    next = {
+      ...watch,
+      compactionItemId: item.id,
+      nativeTurnId: frame.turnId,
+      turnStatus: ended?.status ?? watch.turnStatus,
+      turnEnds: [],
+    };
+  } else if (item.id !== watch.compactionItemId || frame.turnId !== watch.nativeTurnId)
+    return result();
+  if (frame.method === "item/completed") {
+    if (next.itemStatus !== "completed")
+      next = {
+        ...next,
+        itemStatus: "completed",
+        summary: item.summary ?? null,
+        firstKeptEntryId: item.firstKeptEntryId ?? null,
+      };
+  } else if (next.itemStatus === "unseen") next = { ...next, itemStatus: "started" };
+  return result();
+}
+export type NativeTurnRow = { id: NativeRootTurnId; status: string };
+type Refusal = { kind: "refused"; reason: "ambiguous" | "active" | "mismatch" };
+/** `thread/fork.lastTurnId` keeps the selected ended turn in the child. */
+export function forkBoundary(
+  history: readonly NativeTurnRow[],
+  target: NativeRootTurnId,
+  complete: boolean,
+): { kind: "fork"; lastTurnId: NativeRootTurnId; kept: number } | { kind: "absent" } | Refusal {
+  const matches = history.flatMap((t, i) => (t.id === target ? [i] : []));
+  const at = matches[0];
+  if (at === undefined)
+    return complete ? { kind: "refused", reason: "mismatch" } : { kind: "absent" };
+  if (matches.length > 1) return { kind: "refused", reason: "ambiguous" };
+  if (history[at]?.status === "inProgress") return { kind: "refused", reason: "active" };
+  return { kind: "fork", lastTurnId: target, kept: at + 1 };
+}
+/** `thread/revert.beforeTurnId` names the first turn to remove. Inherited turns before the host's own roots stay. */
+export function revertBoundary(
+  history: readonly NativeTurnRow[],
+  expected: readonly NativeRootTurnId[],
+  keep: number,
+  complete: boolean,
+):
+  | { kind: "done" }
+  | { kind: "revert"; beforeTurnId: NativeRootTurnId; remaining: readonly NativeRootTurnId[] }
+  | { kind: "absent" }
+  | Refusal {
+  const ids = history.map((t) => t.id);
+  if (history.some((t) => t.status === "inProgress")) return { kind: "refused", reason: "active" };
+  if (new Set(ids).size !== ids.length) return { kind: "refused", reason: "ambiguous" };
+  const kept = expected.slice(0, keep),
+    removed = expected.slice(keep);
+  const endsWithKept = (rows: readonly NativeRootTurnId[]) =>
+    rows.length >= kept.length && kept.every((id, i) => rows[rows.length - kept.length + i] === id);
+  const first = removed[0];
+  const at = first === undefined ? -1 : ids.indexOf(first);
+  if (at < 0) {
+    if (removed.some((id) => ids.includes(id))) return { kind: "refused", reason: "mismatch" };
+    if (endsWithKept(ids)) return { kind: "done" };
+    return complete ? { kind: "refused", reason: "mismatch" } : { kind: "absent" };
+  }
+  const remaining = ids.slice(0, at),
+    suffix = ids.slice(at);
+  if (
+    first === undefined ||
+    suffix.length !== removed.length ||
+    suffix.some((id, i) => id !== removed[i]) ||
+    !endsWithKept(remaining)
+  )
+    return { kind: "refused", reason: "mismatch" };
+  return { kind: "revert", beforeTurnId: first, remaining };
+}
+export type CodexPolicyState = {
+  /** The mode new approval requests are issued under. */
+  effective: string;
+  /** A selected mode waiting for the next turn. */
+  queued: string | null;
+  /** Each issued request keeps the mode it was opened with. */
+  requests: ReadonlyMap<string, string>;
+};
+export const codexPolicy = (mode: string): CodexPolicyState => ({
+  effective: mode,
+  queued: null,
+  requests: new Map(),
+});
+export function policyRequestIssued(state: CodexPolicyState, requestId: string): CodexPolicyState {
+  return state.requests.has(requestId)
+    ? state
+    : { ...state, requests: new Map(state.requests).set(requestId, state.effective) };
+}
+/** Ordinary policy and sandbox changes wait for the next turn. Only a verified reviewer update reaches later steps. */
+export function policySelected(
+  state: CodexPolicyState,
+  selected: string,
+  live: { turnActive: boolean; reviewerUpdate: boolean },
+): { state: CodexPolicyState; effectiveAt: PermissionEffectiveAt } {
+  if (live.turnActive && live.reviewerUpdate)
+    return { state: { ...state, effective: selected, queued: null }, effectiveAt: "nextTool" };
+  return { state: { ...state, queued: selected }, effectiveAt: "nextTurn" };
+}
+export function policyTurnStarted(state: CodexPolicyState): {
+  state: CodexPolicyState;
+  applied: string | null;
+} {
+  if (state.queued === null) return { state, applied: null };
+  return { state: { ...state, effective: state.queued, queued: null }, applied: state.queued };
 }

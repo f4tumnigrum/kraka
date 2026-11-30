@@ -5593,6 +5593,16 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                   ],
                   "additionalProperties": false
                 },
+                "permissionChange": {
+                  "enum": [
+                    "now",
+                    "nextTool",
+                    "nextTurn",
+                    "restart",
+                    "unknown"
+                  ],
+                  "type": "string"
+                },
                 "variables": {
                   "type": "array",
                   "items": {
