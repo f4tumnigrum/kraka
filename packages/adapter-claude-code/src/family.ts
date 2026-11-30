@@ -1,7 +1,7 @@
 import { bindExecutorAdapter, type ExecutorFamily, type FamilyProbe } from "@kraka/environment";
 import { AttemptIdSchema, canonicalJson } from "@kraka/protocol";
 import * as v from "valibot";
-import { createClaudeCodeAdapter } from "./adapter";
+import { createClaudeCodeAdapter, type ClaudeLaunch } from "./adapter";
 import { within } from "./session";
 
 export const claudeCodeFamily: ExecutorFamily = {
@@ -15,7 +15,7 @@ export const claudeCodeFamily: ExecutorFamily = {
     const instance = { family: "claude-code" as const, instanceId: reg.instanceId };
     async function discover(): Promise<FamilyProbe> {
       const now = Date.now(),
-        launch = {
+        launch: ClaudeLaunch = {
           executable: reg.driver.executable ?? "claude",
           instanceId: reg.instanceId,
           environment,
@@ -52,6 +52,10 @@ export const claudeCodeFamily: ExecutorFamily = {
           sdkVersion = session.handle.sdkVersion;
           d.readiness = { ...d.readiness, installed: ready };
           const info = await within(session.handle.connection.initializationResult(), 10000);
+          // Compact and clear are offered only when this CLI lists them.
+          launch.commands = info.commands.map((command) => command.name);
+          const advertised = await createClaudeCodeAdapter(launch).capabilities(instance);
+          if (advertised.kind === "ok") d.matrix = advertised.value.matrix;
           const rows = info.models.map((m) => ({
             id: m.value,
             slug: m.resolvedModel ?? m.value,

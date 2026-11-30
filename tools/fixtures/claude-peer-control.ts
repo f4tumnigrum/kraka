@@ -45,6 +45,21 @@ export function claudePeerControl() {
       return events.items.filter((e) => e.kind === kind && e.session === session && e.key === key)
         .length;
     },
+    /** Asks the peer of one conversation to emit a held frame or call a provided tool. */
+    command(session: string, name: string, detail: object | null = null) {
+      const peer = peers.get(session);
+      if (!peer) throw Error("No fixture CLI for session " + session);
+      peer.send(JSON.stringify({ kind: "command", session, name, detail }));
+    },
+    countFor(kind: string, session: string) {
+      return events.items.filter((e) => e.kind === kind && e.session === session).length;
+    },
+    until(kind: string, session: string, since = 0) {
+      return events.until((e) => e.kind === kind && e.session === session, since);
+    },
+    get length() {
+      return events.items.length;
+    },
     release(session: string, key: string) {
       peers.get(session)?.send(JSON.stringify({ kind: "release", session, key }));
     },

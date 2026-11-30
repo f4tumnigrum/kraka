@@ -1,11 +1,11 @@
 import { traceClaudeChild } from "./child-timing";
 import * as v from "valibot";
 import {
-  CAPABILITY_IDS,
   CapabilityMatrixSchema,
   InstancePermissionSchema,
   NativeSessionIdSchema,
   type CapabilityId,
+  type CapabilitySupport,
   type ExecutorInstanceId,
 } from "@kraka/protocol";
 import type {
@@ -40,32 +40,87 @@ export type ClaudeLaunch = {
   verifiedCli?: { executable: string; version: string };
   capabilityVersion?: number;
   environment?: Readonly<Record<string, string>>;
+  /** Slash commands the CLI listed when this instance was last initialized. */
+  commands?: readonly string[];
 };
-const supported = new Set<CapabilityId>([
-  "startSession",
-  "submitTextInput",
-  "streamResponse",
-  "reportToolActivity",
-  "reportRoundEnd",
-  "reportFileChanges",
-  "stopRound",
-  "requestCommandApproval",
-  "requestFileApproval",
-  "answerApprovalChoices",
-  "selectPermissionMode",
-  "configureWorkspace",
-  "configureEnvironment",
-]);
+const native = { kind: "native" } as const;
+const no = (reason: string) => ({ kind: "unsupported", reason }) as const;
+const liveInput = "Input during a running round is not delivered by this integration";
+/** Every row is native only for what this package drives and can prove. Each other row names its reason. */
+export function claudeCapabilityMatrix(scoped: boolean, commands: readonly string[] | null) {
+  const saved = scoped ? native : no(claudeHistoryUnscoped);
+  const slash = (name: string) =>
+    !scoped
+      ? no(claudeHistoryUnscoped)
+      : commands === null
+        ? no("The CLI has not listed its commands for this instance")
+        : commands.includes(name)
+          ? native
+          : no("This CLI did not advertise /" + name);
+  return {
+    startSession: native,
+    resumeSessionAfterProcessExit: saved,
+    resumeSessionAfterHostRestart: scoped
+      ? {
+          kind: "substitute",
+          reason:
+            "A new CLI process resumes the saved conversation by its ID. The earlier process, its running commands and its pending approvals are not taken over.",
+        }
+      : no(claudeHistoryUnscoped),
+    submitTextInput: native,
+    submitImageInput: no("This CLI did not advertise image input"),
+    submitFileInput: no("This CLI did not advertise file input"),
+    streamResponse: native,
+    exposeReasoning: no("Visible reasoning summaries are not requested from this CLI"),
+    reportToolActivity: native,
+    reportRoundEnd: native,
+    reportFileChanges: native,
+    updatePlan: no("Task-list tool results are not translated into a plan"),
+    stopRound: native,
+    steerCurrentRound: no(liveInput),
+    queueNextInput: no("Queued input stays in the environment until the round ends"),
+    steerCurrentWithAttachments: no(liveInput),
+    requestCommandApproval: native,
+    requestFileApproval: native,
+    askStructuredQuestion: no("No structured question handler is installed for this query"),
+    answerApprovalChoices: native,
+    answerAfterDisconnect: no("A closed local query cancels its pending requests"),
+    selectPermissionMode: native,
+    changePermissionDuringRun: no("The permission mode is fixed when the query opens"),
+    declareSandboxEnforcement: no("The optional Bash sandbox is not configured by this integration"),
+    forkAtRound: saved,
+    rollbackRounds: saved,
+    compactContext: slash("compact"),
+    clearSession: slash("clear"),
+    readHistory: saved,
+    reportChildWork: native,
+    isolateAccounts: scoped
+      ? native
+      : no("This instance has no configuration directory of its own"),
+    checkAuthentication: no("Account status is read only when the instance is probed"),
+    startLogin: no("An open non-interactive query cannot run the terminal login"),
+    listModels: no("Models are read only when the instance is probed"),
+    changeModel: no("The model is fixed when the query opens"),
+    setModelOptions: no("Model options are not accepted by this integration"),
+    reportTokenUsage: no("Result usage counters are not translated"),
+    reportQuota: no("This account reports no subscription usage window"),
+    reportCost: no("Result cost estimates are not translated"),
+    classifyErrors: no("Native error causes are reported without a classification"),
+    declareTransport: native,
+    negotiateProtocol: native,
+    declareTerms: no("Account terms are not read from the CLI"),
+    provideTools: native,
+    configureWorkspace: native,
+    configureEnvironment: native,
+  } satisfies Readonly<Record<CapabilityId, CapabilitySupport>>;
+}
 function capabilities(
   version: number,
   scopedHistory = false,
+  commands: readonly string[] | null = null,
 ): CapabilityDeclaration<"claude-code"> {
-  const unsupported = {
-    kind: "unsupported",
-    reason: "Unavailable in this Claude SDK integration",
-  } as const;
   const unknown = { state: "unknown", verifiedAt: null } as const;
-  const steer = { support: unsupported, readReceipt: "no", accepts: [] } as const;
+  const steer = { support: no(liveInput), readReceipt: "no", accepts: [] } as const;
   const none = { receipt: "none", deduplicate: "none", query: "none" } as const;
   return {
     family: "claude-code",
@@ -78,19 +133,7 @@ function capabilities(
       model: unknown,
       operation: unknown,
     },
-    matrix: v.parse(
-      CapabilityMatrixSchema,
-      Object.fromEntries(
-        CAPABILITY_IDS.map((key) => [
-          key,
-          supported.has(key) || (key === "readHistory" && scopedHistory)
-            ? { kind: "native" }
-            : key === "readHistory"
-              ? { kind: "unsupported", reason: claudeHistoryUnscoped }
-              : unsupported,
-        ]),
-      ),
-    ),
+    matrix: v.parse(CapabilityMatrixSchema, claudeCapabilityMatrix(scopedHistory, commands)),
     input: { ...none, receipt: "proof" },
     answer: none,
     steering: { queueNext: steer, insertCurrent: steer, restartCurrent: steer },
@@ -104,7 +147,7 @@ function capabilities(
       changeEffective: "restart",
     },
     endReasons: ["completed", "stopped", "failed", "unknown"],
-    childWork: "unsupported",
+    childWork: "nativeTaskAndWorkflow",
   };
 }
 export async function claudeCliVersion(
@@ -144,6 +187,8 @@ export function createClaudeCodeAdapter(
   const owned = new WeakSet<ClaudeCodeSessionHandle>();
   const epochs = new Map<ExecutorInstanceId, number>();
   const version = launch?.capabilityVersion ?? 1;
+  const scoped = !!launch?.environment?.CLAUDE_CONFIG_DIR;
+  const declared = () => claudeCapabilityMatrix(scoped, launch?.commands ?? null);
   const valid = (i: Instance) => !launch?.instanceId || launch.instanceId === i.instanceId;
   async function invoke<C extends InstanceServiceCommand>(
     i: Instance,
@@ -180,18 +225,28 @@ export function createClaudeCodeAdapter(
       const page = await discoverClaudeHistory(launch?.environment ?? {}, cmd.request);
       return page.kind === "ok" ? ok({ kind: "service", result: page.value }) : page;
     }
-    if (
-      !("handle" in target) ||
-      cmd.capability === "generateText" ||
-      !supported.has(cmd.capability)
-    )
-      return rejected("unsupported");
+    if (!("handle" in target) || cmd.capability === "generateText") return rejected("unsupported");
+    const support = declared()[cmd.capability];
+    if (support.kind === "unsupported") return rejected("unsupported", support.reason);
+    if (permit.stillAllowed && !permit.stillAllowed()) return rejected("invalidState");
     const h = target.handle;
     switch (cmd.kind) {
       case "deliverInput":
         return h.deliver(cmd);
       case "stop":
         return h.stop(cmd);
+      case "rewind":
+        return h.rewind(cmd);
+      case "nativeAction":
+        if (cmd.action === "clear") return h.clear(cmd);
+        if (cmd.action === "fork") return h.fork(cmd);
+        // Paged history is read through the instance. A rollback names its rounds through rewind.
+        return rejected("unsupported");
+      case "service":
+        if (cmd.capability === "compactContext") return h.compact(cmd);
+        if (cmd.capability === "stopRound") return h.stopChild(cmd);
+        if (cmd.capability === "provideTools") return h.provideTools(cmd);
+        return rejected("unsupported");
       case "deliverAnswer": {
         if (
           !cmd.reply ||
@@ -219,18 +274,19 @@ export function createClaudeCodeAdapter(
     async capabilities(i) {
       if (i.family !== "claude-code") return rejected("wrongFamily");
       return valid(i)
-        ? ok(capabilities(version, !!launch?.environment?.CLAUDE_CONFIG_DIR))
+        ? ok(capabilities(version, scoped, launch?.commands ?? null))
         : rejected("notFound");
     },
     async open({ instance, setup, attemptId, resume }) {
       if (instance.family !== "claude-code") return rejected("wrongFamily");
       if (!valid(instance)) return rejected("notFound");
       if (
-        resume ||
         !v.safeParse(InstancePermissionSchema, setup.permission).success ||
         Object.keys(setup.model.options).length
       )
         return rejected("unsupported");
+      // A saved conversation is found only under this instance's own account directory.
+      if (resume && !scoped) return rejected("unsupported", claudeHistoryUnscoped);
       setup = { ...setup, environment: { ...setup.environment, ...launch?.environment } };
       const executable = Bun.which(launch?.executable ?? "claude", {
         cwd: setup.workingDirectory,
@@ -248,7 +304,7 @@ export function createClaudeCodeAdapter(
       const binding = {
         ...instance,
         epoch,
-        nativeSessionId: v.parse(NativeSessionIdSchema, crypto.randomUUID()),
+        nativeSessionId: resume ?? v.parse(NativeSessionIdSchema, crypto.randomUUID()),
       };
       epochs.set(instance.instanceId, epoch);
       const handle = new ClaudeCodeSessionHandle(
@@ -258,6 +314,7 @@ export function createClaudeCodeAdapter(
         executable,
         sdk.version,
         cliVersion,
+        resume !== null,
       );
       owned.add(handle);
       handle.start();

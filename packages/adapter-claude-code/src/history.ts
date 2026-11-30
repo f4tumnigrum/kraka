@@ -9,6 +9,7 @@ import type {
   NativeDiscoveryPage,
   NativeDiscoveryRequest,
 } from "@kraka/environment";
+import { claudeHistoryAction, claudeHistoryActionReply } from "./history-actions";
 import {
   claudeHistoryCommand,
   claudeHistoryReply,
@@ -26,10 +27,8 @@ const textPart = v.object({ type: v.literal("text"), text: v.string() });
 export const claudeHistoryUnscoped =
   "Claude history needs this instance's own configuration directory.";
 
-async function worker(
-  configuration: string,
-  request: v.InferInput<typeof claudeHistoryRequest>,
-): Promise<v.InferOutput<typeof claudeHistoryReply> | null> {
+/** Runs one history request under the instance's own account directory and returns its raw reply. */
+export async function claudeHistoryProcess(configuration: string, request: object) {
   const json = JSON.stringify(request);
   const child = Bun.spawn(
     Bun.isStandaloneExecutable
@@ -46,7 +45,27 @@ async function worker(
   );
   const [code, output] = await Promise.all([child.exited, new Response(child.stdout).text()]);
   if (code !== 0) return null;
-  const parsed = v.safeParse(claudeHistoryReply, JSON.parse(output));
+  const reply: unknown = JSON.parse(output);
+  return reply;
+}
+async function worker(
+  configuration: string,
+  request: v.InferInput<typeof claudeHistoryRequest>,
+): Promise<v.InferOutput<typeof claudeHistoryReply> | null> {
+  const parsed = v.safeParse(claudeHistoryReply, await claudeHistoryProcess(configuration, request));
+  return parsed.success ? parsed.output : null;
+}
+/** Null when the account directory is missing or the action could not be read back. */
+export async function claudeHistoryAct(
+  environment: Readonly<Record<string, string>>,
+  request: v.InferInput<typeof claudeHistoryAction>,
+) {
+  const root = environment.CLAUDE_CONFIG_DIR;
+  if (!root) return null;
+  const configuration = await realpath(root).catch(() => null);
+  if (!configuration) return null;
+  const reply = await claudeHistoryProcess(configuration, request).catch(() => null);
+  const parsed = v.safeParse(claudeHistoryActionReply, reply);
   return parsed.success ? parsed.output : null;
 }
 async function summary(

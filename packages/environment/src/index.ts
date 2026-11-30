@@ -141,6 +141,7 @@ export {
   writerStart,
   worktreeWorkerCommand,
 } from "./worktree-worker";
+export * from "./workflow-activity";
 export * from "./worktrees";
 export * from "./writer";
 export { turnContent } from "./turn-content";

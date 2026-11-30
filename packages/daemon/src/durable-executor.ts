@@ -1,4 +1,5 @@
 import { recordSessionCost } from "./session-cost";
+import { workflowStopEndpoint } from "./workflow-stops";
 import { PermissionModeSchema } from "@kraka/protocol";
 import * as v from "valibot";
 
@@ -321,6 +322,14 @@ export async function dispatchExecutor(
         };
       },
     });
+    const workflowStops = workflowStopEndpoint(
+      session,
+      selection,
+      thread.id,
+      attemptId,
+      () => isCurrent() && !signal.aborted,
+    );
+    if (workflowStops) store.services.workflows.live.set(attemptId, workflowStops);
     await store.captures.before(initial);
     signal.throwIfAborted();
     if (!isCurrent() || store.directory(thread) !== cwd)
@@ -459,6 +468,9 @@ export async function dispatchExecutor(
           break;
         case "steerRead":
           recordSteerRead(store, thread.id, p.attemptId, p.messageId);
+          break;
+        case "childChanged":
+          store.services.workflows.observe({ threadId: thread.id, attemptId, roundId }, p);
           break;
         case "deliveryReceived":
           if (p.receipt.kind === "input")
@@ -661,6 +673,7 @@ export async function dispatchExecutor(
   } finally {
     stops.endpoints.delete(attemptId);
     steers.delete(attemptId);
+    store.services.workflows.live.delete(attemptId);
     revokeTools?.();
     const endpoint = store.services.context.live.get(thread.id);
     if (endpoint && endpoint.binding === binding) {
