@@ -13,6 +13,7 @@ import {
   sessionResults,
 } from "./session-transitions";
 import { TextReturnResultSchema } from "./handoffs";
+import { WritingGenerateSchema, WritingResultSchema } from "./writing";
 import {
   ImportNativeSessionPayloadSchema,
   ListNativeSessionsPayloadSchema,
@@ -1353,6 +1354,17 @@ export const REQUEST_METHODS = {
     "environment",
     v.strictObject({}),
   ),
+  generateWriting: defineRequestMethod(
+    "writing.generate",
+    "thread.send",
+    "project",
+    v.pipe(
+      WritingGenerateSchema,
+      v.description(
+        "Requires thread.send on the named thread, or on the project when no thread is named. A purpose with no selected model is rejected with invalidState.",
+      ),
+    ),
+  ),
   deleteThread: defineRequestMethod(
     "thread.delete",
     "thread.send",
@@ -1824,6 +1836,7 @@ export const RequestResultSchema = v.variant("kind", [
     version: ObjectVersionSchema,
   }),
   TextReturnResultSchema,
+  WritingResultSchema,
   v.strictObject({
     kind: v.literal("grantsListed"),
     grants: v.array(PermissionGrantSchema),

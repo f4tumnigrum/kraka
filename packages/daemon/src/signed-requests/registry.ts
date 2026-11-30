@@ -28,6 +28,7 @@ import { upgrade } from "./upgrade";
 import { projects } from "./projects";
 import { readWorkflows, stopWorkflow } from "./workflows";
 import { deletion, worktree } from "./worktrees";
+import { writing } from "./writing";
 import type { Request, RequestContext } from "./context";
 import type { CommandReceipt } from "@kraka/protocol";
 
@@ -199,6 +200,7 @@ const routes = new Map<
   route("worktree.inspect", worktree),
   route("worktree.prepare", worktree),
   route("worktree.retrySetup", worktree),
+  route("writing.generate", writing),
 ]);
 export function dispatch(req: Request, c: RequestContext) {
   const handler = routes.get(req.method);
