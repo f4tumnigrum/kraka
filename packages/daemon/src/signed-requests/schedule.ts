@@ -52,7 +52,8 @@ export const schedule: Handler<
       .catch(() => c.failed(commandId));
   /** Probes the executor outside the write transaction, then answers on this connection. */
   const after = (probe: Promise<void> | undefined, run: () => CommandReceipt) =>
-    settle((probe ?? Promise.resolve()).then(run));
+    // A failed probe is answered by the command itself, which refuses the unusable selection.
+    settle((probe ?? Promise.resolve()).catch(() => {}).then(run));
   switch (m.method) {
     case "schedule.list":
       disclose({

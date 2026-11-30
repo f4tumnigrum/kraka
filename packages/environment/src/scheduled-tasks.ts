@@ -44,7 +44,14 @@ import {
   readThread,
 } from "./first-send-store";
 import { applyInputCommand } from "./input-command";
-import { dueAfter, firstDue, lateness, resolveRule, type StoredRule } from "./schedule-rule";
+import {
+  dueAfter,
+  firstDue,
+  lateness,
+  resolveRule,
+  type StoredRule,
+  zoneOffsetMs,
+} from "./schedule-rule";
 
 export const scheduledTaskTables = `
 CREATE TABLE IF NOT EXISTS scheduled_tasks(id TEXT PRIMARY KEY,project TEXT NOT NULL,state TEXT NOT NULL,format INTEGER NOT NULL,rule TEXT NOT NULL,changed TEXT NOT NULL,data TEXT NOT NULL);
@@ -275,7 +282,7 @@ export class ScheduledTasks {
       format: row.format,
       reason: "unrecognizedFormat",
     };
-    if (rule?.kind === "calendar" && firstDue(rule, this.clock.wall()) === null) {
+    if (rule?.kind === "calendar" && zoneOffsetMs(rule.zone, this.clock.wall()) === null) {
       view = { kind: "unavailable", format: row.format, reason: "unresolvedZone" };
       rule = null;
     }
@@ -451,6 +458,34 @@ export class ScheduledTasks {
     })();
   }
 
+  /**
+   * Records a command about a saved task. The right is checked on the task's real target, which
+   * moves when the first dispatch binds a thread. The receipt is keyed on the project, which never
+   * moves, so the same command repeated after that still returns its first receipt.
+   */
+  private command(
+    context: FirstSendContext,
+    operation: Parameters<typeof recordCommand>[1],
+    payload: unknown,
+    task: ScheduledTask,
+    apply: () => ReturnType<Parameters<typeof recordCommand>[4]>,
+  ): CommandReceipt {
+    const { actor, commandId } = context;
+    const target = scheduleTarget(task);
+    if (!actor.allows(operation.permission, target))
+      return {
+        kind: "rejected",
+        commandId,
+        failure: { kind: "missingPermission", permission: operation.permission, target },
+      };
+    return recordCommand(
+      { ...context, actor: { ...actor, allows: () => true } },
+      operation,
+      payload,
+      { kind: "project", projectId: task.projectId },
+      apply,
+    );
+  }
   private refuse(commandId: CommandId, failure: ScheduleFailure | { kind: "notFound" }) {
     return { kind: "rejected", commandId, failure } satisfies CommandReceipt;
   }
@@ -544,7 +579,8 @@ export class ScheduledTasks {
     const { commandId } = context;
     const current = this.read(payload.taskId);
     if (!current) return this.refuse(commandId, { kind: "notFound" });
-    const receipt = recordCommand(context, operation, payload, scheduleTarget(current.task), () => {
+    let saved = false;
+    const receipt = this.command(context, operation, payload, current.task, () => {
       const stored = this.read(payload.taskId);
       if (!stored || stored.task.state === "deleted")
         return this.refuse(commandId, { kind: "notFound" });
@@ -557,6 +593,7 @@ export class ScheduledTasks {
       const changed = change(stored, this.clock.wall());
       if ("kind" in changed) return this.refuse(commandId, changed);
       if (Bun.deepEquals(changed.task, stored.task)) return this.taskResult(stored.task);
+      saved = true;
       return this.taskResult(
         this.save(
           { ...changed.task, version: next(stored.task.version) },
@@ -564,7 +601,7 @@ export class ScheduledTasks {
         ),
       );
     });
-    this.published();
+    if (saved) this.published();
     return receipt;
   }
   /** Applies a new rule or target. Either one starts a new schedule revision and a new slot. */
@@ -617,6 +654,9 @@ export class ScheduledTasks {
         prompt: payload.prompt ?? moved.task.prompt,
         selection: selectionOf(payload.selection, moved.task.selection),
       };
+      // A title or rule edit keeps the saved choice even while its executor is unavailable.
+      if (payload.selection === undefined && Bun.deepEquals(task.target, stored.task.target))
+        return { rule: moved.rule, task };
       const resolved = this.resolved(task);
       if (!resolved) return { kind: "scheduleRefused", reason: "selectionUnavailable" };
       return { rule: moved.rule, task: { ...task, resolved } };
@@ -895,25 +935,15 @@ export class ScheduledTasks {
     const current = this.read(taskId);
     if (!current || current.task.state === "deleted")
       return this.refuse(commandId, { kind: "notFound" });
-    const target = scheduleTarget(current.task);
-    const prior = readReceipt(this.db, actor.id, commandId);
-    // The first run may have bound the task to its new thread. The same command still names that run.
-    if (prior && this.readTrigger(taskId, { kind: "manual", commandId }))
-      return actor.allows("thread.send", target)
-        ? prior.receipt
-        : {
-            kind: "rejected",
-            commandId,
-            failure: { kind: "missingPermission", permission: "thread.send", target },
-          };
-    if (!input.claimed && this.claims.has(taskId))
+    // A busy task answers without a receipt, unless this command already has one.
+    if (!input.claimed && this.claims.has(taskId) && !readReceipt(this.db, actor.id, commandId))
       return this.refuse(commandId, { kind: "scheduleBusy", taskId });
     let filed: Extract<DueOutcome, { kind: "recorded" }> | undefined;
-    const receipt = recordCommand(
+    const receipt = this.command(
       { actor, commandId, transaction: this.store },
       REQUEST_METHODS.runScheduleNow,
       { taskId },
-      target,
+      current.task,
       () => {
         const stored = this.read(taskId);
         if (!stored || stored.task.state === "deleted")
@@ -980,8 +1010,20 @@ export class ScheduledTasks {
       for (const row of rows) {
         const trigger = v.parse(v.omit(ScheduledTriggerSchema, ["changed"]), JSON.parse(row.data));
         if (trigger.dispatch.kind !== "queued") continue;
-        const stored = this.read(trigger.taskId);
-        let round = observeRound(this.store, trigger.dispatch.roundId);
+        let stored: Stored | null;
+        let round: ScheduledRound | null;
+        try {
+          stored = this.read(trigger.taskId);
+          round = observeRound(this.store, trigger.dispatch.roundId);
+        } catch {
+          // A damaged task or round keeps its rows. Its trigger is no longer followed.
+          this.db.run("UPDATE scheduled_triggers SET open=0 WHERE task=? AND key=?", [
+            trigger.taskId,
+            this.keyText(trigger.key),
+          ]);
+          this.open = this.countOpen();
+          continue;
+        }
         const scheduledOnce = trigger.key.kind === "scheduled" && stored?.task.rule.kind === "once";
         if (
           round &&
@@ -1023,18 +1065,21 @@ export class ScheduledTasks {
     if (changed) this.published();
   }
 
+  /** Probes outside the write transaction. A failed probe leaves the choice to refuse inside it. */
+  private async probe(taskId: string) {
+    try {
+      const task = this.read(taskId)?.task;
+      if (task) await this.driver?.prepare(task.projectId, task.selection, task.creator);
+    } catch {
+      // The dispatch transaction records the unavailable selection as a failed attempt.
+    }
+  }
   /** Claims one due row, probes its executor outside the transaction and decides the slot. */
   private async due(row: Slot): Promise<DueOutcome> {
     if (this.claims.has(row.taskId)) return { kind: "skipped", reason: "busy" };
     this.claims.add(row.taskId);
     try {
-      const stored = this.read(row.taskId);
-      if (stored && this.driver)
-        await this.driver.prepare(
-          stored.task.projectId,
-          stored.task.selection,
-          stored.task.creator,
-        );
+      await this.probe(row.taskId);
       return this.dispatchDue({
         taskId: row.taskId,
         expectedRevision: row.scheduleRevision,
@@ -1054,13 +1099,7 @@ export class ScheduledTasks {
     if (this.claims.has(taskId)) return this.runNow({ ...input, now: now() });
     this.claims.add(taskId);
     try {
-      const stored = this.read(taskId);
-      if (stored && this.driver)
-        await this.driver.prepare(
-          stored.task.projectId,
-          stored.task.selection,
-          stored.task.creator,
-        );
+      await this.probe(taskId);
       return this.runNow({ ...input, now: now(), claimed: true });
     } finally {
       this.claims.delete(taskId);

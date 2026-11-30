@@ -3,9 +3,11 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  type AuthorizationTarget,
   CommandIdSchema,
   HostInstanceIdSchema,
   ObjectVersionSchema,
+  type PermissionItem,
   PrincipalIdSchema,
   RoundPhaseSchema,
   SyncPositionSchema,
@@ -57,10 +59,12 @@ async function open() {
   const store = openStore(lock.lease);
   const environmentId = lock.lease.environmentId;
   const denied = new Set<string>();
+  let reach: (target: AuthorizationTarget) => boolean = () => true;
   const actor = {
     id: v.parse(PrincipalIdSchema, "owner"),
     environmentId,
-    allows: () => !denied.has("owner"),
+    allows: (_permission: PermissionItem, target: AuthorizationTarget) =>
+      !denied.has("owner") && reach(target),
   };
   const root = join(dir, "project");
   mkdirSync(root);
@@ -102,6 +106,7 @@ async function open() {
     async prepare(project) {
       prepared.push(project);
       await gate;
+      if (!usable) throw Error("The executor could not be probed");
     },
     choose: (_project, selection) =>
       usable ? { resolved: { ...selection, mode: selection.mode ?? "ask" }, selected() {} } : null,
@@ -147,8 +152,13 @@ async function open() {
         held.resolve();
       };
     },
+    /** The executor stops answering: its probe throws and no selection can start a thread. */
     unusable() {
       usable = false;
+    },
+    /** Limits the owner to the targets this accepts, as a narrower grant would. */
+    restrict(allowed: (target: AuthorizationTarget) => boolean) {
+      reach = allowed;
     },
     /** Moves both clocks by the same delta and runs one scan, as a timer tick does. */
     async at(wall: number) {
@@ -872,6 +882,80 @@ test(
       // A late success after observation ended is not followed and does not hide the task.
       s.settle(trigger.dispatch.roundId, finished);
       expect(s.read(task).state).toBe("active");
+    }),
+  limit,
+);
+
+test(
+  "a command repeated after the first dispatch bound the thread returns its first receipt",
+  () =>
+    scene(async (s) => {
+      const task = s.task(interval, { kind: "continueThread", threadId: null });
+      const id = crypto.randomUUID();
+      const pause = (version: number) =>
+        s.tasks.pause(s.context(id), { taskId: task.id, expectedVersion: ver(version) });
+      const paused = pause(1);
+      accepted(paused, "scheduledTask");
+      accepted(
+        s.tasks.resume(s.context(), { taskId: task.id, expectedVersion: ver(2) }),
+        "scheduledTask",
+      );
+      expect(await s.at(start + 60_000)).toEqual(["queued"]);
+      const bound = s.read(task);
+      if (bound.target.kind !== "continueThread" || !bound.target.threadId)
+        throw Error("Expected the dispatch to bind its thread");
+      const { threadId } = bound.target;
+      // The right now lives on the bound thread. The receipt is still found for the same command.
+      expect(pause(1)).toEqual(paused);
+      expect(pause(2)).toMatchObject({ kind: "rejected", failure: { kind: "idConflict" } });
+      s.restrict((target) => target.kind === "thread" && target.threadId === threadId);
+      expect(pause(1)).toEqual(paused);
+      expect(
+        accepted(
+          s.tasks.pause(s.context(), { taskId: task.id, expectedVersion: bound.version }),
+          "scheduledTask",
+        ).task.enabled,
+      ).toBe(false);
+      s.restrict((target) => target.kind === "project");
+      expect(
+        s.tasks.resume(s.context(), { taskId: task.id, expectedVersion: s.read(task).version }),
+      ).toMatchObject({
+        kind: "rejected",
+        failure: {
+          kind: "missingPermission",
+          permission: "thread.send",
+          target: { kind: "thread", threadId },
+        },
+      });
+    }),
+  limit,
+);
+
+test(
+  "a failed executor probe becomes one failed attempt and a title edit keeps the saved choice",
+  () =>
+    scene(async (s) => {
+      const task = s.task(interval, { kind: "newThread" });
+      s.unusable();
+      expect(await s.at(start + 60_000)).toEqual(["failed"]);
+      expect(s.triggers(task)[0]?.dispatch).toMatchObject({
+        kind: "failed",
+        reason: "selectionUnavailable",
+      });
+      expect(s.read(task)).toMatchObject({ dispatchCount: 1, nextDueAt: start + 120_000 });
+      const renamed = accepted(
+        s.tasks.edit(s.context(), { taskId: task.id, expectedVersion: ver(1), title: "Kept" }),
+        "scheduledTask",
+      ).task;
+      expect(renamed).toMatchObject({ title: "Kept", resolved: task.resolved, version: "2" });
+      // Choosing again needs an executor that can answer.
+      expect(
+        s.tasks.edit(s.context(), {
+          taskId: task.id,
+          expectedVersion: ver(2),
+          selection: { mode: "ask" },
+        }),
+      ).toMatchObject({ failure: { kind: "scheduleRefused", reason: "selectionUnavailable" } });
     }),
   limit,
 );
