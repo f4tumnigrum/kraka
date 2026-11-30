@@ -30,26 +30,16 @@ jobs:
           bun run playwright install --with-deps chromium
           bun -e 'import {chromium} from "playwright"; console.log("KRAKA_PREVIEW_CHROME="+chromium.executablePath())' >> "$GITHUB_ENV"
           if [[ "$RUNNER_OS" == Linux ]]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; fi
-      - name: Probe peers, idle
+      - name: Old peer against the installed daemon
         shell: bash
-        run: bun tools/zz-peer-probe.ts closeOnAccept,readThenClose,bytesOnAccept,bytesAfterRequest 150 10000
-      - name: Probe peers, loaded
+        run: bun tools/zz-old-peer.ts ${{ matrix.os == 'ubuntu-24.04' && '450' || '60' }} closeOnAccept
+      - name: New cases, idle
         if: always()
         shell: bash
-        run: |
-          bun tools/zz-load.ts 8 240 &
-          bun tools/zz-peer-probe.ts closeOnAccept,readThenClose,bytesOnAccept,bytesAfterRequest 150 10000
-      - name: Probe a silent peer
-        if: always()
-        shell: bash
-        run: bun tools/zz-peer-probe.ts hold 3 2000
-      - name: Loop the file, idle
-        if: always()
-        shell: bash
-        run: bun tools/zz-loop.ts 20
-      - name: Loop the file, loaded
+        run: bun tools/zz-loop.ts 25 TCP
+      - name: New cases and the whole file, loaded
         if: always()
         shell: bash
         run: |
           bun tools/zz-load.ts 8 900 &
-          bun tools/zz-loop.ts 25
+          bun tools/zz-loop.ts 20

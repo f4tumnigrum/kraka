@@ -533,13 +533,17 @@ class PreviewBrowser implements PreviewLoadingHost {
 
   async shutdown() {
     if (this.child.exitCode !== null) return;
+    diag("shutdown begin");
     try {
       await this.connection.command("Browser.close");
-    } catch {
+      diag("shutdown answered");
+    } catch (e) {
+      diag("shutdown no answer " + e);
       this.child.kill();
     }
     this.connection.close();
     await this.child.exited;
+    diag("shutdown exited");
   }
 
   private target(address: PreviewAddress) {
