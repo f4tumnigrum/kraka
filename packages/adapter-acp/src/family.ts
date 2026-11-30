@@ -57,7 +57,17 @@ export const acpFamily: ExecutorFamily = {
         compatibilityAdvisory: available ? null : "unsupported",
         versionAdvisory: null,
         retryAt: Date.now() + 60000,
-        bindingContext: canonicalJson([reg.instanceId, reg.credential, reg.version, cwd]),
+        // The identity a saved session resumes under: who runs it and where its history lives.
+        // The configuration version is left out, so saving the instance again (a new name,
+        // model or permission ceiling) leaves its threads resumable.
+        bindingContext: canonicalJson({
+          instance: reg.instanceId,
+          credential: reg.credential,
+          endpoint: reg.driver.endpoint,
+          configurationRoot: reg.driver.configurationRoot,
+          historyRoot: reg.driver.historyRoot,
+          cwd,
+        }),
         selectModel: (model) =>
           available && (!model || (model.id === "default" && !Object.keys(model.options).length))
             ? { id: "default", options: {} }

@@ -67,7 +67,8 @@ export function address(s: PatchHost, threadId: ThreadId) {
   return { threadId, directoryId: r.directoryId, generation: r.generation };
 }
 export async function finished(reader: Reader, roundId: Round["id"]) {
-  const snap = await reader.snapshots.until((s) =>
+  // A finished round includes its checkpoint capture, so wait for one capture as well.
+  const snap = await reader.snapshots.untilDispatch((s) =>
     s.rounds.some((r) => r.id === roundId && r.attempt.phase.kind === "finished"),
   );
   const round = snap.rounds.find((r) => r.id === roundId)!;
