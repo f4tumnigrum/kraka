@@ -36,6 +36,7 @@ import { openStore, readThread, type FirstSendStore } from "./first-send-store";
 import { SessionBindings } from "./session-binding";
 import { HandoffDeliveries } from "./session-delivery";
 import { settingCommand } from "./setting-store";
+import { deleteThread } from "./thread-delete";
 import { openWriter } from "./writer";
 import {
   WritingOperations,
@@ -975,6 +976,29 @@ test(
         }),
       ).toEqual(stale);
       expect(p.calls).toHaveLength(3);
+      // The thread is deleted while a draft is being written, and no later request can name it.
+      const last = gated();
+      const pending = draft("deleted-meanwhile", 3, 1);
+      await last.sent;
+      expect(
+        deleteThread(
+          { actor, commandId: command("delete"), transaction: store },
+          { threadId: thread.id, baseVersion: version(2) },
+        ).receipt,
+      ).toMatchObject({ kind: "accepted", result: { kind: "threadDeleted" } });
+      last.gate.resolve(text("Message for a deleted thread"));
+      expect(written(await pending).outcome).toEqual({
+        kind: "refused",
+        refusal: { class: "invalidState", executorError: null },
+      });
+      expect(readWritingDraft(store, target, "commitMessage")).toMatchObject({
+        requestId: "newer",
+      });
+      expect(await draft("after-delete", 4, 1)).toMatchObject({
+        kind: "rejected",
+        failure: { kind: "notFound" },
+      });
+      expect(p.calls).toHaveLength(4);
     });
   },
   TIMEOUT,

@@ -364,7 +364,8 @@ export class WritingOperations {
       if (!project || project.environmentId !== store.writer.environmentId)
         return reject(commandId, "notFound");
       if (target.kind === "thread") {
-        if (readThread(store.db, target.threadId)?.projectId !== target.projectId)
+        const thread = readThread(store.db, target.threadId);
+        if (thread?.projectId !== target.projectId || thread.deletedAt !== undefined)
           return reject(commandId, "notFound");
       } else if (task === "threadTitle") return reject(commandId, "invalidState");
       const layer = {
@@ -480,7 +481,8 @@ export class WritingOperations {
     const key = [canonicalJson(target), task] as const;
     const thread = target.kind === "thread" ? readThread(store.db, target.threadId) : null;
     const draft = readWritingDraft(store, target, task);
-    if (task === "threadTitle" && !thread)
+    // The thread was deleted while the model was writing. Its title and drafts take no new text.
+    if (target.kind === "thread" && (!thread || thread.deletedAt !== undefined))
       return { kind: "refused", refusal: refused("invalidState") };
     const current = task === "threadTitle" && thread ? thread.version : (draft?.version ?? zero);
     const latest = store.db
