@@ -52,7 +52,8 @@ export async function threadListCli(args: string[]) {
     );
     try {
       const result = Promise.withResolvers<ListReading>(),
-        socket = new WebSocket(url);
+        // Without the subprotocol the installed daemon answers as the device control connection.
+        socket = new WebSocket(url, "kraka.thread.v1");
       socket.binaryType = "arraybuffer";
       const encoder = new TextEncoder(),
         decoder = new TextDecoder("utf-8", { fatal: true });
