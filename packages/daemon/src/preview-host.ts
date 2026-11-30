@@ -73,6 +73,7 @@ async function waitForDebugPort(directory: string, process: Bun.Subprocess) {
   const filename = join(directory, "DevToolsActivePort");
   const wait = Promise.withResolvers<number>();
   const watcher = watch(directory, (event, changed) => {
+    diag("watch " + event + " " + changed);
     if (changed?.toString() !== "DevToolsActivePort") return;
     void readFile(filename, "utf8")
       .then((text) => wait.resolve(Number(v.parse(portTextSchema, text).split("\n")[0])))
@@ -101,6 +102,15 @@ async function waitForDebugPort(directory: string, process: Bun.Subprocess) {
 }
 
 const devToolsDisconnected = "Browser DevTools disconnected";
+// TEMP-DIAG
+export function diag(message: string) {
+  const file = process.env.KRAKA_PREVIEW_DIAG;
+  if (file)
+    require("node:fs").appendFileSync(
+      file,
+      `${new Date().toISOString()} ${process.pid} ${message}\n`,
+    );
+}
 
 class DevToolsConnection {
   private readonly socket: WebSocket;
@@ -211,8 +221,10 @@ class PreviewBrowser implements PreviewLoadingHost {
     ];
     if (process.platform === "linux" && process.getuid?.() === 0) args.splice(1, 0, "--no-sandbox");
     const child = Bun.spawn(args, { stdout: "ignore", stderr: "ignore" });
+    diag("launch spawned " + child.pid);
     try {
       const port = await waitForDebugPort(profileDirectory, child);
+      diag("launch port " + port);
       const version = v.parse(
         v.object({ webSocketDebuggerUrl: v.pipe(v.string(), v.url()) }),
         await fetch(`http://127.0.0.1:${port}/json/version`).then((response) => response.json()),
@@ -220,8 +232,10 @@ class PreviewBrowser implements PreviewLoadingHost {
       const connection = new DevToolsConnection(version.webSocketDebuggerUrl);
       await connection.ready;
       await connection.command("Browser.getVersion");
+      diag("launch ready");
       return new PreviewBrowser(child, connection, generation);
     } catch (error) {
+      diag("launch failed " + error);
       child.kill();
       await child.exited;
       throw error;
@@ -297,7 +311,15 @@ class PreviewBrowser implements PreviewLoadingHost {
         () => null,
         (error: unknown) => error,
       );
+      const trace: string[] = [];
+      const began = performance.now();
       const unsubscribe = this.connection.subscribe((message) => {
+        const p = (message.params ?? {}) as Record<string, unknown> & {
+          request?: { url?: string };
+        };
+        trace.push(
+          `${Math.round(performance.now() - began)} ${message.method} ${message.sessionId === target.session ? "" : "other-session "}${p.frameId === undefined || p.frameId === target.frame ? "" : "other-frame "}${p.resourceType ?? ""} ${p.errorText ?? p.request?.url ?? p.url ?? ""}`,
+        );
         if (message.sessionId !== target.session) return;
         if (message.method === "Page.loadEventFired") {
           // A failed navigation also loads a page: the browser's own error page.
@@ -392,6 +414,9 @@ class PreviewBrowser implements PreviewLoadingHost {
           // The result does not wait for the browser to confirm the stop. The tab's next
           // command follows this one on the same session, so the browser still sees them in order.
           void this.connection.command("Page.stopLoading", {}, target.session).catch(() => {});
+          diag(
+            `navigate failed committed=${committed} loadEvent=${loadEvent} failure=${failure} hostGone=${hostGone} trace=${JSON.stringify(trace)}`,
+          );
           return {
             kind: "loadFailed" as const,
             reason: invalidRedirect
