@@ -35,9 +35,16 @@ export type InstanceEntry = {
   probe: FamilyProbe;
   snapshot: ExecutorInstanceSnapshot;
 };
+const entryKey = (id: ExecutorInstanceId, cwd: string) => JSON.stringify([id, cwd]);
 export class ExecutorInstances {
   readonly registry;
+  // A probe result belongs to one instance in one working directory. Threads of one instance in
+  // different directories each use their own, so a probe for one directory leaves the others'
+  // results in place.
   private entries = new Map<string, InstanceEntry>();
+  // The instance's most recent probe result, for what is asked of the instance itself: its
+  // account, its models and its login. Its directory is also the one kept fresh in the background.
+  private latest = new Map<string, InstanceEntry>();
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
   private closed = false;
   private readonly cleanup = new Set<() => Promise<void>>();
@@ -72,7 +79,7 @@ export class ExecutorInstances {
     return receipt;
   }
   verified(id: ExecutorInstanceId) {
-    const entry = this.entries.get(id);
+    const entry = this.latest.get(id);
     return entry && entry.reg.version === this.registry.current(id)?.version ? entry : null;
   }
   forThread(threadId: ThreadId) {
@@ -125,12 +132,9 @@ export class ExecutorInstances {
     this.cleanup.clear();
   }
   current(id: ExecutorInstanceId, owner: PrincipalId, cwd: string) {
-    const entry = this.entries.get(id),
+    const entry = this.entries.get(entryKey(id, cwd)),
       reg = visibleRegistration(this.registry.current(id), owner);
-    return entry &&
-      entry.cwd === cwd &&
-      reg?.version === entry.reg.version &&
-      entry.probe.retryAt > this.clock.now()
+    return entry && reg?.version === entry.reg.version && entry.probe.retryAt > this.clock.now()
       ? entry
       : null;
   }
@@ -206,7 +210,7 @@ export class ExecutorInstances {
     reg: ExecutorRegistration,
     capability: "startLogin" | "checkAuthentication" | "listModels",
   ) {
-    const entry = this.entries.get(reg.instanceId);
+    const entry = this.latest.get(reg.instanceId);
     return (
       entry?.reg.version === reg.version && entry.snapshot.matrix[capability].kind !== "unsupported"
     );
@@ -216,7 +220,7 @@ export class ExecutorInstances {
     status: import("@kraka/environment").Readiness,
     reason: string,
   ) {
-    const entry = this.entries.get(reg.instanceId);
+    const entry = this.latest.get(reg.instanceId);
     if (
       !entry ||
       entry.reg.version !== reg.version ||
@@ -252,12 +256,20 @@ export class ExecutorInstances {
       binaryVersion: probe.binaryVersion,
       declaration,
     });
-    if (snapshot && this.entries.get(reg.instanceId) === entry)
-      this.entries.set(reg.instanceId, { ...entry, probe, snapshot });
+    if (!snapshot || this.latest.get(reg.instanceId) !== entry) return;
+    // The account is the instance's, so what was verified with it in other directories no
+    // longer holds either. Those directories are probed again when a thread next needs them.
+    for (const [key, other] of this.entries)
+      if (other.reg.instanceId === reg.instanceId) this.entries.delete(key);
+    this.remember({ ...entry, probe, snapshot });
+  }
+  private remember(entry: InstanceEntry) {
+    this.entries.set(entryKey(entry.reg.instanceId, entry.cwd), entry);
+    this.latest.set(entry.reg.instanceId, entry);
   }
   profileDirectory(reg: ExecutorRegistration) {
     return (
-      this.entries.get(reg.instanceId)?.cwd ??
+      this.latest.get(reg.instanceId)?.cwd ??
       reg.driver.configurationRoot ??
       this.store.writer.stateDirectory
     );
@@ -294,11 +306,11 @@ export class ExecutorInstances {
       ...(verifiedCatalog !== undefined && { verifiedCatalog }),
     };
     const token = this.registry.begin(reg.instanceId, cwd);
-    const prev = this.entries.get(reg.instanceId);
+    const prev = this.entries.get(entryKey(reg.instanceId, cwd));
     const family = this.families.get(reg.family);
     if (!family || !family.supports(reg)) return null;
     const probe =
-      prev?.reg.version === reg.version && prev.cwd === cwd
+      prev?.reg.version === reg.version
         ? await prev.probe.refresh(scope)
         : await family.probe(reg, cwd, this.registry.environment(reg), scope);
     if (probe.declaration.family !== reg.family) throw Error("Mismatched probe family");
@@ -320,7 +332,14 @@ export class ExecutorInstances {
       probe,
       snapshot,
     };
-    this.entries.set(reg.instanceId, entry);
+    // Results of an earlier configuration, and ones past their reuse time, are not used again.
+    for (const [key, other] of this.entries)
+      if (
+        other.reg.instanceId === reg.instanceId &&
+        (other.reg.version !== reg.version || other.probe.retryAt <= this.clock.now())
+      )
+        this.entries.delete(key);
+    this.remember(entry);
     clearTimeout(this.timers.get(reg.instanceId));
     const timer = setTimeout(
       () => {
