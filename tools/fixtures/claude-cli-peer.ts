@@ -5,6 +5,7 @@ import command from "../../fixtures/executors/claude-code/command-approval.jsonl
   type: "text",
 };
 import interrupt from "../../fixtures/executors/claude-code/interrupt.jsonl" with { type: "text" };
+import { runClaudeWorkflowPeer } from "./claude-workflow-peer";
 
 const obj = v.record(v.string(), v.unknown());
 const wire = (x: unknown) => v.parse(obj, x);
@@ -41,6 +42,19 @@ async function run() {
     socket.onopen = () => resolve();
     socket.onerror = () => reject(Error("Fixture control failed"));
   });
+  const selected = process.env.KRAKA_CLAUDE_CASE;
+  if (selected === "workflow" || selected === "history") {
+    try {
+      await runClaudeWorkflowPeer(socket, selected);
+    } finally {
+      const closed = new Promise<void>((resolve) => {
+        socket.onclose = () => resolve();
+      });
+      socket.close();
+      await closed;
+    }
+    return;
+  }
   let session = "",
     input = "",
     mode = "command",
@@ -127,6 +141,16 @@ async function run() {
             },
           });
           send("held", input);
+        } else if (req.subtype === "mcp_set_servers") {
+          // The environment's tool server is registered. This recording never calls it.
+          write({
+            type: "control_response",
+            response: {
+              subtype: "success",
+              request_id: row.request_id,
+              response: { added: Object.keys(wire(req.servers)), removed: [], errors: {} },
+            },
+          });
         } else throw Error("Unexpected control request " + req.subtype);
       } else if (row.type === "user") {
         input = v.parse(v.string(), row.uuid);

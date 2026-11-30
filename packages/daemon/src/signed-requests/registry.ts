@@ -1,5 +1,6 @@
 import { accountQuota, threadUsage } from "./account-usage";
 import { terminal } from "./terminal";
+import { terminalInput } from "./terminal-input";
 import { compact } from "./context-operations";
 import { rollback } from "./rollback";
 import { session } from "./session";
@@ -15,11 +16,14 @@ import { executor } from "./executor";
 import { forceStop } from "./force-stop";
 import { nativeSessions } from "./native-sessions";
 import { forgeRead } from "./forge";
+import { forgePublication } from "./forge-publications";
 import { forgePulls } from "./forge-pulls";
 import { settings } from "./settings";
 import { preview } from "./preview";
 import { upgrade } from "./upgrade";
+import { readWorkflows, stopWorkflow } from "./workflows";
 import { workspaceFiles } from "./workspace-files";
+import { deletion, worktree } from "./worktrees";
 import type { Request, RequestContext } from "./context";
 import type { CommandReceipt } from "@kraka/protocol";
 
@@ -72,6 +76,10 @@ const routes = new Map<
   route("executor.startLogin", executor),
   route("forge.account", forgeRead),
   route("forge.checkoutPull", forgePulls),
+  route("forge.editOperation", forgePublication),
+  route("forge.editPull", forgePublication),
+  route("forge.operation", forgePublication),
+  route("forge.publish", forgePublication),
   route("forge.pull", forgePulls),
   route("forge.pullChecks", forgePulls),
   route("forge.pullFile", forgePulls),
@@ -118,12 +126,16 @@ const routes = new Map<
   route("terminal.ack", terminal),
   route("terminal.attach", terminal),
   route("terminal.close", terminal),
+  route("terminal.control", terminalInput),
   route("terminal.detach", terminal),
   route("terminal.list", terminal),
   route("terminal.open", terminal),
+  route("terminal.resize", terminalInput),
+  route("terminal.write", terminalInput),
   route("thread.changeLifecycle", lifecycle),
   route("thread.clear", session),
   route("thread.compact", compact),
+  route("thread.delete", deletion),
   route("thread.fork", fork),
   route("thread.markRead", subscription),
   route("thread.previewSession", session),
@@ -131,10 +143,12 @@ const routes = new Map<
   route("thread.readPage", subscription),
   route("thread.readHistory", subscription),
   route("thread.readUsage", threadUsage),
+  route("thread.readWorkflows", readWorkflows),
   route("thread.readRelationships", relationships),
   route("thread.readSessionTransition", session),
   route("thread.rename", rename),
   route("thread.start", executor),
+  route("thread.stopWorkflow", stopWorkflow),
   route("thread.switchSession", session),
   route("todo.answer", todo),
   route("todo.decide", todo),
@@ -147,6 +161,11 @@ const routes = new Map<
   route("workspace.readFile", workspaceFiles),
   route("workspace.search", workspaceFiles),
   route("workspace.writeFile", workspaceFiles),
+  route("worktree.cancelSetup", worktree),
+  route("worktree.clean", worktree),
+  route("worktree.inspect", worktree),
+  route("worktree.prepare", worktree),
+  route("worktree.retrySetup", worktree),
 ]);
 export function dispatch(req: Request, c: RequestContext) {
   const handler = routes.get(req.method);

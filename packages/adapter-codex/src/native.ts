@@ -124,6 +124,12 @@ const item = v.variant("type", [
     id: NativeItemIdSchema,
     clientId: v.optional(v.nullable(v.string())),
   }),
+  v.object({
+    type: v.literal("contextCompaction"),
+    id: NativeItemIdSchema,
+    summary: v.optional(v.nullable(v.string())),
+    firstKeptEntryId: v.optional(v.nullable(v.string())),
+  }),
 ]);
 export function notification(method: string, raw: unknown, secrets: readonly string[]) {
   if (method === "thread/tokenUsage/updated") {
@@ -164,9 +170,13 @@ export function notification(method: string, raw: unknown, secrets: readonly str
   if (method === "item/started" || method === "item/completed") {
     const p = object(raw);
     if (
-      !["userMessage", "agentMessage", "commandExecution", "fileChange"].includes(
-        string(object(p.item).type),
-      )
+      ![
+        "userMessage",
+        "agentMessage",
+        "commandExecution",
+        "fileChange",
+        "contextCompaction",
+      ].includes(string(object(p.item).type))
     )
       return null;
     return { method, ...v.parse(targeted, p), item: v.parse(item, p.item) } as const;

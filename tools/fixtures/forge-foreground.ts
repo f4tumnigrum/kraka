@@ -12,12 +12,20 @@ import type { GitHubConfig } from "@kraka/environment";
 import { startPairedProject, connectDevice, commandId, type Client } from "./paired-project";
 import { accepted, productRoot } from "./first-send";
 import { terminate, within } from "./replay-process";
+import type { Stage } from "./case-stages";
 
-export async function forgeForeground(root: string, config: GitHubConfig) {
+export async function forgeForeground(
+  root: string,
+  config: GitHubConfig,
+  // The signal stops both daemons when the case is cancelled.
+  { stage, cancelled }: { stage?: Stage; cancelled?: AbortSignal } = {},
+) {
   const pair = await startPairedProject({
     stateDir: root,
     projectId: "invitation-only",
     requests: [["thread.view"]],
+    ...(cancelled && { signal: cancelled }),
+    ...(stage && { stage: (label: string) => stage("pairing: " + label) }),
   });
   const state = join(pair.stateDir, "host");
   const clients: Client[] = [];
@@ -36,7 +44,9 @@ export async function forgeForeground(root: string, config: GitHubConfig) {
     if (!invited) throw Error("Missing scoped device");
     invited.close();
     pair.owner.close();
+    stage?.("stop the pairing host");
     await pair.host.stop();
+    stage?.("start the foreground daemon");
     await Bun.write(join(state, githubConfigFile), JSON.stringify(config));
     const child = Bun.spawn(
       [
@@ -52,6 +62,7 @@ export async function forgeForeground(root: string, config: GitHubConfig) {
         stdin: "pipe",
         stdout: "pipe",
         stderr: "pipe",
+        ...(cancelled && { signal: cancelled }),
         env: {
           ...process.env,
           KRAKA_CLIENT_DIR: join(root, "local-client"),
@@ -93,13 +104,20 @@ export async function forgeForeground(root: string, config: GitHubConfig) {
     )
       throw Error("Wrong foreground instance");
     const origin = new URL(disk.endpoint.replace(/^ws:/, "http:")).origin;
-    async function connect(seed: Client) {
-      const client = await connectDevice(origin, pair.identity, seed.device, seed.principal);
+    async function connect(name: string, seed: Client) {
+      const client = await connectDevice(
+        origin,
+        pair.identity,
+        seed.device,
+        seed.principal,
+        undefined,
+        stage && ((label) => stage(name + ": " + label)),
+      );
       clients.push(client);
       return client;
     }
-    const owner = await connect(pair.owner),
-      reader = await connect(invited);
+    const owner = await connect("owner", pair.owner),
+      reader = await connect("reader", invited);
     return {
       owner,
       reader,
@@ -107,6 +125,7 @@ export async function forgeForeground(root: string, config: GitHubConfig) {
       captured: () => JSON.stringify([output, ...clients.map((c) => c.traffic.items)]),
       async project(name: string, remote: string) {
         const path = join(root, name);
+        stage?.("prepare Git project " + name);
         await mkdir(path);
         for (const args of [["init"], ["remote", "add", "origin", remote]]) {
           const result = Bun.spawnSync(["git", "-C", path, ...args], {

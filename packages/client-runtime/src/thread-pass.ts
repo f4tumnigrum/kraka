@@ -215,6 +215,9 @@ type Membership = {
   cursor: SyncCursor;
   members: Record<string, ObjectKey>;
   rollbacks?: Record<string, import("@kraka/protocol").RollbackProgress>;
+  publications?: Record<string, import("@kraka/protocol").ForgeProgress>;
+  /** The latest view of each managed checkout this thread is bound to, by worktree ID. */
+  worktrees?: Record<string, import("@kraka/protocol").WorktreeView>;
   listRows?: Record<string, ThreadSummary>;
   facts?: Record<string, AttentionFacts>;
   counts: Extract<ObjectChange, { kind: "list.counts" }>["counts"] | null;
@@ -347,6 +350,10 @@ export async function installThreadPass(
       cursor: begin.through,
       members: begin.mode === "replace" ? {} : { ...prior?.members },
       ...(begin.mode === "merge" && prior?.rollbacks ? { rollbacks: { ...prior.rollbacks } } : {}),
+      ...(begin.mode === "merge" && prior?.publications
+        ? { publications: { ...prior.publications } }
+        : {}),
+      ...(begin.mode === "merge" && prior?.worktrees ? { worktrees: { ...prior.worktrees } } : {}),
       counts: begin.mode === "replace" ? null : (prior?.counts ?? null),
     };
     const list = begin.through.scope.kind === "list" && begin.through.shapeVersion === 2;
@@ -376,6 +383,15 @@ export async function installThreadPass(
           case "checkpoint.rollbackProgress":
             scope.rollbacks ??= {};
             scope.rollbacks[change.progress.commandId] = change.progress;
+            break;
+          case "forge.progress":
+            scope.publications ??= {};
+            scope.publications[change.operation.commandId] = change.operation;
+            break;
+          case "worktree.state":
+            if (begin.through.scope.kind !== "thread") throw Error("Worktree state outside thread");
+            scope.worktrees ??= {};
+            scope.worktrees[change.view.status.worktreeId] = change.view;
             break;
           case "tool.activity":
             saveRow(cache, { objectType: "timelineItem", value: change.item });

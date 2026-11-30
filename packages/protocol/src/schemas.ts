@@ -22,6 +22,7 @@ import { RouteDiagnosticSchema } from "./route-diagnostics";
 import { contextOperationSchemas } from "./context-operations";
 import { timelineSchemas } from "./timeline";
 import { toolActivitySchemas } from "./tool-activity";
+import { workflowSchemas } from "./workflows";
 import {
   AppSourceSchema,
   AppActionSchema,
@@ -211,6 +212,7 @@ export const protocolSchemas = {
   ...contextOperationSchemas,
   ...timelineSchemas,
   ...toolActivitySchemas,
+  ...workflowSchemas,
   RouteDiagnostic: RouteDiagnosticSchema,
   RoundEndTimeEvidence: RoundEndTimeEvidenceSchema,
   PrivateSecretRequest: PrivateSecretRequestSchema,

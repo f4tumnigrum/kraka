@@ -59,7 +59,8 @@ const row = v.object({
 });
 export { git as fixtureGit };
 
-async function openScenario(dir: string, stop: string) {
+const toolWriter = join(import.meta.dir, "executor-tools-writer.ts");
+async function openScenario(dir: string, stop: string, writerScript = toolWriter) {
   const pairing = await startPairedProject({
     stateDir: dir,
     projectId: "bootstrap",
@@ -137,31 +138,22 @@ async function openScenario(dir: string, stop: string) {
   const toolKeys = new Map<string, v.InferOutput<typeof toolSigner>>();
   async function launch(stage: string, hold: boolean) {
     const since = log.items.length;
-    const child = Bun.spawn(
-      [
-        process.execPath,
-        join(import.meta.dir, "executor-tools-writer.ts"),
-        host,
-        stage,
-        hold ? "hold" : "run",
-      ],
-      {
-        stdin: "ignore",
-        stdout: "ignore",
-        stderr: "inherit",
-        ipc(raw: unknown) {
-          const msg = v.parse(v.object({ event: v.string() }), raw);
-          if (msg.event === "tools") {
-            const offer = v.parse(v.object({ attempt: v.string(), tools: v.unknown() }), raw);
-            const [tool] = v.parse(v.array(v.object({ configuration: toolSigner })), offer.tools);
-            if (tool) toolKeys.set(offer.attempt, tool.configuration);
-            peer.send({ action: "install", ...offer });
-            return;
-          }
-          seen(raw);
-        },
+    const child = Bun.spawn([process.execPath, writerScript, host, stage, hold ? "hold" : "run"], {
+      stdin: "ignore",
+      stdout: "ignore",
+      stderr: "inherit",
+      ipc(raw: unknown) {
+        const msg = v.parse(v.object({ event: v.string() }), raw);
+        if (msg.event === "tools") {
+          const offer = v.parse(v.object({ attempt: v.string(), tools: v.unknown() }), raw);
+          const [tool] = v.parse(v.array(v.object({ configuration: toolSigner })), offer.tools);
+          if (tool) toolKeys.set(offer.attempt, tool.configuration);
+          peer.send({ action: "install", ...offer });
+          return;
+        }
+        seen(raw);
       },
-    );
+    });
     try {
       const ready = await until("ready", {}, since);
       if (!ready.publication) throw Error("Missing publication");
@@ -291,6 +283,8 @@ async function openScenario(dir: string, stop: string) {
     };
     return {
       project,
+      pairing,
+      host,
       log,
       until,
       control,
@@ -372,7 +366,12 @@ async function openScenario(dir: string, stop: string) {
         if (!done.receipt) throw Error("Missing receipt");
         return done.receipt;
       },
-      async device(which: "owner" | "mobile", thread: ThreadId, minor: 0 | 1 | 2 | 3 = 1) {
+      async device(
+        which: "owner" | "mobile",
+        thread: ThreadId,
+        minor: 0 | 1 | 2 | 3 = 1,
+        options: Parameters<typeof connectReplica>[4] = {},
+      ) {
         const dev = which === "owner" ? pairing.owner : mobile;
         const cache = new SqliteThreadCache(join(dir, crypto.randomUUID() + ".sqlite"), which);
         caches.push(cache);
@@ -381,7 +380,7 @@ async function openScenario(dir: string, stop: string) {
           pairing.identity,
           dev,
           cache,
-          { minor },
+          { ...options, minor },
         );
         sockets.push(socket);
         const sub = await socket.client.open(thread, null);
@@ -416,9 +415,13 @@ async function openScenario(dir: string, stop: string) {
   }
 }
 export type ToolScenario = Awaited<ReturnType<typeof openScenario>>;
-export async function toolScenario(run: (f: ToolScenario) => Promise<void>, stop = "") {
+export async function toolScenario(
+  run: (f: ToolScenario) => Promise<void>,
+  stop = "",
+  writerScript?: string,
+) {
   await withState(async (dir) => {
-    const f = await openScenario(dir, stop);
+    const f = await openScenario(dir, stop, writerScript);
     try {
       await run(f);
     } finally {

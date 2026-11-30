@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import * as v from "valibot";
+import { sessionActions } from "./codex-session-peer";
 
 const object = (x: unknown) => v.parse(v.record(v.string(), v.unknown()), x);
 export function controlledTurn(url: string, basic: string, write: (frame: unknown) => void) {
@@ -34,8 +35,13 @@ export function controlledTurn(url: string, basic: string, write: (frame: unknow
     callbackId: number | string = 4001,
     interrupt: number | null = null,
     replyOnInputClose = false;
+  // The handle is the process ID, which Windows gives to a later process as soon as this one has
+  // gone. The instance is what tells two peer processes apart.
+  const instance = crypto.randomUUID();
   const note = (event: string, details: object = {}) =>
-    ws?.send(JSON.stringify({ event, handle: process.pid, epoch, session, root, ...details }));
+    ws?.send(
+      JSON.stringify({ event, handle: process.pid, instance, epoch, session, root, ...details }),
+    );
   function bound(name: string, seq: number) {
     const raw = frame(name, seq);
     const replace = (k: string, value: unknown) =>
@@ -72,7 +78,17 @@ export function controlledTurn(url: string, basic: string, write: (frame: unknow
     note("interrupt-replied", { id: interrupt });
     interrupt = null;
   }
+  const actions = sessionActions({
+    session: () => session,
+    root: () => root,
+    statePath: () => statePath,
+    saved,
+    frame,
+    write,
+    note,
+  });
   function control(action: string) {
+    if (actions.control(action)) return;
     if (action === "exit") {
       process.exit(19);
     }
@@ -173,13 +189,20 @@ export function controlledTurn(url: string, basic: string, write: (frame: unknow
         ws.onerror = () => reject(Error("Peer control socket"));
       });
       ws.onmessage = (e) => control(String(e.data));
-      note(method === "thread/resume" ? "resume-complete" : "opened");
+      note(method === "thread/resume" ? "resume-complete" : "opened", {
+        model: params.model,
+        serviceTier: params.serviceTier ?? null,
+        effort: params.config ? (object(params.config).model_reasoning_effort ?? null) : null,
+        approvalPolicy: params.approvalPolicy,
+        cwd: params.cwd,
+      });
       return method === "thread/resume" && existsSync(statePath + ".mismatch")
         ? "unexpected-thread"
         : session;
     },
     async request(method: string, id: number, p: Record<string, unknown>) {
       if (p.threadId !== session) throw Error("Foreign native thread");
+      if (actions.request(method, id, p)) return;
       if (method === "thread/rollback") {
         const h = saved();
         const count = v.parse(
@@ -232,7 +255,7 @@ export function controlledTurn(url: string, basic: string, write: (frame: unknow
         params: { threadId: session, turn: { ...object(begun.turn), id: root, rootTurnId: root } },
       });
       if (recording === "command-approval") write(bound("command-approval", 6));
-      note("turn", { text: scenario });
+      note("turn", { text: scenario, inputs: p.input.length });
     },
     async reply(r: Record<string, unknown>) {
       if (r.id !== callbackId || !r.result) throw Error("Wrong callback reply");
