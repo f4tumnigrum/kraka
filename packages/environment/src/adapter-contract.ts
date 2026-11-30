@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import type { ChildIdentity, ForceAction } from "./process-owner";
 import type {
   LoginFlow,
   LoginResult,
@@ -329,6 +330,15 @@ export type AdapterCommand =
     }
   | { kind: "stop"; capability: "stopRound"; deliveryId: DeliveryId; attemptId: AttemptId }
   | {
+      /** Ends only the reserved native child. The delivery ID is the saved dispatch ID of the force intent. */
+      kind: "forceStop";
+      capability: "stopRound";
+      deliveryId: DeliveryId;
+      attemptId: AttemptId;
+      root: NativeRootTurnId;
+      process: ChildIdentity;
+    }
+  | {
       kind: "steer";
       capability: "steerCurrentRound" | "queueNextInput" | "steerCurrentWithAttachments";
       deliveryId: DeliveryId;
@@ -375,6 +385,7 @@ export type InspectionResult =
 export type InvocationResult =
   | { kind: "rewind"; outcome: "succeeded" | "failed" | "unknown" }
   | { kind: "written"; deliveryId: DeliveryId }
+  | { kind: "forceStop"; action: ForceAction }
   | { kind: "inspection"; result: InspectionResult }
   | { kind: "history"; rows: readonly AdapterJsonValue[]; next: string | null }
   | { kind: "nativeBinding"; nativeSessionId: NativeSessionId }

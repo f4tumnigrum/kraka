@@ -13,10 +13,17 @@ export function openWriterServices(
   store: FirstSendStore,
   clock?: import("../instance-login").LoginClock,
   families?: readonly import("@kraka/environment").ExecutorFamily[],
+  stopClock?: import("@kraka/environment").StopClock,
 ) {
   const opened: Opened[] = [];
   for (const feature of features)
-    if ("open" in feature) opened.push(feature.open(store, clock, families));
+    if ("open" in feature) {
+      // Each feature takes the leading arguments it needs.
+      const open: (
+        ...args: [FirstSendStore, typeof clock, typeof families, typeof stopClock]
+      ) => Opened = feature.open;
+      opened.push(open(store, clock, families, stopClock));
+    }
   const services: Services = Object.assign({}, ...opened.map((part) => part.services));
   return {
     ...services,
