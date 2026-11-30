@@ -104,6 +104,16 @@ export {
   type ScopedPullDriver,
 } from "./forge-pulls";
 export * from "./forge-recovery";
+export { WATCH_SCAN_MS, planWatchScan, wakeText, type WatchRecord } from "./forge-watch";
+export { logTail } from "./forge-watch-github";
+export {
+  commitWatchRead,
+  forgeWatchTables,
+  watchWakes,
+  type WatchCommit,
+  type WatchReads,
+} from "./forge-watch-store";
+export { ForgeWatches, type WatchDecision } from "./forge-watches";
 export * from "./git-status";
 export * from "./git-workspace";
 export * from "./input-command";

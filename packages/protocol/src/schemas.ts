@@ -181,6 +181,7 @@ import {
 } from "./git-branches";
 import { forgeSchemas } from "./forge";
 import { forgePullSchemas } from "./forge-pulls";
+import { forgeWatchSchemas } from "./forge-watch";
 import {
   ReleaseVersionSchema,
   UpgradeViewSchema,
@@ -270,6 +271,7 @@ export const protocolSchemas = {
   UpgradeView: UpgradeViewSchema,
   ...forgeSchemas,
   ...forgePullSchemas,
+  ...forgeWatchSchemas,
   ...checkpointSchemas,
   ...terminalSchemas,
   ...worktreeSchemas,

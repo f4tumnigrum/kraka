@@ -55,7 +55,7 @@ export function startForgeWatch(
     },
   };
 }
-function sourceFor(event: ForgeHistoryEvent): ForgeHistorySource {
+export function historySourceFor(event: ForgeHistoryEvent): ForgeHistorySource {
   switch (event.kind) {
     case "check":
       return "checks";
@@ -63,6 +63,7 @@ function sourceFor(event: ForgeHistoryEvent): ForgeHistorySource {
       return "discussion";
     case "review":
     case "pullRequest":
+    case "conflict":
       return "timeline";
   }
 }
@@ -90,7 +91,7 @@ export function applyForgeHistory(old: ForgeObservation, batch: ForgeHistory): H
     batch.through < batch.from ||
     batch.from > boundary.through ||
     batch.events.some(
-      (e) => sourceFor(e) !== batch.source || e.at < batch.from || e.at > batch.through,
+      (e) => historySourceFor(e) !== batch.source || e.at < batch.from || e.at > batch.through,
     )
   )
     return { kind: "rejected", reason: "invalidInterval" };

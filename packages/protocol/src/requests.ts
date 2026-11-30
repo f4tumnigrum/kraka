@@ -93,6 +93,15 @@ import {
   ForgePullRevisionRequestSchema,
 } from "./forge-pulls";
 import {
+  ForgeCheckLookupRequestSchema,
+  ForgeFailedLogRequestSchema,
+  ForgeLinkStackRequestSchema,
+  ForgeLinksRequestSchema,
+  ForgeUnlinkRequestSchema,
+  ForgeWatchRequestSchema,
+  ForgeWatchResultSchema,
+} from "./forge-watch";
+import {
   DiffRequestSchema,
   DiffResultSchema,
   RollbackTargetSchema,
@@ -248,6 +257,7 @@ export const PROTOCOL_FEATURES = [
   "timelineItems",
   "directoryDiff",
   "attachmentTransfers",
+  "forgeConflictHistory",
 ] as const;
 export const ProtocolFeatureSchema = v.picklist(PROTOCOL_FEATURES);
 export const ProtocolFeatureSetSchema = v.pipe(
@@ -830,6 +840,54 @@ export const REQUEST_METHODS = {
     "thread",
     v.strictObject({ watch: ForgeWatchSchema, from: unixMilliseconds, through: unixMilliseconds }),
   ),
+  linkForgePulls: defineRequestMethod(
+    "forge.linkPulls",
+    "thread.send",
+    "thread",
+    ForgeLinkStackRequestSchema,
+  ),
+  unlinkForgePulls: defineRequestMethod(
+    "forge.unlinkPulls",
+    "thread.send",
+    "thread",
+    ForgeUnlinkRequestSchema,
+  ),
+  readForgeLinks: defineRequestMethod(
+    "forge.links",
+    "thread.view",
+    "thread",
+    ForgeLinksRequestSchema,
+  ),
+  lookupForgeCheck: defineRequestMethod(
+    "forge.checkLookup",
+    "thread.view",
+    "thread",
+    ForgeCheckLookupRequestSchema,
+  ),
+  readForgeFailedLog: defineRequestMethod(
+    "forge.failedLog",
+    "thread.view",
+    "thread",
+    ForgeFailedLogRequestSchema,
+  ),
+  startForgeWatch: defineRequestMethod(
+    "forge.watch",
+    "thread.send",
+    "thread",
+    ForgeWatchRequestSchema,
+  ),
+  stopForgeWatch: defineRequestMethod(
+    "forge.stopWatch",
+    "thread.send",
+    "thread",
+    ForgeWatchRequestSchema,
+  ),
+  readForgeWatch: defineRequestMethod(
+    "forge.watchStatus",
+    "thread.view",
+    "thread",
+    ForgeWatchRequestSchema,
+  ),
   listForgePulls: defineRequestMethod(
     "forge.pulls",
     "thread.view",
@@ -1353,6 +1411,15 @@ export const EXECUTOR_TOOL_METHODS = {
   "preview.open": REQUEST_METHODS.openPreview,
   "preview.navigate": REQUEST_METHODS.navigatePreview,
   "preview.resize": REQUEST_METHODS.resizePreview,
+  "forge.links": REQUEST_METHODS.readForgeLinks,
+  "forge.linkPulls": REQUEST_METHODS.linkForgePulls,
+  "forge.unlinkPulls": REQUEST_METHODS.unlinkForgePulls,
+  "forge.checkLookup": REQUEST_METHODS.lookupForgeCheck,
+  "forge.failedLog": REQUEST_METHODS.readForgeFailedLog,
+  "forge.watch": REQUEST_METHODS.startForgeWatch,
+  "forge.stopWatch": REQUEST_METHODS.stopForgeWatch,
+  "forge.watchStatus": REQUEST_METHODS.readForgeWatch,
+  "forge.history": REQUEST_METHODS.readForgeHistory,
 } as const;
 
 const privateSubmit = defineRequestMethod(
@@ -1588,6 +1655,7 @@ export const RequestResultSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("forgeFileReading"), reading: ForgeMarkViewSchema }),
   v.strictObject({ kind: v.literal("forgeHistory"), history: v.array(ForgeHistorySchema) }),
   ...ForgePullResultSchema.options,
+  ...ForgeWatchResultSchema.options,
   v.strictObject({ kind: v.literal("checkpointDiff"), diff: DiffResultSchema }),
   v.strictObject({
     kind: v.literal("rollbackPreview"),

@@ -128,6 +128,7 @@ export async function threadConnection(
       "timelineItems",
       "directoryDiff",
       "attachmentTransfers",
+      "forgeConflictHistory",
       "privateSecretSubmission",
       "queueEditing",
     ],

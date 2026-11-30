@@ -11,6 +11,7 @@ export { executors } from "./executors";
 export { forceStops } from "./force-stops";
 export { forge } from "./forge";
 export { forgePulls } from "./forge-pulls";
+export { forgeWatch } from "./forge-watch";
 export { logins } from "./logins";
 export { nativeImports } from "./native-imports";
 export { publications } from "./publications";

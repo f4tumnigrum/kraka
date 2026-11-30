@@ -174,7 +174,41 @@ export type GitHubRequest = (input: {
   body?: unknown;
   /** Sends the body to the host's GraphQL endpoint. The path is not used. */
   graphql?: true;
+  /**
+   * Reads a text download. The answer's body is a `GitHubTextTail`. A redirect may leave the
+   * configured origin for another HTTPS origin, and that hop carries no login.
+   */
+  raw?: true;
 }) => Promise<GitHubResponse>;
+/** The end of a text download. `omitted` says earlier bytes exist that were not kept. */
+export type GitHubTextTail = { text: string; omitted: boolean };
+export const GITHUB_TEXT_TAIL_BYTES = 262_144;
+async function textTail(response: Response): Promise<GitHubTextTail> {
+  const kept: Uint8Array[] = [];
+  let size = 0,
+    omitted = false;
+  if (response.body)
+    for await (const chunk of response.body) {
+      kept.push(chunk);
+      size += chunk.length;
+      for (let first = kept[0]; first && size - first.length >= GITHUB_TEXT_TAIL_BYTES; ) {
+        size -= first.length;
+        kept.shift();
+        omitted = true;
+        first = kept[0];
+      }
+    }
+  let bytes = Buffer.concat(kept);
+  if (bytes.length > GITHUB_TEXT_TAIL_BYTES) {
+    bytes = bytes.subarray(bytes.length - GITHUB_TEXT_TAIL_BYTES);
+    omitted = true;
+  }
+  const start = /^bytes (\d+)-/.exec(response.headers.get("content-range") ?? "")?.[1];
+  return {
+    text: bytes.toString("utf8"),
+    omitted: omitted || (start !== undefined && start !== "0"),
+  };
+}
 type Target = { root: URL; graphql: URL; apiVersion: string; ca: string | undefined };
 const failed = (reason: PlatformReason) => ({ kind: "failed", reason }) as const;
 /** The latest valid lower bound GitHub gave for the next request, as UTC Unix milliseconds. */
@@ -218,9 +252,16 @@ async function send(
   }
   for (let hop = 0; hop < 5; hop++) {
     // The login for this host goes to its configured origin and nowhere else.
-    if (url.origin !== root.origin || url.username || url.password)
+    const external = url.origin !== root.origin;
+    if (
+      (external && !(input.raw && hop > 0 && url.protocol === "https:")) ||
+      url.username ||
+      url.password
+    )
       return failed("unexpectedResponse");
-    let response: Response, body: string;
+    let response: Response,
+      body = "",
+      tail: GitHubTextTail | null = null;
     try {
       response = await fetch(url, {
         method,
@@ -228,15 +269,17 @@ async function send(
         signal,
         headers: {
           Accept: "application/vnd.github+json",
-          Authorization: "Bearer " + token,
+          ...(external ? {} : { Authorization: "Bearer " + token }),
           "User-Agent": "kraka",
-          "X-GitHub-Api-Version": target.apiVersion,
+          ...(external ? {} : { "X-GitHub-Api-Version": target.apiVersion }),
+          ...(input.raw ? { Range: "bytes=-" + GITHUB_TEXT_TAIL_BYTES } : {}),
           ...(input.body === undefined ? {} : { "Content-Type": "application/json" }),
         },
         ...(input.body === undefined ? {} : { body: JSON.stringify(input.body) }),
-        ...(target.ca === undefined ? {} : { tls: { ca: target.ca } }),
+        ...(target.ca === undefined || external ? {} : { tls: { ca: target.ca } }),
       });
-      body = await response.text();
+      if (input.raw && response.ok) tail = await textTail(response);
+      else body = await response.text();
     } catch {
       return failed("unreachable");
     }
@@ -274,6 +317,7 @@ async function send(
     if (status === 404) return failed("notVisible");
     if (status >= 500) return failed("unreachable");
     if (status < 200 || status >= 300) return failed("unexpectedResponse");
+    if (tail) return { kind: "ok", status, body: tail, next: null };
     try {
       const next = /<([^<>]+)>\s*;\s*rel="next"/.exec(headers.get("link") ?? "")?.[1] ?? null;
       return { kind: "ok", status, body: body ? JSON.parse(body) : null, next };
