@@ -85,6 +85,8 @@ export async function openPiProcess(
   pi.on("tool_call", async (event, ctx) => {
     const name = event.toolName;
     const file = name === "edit" || name === "write";
+    // The host's own tool is checked by the host against the grant of this attempt.
+    if (name === ${JSON.stringify(piBridgeTool)}) return;
     if (readonly.has(name) || (file && mode === "edits") || mode === "open") return;
     const title = ${JSON.stringify(approvalTitle)} + (file ? " file" : " command");
     if (!(await ctx.ui.confirm(title, name + " " + JSON.stringify(event.input)))) {
@@ -92,7 +94,8 @@ export async function openPiProcess(
     }
   });
   pi.registerCommand(${JSON.stringify(marker)}, {description:"Kraka tool policy", handler:async () => {}});
-  if (typeof pi.registerTool === "function") pi.registerTool({
+  if (typeof pi.registerTool !== "function") return;
+  pi.registerTool({
     name: ${JSON.stringify(piBridgeTool)},
     label: "Kraka",
     description: "Calls a tool of the hosting kraka thread by its name. The host signs and records the call.",
@@ -103,6 +106,7 @@ export async function openPiProcess(
       return {content:[{type:"text", text:receipt}], details:{}};
     },
   });
+  pi.registerCommand(${JSON.stringify(marker + "-tools")}, {description:"Kraka thread tools", handler:async () => {}});
 }
 `,
       { mode: 0o600, flag: "wx" },
@@ -146,6 +150,10 @@ export async function openPiProcess(
     const catalog = v.parse(commands, await rpc.request("get_commands"));
     if (!catalog.commands.some((c) => c.name === marker && c.source === "extension"))
       throw new PiError("unsupported", "Pi did not load the trusted tool policy");
+    // The second marker is registered only after the extension registered the host tool.
+    const hostTools = catalog.commands.some(
+      (c) => c.name === `${marker}-tools` && c.source === "extension",
+    );
     if (state.isStreaming || state.pendingMessageCount !== 0)
       throw Error("Pi session is already active");
     if (target.kind === "session") {
@@ -170,6 +178,7 @@ export async function openPiProcess(
       rpc,
       state,
       leafId: tree ? tree.leafId : null,
+      hostTools,
       nativeSessionId: v.parse(NativeSessionIdSchema, state.sessionId),
       approvalTitle,
       close,

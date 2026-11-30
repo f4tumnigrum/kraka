@@ -1,7 +1,7 @@
 import { isAbsolute } from "node:path";
 import { bindExecutorAdapter, type ExecutorFamily, type FamilyProbe } from "@kraka/environment";
 import { canonicalJson } from "@kraka/protocol";
-import { createPiAdapter } from "./adapter";
+import { createPiAdapter, type PiShared } from "./adapter";
 import { probePi, type PiProbe } from "./discovery";
 import type { PiLaunch } from "./launch";
 
@@ -27,10 +27,79 @@ export const piFamily: ExecutorFamily = {
       toolPolicy: "builtin",
     };
     const instance = { family: "pi" as const, instanceId: reg.instanceId };
+    const shared: PiShared = { closing: new Set() };
     async function discover(previous?: PiProbe): Promise<FamilyProbe> {
       const probe = await probePi(launch, reg.permission, reg.model?.id ?? null, previous);
+      const view = (
+        handle: import("./session").PiSessionHandle,
+        setup: import("@kraka/environment").SessionSetup,
+      ) => ({
+        processId: () => handle.process.rpc.child.pid ?? null,
+        requestOpen: (id: import("@kraka/protocol").NativeRequestId) => handle.hasCallback(id),
+        update(
+          p: import("@kraka/environment").AdapterEventPayload,
+          target: Parameters<
+            NonNullable<import("@kraka/environment").ExecutorSession["view"]["update"]>
+          >[1],
+        ) {
+          if (p.kind !== "roundStarted") return null;
+          return {
+            kind: "round.started" as const,
+            ...target,
+            startedAt: p.at,
+            nativeSessionId: handle.nativeSessionId,
+            nativeRootTurnId: p.nativeRootTurnId,
+            selectedMode: setup.permission.selected,
+            effectiveMode: setup.permission.selected,
+            supportedModes: (["ask", "edits", "open"] as const).filter((m) =>
+              probe.declaration.permission.modes.includes(m),
+            ),
+            enforcement: "adapter" as const,
+          };
+        },
+      });
+      const { account, ...published } = probe;
+      const live = (keepModel: boolean, epoch: number) =>
+        bindExecutorAdapter(
+          instance,
+          createPiAdapter(instance, launch, probe, epoch, { keepModel, shared }),
+          view,
+        );
       return {
-        ...probe,
+        ...published,
+        ...(account
+          ? {
+              sessionTransition: {
+                account,
+                continuationKey: canonicalJson([historyRoot, configurationRoot]),
+                handoff: false,
+                // An idle Pi session takes a model at once. A request in flight keeps its own.
+                modelChange: "now" as const,
+                // A Pi session is its file. It is reopened under a fresh epoch for each use.
+                hasLive: (binding) =>
+                  binding.family === "pi" &&
+                  binding.instanceId === instance.instanceId &&
+                  binding.nativeSessionId !== null,
+                async live(binding, attemptId) {
+                  if (binding.family !== "pi" || binding.instanceId !== instance.instanceId)
+                    return null;
+                  const model = probe.models?.models.find((m) => m.isDefault);
+                  const opened = await live(true, binding.epoch).open(
+                    binding.nativeSessionId,
+                    attemptId,
+                    {
+                      workingDirectory: cwd,
+                      additionalDirectories: [],
+                      environment: {},
+                      model: { id: model?.id ?? "", options: {} },
+                      permission: reg.permission,
+                    },
+                  );
+                  return opened.kind === "ok" ? opened.value : null;
+                },
+              },
+            }
+          : {}),
         versionAdvisory: null,
         retryAt: Date.now() + 60_000,
         bindingContext: canonicalJson({
@@ -44,37 +113,19 @@ export const piFamily: ExecutorFamily = {
         }),
         refresh: () => discover(probe),
         selectModel(selection) {
-          if (selection && Object.keys(selection.options).length) return null;
           const model = selection
             ? probe.models?.models.find((m) => m.id === selection.id)
             : probe.models?.models.find((m) => m.isDefault);
-          return model ? { id: model.id, options: {} } : null;
+          if (!model) return null;
+          const options = selection?.options ?? {};
+          for (const [key, value] of Object.entries(options)) {
+            const option = model.options[key];
+            if (option?.kind !== "enum" || typeof value !== "string" || !option.values.includes(value))
+              return null;
+          }
+          return { id: model.id, options };
         },
-        driver: (epoch) =>
-          bindExecutorAdapter(
-            instance,
-            createPiAdapter(instance, launch, probe, epoch),
-            (handle, setup) => ({
-              processId: () => handle.process.rpc.child.pid ?? null,
-              requestOpen: (id) => handle.hasCallback(id),
-              update(p, target) {
-                if (p.kind !== "roundStarted") return null;
-                return {
-                  kind: "round.started",
-                  ...target,
-                  startedAt: p.at,
-                  nativeSessionId: handle.nativeSessionId,
-                  nativeRootTurnId: p.nativeRootTurnId,
-                  selectedMode: setup.permission.selected,
-                  effectiveMode: setup.permission.selected,
-                  supportedModes: (["ask", "edits", "open"] as const).filter((m) =>
-                    probe.declaration.permission.modes.includes(m),
-                  ),
-                  enforcement: "adapter",
-                };
-              },
-            }),
-          ),
+        driver: (epoch) => live(false, epoch),
       };
     }
     return discover();

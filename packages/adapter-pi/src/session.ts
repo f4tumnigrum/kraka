@@ -809,8 +809,8 @@ export class PiSessionHandle {
         const fresh = await this.freshSession(this.nativeSessionId);
         if (fresh === "unchanged") return cancelled ? failed("cancelled") : unknown();
         this.moved = true;
-        // A verified empty session on this child proves the reset even when its reply was lost.
-        return fresh && !cancelled
+        // Both proofs are needed: the reply says the reset was not cancelled, the state names the session.
+        return fresh && cancelled === false
           ? result({ kind: "completed", completedAt: Date.now(), nativeSessionId: fresh })
           : unknown();
       } catch {

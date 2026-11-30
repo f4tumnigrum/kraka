@@ -46,7 +46,7 @@ export type PiPeerStep = {
 export async function piFixture(
   exe: string,
   hold?: string | readonly string[],
-  options: { commandTimeout?: number; secondModel?: boolean } = {},
+  options: { commandTimeout?: number; secondModel?: boolean; narrow?: boolean } = {},
 ) {
   const dir = await realpath(await mkdtemp(join(tmpdir(), "kraka-pi-test-")));
   const cwd = join(dir, "project"),
@@ -88,6 +88,7 @@ export async function piFixture(
       KRAKA_PI_CONTROL: srv.url.href,
       KRAKA_PI_LEDGER: ledger,
       ...(options.secondModel && { KRAKA_PI_SECOND_MODEL: "1" }),
+      ...(options.narrow && { KRAKA_PI_NARROW: "1" }),
     },
     accountDirectory,
     sessionDirectory,

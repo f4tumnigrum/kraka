@@ -1,3 +1,4 @@
+import { realpath } from "node:fs/promises";
 import * as v from "valibot";
 import {
   CAPABILITY_IDS,
@@ -12,6 +13,8 @@ import { openPiProcess, piEnvironment, type PiLaunch } from "./launch";
 
 type Catalog = NonNullable<ExecutorRefreshed["models"]>;
 export type PiProbe = {
+  /** The account directory is the account. Null until the provider's credentials were checked there. */
+  account: string | null;
   binaryVersion: string | null;
   compatibilityAdvisory: ExecutorRefreshed["compatibilityAdvisory"];
   models: Catalog | null;
@@ -42,30 +45,121 @@ export async function checkPiAccount(launch: PiLaunch, model: string): Promise<R
   ]);
   return { state: code === 0 ? "yes" : code === 1 ? "no" : "unknown", verifiedAt: Date.now() };
 }
-const native: readonly CapabilityId[] = [
-  "startSession",
-  "resumeSessionAfterProcessExit",
-  "submitTextInput",
-  "streamResponse",
-  "exposeReasoning",
-  "reportToolActivity",
-  "reportRoundEnd",
-  "stopRound",
-  "askStructuredQuestion",
-  "readHistory",
-  "isolateAccounts",
-  "listModels",
-  "checkAuthentication",
-  "declareTransport",
-  "configureWorkspace",
-  "configureEnvironment",
-];
-const policy: readonly CapabilityId[] = [
-  "answerApprovalChoices",
-  "selectPermissionMode",
-  "requestFileApproval",
-  "requestCommandApproval",
-];
+type Row = "native" | { substitute: string } | { unsupported: string };
+/** What this binary answered to the read-only queries a row depends on. Nothing here writes history. */
+export type PiQueries = { tree: boolean; levels: boolean; stats: boolean; hostTools: boolean };
+const missing = (command: string) => ({
+  unsupported: `This Pi binary did not answer the ${command} query the row depends on`,
+});
+/**
+ * The 46 rows as the resident RPC entry can honor them. A substitute names what is lost.
+ * A row whose read-only query failed on this binary is withdrawn with the query's name.
+ */
+export function piCapabilityRows(q: PiQueries): Record<CapabilityId, Row> {
+  const tree = (row: Row): Row => (q.tree ? row : missing("get_entries"));
+  const stats = (row: Row): Row => (q.stats ? row : missing("get_session_stats"));
+  return {
+    startSession: "native",
+    resumeSessionAfterProcessExit: "native",
+    resumeSessionAfterHostRestart: {
+      substitute:
+        "A new Pi process reopens the same session file. Progress of the interrupted run, its queue and its open confirmations are lost",
+    },
+    submitTextInput: "native",
+    submitImageInput: "native",
+    submitFileInput: {
+      substitute:
+        "The resident RPC process has no file input. Pi receives the path of the stored file on this machine, not its bytes",
+    },
+    streamResponse: "native",
+    exposeReasoning: "native",
+    reportToolActivity: "native",
+    reportRoundEnd: "native",
+    reportFileChanges: "native",
+    updatePlan: {
+      unsupported: "No trusted plan extension is loaded, so Pi reports no structured plan steps",
+    },
+    stopRound: "native",
+    steerCurrentRound: "native",
+    queueNextInput: "native",
+    steerCurrentWithAttachments: "native",
+    requestCommandApproval: {
+      substitute:
+        "The kraka tool policy extension asks before a command tool runs. Tools that bypass the tool_call hook are not covered",
+    },
+    requestFileApproval: {
+      substitute:
+        "The kraka tool policy extension asks before edit and write run. Changes made through other tools are not covered",
+    },
+    askStructuredQuestion: "native",
+    answerApprovalChoices: {
+      substitute:
+        "Pi confirms once with allow or deny. A permanent approval and an edited approval are not offered",
+    },
+    answerAfterDisconnect: {
+      unsupported:
+        "A confirmation lives in the memory of one Pi process and ends with it. A reopened session cannot answer it",
+    },
+    selectPermissionMode: {
+      substitute:
+        "The modes are enforced by the kraka tool policy extension on Pi tool calls, not by Pi or the operating system",
+    },
+    changePermissionDuringRun: {
+      substitute:
+        "The tool policy is fixed when a Pi process starts. A new mode applies from the next process of an idle session, never to running work",
+    },
+    declareSandboxEnforcement: {
+      substitute:
+        "Only tool calls are checked. The Pi process keeps the file and network rights of the account that started it",
+    },
+    forkAtRound: tree("native"),
+    rollbackRounds: tree({
+      substitute:
+        "The resident RPC process cannot move the active leaf in place. It forks before the first removed user entry into a new session file. The original branch and file are kept, and files on disk are not restored",
+    }),
+    compactContext: tree("native"),
+    clearSession: "native",
+    readHistory: tree("native"),
+    reportChildWork: {
+      unsupported:
+        "No trusted subagent extension is loaded, so Pi reports no child work with its own identity",
+    },
+    isolateAccounts: "native",
+    checkAuthentication: "native",
+    startLogin: {
+      unsupported:
+        "The interactive pi auth login flow has no recorded protocol sample to drive or verify here",
+    },
+    listModels: "native",
+    changeModel: "native",
+    setModelOptions: q.levels ? "native" : missing("get_available_thinking_levels"),
+    reportTokenUsage: stats("native"),
+    reportQuota: {
+      unsupported: "The Pi RPC protocol reports no subscription quota or reset window",
+    },
+    reportCost: stats("native"),
+    classifyErrors: {
+      substitute:
+        "Pi has no error codes. Failures are classified from the auth check, process exit, pipe state and final stop reason. Other text stays an unclassified diagnostic",
+    },
+    declareTransport: "native",
+    negotiateProtocol: {
+      substitute:
+        "Pi RPC has no handshake. The version and each read-only query are probed one by one, so a write command is known to exist only when it is first used",
+    },
+    declareTerms: {
+      unsupported:
+        "Third-party access and billing terms of the selected provider and plan are not verified",
+    },
+    provideTools: q.hostTools
+      ? "native"
+      : { unsupported: "This Pi binary did not register the kraka tool from the trusted extension" },
+    configureWorkspace: "native",
+    configureEnvironment: "native",
+  };
+}
+// The levels Pi defines. A model offers a subset, known only once that model is selected.
+const thinkingLevels = ["off", "minimal", "low", "medium", "high", "xhigh"];
 export async function probePi(
   launch: PiLaunch,
   permission: InstancePermission,
@@ -84,6 +178,7 @@ export async function probePi(
   let binaryVersion: string | null = null;
   let compatibilityAdvisory: PiProbe["compatibilityAdvisory"] = null;
   let models: Catalog | null = null;
+  const queries: PiQueries = { tree: false, levels: false, stats: false, hostTools: false };
   try {
     const version = await cli(launch, ["--version"]);
     readiness.installed = dated(version.code === 0 ? "yes" : "no");
@@ -103,9 +198,18 @@ export async function probePi(
             slug: m.id,
             displayName: m.name,
             isDefault: m.id === current?.id && m.provider === current.provider,
-            options: {},
+            options: m.reasoning ? { thinkingLevel: { kind: "enum", values: thinkingLevels } } : {},
           })),
         };
+        queries.hostTools = peer.hostTools;
+        const answers = (command: string) =>
+          peer.rpc.request(command, {}, 10_000).then(
+            () => true,
+            () => false,
+          );
+        queries.tree = await answers("get_entries");
+        queries.levels = await answers("get_available_thinking_levels");
+        queries.stats = await answers("get_session_stats");
         const model = selectedModel ?? (current ? `${current.provider}/${current.id}` : null);
         readiness.model = dated(models.models.some((m) => m.id === model) ? "yes" : "no");
         readiness.operation = dated("yes");
@@ -123,29 +227,39 @@ export async function probePi(
   }
   const unavailable = {
     kind: "unsupported",
-    reason: "Unavailable on this Pi RPC entry point",
+    reason: "The Pi RPC process of this instance could not be verified",
   } as const;
   const verified = readiness.operation.state === "yes";
+  const rows = piCapabilityRows(queries);
   const matrix = v.parse(
     CapabilityMatrixSchema,
     Object.fromEntries(
-      CAPABILITY_IDS.map((id) => [
-        id,
-        !verified
-          ? unavailable
-          : native.includes(id)
-            ? { kind: "native" }
-            : policy.includes(id)
-              ? { kind: "substitute", reason: "Verified Kraka Pi tool policy" }
-              : unavailable,
-      ]),
+      CAPABILITY_IDS.map((id) => {
+        const row = rows[id];
+        return [
+          id,
+          !verified
+            ? unavailable
+            : row === "native"
+              ? { kind: "native" }
+              : "substitute" in row
+                ? { kind: "substitute", reason: row.substitute }
+                : { kind: "unsupported", reason: row.unsupported },
+        ];
+      }),
     ),
   );
   const modes = verified
     ? ["ask", "edits", "open"].slice(0, ["ask", "edits", "open"].indexOf(permission.ceiling) + 1)
     : [];
   const none = { receipt: "none", deduplicate: "none", query: "none" } as const;
-  const steer = { support: unavailable, readReceipt: "no", accepts: [] } as const;
+  const refused = (reason: string) =>
+    ({ support: { kind: "unsupported", reason }, readReceipt: "no", accepts: [] }) as const;
+  // A read is reported only for the single queued entry that Pi then shows as a user message.
+  const steering = (id: "steerCurrentRound" | "queueNextInput") =>
+    matrix[id].kind === "native"
+      ? ({ support: matrix[id], readReceipt: "unknown", accepts: ["text", "image"] } as const)
+      : refused(unavailable.reason);
   const declaration: CapabilityDeclaration<"pi"> = {
     family: "pi",
     version: previous?.declaration.version ?? 1,
@@ -154,7 +268,11 @@ export async function probePi(
     readiness,
     input: none,
     answer: none,
-    steering: { queueNext: steer, insertCurrent: steer, restartCurrent: steer },
+    steering: {
+      queueNext: steering("queueNextInput"),
+      insertCurrent: steering("steerCurrentRound"),
+      restartCurrent: refused("Pi cannot replace the running round with a new input"),
+    },
     requests: {
       question: { afterSessionLoss: "liveOnly" },
       approval: { afterSessionLoss: "liveOnly" },
@@ -179,5 +297,15 @@ export async function probePi(
       ))
   )
     declaration.version++;
-  return { binaryVersion, compatibilityAdvisory, models, declaration };
+  let account: string | null = null;
+  if (readiness.authenticated.state === "yes")
+    try {
+      // The same value the history reader reports for sessions of this account directory.
+      account = new Bun.CryptoHasher("sha256")
+        .update(await realpath(launch.accountDirectory))
+        .digest("hex");
+    } catch {
+      account = null;
+    }
+  return { account, binaryVersion, compatibilityAdvisory, models, declaration };
 }

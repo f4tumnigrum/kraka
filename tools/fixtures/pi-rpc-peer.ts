@@ -180,6 +180,8 @@ function switchTo(entries: Entry[]) {
   for (const entry of entries) appendFileSync(session.file, `${JSON.stringify(entry)}\n`);
   record("sessionSwitched", { session: id, file: session.file, leaf: session.leaf });
 }
+// A narrowed binary: no thinking-level or statistics query, and an extension API without tools.
+const narrow = !!process.env.KRAKA_PI_NARROW;
 const commands: { name: string; source: string }[] = [];
 type ToolHook = (
   e: { toolName: string; input: object },
@@ -205,9 +207,11 @@ if (!process.env.KRAKA_PI_MISSING_BRIDGE) {
       registerCommand(name: string) {
         commands.push({ name, source: "extension" });
       },
-      registerTool(tool: RegisteredTool) {
-        tools.push(tool);
-      },
+      ...(!narrow && {
+        registerTool(tool: RegisteredTool) {
+          tools.push(tool);
+        },
+      }),
       on(event: string, listener: ToolHook) {
         if (event === "tool_call") hook = listener;
       },
@@ -508,7 +512,8 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
       break;
     }
     case "get_available_thinking_levels":
-      reply({ levels: model.levels });
+      if (narrow) refuse("Unknown command");
+      else reply({ levels: model.levels });
       break;
     case "set_thinking_level":
       if (typeof cmd.level !== "string" || !model.levels.includes(cmd.level)) {
@@ -578,6 +583,10 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
       });
       break;
     case "get_session_stats":
+      if (narrow) {
+        refuse("Unknown command");
+        break;
+      }
       reply({
         sessionId: session.id,
         sessionFile: session.file,

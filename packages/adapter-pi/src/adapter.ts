@@ -22,13 +22,21 @@ type Session = AdapterSession<"pi", PiSessionHandle>;
 const ok = <T>(value: T) => ({ kind: "ok", value }) as const;
 const reject = (reason: AdapterRejectedReason, message: string | null = null) =>
   ({ kind: "rejected", reason, message }) as const;
+/** State the adapters of one probe share, so a file is never opened while its last process still exits. */
+export type PiShared = { closing: Set<Promise<unknown>> };
 export function createPiAdapter(
   instance: Instance,
   launch: PiLaunch,
   probe: PiProbe,
   previousEpoch = 0,
+  options: {
+    /** Opens a saved file with the model it recorded. The caller changes it with an explicit command. */
+    keepModel?: boolean;
+    shared?: PiShared;
+  } = {},
 ): ProviderAdapter<"pi", PiSessionHandle> {
   let epoch = previousEpoch;
+  const closing = options.shared?.closing ?? new Set<Promise<unknown>>();
   const handles = new WeakSet<PiSessionHandle>();
   const matches = (i: Instance) =>
     i.family === instance.family && i.instanceId === instance.instanceId;
@@ -75,11 +83,17 @@ export function createPiAdapter(
       }
       if (cmd.capability === "listModels" && probe.models)
         return ok({ kind: "service", result: probe.models });
-      if (cmd.capability === "checkAuthentication")
+      if (cmd.capability === "checkAuthentication") {
+        // Asked again on each call. The probe's answer may be older than the credentials.
+        const model = probe.models?.models.find((m) => m.isDefault) ?? probe.models?.models[0];
+        const status = model
+          ? await checkPiAccount(launch, model.id)
+          : ({ state: "unknown", verifiedAt: null } as const);
         return ok({
           kind: "service",
-          result: { status: probe.declaration.readiness.authenticated, account: null },
+          result: { status, account: status.state === "yes" ? probe.account : null },
         });
+      }
       return reject("unsupported");
     }
     if (!owns(target))
@@ -149,7 +163,7 @@ export function createPiAdapter(
       if (
         setup.additionalDirectories.length ||
         setup.workingDirectory !== launch.cwd ||
-        !known(setup.model.id) ||
+        (!options.keepModel && !known(setup.model.id)) ||
         Object.values(probe.declaration.readiness).some((l) => l.state !== "yes") ||
         !probe.declaration.permission.modes.includes(setup.permission.selected) ||
         Object.keys(setup.environment).length > 0
@@ -158,6 +172,7 @@ export function createPiAdapter(
       try {
         if ((await checkPiAccount(launch, setup.model.id)).state !== "yes")
           return reject("notAuthenticated");
+        await Promise.allSettled([...closing]);
         const process = await openPiProcess(launch, ++epoch, setup.permission.selected, {
           kind: "session",
           resume,
@@ -165,7 +180,10 @@ export function createPiAdapter(
         });
         const handle = new PiSessionHandle(process, instance, attemptId, launch);
         // A resumed file keeps its own model and level. The selection of this open is applied to it.
-        if (handle.model !== setup.model.id || Object.keys(setup.model.options).length) {
+        if (
+          !options.keepModel &&
+          (handle.model !== setup.model.id || Object.keys(setup.model.options).length)
+        ) {
           const applied = await handle.selectModel(setup.model).catch(async (error) => {
             await handle.close();
             throw error;
@@ -195,7 +213,13 @@ export function createPiAdapter(
     },
     async close(session) {
       if (!owns(session)) return reject("invalidState");
-      await session.handle.close();
+      const closed = session.handle.close();
+      closing.add(closed);
+      try {
+        await closed;
+      } finally {
+        closing.delete(closed);
+      }
       return ok(undefined);
     },
   };
