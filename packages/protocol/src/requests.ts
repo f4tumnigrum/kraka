@@ -8,6 +8,12 @@ import {
 } from "./thread-list";
 import { ThreadPageRequestSchema, ThreadPageSchema } from "./thread-pages";
 import {
+  SearchLocateRequestSchema,
+  SearchLocationSchema,
+  SearchPageSchema,
+  SearchRequestSchema,
+} from "./thread-search";
+import {
   SessionBindingSchema,
   SessionPreviewIdSchema,
   sessionResults,
@@ -544,6 +550,18 @@ export const REQUEST_METHODS = {
     "thread.view",
     "authorizationTarget",
     ThreadPageRequestSchema,
+  ),
+  searchThreads: defineRequestMethod(
+    "thread.search",
+    "thread.view",
+    "authorizationTarget",
+    SearchRequestSchema,
+  ),
+  locateSearchHit: defineRequestMethod(
+    "thread.locateHit",
+    "thread.view",
+    "thread",
+    SearchLocateRequestSchema,
   ),
   changeThreadLifecycle: defineRequestMethod(
     "thread.changeLifecycle",
@@ -1564,6 +1582,8 @@ export const RequestResultSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("inviteCancelled"), inviteId: PairingInviteIdSchema }),
   v.strictObject({ kind: v.literal("earlierSettled"), page: EarlierSettledPageSchema }),
   v.strictObject({ kind: v.literal("threadPage"), page: ThreadPageSchema }),
+  v.strictObject({ kind: v.literal("threadSearch"), page: SearchPageSchema }),
+  v.strictObject({ kind: v.literal("threadHitLocated"), location: SearchLocationSchema }),
   v.strictObject({ kind: v.literal("threadChanged"), summary: ThreadSummarySchema }),
   v.strictObject({ kind: v.literal("queueUpdated"), update: QueueUpdateSchema }),
   v.strictObject({ kind: v.literal("gitStatus"), snapshot: GitStatusSchema }),

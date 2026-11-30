@@ -51,6 +51,7 @@ export * from "./sync";
 export * from "./terminal";
 export * from "./thread-list";
 export * from "./thread-pages";
+export * from "./thread-search";
 export * from "./timeline";
 export * from "./tool-activity";
 export * from "./transport";

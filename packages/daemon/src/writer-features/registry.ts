@@ -15,5 +15,6 @@ export { rollbacks } from "./rollbacks";
 export { stops } from "./stops";
 export { terminalInput } from "./terminal-input";
 export { terminals } from "./terminals";
+export { threadSearch } from "./thread-search";
 export { transitions } from "./transitions";
 export { worktrees } from "./worktrees";

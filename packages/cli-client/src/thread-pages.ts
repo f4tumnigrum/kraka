@@ -81,7 +81,7 @@ function selectedRows(rows: readonly HistoryRow[], kind: Selection) {
   return selected.map(({ row, sourceThreadId }) => ({ ...row, sourceThreadId }));
 }
 
-function threadArgs(args: string[]) {
+export function threadArgs(args: string[]) {
   return parseArgs({
     args,
     allowPositionals: true,
@@ -98,7 +98,7 @@ function threadArgs(args: string[]) {
   });
 }
 
-function deviceDirectory(values: { "device-dir"?: string }) {
+export function deviceDirectory(values: { "device-dir"?: string }) {
   return values["device-dir"] ?? process.env.KRAKA_DEVICE_DIR ?? dirname(clientDeviceFile());
 }
 
@@ -137,12 +137,13 @@ function routeForEndpoint(endpoint: string, environmentId: string) {
   });
 }
 
-async function withThread<T>(
+export async function withThread<T>(
   environmentId: string,
   threadId: string,
   work: (
     client: ReturnType<typeof observeNativeThread>,
     installed: Awaited<ReturnType<typeof installedThread>>,
+    cache: SqliteThreadCache,
   ) => Promise<T>,
   dir = dirname(clientDeviceFile()),
   endpoint?: string,
@@ -184,7 +185,7 @@ async function withThread<T>(
       failed: installedResult.reject,
     });
     const installed = installedThread(client, await installedResult.promise);
-    return await work(client, installed);
+    return await work(client, installed, cache);
   } finally {
     client?.close();
     cache?.close();
@@ -218,12 +219,18 @@ function printThreadPage(page: Awaited<ReturnType<ReturnType<typeof listConnecti
   };
 }
 
-export async function threadsListCli(args: string[]) {
-  const { values } = threadArgs(args),
-    dir = deviceDirectory(values);
-  const envValue = values.environment ?? process.env.KRAKA_ENVIRONMENT;
-  if (!envValue) throw Error("Expected --environment or KRAKA_ENVIRONMENT");
-  const environmentId = v.parse(EnvironmentIdSchema, envValue),
+type ListValues = { endpoint?: string; project?: string };
+/** Opens a signed list connection to one registered environment and waits for its first snapshot. */
+export async function withListConnection<T>(
+  environmentValue: string,
+  dir: string,
+  values: ListValues,
+  work: (
+    client: ReturnType<typeof listConnection>,
+    target: { environmentId: v.InferOutput<typeof EnvironmentIdSchema>; projectId: string | null },
+  ) => Promise<T>,
+) {
+  const environmentId = v.parse(EnvironmentIdSchema, environmentValue),
     device = await openDeviceCredentials(join(dir, "device.sqlite"));
   try {
     const registration = device.load(environmentId);
@@ -250,10 +257,6 @@ export async function threadsListCli(args: string[]) {
       projectId = projectValue
         ? v.parse(ProjectIdSchema, projectValue)
         : registration.target.projectId;
-    const scope = values.scope ?? "recent";
-    if (!["recent", "settled", "archived"].includes(scope))
-      throw Error("Expected --scope recent, settled or archived");
-    const query = v.parse(ThreadPageQuerySchema, { kind: scope, projectId });
     const nonce = base64url(crypto.getRandomValues(new Uint8Array(32))),
       url = new URL(websocketEndpoint(endpoint));
     url.search = new URLSearchParams({ nonce }).toString();
@@ -303,8 +306,7 @@ export async function threadsListCli(args: string[]) {
       socket.onclose = () => ready.reject(Error("Thread list connection closed"));
       try {
         await ready.promise;
-        const page = await client.readPage(query, values.after ?? null);
-        console.log(JSON.stringify(printThreadPage(page)));
+        return await work(client, { environmentId, projectId });
       } finally {
         client.close();
         socket.close();
@@ -315,6 +317,21 @@ export async function threadsListCli(args: string[]) {
   } finally {
     device.close();
   }
+}
+
+export async function threadsListCli(args: string[]) {
+  const { values } = threadArgs(args),
+    dir = deviceDirectory(values);
+  const envValue = values.environment ?? process.env.KRAKA_ENVIRONMENT;
+  if (!envValue) throw Error("Expected --environment or KRAKA_ENVIRONMENT");
+  const scope = values.scope ?? "recent";
+  if (!["recent", "settled", "archived"].includes(scope))
+    throw Error("Expected --scope recent, settled or archived");
+  await withListConnection(envValue, dir, values, async (client, { projectId }) => {
+    const query = v.parse(ThreadPageQuerySchema, { kind: scope, projectId });
+    const page = await client.readPage(query, values.after ?? null);
+    console.log(JSON.stringify(printThreadPage(page)));
+  });
 }
 
 export async function threadsRelatedCli(args: string[]) {

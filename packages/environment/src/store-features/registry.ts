@@ -16,6 +16,7 @@ export { nativeImports } from "./native-imports";
 export { publications } from "./publications";
 export { queues } from "./queues";
 export { rollbacks } from "./rollbacks";
+export { search } from "./search";
 export { sessions } from "./sessions";
 export { settings } from "./settings";
 export { terminals } from "./terminals";
