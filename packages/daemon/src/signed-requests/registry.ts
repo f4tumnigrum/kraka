@@ -1,5 +1,6 @@
 import { accountQuota, threadUsage } from "./account-usage";
 import { terminal } from "./terminal";
+import { terminalInput } from "./terminal-input";
 import { compact } from "./context-operations";
 import { rollback } from "./rollback";
 import { session } from "./session";
@@ -15,6 +16,7 @@ import { executor } from "./executor";
 import { forceStop } from "./force-stop";
 import { nativeSessions } from "./native-sessions";
 import { forgeRead } from "./forge";
+import { forgePublication } from "./forge-publications";
 import { forgePulls } from "./forge-pulls";
 import { settings } from "./settings";
 import { preview } from "./preview";
@@ -72,6 +74,10 @@ const routes = new Map<
   route("executor.startLogin", executor),
   route("forge.account", forgeRead),
   route("forge.checkoutPull", forgePulls),
+  route("forge.editOperation", forgePublication),
+  route("forge.editPull", forgePublication),
+  route("forge.operation", forgePublication),
+  route("forge.publish", forgePublication),
   route("forge.pull", forgePulls),
   route("forge.pullChecks", forgePulls),
   route("forge.pullFile", forgePulls),
@@ -117,9 +123,12 @@ const routes = new Map<
   route("terminal.ack", terminal),
   route("terminal.attach", terminal),
   route("terminal.close", terminal),
+  route("terminal.control", terminalInput),
   route("terminal.detach", terminal),
   route("terminal.list", terminal),
   route("terminal.open", terminal),
+  route("terminal.resize", terminalInput),
+  route("terminal.write", terminalInput),
   route("thread.changeLifecycle", lifecycle),
   route("thread.clear", session),
   route("thread.compact", compact),

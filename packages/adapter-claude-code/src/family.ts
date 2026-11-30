@@ -89,9 +89,11 @@ export const claudeCodeFamily: ExecutorFamily = {
         versionAdvisory: sdkVersion ? "Claude Agent SDK " + sdkVersion : null,
         quotaAccount,
         retryAt: now + 60000,
+        // The identity a saved session resumes under: who runs it and where its history lives.
+        // The configuration version is left out, so saving the instance again (a new name,
+        // model or permission ceiling) leaves its threads resumable.
         bindingContext: canonicalJson({
           instance: reg.instanceId,
-          version: reg.version,
           credential: reg.credential,
           cwd,
           configurationRoot: reg.driver.configurationRoot,

@@ -1,4 +1,10 @@
+import { CAPTURE_BOUNDARY_TIMEOUT_MS } from "../../packages/environment/src/checkpoints";
 import { within } from "./replay-process";
+const observationMs = 4500;
+// A round is sealed only after its checkpoint capture, and the environment allows that capture
+// CAPTURE_BOUNDARY_TIMEOUT_MS once it holds the directory. A wait for a sealed round gets the
+// ordinary observation margin plus one capture.
+export const sealObservationMs = observationMs + CAPTURE_BOUNDARY_TIMEOUT_MS;
 export function observation() {
   let next = Promise.withResolvers<void>();
   return {
@@ -7,7 +13,7 @@ export function observation() {
       next = Promise.withResolvers<void>();
       previous.resolve();
     },
-    async until(predicate: () => boolean, label: string, ms = 4500) {
+    async until(predicate: () => boolean, label: string, ms = observationMs) {
       const deadline = performance.now() + ms;
       while (!predicate())
         await within(next.promise, Math.max(0, deadline - performance.now()), label);
