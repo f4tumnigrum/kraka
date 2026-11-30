@@ -75,6 +75,15 @@ test("a one-time rule needs a future instant with an offset and books nothing af
   expect(firstDue({ kind: "once", at: now }, now)).toBeNull();
 });
 
+test("a saved local rule freezes the host zone and keeps its weekdays distinct and in order", () => {
+  expect(
+    resolveRule({ kind: "calendar", hour: 9, minute: 15, weekdays: [3, 0, 3] }, 0, zone),
+  ).toEqual({
+    kind: "ok",
+    rule: { kind: "calendar", zone, hour: 9, minute: 15, weekdays: [0, 3] },
+  });
+});
+
 test("an unresolvable zone refuses a new local rule and gives a stored one no slot", () => {
   expect(resolveRule({ kind: "calendar", hour: 1, minute: 0 }, 0, "Nowhere/Missing")).toEqual({
     kind: "refused",

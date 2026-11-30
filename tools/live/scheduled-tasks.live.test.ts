@@ -201,6 +201,13 @@ test(
         kind: "accepted",
         result: { kind: "inputScheduled", roundId: dispatch.roundId },
       });
+      // The task update and the thread facts share one commit order: the thread head that
+      // shows R is at or past the position of the task row that records its dispatch.
+      await thread.until(
+        () => BigInt(thread.head() ?? "0") >= BigInt(f.b.task(task.id).changed),
+        "the thread head past the task update",
+      );
+      expect(thread.round(dispatch.roundId).id).toBe(dispatch.roundId);
 
       // R is still pending at the next slot, so that slot merges and sends nothing.
       const second = await f.advanceTo(U + 120_000);
@@ -386,6 +393,10 @@ async function crashAt(
   await f.kill();
   const third = await f.boot();
   expect(new Set([first, second.bootId, third.bootId]).size).toBe(3);
+  console.log(
+    "Scheduled task crash boots",
+    JSON.stringify({ stop, boots: [first, second.bootId, third.bootId] }),
+  );
   // Each device takes a fresh snapshot. Nothing from the stopped boot was ever announced.
   const page = await f.b.subscribe(f.project.id);
   return { t, task, human, stopped, second, third, page };

@@ -191,11 +191,12 @@ async function setup(dir: string, startAt: number, zone: string) {
     if (failures.length) throw new AggregateError(failures, "Scheduled task fixture cleanup");
   }
   try {
-    const paired = (pair = await startPairedProject({
+    const paired = await startPairedProject({
       stateDir: dir,
       projectId: "bootstrap",
       requests: [["thread.view"]],
-    }));
+    });
+    pair = paired;
     const host = join(paired.stateDir, "host");
     const viewer = paired.clients[0];
     if (!viewer) throw Error("Missing the view-only device");
@@ -399,6 +400,8 @@ async function setup(dir: string, startAt: number, zone: string) {
               return round;
             },
             until: settled,
+            /** The position of the newest thread state this device has sealed and installed. */
+            head: () => socket.heads.at(-1)?.through ?? null,
             items: () =>
               Object.values(cache.read().rows).flatMap((entry) =>
                 entry.row?.objectType === "timelineItem" ? [entry.row.value] : [],

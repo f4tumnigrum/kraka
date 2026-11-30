@@ -5,7 +5,11 @@ import {
   type ScheduleAuthorization,
   type ScheduleExecutorDriver,
 } from "@kraka/environment";
-import { ChildModelSchema, ExecutorInstanceIdSchema, InstancePermissionSchema } from "@kraka/protocol";
+import {
+  ChildModelSchema,
+  ExecutorInstanceIdSchema,
+  InstancePermissionSchema,
+} from "@kraka/protocol";
 import * as v from "valibot";
 import type { WriterFeature } from "./types";
 
@@ -45,7 +49,10 @@ export const scheduledTasks = {
             (!mode || mode === "ask") &&
             (!model || (model.id === replay.id && !Object.keys(model.options).length));
           return fits
-            ? { resolved: { instanceId: null, model: replay, workspace, mode: "ask" }, selected() {} }
+            ? {
+                resolved: { instanceId: null, model: replay, workspace, mode: "ask" },
+                selected() {},
+              }
             : null;
         }
         const cwd = store.projectDirectory(projectId);

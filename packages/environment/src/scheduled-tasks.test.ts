@@ -164,10 +164,12 @@ async function open() {
       store.setPhase(round, phase);
     },
     rounds: (threadId: ThreadId) => inputHistory(store, threadId).rounds,
+    /** A task's triggers in the order they were recorded. */
     triggers: (task: ScheduledTask) =>
-      tasks.page({ projectId: null, after: origin }, () => true).triggers.filter(
-        (trigger) => trigger.taskId === task.id,
-      ),
+      tasks
+        .page({ projectId: null, after: origin }, () => true)
+        .triggers.filter((trigger) => trigger.taskId === task.id)
+        .sort((a, b) => a.recordedAt - b.recordedAt),
   };
 }
 const interval = { kind: "interval", everyMs: 60_000 } as const;
@@ -204,11 +206,15 @@ test(
         resolved: { mode: "ask" },
       });
       expect(task.id).toMatch(/^[0-9a-f-]{36}$/);
-      expect(s.create({ kind: "interval", everyMs: 59_999 }, { kind: "newThread" })).toMatchObject(
-        { kind: "rejected", failure: { kind: "scheduleRefused", reason: "intervalTooShort" } },
-      );
+      expect(s.create({ kind: "interval", everyMs: 59_999 }, { kind: "newThread" })).toMatchObject({
+        kind: "rejected",
+        failure: { kind: "scheduleRefused", reason: "intervalTooShort" },
+      });
       expect(
-        s.create(interval, { kind: "continueThread", threadId: v.parse(ThreadIdSchema, "missing") }),
+        s.create(interval, {
+          kind: "continueThread",
+          threadId: v.parse(ThreadIdSchema, "missing"),
+        }),
       ).toMatchObject({ failure: { kind: "scheduleRefused", reason: "targetUnavailable" } });
       s.denied.add("owner");
       expect(s.create(interval, { kind: "newThread" })).toMatchObject({
@@ -320,7 +326,12 @@ test(
         ).task,
       ).toMatchObject({ state: "deleted", nextDueAt: null });
       expect(
-        dispatchDue({ ...slot, expectedRevision: ver(2), dueAt: start + 150_000, wallNow: start + 150_000 }),
+        dispatchDue({
+          ...slot,
+          expectedRevision: ver(2),
+          dueAt: start + 150_000,
+          wallNow: start + 150_000,
+        }),
       ).toEqual({ kind: "skipped", reason: "deleted" });
       expect(await s.at(start + 600_000)).toEqual([]);
       expect(s.triggers(task)).toEqual([]);
@@ -345,7 +356,13 @@ test(
       );
       const manual = command();
       const run = () =>
-        runNow({ actor: s.actor, taskId: task.id, commandId: manual, now: s.time.wall, store: s.store });
+        runNow({
+          actor: s.actor,
+          taskId: task.id,
+          commandId: manual,
+          now: s.time.wall,
+          store: s.store,
+        });
       const receipt = run();
       const { trigger, task: after } = accepted(receipt, "scheduledTrigger");
       if (trigger.dispatch.kind !== "queued") throw Error("Expected a queued manual run");
@@ -390,6 +407,23 @@ test(
       expect(
         s.tasks.resume(s.context(), { taskId: task.id, expectedVersion: s.read(task).version }),
       ).toMatchObject({ failure: { kind: "scheduleRefused", reason: "instantNotFuture" } });
+      // A new future instant puts the finished task back on the active list under a new revision.
+      const again = accepted(
+        s.tasks.edit(s.context(), {
+          taskId: task.id,
+          expectedVersion: s.read(task).version,
+          rule: { kind: "once", at: new Date(s.time.wall + 60_000).toISOString() },
+        }),
+        "scheduledTask",
+      ).task;
+      expect(again).toMatchObject({
+        state: "active",
+        scheduleRevision: "2",
+        nextDueAt: s.time.wall + 60_000,
+      });
+      expect(s.tasks.page({ projectId: null }, () => true).tasks.map((row) => row.id)).toEqual([
+        task.id,
+      ]);
     }),
   limit,
 );
@@ -486,10 +520,10 @@ test(
       ).task;
       expect(again.nextDueAt).toBe(due + 86_400_000);
       s.store.db.run("UPDATE scheduled_due SET due=? WHERE task=?", [due, task.id]);
-      s.store.db.run(
-        "UPDATE scheduled_tasks SET data=json_set(data,'$.nextDueAt',?) WHERE id=?",
-        [due, task.id],
-      );
+      s.store.db.run("UPDATE scheduled_tasks SET data=json_set(data,'$.nextDueAt',?) WHERE id=?", [
+        due,
+        task.id,
+      ]);
       s.tasks.wake();
       expect(await s.at(due)).toEqual(["consumed"]);
       expect(s.triggers(task)).toHaveLength(1);
@@ -662,7 +696,13 @@ test(
       expect(await s.tasks.scan()).toEqual({ kind: "skipped" });
       const manual = command();
       expect(
-        runNow({ actor: s.actor, taskId: task.id, commandId: manual, now: s.time.wall, store: s.store }),
+        runNow({
+          actor: s.actor,
+          taskId: task.id,
+          commandId: manual,
+          now: s.time.wall,
+          store: s.store,
+        }),
       ).toEqual({
         kind: "rejected",
         commandId: manual,
@@ -673,7 +713,13 @@ test(
       // The busy answer left no receipt, so the same command runs once the claim is free.
       expect(
         accepted(
-          runNow({ actor: s.actor, taskId: task.id, commandId: manual, now: s.time.wall, store: s.store }),
+          runNow({
+            actor: s.actor,
+            taskId: task.id,
+            commandId: manual,
+            now: s.time.wall,
+            store: s.store,
+          }),
           "scheduledTrigger",
         ).trigger.source,
       ).toBe("manual");

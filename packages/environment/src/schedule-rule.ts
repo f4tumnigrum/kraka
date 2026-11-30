@@ -66,7 +66,10 @@ export function nextCalendarSlot(rule: Calendar, afterUtcMs: number): number | n
   for (let day = -1; day <= 9; day++) {
     const date = midnight + day * dayMs;
     if (rule.weekdays && !rule.weekdays.includes(new Date(date).getUTCDay())) continue;
-    const [earliest] = localInstants(rule.zone, date + rule.hour * 3_600_000 + rule.minute * 60_000);
+    const [earliest] = localInstants(
+      rule.zone,
+      date + rule.hour * 3_600_000 + rule.minute * 60_000,
+    );
     if (earliest !== undefined && earliest > afterUtcMs) return earliest;
   }
   return null;
@@ -87,7 +90,18 @@ export function resolveRule(
     case "calendar":
       return zoneOffsetMs(hostZone, wallNow) === null
         ? { kind: "refused", reason: "zoneUnresolved" }
-        : { kind: "ok", rule: { ...input, zone: hostZone } };
+        : {
+            kind: "ok",
+            rule: {
+              kind: "calendar",
+              zone: hostZone,
+              hour: input.hour,
+              minute: input.minute,
+              ...(input.weekdays
+                ? { weekdays: [...new Set(input.weekdays)].sort((a, b) => a - b) }
+                : {}),
+            },
+          };
     case "once": {
       const at = Date.parse(input.at);
       return Number.isSafeInteger(at) && at > wallNow

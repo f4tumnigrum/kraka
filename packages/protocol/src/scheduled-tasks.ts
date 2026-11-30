@@ -39,8 +39,9 @@ const weekdays = v.pipe(
   v.array(v.pipe(v.number(), v.safeInteger(), v.minValue(0), v.maxValue(6))),
   v.minLength(1),
   v.maxLength(7),
-  v.check((days) => new Set(days).size === days.length, "Weekdays must be distinct"),
-  v.description("Sunday is 0. An omitted list means every day."),
+  v.description(
+    "Sunday is 0. An omitted list means every day. The environment saves the days distinct and in order.",
+  ),
 );
 const interval = v.strictObject({
   kind: v.literal("interval"),

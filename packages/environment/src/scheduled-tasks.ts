@@ -50,6 +50,8 @@ export const scheduledTaskTables = `
 CREATE TABLE IF NOT EXISTS scheduled_tasks(id TEXT PRIMARY KEY,project TEXT NOT NULL,state TEXT NOT NULL,format INTEGER NOT NULL,rule TEXT NOT NULL,changed TEXT NOT NULL,data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS scheduled_triggers(task TEXT NOT NULL,key TEXT NOT NULL,round TEXT,open INTEGER NOT NULL,changed TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(task,key));
 CREATE INDEX IF NOT EXISTS scheduled_triggers_open ON scheduled_triggers(task) WHERE open=1;
+CREATE INDEX IF NOT EXISTS scheduled_tasks_changed ON scheduled_tasks(CAST(changed AS INTEGER));
+CREATE INDEX IF NOT EXISTS scheduled_triggers_changed ON scheduled_triggers(CAST(changed AS INTEGER));
 CREATE TABLE IF NOT EXISTS scheduled_due(task TEXT PRIMARY KEY,revision TEXT NOT NULL,due INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS scheduled_due_time ON scheduled_due(due,task);
 `;
@@ -120,7 +122,10 @@ export type ScanReport =
     };
 
 /** Fills the choices a request left out from the saved task, or with no preference. */
-export const selectionOf = (input: Create["selection"], old?: ScheduleSelection): ScheduleSelection => ({
+export const selectionOf = (
+  input: Create["selection"],
+  old?: ScheduleSelection,
+): ScheduleSelection => ({
   instanceId: input?.instanceId === undefined ? (old?.instanceId ?? null) : input.instanceId,
   model: input?.model === undefined ? (old?.model ?? null) : input.model,
   workspace: input?.workspace ?? old?.workspace ?? "projectRoot",
@@ -173,7 +178,8 @@ function observeRound(store: FirstSendStore, roundId: string): ScheduledRound | 
       state = "succeeded";
       break;
     case "endedEarly":
-      state = phase.reason === "failed" ? "failed" : phase.reason === "stopped" ? "stopped" : "unknown";
+      state =
+        phase.reason === "failed" ? "failed" : phase.reason === "stopped" ? "stopped" : "unknown";
       break;
     case "interrupted":
       state = "failed";
@@ -187,9 +193,11 @@ function observeRound(store: FirstSendStore, roundId: string): ScheduledRound | 
       break;
   }
   const root =
-    "root" in phase ? phase.root : phase.kind === "unobserved" && "root" in phase.seen
-      ? phase.seen.root
-      : null;
+    "root" in phase
+      ? phase.root
+      : phase.kind === "unobserved" && "root" in phase.seen
+        ? phase.seen.root
+        : null;
   return {
     state,
     place: round.place,
@@ -209,16 +217,26 @@ export class ScheduledTasks {
   authorize: ScheduleAuthorization = () => false;
   hooks: ScheduleHooks = {};
   /** Runs after a dispatch commits. The writer starts the thread pump or the worktree preparation. */
-  dispatched: ((outcome: Extract<DueOutcome, { kind: "recorded" }>, commandId: CommandId) => void) | null =
-    null;
+  dispatched:
+    | ((outcome: Extract<DueOutcome, { kind: "recorded" }>, commandId: CommandId) => void)
+    | null = null;
   private readonly claims = new Set<string>();
   private readonly listeners = new Set<() => void>();
   private hint: { due: number | null; readAt: number } | null = null;
-  private open: number | null = null;
+  /** Triggers whose round is still being followed. Zero lets every journal wake return at once. */
+  private open: number;
   private scanning = false;
   private following = false;
   constructor(readonly store: FirstSendStore) {
+    this.open = this.countOpen();
     store.sync.subscribe(() => this.follow());
+  }
+  private countOpen() {
+    return (
+      this.db
+        .query<{ n: number }, []>("SELECT COUNT(*) n FROM scheduled_triggers WHERE open=1")
+        .get()?.n ?? 0
+    );
   }
   private get db() {
     return this.store.db;
@@ -232,7 +250,6 @@ export class ScheduledTasks {
   }
   private published() {
     this.hint = null;
-    this.open = null;
     for (const listener of this.listeners) listener();
   }
   /** Invalidates the due hint. The next scan reads the durable index. */
@@ -360,6 +377,7 @@ export class ScheduledTasks {
         trigger.taskId,
         key,
       ]);
+    this.open = this.countOpen();
     return v.parse(ScheduledTriggerSchema, { ...trigger, changed });
   }
 
@@ -374,52 +392,61 @@ export class ScheduledTasks {
   ) {
     return this.db.transaction(() => {
       const position = this.position();
-      const after = filter.after === undefined ? -1n : BigInt(filter.after);
+      const { after } = filter;
       const tasks: ScheduledTask[] = [];
       const triggers: ScheduledTrigger[] = [];
-      const seen = new Map<string, boolean>();
+      const seen = new Map<string, ScheduledTask | null>();
+      /** The task when this reader may see it. A damaged row stays in the table and out of every page. */
       const admit = (id: string) => {
-        const known = seen.get(id);
-        if (known !== undefined) return known;
-        let task: ScheduledTask | null = null;
+        let task = seen.get(id);
+        if (task !== undefined) return task;
         try {
           task = this.read(id)?.task ?? null;
         } catch {
-          // A damaged row stays in the table and out of every page.
+          task = null;
         }
-        const shown =
-          !!task &&
-          (filter.projectId === null || task.projectId === filter.projectId) &&
-          visible(task);
-        seen.set(id, shown);
         if (
-          shown &&
           task &&
-          BigInt(task.changed) > after &&
-          (filter.after !== undefined || filter.inactive || task.state === "active")
+          !((filter.projectId === null || task.projectId === filter.projectId) && visible(task))
         )
-          tasks.push(task);
-        return shown;
+          task = null;
+        seen.set(id, task);
+        return task;
       };
-      for (const { id } of this.db
-        .query<{ id: string }, []>("SELECT id FROM scheduled_tasks ORDER BY rowid")
-        .all())
-        admit(id);
-      for (const row of this.db
-        .query<{ task: string; data: string; changed: string }, []>(
-          "SELECT task,data,changed FROM scheduled_triggers ORDER BY rowid",
-        )
-        .all()) {
-        if (BigInt(row.changed) <= after || !admit(row.task)) continue;
-        const trigger = v.parse(ScheduledTriggerSchema, {
-          ...JSON.parse(row.data),
-          changed: row.changed,
-        });
-        // A first page shows each task's latest trigger. Later pages carry every change.
-        const task = tasks.find((item) => item.id === row.task);
-        if (filter.after !== undefined || (task && sameKey(task.lastTrigger, trigger.key)))
-          triggers.push(trigger);
+      if (after === undefined) {
+        // A first page shows the listed tasks and each one's latest trigger.
+        const rows = this.db
+          .query<{ id: string }, []>(
+            `SELECT id FROM scheduled_tasks ${filter.inactive ? "" : "WHERE state='active'"} ORDER BY rowid`,
+          )
+          .all();
+        for (const { id } of rows) {
+          const task = admit(id);
+          if (!task) continue;
+          tasks.push(task);
+          const latest = task.lastTrigger && this.readTrigger(id, task.lastTrigger);
+          if (latest) triggers.push(latest);
+        }
+        return { position, tasks, triggers };
       }
+      // A later page carries every row changed after the reader's position, deleted tasks included.
+      for (const { id } of this.db
+        .query<{ id: string }, [string]>(
+          "SELECT id FROM scheduled_tasks WHERE CAST(changed AS INTEGER)>CAST(? AS INTEGER) ORDER BY CAST(changed AS INTEGER)",
+        )
+        .all(after)) {
+        const task = admit(id);
+        if (task) tasks.push(task);
+      }
+      for (const row of this.db
+        .query<{ task: string; data: string; changed: string }, [string]>(
+          "SELECT task,data,changed FROM scheduled_triggers WHERE CAST(changed AS INTEGER)>CAST(? AS INTEGER) ORDER BY CAST(changed AS INTEGER)",
+        )
+        .all(after))
+        if (admit(row.task))
+          triggers.push(
+            v.parse(ScheduledTriggerSchema, { ...JSON.parse(row.data), changed: row.changed }),
+          );
       return { position, tasks, triggers };
     })();
   }
@@ -517,32 +544,26 @@ export class ScheduledTasks {
     const { commandId } = context;
     const current = this.read(payload.taskId);
     if (!current) return this.refuse(commandId, { kind: "notFound" });
-    const receipt = recordCommand(
-      context,
-      operation,
-      payload,
-      scheduleTarget(current.task),
-      () => {
-        const stored = this.read(payload.taskId);
-        if (!stored || stored.task.state === "deleted")
-          return this.refuse(commandId, { kind: "notFound" });
-        if (stored.task.version !== payload.expectedVersion)
-          return this.refuse(commandId, {
-            kind: "scheduleConflict",
-            taskId: stored.task.id,
-            current: stored.task,
-          });
-        const changed = change(stored, this.clock.wall());
-        if ("kind" in changed) return this.refuse(commandId, changed);
-        if (Bun.deepEquals(changed.task, stored.task)) return this.taskResult(stored.task);
-        return this.taskResult(
-          this.save(
-            { ...changed.task, version: next(stored.task.version) },
-            changed.rule && !Bun.deepEquals(changed.rule, stored.rule) ? { rule: changed.rule } : {},
-          ),
-        );
-      },
-    );
+    const receipt = recordCommand(context, operation, payload, scheduleTarget(current.task), () => {
+      const stored = this.read(payload.taskId);
+      if (!stored || stored.task.state === "deleted")
+        return this.refuse(commandId, { kind: "notFound" });
+      if (stored.task.version !== payload.expectedVersion)
+        return this.refuse(commandId, {
+          kind: "scheduleConflict",
+          taskId: stored.task.id,
+          current: stored.task,
+        });
+      const changed = change(stored, this.clock.wall());
+      if ("kind" in changed) return this.refuse(commandId, changed);
+      if (Bun.deepEquals(changed.task, stored.task)) return this.taskResult(stored.task);
+      return this.taskResult(
+        this.save(
+          { ...changed.task, version: next(stored.task.version) },
+          changed.rule && !Bun.deepEquals(changed.rule, stored.rule) ? { rule: changed.rule } : {},
+        ),
+      );
+    });
     this.published();
     return receipt;
   }
@@ -581,6 +602,8 @@ export class ScheduledTasks {
         ...task,
         scheduleRevision: next(task.scheduleRevision),
         nextDueAt: rule && task.enabled ? firstDue(rule, now) : null,
+        // A new rule or target puts a finished one-time task back on the active list.
+        state: task.state === "retired" ? "active" : task.state,
       },
     };
   }
@@ -656,7 +679,11 @@ export class ScheduledTasks {
         commandId,
         payload: { threadId, content },
       };
-      receipt = applyInputCommand({ actor, transaction: this.store, command: command as SendInput });
+      receipt = applyInputCommand({
+        actor,
+        transaction: this.store,
+        command: command as SendInput,
+      });
     } else {
       const chosen = this.driver?.choose(task.projectId, task.selection, task.creator);
       if (!chosen) return failed("selectionUnavailable");
@@ -730,7 +757,10 @@ export class ScheduledTasks {
         "SELECT data FROM scheduled_triggers WHERE task=? AND open=1 ORDER BY rowid",
       )
       .all(taskId)) {
-      const { dispatch } = v.parse(v.omit(ScheduledTriggerSchema, ["changed"]), JSON.parse(row.data));
+      const { dispatch } = v.parse(
+        v.omit(ScheduledTriggerSchema, ["changed"]),
+        JSON.parse(row.data),
+      );
       if (dispatch.kind !== "queued" || dispatch.threadId !== threadId) continue;
       const round = observeRound(this.store, dispatch.roundId);
       if (round?.state === "queued" || round?.state === "unknown") return dispatch;
@@ -772,7 +802,8 @@ export class ScheduledTasks {
           changes: Partial<ScheduledTask> = {},
           selection: ScheduleSelection | null = null,
         ) => {
-          const round = dispatch.kind === "queued" ? observeRound(this.store, dispatch.roundId) : null;
+          const round =
+            dispatch.kind === "queued" ? observeRound(this.store, dispatch.roundId) : null;
           const trigger = this.saveTrigger(
             {
               taskId,
@@ -933,16 +964,13 @@ export class ScheduledTasks {
 
   /** Copies each open trigger's round outcome from the queue. A late result reaches only its own trigger. */
   follow(wallNow = this.clock.wall()) {
-    if (this.following) return;
+    // A wake can arrive after the store closed. With nothing open it never touches the database.
+    if (this.following || this.stopped || !this.open) return;
     if (this.db.inTransaction) {
       queueMicrotask(() => this.follow());
       return;
     }
-    this.open ??=
-      this.db
-        .query<{ n: number }, []>("SELECT COUNT(*) n FROM scheduled_triggers WHERE open=1")
-        .get()?.n ?? 0;
-    if (!this.open) return;
+
     this.following = true;
     let changed = false;
     try {
@@ -954,8 +982,7 @@ export class ScheduledTasks {
         if (trigger.dispatch.kind !== "queued") continue;
         const stored = this.read(trigger.taskId);
         let round = observeRound(this.store, trigger.dispatch.roundId);
-        const scheduledOnce =
-          trigger.key.kind === "scheduled" && stored?.task.rule.kind === "once";
+        const scheduledOnce = trigger.key.kind === "scheduled" && stored?.task.rule.kind === "once";
         if (
           round &&
           !settled(round) &&
@@ -1003,7 +1030,11 @@ export class ScheduledTasks {
     try {
       const stored = this.read(row.taskId);
       if (stored && this.driver)
-        await this.driver.prepare(stored.task.projectId, stored.task.selection, stored.task.creator);
+        await this.driver.prepare(
+          stored.task.projectId,
+          stored.task.selection,
+          stored.task.creator,
+        );
       return this.dispatchDue({
         taskId: row.taskId,
         expectedRevision: row.scheduleRevision,
@@ -1025,7 +1056,11 @@ export class ScheduledTasks {
     try {
       const stored = this.read(taskId);
       if (stored && this.driver)
-        await this.driver.prepare(stored.task.projectId, stored.task.selection, stored.task.creator);
+        await this.driver.prepare(
+          stored.task.projectId,
+          stored.task.selection,
+          stored.task.creator,
+        );
       return this.runNow({ ...input, now: now(), claimed: true });
     } finally {
       this.claims.delete(taskId);
