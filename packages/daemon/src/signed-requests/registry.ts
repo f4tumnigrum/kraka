@@ -12,6 +12,7 @@ import { branches } from "./branches";
 import { todo } from "./todos";
 import { attachment } from "./attachments";
 import { executor } from "./executor";
+import { forceStop } from "./force-stop";
 import { nativeSessions } from "./native-sessions";
 import { forgeRead } from "./forge";
 import { forgePulls } from "./forge-pulls";
@@ -100,6 +101,8 @@ const routes = new Map<
   route("preview.resize", preview),
   route("preview.takeControl", preview),
   route("preview.watch", preview),
+  route("round.forceStop", forceStop),
+  route("round.forceStopStatus", forceStop),
   route("round.readStop", roundControl),
   route("round.stop", roundControl),
   route("settings.read", settings),
