@@ -55,6 +55,9 @@ type Installed = {
   listBranches: (
     request: Extract<SignedRequest, { method: "git.listBranches" }>,
   ) => Promise<CommandReceipt>;
+  resolveInstances: (
+    request: Extract<SignedRequest, { method: "thread.launchChildren" }>,
+  ) => Promise<void>;
 };
 export type PreviewToolExecution = {
   receipt: CommandReceipt;
@@ -310,6 +313,24 @@ export class ExecutorToolHost {
           )
           .immediate(),
       listBranches: (request) => this.listBranches(grant, owner, request),
+      // The launch itself is one transaction and reads only instances already resolved for the
+      // project directory. Another thread's checkout may have been the last one resolved.
+      resolveInstances: async (request) => {
+        if (!this.access.ceiling(owner, { kind: "thread", threadId: thread.id }, "thread.send"))
+          return;
+        const chosen = new Set(
+          request.payload.items
+            .filter((item) => item.projectId === thread.projectId)
+            .map(
+              (item) =>
+                item.instanceId ??
+                this.executors.registry.defaultFor(item.projectId) ??
+                selection.reg.instanceId,
+            ),
+        );
+        for (const instance of chosen)
+          await this.executors.lookup(instance, owner, thread.projectId).catch(() => null);
+      },
     };
     this.installed.set(grant.keyId, installed);
     const revoke = () => {
@@ -388,6 +409,11 @@ export class ExecutorToolHost {
       return execution;
     }
     if (request.method === "git.listBranches") return installed.listBranches(request);
+    if (
+      request.method === "thread.launchChildren" &&
+      !readReceipt(this.store.db, grant.principal.id, request.commandId)
+    )
+      await installed.resolveInstances(request);
     if (
       request.method === "thread.readChild" &&
       request.payload.waitMs &&

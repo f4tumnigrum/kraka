@@ -57,7 +57,7 @@ export class LocalDelegation {
         .all(parent, batch);
       const next = items.map((item) => ({ ...item, mode }));
       if (original.length) return Bun.deepEquals(original, next) ? "unchanged" : "conflict";
-      items.forEach((item, position) =>
+      for (const [position, item] of items.entries())
         db.run("INSERT INTO child_launch_plans VALUES(?,?,?,?,?,?)", [
           parent,
           batch,
@@ -65,8 +65,7 @@ export class LocalDelegation {
           item.command,
           mode,
           item.ceiling,
-        ]),
-      );
+        ]);
       return "stored";
     })();
   }
