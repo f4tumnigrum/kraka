@@ -18,7 +18,6 @@ const permissions = {
   "project.clone": "workspace.change",
   "project.creation": "thread.view",
   "project.cancelCreation": "workspace.change",
-  "project.list": "thread.view",
   "project.scratch": "thread.send",
 } as const;
 export const projects: Handler<Method> = (req, context) => {
@@ -26,7 +25,22 @@ export const projects: Handler<Method> = (req, context) => {
   const { principal: actor, store } = context;
   const { commandId } = req;
   const environment = { kind: "environment" as const, environmentId: actor.environmentId };
-  const allowed = () => context.active() && actor.allows(permissions[req.method], environment);
+  /**
+   * The scope an answer is disclosed under, checked again while it is on its way. A project list
+   * is judged by the projects it holds: each must still be visible to the reader. Every other
+   * method keeps its right at the environment.
+   */
+  function disclosure(result: CommandReceipt) {
+    if (req.method !== "project.list")
+      return () => context.active() && actor.allows(permissions[req.method], environment);
+    const listed =
+      result.kind === "accepted" && result.result.kind === "projectList"
+        ? result.result.projects.map((project) => project.id)
+        : [];
+    return () =>
+      context.active() &&
+      listed.every((projectId) => actor.allows("thread.view", { kind: "project", projectId }));
+  }
   const ctx = { actor, commandId, transaction: store };
   async function execute(
     request: Extract<SignedRequest, { method: Method }>,
@@ -58,6 +72,7 @@ export const projects: Handler<Method> = (req, context) => {
     (result) => {
       if (!context.active()) return;
       // A project list can outgrow one control frame, so every answer takes the logical path.
+      const allowed = disclosure(result);
       if (result.kind === "accepted" && allowed()) context.disclose(result, allowed);
       else
         context.peer.control(

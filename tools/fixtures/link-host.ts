@@ -2,17 +2,16 @@ import { realpathSync } from "node:fs";
 import { copyFile, cp, mkdir, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import {
+  DEFAULT_DEVICE_PERMISSIONS,
   ExecutorInstanceIdSchema,
   RouteIdSchema,
   canonicalJson,
-  type EnvironmentId,
   type PrincipalId,
   type ProjectId,
   type ThreadId,
 } from "@kraka/protocol";
 import * as v from "valibot";
 import { openDeviceCredentials, SqliteThreadCache } from "../../packages/cli-client/src";
-import { formatThreadLink } from "../../packages/client-runtime/src";
 import {
   observeNativeThread,
   type InstalledThread,
@@ -21,7 +20,7 @@ import { buildPeer } from "./codex-turn";
 import { accepted, productRoot } from "./first-send";
 import { handoffHost, type Site } from "./handoff-host";
 import { hostRelease, installedDirectory } from "./installed";
-import { commandId } from "./paired-project";
+import { approve, beginApplication, commandId, invite } from "./paired-project";
 import { installArtifact } from "../package-release";
 
 function git(cwd: string, ...args: string[]) {
@@ -201,32 +200,40 @@ export async function linkHost(dir: string, publicOrigin?: string) {
             "threadChanged",
           ),
         ),
-      /** The first page of the project's archived list, each row with its application link. */
-      archivedList: (threadId: ThreadId, projectId: ProjectId) =>
-        ownerThread(threadId, async (client) => {
-          const { page } = accepted(
-            await client.rpc("thread.readPage", {
-              query: { kind: "archived", projectId },
-              continuation: null,
-            }),
-            "threadPage",
+      /**
+       * Pair a desktop profile as its own device on one project, with the default rights there
+       * and nothing at the environment.
+       */
+      async pairProfileOn(profileDir: string, projectId: ProjectId) {
+        const device = await openDeviceCredentials(join(profileDir, "device.sqlite"));
+        try {
+          const application = await beginApplication(
+            device,
+            new URL(host.publication.endpoint.replace(/^ws/, "http")).origin,
+            host.identity,
+            projectId,
+            await invite(owner, projectId),
+            [...DEFAULT_DEVICE_PERMISSIONS],
           );
-          return page.rows.map((row) => ({
-            ...row,
-            link: formatThreadLink({
-              environmentId: page.verifiedAt.environmentId,
-              threadId: row.summary.threadId,
-            }),
-          }));
-        }),
-      /** Let a device principal read every project of the environment, as `project.list` requires. */
-      async grantEnvironmentView(principalId: PrincipalId, environmentId: EnvironmentId) {
+          try {
+            await approve(owner, application.pending);
+            application.socket.send(await application.proof());
+            return application.finish(await application.socket.result());
+          } finally {
+            application.socket.close();
+          }
+        } finally {
+          device.close();
+        }
+      },
+      /** Let a device principal also read one more project and its threads. */
+      async grantProjectView(principalId: PrincipalId, projectId: ProjectId) {
         accepted(
           await owner.request({
             method: "access.grant",
             commandId: commandId(),
             payload: {
-              target: { kind: "environment", environmentId },
+              target: { kind: "project", projectId },
               principalId,
               permission: "thread.view",
               modeCeiling: "ask",

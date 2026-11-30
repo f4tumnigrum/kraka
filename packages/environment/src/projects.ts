@@ -266,11 +266,13 @@ export class ProjectCreations {
       project: scratchProject(this.store.db, this.store.writer),
     }));
   }
+  /**
+   * The projects this reader may view, by a grant on the project or one it inherits. Pairing on a
+   * project grants nothing at the environment, so no environment right is asked for. A reader
+   * without any visible project gets an empty list, the same answer as an empty environment.
+   */
   list(actor: LocalActor, commandId: CommandId): CommandReceipt {
-    if (
-      actor.environmentId !== this.store.writer.environmentId ||
-      !actor.allows("thread.view", this.target)
-    )
+    if (actor.environmentId !== this.store.writer.environmentId)
       return reject(commandId, "notFound");
     const projects = this.store.db
       .query<{ data: string }, [string]>(
