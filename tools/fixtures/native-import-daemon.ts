@@ -84,6 +84,7 @@ export async function importHarness(
   projectDirectory: string,
   families: readonly ExecutorFamily[] | undefined,
   registrations: (store: FirstSendStore) => readonly object[],
+  replica: { timeline?: boolean } = {},
 ) {
   const clean: (() => Promise<void> | void)[] = [];
   const close = async () => {
@@ -152,6 +153,7 @@ export async function importHarness(
           replicas.push(
             await connectReplica(writer.instance.endpoint, pairing.identity, pairing.owner, cache, {
               minor: 2,
+              ...replica,
             }),
           );
       } catch (error) {

@@ -30,3 +30,4 @@ export { workflows } from "./workflows";
 export { workspaceMoves } from "./workspace-moves";
 export { worktreeLifecycle } from "./worktree-lifecycle";
 export { worktrees } from "./worktrees";
+export { workspaceFiles } from "./workspace-files";

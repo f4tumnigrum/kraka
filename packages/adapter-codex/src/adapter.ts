@@ -3,6 +3,13 @@ import { discoverCodexHistory } from "./history";
 import * as v from "valibot";
 import { rewindCodex } from "./rollback";
 import { forkCodex, revertCodex } from "./session-actions";
+import { codexInput } from "./input";
+import {
+  codexDynamicTools,
+  codexToolBridge,
+  toolRefusal,
+  type CodexToolBridge,
+} from "./tools-bridge";
 import {
   NativeRootTurnIdSchema,
   PermissionModeSchema,
@@ -87,6 +94,10 @@ export class CodexSessionHandle {
   /** One manual compact at a time, kept until the handle closes so late proof finds its delivery. */
   readonly compactions = new Map<DeliveryId, { watch: CompactionWatch; reported: Compact }>();
   policyState: CodexPolicyState;
+  /** Installed by the environment for this attempt. Calls before that are refused, not dropped. */
+  tools: CodexToolBridge | null = null;
+  /** What `turn/start` may carry besides text, from this instance's published rows. */
+  accepts = { image: false, file: false };
   busy = false;
   closed = false;
   lost: Error | null = null;
@@ -105,6 +116,7 @@ export class CodexSessionHandle {
     quotaAccount?: string | null,
     readonly history?: { path: string; root: string } | null,
     mode = "ask",
+    readonly openedModel: string | null = null,
   ) {
     this.policyState = codexPolicy(mode);
     this.binding = { sessionId: nativeSessionId, attemptId };
@@ -131,8 +143,13 @@ export class CodexSessionHandle {
       }
       if (!this.busy && !this.compactions.size) return;
       const frame = notification(method, params, this.secrets);
-      if (!frame || frame.threadId !== nativeSessionId) return;
+      if (!frame) return;
       const entry = { frame, ordinal, observedAt };
+      if (frame.threadId !== nativeSessionId) {
+        // A native child reports on its own thread. Only the roots of threads this turn named count.
+        if ("turn" in frame && this.state?.children?.has(frame.threadId)) this.accept(entry);
+        return;
+      }
       this.maintenance(entry);
       if (!this.busy) return;
       if (this.state) this.accept(entry);
@@ -140,6 +157,23 @@ export class CodexSessionHandle {
     };
     rpc.onRequest = (method, params, id, ordinal) => {
       if (!this.busy || this.closed) return false;
+      if (method === "item/tool/call") {
+        if (capabilities.provideTools.kind !== "native") return false;
+        const call = object(params);
+        // The reply is the environment's own receipt. A call for another thread or turn gets none.
+        const answer =
+          call.threadId !== nativeSessionId || !this.state || call.turnId !== this.state.root
+            ? Promise.resolve(toolRefusal("The call does not belong to this turn"))
+            : this.tools
+              ? this.tools.call(call)
+              : Promise.resolve(toolRefusal("No tools are installed for this attempt"));
+        void answer
+          .then((result) => this.rpc.respond(id, result))
+          .catch(() => {
+            /* The connection reports its own loss. */
+          });
+        return true;
+      }
       const capability =
         method === "item/commandExecution/requestApproval"
           ? "requestCommandApproval"
@@ -373,15 +407,19 @@ export class CodexSessionHandle {
     model: SessionSetup["model"],
   ) {
     if (this.busy || command.attemptId !== this.attemptId) return denied("invalidState");
-    if (command.input.attachments.length || command.input.references.length)
-      return denied("unsupported");
+    if (command.input.references.length) return denied("unsupported");
+    const input = await codexInput(command.input, command.carriers, this.accepts);
+    if (!input) return denied("unsupported", "An attachment cannot be sent as it was uploaded");
+    if (this.busy) return denied("invalidState");
     this.busy = true;
     try {
       const r = object(
         await this.rpc.request("turn/start", {
           threadId: this.nativeSessionId,
           clientUserMessageId: command.deliveryId,
-          input: [{ type: "text", text: command.input.text, text_elements: [] }],
+          input,
+          // A model selected after the thread opened overrides it from this turn on.
+          ...(this.openedModel !== model.id && { model: model.id }),
           ...model.options,
         }),
       );
@@ -474,6 +512,8 @@ export class CodexSessionHandle {
   async close() {
     this.callbacks.clear();
     this.closed = true;
+    this.tools?.close();
+    this.tools = null;
     this.wake.resolve();
     this.owner?.release();
     await this.rpc.close();
@@ -496,6 +536,7 @@ export function createCodexAdapter(
   const handles = new WeakMap<CodexSessionHandle, SessionSetup["model"]>();
   const setups = new WeakMap<CodexSessionHandle, SessionSetup>();
   const advertised = (method: string) => probe.nativeMethods?.includes(method) === true;
+  const tools = probe.declaration.matrix.provideTools.kind === "native" ? codexDynamicTools : null;
   const matches = (i: AdapterInstance) =>
     i.family === instance.family && i.instanceId === instance.instanceId;
   const owns = (s: Session) =>
@@ -527,7 +568,7 @@ export function createCodexAdapter(
       return denied("invalidCapabilitySnapshot");
     if (
       cmd.capability === "generateText" ||
-      probe.declaration.matrix[cmd.capability].kind !== "native"
+      probe.declaration.matrix[cmd.capability].kind === "unsupported"
     )
       return denied("unsupported");
     if (!("handle" in target)) {
@@ -632,6 +673,36 @@ export function createCodexAdapter(
         return denied("invalidState", "Session cost unavailable");
       }
     }
+    if (cmd.kind === "service" && cmd.request.kind === "provideTools") {
+      const bridge = codexToolBridge(cmd.request.tools);
+      if (!bridge) return denied("invalidState", "Unusable tool configuration");
+      h.tools?.close();
+      h.tools = bridge;
+      return ok({ kind: "service", result: { installed: cmd.request.tools.map((t) => t.name) } });
+    }
+    if (
+      cmd.kind === "service" &&
+      (cmd.request.kind === "changeModel" || cmd.request.kind === "setModelOptions")
+    ) {
+      // `turn/start` carries the model and its options, so a change applies from the next turn.
+      const current = handles.get(h);
+      if (!current || h.busy) return denied("invalidState", "The turn has already been sent");
+      const next = selectedModel(
+        probe.models,
+        cmd.request.kind === "changeModel"
+          ? cmd.request.model
+          : { id: current.id, options: cmd.request.options },
+      );
+      if (!next) return denied("unsupported", "The catalog does not offer this selection");
+      handles.set(h, next);
+      return ok({
+        kind: "service",
+        result:
+          cmd.request.kind === "changeModel"
+            ? { model: cmd.request.model, effectiveAt: "nextTurn" }
+            : { options: cmd.request.options, effectiveAt: "nextTurn" },
+      });
+    }
     if (cmd.kind === "service" && cmd.request.kind === "compact")
       return h.compact(cmd.deliveryId, cmd.request.threadId, cmd.request.instructions);
     if (cmd.kind === "setPermission") {
@@ -680,6 +751,7 @@ export function createCodexAdapter(
           setup.permission.selected,
           null,
           probe.historyRoot,
+          tools,
         );
         if (fresh.nativeSessionId === h.nativeSessionId)
           return denied("unsafeToRetry", "Codex returned the old thread");
@@ -764,17 +836,20 @@ export function createCodexAdapter(
       try {
         if (cmd.kind === "stop") await stopBoundRoot(h, cmd.attemptId, state.root);
         else {
-          if (
-            cmd.mode !== "insertCurrent" ||
-            cmd.input.attachments.length ||
-            cmd.input.references.length
-          )
+          if (cmd.mode !== "insertCurrent" || cmd.input.references.length)
             return denied("unsupported");
+          const attached = probe.declaration.matrix.steerCurrentWithAttachments.kind === "native";
+          const input = await codexInput(cmd.input, cmd.carriers, {
+            image: attached && h.accepts.image,
+            file: attached && h.accepts.file,
+          });
+          if (!input)
+            return denied("unsupported", "An attachment cannot be sent as it was uploaded");
           const reply = object(
             await h.rpc.request("turn/steer", {
               threadId: h.nativeSessionId,
               expectedTurnId: state.root,
-              input: [{ type: "text", text: cmd.input.text, text_elements: [] }],
+              input,
             }),
           );
           if (reply.turnId !== state.root)
@@ -794,8 +869,7 @@ export function createCodexAdapter(
       }
     }
     const model = handles.get(target.handle);
-    if (cmd.kind !== "deliverInput" || cmd.capability !== "submitTextInput" || !model)
-      return denied("unsupported");
+    if (cmd.kind !== "deliverInput" || !model) return denied("unsupported");
     return target.handle.deliver(cmd, model);
   }
   return {
@@ -821,7 +895,7 @@ export function createCodexAdapter(
       try {
         rpc = new CodexConnection(launch);
         const owner = new OwnedChild(rpc.child, epoch + 1, now);
-        if ((await rpc.initialize()) !== probe.nativeHome)
+        if ((await rpc.initialize(tools !== null)) !== probe.nativeHome)
           throw new NativeError("invalidState", "Codex history location changed");
         const account = object(await rpc.request("account/read", { refreshToken: false }));
         if (
@@ -837,6 +911,7 @@ export function createCodexAdapter(
           setup.permission.selected,
           resume,
           probe.historyRoot,
+          tools,
         );
         const handle = new CodexSessionHandle(
           rpc,
@@ -850,7 +925,12 @@ export function createCodexAdapter(
           probe.quotaAccount,
           history,
           setup.permission.selected,
+          model.id,
         );
+        handle.accepts = {
+          image: probe.declaration.matrix.submitImageInput.kind !== "unsupported",
+          file: probe.declaration.matrix.submitFileInput.kind !== "unsupported",
+        };
         handle.owner = owner;
         owner.bind(handle.binding);
         handles.set(handle, model);

@@ -2,6 +2,7 @@ import { serviceCommand } from "./service";
 import { desktopStart } from "./desktop-start";
 import { run as terminal } from "./terminal";
 import { worktreeWorkerCommand, runWorktreeWorker } from "@kraka/environment";
+import { acpToolRelayCommand, runAcpToolRelay } from "@kraka/adapter-acp";
 import { claudeHistoryCommand, runClaudeHistoryWorker } from "@kraka/adapter-claude-code";
 import { accessCli } from "../access";
 import {
@@ -23,6 +24,7 @@ import { run as start } from "./start";
 import { run as follow } from "./thread-follow";
 
 const commands: [string, (args: string[]) => Promise<unknown>][] = [
+  [acpToolRelayCommand, () => runAcpToolRelay()],
   [claudeHistoryCommand, (args) => runClaudeHistoryWorker(args[0])],
   [worktreeWorkerCommand, (args) => runWorktreeWorker(args[0])],
   ["access", accessCli],

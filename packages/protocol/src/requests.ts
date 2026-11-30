@@ -71,6 +71,9 @@ import {
   WorkspaceSearchResultSchema,
   WriteWorkspaceFileSchema,
   WorkspaceWriteResultSchema,
+  OpenWorkspaceEditorSchema,
+  WorkspaceEditorLaunchSchema,
+  WorkspaceRefusalSchema,
 } from "./workspace";
 import {
   BranchCheckoutSchema,
@@ -768,11 +771,7 @@ export const REQUEST_METHODS = {
     "workspace.openEditor",
     "workspace.change",
     "workspace",
-    v.strictObject({
-      ...ReadWorkspaceFileSchema.entries,
-      line: positiveCounter,
-      column: positiveCounter,
-    }),
+    OpenWorkspaceEditorSchema,
     ["thread.view"],
   ),
   readSecretReceipt: defineRequestMethod(
@@ -1733,6 +1732,7 @@ export const RequestResultSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("fileRead"), file: WorkspaceFileReadSchema }),
   v.strictObject({ kind: v.literal("fileWritten"), write: WorkspaceWriteResultSchema }),
   v.strictObject({ kind: v.literal("workspaceMatches"), search: WorkspaceSearchResultSchema }),
+  v.strictObject({ kind: v.literal("editorLaunch"), launch: WorkspaceEditorLaunchSchema }),
   v.strictObject({ kind: v.literal("secretReceipt"), receipt: SecretReceiptSchema }),
   v.strictObject({ kind: v.literal("checkoutObserved"), checkout: CheckoutResultSchema }),
   v.strictObject({ kind: v.literal("workspaceMove"), move: WorkspaceMoveSchema }),
@@ -1937,6 +1937,7 @@ export const CommandReceiptSchema = v.variant("kind", [
         ]),
       }),
       BranchOperationRefusalSchema,
+      WorkspaceRefusalSchema,
     ]),
   }),
   v.strictObject({

@@ -173,8 +173,49 @@ export const WorkspaceWriteResultSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("verified"), ...address, digest, bytes: count }),
   v.strictObject({ kind: v.picklist(["conflict", "unknown"]), ...address, reason: text }),
 ]);
+const position = v.pipe(count, v.minValue(1));
+export const OpenWorkspaceEditorSchema = v.strictObject({
+  ...address,
+  line: position,
+  column: position,
+});
+/** The host reports `launched` only after it holds the started process. */
+export const WorkspaceEditorLaunchSchema = v.strictObject({
+  ...address,
+  line: position,
+  column: position,
+  outcome: v.variant("kind", [
+    v.strictObject({ kind: v.literal("launched") }),
+    v.strictObject({ kind: v.literal("unknown"), reason: text }),
+  ]),
+});
+/** A refusal ends one file request and names the boundary that stopped it. */
+export const WorkspaceRefusalSchema = v.strictObject({
+  kind: v.literal("workspaceRefused"),
+  operation: v.picklist(["hostList", "list", "read", "search", "write", "openEditor"]),
+  reason: v.picklist([
+    "bindingUnavailable",
+    "outsideRoot",
+    "danglingLink",
+    "privatePath",
+    "missing",
+    "notFile",
+    "notDirectory",
+    "notText",
+    "unreadable",
+    "cursorInvalid",
+    "contentMismatch",
+    "editorUnavailable",
+  ]),
+});
 export type GitStatus = v.InferOutput<typeof GitStatusSchema>;
 export type WorkspaceFileRead = v.InferOutput<typeof WorkspaceFileReadSchema>;
+export type WorkspaceTarget = v.InferOutput<typeof WorkspaceTargetSchema>;
+export type WorkspaceDirectory = v.InferOutput<typeof WorkspaceDirectorySchema>;
+export type WorkspaceSearchResult = v.InferOutput<typeof WorkspaceSearchResultSchema>;
+export type WorkspaceWriteResult = v.InferOutput<typeof WorkspaceWriteResultSchema>;
+export type WorkspaceEditorLaunch = v.InferOutput<typeof WorkspaceEditorLaunchSchema>;
+export type WorkspaceRefusal = v.InferOutput<typeof WorkspaceRefusalSchema>;
 
 /** Resolve the grant on the project or thread. The directory identity must independently match its live binding. */
 export function workspaceAuthorizationTarget(target: v.InferOutput<typeof WorkspaceTargetSchema>) {

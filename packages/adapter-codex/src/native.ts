@@ -125,6 +125,26 @@ const item = v.variant("type", [
     clientId: v.optional(v.nullable(v.string())),
   }),
   v.object({
+    type: v.literal("reasoning"),
+    id: NativeItemIdSchema,
+    summary: v.optional(v.nullable(v.array(v.string()))),
+    content: v.optional(v.nullable(v.array(v.string()))),
+  }),
+  v.object({
+    type: v.literal("collabAgentToolCall"),
+    id: NativeItemIdSchema,
+    tool: v.string(),
+    status: v.optional(v.nullable(v.string())),
+    receiverThreadIds: v.optional(v.nullable(v.array(NativeSessionIdSchema))),
+  }),
+  v.object({
+    type: v.literal("subAgentActivity"),
+    id: NativeItemIdSchema,
+    agentThreadId: NativeSessionIdSchema,
+    agentPath: v.optional(v.nullable(v.string())),
+    kind: v.optional(v.nullable(v.string())),
+  }),
+  v.object({
     type: v.literal("contextCompaction"),
     id: NativeItemIdSchema,
     summary: v.optional(v.nullable(v.string())),
@@ -163,7 +183,34 @@ export function notification(method: string, raw: unknown, secrets: readonly str
       turn: parseTurn(p.turn, secrets),
     } as const;
   }
-  if (method === "item/agentMessage/delta" || method === "item/commandExecution/outputDelta") {
+  if (method === "turn/plan/updated") {
+    const p = v.parse(
+      v.object({
+        ...address,
+        explanation: v.optional(v.nullable(v.string())),
+        plan: v.array(v.object({ step: v.string(), status: v.string() })),
+      }),
+      raw,
+    );
+    return { method, ...p } as const;
+  }
+  if (method === "item/reasoning/summaryPartAdded") {
+    const p = v.parse(
+      v.object({
+        ...address,
+        itemId: NativeItemIdSchema,
+        summaryIndex: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
+      }),
+      raw,
+    );
+    return { method, ...p } as const;
+  }
+  if (
+    method === "item/agentMessage/delta" ||
+    method === "item/commandExecution/outputDelta" ||
+    method === "item/reasoning/summaryTextDelta" ||
+    method === "item/reasoning/textDelta"
+  ) {
     const p = v.parse(v.object({ ...address, itemId: NativeItemIdSchema, delta: v.string() }), raw);
     return { method, ...p } as const;
   }
@@ -176,6 +223,9 @@ export function notification(method: string, raw: unknown, secrets: readonly str
         "commandExecution",
         "fileChange",
         "contextCompaction",
+        "reasoning",
+        "collabAgentToolCall",
+        "subAgentActivity",
       ].includes(string(object(p.item).type))
     )
       return null;

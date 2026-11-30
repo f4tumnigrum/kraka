@@ -28,6 +28,7 @@ export type Fault =
   | "recovery"
   | "settings"
   | "project-settings"
+  | "workspace-files"
   | "worktree-lifecycle";
 export function launchWriter(
   stateDir: string,

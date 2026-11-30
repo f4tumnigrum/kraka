@@ -14,6 +14,8 @@ type Reply = {
 };
 export class PiRpc {
   readonly child;
+  /** Taken before the child exists. Nothing this child does is older. */
+  readonly startedAt: number;
   readonly exited;
   private readonly reader;
   private readonly pending = new Map<string, Reply>();
@@ -30,6 +32,7 @@ export class PiRpc {
     readonly epoch: number,
     trackProcess?: typeof trackWindowsProcess,
   ) {
+    this.startedAt = Date.now();
     this.child = spawn(launch.executable, args, {
       cwd: launch.cwd,
       env: launch.env,
@@ -202,7 +205,8 @@ export class PiRpc {
     });
     const timer = setTimeout(() => {
       timedOut = true;
-      wait.reject(new PiError("unsafeToRetry", "Pi RPC response timed out"));
+      // The command and its ID say which reply never came.
+      wait.reject(new PiError("unsafeToRetry", `Pi RPC response timed out (${command} ${id})`));
     }, timeout);
     try {
       void this.write({ ...params, type: command, id }).catch(wait.reject);
@@ -211,6 +215,32 @@ export class PiRpc {
       clearTimeout(timer);
       if (!timedOut || !accepted) this.pending.delete(id);
     }
+  }
+  /**
+   * Sends a command whose reply may outlive the caller's deadline. The observer hears the one
+   * matching reply whenever it arrives, or the loss of the connection. A repeated reply is dropped.
+   */
+  track(
+    command: string,
+    params: object,
+    settle: (
+      outcome: { kind: "ok"; data: unknown; position: number } | { kind: "rejected" | "lost" },
+    ) => void,
+  ) {
+    const id = `pi-${this.epoch}-${++this.sequence}`;
+    this.pending.set(id, {
+      command,
+      resolve: (data, position) => settle({ kind: "ok", data, position }),
+      reject: (error) =>
+        settle({
+          kind:
+            error instanceof PiError && error.reason === "operationRejected" ? "rejected" : "lost",
+        }),
+    });
+    void this.write({ ...params, type: command, id }).catch(() => {
+      if (this.pending.delete(id)) settle({ kind: "lost" });
+    });
+    return id;
   }
   close() {
     this.closing ??= this.shutdown();

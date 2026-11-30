@@ -170,6 +170,26 @@ jobs:
           path: .build/branch-operations.xml
           if-no-files-found: error
 
+      - name: Verify three ACP session action cases
+        shell: python
+        run: |
+          import os, pathlib, xml.etree.ElementTree as ET
+          root = ET.parse(pathlib.Path(os.environ["RUNNER_TEMP"]) / "acp-session-actions.xml")
+          cases = root.findall(".//testcase")
+          expected = ["1. Two capability profiles (J-6.2, J-6.5)",
+                      "2. Rejection before native dispatch (S-EXEC-003, S-EXEC-027)",
+                      "3. Negotiated compact and ordinary clear"]
+          assert sorted(c.get("name") for c in cases) == expected
+          assert all(c.find(tag) is None for c in cases for tag in ("skipped", "failure", "error"))
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: acp-session-actions-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/acp-session-actions.xml
+            ${{ runner.temp }}/acp-session-actions.log
+          if-no-files-found: error
+
       - name: Verify five native session import cases
         shell: python
         run: |
@@ -208,6 +228,25 @@ jobs:
           path: |
             ${{ runner.temp }}/codex-session-actions.xml
             ${{ runner.temp }}/codex-session-actions.log
+          if-no-files-found: error
+
+      - name: Verify two Codex full-row cases
+        shell: python
+        run: |
+          import os, pathlib, xml.etree.ElementTree as ET
+          root = ET.parse(pathlib.Path(os.environ["RUNNER_TEMP"]) / "codex-full-rows.xml")
+          cases = root.findall(".//testcase")
+          expected = ["1. A tool call and an uploaded image reach Codex through the daemon (CAP-EXEC-021)",
+                      "2. A newly chosen model opens the next turn, and its reasoning, plan and child work are kept"]
+          assert sorted(c.get("name") for c in cases) == expected
+          assert all(c.find(tag) is None for c in cases for tag in ("skipped", "failure", "error"))
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: codex-full-rows-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/codex-full-rows.xml
+            ${{ runner.temp }}/codex-full-rows.log
           if-no-files-found: error
 
       - name: Verify four Claude SDK cases
@@ -296,6 +335,46 @@ jobs:
         with:
           name: pi-rpc-turn-${{ matrix.os }}
           path: ${{ runner.temp }}/pi-rpc-turn.xml
+          if-no-files-found: error
+      - name: Verify three Pi session action cases
+        shell: python
+        run: |
+          import os, pathlib, xml.etree.ElementTree as ET
+          root = ET.parse(pathlib.Path(os.environ["RUNNER_TEMP"]) / "pi-session-actions.xml")
+          cases = root.findall(".//testcase")
+          expected = ["1. Model settings and imported branch (J-2.4, J-6.5)",
+                      "2. Reopening a file cannot revive its approval (S-EXEC-024)",
+                      "3. Manual compact and a fresh file (S-THREAD-029)"]
+          assert sorted(c.get("name") for c in cases) == expected
+          assert all(c.find(tag) is None for c in cases for tag in ("skipped", "failure", "error"))
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pi-session-actions-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/pi-session-actions.xml
+            ${{ runner.temp }}/pi-session-actions.log
+          if-no-files-found: error
+
+      - name: Verify four OpenCode history recovery cases
+        shell: python
+        run: |
+          import os, pathlib, xml.etree.ElementTree as ET
+          root = ET.parse(pathlib.Path(os.environ["RUNNER_TEMP"]) / "opencode-history-recovery.xml")
+          cases = root.findall(".//testcase")
+          expected = ["1. Recover the attached service (J-2.4, J-6.5)",
+                      "2. Recover an owned service",
+                      "3. History can promote an old observation",
+                      "4. Recover a compact result and clear (S-THREAD-029)"]
+          assert sorted(c.get("name") for c in cases) == expected
+          assert all(c.find(tag) is None for c in cases for tag in ("skipped", "failure", "error"))
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: opencode-history-recovery-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/opencode-history-recovery.xml
+            ${{ runner.temp }}/opencode-history-recovery.log
           if-no-files-found: error
 
       - name: Test the rest of the workspace

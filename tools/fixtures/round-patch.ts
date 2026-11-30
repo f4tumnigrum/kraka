@@ -186,7 +186,10 @@ export async function interruptedCapture(stage: "sealed" | "published", root = p
         db.close(true);
       }
       writeFileSync(join(repo, "version.txt"), "newer edit after seal");
-      const start = await s.restart(true);
+      // The restarted writer reports its capture stages too, and none of them is held.
+      b.hold = null;
+      const since = b.events.items.length;
+      const start = await s.restart(true, b);
       const reader = await s.patchReader(first.threadId);
       const { capture } = await finished(reader, first.roundId);
       const pair = comparison(capture);
@@ -211,6 +214,14 @@ export async function interruptedCapture(stage: "sealed" | "published", root = p
       assert.equal(git(repo, "rev-parse", "HEAD"), head);
       assert.equal(git(repo, "ls-files", "--stage"), index);
       assert.equal(readFileSync(join(repo, "version.txt"), "utf8"), "newer edit after seal");
+      // The round is finished when its capture commits. The writer removes that boundary's
+      // scratch directory afterwards and reports "settled" once it is gone.
+      await b.events.until(
+        (e) => e.id === hit.id && e.boundary === "after" && e.stage === "settled",
+        since,
+        undefined,
+        "the recovered capture to remove its scratch directory",
+      );
       const retained = retainedCaptureBytes(repo, s.state);
       assert.equal(retained.refs, 2);
       assert.ok(retained.objectBytes > 0);

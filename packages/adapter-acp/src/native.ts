@@ -3,22 +3,39 @@ import { NativeSessionIdSchema, NativeItemIdSchema, NativeRequestIdSchema } from
 import type { AdapterEventPayload, ApprovalAuthority } from "@kraka/environment";
 import type { RpcId } from "./rpc";
 import { AcpProtocolError } from "./transport";
+import { agentCapabilities } from "./negotiation";
 const text = v.pipe(v.string(), v.nonEmpty());
-const object = v.object({});
-const capabilities = v.object({
-  loadSession: v.optional(v.boolean(), false),
-  sessionCapabilities: v.optional(
-    v.object({ resume: v.optional(object), list: v.optional(object) }),
-  ),
-  promptCapabilities: v.optional(v.object({ image: v.optional(v.boolean(), false) })),
-});
 export const initialized = v.object({
   protocolVersion: v.literal(1),
-  agentCapabilities: capabilities,
+  agentCapabilities,
   agentInfo: v.optional(v.object({ name: text, version: text })),
   authMethods: v.optional(v.array(v.object({ id: text })), []),
 });
 export const newSession = v.object({ sessionId: NativeSessionIdSchema });
+/** A fresh session's reply is read leniently so that an unusable ID becomes a typed failure, not a lost connection. */
+export const freshSession = v.object({ sessionId: v.optional(v.unknown()) });
+const command = v.object({ name: text, description: v.optional(v.string()) });
+export type AcpCommand = v.InferOutput<typeof command>;
+const commands = v.object({ availableCommands: v.array(command) });
+const compaction = v.object({
+  compactionId: text,
+  status: v.picklist(["in_progress", "completed", "failed"]),
+  summary: v.optional(v.nullable(v.string())),
+  firstKeptEntryId: v.optional(v.nullable(v.string())),
+  reason: v.optional(v.nullable(text)),
+});
+const summaryChunk = v.object({
+  compactionId: text,
+  content: v.object({ type: v.literal("text"), text: v.string() }),
+});
+/** The result of the manual compact extension. It names its compaction and may already be terminal. */
+export const compactResult = v.object({
+  compactionId: text,
+  status: v.optional(v.picklist(["accepted", "in_progress", "completed", "failed"]), "accepted"),
+  summary: v.optional(v.nullable(v.string())),
+  firstKeptEntryId: v.optional(v.nullable(v.string())),
+  reason: v.optional(v.nullable(text)),
+});
 export const terminal = v.object({ stopReason: text });
 export const authMessage = "Sign in through the executor settings, CLI or application, then retry.";
 const option = v.object({ optionId: v.pipe(text, v.maxLength(256)), kind: text, name: text });
@@ -125,6 +142,38 @@ export function sessionUpdate(raw: unknown) {
         phase,
         input: data.title ? { command: data.title } : null,
         output: outputs?.join("") ?? null,
+      };
+    }
+    case "available_commands_update": {
+      const decoded = v.safeParse(commands, u);
+      if (!decoded.success) return null;
+      return {
+        kind: "commands" as const,
+        sessionId: p.sessionId,
+        commands: decoded.output.availableCommands,
+      };
+    }
+    case "compaction_update": {
+      const decoded = v.safeParse(compaction, u);
+      if (!decoded.success) return null;
+      return {
+        kind: "compaction" as const,
+        sessionId: p.sessionId,
+        compactionId: decoded.output.compactionId,
+        status: decoded.output.status,
+        summary: decoded.output.summary ?? null,
+        firstKeptEntryId: decoded.output.firstKeptEntryId ?? null,
+        reason: decoded.output.reason ?? null,
+      };
+    }
+    case "compaction_summary_chunk": {
+      const decoded = v.safeParse(summaryChunk, u);
+      if (!decoded.success) return null;
+      return {
+        kind: "compactionSummary" as const,
+        sessionId: p.sessionId,
+        compactionId: decoded.output.compactionId,
+        text: decoded.output.content.text,
       };
     }
     default:

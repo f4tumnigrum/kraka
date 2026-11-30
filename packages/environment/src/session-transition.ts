@@ -1,6 +1,7 @@
 import * as v from "valibot";
 import {
   AttemptIdSchema,
+  ChildModelSchema,
   ContextTransferIdSchema,
   DeliveryIdSchema,
   MessageIdSchema,
@@ -76,6 +77,10 @@ export interface TransitionHost {
   // Ownership of this verified handle passes to the normal first-turn dispatcher at commit.
   ready(channel: TransitionChannel, roundId: ReturnType<typeof fileInputRound>["id"]): void;
 }
+const partialChange = v.object({
+  model: ChildModelSchema,
+  partial: v.object({ reason: v.pipe(v.string(), v.minLength(1)) }),
+});
 function persist(store: FirstSendStore, op: SessionTransitionRead, busy: boolean) {
   store.db.run(
     "INSERT INTO session_switches(thread,operation,data,busy) VALUES(?,?,?,?) ON CONFLICT(thread,operation) DO UPDATE SET data=excluded.data,busy=excluded.busy",
@@ -291,8 +296,13 @@ export async function switchThreadSession(
       if (
         result?.kind !== "service" ||
         !Bun.deepEquals(result.result, { model: p.target.model, effectiveAt: p.effectiveAt })
-      )
+      ) {
+        // The executor reports what it actually holds when it took only part of the selection.
+        const reported = v.safeParse(partialChange, result?.kind === "service" && result.result);
+        if (reported.success && op.kind === "changeModel")
+          op.partial = { actual: reported.output.model, reason: reported.output.partial.reason };
         return receipt;
+      }
     }
     if (!current() || loadQueue(store, threadId, true).rows.length) return receipt;
     const roundId = v.parse(RoundIdSchema, crypto.randomUUID());
