@@ -67,6 +67,8 @@ export const ThreadSchema = v.strictObject({
   requestedMode: v.optional(PermissionModeSchema),
   lifecycle: v.optional(ThreadLifecycleSchema),
   directory: v.optional(DirectoryBindingSchema),
+  /** Deletion releases the directory binding. Messages and rounds stay readable. */
+  deletedAt: v.optional(v.pipe(v.number(), v.safeInteger(), v.minValue(0))),
   id: ThreadIdSchema,
   projectId: ProjectIdSchema,
   worktreeId: v.nullable(WorktreeIdSchema),

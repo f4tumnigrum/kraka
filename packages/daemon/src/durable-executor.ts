@@ -1,4 +1,5 @@
 import { recordSessionCost } from "./session-cost";
+import { workflowStopEndpoint } from "./workflow-stops";
 import { PermissionModeSchema } from "@kraka/protocol";
 import * as v from "valibot";
 
@@ -27,12 +28,28 @@ import {
   recordSteerRead,
   advanceQueue,
   type FirstSendStore,
+  type AdapterAttachment,
   type FrozenDelivery,
   type RoundReport,
   type ThreadSessionBinding,
 } from "@kraka/environment";
 import type { ExecutorSelection } from "./executor-instances";
 
+/** Where each claimed attachment of a message is stored, with the digest recorded at its upload. */
+function attachmentCarriers(
+  store: FirstSendStore,
+  threadId: Round["threadId"],
+  attachments: FrozenDelivery["input"]["attachments"],
+): AdapterAttachment[] | null {
+  const carriers: AdapterAttachment[] = [];
+  for (const reference of attachments) {
+    const saved = store.services.attachments.read(reference, threadId);
+    if (!saved) return null;
+    const { mediaType, byteLength, digest } = saved.attachment;
+    carriers.push({ reference, path: saved.path, mediaType, byteLength, digest });
+  }
+  return carriers;
+}
 export async function resumeBinding(
   s: ExecutorSelection,
   savedThreadId: ExecutorBinding["nativeSessionId"] | null,
@@ -240,6 +257,18 @@ export async function dispatchExecutor(
       threadId: thread.id,
       attemptId,
     };
+    // An executor that advertises image or file input receives the stored bytes with their digest.
+    const wanted = message.attachments.some((a) => a.kind === "image")
+      ? "submitImageInput"
+      : message.attachments.length
+        ? "submitFileInput"
+        : "submitTextInput";
+    const capability = snapshot.matrix[wanted].kind === "native" ? wanted : "submitTextInput";
+    const carriers =
+      capability === "submitTextInput"
+        ? []
+        : attachmentCarriers(store, thread.id, message.attachments);
+    if (!carriers) return failed("invalidState", "Attachment is no longer available");
     const delivery: FrozenDelivery = {
       ...ticket,
       target: binding,
@@ -250,9 +279,13 @@ export async function dispatchExecutor(
         references: message.references,
         attachments: message.attachments,
       },
-      parts: [],
+      parts: carriers.map((carrier) => ({
+        kind: "attachment",
+        attachment: carrier.reference,
+        carrier: { kind: "executorPath", path: carrier.path, digest: carrier.digest },
+      })),
     };
-    const support = snapshot.matrix.submitTextInput;
+    const support = snapshot.matrix[capability];
     if (support.kind !== "native") return failed("unsupported", null);
     const nextBinding = {
       ...binding,
@@ -321,6 +354,14 @@ export async function dispatchExecutor(
         };
       },
     });
+    const workflowStops = workflowStopEndpoint(
+      session,
+      selection,
+      thread.id,
+      attemptId,
+      () => isCurrent() && !signal.aborted,
+    );
+    if (workflowStops) store.services.workflows.live.set(attemptId, workflowStops);
     await store.captures.before(initial);
     signal.throwIfAborted();
     if (!isCurrent() || store.directory(thread) !== cwd)
@@ -340,7 +381,13 @@ export async function dispatchExecutor(
     void first.catch(() => {});
     const written = await session.invoke(
       { capabilityVersion: snapshot.version, support },
-      { kind: "deliverInput", capability: "submitTextInput", ...ticket, input: claim.value.input },
+      {
+        kind: "deliverInput",
+        capability,
+        ...ticket,
+        input: claim.value.input,
+        ...(carriers.length && { carriers }),
+      },
     );
     if (written.kind === "rejected")
       return failed(written.reason, written.message, written.resetAt);
@@ -460,6 +507,9 @@ export async function dispatchExecutor(
         case "steerRead":
           recordSteerRead(store, thread.id, p.attemptId, p.messageId);
           break;
+        case "childChanged":
+          store.services.workflows.observe({ threadId: thread.id, attemptId, roundId }, p);
+          break;
         case "deliveryReceived":
           if (p.receipt.kind === "input")
             report({
@@ -538,16 +588,24 @@ export async function dispatchExecutor(
           const steer = selection.probe.declaration.steering.insertCurrent;
           if (steer.support.kind === "native" && steer.accepts.includes("text")) {
             const support = steer.support;
+            const attached = snapshot.matrix.steerCurrentWithAttachments;
             steers.set(attemptId, async (input, id) => {
+              const carriers =
+                input.attachments.length && attached.kind === "native"
+                  ? attachmentCarriers(store, thread.id, input.attachments)
+                  : null;
               const submission = await session.invoke(
                 { capabilityVersion: snapshot.version, support },
                 {
                   kind: "steer",
-                  capability: "steerCurrentRound",
+                  capability: carriers?.length
+                    ? "steerCurrentWithAttachments"
+                    : "steerCurrentRound",
                   attemptId,
                   deliveryId: id,
                   mode: "insertCurrent",
                   input,
+                  ...(carriers?.length && { carriers }),
                 },
               );
               recordSteerSubmission(
@@ -684,6 +742,7 @@ export async function dispatchExecutor(
     stops.endpoints.delete(attemptId);
     store.services.forceStops.live.delete(attemptId);
     steers.delete(attemptId);
+    store.services.workflows.live.delete(attemptId);
     revokeTools?.();
     const endpoint = store.services.context.live.get(thread.id);
     if (endpoint && endpoint.binding === binding) {

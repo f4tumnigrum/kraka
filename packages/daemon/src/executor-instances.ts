@@ -88,7 +88,9 @@ export class ExecutorInstances {
     thread: Thread,
   ) {
     const id = v.parse(ExecutorInstanceIdSchema, saved.instance);
-    if (this.registry.current(id)?.version !== saved.version) return null;
+    // A thread keeps its instance and model, not the configuration version it started under.
+    // Each turn is checked against the instance as it is configured now, so a thread outlives a
+    // later change to the instance and still has to fit its current models and ceiling.
     const entry = await this.lookup(
       id,
       actor,
@@ -97,7 +99,6 @@ export class ExecutorInstances {
         ? () => this.store.directory(thread)
         : undefined,
     );
-    if (entry?.reg.version !== saved.version) return null;
     const choice = this.select(
       entry,
       v.parse(ChildModelSchema, JSON.parse(saved.model)),
@@ -408,6 +409,9 @@ export class ExecutorInstances {
                   enforcement: probe.declaration.permission.enforcement,
                 },
               }
+            : {}),
+          ...(registration.family === "codex"
+            ? { permissionChange: probe.declaration.permission.changeEffective }
             : {}),
           models: probe.models,
           authenticationReason: probe.authenticationReason ?? null,

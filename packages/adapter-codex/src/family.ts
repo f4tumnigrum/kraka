@@ -43,10 +43,12 @@ export const codexFamily: ExecutorFamily = {
               },
             }
           : {}),
+        // The identity a saved session resumes under: who runs it and where its history lives.
+        // The configuration version is left out, so saving the instance again (a new name,
+        // model or permission ceiling) leaves its threads resumable.
         bindingContext: canonicalJson({
           instance: reg.instanceId,
           credential: reg.credential,
-          version: reg.version,
           account: probe.accountContext,
           historyRoot: reg.driver.historyRoot,
           nativeHome: probe.nativeHome,
