@@ -5,9 +5,16 @@ import { readRound, readThread } from "@kraka/environment";
 import type { RequestResult } from "@kraka/protocol";
 import { accepted } from "../fixtures/first-send";
 import { toolScenario, type ToolScenario } from "../fixtures/executor-tools-scenario";
+import { sealObservationMs } from "../fixtures/observation";
 
 const gatedWriter = join(import.meta.dir, "../fixtures/gated-dispatch-writer.ts");
 const settled = ["notDelivered", "uncertain", "interrupted", "endedEarly", "finished"];
+// Between its release and the executor's first event a round takes its checkpoint before the
+// input is delivered, and between the executor's end and "finished" it takes the one after. The
+// environment allows a capture 5,000 ms; on the Windows runners one took up to 2,773 ms with two
+// threads capturing at once, and the rest of a dispatch about as long again. Each of these waits
+// therefore gets the ordinary 4,500 ms observation margin plus one capture: 9,500 ms.
+const roundStepMs = sealObservationMs;
 
 /**
  * Starts one thread per entry on the project's one executor instance, each in the project
@@ -45,9 +52,38 @@ async function startTogether(f: ToolScenario, isolated: readonly boolean[]) {
           ? [r.row.value.attempt.phase.kind]
           : [],
       )[0] ?? "";
-    return observer.until(() => kinds.includes(kind()), `thread ${index + 1} ${label}`);
+    return observer
+      .until(() => kinds.includes(kind()), `thread ${index + 1} ${label}`, roundStepMs)
+      .catch((cause) => {
+        throw Error(
+          `Thread ${index + 1} was not ${label} within ${roundStepMs} ms of ${step.name} (${Math.round(performance.now() - step.at)} ms ago). Threads now: ${JSON.stringify(states())}`,
+          { cause },
+        );
+      });
   };
+  // What each thread had reached when a wait gave up: the phase the environment saved, the phase
+  // this device had been sent, and how far its executor session got.
+  let step = { name: "the start", at: performance.now() };
+  const states = () =>
+    started.map((thread, index) => {
+      const rows = Object.values(observers[index]?.cache.read().rows ?? {});
+      return {
+        thread: index + 1,
+        directory: isolated[index] ? "own worktree" : "shared checkout",
+        saved: phase(thread.roundId) ?? null,
+        observed:
+          rows.flatMap((r) =>
+            r.row?.objectType === "round" && r.row.value.id === thread.roundId
+              ? [r.row.value.attempt.phase.kind]
+              : [],
+          )[0] ?? null,
+        executor: f.log.items
+          .filter((entry) => entry.attempt === thread.attemptId)
+          .map((entry) => entry.event),
+      };
+    });
   await f.control("releaseDispatch");
+  step = { name: "the release", at: performance.now() };
 
   // Each round either starts working or settles without having started. Reading the saved phase
   // then shows which, with the reason the environment recorded.
@@ -66,6 +102,7 @@ async function startTogether(f: ToolScenario, isolated: readonly boolean[]) {
   expect(new Set(directories).size).toBe(new Set(isolated.map((own, i) => (own ? i : -1))).size);
   for (const [index, thread] of started.entries()) {
     await f.control("finish", { attempt: thread.attemptId, text: "done" });
+    step = { name: `the end of thread ${index + 1}'s turn`, at: performance.now() };
     await seen(index, ["finished"], "finished");
   }
 }
