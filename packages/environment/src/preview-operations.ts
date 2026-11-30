@@ -102,6 +102,16 @@ export type PreviewHostEvent =
 type Step<T> = { kind: "ready"; value: T } | { kind: "refused"; reason: PreviewRefusalReason };
 
 /**
+ * Thrown by a host's dispatch when its first input showed that the element cannot take the rest,
+ * for instance a field that would not accept focus. The write is refused instead of reported done.
+ */
+export class PreviewDispatchRefused extends Error {
+  constructor(readonly reason: PreviewRefusalReason) {
+    super("Preview dispatch refused: " + reason);
+  }
+}
+
+/**
  * One tab's write gate inside its loading host: the current navigation and element snapshot, and
  * the lock that orders dispatches. A takeover, a handback and a host invalidation are synchronous
  * state changes, and the final check runs in the same turn as the first input, so none of them
@@ -243,7 +253,8 @@ export class PreviewTabGate {
       operation.dispatched();
       try {
         return { kind: "dispatched", result: await steps.dispatch(prepared.value) };
-      } catch {
+      } catch (error) {
+        if (error instanceof PreviewDispatchRefused) return refuse(error.reason);
         // The input left and its outcome did not come back. It is not sent a second time.
         return {
           kind: "dispatched",

@@ -25,6 +25,7 @@ import {
   type PreviewLoadingHost,
 } from "./development-preview";
 import {
+  PreviewDispatchRefused,
   PreviewOperations,
   PreviewTabGate,
   PreviewWaits,
@@ -471,4 +472,33 @@ test("a caller that lost its authority at the dispatch point sends nothing", asy
   barrier.release();
   expect(await pending).toEqual({ kind: "unauthorized" });
   expect(page.clicks).toEqual([]);
+}, 30_000);
+
+test("a dispatch whose first input shows the element cannot take the rest is refused, not done", async () => {
+  const page = await tab();
+  const { counter } = await page.sample();
+  const operation: PreviewOperation = {
+    actor,
+    commandId: command("unfocusable"),
+    operationId: crypto.randomUUID(),
+    address: page.address,
+    navigationId: counter.navigationId,
+    controlEpoch: counter.controlEpoch,
+    action: { kind: "type", element: counter, text: "Ada" },
+    currentGrant: () => ({ kind: "granted" }),
+    dispatched: () => {},
+  };
+  const sent: string[] = [];
+  expect(
+    await page.gate.run(operation, {
+      lookup: async () => ({ kind: "ready", value: null }),
+      dispatch: async () => {
+        // The focus was sent and did not take, so the text is never sent after it.
+        sent.push("focus");
+        throw new PreviewDispatchRefused("elementUnavailable");
+      },
+    }),
+  ).toEqual({ kind: "refused", reason: "elementUnavailable" });
+  expect(sent).toEqual(["focus"]);
+  expect(page.gate.dispatchCount("unfocusable")).toBe(1);
 }, 30_000);
