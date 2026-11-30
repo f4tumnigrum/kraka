@@ -389,9 +389,9 @@ test("Late evidence settles only the original operation", async () => {
     if (pending.kind !== "ok" || pending.value.result.state.kind !== "accepted")
       throw Error("Compact");
     let failed = operation("compact", failedId, pending.value.result.state.acceptedAt);
-    expect((await s.control.until("compact", q.native, s.control.length - 1)).detail).toEqual({
-      text: "/compact Keep decisions",
-    });
+    // This query's own command, told from the earlier one by the instructions it carries.
+    const keep = { text: "/compact Keep decisions" };
+    await s.control.where("compact", q.native, (detail) => Bun.deepEquals(detail, keep));
     s.control.command(q.native, "commandResult", { action: "compact" });
     failed = apply(failed, await failing.wait("contextOperation"));
     s.control.command(q.native, "commandResult", { action: "compact", error: true });
