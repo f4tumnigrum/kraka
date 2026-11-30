@@ -1,6 +1,5 @@
 import {
   readManaged,
-  readProject,
   readThread,
   type ScheduleAuthorization,
   type ScheduleExecutorDriver,
@@ -11,6 +10,7 @@ import {
   InstancePermissionSchema,
 } from "@kraka/protocol";
 import * as v from "valibot";
+import { ceilingOn } from "../access-ceiling";
 import type { WriterFeature } from "./types";
 
 // The timer has no connection. It asks the access store what the task's creator may do now.
@@ -18,19 +18,8 @@ export const scheduledTasks = {
   draining: (store) => store.services.scheduledTasks.stop(),
   register({ store, access, executors, replayModel, schedule, resume }) {
     const tasks = store.services.scheduledTasks;
-    const authorize: ScheduleAuthorization = (principal, permission, target) => {
-      if (target.kind === "environment") {
-        if (target.environmentId !== access.identity.id) return false;
-      } else if (target.kind === "thread") {
-        const thread = readThread(store.db, target.threadId);
-        if (!thread || !access.store.ensureThread(target.threadId, thread.projectId)) return false;
-      } else {
-        const project = readProject(store.db, target.projectId);
-        if (!project || project.environmentId !== access.identity.id) return false;
-        access.store.provisionProject(target.projectId);
-      }
-      return !!access.store.ceiling(principal, target, permission);
-    };
+    const authorize: ScheduleAuthorization = (principal, permission, target) =>
+      !!ceilingOn(access.store, store, principal, target, permission);
     const replay = replayModel === null ? null : { id: replayModel, options: {} };
     const driver: ScheduleExecutorDriver = {
       async prepare(projectId, selection, owner) {
@@ -62,7 +51,13 @@ export const scheduledTasks = {
           selection.model ?? undefined,
           selection.mode ?? undefined,
         );
-        const ceiling = access.store.ceiling(owner, { kind: "project", projectId }, "thread.send");
+        const ceiling = ceilingOn(
+          access.store,
+          store,
+          owner,
+          { kind: "project", projectId },
+          "thread.send",
+        );
         const selected = chosen?.permission.selected;
         if (!chosen || !v.safeParse(InstancePermissionSchema, { ceiling, selected }).success)
           return null;
