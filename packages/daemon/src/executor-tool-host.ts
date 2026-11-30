@@ -360,8 +360,11 @@ export class ExecutorToolHost {
     if (!entry || !this.store.services.executorTools.isCurrent(grant)) return false;
     if (request.method === "attachment.download") return entry.canRead();
     if (request.method.startsWith("attachment.")) return entry.canSend();
+    if (request.method === "thread.moveCheckout")
+      return entry.can(grant.principal.threadId, "workspace.change") && entry.canRead();
     if (
       request.method === "thread.inspectCheckout" ||
+      request.method === "thread.readCheckoutMove" ||
       request.method === "git.listBranches" ||
       request.method === "thread.readChild" ||
       request.method === "todo.readAnswer"
@@ -427,6 +430,9 @@ export class ExecutorToolHost {
             this.prepare(managed);
           else this.schedule(item.threadId, item.childCommandId);
         }
+      // The operation is durable. Its target is prepared and committed outside this request.
+      if (result.result.kind === "workspaceMove" && result.result.move.status.kind === "preparing")
+        await this.store.services.workspaceMoves.driver?.accepted(result.result.move.operationId);
     }
     return result;
   }

@@ -32,6 +32,7 @@ import { applyInputCommand } from "./input-command";
 import { acceptTodoReply } from "./todo-command";
 import { commandIntent, type LocalActor } from "./command-receipts";
 import { ownerForUpload } from "./attachments";
+import { moveExecutorCheckout, readWorkspaceMove } from "./worktree-move";
 import type { ThreadBindingStore, ThreadSessionBinding } from "./executor-records";
 
 const bindingSchema = v.object({
@@ -301,6 +302,14 @@ export function invokeExecutorTool({
         });
       if (request.method === "input.send")
         return applyInputCommand({ actor, command: request, transaction: store });
+      if (request.method === "thread.moveCheckout")
+        return moveExecutorCheckout({ actor, commandId, transaction: store, ...request.payload });
+      if (request.method === "thread.readCheckoutMove") {
+        const move = readWorkspaceMove(store, actor, target.threadId, request.payload.operationId);
+        return move
+          ? { kind: "accepted", commandId, result: { kind: "workspaceMove", move } }
+          : refuse("notFound");
+      }
       const thread = readThread(store.db, target.threadId);
       if (!thread) return refuse("notFound");
       if (
