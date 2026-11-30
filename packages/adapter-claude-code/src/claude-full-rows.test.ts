@@ -1,0 +1,513 @@
+import { test, expect, beforeAll, afterAll } from "bun:test";
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import * as v from "valibot";
+import {
+  AttachmentIdSchema,
+  DeliveryIdSchema,
+  MessageIdSchema,
+  ObjectVersionSchema,
+} from "@kraka/protocol";
+import type { AdapterAttachment, AdapterEventEnvelope } from "@kraka/environment";
+import {
+  buildClaudeAdapterPeer,
+  claudeAdapterSite,
+  delivery,
+  instance,
+  permit,
+} from "../../../tools/fixtures/claude-adapter-site";
+import { removeFixtureState } from "../../../tools/fixtures/replay-process";
+
+let dir: string, executable: string;
+beforeAll(async () => {
+  dir = await mkdtemp(join(tmpdir(), "kraka-claude-rows-"));
+  executable = await buildClaudeAdapterPeer(dir);
+}, 60000);
+afterAll(async () => {
+  if (dir) await removeFixtureState(dir);
+}, 60000);
+const site = () => claudeAdapterSite(executable, dir, "history");
+type Site = Awaited<ReturnType<typeof site>>;
+type Query = Awaited<ReturnType<Site["open"]>>;
+const sha = (bytes: Uint8Array) => new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
+/** A claimed attachment as the environment freezes it: its place on disk and its original digest. */
+async function attach(s: Site, kind: "image" | "file" | "text", name: string, bytes: Uint8Array) {
+  const path = join(s.cwd, name);
+  await writeFile(path, bytes);
+  const carrier: AdapterAttachment = {
+    reference: {
+      kind,
+      id: v.parse(AttachmentIdSchema, crypto.randomUUID()),
+      version: v.parse(ObjectVersionSchema, "1"),
+    },
+    path,
+    mediaType: kind === "image" ? "image/png" : kind === "text" ? "text/plain" : "application/pdf",
+    byteLength: bytes.length,
+    digest: sha(bytes),
+  };
+  return carrier;
+}
+function steer(
+  q: Query,
+  mode: "insertCurrent" | "queueNext" | "restartCurrent",
+  text: string,
+  carriers: readonly AdapterAttachment[] = [],
+  id = v.parse(MessageIdSchema, crypto.randomUUID()),
+  deliveryId = delivery(),
+) {
+  const capability = carriers.length
+    ? "steerCurrentWithAttachments"
+    : mode === "queueNext"
+      ? "queueNextInput"
+      : "steerCurrentRound";
+  const result = q.adapter.invoke(q.session, permit(capability), {
+    kind: "steer",
+    capability,
+    mode,
+    attemptId: q.attemptId,
+    deliveryId,
+    input: { id, text, references: [], attachments: carriers.map((c) => c.reference) },
+    ...(carriers.length && { carriers }),
+  });
+  return { id, deliveryId, result };
+}
+const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4]);
+const utf8 = (text: string) => new TextEncoder().encode(text);
+
+test("An image, a file and a text file travel as what their bytes still are", async () => {
+  const s = await site();
+  try {
+    const image = await attach(s, "image", "shot.png", png),
+      file = await attach(s, "file", "spec.pdf", utf8("%PDF-fixture")),
+      note = await attach(s, "text", "note.txt", utf8("Keep the second heading"));
+    const q = await s.open(),
+      root = await q.send("Describe these [hold]", [image, file]);
+    // The image arrives as its own bytes, the file as the path this CLI can read.
+    expect((await s.control.waitFor("input", q.native, root)).detail).toEqual({
+      priority: null,
+      blocks: [
+        { type: "image", mediaType: "image/png", digest: image.digest },
+        {
+          type: "text",
+          text: `Attached file ${file.path} (application/pdf, ${file.byteLength} bytes)`,
+        },
+        { type: "text", text: "Describe these [hold]" },
+      ],
+    });
+    await s.control.waitFor("ready", q.native, root);
+    await q.wait("roundStarted");
+    const sent = steer(q, "insertCurrent", "Use this note", [note]);
+    expect(await sent.result).toEqual({
+      kind: "ok",
+      value: { kind: "written", deliveryId: sent.deliveryId },
+    });
+    expect((await s.control.waitFor("steer", q.native, sent.id)).detail).toEqual({
+      priority: "next",
+      blocks: [
+        { type: "text", text: "Keep the second heading" },
+        { type: "text", text: "Use this note" },
+      ],
+    });
+    expect(await q.wait("steerRead")).toMatchObject({ messageId: sent.id });
+    s.control.command(q.native, "finish");
+    await q.wait("roundEnded");
+    await q.close();
+    // Bytes that changed after the upload are not sent at all.
+    await writeFile(image.path, utf8("replaced"));
+    const stale = await s.open(q.native);
+    await expect(stale.send("Describe it again", [image])).rejects.toThrow("invalidState");
+    await stale.close();
+    expect(s.control.countFor("input", q.native)).toBe(1);
+  } finally {
+    await s.close();
+  }
+}, 60000);
+
+test("A message is read inside the round or waits behind it", async () => {
+  const s = await site();
+  try {
+    const q = await s.open(),
+      root = await q.send("Start [hold]");
+    await s.control.waitFor("ready", q.native, root);
+    // The round is this handle's once its first reply has been read.
+    await q.wait("roundStarted");
+    const inserted = steer(q, "insertCurrent", "Also cover the tests");
+    expect((await inserted.result).kind).toBe("ok");
+    await s.control.waitFor("steer", q.native, inserted.id);
+    expect(await q.wait("steerRead")).toEqual({
+      kind: "steerRead",
+      attemptId: q.attemptId,
+      messageId: inserted.id,
+    });
+    // The same delivery reads back. Another delivery cannot reuse the message.
+    expect(
+      await steer(q, "insertCurrent", "Also cover the tests", [], inserted.id, inserted.deliveryId)
+        .result,
+    ).toEqual({ kind: "ok", value: { kind: "written", deliveryId: inserted.deliveryId } });
+    expect(
+      await steer(q, "insertCurrent", "Also cover the tests", [], inserted.id).result,
+    ).toMatchObject({ reason: "idConflict" });
+    const queued = steer(q, "queueNext", "Then write the summary");
+    expect(await queued.result).toMatchObject({ kind: "ok" });
+    expect((await s.control.waitFor("queued", q.native, queued.id)).detail).toMatchObject({
+      priority: "later",
+    });
+    expect(await steer(q, "restartCurrent", "Start over").result).toMatchObject({
+      kind: "rejected",
+      reason: "unsupported",
+    });
+    s.control.command(q.native, "finish");
+    expect(await q.wait("roundEnded")).toMatchObject({
+      nativeRootTurnId: root,
+      outcome: { reason: "completed" },
+    });
+    // Only the inserted message was picked up by a reply of this round.
+    expect(q.events.items.filter((p) => p.kind === "steerRead")).toHaveLength(1);
+    expect(s.control.countFor("steer", q.native)).toBe(1);
+  } finally {
+    await s.close();
+  }
+}, 60000);
+
+test("Reasoning, the plan, usage and the cost estimate are reported", async () => {
+  const s = await site();
+  try {
+    const q = await s.open();
+    await q.send("[think] [plan] Outline the notes");
+    await q.wait("roundEnded");
+    expect(q.events.items).toContainEqual(
+      expect.objectContaining({
+        kind: "contentDelta",
+        role: "reasoning",
+        finalText: "Weighing two outlines",
+      }),
+    );
+    expect(q.events.items.filter((p) => p.kind === "planChanged")).toEqual([
+      {
+        kind: "planChanged",
+        attemptId: q.attemptId,
+        items: [
+          { id: "1", text: "Draft the outline", state: "complete" },
+          { id: "2", text: "Review the notes", state: "active" },
+          { id: "3", text: "Publish", state: "pending" },
+        ],
+      },
+    ]);
+    const counters = {
+      uncachedInput: 114,
+      cacheRead: 7,
+      cacheWrite: 0,
+      output: 19,
+      reasoning: null,
+      total: null,
+    };
+    expect(q.events.items.filter((p) => p.kind === "usageUpdated")).toMatchObject([
+      { scope: "round", attemptId: q.attemptId, counters, cost: null, priceSource: "unknown" },
+    ]);
+    const usage: unknown = await q.adapter.invoke(q.session, permit("reportTokenUsage"), {
+      kind: "service",
+      capability: "reportTokenUsage",
+      deliveryId: delivery(),
+      request: { kind: "usage", scope: "round" },
+    });
+    const cost: unknown = await q.adapter.invoke(q.session, permit("reportCost"), {
+      kind: "service",
+      capability: "reportCost",
+      deliveryId: delivery(),
+      request: { kind: "cost", scope: "session" },
+    });
+    expect(usage).toEqual({
+      kind: "ok",
+      value: { kind: "service", result: { scope: "round", nativeSessionId: q.native, counters } },
+    });
+    // The dollar figure is the CLI's own estimate for the session.
+    expect(cost).toEqual({
+      kind: "ok",
+      value: {
+        kind: "service",
+        result: {
+          scope: "session",
+          nativeSessionId: q.native,
+          amounts: [{ amount: 0.0004, currency: "USD", priceSource: "providerEstimated" }],
+        },
+      },
+    });
+  } finally {
+    await s.close();
+  }
+}, 60000);
+
+test("A structured question is answered once, also after its reader reconnects", async () => {
+  const s = await site();
+  try {
+    const q = await s.open(),
+      root = await q.send("[ask] [hold] Draft the notes");
+    const opened = await q.wait("requestOpened");
+    expect(opened).toMatchObject({
+      recovery: "liveOnly",
+      body: {
+        kind: "question",
+        questions: [
+          { key: "1", text: "Which tone should the notes take?", choices: ["Formal", "Casual"] },
+        ],
+      },
+    });
+    await s.control.waitFor("ready", q.native, root);
+    // A reader that comes back at its last event finds the request still open on the same query.
+    const at = q.handle.records.find((e) => e.payload === opened);
+    if (!at || !opened.nativeNode) throw Error("Missing request envelope");
+    const later = q.adapter.events(q.session, at.eventId)[Symbol.asyncIterator]();
+    const next = later.next();
+    expect(q.handle.approvals.pending.has(opened.requestId)).toBe(true);
+    const answer = (text: string) =>
+      q.handle.resolveTool({
+        binding: q.handle.binding,
+        requestId: opened.requestId,
+        toolUseId: opened.nativeNode ?? v.parse(v.never(), null),
+        deliveryId: v.parse(DeliveryIdSchema, crypto.randomUUID()),
+        answer: { kind: "question", answers: [{ questionKey: "1", answer: text }] },
+      });
+    expect(answer("Formal").kind).toBe("ok");
+    expect(answer("Casual")).toMatchObject({ kind: "rejected", reason: "requestExpired" });
+    expect(
+      (await s.control.waitFor("answer", q.native, "fixture-question-one")).detail,
+    ).toMatchObject({
+      behavior: "allow",
+      updatedInput: {
+        questions: expect.any(Array),
+        answers: { "Which tone should the notes take?": "Formal" },
+      },
+    });
+    const resumed: IteratorResult<AdapterEventEnvelope> = await next;
+    expect(resumed.done).toBe(false);
+    expect(resumed.value?.payload).toMatchObject({
+      kind: "contentDelta",
+      finalText: "Thanks for the answer",
+    });
+    await later.return?.();
+    s.control.command(q.native, "finish");
+    await q.wait("roundEnded");
+    expect(s.control.count("answer", q.native, "fixture-question-one")).toBe(1);
+  } finally {
+    await s.close();
+  }
+}, 60000);
+
+test("The mode, the model and the effort change on the CLI's word", async () => {
+  const s = await site();
+  try {
+    const q = await s.open(null, s.adapter(), { selected: "ask", ceiling: "edits" }),
+      root = await q.send("Start [hold]");
+    await s.control.waitFor("ready", q.native, root);
+    // The CLI enforces the mode it reported at init.
+    expect(q.events.items.find((p) => p.kind === "permissionApplied")).toMatchObject({
+      mode: "ask",
+      enforcement: "native",
+      effectiveAt: "now",
+    });
+    const mode = (selected: string) =>
+      q.adapter.invoke(q.session, permit("changePermissionDuringRun"), {
+        kind: "setPermission",
+        capability: "changePermissionDuringRun",
+        deliveryId: delivery(),
+        selected,
+      });
+    expect((await mode("edits")).kind).toBe("ok");
+    await s.control.waitFor("permission", q.native, "acceptEdits");
+    expect(await q.wait("permissionApplied", (e) => e.mode === "edits")).toMatchObject({
+      enforcement: "native",
+      effectiveAt: "nextTool",
+      toolId: null,
+    });
+    // A mode above the instance's ceiling never reaches the CLI.
+    expect(await mode("open")).toMatchObject({ kind: "rejected", reason: "operationRejected" });
+    expect(s.control.countFor("permission", q.native)).toBe(1);
+    const model = (id: string) =>
+      q.adapter.invoke(q.session, permit("changeModel"), {
+        kind: "service",
+        capability: "changeModel",
+        deliveryId: delivery(),
+        request: { kind: "changeModel", model: { id, options: {} } },
+      });
+    expect(await model("unlisted-model")).toMatchObject({
+      kind: "rejected",
+      reason: "unsupported",
+    });
+    expect(await model("claude-sonnet-4-6")).toEqual({
+      kind: "ok",
+      value: {
+        kind: "service",
+        result: { model: { id: "claude-sonnet-4-6", options: {} }, effectiveAt: "nextTurn" },
+      },
+    });
+    await s.control.waitFor("model", q.native, "claude-sonnet-4-6");
+    const options = (value: Record<string, string | number | boolean>) =>
+      q.adapter.invoke(q.session, permit("setModelOptions"), {
+        kind: "service",
+        capability: "setModelOptions",
+        deliveryId: delivery(),
+        request: { kind: "setModelOptions", options: value },
+      });
+    // Only a level the catalog offers for this model is passed on.
+    expect(await options({ effort: "extreme" })).toMatchObject({ reason: "unsupported" });
+    expect(await options({ temperature: 1 })).toMatchObject({ reason: "unsupported" });
+    expect(await options({ effort: "high" })).toEqual({
+      kind: "ok",
+      value: { kind: "service", result: { options: { effort: "high" }, effectiveAt: "nextTurn" } },
+    });
+    expect((await s.control.waitFor("flags", q.native, q.native)).detail).toEqual({
+      effortLevel: "high",
+    });
+    expect(s.control.countFor("model", q.native)).toBe(1);
+    expect(s.control.countFor("flags", q.native)).toBe(1);
+    s.control.command(q.native, "finish");
+    await q.wait("roundEnded");
+    await q.close();
+
+    // A CLI that answers without a mode leaves the time of effect unknown.
+    const silent = await s.open(q.native, s.adapter({ KRAKA_CLAUDE_PERMISSION: "silent" }), {
+      selected: "ask",
+      ceiling: "edits",
+    });
+    expect(
+      (
+        await silent.adapter.invoke(silent.session, permit("selectPermissionMode"), {
+          kind: "setPermission",
+          capability: "selectPermissionMode",
+          deliveryId: delivery(),
+          selected: "edits",
+        })
+      ).kind,
+    ).toBe("ok");
+    expect(await silent.wait("permissionApplied")).toMatchObject({
+      mode: "edits",
+      effectiveAt: "unknown",
+    });
+  } finally {
+    await s.close();
+  }
+}, 60000);
+
+test("A failure names a usage limit or a rejected login only on its own evidence", async () => {
+  const s = await site();
+  try {
+    const limited = await s.open();
+    await limited.send("[limit] Draft the notes");
+    expect(await limited.wait("roundEnded")).toMatchObject({
+      outcome: {
+        reason: "failed",
+        nativeReason: "error_during_execution",
+        failure: { kind: "usageLimit", resetAt: 1767229200000 },
+      },
+    });
+    await limited.close();
+    const rejected = await s.open();
+    await rejected.send("[auth] Draft the notes");
+    expect(await rejected.wait("roundEnded")).toMatchObject({
+      outcome: {
+        reason: "failed",
+        failure: { kind: "authentication", message: "error_during_execution" },
+      },
+    });
+  } finally {
+    await s.close();
+  }
+}, 60000);
+
+test("The instance reads its account, its models and its quota without a session", async () => {
+  const s = await site();
+  try {
+    const authentication = (using = s.adapter()) =>
+      using.invoke(instance, permit("checkAuthentication"), {
+        kind: "service",
+        capability: "checkAuthentication",
+        deliveryId: delivery(),
+        request: { kind: "checkAuthentication" },
+      });
+    const models = async (expectedAccount?: string): Promise<unknown> =>
+      s.adapter().invoke(instance, permit("listModels"), {
+        kind: "service",
+        capability: "listModels",
+        deliveryId: delivery(),
+        request: {
+          kind: "listModels",
+          ...(expectedAccount !== undefined && {
+            verifiedAccount: {
+              expectedAccount,
+              authorize: () => true,
+              authenticationPermit: permit("checkAuthentication"),
+            },
+          }),
+        },
+      });
+    const quota = async (using = s.adapter()): Promise<unknown> =>
+      using.invoke(instance, permit("reportQuota"), {
+        kind: "service",
+        capability: "reportQuota",
+        deliveryId: delivery(),
+        request: { kind: "quota" },
+      });
+    const signedIn = await authentication();
+    if (signedIn.kind !== "ok" || !signedIn.value.result.account)
+      throw Error(JSON.stringify(signedIn));
+    const { account, status } = signedIn.value.result;
+    expect(status).toEqual({ state: "yes", verifiedAt: expect.any(Number) });
+    // The account is an opaque key. The address the CLI named is not in it.
+    expect(account).toMatch(/^[0-9a-f]{64}$/);
+    expect(await models()).toMatchObject({
+      kind: "ok",
+      value: {
+        result: {
+          models: [
+            {
+              id: "claude-sonnet-4-6",
+              isDefault: true,
+              options: { effort: { kind: "enum", values: ["low", "medium", "high"] } },
+            },
+          ],
+        },
+      },
+    });
+    expect(await models(account)).toMatchObject({ kind: "ok" });
+    expect(await models("another-account")).toMatchObject({ reason: "notAuthenticated" });
+    // An account billed by usage reports no window, and says so.
+    expect(await quota()).toEqual({
+      kind: "rejected",
+      reason: "unsupported",
+      message: "This account reports no subscription usage window",
+    });
+    expect(await quota(s.adapter({ KRAKA_CLAUDE_PLAN: "subscription" }))).toEqual({
+      kind: "ok",
+      value: {
+        kind: "service",
+        result: {
+          account,
+          mode: "full",
+          windows: [
+            {
+              id: "five_hour",
+              kind: "five_hour",
+              unit: "percent",
+              durationMinutes: 300,
+              used: 42,
+              remaining: 58,
+              resetAt: Date.parse("2026-01-01T05:00:00.000Z"),
+            },
+            {
+              id: "seven_day",
+              kind: "seven_day",
+              unit: "percent",
+              durationMinutes: 10080,
+              used: 7.5,
+              remaining: 92.5,
+              resetAt: Date.parse("2026-01-07T00:00:00.000Z"),
+            },
+          ],
+        },
+      },
+    });
+  } finally {
+    await s.close();
+  }
+}, 60000);

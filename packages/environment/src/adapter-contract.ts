@@ -161,6 +161,15 @@ export type OpenSessionInput<F extends AdapterFamily> = {
 };
 /** Text has already been expanded. References identify its sources and must not be expanded a second time. */
 export type AdapterInput = Pick<Message, "id" | "text" | "attachments" | "references">;
+/** One claimed attachment as frozen for a delivery: where its bytes are on this machine and what they were. */
+export type AdapterAttachment = {
+  reference: Message["attachments"][number];
+  path: string;
+  mediaType: string;
+  byteLength: number;
+  /** The digest recorded at upload. An adapter sends nothing whose bytes no longer match it. */
+  digest: string;
+};
 export type AdapterJsonValue =
   | null
   | boolean
@@ -272,7 +281,15 @@ type ServiceCommand =
       "provideTools",
       { kind: "provideTools"; tools: readonly { name: string; configuration: AdapterJsonValue }[] }
     >
-  | Service<"stopRound", { kind: "stopChild"; childId: NativeRootTurnId }>;
+  | Service<
+      "stopRound",
+      {
+        kind: "stopChild";
+        childId: NativeRootTurnId;
+        /** The run the caller selected. A different live run of the same task is refused. */
+        run?: string;
+      }
+    >;
 export type ServiceRequest = ServiceCommand["request"];
 export type InstanceServiceCommand = Extract<
   ServiceCommand,
@@ -310,6 +327,7 @@ export type AdapterCommand =
       deliveryId: DeliveryId;
       attemptId: AttemptId;
       input: AdapterInput;
+      carriers?: readonly AdapterAttachment[];
     }
   | {
       kind: "deliverAnswer";
@@ -337,6 +355,7 @@ export type AdapterCommand =
       attemptId: AttemptId;
       mode: SteeringMode;
       input: AdapterInput;
+      carriers?: readonly AdapterAttachment[];
     }
   | {
       kind: "inspect";
@@ -358,7 +377,7 @@ export type AdapterCommand =
       deliveryId: DeliveryId;
       action: "fork" | "rollback" | "clear" | "readHistory";
       target: NativeRootTurnId | null;
-      /** The host thread a clear reports on. An adapter cannot derive it from the native session. */
+      /** The thread a clear settles. An adapter that reports the operation itself needs it. */
       threadId?: import("@kraka/protocol").ThreadId;
     }
   | {
@@ -469,6 +488,12 @@ export type AdapterEventPayload =
       parentId: NativeRootTurnId;
       origin: "nativeTask" | "workflow";
       state: "started" | "active" | "completed" | "failed" | "stopped";
+      /** One run of the native task. Null when the executor did not name it. */
+      run?: string | null;
+      /** A coordinator, or a member whose native record names its coordinator and that run. */
+      workflow?:
+        | { role: "coordinator"; name: string | null }
+        | { role: "member"; coordinatorRun: string };
     }
   | {
       kind: "fileChanged";

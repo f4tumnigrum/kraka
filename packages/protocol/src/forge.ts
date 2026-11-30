@@ -45,6 +45,7 @@ const forgeUnavailable = v.strictObject({
   reason: ForgeUnavailableReasonSchema,
   message: name,
 });
+export const ForgeUnavailableSchema = forgeUnavailable;
 const toolVersion = v.nullable(v.pipe(v.string(), v.regex(/^[0-9][0-9A-Za-z.+-]{0,63}$/)));
 /** A null tool version means the environment host could not run that tool. */
 export const ForgeAccountViewSchema = v.strictObject({
@@ -280,6 +281,58 @@ export const ThreadPullLinkSchema = v.strictObject({
 });
 export type ThreadPullLink = v.InferOutput<typeof ThreadPullLinkSchema>;
 export type ThreadPullKey = v.InferOutput<typeof ThreadPullKeySchema>;
+const editTitle = v.pipe(v.string(), v.regex(/\S/));
+/** An edit changes the title, the body or both. An omitted field is not written. */
+const editChanges = v.union([
+  v.strictObject({ title: editTitle, body: v.optional(v.string()) }),
+  v.strictObject({ title: v.optional(editTitle), body: v.string() }),
+]);
+/** The baseline is what the person saw when the editor opened, including any trailing system comment. */
+export const ForgeEditPullSchema = v.strictObject({
+  threadId: ThreadIdSchema,
+  projectId: ProjectIdSchema,
+  pull: ForgePullSchema,
+  seen: v.strictObject({ title: v.string(), rawBody: v.string() }),
+  changes: editChanges,
+});
+export type ForgeEditPull = v.InferOutput<typeof ForgeEditPullSchema>;
+/** Values GitHub returned for one read. The raw body is the baseline for the next edit. */
+export const ForgePullTextSchema = v.strictObject({
+  title: v.string(),
+  body: v.string(),
+  rawBody: v.string(),
+  checkedAt: instant,
+});
+export type ForgePullText = v.InferOutput<typeof ForgePullTextSchema>;
+const edit = {
+  key: ThreadPullKeySchema,
+  commandId: CommandIdSchema,
+  draft: editChanges,
+};
+export const ForgeEditProgressSchema = v.variant("disposition", [
+  v.strictObject({ ...edit, disposition: v.literal("pending") }),
+  v.strictObject({ ...edit, disposition: v.literal("conflict"), current: ForgePullTextSchema }),
+  v.strictObject({ ...edit, disposition: v.literal("verified"), current: ForgePullTextSchema }),
+  v.strictObject({
+    ...edit,
+    disposition: v.literal("changedAfterWrite"),
+    current: ForgePullTextSchema,
+  }),
+  v.strictObject({
+    ...edit,
+    disposition: v.literal("failed"),
+    reason: name,
+    current: v.optional(ForgePullTextSchema),
+  }),
+  v.strictObject({
+    ...edit,
+    disposition: v.literal("verify"),
+    attemptId: AttemptIdSchema,
+    reason: name,
+    current: v.optional(ForgePullTextSchema),
+  }),
+]);
+export type ForgeEditProgress = v.InferOutput<typeof ForgeEditProgressSchema>;
 export const forgeSchemas = {
   ThreadPullKey: ThreadPullKeySchema,
   ThreadPullLink: ThreadPullLinkSchema,
@@ -302,4 +355,7 @@ export const forgeSchemas = {
   ForgeWatch: ForgeWatchSchema,
   ForgeHistoryEvent: ForgeHistoryEventSchema,
   ForgeHistory: ForgeHistorySchema,
+  ForgeEditPull: ForgeEditPullSchema,
+  ForgePullText: ForgePullTextSchema,
+  ForgeEditProgress: ForgeEditProgressSchema,
 };

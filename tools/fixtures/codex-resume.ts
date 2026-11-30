@@ -22,6 +22,7 @@ const observation = v.looseObject({
   event: v.string(),
   epoch: v.number(),
   handle: v.number(),
+  instance: v.string(),
   session: v.string(),
   root: v.string(),
 });

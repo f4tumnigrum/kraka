@@ -103,7 +103,7 @@ test(
       const since = s.events.items.length;
       const b = accepted((await s.input(a.threadId, "interrupt")).receipt, "inputScheduled");
       const turn = await s.event("turn", since);
-      expect(turn.handle).not.toBe(a.turn.handle);
+      expect(turn.instance).not.toBe(a.turn.instance);
       await s.updates.untilDispatch(
         (e) => e.kind === "round.started" && e.attemptId === b.attemptId,
       );

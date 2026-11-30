@@ -35,8 +35,13 @@ export function controlledTurn(url: string, basic: string, write: (frame: unknow
     callbackId: number | string = 4001,
     interrupt: number | null = null,
     replyOnInputClose = false;
+  // The handle is the process ID, which Windows gives to a later process as soon as this one has
+  // gone. The instance is what tells two peer processes apart.
+  const instance = crypto.randomUUID();
   const note = (event: string, details: object = {}) =>
-    ws?.send(JSON.stringify({ event, handle: process.pid, epoch, session, root, ...details }));
+    ws?.send(
+      JSON.stringify({ event, handle: process.pid, instance, epoch, session, root, ...details }),
+    );
   function bound(name: string, seq: number) {
     const raw = frame(name, seq);
     const replace = (k: string, value: unknown) =>

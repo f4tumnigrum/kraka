@@ -234,7 +234,7 @@ test(
       const next = await s.event("turn", since);
       expect(next.session).toBe(first.turn.session);
       expect(next.epoch).toBeGreaterThan(1);
-      expect(next.handle).not.toBe(first.turn.handle);
+      expect(next.instance).not.toBe(first.turn.instance);
       s.action(next.handle, "callback");
       const reused = await s.event("callback-opened", since);
       expect(reused.id).toBe(4001);

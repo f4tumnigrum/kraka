@@ -96,7 +96,7 @@ const writer = await startWriter(state, null, {
       });
       await done.promise;
     };
-    store.services.sessionHooks.bindingCommitHeld = async (deliveryId) => {
+    store.services.context.bindingCommitHeld = async (deliveryId) => {
       if (!existsSync(join(state, "hold-binding-commit"))) return;
       const token = crypto.randomUUID(),
         done = Promise.withResolvers<void>();
