@@ -349,14 +349,18 @@ export class ThreadSearch {
         .all()
         .map((row) => [row.id, basename(row.path)]),
     );
-    const branches = new Map(
-      this.db
-        .query<{ thread: string; branch: string | null }, []>(
-          "SELECT thread,json_extract(data,'$.claim.branch') branch FROM managed_worktrees",
-        )
-        .all()
-        .map((row) => [row.thread, row.branch]),
-    );
+    // One thread can hold several claims, each with its own branch.
+    const branches = new Map<string, string[]>();
+    for (const row of this.db
+      .query<{ thread: string; branch: string | null }, []>(
+        "SELECT thread,json_extract(data,'$.claim.branch') branch FROM managed_worktrees",
+      )
+      .all()) {
+      if (row.branch === null) continue;
+      const list = branches.get(row.thread) ?? [];
+      list.push(row.branch);
+      branches.set(row.thread, list);
+    }
     const links = new Map<string, ThreadPullLink[]>();
     for (const row of this.db
       .query<{ thread: string; link: string }, []>(
@@ -383,7 +387,7 @@ export class ThreadSearch {
         ),
         title: row.title,
         projectName: projects.get(row.project) ?? "",
-        branch: branches.get(row.id) ?? null,
+        branches: branches.get(row.id) ?? [],
         links: links.get(row.id) ?? [],
       }));
   }

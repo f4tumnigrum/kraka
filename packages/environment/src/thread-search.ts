@@ -41,7 +41,8 @@ export type ThreadTerms = {
   createdPosition: SyncPosition;
   title: string;
   projectName: string;
-  branch: string | null;
+  /** The branch of every checkout the thread has claimed. A thread that moved holds several. */
+  branches: readonly string[];
   links: readonly ThreadPullLink[];
 };
 /** A message whose current authoritative text already holds the folded term. */
@@ -182,11 +183,12 @@ function pullHit(
 function threadHits(row: ThreadTerms, term: string, environmentId: EnvironmentId) {
   const hits: SearchHit[] = [];
   const base = { kind: "thread" as const, environmentId, threadId: row.threadId };
-  const branches = [...new Set([row.branch, ...row.links.map((link) => link.source.name)])];
+  // Whichever branches match, the thread gets one branch hit: the best match, then the name.
+  const branches = [...new Set([...row.branches, ...row.links.map((link) => link.source.name)])];
   const branch = branches
     .flatMap((name) => {
-      const found = name === null ? null : quality(name, term);
-      return name !== null && found ? [{ name, found }] : [];
+      const found = quality(name, term);
+      return found ? [{ name, found }] : [];
     })
     .sort((a, b) => rank[a.found] - rank[b.found] || utf8Order(a.name, b.name))[0];
   for (const [field, value] of [

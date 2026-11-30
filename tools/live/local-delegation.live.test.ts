@@ -143,20 +143,22 @@ test(
       };
       const rootItems = [
           item(f, "independent shared"),
-          item(f, "independent isolated", { checkout: "isolated", ...explicit }),
+          item(f, "independent isolated", { checkout: "isolated" }),
         ],
         childItems = [
           item(f, "delegated shared", explicit),
-          item(f, "delegated isolated", { checkout: "isolated" }),
+          item(f, "delegated isolated", { checkout: "isolated", ...explicit }),
         ];
       const initial = starts(f);
       const rootBatch = id(),
         childBatch = id();
-      // Each batch puts its two items on different instances, and the second batch waits for the
-      // first to start: an instance resolves one directory at a time.
-      const roots = await launch(f, parent, "topLevel", rootItems, rootBatch);
-      for (const receipt of roots) await running(f, receipt);
-      const children = await launch(f, parent, "delegate", childItems, childBatch);
+      // Both batches go out together, and each puts a shared and an isolated checkout on one
+      // instance: the default one for the roots, the named one for the children. Four threads
+      // then start at once in three directories on two instances.
+      const [roots, children] = await Promise.all([
+        launch(f, parent, "topLevel", rootItems, rootBatch),
+        launch(f, parent, "delegate", childItems, childBatch),
+      ]);
       for (const [receipts, items] of [
         [roots, rootItems],
         [children, childItems],
