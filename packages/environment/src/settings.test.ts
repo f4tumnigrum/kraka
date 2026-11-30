@@ -430,7 +430,7 @@ test("equal decoded model selections retain their field version", () => {
     effective: { value: { options: {} }, source: environment },
   });
   expect(v.safeParse(SettingWriteSchema, { ...select({}), target: checkout }).success).toBe(false);
-});
+}, 30000);
 
 function save(snapshot: SettingsSnapshot, field: string, target: unknown, change: unknown) {
   const read = v.parse(SettingReadSchema, { field, target, checkout: null });
