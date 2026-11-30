@@ -4,6 +4,8 @@ import {
   DEFAULT_DEVICE_PERMISSIONS,
   PairingInviteIdSchema,
   ProjectIdSchema,
+  TerminalGenerationSchema,
+  TerminalIdSchema,
   ThreadIdSchema,
   PairingRequestIdSchema,
   RouteIdSchema,
@@ -21,7 +23,9 @@ import {
 import { browserSocketFactory, openBrowserSession } from "./index";
 
 import { browserInputs, openBrowserThread } from "./thread";
+import { openBrowserTerminal } from "./terminal";
 export let pageThread: Awaited<ReturnType<typeof openBrowserThread>> | undefined;
+export let pageTerminal: Awaited<ReturnType<typeof openBrowserTerminal>> | undefined;
 export let pagePairing: PairingPending | undefined;
 export let pageSession: SessionHandle | undefined;
 export async function startBrowserPage(main: HTMLElement) {
@@ -288,6 +292,61 @@ export async function startBrowserPage(main: HTMLElement) {
       }
     };
   });
+  const screen = document.createElement("pre");
+  screen.setAttribute("aria-label", "Terminal output");
+  const size = document.createElement("p");
+  size.setAttribute("aria-label", "Terminal size");
+  const keys = document.createElement("input");
+  keys.setAttribute("aria-label", "Terminal input");
+  const take = document.createElement("button");
+  take.textContent = "Take control";
+  const typed = document.createElement("form");
+  typed.append(keys, take);
+  form(
+    "Open terminal",
+    ["Terminal thread", "Terminal ID", "Generation", "Columns", "Rows"],
+    async (data) => {
+      if (!sessionInput) throw Error("Confirm host first");
+      pageTerminal?.close();
+      const terminal = await openBrowserTerminal(sessionInput, {
+        threadId: v.parse(ThreadIdSchema, data.get("Terminal thread")),
+        terminalId: v.parse(TerminalIdSchema, data.get("Terminal ID")),
+        generation: v.parse(TerminalGenerationSchema, data.get("Generation")),
+        grid: { cols: Number(data.get("Columns")), rows: Number(data.get("Rows")) },
+      });
+      pageTerminal = terminal;
+      main.append(screen, size, typed);
+      const draw = () => {
+        if (pageTerminal !== terminal) return;
+        const { session, text, lease, ended } = terminal.view();
+        // The screen shows installed output only, so a key is never drawn before the shell echoes it.
+        screen.textContent = text;
+        size.textContent =
+          ended ??
+          (session && "grid" in session
+            ? session.grid.cols + " x " + session.grid.rows
+            : (session?.kind ?? ""));
+        keys.disabled = !lease;
+      };
+      terminal.subscribe(draw);
+      draw();
+      take.onclick = (e) => {
+        e.preventDefault();
+        void terminal.control().catch((error) => {
+          status.value = String(error);
+        });
+      };
+      typed.onsubmit = (e) => {
+        e.preventDefault();
+        const line = keys.value;
+        keys.value = "";
+        void terminal.write(line + "\r").catch((error) => {
+          status.value = String(error);
+        });
+      };
+    },
+  );
+  window.addEventListener("pagehide", () => pageTerminal?.close());
   window.addEventListener("online", () => pageThread?.connect());
   window.addEventListener("offline", () => pageThread?.disconnect());
   window.addEventListener("pagehide", () => pageThread?.close());

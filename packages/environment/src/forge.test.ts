@@ -699,3 +699,239 @@ test("recovery reserves one due read across restart and honors the matching acco
     kind: "retired",
   });
 });
+test("another symbolic branch at the same OID cannot commit", () => {
+  const waiting = through(1);
+  const onSource = {
+    step: "commit" as const,
+    branch: source,
+    worktreeId: request.worktreeId,
+    refOid: intent.parent,
+    symbolicHead: "refs/heads/work",
+    head: intent.parent,
+    selectedTree: intent.selectedTree,
+  };
+  // Both branches point at the frozen parent. Only the checked out source branch may commit.
+  const onOther = { ...onSource, symbolicHead: "refs/heads/other" };
+  expect(advancePublication(waiting, { ...ticket, kind: "issue", seen: onOther })).toEqual({
+    kind: "rejected",
+    reason: "invalidIntent",
+  });
+  expect(waiting.progress.steps.commit).toEqual({ kind: "waiting" });
+  const issued = advancePublication(waiting, { ...ticket, kind: "issue", seen: onSource });
+  expect(issued).toMatchObject({ kind: "ok", dispatch: { action: "commit", ...ticket } });
+});
+test("ambiguous open PRs list their numbers", () => {
+  const ready = through(3);
+  const row = {
+    source,
+    target,
+    number: 17,
+    state: "open" as const,
+    marker: null,
+    currentHead: intent.tip,
+    verifiedMember: null,
+  };
+  const prepare = (lookup: Partial<PullLookup>) => {
+    const result = advancePublication(ready, {
+      ...ticket,
+      kind: "preparePull",
+      lookup: { ...pulls, ...lookup },
+    });
+    if (result.kind !== "ok") throw Error(result.reason);
+    // No waiting diagnostic grants the create.
+    expect(result.dispatch).toBeUndefined();
+    const step: unknown = result.book.progress.steps.pullRequest;
+    return step;
+  };
+  const blocked = (reason: string, numbers: number[]): unknown => ({
+    kind: "waiting",
+    blocked: { reason, numbers },
+  });
+  expect(prepare({ matches: [row, { ...row, number: 9 }, row] })).toEqual(
+    blocked("ambiguous", [9, 17]),
+  );
+  expect(prepare({ complete: false, matches: [row] })).toEqual(blocked("incompleteListing", []));
+  expect(prepare({ scope: "all", matches: [row] })).toEqual(blocked("incompleteListing", []));
+  expect(prepare({ tip: oid("e"), matches: [row] })).toEqual(blocked("headChanged", []));
+  expect(prepare({ tip: null })).toEqual(blocked("headChanged", []));
+  expect(prepare({ matches: [row, { ...row, state: "closed" }] })).toEqual(
+    blocked("inconsistentListing", [17]),
+  );
+  expect(prepare({ matches: [row, { ...row, currentHead: oid("e") }] })).toEqual(
+    blocked("inconsistentListing", [17]),
+  );
+  expect(prepare({ matches: [{ ...row, currentHead: oid("e") }] })).toEqual(
+    blocked("headChanged", [17]),
+  );
+  expect(prepare({ matches: [{ ...row, currentHead: null }] })).toEqual(
+    blocked("headChanged", [17]),
+  );
+  // A row for another branch pair is not a candidate, and a closed one does not block creation.
+  const create = advancePublication(ready, {
+    ...ticket,
+    kind: "preparePull",
+    lookup: {
+      ...pulls,
+      matches: [
+        { ...row, source: target },
+        { ...row, number: 4, state: "closed" },
+      ],
+    },
+  });
+  expect(create).toMatchObject({
+    kind: "ok",
+    dispatch: { action: "createPullRequest", marker: commandId, tip: intent.tip },
+    book: { progress: { steps: { pullRequest: { kind: "issued", attemptId } } } },
+  });
+});
+test("a trusted create reply number is preferred, and conflicting evidence stays in verify", () => {
+  const pending = restart(move(through(3), { ...ticket, kind: "preparePull", lookup: pulls }));
+  expect(pending.progress.steps.pullRequest).toEqual({
+    kind: "verify",
+    attemptId,
+    reason: "workerInterrupted",
+  });
+  const row = {
+    source,
+    target,
+    number: 42,
+    state: "closed" as const,
+    marker: commandId,
+    currentHead: oid("e"),
+    verifiedMember: null,
+  };
+  const known = { ...ticket, number: 42, source, target, publicationHead: intent.tip };
+  const read = (matches: PullMatch[], knownCreation?: typeof known, complete = true) =>
+    move(pending, {
+      ...ticket,
+      kind: "reconcilePull",
+      lookup: { ...pulls, scope: "all", complete, matches },
+      ...(knownCreation ? { knownCreation } : {}),
+    });
+  const settled = (book: PublicationBook) => book.progress.steps.pullRequest;
+  expect(settled(read([row], known))).toMatchObject({
+    kind: "done",
+    proof: {
+      number: 42,
+      origin: "observed",
+      evidence: "knownNumber",
+      state: "closed",
+      currentHead: oid("e"),
+      publicationHead: intent.tip,
+    },
+  });
+  // The reply's number holds even when the body carries no marker any more.
+  expect(settled(read([{ ...row, marker: null }], known))).toMatchObject({
+    kind: "done",
+    proof: { number: 42, evidence: "knownNumber", marker: null },
+  });
+  for (const unresolved of [
+    read([{ ...row, number: 43 }], known),
+    read([], known),
+    read([{ ...row, marker: v.parse(CommandIdSchema, "foreign") }], known),
+    read([row], { ...known, attemptId: v.parse(AttemptIdSchema, "another") }),
+    read([row], { ...known, publicationHead: oid("f") }),
+    read([row], { ...known, source: target }),
+    read([row, { ...row, number: 43 }]),
+    read([row], undefined, false),
+    read([row, { ...row, state: "open" }]),
+  ])
+    expect(unresolved).toBe(pending);
+  expect(settled(read([row]))).toMatchObject({
+    kind: "done",
+    proof: { number: 42, origin: "created", evidence: "marker" },
+  });
+  // Without a number or a marker, one open pull request at the published head is only observed.
+  const unmarked = { ...row, state: "open" as const, marker: null };
+  expect(settled(read([{ ...unmarked, currentHead: intent.tip }]))).toMatchObject({
+    kind: "done",
+    proof: { origin: "observed", evidence: "currentHead" },
+  });
+  expect(read([unmarked, { ...unmarked, number: 43 }])).toBe(pending);
+  expect(read([{ ...unmarked, state: "closed" }])).toBe(pending);
+  // A recovery read never grants another create.
+  expect(
+    advancePublication(pending, { ...ticket, kind: "preparePull", lookup: pulls }),
+  ).toMatchObject({ kind: "rejected", reason: "invalidState" });
+});
+test("a direct push is recorded as pushed and a reconciled push as observed", () => {
+  const pushIssue = issues[2],
+    pushed = proofs[2];
+  if (pushed?.step !== "push" || pushIssue?.kind !== "issue" || pushIssue.seen.step !== "push")
+    throw Error("Expected the push fixtures");
+  const waiting = through(2);
+  const issued = move(waiting, pushIssue);
+  expect(move(issued, { ...ticket, kind: "proof", proof: pushed }).progress.steps.push).toEqual({
+    kind: "done",
+    proof: pushed,
+  });
+  // The worker itself may not claim a reconciled or pre-existing origin.
+  for (const origin of ["observed", "existing"] as const)
+    expect(
+      advancePublication(issued, { ...ticket, kind: "proof", proof: { ...pushed, origin } }),
+    ).toEqual({ kind: "rejected", reason: "wrongProof" });
+  const both = { ...pushIssue.seen, remoteTip: intent.tip };
+  expect(move(waiting, { ...ticket, kind: "issue", seen: both }).progress.steps.push).toMatchObject(
+    { kind: "done", proof: { origin: "existing" } },
+  );
+  const lost = restart(issued);
+  const nextAttemptId = v.parse(AttemptIdSchema, "second");
+  expect(
+    move(lost, { ...ticket, kind: "retryGitAfterFence", seen: both, nextAttemptId }).progress.steps
+      .push,
+  ).toMatchObject({ kind: "done", proof: { origin: "observed", tip: intent.tip } });
+  expect(advancePublication(lost, { ...ticket, kind: "reconcile", proof: pushed })).toEqual({
+    kind: "rejected",
+    reason: "wrongProof",
+  });
+  // With the remote still at the expected old value, only a new attempt may push again.
+  const again = advancePublication(lost, {
+    ...ticket,
+    kind: "retryGitAfterFence",
+    seen: pushIssue.seen,
+    nextAttemptId,
+  });
+  expect(again).toMatchObject({
+    kind: "ok",
+    dispatch: { action: "push", attemptId: nextAttemptId },
+    book: { progress: { steps: { push: { kind: "issued", attemptId: nextAttemptId } } } },
+  });
+  expect(
+    advancePublication(lost, {
+      ...ticket,
+      kind: "retryGitAfterFence",
+      seen: { ...pushIssue.seen, remoteTip: oid("f") },
+      nextAttemptId,
+    }),
+  ).toEqual({ kind: "rejected", reason: "invalidState" });
+});
+test("the same command with a changed path order is a different request", () => {
+  const paths = v.parse(ForgePublishSchema, {
+    ...request,
+    commit: { paths: ["a.ts", "b.ts"], message: "Fix a" },
+  });
+  const first = registerPublication(null, scope, commandId, paths, intent);
+  if (first.kind !== "ok") throw Error(first.reason);
+  expect(registerPublication(first.book, scope, commandId, paths, intent)).toEqual({
+    kind: "ok",
+    book: first.book,
+  });
+  const reordered = { ...paths, commit: { paths: ["b.ts", "a.ts"], message: "Fix a" } };
+  for (const changed of [
+    v.parse(ForgePublishSchema, reordered),
+    v.parse(ForgePublishSchema, { ...paths, commit: { ...paths.commit, message: "Fix a " } }),
+    v.parse(ForgePublishSchema, {
+      ...paths,
+      pullRequest: { title: "Fix a", body: "One change\n" },
+    }),
+    v.parse(ForgePublishSchema, { ...paths, source: { repository, name: "Work" } }),
+  ])
+    expect(registerPublication(first.book, scope, commandId, changed, intent)).toEqual({
+      kind: "rejected",
+      reason: "idConflict",
+    });
+  // Replaying never refreezes: a different intent offered with the original request is ignored.
+  expect(
+    registerPublication(first.book, scope, commandId, paths, { ...intent, tip: oid("f") }),
+  ).toEqual({ kind: "ok", book: first.book });
+});

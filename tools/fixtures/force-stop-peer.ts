@@ -7,6 +7,8 @@ const control = process.env.PEER_CONTROL,
   ledger = process.env.PEER_LEDGER;
 if (!control || !ledger) throw Error("Missing peer control or ledger");
 const handle = process.pid;
+// A process ID can return with a later process. The instance tells two peer processes apart.
+const instance = crypto.randomUUID();
 const log = (event: string, session: string) =>
   appendFileSync(ledger, `${JSON.stringify({ handle, event, id: null, session })}\n`);
 const write = (frame: object) => process.stdout.write(`${JSON.stringify(frame)}\n`);
@@ -21,6 +23,7 @@ const note = (event: string, session = "", details: object = {}) =>
     JSON.stringify({
       event,
       handle,
+      instance,
       epoch: 1,
       session,
       root: roots.get(session) ?? "",
