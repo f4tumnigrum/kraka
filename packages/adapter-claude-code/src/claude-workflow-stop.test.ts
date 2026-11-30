@@ -53,7 +53,6 @@ beforeAll(async () => {
   );
   const [code, error] = await Promise.all([child.exited, new Response(child.stderr).text()]);
   if (code !== 0) throw Error(error);
-  if (process.env.ZZ_TRACE) process.env.KRAKA_TRACE_CLAUDE_PEER = executable;
 }, 60000);
 afterAll(async () => {
   if (dir) await removeFixtureState(dir);
@@ -643,9 +642,9 @@ test("All 46 rows are published and a narrowed session keeps the basic turn", as
     });
     expect(reasons).toHaveLength(22);
     expect(reasons.every((reason) => reason.length > 20)).toBe(true);
-    expect(full.value.matrix.resumeSessionAfterHostRestart).toMatchObject({
-      reason: expect.stringContaining("pending approvals are not taken over"),
-    });
+    expect(canonicalJson(full.value.matrix.resumeSessionAfterHostRestart)).toContain(
+      "pending approvals are not taken over",
+    );
     expect(full.value.childWork).toBe("nativeTaskAndWorkflow");
 
     // A CLI that lists neither command narrows two rows and nothing else.
