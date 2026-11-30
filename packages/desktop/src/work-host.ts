@@ -37,12 +37,17 @@ export async function desktopWorkHost(input: {
   initialLink: string | null;
   /** The target the launch switches name, used without an initial link. */
   switches(): ThreadLinkTarget;
-  /** Private host observations: IDs, counts and sanitized diagnostics only. */
+  /** Private host observations of saved routes: IDs, counts and sanitized diagnostics only. */
   observed(record: object): void;
+  /** Private host observations of links and open requests, apart from the route records. */
+  linked(record: object): void;
   window: WorkWindow;
   env?: Record<string, string | undefined>;
 }) {
-  const { observed, window } = input;
+  const { observed, linked: report, window } = input;
+  // A target a link selected dials the device's own first saved route. A target the launch
+  // switches named keeps asking for the local route, as before links existed.
+  const byLink = new WeakSet<WorkTarget>();
   const instances = desktopInstances(input.launcher, input.stateDir);
   let closed = false;
   let target: WorkTarget;
@@ -50,7 +55,7 @@ export async function desktopWorkHost(input: {
   try {
     if (input.initialLink) linked = parseThreadLink(input.initialLink);
   } catch {
-    observed({ kind: "threadLink", source: "initial", outcome: "malformed" });
+    report({ kind: "threadLink", source: "initial", outcome: "malformed" });
   }
   /** Open a target whose events reach the window only while it is the current one. */
   async function attach(next: ThreadLinkTarget): Promise<WorkTarget> {
@@ -94,11 +99,17 @@ export async function desktopWorkHost(input: {
     window.load({
       environmentId: target.environmentId,
       threadId: target.threadId,
-      routeId: await target.routeId(),
+      routeId: byLink.has(target)
+        ? await target.routeId()
+        : v.parse(RouteIdSchema, target.environmentId + "-local"),
     });
   const links = threadLinkRouter({
     current: () => (closed ? undefined : target),
-    open: attach,
+    async open(next) {
+      const opened = await attach(next);
+      byLink.add(opened);
+      return opened;
+    },
     async show(next) {
       const previous = target;
       target = next;
@@ -111,10 +122,13 @@ export async function desktopWorkHost(input: {
     focus: () => {
       if (!closed) window.focus();
     },
-    observed,
+    observed: report,
   });
   target = await attach(linked ?? input.switches());
-  if (linked) links.began(target, "initial");
+  if (linked) {
+    byLink.add(target);
+    links.began(target, "initial");
+  }
   await discoverLocalRoute();
 
   const receiver = desktopOpenReceiver({
@@ -142,7 +156,7 @@ export async function desktopWorkHost(input: {
         clearTimeout(timer);
       }
       window.focus();
-      observed({ kind: "projectOpened", ...opened });
+      report({ kind: "projectOpened", ...opened });
     },
   });
   let endpoint: Awaited<ReturnType<typeof listenDesktopOpen>> | undefined;
@@ -162,10 +176,10 @@ export async function desktopWorkHost(input: {
         const listening = await listenDesktopOpen(desktopOpenEndpoint(input.env), receiver.handle);
         if (closed) return void (await listening.close());
         endpoint = listening;
-        observed({ kind: "openEndpoint", state: "listening" });
+        report({ kind: "openEndpoint", state: "listening" });
       } catch {
         // Another host of this user holds the endpoint. This window still works without it.
-        observed({ kind: "openEndpoint", state: "unavailable" });
+        report({ kind: "openEndpoint", state: "unavailable" });
       }
     },
     /** The window is gone: stop accepting requests and release sessions and device files. */

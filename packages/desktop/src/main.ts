@@ -16,6 +16,8 @@ import { desktopWorkHost, launchLink } from "./work-host";
 
 // Private to the main process. No renderer can subscribe to this emitter.
 const observed = (record: object) => void app.emit("kraka:host-observation", record);
+// Links and open requests report on their own private channel, apart from the route records.
+const linked = (record: object) => void app.emit("kraka:link-observation", record);
 
 async function launch(initialLink: string | null) {
   const appDir = app.getAppPath();
@@ -40,6 +42,7 @@ async function launch(initialLink: string | null) {
       threadId: v.parse(ThreadIdSchema, app.commandLine.getSwitchValue("thread-id")),
     }),
     observed,
+    linked,
     window: {
       async load(target) {
         if (!usable(shown)) return;

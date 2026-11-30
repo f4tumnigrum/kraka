@@ -123,7 +123,7 @@ async function installedDesktop(input: LinkDesktopInput) {
         app.evaluate(
           ({ app: electron }, { match, since }) =>
             new Promise<{ record: HostObservation; count: number }>((resolve) => {
-              const records: HostObservation[] = Reflect.get(globalThis, "krakaHostObservations");
+              const records: HostObservation[] = Reflect.get(globalThis, "krakaLinkObservations");
               const fits = (record: HostObservation) =>
                 Object.entries(match).every(([key, value]) => record[key] === value);
               const found = records.slice(since).find(fits);
@@ -131,11 +131,11 @@ async function installedDesktop(input: LinkDesktopInput) {
               const bus = electron as unknown as EventEmitter;
               const listen = (record: HostObservation) => {
                 if (!fits(record)) return;
-                bus.off("kraka:host-observation", listen);
+                bus.off("kraka:link-observation", listen);
                 // The buffering listener was added first, so the record is already counted.
                 resolve({ record, count: records.length });
               };
-              bus.on("kraka:host-observation", listen);
+              bus.on("kraka:link-observation", listen);
             }),
           { match, since },
         ),
@@ -146,26 +146,43 @@ async function installedDesktop(input: LinkDesktopInput) {
       runtime,
       until,
       observations: (): Promise<HostObservation[]> =>
-        app.evaluate((): HostObservation[] => Reflect.get(globalThis, "krakaHostObservations")),
+        app.evaluate((): HostObservation[] => Reflect.get(globalThis, "krakaLinkObservations")),
       /** The installed head the window shows for a thread, optionally one that holds a message. */
       async installed(threadId: ThreadId, messageId?: string) {
-        // The page is replaced when a link retargets the window, so the check runs in each one.
-        const handle = await page.waitForFunction(
-          `(() => {
-            const raw = document.querySelector("output")?.dataset.installed;
+        const deadline = performance.now() + observationMs;
+        // The page forbids string evaluation, so the wait is an expression Playwright evaluates
+        // through the debugger. A link replaces the page, which ends the wait in the old one.
+        const wait = `new Promise((resolve, reject) => {
+          const output = document.querySelector("output");
+          if (!output) return reject(Error("The thread page has no output yet"));
+          const message = ${JSON.stringify(messageId ?? null)};
+          const check = () => {
+            const raw = output.dataset.installed;
             const record = raw && JSON.parse(raw);
-            const message = ${JSON.stringify(messageId ?? null)};
-            return record &&
-              record.threadId === ${JSON.stringify(threadId)} &&
-              (!message ||
-                record.rows.some((row) => row.objectType === "message" && row.value.id === message))
-              ? raw
-              : null;
-          })()`,
-          undefined,
-          { timeout: observationMs },
-        );
-        return v.parse(installedRecord, JSON.parse(String(await handle.jsonValue())));
+            if (!record || record.threadId !== ${JSON.stringify(threadId)}) return;
+            if (message && !record.rows.some((row) => row.objectType === "message" && row.value.id === message)) return;
+            output.removeEventListener("installed", check);
+            resolve(raw);
+          };
+          output.addEventListener("installed", check);
+          check();
+        })`;
+        let last: unknown;
+        while (performance.now() < deadline) {
+          try {
+            await page.waitForLoadState("domcontentloaded");
+            const raw = await within(
+              page.evaluate(wait),
+              Math.max(1, deadline - performance.now()),
+              "Installed desktop thread " + threadId,
+            );
+            return v.parse(installedRecord, JSON.parse(String(raw)));
+          } catch (error) {
+            last = error;
+            if (!/context was destroyed|navigat|no output yet/i.test(String(error))) throw error;
+          }
+        }
+        throw Error("Installed desktop thread " + threadId + " deadline exceeded", { cause: last });
       },
       /** Every project the window accepted, in order, as the page recorded them. */
       async projectOpens(): Promise<ProjectOpened[]> {
@@ -224,7 +241,8 @@ async function embeddedDesktop(input: LinkDesktopInput) {
       if ("link" in input.first) throw Error("Missing launch switches");
       return input.first;
     },
-    observed: (record) => records.push(record as HostObservation),
+    observed() {},
+    linked: (record) => records.push(record as HostObservation),
     env: { ...process.env, KRAKA_DESKTOP_RUNTIME_DIR: input.runtimeDir },
     window: {
       // The page's one action after loading is to connect the route it was given.
