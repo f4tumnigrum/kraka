@@ -11,9 +11,13 @@ const options = v.parse(
     operationId: CommandIdSchema,
     helper: v.array(v.string()),
     cloneOptions: v.array(v.string()),
-    point: v.picklist(["childStarted", "progress"]),
-    /** Ends the helper's whole group first, so Git cannot remove what it wrote. POSIX only. */
-    killGroup: v.boolean(),
+    /**
+     * `childStarted`: die once the helper's identity is committed, before Git may write.
+     * `transfer`: report the first published progress, then wait. When the test ends this
+     * process's input, kill the helper's whole group, so Git cannot remove what it wrote, and die.
+     * The test sends that only after the relay holds the pack. POSIX only.
+     */
+    at: v.picklist(["childStarted", "transfer"]),
   }),
   JSON.parse(process.argv[2] ?? "null"),
 );
@@ -27,9 +31,20 @@ const store = openStore(lock.lease);
 const service = store.services.projects;
 service.helper = options.helper;
 service.cloneOptions = options.cloneOptions;
+let reported = false;
 service.hook = (point) => {
-  if (point !== options.point) return;
-  if (options.killGroup) {
+  if (options.at === "childStarted" && point === "childStarted")
+    process.kill(process.pid, "SIGKILL");
+  if (options.at === "transfer" && point === "progress" && !reported) {
+    reported = true;
+    process.stdout.write("progress\n");
+  }
+};
+if (options.at === "transfer")
+  void (async () => {
+    for await (const _ of Bun.stdin.stream()) {
+      // Only the end of the input is a command.
+    }
     const row = store.db
       .query<{ pid: number }, [string]>(
         "SELECT json_extract(data,'$.clone.child.pid') AS pid FROM project_creations WHERE id=?",
@@ -37,9 +52,8 @@ service.hook = (point) => {
       .get(options.operationId);
     if (!row?.pid) throw Error("Clone helper was not recorded");
     process.kill(-row.pid, "SIGKILL");
-  }
-  process.kill(process.pid, "SIGKILL");
-};
+    process.kill(process.pid, "SIGKILL");
+  })();
 const receipt = service.clone(
   {
     actor: {

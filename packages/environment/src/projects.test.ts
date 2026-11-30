@@ -465,27 +465,52 @@ test(
   90000,
 );
 
-async function crash(options: {
-  state: string;
-  source: string;
-  destination: string;
-  cloneOptions: string[];
-  point: "childStarted" | "progress";
-  killGroup: boolean;
-}) {
+/**
+ * Runs one clone under an owner that is killed, and returns once that owner has exited.
+ * Mid-transfer, the owner is killed only after two signals: it has published progress, and the
+ * relay holds the pack. That barrier is taken here and never released, so the next clone in the
+ * test receives its own.
+ */
+async function crash(
+  options: { state: string; source: string; destination: string; cloneOptions: string[] },
+  at: "childStarted" | { transfer: Awaited<ReturnType<typeof startRelayController>> },
+) {
   const operationId = id();
   const owner = Bun.spawn(
     [
       process.execPath,
       join(fixtures, "project-clone-crash.ts"),
-      JSON.stringify({ ...options, operationId, helper }),
+      JSON.stringify({
+        ...options,
+        operationId,
+        helper,
+        at: at === "childStarted" ? at : "transfer",
+      }),
     ],
-    { stdin: "ignore", stdout: "ignore", stderr: "pipe" },
+    { stdin: "pipe", stdout: "pipe", stderr: "pipe" },
   );
   const errors = new Response(owner.stderr).text();
-  await within(owner.exited, 30_000, "Crashing clone owner exit");
+  const reader = owner.stdout.getReader();
+  try {
+    if (at !== "childStarted") {
+      const published = reader.read().then(async (first) => {
+        if (first.done) throw Error("Owner exited before publishing progress: " + (await errors));
+      });
+      await within(
+        Promise.all([published, at.transfer.blocked()]),
+        30_000,
+        "Published progress and a held pack",
+      );
+    }
+    await owner.stdin.end();
+    await within(owner.exited, 30_000, "Crashing clone owner exit");
+  } finally {
+    if (owner.exitCode === null && owner.signalCode === null) owner.kill("SIGKILL");
+    await owner.exited;
+    await reader.cancel().catch(() => {});
+  }
   if (owner.signalCode !== "SIGKILL" && owner.exitCode !== 137 && owner.exitCode !== 1)
-    throw Error(`Owner did not crash at ${options.point}: ${await errors}`);
+    throw Error(`Owner did not crash: ${await errors}`);
   await errors;
   return operationId;
 }
@@ -498,14 +523,10 @@ test("an interrupted clone is reconciled after restart and never becomes a proje
     const { remote, head } = seedRemote(dir);
     const destination = join(dir, "interrupted");
     // The owner dies after committing the helper's identity and before Git may write.
-    const operationId = await crash({
-      state,
-      source: remote,
-      destination,
-      cloneOptions: relay.options,
-      point: "childStarted",
-      killGroup: false,
-    });
+    const operationId = await crash(
+      { state, source: remote, destination, cloneOptions: relay.options },
+      "childStarted",
+    );
     const f = await open(state);
     try {
       const unfinished = () =>
@@ -551,14 +572,10 @@ test.skipIf(process.platform === "win32")(
       const { remote, head } = seedRemote(dir);
       const destination = join(dir, "partial");
       // Git is mid-transfer when its whole group and then the owner are killed. Nothing cleans up.
-      const operationId = await crash({
-        state,
-        source: remote,
-        destination,
-        cloneOptions: relay.options,
-        point: "progress",
-        killGroup: true,
-      });
+      const operationId = await crash(
+        { state, source: remote, destination, cloneOptions: relay.options },
+        { transfer: relay },
+      );
       expect(readdirSync(destination)).toEqual([".git"]);
       const f = await open(state);
       try {
