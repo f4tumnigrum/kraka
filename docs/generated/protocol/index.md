@@ -27796,6 +27796,39 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## SshProfile
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "reference": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "hostAlias": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,251}[A-Za-z0-9])?$"
+    },
+    "remotePort": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535
+    }
+  },
+  "required": [
+    "reference",
+    "environmentId",
+    "hostAlias",
+    "remotePort"
+  ],
+  "additionalProperties": false
+}
+```
+
 ## Subject
 
 ```json
