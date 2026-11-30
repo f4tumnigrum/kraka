@@ -22,7 +22,8 @@ export function claudePeerControl() {
       data: null as null,
       message(ws, raw) {
         const e = v.parse(row, JSON.parse(String(raw)));
-        peers.set(e.session, ws);
+        // The last word of a closing CLI must not take the conversation from the one that follows it.
+        if (e.kind !== "eof") peers.set(e.session, ws);
         events.push(e);
         recent.push({
           at: Date.now(),
@@ -58,6 +59,10 @@ export function claudePeerControl() {
       return events.items.flatMap((e) =>
         e.kind === kind && e.session === session ? [e.detail] : [],
       );
+    },
+    /** Waits for the event of one conversation whose detail the caller recognizes. */
+    where(kind: string, session: string, match: (detail: unknown) => boolean) {
+      return events.until((e) => e.kind === kind && e.session === session && match(e.detail));
     },
     until(kind: string, session: string, since = 0) {
       return events.until((e) => e.kind === kind && e.session === session, since);
