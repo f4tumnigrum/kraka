@@ -1,7 +1,9 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import * as v from "valibot";
+import { openReceiptReader, readReceipt } from "@kraka/environment";
 import {
+  CommandIdSchema,
   ExecutorInstanceIdSchema,
   ScheduledTasksChangedSchema,
   ScheduledTriggerSchema,
@@ -72,7 +74,10 @@ async function startPeer(dir: string) {
   const ledger = join(dir, "task-peer.jsonl");
   const ready = Promise.withResolvers<string>();
   const deliveries = new Journal<v.InferOutput<typeof delivered>>();
-  const replies = new Map<string, ReturnType<typeof Promise.withResolvers<Record<string, unknown>>>>();
+  const replies = new Map<
+    string,
+    ReturnType<typeof Promise.withResolvers<Record<string, unknown>>>
+  >();
   const child = Bun.spawn(
     [process.execPath, join(productRoot, "tools/fixtures/scheduled-task-peer.ts"), ledger],
     {
@@ -131,7 +136,10 @@ async function startPeer(dir: string) {
       },
       async roots() {
         const reply = await control("roots");
-        return v.parse(v.array(v.object({ root: v.string(), deliveryId: v.string() })), reply.roots);
+        return v.parse(
+          v.array(v.object({ root: v.string(), deliveryId: v.string() })),
+          reply.roots,
+        );
       },
       /** The peer's own record: one line per delivery it accepted and per step it was told to take. */
       ledger: () =>
@@ -158,7 +166,10 @@ async function setup(dir: string, startAt: number, zone: string) {
   const caches: SqliteThreadCache[] = [];
   const replicas = new Set<Replica>();
   const scans = new Journal<Scan>();
-  const replies = new Map<string, ReturnType<typeof Promise.withResolvers<Record<string, unknown>>>>();
+  const replies = new Map<
+    string,
+    ReturnType<typeof Promise.withResolvers<Record<string, unknown>>>
+  >();
   let clock = startAt;
   async function close() {
     const failures: unknown[] = [];
@@ -193,9 +204,9 @@ async function setup(dir: string, startAt: number, zone: string) {
       return daemon;
     }
     /** Starts the writer on the saved state and returns after its recovery and first check. */
-    async function boot() {
+    async function boot(holdDispatch = false) {
       if (daemon) throw Error("The daemon is already running");
-      writeFileSync(clockFile(host), JSON.stringify({ wall: clock, zone }));
+      writeFileSync(clockFile(host), JSON.stringify({ wall: clock, zone, holdDispatch }));
       const since = scans.items.length;
       const next = await startFirstSendFixture({
         stateDir: host,
@@ -277,7 +288,8 @@ async function setup(dir: string, startAt: number, zone: string) {
           | "executor.configure"
           | "executor.refresh"
           | "thread.start"
-          | "input.send",
+          | "input.send"
+          | "input.resendUnknown",
         payload: object,
         id = commandId(),
       ) =>
@@ -311,16 +323,20 @@ async function setup(dir: string, startAt: number, zone: string) {
       }
       const until = (predicate: () => boolean, label: string) =>
         installs
-          .until(() => {
-            if (failure) throw failure;
-            return predicate();
-          }, label, waitMs)
+          .until(
+            () => {
+              if (failure) throw failure;
+              return predicate();
+            },
+            label,
+            waitMs,
+          )
           .catch((cause) => {
-          throw Error(
-            `${name} waited for ${label}; installed position ${view.position}, announced ${view.announced}, tasks ${JSON.stringify([...view.tasks.values()].map((task) => [task.title, task.state, task.nextDueAt, task.lastResult]))}; daemon stderr: ${daemon?.stderrTail().trim() || "(empty)"}`,
-            { cause },
-          );
-        });
+            throw Error(
+              `${name} waited for ${label}; installed position ${view.position}, announced ${view.announced}, tasks ${JSON.stringify([...view.tasks.values()].map((task) => [task.title, task.state, task.nextDueAt, task.lastResult]))}; daemon stderr: ${daemon?.stderrTail().trim() || "(empty)"}`,
+              { cause },
+            );
+          });
       const rounds = () =>
         Object.values(cache.read().rows)
           .flatMap((entry) => (entry.row?.objectType === "round" ? [entry.row.value] : []))
@@ -366,12 +382,14 @@ async function setup(dir: string, startAt: number, zone: string) {
           const opened = await socket.client.open(threadId, null);
           accepted(await opened.receipt, "subscriptionOpened");
           const settled = (predicate: (rows: Round[]) => boolean, label: string) =>
-            socket.until(() => predicate(rounds()), label, waitMs).catch((cause) => {
-              throw Error(
-                `${name} waited for ${label}; rounds ${JSON.stringify(rounds().map((round) => [round.place, round.attempt.phase.kind]))}; daemon stderr: ${daemon?.stderrTail().trim() || "(empty)"}`,
-                { cause },
-              );
-            });
+            socket
+              .until(() => predicate(rounds()), label, waitMs)
+              .catch((cause) => {
+                throw Error(
+                  `${name} waited for ${label}; rounds ${JSON.stringify(rounds().map((round) => [round.place, round.attempt.phase.kind]))}; daemon stderr: ${daemon?.stderrTail().trim() || "(empty)"}`,
+                  { cause },
+                );
+              });
           await settled((rows) => rows.length > 0, "the first thread page");
           return {
             rounds,
@@ -486,6 +504,8 @@ async function setup(dir: string, startAt: number, zone: string) {
       },
       arm: (stop: "beforeCommit" | "afterCommit", taskId: string, dueAt: number) =>
         control({ kind: "arm", boundary: stop, taskId, dueAt }, "arming " + stop),
+      /** Lets a boot started with held dispatch claim its accepted inputs. */
+      releaseDispatch: () => control({ kind: "releaseDispatch" }, "releasing dispatch"),
       /** Resolves with the boundary record once the writer has stopped there. */
       async stoppedAt(stop: "beforeCommit" | "afterCommit") {
         const marker = boundaryFile(host, stop);
@@ -493,9 +513,22 @@ async function setup(dir: string, startAt: number, zone: string) {
         return v.parse(boundary, JSON.parse(readFileSync(marker, "utf8")));
       },
       async snapshot(taskId: string) {
-        return v.parse(snapshot, (await control({ kind: "snapshot", taskId }, "snapshot")).snapshot);
+        return v.parse(
+          snapshot,
+          (await control({ kind: "snapshot", taskId }, "snapshot")).snapshot,
+        );
       },
       history: (threadId: ThreadId) => current().client.readInputHistory(threadId),
+      /** The first receipt saved for a command of the owner, read from the database file. */
+      receipt(command: string) {
+        const db = openReceiptReader(host);
+        try {
+          return readReceipt(db, paired.owner.principal.id, v.parse(CommandIdSchema, command));
+        } finally {
+          db.close(true);
+        }
+      },
+      owner: paired.owner.principal.id,
       /** Kills only the daemon and waits for its exit. Clients of the old boot are closed first. */
       async kill() {
         await Promise.all([...replicas].map((replica) => replica.close()));
@@ -513,8 +546,8 @@ async function setup(dir: string, startAt: number, zone: string) {
         daemon = undefined;
       },
       /** Boots on the same state and reconnects both devices with fresh snapshots. */
-      async boot() {
-        const started = await boot();
+      async boot(options: { holdDispatch?: boolean } = {}) {
+        const started = await boot(options.holdDispatch);
         a = await connect(paired.owner, "A");
         b = await connect(viewer, "B");
         return started;
@@ -533,7 +566,11 @@ export function withScheduledTasks(
   options: { startAt?: number; zone?: string } = {},
 ) {
   return withState(async (dir) => {
-    const f = await setup(dir, options.startAt ?? Date.UTC(2026, 0, 5, 14, 0), options.zone ?? "UTC");
+    const f = await setup(
+      dir,
+      options.startAt ?? Date.UTC(2026, 0, 5, 14, 0),
+      options.zone ?? "UTC",
+    );
     try {
       await run(f);
     } finally {
