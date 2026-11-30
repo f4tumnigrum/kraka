@@ -2,7 +2,16 @@ import { historyUsage } from "./usage-history";
 import { discoverCodexHistory } from "./history";
 import * as v from "valibot";
 import { rewindCodex } from "./rollback";
-import { NativeRootTurnIdSchema, type AttemptId, type NativeSessionId } from "@kraka/protocol";
+import { forkCodex, revertCodex } from "./session-actions";
+import {
+  NativeRootTurnIdSchema,
+  PermissionModeSchema,
+  type AttemptId,
+  type ContextOperationObservation,
+  type DeliveryId,
+  type NativeSessionId,
+  type ThreadId,
+} from "@kraka/protocol";
 import type {
   ActionPermit,
   AdapterCapability,
@@ -38,13 +47,33 @@ import {
   selectedModel,
   type CodexProbe,
 } from "./discovery";
-import { translateCodexFrame, type CodexTurnState } from "./translate";
+import {
+  codexPolicy,
+  compactionWatch,
+  policyRequestIssued,
+  policySelected,
+  translateCodexFrame,
+  translateCompactionFrame,
+  type CodexPolicyState,
+  type CodexTurnState,
+  type CompactionWatch,
+} from "./translate";
+type Compact = Extract<ContextOperationObservation, { action: "compact" }>;
+const modeRank = { ask: 0, edits: 1, open: 2 } as const;
 type Frame = { frame: CodexNativeFrame; ordinal: number; observedAt: number | null };
 type Event = AdapterEventEnvelope<"codex">;
 type Instance = AdapterInstance<"codex">;
 type Session = AdapterSession<"codex", CodexSessionHandle>;
 const denied = (
-  reason: "unsupported" | "invalidState" | "invalidCapabilitySnapshot" | "alreadyClosed",
+  reason:
+    | "unsupported"
+    | "invalidState"
+    | "invalidCapabilitySnapshot"
+    | "alreadyClosed"
+    | "unsafeToRetry"
+    | "operationRejected"
+    | "notAuthenticated"
+    | "usageLimited",
   message: string | null = null,
 ) => ({ kind: "rejected", reason, message }) as const;
 const ok = <T>(value: T) => ({ kind: "ok", value }) as const;
@@ -55,6 +84,9 @@ export class CodexSessionHandle {
   private early: Frame[] = [];
   readonly callbacks = new Callbacks();
   state: CodexTurnState | null = null;
+  /** One manual compact at a time, kept until the handle closes so late proof finds its delivery. */
+  readonly compactions = new Map<DeliveryId, { watch: CompactionWatch; reported: Compact }>();
+  policyState: CodexPolicyState;
   busy = false;
   closed = false;
   lost: Error | null = null;
@@ -72,7 +104,9 @@ export class CodexSessionHandle {
     capabilities: CodexProbe["declaration"]["matrix"],
     quotaAccount?: string | null,
     readonly history?: { path: string; root: string } | null,
+    mode = "ask",
   ) {
+    this.policyState = codexPolicy(mode);
     this.binding = { sessionId: nativeSessionId, attemptId };
     rpc.onNotice = (method, params, ordinal, observedAt) => {
       if (method === "account/updated") {
@@ -95,10 +129,12 @@ export class CodexSessionHandle {
         ]);
         return;
       }
-      if (!this.busy) return;
+      if (!this.busy && !this.compactions.size) return;
       const frame = notification(method, params, this.secrets);
       if (!frame || frame.threadId !== nativeSessionId) return;
       const entry = { frame, ordinal, observedAt };
+      this.maintenance(entry);
+      if (!this.busy) return;
       if (this.state) this.accept(entry);
       else this.early.push(entry);
     };
@@ -136,6 +172,7 @@ export class CodexSessionHandle {
       frame.turnId === this.state.root &&
       this.callbacks.open(frame)
     ) {
+      this.policyState = policyRequestIssued(this.policyState, frame.requestId);
       events.push({
         kind: "requestOpened",
         attemptId: this.attemptId,
@@ -152,13 +189,136 @@ export class CodexSessionHandle {
     this.publish(ordinal, events);
     if (result.lookup) void this.lookup(this.state.root).catch(() => {});
   }
-  private publish(ordinal: number, events: AdapterEventPayload[]) {
+  /** Maintenance frames settle only their compact delivery. The business root is translated separately. */
+  private maintenance({ frame, ordinal }: Frame) {
+    for (const entry of this.compactions.values()) {
+      const before = entry.watch,
+        settled = entry.reported.state.kind;
+      const { watch, outcome } = translateCompactionFrame(
+        frame,
+        before,
+        { nativeSessionId: this.nativeSessionId, epoch: this.epoch },
+        this.state?.root ?? null,
+      );
+      entry.watch = watch;
+      const repeat =
+        watch === before &&
+        (settled === "completed" || settled === "failed") &&
+        (("turn" in frame &&
+          frame.method === "turn/completed" &&
+          frame.turn.id === watch.nativeTurnId) ||
+          (frame.method === "item/completed" && frame.item.id === watch.compactionItemId));
+      if (repeat) {
+        this.publish(ordinal, [{ kind: "contextOperation", result: entry.reported }], "c");
+        continue;
+      }
+      if (
+        watch === before ||
+        outcome.kind === "pending" ||
+        outcome.kind === "isolated" ||
+        settled === "completed" ||
+        settled === "failed" ||
+        settled === outcome.kind
+      )
+        continue;
+      const at = this.rpc.clock() ?? Date.now();
+      entry.reported = {
+        ...entry.reported,
+        state:
+          outcome.kind === "completed"
+            ? {
+                kind: "completed",
+                completedAt: at,
+                summary: watch.summary,
+                firstKeptEntryId: watch.firstKeptEntryId,
+              }
+            : outcome.kind === "failed"
+              ? { kind: "failed", failedAt: at, reason: outcome.reason }
+              : { kind: "unknown", observedAt: at },
+      };
+      this.publish(ordinal, [{ kind: "contextOperation", result: entry.reported }], "c");
+    }
+  }
+  /** `thread/compact/start` answers with an empty object. That reply is acceptance, never completion. */
+  async compact(
+    deliveryId: DeliveryId,
+    threadId: ThreadId | undefined,
+    instructions: string | null,
+  ) {
+    if (instructions !== null)
+      return denied("unsupported", "Codex compacts a thread without custom instructions");
+    const known = this.compactions.get(deliveryId);
+    if (known) return ok({ kind: "contextOperation", result: known.reported } as const);
+    if (
+      !threadId ||
+      this.lost ||
+      (this.busy && !this.state) ||
+      [...this.compactions.values()].some(
+        (c) => c.reported.state.kind === "accepted" || c.reported.state.kind === "unknown",
+      )
+    )
+      return denied("invalidState", "Codex thread cannot start a compact now");
+    const accepted = this.rpc.clock() ?? Date.now();
+    const entry = {
+      watch: compactionWatch(
+        { nativeSessionId: this.nativeSessionId, epoch: this.epoch },
+        deliveryId,
+      ),
+      reported: {
+        action: "compact",
+        threadId,
+        deliveryId,
+        state: { kind: "accepted", acceptedAt: accepted },
+      } as Compact,
+    };
+    // Registered before the write so a maintenance frame that overtakes the reply still pairs.
+    this.compactions.set(deliveryId, entry);
+    try {
+      object(await this.rpc.request("thread/compact/start", { threadId: this.nativeSessionId }));
+    } catch (error) {
+      if (error instanceof NativeError && error.reason !== "unsafeToRetry") {
+        this.compactions.delete(deliveryId);
+        return denied(error.reason, error.message);
+      }
+      if (entry.reported.state.kind === "accepted")
+        entry.reported = {
+          ...entry.reported,
+          state: { kind: "unknown", observedAt: this.rpc.clock() ?? Date.now() },
+        };
+    }
+    return ok({ kind: "contextOperation", result: entry.reported } as const);
+  }
+  /** A selected mode is submitted and verified when the next turn opens. Issued requests keep theirs. */
+  selectPermission(selected: string) {
+    const next = policySelected(this.policyState, selected, {
+      turnActive: !!this.state && !this.state.ended,
+      reviewerUpdate: false,
+    });
+    this.policyState = next.state;
+    this.notice([
+      {
+        kind: "permissionApplied",
+        attemptId: this.attemptId,
+        effectiveAt: next.effectiveAt,
+        toolId: null,
+        mode: selected,
+        enforcement: "native",
+      },
+    ]);
+    return next.effectiveAt;
+  }
+  private noticed = 0;
+  /** Reports that follow a host command have no native frame of their own. */
+  notice(events: AdapterEventPayload[]) {
+    this.publish(++this.noticed, events, "h");
+  }
+  private publish(ordinal: number, events: AdapterEventPayload[], tag = "") {
     for (const [i, payload] of events.entries()) {
       this.events.push({
         ...this.instance,
         sessionId: this.nativeSessionId,
         epoch: this.epoch,
-        eventId: `${ordinal}.${i + 1}`,
+        eventId: `${ordinal}.${tag}${i + 1}`,
         payload,
       });
       if (this.events.length > 1024) {
@@ -334,6 +494,8 @@ export function createCodexAdapter(
   const logins = new CodexLogins(launch);
   let epoch = previousEpoch;
   const handles = new WeakMap<CodexSessionHandle, SessionSetup["model"]>();
+  const setups = new WeakMap<CodexSessionHandle, SessionSetup>();
+  const advertised = (method: string) => probe.nativeMethods?.includes(method) === true;
   const matches = (i: AdapterInstance) =>
     i.family === instance.family && i.instanceId === instance.instanceId;
   const owns = (s: Session) =>
@@ -470,17 +632,121 @@ export function createCodexAdapter(
         return denied("invalidState", "Session cost unavailable");
       }
     }
-    if (cmd.kind === "rewind")
-      return ok({
-        kind: "rewind",
-        outcome: await rewindCodex(
+    if (cmd.kind === "service" && cmd.request.kind === "compact")
+      return h.compact(cmd.deliveryId, cmd.request.threadId, cmd.request.instructions);
+    if (cmd.kind === "setPermission") {
+      const mode = v.safeParse(PermissionModeSchema, cmd.selected),
+        ceiling = setups.get(h)?.permission.ceiling;
+      if (!mode.success || !ceiling || modeRank[mode.output] > modeRank[ceiling])
+        return denied("unsupported", "Mode is outside this session's ceiling");
+      h.selectPermission(mode.output);
+      return ok({ kind: "written", deliveryId: cmd.deliveryId });
+    }
+    if (cmd.kind === "nativeAction" && cmd.action === "fork") {
+      if (!cmd.target || (h.state && !h.state.ended)) return denied("invalidState");
+      const done = (result: "completed" | "failed") =>
+        h.notice([
+          {
+            kind: "nativeActionCompleted",
+            deliveryId: cmd.deliveryId,
+            action: "fork",
+            result,
+            nativeRootTurnId: cmd.target,
+          },
+        ]);
+      try {
+        const child = await forkCodex(h, cmd.target, advertised("thread/turns/list"));
+        done("completed");
+        return ok({ kind: "nativeBinding", nativeSessionId: child });
+      } catch (error) {
+        if (!(error instanceof NativeError) || error.reason === "unsafeToRetry")
+          return denied("unsafeToRetry", "Codex fork could not be confirmed");
+        done("failed");
+        return denied(error.reason, error.message);
+      }
+    }
+    if (cmd.kind === "nativeAction" && cmd.action === "clear") {
+      const setup = setups.get(h),
+        model = handles.get(h);
+      if (!cmd.threadId || !setup || !model || (h.state && !h.state.ended))
+        return denied("invalidState", "Codex clear needs an idle session and its thread");
+      try {
+        // An empty native thread on the same account and directory. Host history is untouched.
+        const fresh = await openThread(
+          h.rpc,
+          launch.cwd,
+          model,
+          false,
+          setup.permission.selected,
+          null,
+          probe.historyRoot,
+        );
+        if (fresh.nativeSessionId === h.nativeSessionId)
+          return denied("unsafeToRetry", "Codex returned the old thread");
+        h.notice([
+          {
+            kind: "nativeActionCompleted",
+            deliveryId: cmd.deliveryId,
+            action: "clear",
+            result: "completed",
+            nativeSessionId: fresh.nativeSessionId,
+          },
+        ]);
+        return ok({
+          kind: "contextOperation",
+          result: {
+            action: "clear",
+            threadId: cmd.threadId,
+            deliveryId: cmd.deliveryId,
+            state: {
+              kind: "completed",
+              completedAt: now(),
+              nativeSessionId: fresh.nativeSessionId,
+            },
+          },
+        });
+      } catch (error) {
+        return error instanceof NativeError
+          ? denied(error.reason, error.message)
+          : denied("unsafeToRetry", "Codex clear could not be confirmed");
+      }
+    }
+    if (cmd.kind === "rewind") {
+      const allowed = () => permit.stillAllowed?.() === true;
+      if (!advertised("thread/revert"))
+        return ok({
+          kind: "rewind",
+          outcome: await rewindCodex(h, cmd.roots, cmd.keep, cmd.inspectOnly, allowed),
+        });
+      try {
+        const reverted = await revertCodex(
           h,
           cmd.roots,
           cmd.keep,
           cmd.inspectOnly,
-          () => permit.stillAllowed?.() === true,
-        ),
-      });
+          allowed,
+          advertised("thread/turns/list"),
+        );
+        // The rollback command's own ID stays on the native result for later reconciliation.
+        if (reverted.wrote && reverted.outcome === "succeeded")
+          h.notice([
+            {
+              kind: "nativeActionCompleted",
+              deliveryId: cmd.deliveryId,
+              action: "rollback",
+              result: "completed",
+              nativeRootTurnId: reverted.boundary,
+            },
+          ]);
+        return ok({ kind: "rewind", outcome: reverted.outcome });
+      } catch (error) {
+        return ok({
+          kind: "rewind",
+          outcome:
+            error instanceof NativeError && error.reason !== "unsafeToRetry" ? "failed" : "unknown",
+        });
+      }
+    }
     if (cmd.kind === "deliverAnswer")
       return h.callbacks.replyToNative(cmd, (id, body) => h.rpc.respond(id, body));
     if (cmd.kind === "nativeAction" && cmd.action === "readHistory" && cmd.target) {
@@ -583,10 +849,12 @@ export function createCodexAdapter(
           probe.declaration.matrix,
           probe.quotaAccount,
           history,
+          setup.permission.selected,
         );
         handle.owner = owner;
         owner.bind(handle.binding);
         handles.set(handle, model);
+        setups.set(handle, setup);
         return ok({ ...i, epoch, nativeSessionId, handle });
       } catch (error) {
         await rpc?.close();

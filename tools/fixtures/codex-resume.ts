@@ -53,6 +53,8 @@ export class CaptureBarriers {
     }
   }
   readonly events = new Journal<v.InferOutput<typeof stageSchema>>();
+  /** A clear stopped before its conditional binding write. Release it by token. */
+  readonly bindingCommits = new Journal<{ deliveryId: string; token: string }>();
   hold: v.InferOutput<typeof stageSchema>["stage"] | null = null;
   holdBoundary: "before" | "after" = "after";
   holdId: string | null = null;
@@ -71,6 +73,14 @@ export class CaptureBarriers {
     );
     if (fence.success) {
       this.fences.get(fence.output.token)?.resolve(fence.output);
+      return;
+    }
+    const held = v.safeParse(
+      v.object({ kind: v.literal("bindingCommitHeld"), deliveryId: v.string(), token: v.string() }),
+      raw,
+    );
+    if (held.success) {
+      this.bindingCommits.push(held.output);
       return;
     }
     const e = v.parse(stageSchema, raw);
