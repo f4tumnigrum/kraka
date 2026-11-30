@@ -33,6 +33,7 @@ import type { PortObservationUpdate, PreviewUpdate } from "../../packages/client
 import { connectCommands } from "../../packages/cli-client/src/first-send";
 import { browserAssets } from "../../packages/daemon/src/browser-listener";
 import { executorPublicKey } from "../../packages/daemon/src/executor-tool-host";
+import { PREVIEW_BROWSER_SHUTDOWN_MS } from "../../packages/daemon/src/preview-host";
 import { accepted } from "./first-send";
 import { installedDirectory, ownerPrompt, pairingRecord, startInstalled } from "./installed";
 import { git } from "./isolated-start";
@@ -353,7 +354,12 @@ export async function startPreviewSite({
         if (links.get("observer") && !links.get("observer")?.destroyed)
           order("observer", JSON.stringify({ op: "stop" }));
         else running.kill();
-        await within(running.exited, 20_000, "Preview daemon shutdown");
+        // The daemon waits for its browser, which the product bounds, and then for the rest.
+        await within(
+          running.exited,
+          PREVIEW_BROWSER_SHUTDOWN_MS + 20_000,
+          "Preview daemon shutdown",
+        );
       });
       await step(() => (daemon ? daemon.close() : terminate(running)));
     }

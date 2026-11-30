@@ -104,6 +104,11 @@ async function devToolsEndpoint(browser: Bun.Subprocess<"ignore", "ignore", "pip
 }
 
 const devToolsDisconnected = "Browser DevTools disconnected";
+const devToolsAnswerMs = 10_000;
+/** After it has been asked to close, the browser gets this long to exit before it is ended. */
+const browserExitMs = 15_000;
+/** The longest a browser can hold up its host's shutdown: the close request, then the exit. */
+export const PREVIEW_BROWSER_SHUTDOWN_MS = devToolsAnswerMs + browserExitMs;
 
 class DevToolsConnection {
   private readonly socket: WebSocket;
@@ -129,7 +134,7 @@ class DevToolsConnection {
     method: string,
     params: Record<string, unknown> = {},
     sessionId?: string,
-    answerMs = 10_000,
+    answerMs = devToolsAnswerMs,
   ) {
     await this.ready;
     if (this.socket.readyState !== WebSocket.OPEN) throw Error(devToolsDisconnected);
@@ -512,7 +517,13 @@ class PreviewBrowser implements PreviewLoadingHost {
       this.child.kill();
     }
     this.connection.close();
-    await this.child.exited;
+    // A browser that has answered may still take long to exit, or never do it.
+    const ended = setTimeout(() => this.child.kill(), browserExitMs);
+    try {
+      await this.child.exited;
+    } finally {
+      clearTimeout(ended);
+    }
   }
 
   private target(address: PreviewAddress) {
