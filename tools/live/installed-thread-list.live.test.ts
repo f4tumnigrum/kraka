@@ -1,4 +1,4 @@
-// Live cases 1; required groups ["1."]
+// Live cases 2; required groups ["1.", "2."]
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -73,3 +73,23 @@ test("1. kraka threads list reads a known thread from the installed foreground d
     expect(subscribed.stdout).toContain(f.threadId);
   });
 }, 120_000);
+
+test("2. kraka threads list pages through a thousand threads", async () => {
+  await withInstalledThreads(archive, 999, async (f) => {
+    const seen: string[] = [];
+    let after: string | null = null,
+      pages = 0;
+    do {
+      const next = await list(f, after);
+      expect(next.rows.length).toBeGreaterThan(0);
+      seen.push(...next.rows.map((row) => row.summary.threadId));
+      after = next.continuation;
+      pages++;
+    } while (after && pages < 200);
+    expect(after).toBeNull();
+    expect(pages).toBeGreaterThan(1);
+    expect(seen).toHaveLength(1000);
+    expect(new Set(seen).size).toBe(1000);
+    expect(seen).toContain(f.threadId);
+  });
+}, 300_000);

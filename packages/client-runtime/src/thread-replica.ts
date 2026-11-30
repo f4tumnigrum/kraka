@@ -112,6 +112,8 @@ type Host = {
   installed?: (head: SyncCursor) => void;
   received?: (kind: string, message: unknown) => void;
 };
+/** Upper bound for everything a signed request carries besides its payload. */
+const SIGNED_ENVELOPE_BYTES = 2_048;
 export class ThreadReplica {
   readonly peer: FlowPeer;
   readonly ready: Promise<void>;
@@ -458,61 +460,80 @@ export class ThreadReplica {
     cold = false,
     mayReset = true,
   ) {
-    const cache = this.host.read(),
-      after = cold ? null : cached;
-    const members = after ? Object.values(cache.scopes[scopeKey(after)]?.members ?? {}) : [];
-    const knownWindow = members.flatMap((key) => {
-      const row = cache.rows[keyString(key)];
-      return row?.row ? [{ key, version: row.version }] : [];
-    });
-    const recheckTodos = after
-      ? Object.values(cache.rows).flatMap(({ row }) =>
-          row?.objectType === "todoRequest" &&
-          (scope.kind === "list" || row.value.threadId === scope.threadId) &&
-          row.value.state.kind === "open"
-            ? [row.value.id]
-            : [],
-        )
-      : [];
-    const streamId = ++this.lastId;
-    const membership = after && cache.scopes[scopeKey(after)];
-    const req =
-      scope.kind === "list"
-        ? await this.sign("subscription.openList", {
-            projectId: scope.projectId,
-            streamId,
-            subscriptionId: this.host.id(),
-            after,
-            windowShapeVersion: 2,
-            knownThreads: membership
-              ? Object.values(membership.listRows ?? {}).map(({ threadId, version }) => ({
-                  threadId,
-                  version,
-                }))
+    const cache = this.host.read();
+    const streamId = ++this.lastId,
+      subscriptionId = this.host.id();
+    // What the device already holds from `after`, for the environment to compare against.
+    const intent = (after: SyncCursor | null) => {
+      const members = after ? Object.values(cache.scopes[scopeKey(after)]?.members ?? {}) : [];
+      const knownWindow = members.flatMap((key) => {
+        const row = cache.rows[keyString(key)];
+        return row?.row ? [{ key, version: row.version }] : [];
+      });
+      const recheckTodos = after
+        ? Object.values(cache.rows).flatMap(({ row }) =>
+            row?.objectType === "todoRequest" &&
+            (scope.kind === "list" || row.value.threadId === scope.threadId) &&
+            row.value.state.kind === "open"
+              ? [row.value.id]
               : [],
-            recheckTodos: [
-              ...new Set([
-                ...recheckTodos,
-                ...(membership
-                  ? Object.values(membership.facts ?? {}).flatMap((f) =>
-                      [f.root, ...f.descendants].flatMap((s) =>
-                        s.requests
-                          .filter((r) => r.request.state.kind === "open")
-                          .map((r) => r.request.id),
-                      ),
-                    )
-                  : []),
-              ]),
-            ],
-          })
-        : await this.sign("subscription.openThread", {
-            threadId: scope.threadId,
-            streamId,
-            subscriptionId: this.host.id(),
-            after,
-            knownWindow,
-            recheckTodos,
-          });
+          )
+        : [];
+      const membership = after && cache.scopes[scopeKey(after)];
+      return scope.kind === "list"
+        ? ({
+            method: "subscription.openList",
+            payload: {
+              projectId: scope.projectId,
+              streamId,
+              subscriptionId,
+              after,
+              windowShapeVersion: 2,
+              knownThreads: membership
+                ? Object.values(membership.listRows ?? {}).map(({ threadId, version }) => ({
+                    threadId,
+                    version,
+                  }))
+                : [],
+              recheckTodos: [
+                ...new Set([
+                  ...recheckTodos,
+                  ...(membership
+                    ? Object.values(membership.facts ?? {}).flatMap((f) =>
+                        [f.root, ...f.descendants].flatMap((s) =>
+                          s.requests
+                            .filter((r) => r.request.state.kind === "open")
+                            .map((r) => r.request.id),
+                        ),
+                      )
+                    : []),
+                ]),
+              ],
+            },
+          } as const)
+        : ({
+            method: "subscription.openThread",
+            payload: {
+              threadId: scope.threadId,
+              streamId,
+              subscriptionId,
+              after,
+              knownWindow,
+              recheckTodos,
+            },
+          } as const);
+    };
+    let open = intent(cold ? null : cached);
+    // The environment stages a whole request before it reads it and closes the connection when
+    // one does not fit. A list of about 800 threads already names more known rows than that
+    // allows, so such an open goes without them and receives a full snapshot instead.
+    if (
+      open.payload.after &&
+      this.peer.port.utf8.encode(JSON.stringify(open.payload)).length + SIGNED_ENVELOPE_BYTES >
+        TRANSPORT_LIMITS.maxPendingDataBytes
+    )
+      open = intent(null);
+    const req = await this.sign(open.method, open.payload);
     if (req.method !== "subscription.openThread" && req.method !== "subscription.openList")
       throw Error("Unexpected signed intent");
     const sub = new ThreadInstallation(
