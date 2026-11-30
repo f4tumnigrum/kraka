@@ -21,6 +21,7 @@ import { forgePublication } from "./forge-publications";
 import { forgePulls } from "./forge-pulls";
 import { settings } from "./settings";
 import { preview } from "./preview";
+import { previewActions } from "./preview-actions";
 import { upgrade } from "./upgrade";
 import { projects } from "./projects";
 import { readWorkflows, stopWorkflow } from "./workflows";
@@ -112,12 +113,15 @@ const routes = new Map<
   route("project.scratch", projects),
   route("port.observe", preview),
   route("preview.ackFrame", preview),
+  route("preview.act", previewActions),
   route("preview.list", preview),
   route("preview.navigate", preview),
   route("preview.open", preview),
+  route("preview.read", previewActions),
   route("preview.releaseControl", preview),
   route("preview.resize", preview),
   route("preview.takeControl", preview),
+  route("preview.wait", previewActions),
   route("preview.watch", preview),
   route("round.forceStop", forceStop),
   route("round.forceStopStatus", forceStop),

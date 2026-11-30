@@ -124,8 +124,15 @@ import {
   TerminalInputReceiptSchema,
 } from "./terminal";
 import {
+  PreviewActSchema,
+  PreviewActionResultSchema,
   PreviewListSchema,
   PreviewNavigateSchema,
+  PreviewObservationSchema,
+  PreviewReadSchema,
+  PreviewRefusalSchema,
+  PreviewWaitResultSchema,
+  PreviewWaitSchema,
   PreviewOpenSchema,
   PreviewReleaseControlSchema,
   PreviewResizeSchema,
@@ -992,6 +999,14 @@ export const REQUEST_METHODS = {
     "thread",
     PreviewFrameAckSchema,
   ),
+  /** Samples text, controls, diagnostics and a screenshot of one navigation. */
+  readPreview: defineRequestMethod("preview.read", "thread.view", "thread", PreviewReadSchema),
+  /** A write by the tab's current controller at the control epoch it names. */
+  actOnPreview: defineRequestMethod("preview.act", "thread.view", "thread", PreviewActSchema, [
+    "workspace.change",
+  ]),
+  /** The payload's command ID is the request's own. */
+  waitForPreview: defineRequestMethod("preview.wait", "thread.view", "thread", PreviewWaitSchema),
   openTerminal: defineRequestMethod("terminal.open", "term.input", "thread", TerminalOpenSchema),
   attachTerminal: defineRequestMethod(
     "terminal.attach",
@@ -1462,6 +1477,9 @@ export const EXECUTOR_TOOL_METHODS = {
   "preview.open": REQUEST_METHODS.openPreview,
   "preview.navigate": REQUEST_METHODS.navigatePreview,
   "preview.resize": REQUEST_METHODS.resizePreview,
+  "preview.read": REQUEST_METHODS.readPreview,
+  "preview.act": REQUEST_METHODS.actOnPreview,
+  "preview.wait": REQUEST_METHODS.waitForPreview,
 } as const;
 
 const privateSubmit = defineRequestMethod(
@@ -1733,6 +1751,9 @@ export const RequestResultSchema = v.variant("kind", [
     reason: v.picklist(["isolation", "routing", "tlsRejected"]),
   }),
   v.strictObject({ kind: v.literal("previewUpdated"), snapshot: PreviewTabSnapshotSchema }),
+  v.strictObject({ kind: v.literal("previewObserved"), observation: PreviewObservationSchema }),
+  v.strictObject({ kind: v.literal("previewActed"), result: PreviewActionResultSchema }),
+  v.strictObject({ kind: v.literal("previewWaited"), result: PreviewWaitResultSchema }),
   WorktreeSelectionSchema,
   v.strictObject({
     kind: v.literal("worktreeStatus"),
@@ -1864,6 +1885,7 @@ export const CommandReceiptSchema = v.variant("kind", [
       }),
       SettingWriteFailureSchema,
       AttachmentRefusalSchema,
+      PreviewRefusalSchema,
       v.strictObject({ kind: v.literal("todoChanged"), current: TodoRequestSchema }),
       v.strictObject({
         kind: v.picklist([

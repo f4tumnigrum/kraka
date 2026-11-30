@@ -316,6 +316,8 @@ export function invokeExecutorTool({
       if (prior && prior.intent !== intent) return refuse("idConflict");
       if (request.method !== "thread.inspectCheckout") {
         if (request.method.startsWith("preview.") || request.method === "port.observe") {
+          // A repeated command reads back its first receipt. Only a new one is cleared to run.
+          if (prior) return prior.receipt;
           if (observe) return { kind: "accepted", commandId, result: { kind: "actionAccepted" } };
           if (!previewResult) return refuse("unsupported");
           const receipt: CommandReceipt = { kind: "accepted", commandId, result: previewResult };

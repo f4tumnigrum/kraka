@@ -9,8 +9,18 @@ import {
   PortObservationSchema,
   PortServiceSchema,
   PortUrlProbeResultSchema,
+  CommandReceiptSchema,
+  EXECUTOR_TOOL_METHODS,
+  PREVIEW_LIMITS,
+  PreviewActSchema,
+  PreviewActionResultSchema,
   PreviewAddressSchema,
   PreviewElementReferenceSchema,
+  PreviewObservationSchema,
+  PreviewReadSchema,
+  REQUEST_METHODS,
+  hasMethodPermissions,
+  previewActionElements,
   PreviewTabSnapshotSchema,
   PreviewWaitSchema,
   isCurrentPreviewElement,
@@ -203,7 +213,7 @@ test("element dispatch rejects replaced hosts, documents, snapshots and control 
     expect(isCurrentPreviewElement(reference, changed)).toBe(false);
 });
 
-test("conditional waits require at least one condition and default to ten seconds", () => {
+test("conditional waits require at least one condition and leave the ten-second default unsigned", () => {
   const wait = {
     commandId: "wait",
     address,
@@ -213,7 +223,9 @@ test("conditional waits require at least one condition and default to ten second
       { kind: "url", url: "http://localhost:3000/ready" },
     ],
   };
-  expect(v.parse(PreviewWaitSchema, wait).timeoutMs).toBe(10_000);
+  // The receiver applies the default. A parsed request stays byte for byte what its sender signed.
+  expect(v.parse(PreviewWaitSchema, wait)).toEqual(wait as never);
+  expect(PREVIEW_LIMITS.conditionWaitTimeoutMs).toBe(10_000);
   expect(v.safeParse(PreviewWaitSchema, { ...wait, conditions: [] }).success).toBe(false);
   expect(v.parse(PreviewWaitSchema, { ...wait, timeoutMs: 10_001 }).timeoutMs).toBe(10_001);
   expect(v.safeParse(PreviewWaitSchema, { ...wait, timeoutMs: 0 }).success).toBe(false);
@@ -246,4 +258,143 @@ test("profile records bind environment and loading host and keep incognito ephem
       Array.from({ length: 25 }, () => profile),
     ).success,
   ).toBe(false);
+});
+
+const reference = {
+  address,
+  navigationId: "navigation",
+  snapshotId: "snapshot",
+  controlEpoch: "4",
+  elementId: "e1",
+};
+
+test("an observation carries references, UTC sample times and a screenshot by content reference", () => {
+  const observation = {
+    address,
+    navigationId: "navigation",
+    controlEpoch: "4",
+    sampledAt: 1_700_000_000_000,
+    dialog: null,
+    text: { value: "Ready", truncated: false, sampledAt: 1_700_000_000_001 },
+    controls: {
+      snapshotId: "snapshot",
+      truncated: false,
+      sampledAt: 1_700_000_000_002,
+      elements: [
+        {
+          reference,
+          tag: "button",
+          role: null,
+          name: "Counter",
+          text: "Count 0",
+          value: null,
+          enabled: true,
+          visible: true,
+        },
+      ],
+    },
+    diagnostics: [{ type: "console", text: "ready", sampledAt: 1_700_000_000_003 }],
+    screenshot: {
+      content: "transfer",
+      mediaType: "image/png",
+      width: 800,
+      height: 600,
+      byteLength: 4_096,
+      capturedAt: 1_700_000_000_004,
+    },
+    unavailable: [],
+  };
+  expect(v.safeParse(PreviewObservationSchema, observation).success).toBe(true);
+  // A picture is a reference to content, never bytes inside the observation.
+  expect(
+    v.safeParse(PreviewObservationSchema, {
+      ...observation,
+      screenshot: { ...observation.screenshot, bytes: "AAAA" },
+    }).success,
+  ).toBe(false);
+  expect(
+    v.safeParse(PreviewObservationSchema, {
+      ...observation,
+      diagnostics: [{ type: "console", text: "ready" }],
+    }).success,
+  ).toBe(false);
+  expect(
+    v.safeParse(PreviewReadSchema, { address, navigationId: "navigation", parts: [] }).success,
+  ).toBe(false);
+  expect(
+    v.safeParse(PreviewReadSchema, { address, navigationId: "navigation", parts: ["video"] })
+      .success,
+  ).toBe(false);
+});
+
+test("every action is a discriminated write bound to an address, navigation and control epoch", () => {
+  const act = (action: unknown) =>
+    v.safeParse(PreviewActSchema, {
+      address,
+      navigationId: "navigation",
+      controlEpoch: "4",
+      action,
+    });
+  const actions = [
+    { kind: "click", element: reference },
+    { kind: "type", element: reference, text: "Ada" },
+    { kind: "select", element: reference, values: ["blue"] },
+    { kind: "drag", from: reference, to: { ...reference, elementId: "e2" } },
+    { kind: "dialog", dialogId: "dialog", response: "accept", promptText: "Ada" },
+    { kind: "evaluate", expression: "document.title" },
+  ];
+  for (const action of actions) expect(act(action).success).toBe(true);
+  expect(act({ kind: "click" }).success).toBe(false);
+  expect(act({ kind: "select", element: reference, values: [] }).success).toBe(false);
+  expect(act({ kind: "dialog", dialogId: "dialog", response: "ignore" }).success).toBe(false);
+  expect(act({ kind: "evaluate", expression: "" }).success).toBe(false);
+  expect(act({ kind: "scroll", element: reference }).success).toBe(false);
+  const drag = v.parse(PreviewActSchema, {
+    address,
+    navigationId: "navigation",
+    controlEpoch: "4",
+    action: actions[3],
+  }).action;
+  expect(previewActionElements(drag).map((element) => element.elementId)).toEqual(["e1", "e2"]);
+  expect(
+    v.safeParse(PreviewActionResultSchema, {
+      effect: "evaluationFailed",
+      action: "evaluate",
+      sampledAt: 1,
+      error: { name: "TypeError", message: "no" },
+    }).success,
+  ).toBe(true);
+  expect(
+    v.safeParse(PreviewActionResultSchema, { effect: "unknown", action: "click", sampledAt: 1 })
+      .success,
+  ).toBe(true);
+  expect(PREVIEW_LIMITS.unknownActionRetries).toBe(0);
+});
+
+test("samples and waits need thread.view, and a write needs workspace.change as well", () => {
+  const view = new Set(["thread.view"] as const);
+  const change = new Set(["thread.view", "workspace.change"] as const);
+  expect(hasMethodPermissions(REQUEST_METHODS.readPreview, view)).toBe(true);
+  expect(hasMethodPermissions(REQUEST_METHODS.waitForPreview, view)).toBe(true);
+  expect(hasMethodPermissions(REQUEST_METHODS.actOnPreview, view)).toBe(false);
+  expect(hasMethodPermissions(REQUEST_METHODS.actOnPreview, change)).toBe(true);
+  expect(hasMethodPermissions(REQUEST_METHODS.takePreviewControl, view)).toBe(false);
+  expect(EXECUTOR_TOOL_METHODS["preview.read"]).toBe(REQUEST_METHODS.readPreview);
+  expect(EXECUTOR_TOOL_METHODS["preview.act"]).toBe(REQUEST_METHODS.actOnPreview);
+  expect(EXECUTOR_TOOL_METHODS["preview.wait"]).toBe(REQUEST_METHODS.waitForPreview);
+  // A stale write is refused with the control the tab has now.
+  expect(
+    v.safeParse(CommandReceiptSchema, {
+      kind: "rejected",
+      commandId: "click",
+      failure: {
+        kind: "previewRefused",
+        reason: "controlChanged",
+        control: {
+          epoch: "6",
+          owner: { kind: "executor", instanceId: "primary", attemptId: "attempt" },
+        },
+      },
+    }).success,
+  ).toBe(true);
 });
