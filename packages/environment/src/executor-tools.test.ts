@@ -314,6 +314,47 @@ test("changing the instance version expires cached checkout receipts", async () 
   });
 }, 60000);
 
+test("a thread keeps its tools under a later configuration version of its instance", async () => {
+  await using f = await fixture();
+  const tools = f.store.services.executorTools;
+  // The thread starts while the instance is at version 1. The instance is then saved again.
+  const thread = f.start();
+  const renamed = { ...f.registration, version: v.parse(ObjectVersionSchema, "2") };
+  await new WriterExecutorRegistry(f.store).save(
+    { ...renamed, displayName: "Renamed" },
+    f.registration.version,
+  );
+  const binding = {
+    ...f.binding,
+    threadId: thread.threadId,
+    attemptId: thread.attemptId,
+    nativeSessionId: v.parse(NativeSessionIdSchema, "native-later"),
+  };
+  expect(replaceBinding(f.store, null, binding)).toBe(true);
+  const open = (instanceVersion: typeof renamed.version) =>
+    tools.register({
+      binding,
+      roundId: thread.roundId,
+      instanceVersion,
+      publicKey: f.grant.publicKey,
+      methods: ["inspectCheckout"],
+    });
+  // A grant is a permit under one configuration: the superseded version cannot open one, and
+  // the grant the fixture opened under version 1 is no longer current.
+  expect(open(f.registration.version)).toBeNull();
+  expect(tools.isCurrent(f.grant)).toBe(false);
+  // The current version can, although the thread's first round recorded version 1.
+  const grant = open(renamed.version);
+  if (!grant) throw Error("The reconfigured thread could not open its tools");
+  expect(tools.isCurrent(grant)).toBe(true);
+  const request = {
+    ...f.inspect(thread.threadId),
+    signer: { kind: "executor" as const, principalId: grant.principal.id, keyId: grant.keyId },
+  };
+  expect(
+    invokeExecutorTool({ transaction: f.store, grant, request, allows: () => true }),
+  ).toMatchObject({ kind: "accepted", result: { kind: "checkoutObserved" } });
+}, 60000);
 test("recovery preserves legacy rows without a verified parent address", async () => {
   await using f = await fixture();
   const data = JSON.stringify({
