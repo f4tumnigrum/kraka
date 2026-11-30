@@ -9,7 +9,9 @@ import {
   type CanUseTool,
 } from "@anthropic-ai/claude-agent-sdk";
 import type {
+  AdapterAttachment,
   AdapterEventPayload,
+  AdapterInput,
   AdapterSessionBinding,
   OpenSessionInput,
   AdapterCommand,
@@ -70,6 +72,61 @@ type Native = Extract<AdapterCommand, { kind: "nativeAction" }>;
 type Rewind = Extract<AdapterCommand, { kind: "rewind" }>;
 type StopChild = Extract<AdapterCommand, { kind: "service"; capability: "stopRound" }>;
 type Tools = Extract<AdapterCommand, { capability: "provideTools" }>;
+type Steer = Extract<AdapterCommand, { kind: "steer" }>;
+type SetPermission = Extract<AdapterCommand, { kind: "setPermission" }>;
+type ChangeModel = Extract<AdapterCommand, { capability: "changeModel" }>;
+type ModelOptions = Extract<AdapterCommand, { capability: "setModelOptions" }>;
+const modes = ["ask", "edits", "open"] as const;
+const images = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;
+type Block =
+  | { type: "text"; text: string }
+  | {
+      type: "image";
+      source: { type: "base64"; media_type: (typeof images)[number]; data: string };
+    };
+type Content = string | Block[];
+/**
+ * The message as the CLI receives it. An image travels as its bytes and a text file as its content.
+ * Any other file is named by its path, which this CLI reads on the same machine. Bytes that no
+ * longer match the digest recorded at upload are not sent.
+ */
+async function content(
+  text: string,
+  attachments: AdapterInput["attachments"],
+  carriers: readonly AdapterAttachment[] = [],
+): Promise<Content | null> {
+  if (!attachments.length) return text;
+  const blocks: Block[] = [];
+  for (const reference of attachments) {
+    const carrier = carriers.find((c) => Bun.deepEquals(c.reference, reference));
+    if (!carrier) return null;
+    const bytes = await Bun.file(carrier.path)
+      .bytes()
+      .catch(() => null);
+    if (
+      !bytes ||
+      bytes.length !== carrier.byteLength ||
+      new Bun.CryptoHasher("sha256").update(bytes).digest("hex") !== carrier.digest
+    )
+      return null;
+    if (reference.kind === "image") {
+      const media = images.find((type) => type === carrier.mediaType);
+      if (!media) return null;
+      blocks.push({
+        type: "image",
+        source: { type: "base64", media_type: media, data: Buffer.from(bytes).toString("base64") },
+      });
+    } else if (reference.kind === "text")
+      blocks.push({ type: "text", text: new TextDecoder().decode(bytes) });
+    else
+      blocks.push({
+        type: "text",
+        text: `Attached file ${carrier.path} (${carrier.mediaType}, ${carrier.byteLength} bytes)`,
+      });
+  }
+  blocks.push({ type: "text", text });
+  return blocks;
+}
 type Binding = AdapterSessionBinding<"claude-code"> & { nativeSessionId: NativeSessionId };
 /** One slash command written for one context delivery. It stays open for late native proof. */
 type ContextWrite = {
@@ -112,6 +169,12 @@ export class ClaudeCodeSessionHandle {
   private initTimer: ReturnType<typeof setTimeout> | undefined;
   private delivery: Input | null = null;
   private delivered = false;
+  private readonly steered = new Map<string, DeliveryId>();
+  /** The latest cumulative estimate and round counters the CLI reported with a result. */
+  private reported: {
+    cost: number | null;
+    counters: Readonly<Record<string, number | null>> | null;
+  } = { cost: null, counters: null };
   private compacting: ContextWrite | null = null;
   private clearing: ContextWrite | null = null;
   private tools: ReturnType<typeof claudeToolBridge> = null;
@@ -221,7 +284,7 @@ export class ClaudeCodeSessionHandle {
     this.inputWake = Promise.withResolvers<void>();
   }
   /** The write counts once the SDK has taken the message from the stream. */
-  private async write(uuid: string, content: string, later = false) {
+  private async write(uuid: string, content: Content, priority?: "next" | "later") {
     this.start();
     const picked = Promise.withResolvers<boolean>();
     if (!inputUUID(uuid)) return "refused" as const;
@@ -233,7 +296,7 @@ export class ClaudeCodeSessionHandle {
         session_id: this.binding.nativeSessionId,
         parent_tool_use_id: null,
         message: { role: "user", content },
-        ...(later ? { priority: "later" as const } : {}),
+        ...(priority ? { priority } : {}),
       },
     });
     if (!this.init)
@@ -444,6 +507,13 @@ export class ClaudeCodeSessionHandle {
       }
       if (!this.init || !this.state) throw Error("SDK output before init");
       const next = translateClaudeCodeFrame(frame, this.state);
+      if (frame.payload.kind === "result") {
+        const usage = next.events.find((e) => e.kind === "usageUpdated");
+        this.reported = {
+          cost: frame.payload.total_cost_usd ?? null,
+          counters: usage?.kind === "usageUpdated" ? usage.counters : null,
+        };
+      }
       this.state = next.state;
       this.publish(frame.source, next.events);
       if (this.state.ended) this.approvals.close();
@@ -505,8 +575,10 @@ export class ClaudeCodeSessionHandle {
     }
     if (this.failure || this.closed || command.attemptId !== this.attemptId || this.clearing)
       return rejected("invalidState");
-    if (command.input.attachments.length || !inputUUID(command.input.id))
-      return rejected("unsupported");
+    if (!inputUUID(command.input.id)) return rejected("unsupported");
+    const body = await content(command.input.text, command.input.attachments, command.carriers);
+    if (body === null) return rejected("invalidState", "Attachment bytes are unavailable");
+    if (this.delivery || this.failure || this.closed) return rejected("invalidState");
     this.delivery = structuredClone(command);
     const turn: ClaudeTurnState = {
       sessionId: this.binding.nativeSessionId,
@@ -521,7 +593,7 @@ export class ClaudeCodeSessionHandle {
       tasks: emptyClaudeTasks,
     };
     // Frames buffered before the pickup are translated against this turn.
-    const pickup = this.write(command.input.id, command.input.text);
+    const pickup = this.write(command.input.id, body);
     this.state = turn;
     const written = await pickup;
     if (written === "refused") return rejected("operationRejected");
@@ -586,7 +658,11 @@ export class ClaudeCodeSessionHandle {
         return rejected("idConflict");
     } else {
       this[slot] = write;
-      const written = await this.write(write.input, text, action === "compact");
+      const written = await this.write(
+        write.input,
+        text,
+        action === "compact" ? "later" : undefined,
+      );
       if (written === "refused") {
         this[slot] = null;
         return rejected("operationRejected");
@@ -757,6 +833,127 @@ export class ClaudeCodeSessionHandle {
     } catch {
       return rejected("unsafeToRetry");
     }
+  }
+  /** Delivers a message into the running round, or behind it. The reply that lists it marks it read. */
+  async steer(command: Steer) {
+    const turn = this.state,
+      id = command.input.id;
+    if (
+      this.closed ||
+      this.failure ||
+      !turn?.answered ||
+      turn.ended ||
+      command.attemptId !== this.attemptId
+    )
+      return rejected("invalidState");
+    if (command.mode === "restartCurrent")
+      return rejected(
+        "unsupported",
+        "An interrupting message cannot promise that the round restarts",
+      );
+    const sent = this.steered.get(id);
+    if (sent !== undefined)
+      return sent === command.deliveryId
+        ? ok({ kind: "written" as const, deliveryId: sent })
+        : rejected("idConflict");
+    if (!inputUUID(id)) return rejected("unsupported");
+    const body = await content(command.input.text, command.input.attachments, command.carriers);
+    if (body === null) return rejected("invalidState", "Attachment bytes are unavailable");
+    if (!this.state || this.state.ended || this.steered.has(id)) return rejected("invalidState");
+    this.steered.set(id, command.deliveryId);
+    this.state = { ...this.state, steers: new Map(this.state.steers).set(id, id) };
+    const written = await this.write(id, body, command.mode === "insertCurrent" ? "next" : "later");
+    if (written === "refused") return rejected("operationRejected");
+    if (written === "late") return rejected("unsafeToRetry");
+    return ok({ kind: "written" as const, deliveryId: command.deliveryId });
+  }
+  /** Asks the CLI for another mode. Only the mode it names in reply is reported as applied. */
+  async setPermission(command: SetPermission) {
+    if (this.closed || this.failure) return rejected("invalidState");
+    const selected = modes.find((mode) => mode === command.selected);
+    if (!selected) return rejected("unsupported");
+    if (modes.indexOf(selected) > modes.indexOf(this.setup.permission.ceiling))
+      return rejected("operationRejected", "The mode is above this instance's ceiling");
+    this.start();
+    try {
+      const reply = await within(this.connection.setPermissionMode(sdkMode[selected]), 10000);
+      const actual = modes.find((mode) => sdkMode[mode] === reply?.mode);
+      this.publish("permission/" + command.deliveryId, [
+        {
+          kind: "permissionApplied",
+          attemptId: this.attemptId,
+          mode: actual ?? selected,
+          enforcement: "native",
+          // Without the CLI's own answer, when the mode takes effect is not known.
+          effectiveAt: actual ? "nextTool" : "unknown",
+          toolId: null,
+        },
+      ]);
+      if (actual && actual !== selected)
+        return rejected("operationRejected", "Claude kept the " + actual + " mode");
+      return ok({ kind: "written" as const, deliveryId: command.deliveryId });
+    } catch {
+      return rejected("unsafeToRetry");
+    }
+  }
+  private async catalog() {
+    this.start();
+    return (await within(this.connection.initializationResult(), 10000)).models;
+  }
+  /** Already produced messages keep their model. The next round runs on the new one. */
+  async changeModel(command: ChangeModel) {
+    const { model } = command.request;
+    if (this.closed || this.failure) return rejected("invalidState");
+    if (Object.keys(model.options).length) return rejected("unsupported");
+    try {
+      if (!(await this.catalog()).some((listed) => listed.value === model.id))
+        return rejected("unsupported", "This account does not list the model");
+      await within(this.connection.setModel(model.id), 10000);
+      this.setup = { ...this.setup, model };
+      return ok({ kind: "service" as const, result: { model, effectiveAt: "nextTurn" } });
+    } catch {
+      return rejected("unsafeToRetry");
+    }
+  }
+  /** Only a level the model catalog offers is accepted. */
+  async setModelOptions(command: ModelOptions) {
+    const { options } = command.request,
+      level = options.effort;
+    if (this.closed || this.failure) return rejected("invalidState");
+    if (Object.keys(options).length !== 1 || typeof level !== "string")
+      return rejected("unsupported", "Only the effort level can be set");
+    try {
+      const listed = (await this.catalog()).find((m) => m.value === this.setup.model.id);
+      const effort = listed?.supportedEffortLevels?.find((offered) => offered === level);
+      if (!effort) return rejected("unsupported", "The model does not offer this effort level");
+      await within(this.connection.applyFlagSettings({ effortLevel: effort }), 10000);
+      return ok({ kind: "service" as const, result: { options, effectiveAt: "nextTurn" } });
+    } catch {
+      return rejected("unsafeToRetry");
+    }
+  }
+  /** The CLI's own counters and its dollar estimate, as last reported with a result. */
+  usage(scope: "round" | "session") {
+    return ok({
+      kind: "service" as const,
+      result: {
+        scope,
+        nativeSessionId: this.binding.nativeSessionId,
+        counters: this.reported.counters,
+      },
+    });
+  }
+  cost(scope: "round" | "session") {
+    const amount = this.reported.cost;
+    return ok({
+      kind: "service" as const,
+      result: {
+        scope,
+        nativeSessionId: this.binding.nativeSessionId,
+        amounts:
+          amount === null ? [] : [{ amount, currency: "USD", priceSource: "providerEstimated" }],
+      },
+    });
   }
   resolveTool(r: Parameters<ClaudeApprovals["resolveTool"]>[0]) {
     return this.approvals.resolveTool(r);

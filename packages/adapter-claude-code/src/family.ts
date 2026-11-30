@@ -2,6 +2,7 @@ import { bindExecutorAdapter, type ExecutorFamily, type FamilyProbe } from "@kra
 import { AttemptIdSchema, canonicalJson } from "@kraka/protocol";
 import * as v from "valibot";
 import { createClaudeCodeAdapter, type ClaudeLaunch } from "./adapter";
+import { claudeAccountKey, claudeModelRows } from "./instance-services";
 import { within } from "./session";
 
 export const claudeCodeFamily: ExecutorFamily = {
@@ -20,6 +21,8 @@ export const claudeCodeFamily: ExecutorFamily = {
           instanceId: reg.instanceId,
           environment,
           capabilityVersion: now,
+          workingDirectory: cwd,
+          model: reg.model?.id ?? null,
         };
       const adapter = createClaudeCodeAdapter(launch);
       const declaration = await adapter.capabilities(instance);
@@ -27,7 +30,8 @@ export const claudeCodeFamily: ExecutorFamily = {
       let verifiedCli: { executable: string; version: string } | undefined;
       let binaryVersion: string | null = null,
         sdkVersion: string | null = null;
-      let models: FamilyProbe["models"] = null;
+      let models: FamilyProbe["models"] = null,
+        quotaAccount: string | null = null;
       const ready = { state: "yes", verifiedAt: now } as const;
       const d = declaration.value;
       d.readiness = { ...d.readiness, configured: ready };
@@ -56,13 +60,8 @@ export const claudeCodeFamily: ExecutorFamily = {
           launch.commands = info.commands.map((command) => command.name);
           const advertised = await createClaudeCodeAdapter(launch).capabilities(instance);
           if (advertised.kind === "ok") d.matrix = advertised.value.matrix;
-          const rows = info.models.map((m) => ({
-            id: m.value,
-            slug: m.resolvedModel ?? m.value,
-            displayName: m.displayName,
-            isDefault: m.value === reg.model?.id,
-            options: {},
-          }));
+          const rows = claudeModelRows(info.models, reg.model?.id ?? null);
+          quotaAccount = claudeAccountKey(info.account);
           models = { checkedAt: now, models: rows };
           const authenticated = !!(
             (info.account.tokenSource && info.account.tokenSource !== "none") ||
@@ -88,6 +87,7 @@ export const claudeCodeFamily: ExecutorFamily = {
         models,
         compatibilityAdvisory: null,
         versionAdvisory: sdkVersion ? "Claude Agent SDK " + sdkVersion : null,
+        quotaAccount,
         retryAt: now + 60000,
         bindingContext: canonicalJson({
           instance: reg.instanceId,

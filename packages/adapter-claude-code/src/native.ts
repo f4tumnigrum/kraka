@@ -13,11 +13,26 @@ const envelope = v.object({
   user_message_uuids: v.optional(v.array(text)),
   resume_reason: v.optional(text),
 });
+const tokens = v.optional(v.nullable(v.pipe(v.number(), v.safeInteger(), v.minValue(0))));
 const result = v.object({
   subtype: text,
   is_error: v.boolean(),
   terminal_reason: v.optional(text),
   stop_reason: v.optional(v.nullable(text)),
+  error: v.optional(text),
+  api_error_status: v.optional(v.nullable(v.number())),
+  total_cost_usd: v.optional(v.pipe(v.number(), v.minValue(0))),
+  usage: v.optional(
+    v.object({
+      input_tokens: tokens,
+      output_tokens: tokens,
+      cache_read_input_tokens: tokens,
+      cache_creation_input_tokens: tokens,
+    }),
+  ),
+});
+const rateLimit = v.object({
+  rate_limit_info: v.object({ status: text, resetsAt: v.optional(v.nullable(v.number())) }),
 });
 const init = v.object({
   claude_code_version: text,
@@ -127,6 +142,15 @@ function body(raw: Record<string, unknown>) {
       return { kind: "progress" as const, id: v.parse(NativeItemIdSchema, raw.tool_use_id) };
     case "result":
       return { kind: "result" as const, ...v.parse(result, raw) };
+    case "rate_limit_event": {
+      const info = v.parse(rateLimit, raw).rate_limit_info;
+      // The native reset is in seconds. A notice that still allows requests refuses nothing.
+      return {
+        kind: "limit" as const,
+        refused: info.status === "rejected",
+        resetAt: info.resetsAt == null ? null : Math.round(info.resetsAt * 1000),
+      };
+    }
     default:
       return null;
   }
@@ -135,9 +159,15 @@ function body(raw: Record<string, unknown>) {
 export function decodeClaudeCodeFrame(value: unknown, observedAt: number) {
   const raw = v.parse(object, value);
   if (
-    !["system", "stream_event", "assistant", "user", "tool_progress", "result"].includes(
-      String(raw.type),
-    )
+    ![
+      "system",
+      "stream_event",
+      "assistant",
+      "user",
+      "tool_progress",
+      "result",
+      "rate_limit_event",
+    ].includes(String(raw.type))
   )
     return null;
   if (raw.type === "system" && raw.subtype !== "init") return null;
@@ -152,6 +182,10 @@ export function decodeClaudeCodeFrame(value: unknown, observedAt: number) {
       firstAnswered: ["stream_event", "assistant", "result"].includes(base.type)
         ? (base.user_message_uuids?.[0] ?? base.user_message_uuid ?? null)
         : null,
+      // Every input the reply says it picked up. Only the first can anchor the root.
+      answered: ["stream_event", "assistant", "result"].includes(base.type)
+        ? (base.user_message_uuids ?? [])
+        : [],
       itemId: v.parse(NativeItemIdSchema, base.uuid),
       payload,
     }

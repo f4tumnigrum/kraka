@@ -28,12 +28,28 @@ import {
   recordSteerRead,
   advanceQueue,
   type FirstSendStore,
+  type AdapterAttachment,
   type FrozenDelivery,
   type RoundReport,
   type ThreadSessionBinding,
 } from "@kraka/environment";
 import type { ExecutorSelection } from "./executor-instances";
 
+/** Where each claimed attachment of a message is stored, with the digest recorded at its upload. */
+function attachmentCarriers(
+  store: FirstSendStore,
+  threadId: Round["threadId"],
+  attachments: FrozenDelivery["input"]["attachments"],
+): AdapterAttachment[] | null {
+  const carriers: AdapterAttachment[] = [];
+  for (const reference of attachments) {
+    const saved = store.services.attachments.read(reference, threadId);
+    if (!saved) return null;
+    const { mediaType, byteLength, digest } = saved.attachment;
+    carriers.push({ reference, path: saved.path, mediaType, byteLength, digest });
+  }
+  return carriers;
+}
 export async function resumeBinding(
   s: ExecutorSelection,
   savedThreadId: ExecutorBinding["nativeSessionId"] | null,
@@ -241,6 +257,8 @@ export async function dispatchExecutor(
       threadId: thread.id,
       attemptId,
     };
+    const carriers = attachmentCarriers(store, thread.id, message.attachments);
+    if (!carriers) return failed("invalidState", "Attachment is no longer available");
     const delivery: FrozenDelivery = {
       ...ticket,
       target: binding,
@@ -251,9 +269,19 @@ export async function dispatchExecutor(
         references: message.references,
         attachments: message.attachments,
       },
-      parts: [],
+      parts: carriers.map((carrier) => ({
+        kind: "attachment",
+        attachment: carrier.reference,
+        carrier: { kind: "executorPath", path: carrier.path, digest: carrier.digest },
+      })),
     };
-    const support = snapshot.matrix.submitTextInput;
+    // The input is submitted under the capability of what it carries.
+    const capability = message.attachments.some((a) => a.kind === "image")
+      ? "submitImageInput"
+      : message.attachments.length
+        ? "submitFileInput"
+        : "submitTextInput";
+    const support = snapshot.matrix[capability];
     if (support.kind !== "native") return failed("unsupported", null);
     const nextBinding = {
       ...binding,
@@ -349,7 +377,13 @@ export async function dispatchExecutor(
     void first.catch(() => {});
     const written = await session.invoke(
       { capabilityVersion: snapshot.version, support },
-      { kind: "deliverInput", capability: "submitTextInput", ...ticket, input: claim.value.input },
+      {
+        kind: "deliverInput",
+        capability,
+        ...ticket,
+        input: claim.value.input,
+        ...(carriers.length && { carriers }),
+      },
     );
     if (written.kind === "rejected")
       return failed(written.reason, written.message, written.resetAt);

@@ -2,6 +2,7 @@ import type { AdapterEventPayload, RoundEnd } from "@kraka/environment";
 import type {
   AttemptId,
   DeliveryId,
+  MessageId,
   NativeItemId,
   NativeRootTurnId,
   NativeSessionId,
@@ -228,20 +229,48 @@ export type ClaudeTurnState = {
   answered: boolean;
   ended: boolean;
   blocks: ReadonlyMap<number, NativeItemId>;
-  tools: ReadonlyMap<NativeItemId, { path: string | null; workflow?: boolean }>;
+  tools: ReadonlyMap<NativeItemId, { path: string | null; workflow?: boolean; plan?: Plan }>;
   tasks: ClaudeTaskState;
+  /** Set once the account's own limit notice refused a request of this session. */
+  limit?: { resetAt: number | null };
+  /** Messages delivered into the running round, by their native user UUID. */
+  steers?: ReadonlyMap<string, MessageId>;
 };
+type Plan = Extract<AdapterEventPayload, { kind: "planChanged" }>["items"];
+const planStates = { pending: "pending", in_progress: "active", completed: "complete" } as const;
+/** The task list a TodoWrite call carries, or null when its input is not that shape. */
+function plan(input: unknown): Plan | null {
+  if (!input || typeof input !== "object" || !("todos" in input) || !Array.isArray(input.todos))
+    return null;
+  const items: Plan[number][] = [];
+  for (const [index, todo] of input.todos.entries()) {
+    if (!todo || typeof todo !== "object" || !("content" in todo) || !("status" in todo))
+      return null;
+    const state = Object.entries(planStates).find(([native]) => native === todo.status)?.[1];
+    if (typeof todo.content !== "string" || !state) return null;
+    items.push({ id: String(index + 1), text: todo.content, state });
+  }
+  return items;
+}
 
-function outcome(p: Extract<ClaudeCodeNativeFrame["payload"], { kind: "result" }>): RoundEnd {
+function outcome(
+  p: Extract<ClaudeCodeNativeFrame["payload"], { kind: "result" }>,
+  limit: ClaudeTurnState["limit"],
+): RoundEnd {
   const nativeReason = p.terminal_reason ?? p.stop_reason ?? p.subtype;
   if (nativeReason === "aborted_streaming" || nativeReason === "aborted_tools")
     return { reason: "stopped", nativeReason };
-  if (p.is_error || p.subtype.startsWith("error_"))
-    return {
-      reason: "failed",
-      nativeReason,
-      failure: { kind: "operationRejected", message: p.subtype },
-    };
+  if (p.is_error || p.subtype.startsWith("error_")) {
+    // A usage limit needs the account's own notice. An HTTP status alone names only authentication.
+    const failure: Extract<RoundEnd, { reason: "failed" }>["failure"] = limit
+      ? { kind: "usageLimit", resetAt: limit.resetAt }
+      : p.error === "authentication_failed" ||
+          p.api_error_status === 401 ||
+          p.api_error_status === 403
+        ? { kind: "authentication", message: p.subtype }
+        : { kind: "operationRejected", message: p.subtype };
+    return { reason: "failed", nativeReason, failure };
+  }
   if (p.subtype === "success" && ["completed", "end_turn", "stop_sequence"].includes(nativeReason))
     return { reason: "completed", nativeReason };
   return { reason: "unknown", nativeReason };
@@ -251,6 +280,8 @@ export function translateClaudeCodeFrame(frame: ClaudeCodeNativeFrame, state: Cl
   if (frame.sessionId !== state.sessionId || state.ended) return { state, events };
   const p = frame.payload,
     { attemptId, input } = state;
+  if (p.kind === "limit")
+    return { state: p.refused ? { ...state, limit: { resetAt: p.resetAt } } : state, events };
   if (frame.firstAnswered !== null && frame.firstAnswered !== input.itemId)
     return { state: { ...state, answered: false, blocks: new Map() }, events };
   const answered = frame.firstAnswered === input.itemId;
@@ -280,6 +311,15 @@ export function translateClaudeCodeFrame(frame: ClaudeCodeNativeFrame, state: Cl
         redactedSummary: "Claude reported an unattributed terminal result",
       });
     return { state: next, events };
+  }
+  // A later reply that lists a delivered message has picked it up. The root stays where it was.
+  for (const picked of frame.answered) {
+    const messageId = next.steers?.get(picked);
+    if (messageId === undefined) continue;
+    const steers = new Map(next.steers);
+    steers.delete(picked);
+    next = { ...next, steers };
+    events.push({ kind: "steerRead", attemptId, messageId });
   }
   const relationship = { kind: "root", nativeRootTurnId: input.root } as const;
   switch (p.kind) {
@@ -325,7 +365,8 @@ export function translateClaudeCodeFrame(frame: ClaudeCodeNativeFrame, state: Cl
             typeof b.input.file_path === "string"
               ? b.input.file_path
               : null;
-          tools.set(b.id, { path, workflow: b.name === "Workflow" });
+          const todos = b.name === "TodoWrite" ? plan(b.input) : null;
+          tools.set(b.id, { path, workflow: b.name === "Workflow", ...(todos && { plan: todos }) });
           events.push({
             kind: "toolActivity",
             attemptId,
@@ -355,7 +396,10 @@ export function translateClaudeCodeFrame(frame: ClaudeCodeNativeFrame, state: Cl
     case "outputs": {
       for (const b of p.blocks) {
         if (b?.kind !== "output" || !next.tools.has(b.id)) continue;
-        const path = next.tools.get(b.id)?.path;
+        const path = next.tools.get(b.id)?.path,
+          items = next.tools.get(b.id)?.plan;
+        // The list changed only when the tool that carried it succeeded.
+        if (items && !b.error) events.push({ kind: "planChanged", attemptId, items });
         if (next.tools.get(b.id)?.workflow && !b.error && p.workflow) {
           const launched = registerClaudeWorkflow(
             next.tasks,
@@ -386,6 +430,24 @@ export function translateClaudeCodeFrame(frame: ClaudeCodeNativeFrame, state: Cl
       break;
     }
     case "result":
+      if (p.usage)
+        events.push({
+          kind: "usageUpdated",
+          sourceId: frame.source,
+          attemptId,
+          scope: "round",
+          counters: {
+            uncachedInput: p.usage.input_tokens ?? null,
+            cacheRead: p.usage.cache_read_input_tokens ?? null,
+            cacheWrite: p.usage.cache_creation_input_tokens ?? null,
+            output: p.usage.output_tokens ?? null,
+            reasoning: null,
+            total: null,
+          },
+          cost: null,
+          currency: null,
+          priceSource: "unknown",
+        });
       events.push({
         kind: "roundEnded",
         attemptId,
@@ -396,7 +458,7 @@ export function translateClaudeCodeFrame(frame: ClaudeCodeNativeFrame, state: Cl
           executorEndedAt: null,
           environmentObservedAt: frame.observedAt,
         },
-        outcome: outcome(p),
+        outcome: outcome(p, next.limit),
       });
       next = { ...next, ended: true };
       break;
