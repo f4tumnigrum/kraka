@@ -108,6 +108,11 @@ async function frame(
   return update;
 }
 
+/** Goes with a navigation result that is not the expected one: what reached the listener. */
+function listenerSaw({ executor }: PreviewCase) {
+  return `The raw listener had answered ${executor.rawAccepted()} requests and was holding ${executor.rawHeld()}`;
+}
+
 /** A failed page says nothing about the listener, which a new sample still finds. */
 async function expectStillListening(fixture: PreviewCase, before: PortObservation) {
   const after = observationOf(
@@ -273,7 +278,7 @@ if (selected === "native") {
           const { opened, settled } = await fixture.openTab(url, executor.rawPort);
           expect(opened.navigation).toEqual({ kind: "idle" });
           // The listener answered, and what it sent is not a web page: a network failure.
-          expect(settled.navigation).toMatchObject({
+          expect(settled.navigation, listenerSaw(fixture)).toMatchObject({
             kind: "loadFailed",
             reason: "network",
             requestedUrl: url,
@@ -306,7 +311,10 @@ if (selected === "native") {
           );
           const base = `http://127.0.0.1:${executor.rawPort}`;
           const { opened, settled } = await fixture.openTab(`${base}/`, executor.rawPort);
-          expect(settled.navigation).toMatchObject({ kind: "loadFailed", reason: "network" });
+          expect(settled.navigation, listenerSaw(fixture)).toMatchObject({
+            kind: "loadFailed",
+            reason: "network",
+          });
           // Under /silent the same listener reads the request and then neither answers nor
           // closes. Only the navigation's own deadline can end that, and the caller sets it.
           const timeoutMs = 2_000;
@@ -331,7 +339,7 @@ if (selected === "native") {
             (snapshot) => ofThis(snapshot) && snapshot.navigation.kind === "loadFailed",
             timeoutMs,
           );
-          expect(expired.navigation).toMatchObject({
+          expect(expired.navigation, listenerSaw(fixture)).toMatchObject({
             kind: "loadFailed",
             reason: "timeout",
             navigationId,
@@ -367,7 +375,7 @@ if (selected === "native") {
             "actionAccepted",
           );
           const [tab] = await fixture.tabs();
-          expect(tab?.navigation).toMatchObject({
+          expect(tab?.navigation, listenerSaw(fixture)).toMatchObject({
             kind: "loadFailed",
             reason: "network",
             navigationId: again,

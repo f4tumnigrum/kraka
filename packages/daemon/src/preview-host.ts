@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import { watch } from "node:fs";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import * as v from "valibot";
 import {
@@ -35,7 +34,6 @@ const loadedUrlSchema = v.object({
 });
 const previewPageExpression =
   "JSON.stringify({url:location.href,title:document.title,width:innerWidth,height:innerHeight,cookieMarker:document.cookie.match(/(?:^|;\\s*)fixture=([^;]*)/)?.[1]??null,instanceMarker:document.querySelector('[data-instance]')?.getAttribute('data-instance')??''})";
-const portTextSchema = v.pipe(v.string(), v.regex(/^\d+\n/));
 
 function browserExecutable() {
   const configured = process.env.KRAKA_PREVIEW_CHROME;
@@ -69,35 +67,38 @@ function browserExecutable() {
   throw Error("No supported Chrome or Chromium executable is installed");
 }
 
-async function waitForDebugPort(directory: string, process: Bun.Subprocess) {
-  const filename = join(directory, "DevToolsActivePort");
-  const wait = Promise.withResolvers<number>();
-  const watcher = watch(directory, (event, changed) => {
-    diag("watch " + event + " " + changed);
-    if (changed?.toString() !== "DevToolsActivePort") return;
-    void readFile(filename, "utf8")
-      .then((text) => wait.resolve(Number(v.parse(portTextSchema, text).split("\n")[0])))
-      .catch(() => {});
-  });
-  const exit = process.exited.then((code) => {
-    wait.reject(Error(`Browser exited before DevTools became ready (${code})`));
-    throw Error(`Browser exited before DevTools became ready (${code})`);
-  });
-  try {
-    await readFile(filename, "utf8")
-      .then((text) => wait.resolve(Number(v.parse(portTextSchema, text).split("\n")[0])))
-      .catch(() => {});
-    const timer = setTimeout(
-      () => wait.reject(Error("Browser DevTools startup timed out")),
-      15_000,
-    );
-    try {
-      return await Promise.race([wait.promise, exit]);
-    } finally {
-      clearTimeout(timer);
+const devToolsStartupMs = 15_000;
+
+/**
+ * The browser announces its DevTools endpoint on its own error stream once it listens there.
+ * That line is the one signal that cannot be missed, whenever this process gets to read it.
+ */
+async function devToolsEndpoint(browser: Bun.Subprocess<"ignore", "ignore", "pipe">) {
+  const announced = Promise.withResolvers<string>();
+  void (async () => {
+    const decoder = new TextDecoder();
+    let text = "";
+    let found = false;
+    // Reading continues after the announcement, so the browser never waits on a full pipe.
+    for await (const chunk of browser.stderr) {
+      if (found) continue;
+      text += decoder.decode(chunk, { stream: true });
+      const endpoint = /DevTools listening on (ws:\/\/\S+)/.exec(text)?.[1];
+      if (endpoint) {
+        found = true;
+        announced.resolve(endpoint);
+      } else text = text.slice(text.lastIndexOf("\n") + 1);
     }
+    announced.reject(Error("Browser exited before DevTools became ready"));
+  })().catch((error: unknown) => announced.reject(error));
+  const timer = setTimeout(
+    () => announced.reject(Error("Browser DevTools startup timed out")),
+    devToolsStartupMs,
+  );
+  try {
+    return v.parse(v.pipe(v.string(), v.url()), await announced.promise);
   } finally {
-    watcher.close();
+    clearTimeout(timer);
   }
 }
 
@@ -220,16 +221,11 @@ class PreviewBrowser implements PreviewLoadingHost {
       "about:blank",
     ];
     if (process.platform === "linux" && process.getuid?.() === 0) args.splice(1, 0, "--no-sandbox");
-    const child = Bun.spawn(args, { stdout: "ignore", stderr: "ignore" });
+    const child = Bun.spawn(args, { stdin: "ignore", stdout: "ignore", stderr: "pipe" });
     diag("launch spawned " + child.pid);
     try {
-      const port = await waitForDebugPort(profileDirectory, child);
-      diag("launch port " + port);
-      const version = v.parse(
-        v.object({ webSocketDebuggerUrl: v.pipe(v.string(), v.url()) }),
-        await fetch(`http://127.0.0.1:${port}/json/version`).then((response) => response.json()),
-      );
-      const connection = new DevToolsConnection(version.webSocketDebuggerUrl);
+      const connection = new DevToolsConnection(await devToolsEndpoint(child));
+      diag("launch announced");
       await connection.ready;
       await connection.command("Browser.getVersion");
       diag("launch ready");
