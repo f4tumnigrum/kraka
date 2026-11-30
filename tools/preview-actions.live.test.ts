@@ -252,11 +252,31 @@ test.skipIf(!!skipped)(
       expect(logged?.text).toBe("fixture-console " + facts.loggedAt);
       expect(Math.abs((logged?.sampledAt ?? 0) - facts.loggedAt)).toBeLessThan(5_000);
 
+      // The page's script thread is kept busy while the first text arrives. The page has never
+      // held focus, and typing reports done only once the field holds it and has the text.
+      await page.done({
+        kind: "evaluate",
+        expression:
+          "(() => { window.busy = setInterval(() => { const end = performance.now() + 40; while (performance.now() < end); }, 0); })()",
+      });
       expect(
         await page.done({ kind: "type", element: control(first, "Name").reference, text: "Ada" }),
       ).toMatchObject({ effect: "completed", action: "type" });
       const typed = await dom(fixture, "the name's input event", (event) => event.type === "input");
       expect(typed).toMatchObject({ target: "name", value: "Ada" });
+      await page.done({
+        kind: "evaluate",
+        expression: "(() => { clearInterval(window.busy); })()",
+      });
+      // An element that cannot take the focus is refused, not reported as typed into.
+      const heading = first.controls?.elements.find((element) => element.tag === "h1");
+      if (!heading) throw Error("Missing the heading");
+      expect(
+        await page.act({ kind: "type", element: heading.reference, text: "lost" }),
+      ).toMatchObject({
+        kind: "rejected",
+        failure: { kind: "previewRefused", reason: "elementUnavailable" },
+      });
       await page.done({
         kind: "select",
         element: control(first, "Color").reference,

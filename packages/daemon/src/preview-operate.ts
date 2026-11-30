@@ -9,6 +9,7 @@ import {
   type PreviewWait,
 } from "@kraka/protocol";
 import {
+  PreviewDispatchRefused,
   PreviewTabGate,
   PreviewWaits,
   type PreviewHostEffect,
@@ -145,6 +146,10 @@ const pointFunction = `function () {
   const box = this.getBoundingClientRect();
   if (!(box.width > 0 && box.height > 0)) return null;
   return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+}`;
+const focusFunction = `function () {
+  this.focus();
+  return this.isConnected && this.getRootNode().activeElement === this;
 }`;
 const selectableFunction = `function (values) {
   if (!this.isConnected || this.localName !== "select") return false;
@@ -549,20 +554,25 @@ export class TabOperator implements PreviewOperatingHost {
               ? ready(objectId)
               : refused("elementUnavailable"),
           dispatch: async (objectId) => {
-            await Promise.all([
-              this.channel.post(
+            // The page runs the focus and the browser routes the text on separate channels, so
+            // the text is sent only after the page confirmed that this element holds the focus.
+            const focused = v.parse(
+              remoteSchema,
+              await this.channel.post(
                 "Runtime.callFunctionOn",
-                { objectId, functionDeclaration: "function () { this.focus(); }" },
+                { objectId, functionDeclaration: focusFunction, returnByValue: true },
                 session,
                 dispatchTimeoutMs,
               ),
-              this.channel.post(
-                "Input.insertText",
-                { text: action.text },
-                session,
-                dispatchTimeoutMs,
-              ),
-            ]);
+            );
+            if (focused.exceptionDetails || focused.result.value !== true)
+              throw new PreviewDispatchRefused("elementUnavailable");
+            await this.channel.post(
+              "Input.insertText",
+              { text: action.text },
+              session,
+              dispatchTimeoutMs,
+            );
             return done();
           },
         });
