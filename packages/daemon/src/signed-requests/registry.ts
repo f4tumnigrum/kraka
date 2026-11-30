@@ -176,6 +176,7 @@ const routes = new Map<
   route("worktree.clean", worktree),
   route("worktree.inspect", worktree),
   route("worktree.prepare", worktree),
+  route("worktree.prepareFromCheckout", worktree),
   route("worktree.retrySetup", worktree),
 ]);
 export function dispatch(req: Request, c: RequestContext) {

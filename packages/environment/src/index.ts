@@ -115,6 +115,7 @@ export * from "./listener";
 export * from "./local-diff";
 export { lowerMode, type DelegationEvent, type LocalDelegation } from "./local-delegation";
 export * from "./migrations";
+export * from "./new-work";
 export * from "./ordinary-stop";
 export * from "./pairing";
 export * from "./process-owner";

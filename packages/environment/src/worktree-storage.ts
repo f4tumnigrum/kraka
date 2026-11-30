@@ -10,6 +10,10 @@ import {
   WorktreeSubmodulesSchema,
   WorktreeLocationSchema,
   WorktreeSelectionSchema,
+  WorktreeSourceSelectionSchema,
+  WorktreeSourceSchema,
+  SettingSourceSchema,
+  ObjectVersionSchema,
   WorktreeChildSchema,
   WorktreeCleanupSchema,
   AttemptIdSchema,
@@ -52,6 +56,10 @@ const settings = v.strictObject({
   worktreeSubmodules: WorktreeSubmodulesSchema,
 });
 const physical = v.strictObject({ realPath: v.string(), identity: v.string() });
+const settingSource = v.strictObject({
+  source: SettingSourceSchema,
+  version: v.nullable(ObjectVersionSchema),
+});
 const activeWriter = v.strictObject({
   token: v.pipe(v.string(), v.uuid()),
   process: ProcessIdentitySchema,
@@ -76,6 +84,20 @@ export const managedSchema = v.strictObject({
   active: v.nullable(activeWriter),
   inspection: v.boolean(),
   branchOwned: v.boolean(),
+  /** Where the frozen settings came from: the snapshot, the source checkout and each winning layer. */
+  newWork: v.optional(
+    v.strictObject({
+      snapshotVersion: ObjectVersionSchema,
+      sourceBinding: v.nullable(
+        v.strictObject({ ...WorktreeSourceSchema.entries, directoryId: v.string() }),
+      ),
+      sources: v.strictObject({
+        worktreeLocation: settingSource,
+        worktreeBranchNaming: settingSource,
+        worktreeSubmodules: settingSource,
+      }),
+    }),
+  ),
   /** The verified managed root this claim was placed under. */
   location: v.optional(physical),
   /** Git and setup children of the current generation, oldest first. */
@@ -117,7 +139,8 @@ function projectPolicy(state: string, project: Project) {
   );
 }
 
-export function policy(state: string, project: Project, committed?: SettingsSnapshot) {
+/** Committed rows win. A row that exists only in the operator's policy file fills the same layer. */
+export function policySnapshot(state: string, project: Project, committed?: SettingsSnapshot) {
   const saved = projectPolicy(state, project);
   const fallback = saved.rows.filter(
     (old) =>
@@ -135,9 +158,14 @@ export function policy(state: string, project: Project, committed?: SettingsSnap
         rows: saved.rows,
         overlays: [],
       };
+  return { snapshot, setup: saved.setup };
+}
+/** The three worktree settings as the project alone resolves them, with no source checkout. */
+export function policy(state: string, project: Project, committed?: SettingsSnapshot) {
+  const { snapshot, setup } = policySnapshot(state, project, committed);
   const resolved = readWorktreeSettings(snapshot, { projectId: project.id });
   if (!resolved) throw Error("Project settings are unreadable");
-  return { settings: v.parse(settings, resolved.settings), setup: saved.setup };
+  return { settings: v.parse(settings, resolved.settings), setup };
 }
 export function readManaged(db: Database, id: string) {
   const row = db
@@ -226,7 +254,12 @@ export function selection(db: Database, actor: string, project: string, worktree
       "SELECT data FROM worktree_selections WHERE actor=? AND project=? AND worktree=? AND expires>?",
     )
     .get(actor, project, worktree, Date.now());
-  return row ? v.parse(WorktreeSelectionSchema, JSON.parse(row.data)) : null;
+  return row
+    ? v.parse(
+        v.variant("kind", [WorktreeSelectionSchema, WorktreeSourceSelectionSchema]),
+        JSON.parse(row.data),
+      )
+    : null;
 }
 export function registeredRoot(db: Database, project: Project) {
   const root = project.root && physicalDirectory(project.root.realPath);

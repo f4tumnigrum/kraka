@@ -98,6 +98,7 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 | `terminal.detach` | `term.view` | thread |
 | `terminal.close` | `term.input` | thread |
 | `worktree.prepare` | `workspace.change` | project |
+| `worktree.prepareFromCheckout` | `workspace.change` | project |
 | `worktree.retrySetup` | `workspace.change` | project |
 | `worktree.clean` | `workspace.change` | project |
 | `worktree.cancelSetup` | `workspace.change` | project |
@@ -7057,6 +7058,67 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                 "branch",
                 "baseRef",
                 "commit"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "worktreeSourceSelected"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                },
+                "branch": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "baseRef": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "source": {
+                  "type": "object",
+                  "properties": {
+                    "worktreeId": {
+                      "$ref": "#/$defs/WorktreeId"
+                    },
+                    "generation": {
+                      "$ref": "#/$defs/WorktreeGeneration"
+                    }
+                  },
+                  "required": [
+                    "worktreeId",
+                    "generation"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "kind",
+                "projectId",
+                "worktreeId",
+                "branch",
+                "baseRef",
+                "source"
               ],
               "additionalProperties": false
             },
@@ -21861,6 +21923,34 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## ProjectAction
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "label": {
+      "type": "string",
+      "minLength": 1
+    },
+    "command": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "id",
+    "label",
+    "command"
+  ],
+  "additionalProperties": false
+}
+```
+
 ## ProjectCreation
 
 ```json
@@ -22179,11 +22269,12 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "queueEditing",
       "timelineItems",
       "directoryDiff",
-      "attachmentTransfers"
+      "attachmentTransfers",
+      "startFromCheckout"
     ],
     "type": "string"
   },
-  "maxItems": 10
+  "maxItems": 11
 }
 ```
 
@@ -27952,6 +28043,98 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
         "value"
       ],
       "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
+          "const": "projectName"
+        },
+        "source": {
+          "not": {}
+        },
+        "version": {
+          "$ref": "#/$defs/ObjectVersion"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "field",
+        "source",
+        "version",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
+          "const": "projectIcon"
+        },
+        "source": {
+          "not": {}
+        },
+        "version": {
+          "$ref": "#/$defs/ObjectVersion"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "field",
+        "source",
+        "version",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
+          "const": "projectActions"
+        },
+        "source": {
+          "not": {}
+        },
+        "version": {
+          "$ref": "#/$defs/ObjectVersion"
+        },
+        "value": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProjectAction"
+          },
+          "description": "Ordered. Action IDs are unique within the list; a write that repeats one is rejected as invalid."
+        }
+      },
+      "required": [
+        "field",
+        "source",
+        "version",
+        "value"
+      ],
+      "additionalProperties": false
     }
   ]
 }
@@ -28533,6 +28716,288 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       ],
       "additionalProperties": false,
       "description": "Built-in value \"recursive\". Writable at environment, project, checkout. Repository declarations: true. Administrator lock: false."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
+          "const": "projectName"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "project"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "checkout": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "field",
+        "target",
+        "checkout"
+      ],
+      "additionalProperties": false,
+      "description": "Built-in value null. Writable at project, checkout. Repository declarations: false. Administrator lock: false."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
+          "const": "projectIcon"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "project"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "checkout": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "field",
+        "target",
+        "checkout"
+      ],
+      "additionalProperties": false,
+      "description": "Built-in value null. Writable at project, checkout. Repository declarations: false. Administrator lock: false."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
+          "const": "projectActions"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "project"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "checkout": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "field",
+        "target",
+        "checkout"
+      ],
+      "additionalProperties": false,
+      "description": "Built-in value []. Writable at project, checkout. Repository declarations: false. Administrator lock: false."
     }
   ]
 }
@@ -30290,6 +30755,765 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
         "readVersion"
       ],
       "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
+          "const": "projectName"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "project"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "checkout": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "atLayer": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "absent"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "set"
+                },
+                "value": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "fieldVersion": {
+          "$ref": "#/$defs/ObjectVersion"
+        },
+        "effective": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "source": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "builtin"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "additionalProperties": false
+                },
+                "sourceVersion": {
+                  "type": "null"
+                }
+              },
+              "required": [
+                "value",
+                "source",
+                "sourceVersion"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "source": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "project"
+                        },
+                        "environmentId": {
+                          "$ref": "#/$defs/EnvironmentId"
+                        },
+                        "projectId": {
+                          "$ref": "#/$defs/ProjectId"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "environmentId",
+                        "projectId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "checkout"
+                        },
+                        "environmentId": {
+                          "$ref": "#/$defs/EnvironmentId"
+                        },
+                        "projectId": {
+                          "$ref": "#/$defs/ProjectId"
+                        },
+                        "worktreeId": {
+                          "$ref": "#/$defs/WorktreeId"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "environmentId",
+                        "projectId",
+                        "worktreeId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "sourceVersion": {
+                  "$ref": "#/$defs/ObjectVersion"
+                }
+              },
+              "required": [
+                "value",
+                "source",
+                "sourceVersion"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "readVersion": {
+          "$ref": "#/$defs/ObjectVersion"
+        }
+      },
+      "required": [
+        "field",
+        "target",
+        "checkout",
+        "atLayer",
+        "fieldVersion",
+        "effective",
+        "readVersion"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
+          "const": "projectIcon"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "project"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "checkout": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "atLayer": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "absent"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "set"
+                },
+                "value": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "fieldVersion": {
+          "$ref": "#/$defs/ObjectVersion"
+        },
+        "effective": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "source": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "builtin"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "additionalProperties": false
+                },
+                "sourceVersion": {
+                  "type": "null"
+                }
+              },
+              "required": [
+                "value",
+                "source",
+                "sourceVersion"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "source": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "project"
+                        },
+                        "environmentId": {
+                          "$ref": "#/$defs/EnvironmentId"
+                        },
+                        "projectId": {
+                          "$ref": "#/$defs/ProjectId"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "environmentId",
+                        "projectId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "checkout"
+                        },
+                        "environmentId": {
+                          "$ref": "#/$defs/EnvironmentId"
+                        },
+                        "projectId": {
+                          "$ref": "#/$defs/ProjectId"
+                        },
+                        "worktreeId": {
+                          "$ref": "#/$defs/WorktreeId"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "environmentId",
+                        "projectId",
+                        "worktreeId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "sourceVersion": {
+                  "$ref": "#/$defs/ObjectVersion"
+                }
+              },
+              "required": [
+                "value",
+                "source",
+                "sourceVersion"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "readVersion": {
+          "$ref": "#/$defs/ObjectVersion"
+        }
+      },
+      "required": [
+        "field",
+        "target",
+        "checkout",
+        "atLayer",
+        "fieldVersion",
+        "effective",
+        "readVersion"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
+          "const": "projectActions"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "project"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "checkout": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "atLayer": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "absent"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "set"
+                },
+                "value": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/ProjectAction"
+                  },
+                  "description": "Ordered. Action IDs are unique within the list; a write that repeats one is rejected as invalid."
+                }
+              },
+              "required": [
+                "kind",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "fieldVersion": {
+          "$ref": "#/$defs/ObjectVersion"
+        },
+        "effective": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/ProjectAction"
+                  },
+                  "description": "Ordered. Action IDs are unique within the list; a write that repeats one is rejected as invalid."
+                },
+                "source": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "builtin"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "additionalProperties": false
+                },
+                "sourceVersion": {
+                  "type": "null"
+                }
+              },
+              "required": [
+                "value",
+                "source",
+                "sourceVersion"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/ProjectAction"
+                  },
+                  "description": "Ordered. Action IDs are unique within the list; a write that repeats one is rejected as invalid."
+                },
+                "source": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "project"
+                        },
+                        "environmentId": {
+                          "$ref": "#/$defs/EnvironmentId"
+                        },
+                        "projectId": {
+                          "$ref": "#/$defs/ProjectId"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "environmentId",
+                        "projectId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "checkout"
+                        },
+                        "environmentId": {
+                          "$ref": "#/$defs/EnvironmentId"
+                        },
+                        "projectId": {
+                          "$ref": "#/$defs/ProjectId"
+                        },
+                        "worktreeId": {
+                          "$ref": "#/$defs/WorktreeId"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "environmentId",
+                        "projectId",
+                        "worktreeId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "sourceVersion": {
+                  "$ref": "#/$defs/ObjectVersion"
+                }
+              },
+              "required": [
+                "value",
+                "source",
+                "sourceVersion"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "readVersion": {
+          "$ref": "#/$defs/ObjectVersion"
+        }
+      },
+      "required": [
+        "field",
+        "target",
+        "checkout",
+        "atLayer",
+        "fieldVersion",
+        "effective",
+        "readVersion"
+      ],
+      "additionalProperties": false
     }
   ]
 }
@@ -30939,6 +32163,320 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                 },
                 "value": {
                   "$ref": "#/$defs/WorktreeSubmodules"
+                }
+              },
+              "required": [
+                "kind",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "field",
+        "target",
+        "version",
+        "explicit"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
+          "const": "projectName"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "project"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "version": {
+          "$ref": "#/$defs/ObjectVersion"
+        },
+        "explicit": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "absent"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "set"
+                },
+                "value": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "field",
+        "target",
+        "version",
+        "explicit"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
+          "const": "projectIcon"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "project"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "version": {
+          "$ref": "#/$defs/ObjectVersion"
+        },
+        "explicit": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "absent"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "set"
+                },
+                "value": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "field",
+        "target",
+        "version",
+        "explicit"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
+          "const": "projectActions"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "project"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "version": {
+          "$ref": "#/$defs/ObjectVersion"
+        },
+        "explicit": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "absent"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "set"
+                },
+                "value": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/ProjectAction"
+                  },
+                  "description": "Ordered. Action IDs are unique within the list; a write that repeats one is rejected as invalid."
                 }
               },
               "required": [
@@ -32016,6 +33554,416 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
         "change"
       ],
       "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
+          "const": "projectName"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "project"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "checkout": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "baseVersion": {
+          "$ref": "#/$defs/ObjectVersion"
+        },
+        "change": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "absent"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "set"
+                },
+                "value": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "field",
+        "target",
+        "checkout",
+        "baseVersion",
+        "change"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
+          "const": "projectIcon"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "project"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "checkout": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "baseVersion": {
+          "$ref": "#/$defs/ObjectVersion"
+        },
+        "change": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "absent"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "set"
+                },
+                "value": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "field",
+        "target",
+        "checkout",
+        "baseVersion",
+        "change"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
+          "const": "projectActions"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "project"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "checkout": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "baseVersion": {
+          "$ref": "#/$defs/ObjectVersion"
+        },
+        "change": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "absent"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "set"
+                },
+                "value": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/ProjectAction"
+                  },
+                  "description": "Ordered. Action IDs are unique within the list; a write that repeats one is rejected as invalid."
+                }
+              },
+              "required": [
+                "kind",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "field",
+        "target",
+        "checkout",
+        "baseVersion",
+        "change"
+      ],
+      "additionalProperties": false
     }
   ]
 }
@@ -32434,6 +34382,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     },
     {
       "$ref": "#/$defs/worktree.prepare"
+    },
+    {
+      "$ref": "#/$defs/worktree.prepareFromCheckout"
     },
     {
       "$ref": "#/$defs/worktree.retrySetup"
@@ -59452,6 +61403,165 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
           "additionalProperties": false
         }
       ]
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires workspace.change on project. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## worktree.prepareFromCheckout
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "worktree.prepareFromCheckout"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "$ref": "#/$defs/ProjectId"
+        },
+        "worktreeId": {
+          "$ref": "#/$defs/WorktreeId"
+        },
+        "branch": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "baseRef": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "type": "object",
+          "properties": {
+            "worktreeId": {
+              "$ref": "#/$defs/WorktreeId"
+            },
+            "generation": {
+              "$ref": "#/$defs/WorktreeGeneration"
+            }
+          },
+          "required": [
+            "worktreeId",
+            "generation"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "projectId",
+        "worktreeId",
+        "branch",
+        "baseRef",
+        "source"
+      ],
+      "additionalProperties": false
     },
     "signature": {
       "$ref": "#/$defs/P256Signature"
