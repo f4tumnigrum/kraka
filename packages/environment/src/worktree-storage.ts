@@ -31,12 +31,15 @@ import { physicalDirectory } from "./project-directory";
 
 export const selectionLifetimeMs = 24 * 60 * 60 * 1000;
 export const selectionSweepMs = 60 * 60 * 1000;
+/** A thread can hold several claims. Only the worktree ID and the managed path are unique. */
+export const managedWorktreesTable =
+  "CREATE TABLE IF NOT EXISTS managed_worktrees(id TEXT PRIMARY KEY,thread TEXT NOT NULL,path TEXT UNIQUE NOT NULL,unfinished INTEGER NOT NULL,data TEXT NOT NULL);";
 export const worktreeTables = `
 CREATE TABLE IF NOT EXISTS worktree_selections(actor TEXT,project TEXT,worktree TEXT,data TEXT NOT NULL,expires INTEGER NOT NULL,PRIMARY KEY(actor,project,worktree));
 CREATE INDEX IF NOT EXISTS selection_expiry ON worktree_selections(expires);
 CREATE TABLE IF NOT EXISTS ready_dispatch(round TEXT PRIMARY KEY,worktree TEXT NOT NULL,generation TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS restoring_commands(actor TEXT NOT NULL,command TEXT NOT NULL,intent TEXT NOT NULL,PRIMARY KEY(actor,command));
-CREATE TABLE IF NOT EXISTS managed_worktrees(id TEXT PRIMARY KEY,thread TEXT UNIQUE NOT NULL,path TEXT UNIQUE NOT NULL,unfinished INTEGER NOT NULL,data TEXT NOT NULL);
+${managedWorktreesTable}
 CREATE INDEX IF NOT EXISTS preparing_worktrees ON managed_worktrees(id) WHERE unfinished=1;
 CREATE INDEX IF NOT EXISTS worktree_threads ON threads(json_extract(data,'$.directory.worktreeId')) WHERE json_extract(data,'$.directory.worktreeId') IS NOT NULL;
 CREATE TABLE IF NOT EXISTS worktree_cleanups(worktree TEXT PRIMARY KEY,generation TEXT NOT NULL,operation TEXT NOT NULL);

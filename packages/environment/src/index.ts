@@ -195,6 +195,16 @@ export { recordAdapterActivity } from "./tool-activity";
 export * from "./tool-scope";
 export * from "./worktree-cleanup";
 export { managedView } from "./worktree-git";
+export {
+  commitMove,
+  moveExecutorCheckout,
+  moveProgress,
+  readWorkspaceMove,
+  unsettledMoves,
+  type MoveCommit,
+  type MoveStep,
+  type WorkspaceMoveDriver,
+} from "./worktree-move";
 export * from "./worktree-prepare";
 export { cancelWriter, checkoutLease } from "./worktree-runner";
 export * from "./worktree-storage";

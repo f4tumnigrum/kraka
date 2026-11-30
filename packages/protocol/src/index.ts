@@ -60,4 +60,5 @@ export * from "./transport-limits";
 export * from "./upgrades";
 export * from "./workflows";
 export * from "./workspace";
+export * from "./workspace-moves";
 export * from "./worktrees";

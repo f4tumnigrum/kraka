@@ -22,6 +22,7 @@ const schema = v.object({
   context: v.string(),
 });
 export type ExecutorBinding = v.InferOutput<typeof schema>;
+export { schema as ExecutorBindingSchema };
 export function savedBinding(store: FirstSendStore, thread: ThreadId) {
   const row = store.db
     .query<{ data: string }, [string]>(

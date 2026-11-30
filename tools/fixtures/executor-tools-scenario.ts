@@ -45,6 +45,9 @@ const row = v.object({
     }),
   ),
   instanceId: v.optional(v.string()),
+  session: v.optional(v.string()),
+  epoch: v.optional(v.number()),
+  point: v.optional(v.string()),
   taskId: v.optional(v.string()),
   transferId: v.optional(v.string()),
   attachmentId: v.optional(v.string()),
@@ -366,12 +369,17 @@ async function openScenario(dir: string, stop: string, writerScript = toolWriter
         name: string,
         payload: unknown,
         command: CommandId = id(),
+        fresh = false,
       ) {
         const since = log.items.length;
-        peer.send({ action: "call", attempt, name, payload, id: command });
+        peer.send({ action: "call", attempt, name, payload, id: command, fresh });
         const done = await until("completed", { id: command, attempt }, since);
         if (!done.receipt) throw Error("Missing receipt");
         return done.receipt;
+      },
+      /** Send a tool call whose reply the case does not wait for. */
+      postTool(attempt: AttemptId, name: string, payload: unknown, command: CommandId) {
+        peer.send({ action: "call", attempt, name, payload, id: command });
       },
       async device(
         which: "owner" | "mobile",

@@ -46,6 +46,8 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 | `workspace.openEditor` | `workspace.change and thread.view` | workspace |
 | `todo.readSecretReceipt` | `owner.decide` | thread |
 | `thread.inspectCheckout` | `thread.view` | thread |
+| `thread.moveCheckout` | `workspace.change and thread.view` | thread |
+| `thread.readCheckoutMove` | `thread.view` | thread |
 | `thread.launchChildren` | `thread.send` | thread |
 | `thread.readChild` | `thread.view` | thread |
 | `thread.cancelChild` | `thread.send` | thread |
@@ -6317,6 +6319,22 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "required": [
                 "kind",
                 "checkout"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "workspaceMove"
+                },
+                "move": {
+                  "$ref": "#/$defs/WorkspaceMove"
+                }
+              },
+              "required": [
+                "kind",
+                "move"
               ],
               "additionalProperties": false
             },
@@ -32262,6 +32280,12 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "$ref": "#/$defs/thread.inspectCheckout"
     },
     {
+      "$ref": "#/$defs/thread.moveCheckout"
+    },
+    {
+      "$ref": "#/$defs/thread.readCheckoutMove"
+    },
+    {
       "$ref": "#/$defs/thread.launchChildren"
     },
     {
@@ -39559,6 +39583,229 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
         "prefix",
         "readBytes",
         "totalBytes"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
+## WorkspaceMove
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "operationId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "projectId": {
+      "$ref": "#/$defs/ProjectId"
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "directoryId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "generation": {
+          "$ref": "#/$defs/WorktreeGeneration"
+        }
+      },
+      "required": [
+        "directoryId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "worktreeId": {
+      "$ref": "#/$defs/WorktreeId"
+    },
+    "generation": {
+      "$ref": "#/$defs/WorktreeGeneration"
+    },
+    "branch": {
+      "type": "string",
+      "minLength": 1
+    },
+    "commit": {
+      "$ref": "#/$defs/GitObjectId"
+    },
+    "status": {
+      "$ref": "#/$defs/WorkspaceMoveStatus"
+    }
+  },
+  "required": [
+    "operationId",
+    "threadId",
+    "projectId",
+    "source",
+    "worktreeId",
+    "generation",
+    "branch",
+    "commit",
+    "status"
+  ],
+  "additionalProperties": false
+}
+```
+
+## WorkspaceMoveRead
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "operationId": {
+      "$ref": "#/$defs/CommandId"
+    }
+  },
+  "required": [
+    "threadId",
+    "operationId"
+  ],
+  "additionalProperties": false
+}
+```
+
+## WorkspaceMoveRequest
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "directoryId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "generation": {
+          "$ref": "#/$defs/WorktreeGeneration"
+        }
+      },
+      "required": [
+        "directoryId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "worktreeId": {
+      "$ref": "#/$defs/WorktreeId"
+    },
+    "branch": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "threadId",
+    "source",
+    "worktreeId",
+    "branch"
+  ],
+  "additionalProperties": false
+}
+```
+
+## WorkspaceMoveStatus
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "preparing"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "moved"
+        },
+        "binding": {
+          "$ref": "#/$defs/DirectoryBinding"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "kind",
+        "binding",
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "superseded"
+        },
+        "binding": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DirectoryBinding"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "binding"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "failed"
+        },
+        "reason": {
+          "enum": [
+            "setupFailed",
+            "setupUnknown",
+            "ownershipUnconfirmed",
+            "targetUnavailable"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "reason"
       ],
       "additionalProperties": false
     }
@@ -55217,6 +55464,111 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## thread.moveCheckout
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "thread.moveCheckout"
+    },
+    "payload": {
+      "$ref": "#/$defs/WorkspaceMoveRequest"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires workspace.change and thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
 ## thread.previewSession
 
 ```json
@@ -55432,6 +55784,111 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
         "expectedBinding"
       ],
       "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## thread.readCheckoutMove
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "thread.readCheckoutMove"
+    },
+    "payload": {
+      "$ref": "#/$defs/WorkspaceMoveRead"
     },
     "signature": {
       "$ref": "#/$defs/P256Signature"

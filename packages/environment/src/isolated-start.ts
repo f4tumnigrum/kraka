@@ -41,7 +41,7 @@ const uuid = v.pipe(
   v.uuid("Expected worktree UUID"),
   v.regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i),
 );
-function writableDirectory(path: string) {
+export function writableDirectory(path: string) {
   const physical = physicalDirectory(path);
   if (!physical) return null;
   try {

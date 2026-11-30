@@ -143,6 +143,11 @@ import {
 } from "./preview";
 import { DevelopmentUrlSchema, PortObservationResultSchema } from "./ports";
 import {
+  WorkspaceMoveReadSchema,
+  WorkspaceMoveRequestSchema,
+  WorkspaceMoveSchema,
+} from "./workspace-moves";
+import {
   WorktreePrepareSchema,
   WorktreeSelectionSchema,
   WorktreeRetrySchema,
@@ -781,6 +786,19 @@ export const REQUEST_METHODS = {
     "thread.view",
     "thread",
     v.strictObject(parent),
+  ),
+  moveCheckout: defineRequestMethod(
+    "thread.moveCheckout",
+    "workspace.change",
+    "thread",
+    WorkspaceMoveRequestSchema,
+    ["thread.view"],
+  ),
+  readCheckoutMove: defineRequestMethod(
+    "thread.readCheckoutMove",
+    "thread.view",
+    "thread",
+    WorkspaceMoveReadSchema,
   ),
   launchChildren: defineRequestMethod(
     "thread.launchChildren",
@@ -1463,6 +1481,8 @@ export const REQUEST_METHODS = {
 export const EXECUTOR_TOOL_METHODS = {
   listBranches: REQUEST_METHODS.listBranches,
   inspectCheckout: REQUEST_METHODS.inspectCheckout,
+  moveCheckout: REQUEST_METHODS.moveCheckout,
+  readCheckoutMove: REQUEST_METHODS.readCheckoutMove,
   sendInput: REQUEST_METHODS.sendInput,
   answerQuestion: REQUEST_METHODS.answerTodo,
   prepareAttachment: REQUEST_METHODS.beginAttachmentUpload,
@@ -1705,6 +1725,7 @@ export const RequestResultSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("workspaceMatches"), search: WorkspaceSearchResultSchema }),
   v.strictObject({ kind: v.literal("secretReceipt"), receipt: SecretReceiptSchema }),
   v.strictObject({ kind: v.literal("checkoutObserved"), checkout: CheckoutResultSchema }),
+  v.strictObject({ kind: v.literal("workspaceMove"), move: WorkspaceMoveSchema }),
   v.strictObject({ kind: v.literal("childrenAccepted"), items: v.array(ChildReceiptSchema) }),
   v.strictObject({ kind: v.literal("childStatus"), child: ChildStatusSchema }),
   v.strictObject({ kind: v.literal("childResultTransfer"), transfer: ChildResultTransferSchema }),

@@ -5,6 +5,7 @@ import { compact } from "./context-operations";
 import { rollback } from "./rollback";
 import { session } from "./session";
 import { fork, relationships } from "./session-fork";
+import { checkoutMove } from "./checkout-moves";
 import { checkpoint } from "./checkpoint";
 import { editQueue, input, queueDecision } from "./inputs";
 import { lifecycle, rename, roundControl } from "./threads";
@@ -152,6 +153,7 @@ const routes = new Map<
   route("thread.locateHit", threadSearch),
   route("thread.markRead", subscription),
   route("thread.previewSession", session),
+  route("thread.readCheckoutMove", checkoutMove),
   route("thread.readEarlierSettled", subscription),
   route("thread.readPage", subscription),
   route("thread.readHistory", subscription),

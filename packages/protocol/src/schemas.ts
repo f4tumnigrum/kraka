@@ -172,6 +172,7 @@ import { attentionSchemas } from "./attention";
 import { checkpointSchemas } from "./checkpoints";
 import { terminalSchemas } from "./terminal";
 import { worktreeSchemas } from "./worktrees";
+import { workspaceMoveSchemas } from "./workspace-moves";
 import {
   BranchCheckoutSchema,
   BranchCreateSchema,
@@ -279,6 +280,7 @@ export const protocolSchemas = {
   ...terminalSchemas,
   ...worktreeSchemas,
   ...projectSchemas,
+  ...workspaceMoveSchemas,
   AccountQuotaSnapshot: AccountQuotaSnapshotSchema,
   UsageBucket: UsageBucketSchema,
   ...settingSchemas,

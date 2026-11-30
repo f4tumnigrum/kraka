@@ -1,6 +1,7 @@
 export { accountUsage } from "./account-usage";
 export { captures } from "./captures";
 export { attachments } from "./attachments";
+export { checkoutMoves } from "./checkout-moves";
 export { children } from "./children";
 export { context } from "./context";
 export { diff } from "./diff";

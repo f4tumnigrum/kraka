@@ -1,5 +1,6 @@
 import { AccountQuota, type QuotaOptions } from "./account-quota";
 import { ExecutorToolHost } from "./executor-tool-host";
+import { checkoutMoveDriver, type MoveBarrier } from "./checkout-moves";
 import { stopOwnedChildren } from "./child-authority";
 import { PreviewHostManager } from "./preview-host";
 import { DevelopmentPortDiscovery } from "./port-discovery";
@@ -83,6 +84,7 @@ export type WriterLifecycle = {
   accessHost?: Awaited<ReturnType<typeof openAccessHost>>;
   queueChanged?: (threadId: ThreadId) => void;
   preparation?: PreparationHook;
+  checkoutMove?: MoveBarrier;
   observeFrame?: (epoch: string, wire: import("@kraka/protocol").WireMessage) => void;
   inspectPage?: (
     page: import("@kraka/protocol").SubscriptionPage,
@@ -162,6 +164,17 @@ export function threadWork<H extends object>(
     portDiscovery,
   );
   transaction.services.rollbacks.runtime = rollbackRuntime(transaction, executors, actor, authHost);
+  transaction.services.workspaceMoves.driver = checkoutMoveDriver({
+    store: transaction,
+    executors,
+    // The foreground owner is registered after this writer is built, so it is read when needed.
+    owner: () => actor.id,
+    stops,
+    prepare: (claim) => resume(claim),
+    schedule,
+    accepting: () => accepting,
+    barrier: lifecycle?.checkoutMove,
+  });
   const gitStatusCache = new GitStatusCache(Date.now, lifecycle?.gitProcess);
   const turns = new Map<string, Promise<void>>();
   const controller = new AbortController();
