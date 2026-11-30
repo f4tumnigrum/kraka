@@ -13,10 +13,11 @@ import {
   type Route,
 } from "@kraka/protocol";
 import { readDeviceSetting, type ClientPlatformCapabilities } from "@kraka/client-runtime";
-import { observeNativeThread, type InstalledThread } from "@kraka/client-runtime/native-thread";
+import type { InstalledThread } from "@kraka/client-runtime/native-thread";
 import { dispatchDesktop, type DesktopMethod } from "./bridge";
 import { openDesktopProfile } from "./profile";
 import { desktopInstances } from "./instance";
+import { savedRoutes } from "./saved-routes";
 
 async function launch() {
   const environmentId = v.parse(
@@ -51,10 +52,21 @@ async function launch() {
   });
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event) => event.preventDefault());
-  let viewer: ReturnType<typeof observeNativeThread> | undefined;
-  let pending: Promise<"ready" | "unavailable"> | undefined,
-    closed = false;
+  let closed = false;
   let latest: InstalledThread | undefined;
+  const sshConfig = app.commandLine.getSwitchValue("ssh-config");
+  const routes = savedRoutes({
+    environmentId,
+    threadId,
+    profile,
+    ...(sshConfig && { sshConfig }),
+    // Private to the main process. No renderer can subscribe to this emitter.
+    observed: (record) => app.emit("kraka:host-observation", record),
+    installed(record) {
+      latest = record;
+      if (record && !closed) window.webContents.send("kraka:installed", record);
+    },
+  });
   async function discoverLocalRoute() {
     const instance = await instances.read();
     if (closed || !instance || instance.environmentId !== environmentId) return "unavailable";
@@ -76,40 +88,11 @@ async function launch() {
     await profile.saveLocalRoute(discovered);
   }
   await discoverLocalRoute();
-  async function connect(): Promise<"ready" | "unavailable"> {
-    const route = await profile.route(routeId);
-    if (!route || route.kind !== "local" || closed) return "unavailable";
-    const first = Promise.withResolvers<"ready" | "unavailable">();
-    viewer?.close();
-    viewer = observeNativeThread({
-      route,
-      registration: profile.registration,
-      sign: profile.sign,
-      store: profile.store,
-      threadId,
-      snapshot(s) {
-        if (s.phase === "sendable") first.resolve("ready");
-        if (s.phase !== "sendable") latest = undefined;
-        if (s.phase === "closed" || s.phase === "failed") first.resolve("unavailable");
-      },
-      installed(record) {
-        latest = record;
-        if (!closed) window.webContents.send("kraka:installed", record);
-      },
-      failed() {
-        first.resolve("unavailable");
-      },
-    });
-    return first.promise;
-  }
   const bridge: NonNullable<ClientPlatformCapabilities["desktop"]> = {
     async connectRoute(input) {
-      if (input.environmentId !== environmentId || input.routeId !== routeId) return "unavailable";
-      if (viewer?.snapshot().phase === "sendable") return "ready";
-      pending ??= connect().finally(() => {
-        pending = undefined;
-      });
-      return pending;
+      // The target, port and SSH profile come from the saved route that these two IDs select.
+      if (input.environmentId !== environmentId || closed) return "unavailable";
+      return routes.connect(input.routeId);
     },
     async focusThread(input) {
       if (
@@ -117,7 +100,7 @@ async function launch() {
         input.environmentId !== environmentId ||
         input.threadId !== threadId ||
         !latest ||
-        !viewer?.current()
+        !routes.viewer()?.current()
       )
         throw Error("Thread unavailable");
       window.show();
@@ -134,7 +117,7 @@ async function launch() {
         obj = key.object;
       if (
         !latest ||
-        !viewer?.current() ||
+        !routes.viewer()?.current() ||
         key.environmentId !== environmentId ||
         key.threadId !== threadId ||
         key.ownerId !== profile.registration.principal.id ||
@@ -177,7 +160,7 @@ async function launch() {
         (row) => row.objectType === "project" && row.value.id === input.projectId,
       );
       if (
-        !viewer?.current() ||
+        !routes.viewer()?.current() ||
         input.environmentId !== environmentId ||
         project?.objectType !== "project" ||
         project.value.environmentId !== environmentId ||
@@ -240,6 +223,8 @@ async function launch() {
         }
       }
       await instances.close();
+      // Releasing a forward stops only its own SSH child. The remote daemon is not asked to stop.
+      await routes.close();
       approved = true;
       app.quit();
     })();
@@ -250,13 +235,12 @@ async function launch() {
       app.quit();
     }
   });
-  const foreground = () => viewer?.foreground();
+  const foreground = () => routes.foreground();
   powerMonitor.on("resume", foreground);
   window.on("focus", foreground);
   window.on("closed", () => {
     closed = true;
-    viewer?.close();
-    profile.close();
+    void routes.close().finally(() => profile.close());
     powerMonitor.off("resume", foreground);
     for (const method of Object.keys(DESKTOP_IPC)) ipcMain.removeHandler("kraka:" + method);
   });
