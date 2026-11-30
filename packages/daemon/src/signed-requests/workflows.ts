@@ -1,11 +1,21 @@
 import type { CommandReceipt } from "@kraka/protocol";
-import type { Handler } from "./context";
+import type { Handler, RequestContext } from "./context";
 
-export const stopWorkflow: Handler<"thread.stopWorkflow"> = (m, { store, principal }) =>
-  store.services.workflows.stop(
-    { actor: principal, commandId: m.commandId, transaction: store },
+/** An accepted reply carries activity records, so it leaves as a logical reply the thread still allows. */
+function send(c: RequestContext, receipt: CommandReceipt, allowed: () => boolean) {
+  if (!c.active()) return;
+  const scope = c.visibility();
+  c.disclose(receipt, () => scope === c.visibility() && allowed());
+  c.wake();
+}
+export const stopWorkflow: Handler<"thread.stopWorkflow"> = (m, c) => {
+  const receipt = c.store.services.workflows.stop(
+    { actor: c.principal, commandId: m.commandId, transaction: c.store },
     m.payload,
   );
+  if (receipt.kind !== "accepted") return receipt;
+  send(c, receipt, () => c.allows(m.payload.threadId, "thread.view"));
+};
 
 /** Answers at once, or at the first committed revision after the one the caller already holds. */
 export const readWorkflows: Handler<"thread.readWorkflows"> = (m, c) => {
@@ -19,27 +29,20 @@ export const readWorkflows: Handler<"thread.readWorkflows"> = (m, c) => {
       failure: { kind: "missingPermission", target, permission: "thread.view" },
     };
   const read = () => c.store.services.workflows.read(threadId, attemptId);
-  const answer = (): CommandReceipt => ({
-    kind: "accepted",
-    commandId: m.commandId,
-    result: read(),
-  });
+  const answer = () =>
+    send(c, { kind: "accepted", commandId: m.commandId, result: read() }, allowed);
   if (!waitMs || afterRevision === null || read().revision > afterRevision) return answer();
-  const scope = c.visibility();
   let done = false;
   const finish = () => {
     if (done) return;
     done = true;
     clearTimeout(timer);
     undo();
-    if (!c.active() || !allowed()) return;
-    c.disclose(answer(), () => scope === c.visibility() && allowed());
-    c.wake();
+    if (allowed()) answer();
   };
   const undo = c.store.sync.subscribe(() => {
     if (!c.active() || read().revision > afterRevision) finish();
   });
   const timer = setTimeout(finish, waitMs);
   timer.unref();
-  return;
 };
