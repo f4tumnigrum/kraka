@@ -176,3 +176,93 @@ test("1. The owner stops one named run (S-THREAD-037)", async () => {
   expect(f.control.countFor("stopReceived", session)).toBe(1);
   expect(f.control.countFor("interrupt", session)).toBe(0);
 }, 90000);
+
+test("2. The current executor can stop its workflow", async () => {
+  const f = await openClaudeWorkflow(peer, "workflow");
+  let session = "";
+  try {
+    const t = await running(f);
+    session = t.session;
+    /** The CLI calls the provided tool and reports the environment's signed receipt. */
+    const call = async (payload: object, commandId = command()) => {
+      f.control.command(session, "callTool", {
+        name: "stopWorkflow",
+        arguments: { commandId, payload },
+      });
+      return (await f.control.waitFor("toolResult", session, commandId)).detail;
+    };
+    // Another thread or another attempt is outside this grant. Neither reaches the CLI.
+    expect(await call({ ...target(t, ids.first), threadId: crypto.randomUUID() })).toMatchObject({
+      kind: "rejected",
+      failure: { kind: "notFound" },
+    });
+    expect(await call({ ...target(t, ids.first), attemptId: crypto.randomUUID() })).toMatchObject({
+      kind: "rejected",
+      failure: { kind: "notFound" },
+    });
+    expect(f.control.countFor("stopReceived", session)).toBe(0);
+    const stopId = command(),
+      receipt = await call(target(t, ids.first), stopId);
+    expect(receipt).toMatchObject({
+      kind: "accepted",
+      commandId: stopId,
+      result: {
+        kind: "workflowStop",
+        workflow: {
+          coordinatorId: ids.first.id,
+          run: ids.first.run,
+          state: "running",
+          stop: { commandId: stopId, delivery: { kind: "requested" } },
+        },
+      },
+    });
+    expect((await f.control.waitFor("stopReceived", session, ids.first.id)).detail).toEqual({
+      run: ids.first.run,
+    });
+    // The same command reads back its first receipt.
+    expect(await call(target(t, ids.first), stopId)).toEqual(receipt);
+    f.control.command(session, "stopped", { taskId: ids.first.id });
+    const stopped = await f.workflows(0, t.threadId, t.attemptId, (a) =>
+      coordinator(a, ids.first.id).members.some((m) => m.state === "stopped"),
+    );
+    expect(coordinator(stopped, ids.first.id)).toMatchObject({
+      state: "stopped",
+      stop: { commandId: stopId, delivery: { kind: "accepted" } },
+    });
+    // The sibling finishes by itself while its stop is in flight. Its first outcome stands.
+    expect(await call(target(t, ids.sibling))).toMatchObject({ kind: "accepted" });
+    await f.control.waitFor("stopReceived", session, ids.sibling.id);
+    f.control.command(session, "completed", { taskId: ids.sibling.id });
+    f.control.command(session, "stopped", { taskId: ids.sibling.id });
+    f.control.command(session, "text");
+    await f.control.waitFor("text", session, t.messageId);
+    const raced = await f.workflows(
+      1,
+      t.threadId,
+      t.attemptId,
+      (a) =>
+        coordinator(a, ids.sibling.id).state !== "running" &&
+        coordinator(a, ids.sibling.id).stop?.delivery.kind === "accepted",
+    );
+    expect(coordinator(raced, ids.sibling.id)).toMatchObject({ state: "completed", members: [] });
+    expect(f.control.countFor("stopReceived", session)).toBe(2);
+    // The instance is reconfigured, so the grant no longer matches its attempt.
+    f.store.db.run(
+      "UPDATE executor_registrations SET data=json_set(data,'$.version','2') WHERE id=?",
+      [f.instanceId],
+    );
+    expect(await call(target(t, ids.first))).toMatchObject({
+      kind: "rejected",
+      failure: { kind: "expired" },
+    });
+    expect((await f.round(0, t.roundId, "working")).round.attempt.attemptId).toBe(t.attemptId);
+    f.control.command(session, "finish");
+    await f.round(0, t.roundId, "finished");
+  } finally {
+    await f.close();
+  }
+  // One native stop for each selected run, and none for the parent round.
+  expect(f.control.count("stopReceived", session, ids.first.id)).toBe(1);
+  expect(f.control.count("stopReceived", session, ids.sibling.id)).toBe(1);
+  expect(f.control.countFor("interrupt", session)).toBe(0);
+}, 90000);
