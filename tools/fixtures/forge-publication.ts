@@ -21,7 +21,7 @@ import {
 } from "@kraka/environment";
 import { fixtureGit, toolScenario, type ToolScenario } from "./executor-tools-scenario";
 import { accepted } from "./first-send";
-import { startForgeFixture } from "./forge";
+import { startForgeFixture, type FixtureAccount } from "./forge";
 import { withState } from "./replay-process";
 import { Journal } from "./route-network";
 
@@ -50,7 +50,8 @@ function dropped() {
   return new Response("{", { headers: { "content-type": "application/json" } });
 }
 
-async function startPeer(root: string) {
+type Routes = Parameters<typeof startForgeFixture>[0]["routes"];
+async function startPeer(root: string, extra?: Routes) {
   const peer = {
     bare: "",
     pulls: [] as Pull[],
@@ -84,14 +85,20 @@ async function startPeer(root: string) {
     base: { ref: pull.base, repo },
     user: { id: 10 },
   });
+  /** The login gh hands out for the host. A case may replace it to act as another account. */
+  const accounts: Record<string, FixtureAccount> = {
+    [forgeHost]: { id: 10, login: "alice", credential: "synthetic-publish-private" },
+  };
   const fixture = await startForgeFixture({
     root,
-    accounts: { [forgeHost]: { id: 10, login: "alice", credential: "synthetic-publish-private" } },
-    routes(call, requestBody) {
+    accounts,
+    async routes(call, requestBody) {
       // The ledger already holds this call. Wake anyone waiting for it.
       const waiting = answer;
       answer = Promise.withResolvers<void>();
       waiting.resolve();
+      const other = await extra?.(call, requestBody);
+      if (other) return other;
       const url = new URL(call.path, "https://peer.invalid");
       if (url.pathname === "/repos/team/widget") return Response.json({ id: repo.id });
       const prefix = "/repositories/" + repo.id;
@@ -172,6 +179,7 @@ async function startPeer(root: string) {
     ).length;
   return {
     ...fixture,
+    accounts,
     peer,
     calls,
     posts: () => calls("POST", /\/pulls$/),
@@ -393,14 +401,17 @@ export type PublicationScenario = Awaited<ReturnType<typeof open>>;
 export const settled = (progress: ForgeProgress) =>
   Object.values(progress.steps).every((step) => step.kind === "done" || step.kind === "skipped");
 /** A fresh state directory, project, bare remote and HTTPS peer for one case. */
-export async function publicationScenario(run: (f: PublicationScenario) => Promise<void>) {
+export async function publicationScenario(
+  run: (f: PublicationScenario) => Promise<void>,
+  options: { routes?: Routes; writer?: string } = {},
+) {
   await withState(async (peerRoot) => {
-    const github = await startPeer(peerRoot);
+    const github = await startPeer(peerRoot, options.routes);
     try {
       await toolScenario(
         async (tool) => run(await open(tool, github)),
         "",
-        join(import.meta.dir, "forge-publication-writer.ts"),
+        options.writer ?? join(import.meta.dir, "forge-publication-writer.ts"),
       );
     } finally {
       await github.close();

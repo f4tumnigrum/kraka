@@ -34,6 +34,13 @@ import {
 import type { ExecutorInstances, ExecutorSelection } from "./executor-instances";
 import { delegatedWork } from "./delegated-work";
 import type { DevelopmentPortDiscovery } from "./port-discovery";
+import { ceilingOn } from "./access-ceiling";
+import {
+  forgeWatchCall,
+  forgeWatchThread,
+  isForgeWatchRequest,
+  type ForgeWatchRequest,
+} from "./signed-requests/forge-watch";
 
 type Connection = {
   connectionId: string;
@@ -55,6 +62,7 @@ type Installed = {
   listBranches: (
     request: Extract<SignedRequest, { method: "git.listBranches" }>,
   ) => Promise<CommandReceipt>;
+  forgeWatch: (request: ForgeWatchRequest) => Promise<CommandReceipt>;
 };
 export type PreviewToolExecution = {
   receipt: CommandReceipt;
@@ -84,7 +92,11 @@ export class ExecutorToolHost {
       allows: (thread: ThreadId, permission: PermissionItem) => boolean,
     ) => Promise<CommandReceipt | PreviewToolExecution>,
     private readonly portDiscovery?: DevelopmentPortDiscovery,
-  ) {}
+  ) {
+    // A watch outlives the turn that started it and asks again before each wake.
+    store.services.forgeWatch.authority = (principal, threadId, permission) =>
+      !!ceilingOn(access, store, principal, { kind: "thread", threadId }, permission);
+  }
 
   private listen() {
     if (this.server) return this.server;
@@ -306,6 +318,7 @@ export class ExecutorToolHost {
           )
           .immediate(),
       listBranches: (request) => this.listBranches(grant, owner, request),
+      forgeWatch: (request) => this.forgeWatch(grant, owner, request),
     };
     this.installed.set(grant.keyId, installed);
     const revoke = () => {
@@ -361,6 +374,7 @@ export class ExecutorToolHost {
     if (request.method === "attachment.download") return entry.canRead();
     if (request.method.startsWith("attachment.")) return entry.canSend();
     if (
+      request.method.startsWith("forge.") ||
       request.method === "thread.inspectCheckout" ||
       request.method === "git.listBranches" ||
       request.method === "thread.readChild" ||
@@ -384,6 +398,7 @@ export class ExecutorToolHost {
       return execution;
     }
     if (request.method === "git.listBranches") return installed.listBranches(request);
+    if (isForgeWatchRequest(request)) return installed.forgeWatch(request);
     if (
       request.method === "thread.readChild" &&
       request.payload.waitMs &&
@@ -457,6 +472,47 @@ export class ExecutorToolHost {
     if (committed.kind === "accepted" && "afterCommit" in operation) operation.afterCommit?.();
     else if ("onFailure" in operation) operation.onFailure?.();
     return committed;
+  }
+
+  /** Links, check reads and the watch of the tool's own thread, under the thread owner's ceiling. */
+  private async forgeWatch(
+    grant: ExecutorToolGrant,
+    owner: PrincipalId,
+    request: ForgeWatchRequest,
+  ): Promise<CommandReceipt> {
+    const { commandId } = request;
+    const refuse = (kind: "notFound" | "expired" | "unsupported"): CommandReceipt => ({
+      kind: "rejected",
+      commandId,
+      failure: { kind },
+    });
+    const current = () =>
+      request.environmentId === grant.environmentId &&
+      request.signer.kind === "executor" &&
+      request.signer.keyId === grant.keyId &&
+      request.signer.principalId === grant.principal.id &&
+      this.store.services.executorTools.isCurrent(grant);
+    if (!current()) return refuse("expired");
+    const tool = toolNames.find((name) => EXECUTOR_TOOL_METHODS[name].method === request.method);
+    if (!tool || !grant.methods.has(tool)) return refuse("unsupported");
+    const threadId = grant.principal.threadId;
+    if (forgeWatchThread(request) !== threadId) return refuse("notFound");
+    const actor: LocalActor = {
+      id: grant.principal.id,
+      executor: grant.principal,
+      environmentId: grant.environmentId,
+      allows: (permission, actual) =>
+        actual.kind === "thread" &&
+        actual.threadId === threadId &&
+        withinPrincipalCeiling(grant.principal, actual, permission) &&
+        !!this.access.ceiling(owner, actual, permission),
+    };
+    const receipt = await forgeWatchCall(this.store, actor, request, {
+      owner,
+      author: { kind: "executor", id: grant.principal.executorInstanceId },
+      conflicts: false,
+    });
+    return receipt.kind === "accepted" && !current() ? refuse("expired") : receipt;
   }
 
   private async listBranches(

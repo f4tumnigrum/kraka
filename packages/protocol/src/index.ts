@@ -24,6 +24,7 @@ export * from "./git-branches";
 export * from "./forge";
 export * from "./forge-pulls";
 export * from "./forge-review";
+export * from "./forge-watch";
 export * from "./handoffs";
 export * from "./ids";
 export * from "./lifecycle";

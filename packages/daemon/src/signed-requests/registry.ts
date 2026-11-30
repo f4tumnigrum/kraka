@@ -20,6 +20,7 @@ import { forgeRead } from "./forge";
 import { forgePublication } from "./forge-publications";
 import { forgePulls } from "./forge-pulls";
 import { forgeReview } from "./forge-review";
+import { forgeWatch } from "./forge-watch";
 import { settings } from "./settings";
 import { preview } from "./preview";
 import { upgrade } from "./upgrade";
@@ -83,10 +84,15 @@ const routes = new Map<
   route("forge.issueThreads", forgeIssues),
   route("forge.threadIssues", forgeIssues),
   route("forge.account", forgeRead),
+  route("forge.checkLookup", forgeWatch),
   route("forge.checkoutPull", forgePulls),
   route("forge.editOperation", forgePublication),
   route("forge.editPull", forgePublication),
+  route("forge.failedLog", forgeWatch),
   route("forge.fileReading", forgeReview),
+  route("forge.history", forgeWatch),
+  route("forge.linkPulls", forgeWatch),
+  route("forge.links", forgeWatch),
   route("forge.markFile", forgeReview),
   route("forge.operation", forgePublication),
   route("forge.publish", forgePublication),
@@ -96,6 +102,10 @@ const routes = new Map<
   route("forge.pullPage", forgePulls),
   route("forge.pulls", forgePulls),
   route("forge.reviewWrite", forgeReview),
+  route("forge.stopWatch", forgeWatch),
+  route("forge.unlinkPulls", forgeWatch),
+  route("forge.watch", forgeWatch),
+  route("forge.watchStatus", forgeWatch),
   route("git.checkoutBranch", branches),
   route("git.createBranch", branches),
   route("git.listBranches", branches),
