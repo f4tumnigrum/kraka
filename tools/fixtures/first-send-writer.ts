@@ -8,6 +8,7 @@ import { faults } from "./writer-scenarios/faults";
 import { localDiff } from "./writer-scenarios/local-diff";
 import { recovery } from "./writer-scenarios/recovery";
 import { resume } from "./writer-scenarios/resume";
+import { scheduledTasks } from "./writer-scenarios/scheduled-tasks";
 import { settings } from "./writer-scenarios/settings";
 import type { Scenario } from "./writer-scenarios/fixture";
 const scenarios = new Map<string, Scenario>([
@@ -15,6 +16,7 @@ const scenarios = new Map<string, Scenario>([
   ["local-diff", localDiff],
   ["recovery", recovery],
   ["resume", resume],
+  ["scheduled-tasks", scheduledTasks],
   ["settings", settings],
 ]);
 if (process.argv[2] === worktreeWorkerCommand) {

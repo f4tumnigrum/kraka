@@ -232,10 +232,16 @@ export const ScheduleEditSchema = v.strictObject({
   rule: v.optional(ScheduleRuleInputSchema),
   selection: v.optional(selectionInput),
 });
-export const ScheduleListSchema = v.strictObject({
-  projectId: v.nullable(ProjectIdSchema),
-  inactive: v.optional(v.boolean()),
-});
+export const ScheduleListSchema = v.pipe(
+  v.strictObject({
+    projectId: v.nullable(ProjectIdSchema),
+    inactive: v.optional(v.boolean()),
+    after: v.optional(SyncPositionSchema),
+  }),
+  v.description(
+    "Without a position this lists active tasks and each one's latest trigger. With one it returns every task and trigger changed after it, including deleted tasks.",
+  ),
+);
 export const ScheduleSubscribeSchema = v.strictObject({
   subscriptionId: SubscriptionIdSchema,
   projectId: v.nullable(ProjectIdSchema),
@@ -257,15 +263,16 @@ const pageFields = {
   tasks: v.array(ScheduledTaskSchema),
   triggers: v.array(ScheduledTriggerSchema),
 };
-/** Later pages carry only the rows changed after the previous page. Install them in position order. */
-export const ScheduledTaskPageNotificationSchema = v.strictObject({
-  kind: v.literal("schedule.page"),
+/**
+ * A subscriber is told that rows it may read changed up to this position. It reads them with
+ * `schedule.list` after its installed position, so every page comes from one committed view.
+ */
+export const ScheduledTasksChangedSchema = v.strictObject({
+  kind: v.literal("schedule.changed"),
   subscriptionId: SubscriptionIdSchema,
-  ...pageFields,
+  position: SyncPositionSchema,
 });
-export type ScheduledTaskPageNotification = v.InferOutput<
-  typeof ScheduledTaskPageNotificationSchema
->;
+export type ScheduledTasksChanged = v.InferOutput<typeof ScheduledTasksChangedSchema>;
 export const scheduleResults = [
   v.strictObject({
     kind: v.literal("scheduledTask"),
@@ -318,6 +325,6 @@ export const scheduledTaskSchemas = {
   ScheduledRound: ScheduledRoundSchema,
   ScheduledTrigger: ScheduledTriggerSchema,
   ScheduledTask: ScheduledTaskSchema,
-  ScheduledTaskPageNotification: ScheduledTaskPageNotificationSchema,
+  ScheduledTasksChanged: ScheduledTasksChangedSchema,
   ScheduleFailure: ScheduleFailureSchema,
 };

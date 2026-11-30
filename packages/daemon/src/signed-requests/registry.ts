@@ -20,6 +20,7 @@ import { forgePublication } from "./forge-publications";
 import { forgePulls } from "./forge-pulls";
 import { settings } from "./settings";
 import { preview } from "./preview";
+import { schedule } from "./schedule";
 import { upgrade } from "./upgrade";
 import type { Request, RequestContext } from "./context";
 import type { CommandReceipt } from "@kraka/protocol";
@@ -111,6 +112,15 @@ const routes = new Map<
   route("round.forceStopStatus", forceStop),
   route("round.readStop", roundControl),
   route("round.stop", roundControl),
+  route("schedule.create", schedule),
+  route("schedule.delete", schedule),
+  route("schedule.edit", schedule),
+  route("schedule.list", schedule),
+  route("schedule.pause", schedule),
+  route("schedule.readTrigger", schedule),
+  route("schedule.resume", schedule),
+  route("schedule.runNow", schedule),
+  route("schedule.subscribe", schedule),
   route("settings.read", settings),
   route("settings.write", settings),
   route("subscription.close", subscription),

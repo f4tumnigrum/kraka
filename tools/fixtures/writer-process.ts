@@ -25,6 +25,7 @@ export type Fault =
   | "activity-ledger"
   | "resume"
   | "recovery"
+  | "scheduled-tasks"
   | "settings";
 export function launchWriter(
   stateDir: string,

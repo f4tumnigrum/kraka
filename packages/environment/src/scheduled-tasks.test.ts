@@ -89,7 +89,12 @@ async function open() {
   );
   const tasks = store.services.scheduledTasks;
   const time = { wall: start, tick: 0, zone: "America/New_York" };
-  tasks.clock = { wall: () => time.wall, monotonic: () => time.tick, zone: () => time.zone };
+  tasks.clock = {
+    wall: () => time.wall,
+    monotonic: () => time.tick,
+    zone: () => time.zone,
+    every: () => () => {},
+  };
   let usable = true;
   const prepared: string[] = [];
   let gate: Promise<void> | null = null;

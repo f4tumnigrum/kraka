@@ -6,6 +6,10 @@ export interface RecoveryContext {
   inspections: Map<ThreadId, Round[]>;
   resume(claim: Managed): unknown;
   schedule(thread: ThreadId, command: CommandId): void;
+  access: Awaited<ReturnType<typeof import("../access").openAccessHost>>;
+  executors: import("../executor-instances").ExecutorInstances;
+  /** The model of a replay writer. It serves threads that name no executor instance. */
+  replayModel: string | null;
 }
 export interface WriterFeature {
   open?(store: FirstSendStore): { services: object; close?: () => Promise<void> };

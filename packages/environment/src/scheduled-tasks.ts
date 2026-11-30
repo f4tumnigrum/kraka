@@ -61,11 +61,18 @@ export interface ScheduleClock {
   monotonic(): number;
   /** The host IANA zone, frozen into a local rule when it is saved. */
   zone(): string;
+  /** Calls back on the monotonic clock until the returned function runs. */
+  every(ms: number, tick: () => void): () => void;
 }
 export const systemScheduleClock: ScheduleClock = {
   wall: Date.now,
   monotonic: () => performance.now(),
   zone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+  every(ms, tick) {
+    const timer = setInterval(tick, ms);
+    timer.unref();
+    return () => clearInterval(timer);
+  },
 };
 export type ScheduleAuthorization = (
   principal: PrincipalId,
@@ -87,6 +94,8 @@ type Slot = { taskId: ScheduledTaskId; scheduleRevision: ObjectVersion; dueAt: n
 export interface ScheduleHooks {
   beforeCommit?(slot: Slot): void;
   afterCommit?(slot: Slot, trigger: ScheduledTrigger): void;
+  /** Called after every due row of one pass committed or recorded its reason. */
+  scanned?(report: Extract<ScanReport, { kind: "finished" }>): void;
 }
 export type DueOutcome =
   | {
@@ -110,7 +119,8 @@ export type ScanReport =
       results: { taskId: string; dueAt: number; outcome: string }[];
     };
 
-const selectionOf = (input: Create["selection"], old?: ScheduleSelection): ScheduleSelection => ({
+/** Fills the choices a request left out from the saved task, or with no preference. */
+export const selectionOf = (input: Create["selection"], old?: ScheduleSelection): ScheduleSelection => ({
   instanceId: input?.instanceId === undefined ? (old?.instanceId ?? null) : input.instanceId,
   model: input?.model === undefined ? (old?.model ?? null) : input.model,
   workspace: input?.workspace ?? old?.workspace ?? "projectRoot",
@@ -355,7 +365,11 @@ export class ScheduledTasks {
 
   /** Rows a reader may see, from one committed view. `after` selects only later changes. */
   page(
-    filter: { projectId: ProjectId | null; inactive?: boolean; after?: SyncPosition },
+    filter: {
+      projectId: ProjectId | null;
+      inactive?: boolean | undefined;
+      after?: SyncPosition | undefined;
+    },
     visible: (task: ScheduledTask) => boolean,
   ) {
     return this.db.transaction(() => {
@@ -843,6 +857,8 @@ export class ScheduledTasks {
     taskId: ScheduledTaskId;
     commandId: CommandId;
     now: number;
+    /** Set by the caller that already holds this task's dispatch claim. */
+    claimed?: boolean;
   }): CommandReceipt {
     const { actor, taskId, commandId, now } = input;
     const current = this.read(taskId);
@@ -859,7 +875,7 @@ export class ScheduledTasks {
             commandId,
             failure: { kind: "missingPermission", permission: "thread.send", target },
           };
-    if (this.claims.has(taskId))
+    if (!input.claimed && this.claims.has(taskId))
       return this.refuse(commandId, { kind: "scheduleBusy", taskId });
     let filed: Extract<DueOutcome, { kind: "recorded" }> | undefined;
     const receipt = recordCommand(
@@ -999,18 +1015,49 @@ export class ScheduledTasks {
       this.claims.delete(row.taskId);
     }
   }
-  /** Probes the executor a person's run would use while holding the task's single dispatch claim. */
-  async claimed<T>(taskId: ScheduledTaskId, run: () => T): Promise<T | null> {
-    if (this.claims.has(taskId)) return null;
+  /** A person's run: holds the task's single dispatch claim while its executor is probed. */
+  async run(input: { actor: LocalActor; taskId: ScheduledTaskId; commandId: CommandId }) {
+    const { taskId } = input;
+    const now = () => this.clock.wall();
+    // A busy task answers without a receipt, or with the first receipt of a repeated command.
+    if (this.claims.has(taskId)) return this.runNow({ ...input, now: now() });
     this.claims.add(taskId);
     try {
       const stored = this.read(taskId);
       if (stored && this.driver)
         await this.driver.prepare(stored.task.projectId, stored.task.selection, stored.task.creator);
-      return run();
+      return this.runNow({ ...input, now: now(), claimed: true });
     } finally {
       this.claims.delete(taskId);
     }
+  }
+  private stopTimer: (() => void) | null = null;
+  private stopped = false;
+  private readonly passes = new Set<Promise<void>>();
+  /** One timer tick or the check after recovery. A failed pass is reported and the next tick runs. */
+  tick() {
+    if (this.stopped) return Promise.resolve();
+    const pass = this.scan().then(
+      (report) => {
+        if (report.kind === "finished") this.hooks.scanned?.(report);
+      },
+      (error) => console.error("Scheduled task scan failed", error),
+    );
+    this.passes.add(pass);
+    void pass.finally(() => this.passes.delete(pass));
+    return pass;
+  }
+  /** Starts the periodic check. The writer calls it once it is ready. */
+  start() {
+    if (this.stopped || this.stopTimer) return;
+    this.stopTimer = this.clock.every(SCHEDULE_LIMITS.scanIntervalMs, () => void this.tick());
+  }
+  /** Stops the timer. The returned passes are still deciding slots they already claimed. */
+  stop() {
+    this.stopped = true;
+    this.stopTimer?.();
+    this.stopTimer = null;
+    return [...this.passes];
   }
   /** One pass over the due index in UTC time then task order. A tick that finds a pass running is skipped. */
   async scan(): Promise<ScanReport> {
