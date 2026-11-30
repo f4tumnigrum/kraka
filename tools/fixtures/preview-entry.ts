@@ -99,16 +99,35 @@ addEventListener("resize",report);report();
 } else if (verb === "--fixture-executor") {
   // The fixture family runs this as the attempt's executor process.
   const link = coordinator();
+  // A TCP listener that never returns HTTP. Its two behaviours are chosen by the request, so
+  // what the browser reports does not depend on when a close or a reset reaches it:
+  // - any path: read the whole request head, answer with bytes that are not HTTP, then close;
+  // - a path under /silent: read the whole request head, then neither answer nor close.
+  // A connection that sends no request, such as the browser's spare one, is left alone.
+  const notHttp = new Uint8Array([0x00, 0x01, 0x02, 0x6b, 0x72, 0x0a]);
   let accepted = 0;
-  const server = Bun.listen({
+  let held = 0;
+  const server = Bun.listen<{ head: string; settled: boolean }>({
     hostname: "127.0.0.1",
     port: 0,
     socket: {
       open(socket) {
-        link.send({ kind: "accepted", attempt: rest[0], count: ++accepted });
-        socket.end();
+        socket.data = { head: "", settled: false };
       },
-      data() {},
+      data(socket, chunk) {
+        const state = socket.data;
+        if (state.settled) return;
+        state.head += Buffer.from(chunk).toString("latin1");
+        if (!state.head.includes("\r\n\r\n")) return;
+        state.settled = true;
+        const path = state.head.split(" ", 2)[1] ?? "";
+        if (path.startsWith("/silent")) {
+          link.send({ kind: "held", attempt: rest[0], count: ++held, path });
+          return;
+        }
+        link.send({ kind: "accepted", attempt: rest[0], count: ++accepted, path });
+        socket.end(notHttp);
+      },
     },
   });
   link.send({

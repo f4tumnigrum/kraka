@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import { watch } from "node:fs";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import * as v from "valibot";
 import {
@@ -37,7 +36,6 @@ const loadedUrlSchema = v.object({
 });
 const previewPageExpression =
   "JSON.stringify({url:location.href,title:document.title,width:innerWidth,height:innerHeight,cookieMarker:document.cookie.match(/(?:^|;\\s*)fixture=([^;]*)/)?.[1]??null,instanceMarker:document.querySelector('[data-instance]')?.getAttribute('data-instance')??''})";
-const portTextSchema = v.pipe(v.string(), v.regex(/^\d+\n/));
 
 function browserExecutable() {
   const configured = process.env.KRAKA_PREVIEW_CHROME;
@@ -71,36 +69,48 @@ function browserExecutable() {
   throw Error("No supported Chrome or Chromium executable is installed");
 }
 
-async function waitForDebugPort(directory: string, process: Bun.Subprocess) {
-  const filename = join(directory, "DevToolsActivePort");
-  const wait = Promise.withResolvers<number>();
-  const watcher = watch(directory, (event, changed) => {
-    if (changed?.toString() !== "DevToolsActivePort") return;
-    void readFile(filename, "utf8")
-      .then((text) => wait.resolve(Number(v.parse(portTextSchema, text).split("\n")[0])))
-      .catch(() => {});
-  });
-  const exit = process.exited.then((code) => {
-    wait.reject(Error(`Browser exited before DevTools became ready (${code})`));
-    throw Error(`Browser exited before DevTools became ready (${code})`);
-  });
-  try {
-    await readFile(filename, "utf8")
-      .then((text) => wait.resolve(Number(v.parse(portTextSchema, text).split("\n")[0])))
-      .catch(() => {});
-    const timer = setTimeout(
-      () => wait.reject(Error("Browser DevTools startup timed out")),
-      15_000,
-    );
-    try {
-      return await Promise.race([wait.promise, exit]);
-    } finally {
-      clearTimeout(timer);
+const devToolsStartupMs = 15_000;
+
+/**
+ * The browser announces its DevTools endpoint on its own error stream once it listens there.
+ * That line is the one signal that cannot be missed, whenever this process gets to read it.
+ */
+async function devToolsEndpoint(browser: Bun.Subprocess<"ignore", "ignore", "pipe">) {
+  const announced = Promise.withResolvers<string>();
+  void (async () => {
+    const decoder = new TextDecoder();
+    let text = "";
+    let found = false;
+    // Reading continues after the announcement, so the browser never waits on a full pipe.
+    for await (const chunk of browser.stderr) {
+      if (found) continue;
+      text += decoder.decode(chunk, { stream: true });
+      // The line is complete only once its end has arrived.
+      const endpoint = /DevTools listening on (ws:\/\/\S+)\r?\n/.exec(text)?.[1];
+      if (endpoint) {
+        found = true;
+        announced.resolve(endpoint);
+      } else text = text.slice(text.lastIndexOf("\n") + 1);
     }
+    announced.reject(Error("Browser exited before DevTools became ready"));
+  })().catch((error: unknown) => announced.reject(error));
+  const timer = setTimeout(
+    () => announced.reject(Error("Browser DevTools startup timed out")),
+    devToolsStartupMs,
+  );
+  try {
+    return v.parse(v.pipe(v.string(), v.url()), await announced.promise);
   } finally {
-    watcher.close();
+    clearTimeout(timer);
   }
 }
+
+const devToolsDisconnected = "Browser DevTools disconnected";
+const devToolsAnswerMs = 10_000;
+/** After it has been asked to close, the browser gets this long to exit before it is ended. */
+const browserExitMs = 15_000;
+/** The longest a browser can hold up its host's shutdown: the close request, then the exit. */
+export const PREVIEW_BROWSER_SHUTDOWN_MS = devToolsAnswerMs + browserExitMs;
 
 class DevToolsConnection {
   private readonly socket: WebSocket;
@@ -114,11 +124,9 @@ class DevToolsConnection {
     const opened = Promise.withResolvers<void>();
     this.ready = opened.promise;
     this.socket.addEventListener("open", () => opened.resolve(), { once: true });
-    this.socket.addEventListener(
-      "error",
-      () => opened.reject(Error("Browser DevTools disconnected")),
-      { once: true },
-    );
+    this.socket.addEventListener("error", () => opened.reject(Error(devToolsDisconnected)), {
+      once: true,
+    });
     this.socket.addEventListener("message", (event) => this.receive(event.data));
     this.socket.addEventListener("close", () => {
       this.rejectPending();
@@ -131,9 +139,15 @@ class DevToolsConnection {
     this.closing.add(listener);
   }
 
-  async command(method: string, params: Record<string, unknown> = {}, sessionId?: string) {
+  /** `answerMs` bounds the wait for the browser's answer. A navigation passes its own deadline. */
+  async command(
+    method: string,
+    params: Record<string, unknown> = {},
+    sessionId?: string,
+    answerMs = devToolsAnswerMs,
+  ) {
     await this.ready;
-    return this.post(method, params, sessionId);
+    return this.post(method, params, sessionId, answerMs);
   }
 
   /** Writes the command to an open socket before returning, so a caller can check and send in one turn. */
@@ -141,10 +155,10 @@ class DevToolsConnection {
     method: string,
     params: Record<string, unknown> = {},
     sessionId?: string,
-    timeoutMs = 10_000,
+    timeoutMs = devToolsAnswerMs,
   ): Promise<unknown> {
     if (this.socket.readyState !== WebSocket.OPEN)
-      return Promise.reject(Error("Browser DevTools disconnected"));
+      return Promise.reject(Error(devToolsDisconnected));
     const id = ++this.sequence;
     const result = Promise.withResolvers<unknown>();
     const timer = setTimeout(() => {
@@ -194,7 +208,7 @@ class DevToolsConnection {
   private rejectPending() {
     for (const pending of this.pending.values()) {
       clearTimeout(pending.timer);
-      pending.reject(Error("Browser DevTools disconnected"));
+      pending.reject(Error(devToolsDisconnected));
     }
     this.pending.clear();
   }
@@ -245,14 +259,9 @@ class PreviewBrowser implements PreviewLoadingHost {
       "about:blank",
     ];
     if (process.platform === "linux" && process.getuid?.() === 0) args.splice(1, 0, "--no-sandbox");
-    const child = Bun.spawn(args, { stdout: "ignore", stderr: "ignore" });
+    const child = Bun.spawn(args, { stdin: "ignore", stdout: "ignore", stderr: "pipe" });
     try {
-      const port = await waitForDebugPort(profileDirectory, child);
-      const version = v.parse(
-        v.object({ webSocketDebuggerUrl: v.pipe(v.string(), v.url()) }),
-        await fetch(`http://127.0.0.1:${port}/json/version`).then((response) => response.json()),
-      );
-      const connection = new DevToolsConnection(version.webSocketDebuggerUrl);
+      const connection = new DevToolsConnection(await devToolsEndpoint(child));
       await connection.ready;
       const build = v.parse(
         v.object({ product: v.string() }),
@@ -337,6 +346,8 @@ class PreviewBrowser implements PreviewLoadingHost {
       operator?.beginNavigation(navigationId);
       let invalidRedirect = false;
       let failure: "network" | "tlsRejected" | null = null;
+      let committed = false;
+      let loadEvent = false;
       let resolveLoad: (() => void) | undefined;
       let rejectLoad: ((error: Error) => void) | undefined;
       const loaded = new Promise<void>((resolve, reject) => {
@@ -349,7 +360,11 @@ class PreviewBrowser implements PreviewLoadingHost {
       );
       const unsubscribe = this.connection.subscribe((message) => {
         if (message.sessionId !== target.session) return;
-        if (message.method === "Page.loadEventFired") resolveLoad?.();
+        if (message.method === "Page.loadEventFired") {
+          // A failed navigation also loads a page: the browser's own error page.
+          loadEvent = true;
+          if (committed) resolveLoad?.();
+        }
         if (message.method === "Fetch.requestPaused" && message.params) {
           const params = message.params as {
             requestId?: string;
@@ -404,36 +419,47 @@ class PreviewBrowser implements PreviewLoadingHost {
           }
         }
       });
+      // One deadline covers the whole navigation, from the request to the page's load event.
+      // Page.navigate itself answers only once the page starts to arrive, which a listener
+      // that accepts the connection and then says nothing never lets happen.
+      const deadline = setTimeout(
+        () => rejectLoad?.(Error("Preview navigation timed out")),
+        timeoutMs,
+      );
+      let hostGone = false;
       try {
-        const result = v.parse(
-          v.object({ errorText: v.optional(v.string()) }),
-          await this.connection.command("Page.navigate", { url: expected.href }, target.session),
-        );
-        if (result.errorText) {
+        void this.connection
+          .command("Page.navigate", { url: expected.href }, target.session, timeoutMs)
+          .then(
+            (answer) => {
+              const { errorText } = v.parse(
+                v.object({ errorText: v.optional(v.string()) }),
+                answer,
+              );
+              if (!errorText) {
+                committed = true;
+                if (loadEvent) resolveLoad?.();
+                return;
+              }
+              failure ??= errorText.toLowerCase().includes("cert") ? "tlsRejected" : "network";
+              rejectLoad?.(Error("Preview page failed to load"));
+            },
+            (error: unknown) => {
+              hostGone = error instanceof Error && error.message === devToolsDisconnected;
+              rejectLoad?.(Error("Preview navigation received no answer"));
+            },
+          );
+        if (await loadFailure) {
+          // The result does not wait for the browser to confirm the stop. The tab's next
+          // command follows this one on the same session, so the browser still sees them in order.
+          void this.connection.command("Page.stopLoading", {}, target.session).catch(() => {});
           return {
             kind: "loadFailed" as const,
-            reason: result.errorText.toLowerCase().includes("cert")
-              ? ("tlsRejected" as const)
-              : ("network" as const),
+            reason: invalidRedirect
+              ? ("network" as const)
+              : (failure ?? (hostGone ? ("hostUnavailable" as const) : ("timeout" as const))),
             sampledAt: Date.now(),
           };
-        }
-        const timer = setTimeout(
-          () => rejectLoad?.(Error("Preview navigation timed out")),
-          timeoutMs,
-        );
-        try {
-          const failure = await loadFailure;
-          if (failure) throw failure;
-        } catch {
-          await this.connection.command("Page.stopLoading", {}, target.session).catch(() => {});
-          return {
-            kind: "loadFailed" as const,
-            reason: invalidRedirect ? ("network" as const) : (failure ?? ("timeout" as const)),
-            sampledAt: Date.now(),
-          };
-        } finally {
-          clearTimeout(timer);
         }
         const evaluation = v.parse(
           evaluationSchema,
@@ -453,18 +479,14 @@ class PreviewBrowser implements PreviewLoadingHost {
           sampledAt: Date.now(),
           title: page.title || expected.href,
         };
-      } catch (error) {
-        // A page that never answers leaves the browser itself reachable.
-        const unanswered =
-          error instanceof Error && error.message === "Browser command timed out: Page.navigate";
-        if (unanswered)
-          await this.connection.command("Page.stopLoading", {}, target.session).catch(() => {});
+      } catch {
         return {
           kind: "loadFailed" as const,
-          reason: unanswered ? ("timeout" as const) : ("hostUnavailable" as const),
+          reason: "hostUnavailable" as const,
           sampledAt: Date.now(),
         };
       } finally {
+        clearTimeout(deadline);
         unsubscribe();
         operator?.endNavigation();
       }
@@ -575,7 +597,13 @@ class PreviewBrowser implements PreviewLoadingHost {
       this.child.kill();
     }
     this.connection.close();
-    await this.child.exited;
+    // A browser that has answered may still take long to exit, or never do it.
+    const ended = setTimeout(() => this.child.kill(), browserExitMs);
+    try {
+      await this.child.exited;
+    } finally {
+      clearTimeout(ended);
+    }
   }
 
   private target(address: PreviewAddress) {

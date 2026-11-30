@@ -1,6 +1,7 @@
 import * as v from "valibot";
 import {
   BrowserProfileIdSchema,
+  PREVIEW_LIMITS,
   HostInstanceIdSchema,
   PortNumberSchema,
   PortObservationSchema,
@@ -451,7 +452,7 @@ export function beginPreview({
           address: tab.address,
           controlEpoch: tab.control.epoch,
           requestedUrl: requested.href,
-          timeoutMs: 10_000,
+          timeoutMs: PREVIEW_LIMITS.navigationTimeoutMs,
           recheckService,
         });
       } catch (e) {

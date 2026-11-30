@@ -33,6 +33,7 @@ import type { PortObservationUpdate, PreviewUpdate } from "../../packages/client
 import { connectCommands } from "../../packages/cli-client/src/first-send";
 import { browserAssets } from "../../packages/daemon/src/browser-listener";
 import { executorPublicKey } from "../../packages/daemon/src/executor-tool-host";
+import { PREVIEW_BROWSER_SHUTDOWN_MS } from "../../packages/daemon/src/preview-host";
 import { accepted } from "./first-send";
 import { installedDirectory, ownerPrompt, pairingRecord, startInstalled } from "./installed";
 import { git } from "./isolated-start";
@@ -141,23 +142,45 @@ async function openDevice(endpoint: string, credentials: Credentials) {
       }
       throw Error("Preview watch found no free stream number");
     },
-    /** Wait for the tab to report a state, reading every state this device was sent. */
-    async state(address: PreviewAddress, match: (snapshot: PreviewTabSnapshot) => boolean) {
+    /**
+     * Wait for the tab to report a state, reading every state this device was sent.
+     * `withinMs` is how long the product itself may take before that state exists; the
+     * observation margin is added to it. A tab whose host has left it cannot report a
+     * navigation any more, so that ends the wait at once and says so.
+     */
+    async state(
+      address: PreviewAddress,
+      match: (snapshot: PreviewTabSnapshot) => boolean,
+      withinMs = 0,
+    ) {
       const update = await previews
         .until(
           (item) =>
             item.kind === "state" &&
             item.snapshot.address.tabId === address.tabId &&
-            match(item.snapshot),
+            (match(item.snapshot) || item.snapshot.availability !== "available"),
           0,
-          observationMs,
+          withinMs + observationMs,
         )
         .catch((cause) => {
           const last = previews.items.filter((item) => item.kind === "state").at(-1);
           throw Error("Missing preview state; last " + JSON.stringify(last), { cause });
         });
       if (update.kind !== "state") throw Error("Expected a preview state");
+      if (!match(update.snapshot))
+        throw Error(
+          `The tab became ${update.snapshot.availability} before the awaited state: ` +
+            JSON.stringify(update.snapshot),
+        );
       return update.snapshot;
+    },
+    /** Every state of the tab this device has been sent so far, oldest first. */
+    states(address: PreviewAddress) {
+      return previews.items.flatMap((item) =>
+        item.kind === "state" && item.snapshot.address.tabId === address.tabId
+          ? [item.snapshot]
+          : [],
+      );
     },
     async close() {
       client.close();
@@ -334,7 +357,12 @@ export async function startPreviewSite({
         if (links.get("observer") && !links.get("observer")?.destroyed)
           order("observer", JSON.stringify({ op: "stop" }));
         else running.kill();
-        await within(running.exited, 20_000, "Preview daemon shutdown");
+        // The daemon waits for its browser, which the product bounds, and then for the rest.
+        await within(
+          running.exited,
+          PREVIEW_BROWSER_SHUTDOWN_MS + 20_000,
+          "Preview daemon shutdown",
+        );
       });
       await step(() => (daemon ? daemon.close() : terminate(running)));
     }
@@ -558,6 +586,12 @@ export async function startPreviewSite({
             throw Error(done.reason ?? "Missing tool receipt for " + name);
           return done.receipt;
         },
+        /** Requests the raw listener read and never answered. */
+        rawHeld: () =>
+          events.items
+            .filter((event) => event.kind === "held" && event.attempt === attemptId)
+            .reduce((most, event) => Math.max(most, event.count ?? 0), 0),
+        /** Requests the raw listener answered with bytes that are not HTTP. */
         rawAccepted: () =>
           events.items
             .filter((event) => event.kind === "accepted" && event.attempt === attemptId)
