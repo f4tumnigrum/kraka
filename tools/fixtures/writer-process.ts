@@ -18,6 +18,7 @@ export type Fault =
   | "externalWrite"
   | "peer"
   | "local-diff"
+  | "projects"
   | "claimed"
   | "registered"
   | "beforeSetup"
