@@ -122,6 +122,39 @@ test(
         await device.rounds.until(
           (r) => r.id === next.roundId && r.attempt.phase.kind === "finished",
         );
+
+        // A file that is not an image is a substitute row. The daemon still dispatches it with
+        // its carrier, and Codex is told the path the environment stored the bytes under.
+        const bytes = Uint8Array.from([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37, 0x0a, 0x00]);
+        const file = await device.client.uploadAttachment({
+          attachmentId: v.parse(AttachmentIdSchema, crypto.randomUUID()),
+          target: { kind: "thread", threadId: first.threadId },
+          mediaType: "application/pdf",
+          bytes,
+        });
+        expect(file.reference.kind).toBe("file");
+        const from = s.events.items.length;
+        const third = accepted(
+          await device.rpc("input.send", {
+            threadId: first.threadId,
+            content: { text: "command", attachments: [file.reference], references: [] },
+          }),
+          "inputScheduled",
+        );
+        const filed = await s.event("turn", from);
+        const sent = v.parse(
+          v.tuple([
+            v.object({ type: v.literal("text"), text: v.literal("command") }),
+            v.object({ type: v.literal("text"), text: v.string() }),
+          ]),
+          filed.input,
+        );
+        const named = /^Attached file (.+) \(application\/pdf, 10 bytes\)$/.exec(sent[1].text);
+        expect(new Uint8Array(readFileSync(named?.[1] ?? ""))).toEqual(bytes);
+        s.action(filed.handle, "finish");
+        await device.rounds.until(
+          (r) => r.id === third.roundId && r.attempt.phase.kind === "finished",
+        );
       } finally {
         await device.close();
       }
