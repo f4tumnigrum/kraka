@@ -33,9 +33,11 @@ export const piFamily: ExecutorFamily = {
         ...probe,
         versionAdvisory: null,
         retryAt: Date.now() + 60_000,
+        // The identity a saved session resumes under: who runs it and where its history lives.
+        // The configuration version is left out, so saving the instance again (a new name,
+        // model or permission ceiling) leaves its threads resumable.
         bindingContext: canonicalJson({
           instance,
-          version: reg.version,
           credential: reg.credential,
           executable: launch.executable,
           cwd,
