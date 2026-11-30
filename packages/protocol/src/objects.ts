@@ -25,7 +25,7 @@ import {
 import { RoundAttemptSchema, TodoStateSchema } from "./lifecycle";
 import { SecretPurposeSchema } from "./private-secrets";
 import { ThreadLifecycleSchema } from "./thread-list";
-import { DirectoryBindingSchema, ProjectRootSchema } from "./workspace";
+import { DirectoryBindingSchema, ProjectRootSchema, ProjectSourceSchema } from "./workspace";
 
 export const EnvironmentSchema = v.strictObject({
   id: EnvironmentIdSchema,
@@ -34,6 +34,7 @@ export const EnvironmentSchema = v.strictObject({
 
 export const ProjectSchema = v.strictObject({
   root: v.optional(ProjectRootSchema),
+  source: v.optional(ProjectSourceSchema),
   id: ProjectIdSchema,
   environmentId: EnvironmentIdSchema,
   version: ObjectVersionSchema,

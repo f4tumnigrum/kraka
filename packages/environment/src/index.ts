@@ -116,6 +116,8 @@ export * from "./migrations";
 export * from "./ordinary-stop";
 export * from "./pairing";
 export * from "./process-owner";
+export * from "./project-registration";
+export * from "./projects";
 export { abandonedPreflightScratch, releasePreflightScratch } from "./publication-scratch";
 export type { EditableQueue } from "./queue";
 export type { InputQueue } from "./queue";

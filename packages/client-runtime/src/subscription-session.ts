@@ -278,6 +278,9 @@ export class SubscriptionSession {
             e.request.method.startsWith("forge.") ||
             e.request.method === "host.listDirectory" ||
             e.request.method.startsWith("workspace.") ||
+            // A refused send carries the worktree view. A project record carries host paths.
+            e.request.method === "input.send" ||
+            e.request.method.startsWith("project.") ||
             e.request.method.startsWith("preview.")),
       );
       if (this.git.declare(m, receipt)) return;

@@ -28,6 +28,14 @@ export const ProjectRootSchema = v.strictObject({
   origin: v.nullable(RepositoryIdentitySchema),
   relativeToCheckout: v.nullable(v.string()),
 });
+/** Absent for a registered host directory. A clone records its canonical local remote. */
+export const ProjectSourceSchema = v.variant("kind", [
+  v.strictObject({ kind: v.literal("created"), name: text }),
+  v.strictObject({ kind: v.literal("clone"), remote: text }),
+  /** The environment's single project for threads started without one. It has no root. */
+  v.strictObject({ kind: v.literal("scratch") }),
+]);
+export type ProjectSource = v.InferOutput<typeof ProjectSourceSchema>;
 const common = { directoryId, generation: WorktreeGenerationSchema };
 export const DirectoryBindingSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("projectRoot"), ...common }),

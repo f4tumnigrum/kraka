@@ -6,6 +6,7 @@ import { startWriter } from "../../packages/daemon/src/first-send";
 import { fixture } from "./replay-process";
 import { faults } from "./writer-scenarios/faults";
 import { localDiff } from "./writer-scenarios/local-diff";
+import { projects } from "./writer-scenarios/projects";
 import { recovery } from "./writer-scenarios/recovery";
 import { resume } from "./writer-scenarios/resume";
 import { settings } from "./writer-scenarios/settings";
@@ -15,6 +16,7 @@ import type { Scenario } from "./writer-scenarios/fixture";
 const scenarios = new Map<string, Scenario>([
   ["activity-ledger", resume],
   ["local-diff", localDiff],
+  ["projects", projects],
   ["recovery", recovery],
   ["resume", resume],
   ["settings", settings],

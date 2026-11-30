@@ -21,6 +21,7 @@ import { forgePulls } from "./forge-pulls";
 import { settings } from "./settings";
 import { preview } from "./preview";
 import { upgrade } from "./upgrade";
+import { projects } from "./projects";
 import { readWorkflows, stopWorkflow } from "./workflows";
 import { workspaceFiles } from "./workspace-files";
 import { deletion, worktree } from "./worktrees";
@@ -101,7 +102,15 @@ const routes = new Map<
   route("input.resendUnknown", queueDecision),
   route("input.send", input),
   route("input.steer", roundControl),
+  route("project.cancelCreation", projects),
+  route("project.clone", projects),
+  route("project.create", projects),
+  route("project.creation", projects),
+  route("project.initialize", projects),
+  route("project.list", projects),
+  route("project.register", projects),
   route("project.repositorySource", forgeRead),
+  route("project.scratch", projects),
   route("port.observe", preview),
   route("preview.ackFrame", preview),
   route("preview.list", preview),
