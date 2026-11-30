@@ -20,6 +20,7 @@ import { nativeSessionSchemas } from "./native-sessions";
 import { handoffSchemas } from "./handoffs";
 import { RouteDiagnosticSchema } from "./route-diagnostics";
 import { contextOperationSchemas } from "./context-operations";
+import { threadSearchSchemas } from "./thread-search";
 import { timelineSchemas } from "./timeline";
 import { toolActivitySchemas } from "./tool-activity";
 import { workflowSchemas } from "./workflows";
@@ -210,6 +211,7 @@ export const protocolSchemas = {
   ...nativeSessionSchemas,
   ...contextOperationSchemas,
   ...timelineSchemas,
+  ...threadSearchSchemas,
   ...toolActivitySchemas,
   ...workflowSchemas,
   RouteDiagnostic: RouteDiagnosticSchema,

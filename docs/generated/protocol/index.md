@@ -15,6 +15,8 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 | `device.pairing.cancel` | `access.give` | authorizationTarget |
 | `thread.readEarlierSettled` | `thread.view` | authorizationTarget |
 | `thread.readPage` | `thread.view` | authorizationTarget |
+| `thread.search` | `thread.view` | authorizationTarget |
+| `thread.locateHit` | `thread.view` | thread |
 | `thread.changeLifecycle` | `thread.send` | thread |
 | `thread.previewSession` | `thread.view` | thread |
 | `thread.switchSession` | `thread.send` | thread |
@@ -6061,6 +6063,38 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "required": [
                 "kind",
                 "page"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "threadSearch"
+                },
+                "page": {
+                  "$ref": "#/$defs/SearchPage"
+                }
+              },
+              "required": [
+                "kind",
+                "page"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "threadHitLocated"
+                },
+                "location": {
+                  "$ref": "#/$defs/SearchLocation"
+                }
+              },
+              "required": [
+                "kind",
+                "location"
               ],
               "additionalProperties": false
             },
@@ -23998,6 +24032,527 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## SearchHit
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "thread"
+        },
+        "environmentId": {
+          "$ref": "#/$defs/EnvironmentId"
+        },
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "field": {
+          "enum": [
+            "title",
+            "project",
+            "branch"
+          ],
+          "type": "string"
+        },
+        "quality": {
+          "enum": [
+            "exact",
+            "prefix",
+            "substring"
+          ],
+          "type": "string"
+        },
+        "matched": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "environmentId",
+        "threadId",
+        "field",
+        "quality",
+        "matched"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "pull"
+        },
+        "environmentId": {
+          "$ref": "#/$defs/EnvironmentId"
+        },
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "field": {
+          "enum": [
+            "number",
+            "url"
+          ],
+          "type": "string"
+        },
+        "quality": {
+          "enum": [
+            "exact",
+            "prefix",
+            "substring"
+          ],
+          "type": "string"
+        },
+        "matched": {
+          "type": "string"
+        },
+        "link": {
+          "$ref": "#/$defs/ThreadPullLink"
+        }
+      },
+      "required": [
+        "kind",
+        "environmentId",
+        "threadId",
+        "field",
+        "quality",
+        "matched",
+        "link"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "timeline"
+        },
+        "field": {
+          "enum": [
+            "message",
+            "plan"
+          ],
+          "type": "string"
+        },
+        "quality": {
+          "enum": [
+            "exact",
+            "prefix",
+            "substring"
+          ],
+          "type": "string"
+        },
+        "snippet": {
+          "type": "string"
+        },
+        "locator": {
+          "$ref": "#/$defs/SearchLocator"
+        }
+      },
+      "required": [
+        "kind",
+        "field",
+        "quality",
+        "snippet",
+        "locator"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
+## SearchLocateRequest
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "locator": {
+      "$ref": "#/$defs/SearchLocator"
+    }
+  },
+  "required": [
+    "locator"
+  ],
+  "additionalProperties": false
+}
+```
+
+## SearchLocation
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "located"
+        },
+        "locator": {
+          "type": "object",
+          "properties": {
+            "environmentId": {
+              "$ref": "#/$defs/EnvironmentId"
+            },
+            "viewingThreadId": {
+              "$ref": "#/$defs/ThreadId"
+            },
+            "sourceThreadId": {
+              "$ref": "#/$defs/ThreadId"
+            },
+            "kind": {
+              "enum": [
+                "message",
+                "plan",
+                "timelineItem"
+              ],
+              "type": "string"
+            },
+            "itemId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "createdPosition": {
+              "$ref": "#/$defs/SyncPosition"
+            },
+            "observedVersion": {
+              "$ref": "#/$defs/ObjectVersion"
+            },
+            "anchor": {
+              "$ref": "#/$defs/HistoryAnchorId"
+            }
+          },
+          "required": [
+            "environmentId",
+            "viewingThreadId",
+            "sourceThreadId",
+            "kind",
+            "itemId",
+            "createdPosition",
+            "observedVersion",
+            "anchor"
+          ],
+          "additionalProperties": false
+        },
+        "verifiedAt": {
+          "$ref": "#/$defs/SyncCursor"
+        },
+        "position": {
+          "$ref": "#/$defs/SyncPosition"
+        },
+        "item": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "message"
+                },
+                "message": {
+                  "$ref": "#/$defs/Message"
+                }
+              },
+              "required": [
+                "kind",
+                "message"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "plan"
+                },
+                "plan": {
+                  "$ref": "#/$defs/ThreadPlan"
+                }
+              },
+              "required": [
+                "kind",
+                "plan"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "timelineItem"
+                },
+                "item": {
+                  "$ref": "#/$defs/TimelineItem"
+                }
+              },
+              "required": [
+                "kind",
+                "item"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "locator",
+        "verifiedAt",
+        "position",
+        "item"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "removed",
+            "unavailable",
+            "stale"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
+## SearchLocator
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "viewingThreadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "sourceThreadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "kind": {
+      "enum": [
+        "message",
+        "plan",
+        "timelineItem"
+      ],
+      "type": "string"
+    },
+    "itemId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "createdPosition": {
+      "$ref": "#/$defs/SyncPosition"
+    },
+    "observedVersion": {
+      "$ref": "#/$defs/ObjectVersion"
+    },
+    "anchor": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/HistoryAnchorId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "environmentId",
+    "viewingThreadId",
+    "sourceThreadId",
+    "kind",
+    "itemId",
+    "createdPosition",
+    "observedVersion",
+    "anchor"
+  ],
+  "additionalProperties": false
+}
+```
+
+## SearchPage
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "snapshot": {
+      "$ref": "#/$defs/SearchSnapshot"
+    },
+    "hits": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SearchHit"
+      }
+    },
+    "coverage": {
+      "enum": [
+        "complete",
+        "partial"
+      ],
+      "type": "string"
+    },
+    "checked": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "next": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "snapshot",
+    "hits",
+    "coverage",
+    "checked",
+    "next"
+  ],
+  "additionalProperties": false
+}
+```
+
+## SearchQuery
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "threads"
+        },
+        "text": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "kind",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "timeline"
+        },
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "text": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "kind",
+        "threadId",
+        "text"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
+## SearchRequest
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "query": {
+      "$ref": "#/$defs/SearchQuery"
+    },
+    "continuation": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "query",
+    "continuation"
+  ],
+  "additionalProperties": false
+}
+```
+
+## SearchSnapshot
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "databaseGeneration": {
+      "type": "string",
+      "minLength": 1
+    },
+    "visibilityGeneration": {
+      "type": "string",
+      "minLength": 1
+    },
+    "through": {
+      "$ref": "#/$defs/SyncPosition"
+    },
+    "startedAt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    }
+  },
+  "required": [
+    "environmentId",
+    "databaseGeneration",
+    "visibilityGeneration",
+    "through",
+    "startedAt"
+  ],
+  "additionalProperties": false
+}
+```
+
 ## SecretFileGrant
 
 ```json
@@ -30909,6 +31464,12 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "$ref": "#/$defs/thread.readPage"
     },
     {
+      "$ref": "#/$defs/thread.search"
+    },
+    {
+      "$ref": "#/$defs/thread.locateHit"
+    },
+    {
       "$ref": "#/$defs/thread.changeLifecycle"
     },
     {
@@ -35834,6 +36395,77 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "summary",
     "createdPosition",
     "lineage"
+  ],
+  "additionalProperties": false
+}
+```
+
+## ThreadPlan
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "roundId": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RoundId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "text": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "active",
+              "complete"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "state"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "createdPosition": {
+      "$ref": "#/$defs/SyncPosition"
+    },
+    "version": {
+      "$ref": "#/$defs/ObjectVersion"
+    }
+  },
+  "required": [
+    "id",
+    "threadId",
+    "roundId",
+    "items",
+    "createdPosition",
+    "version"
   ],
   "additionalProperties": false
 }
@@ -53329,6 +53961,111 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## thread.locateHit
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "thread.locateHit"
+    },
+    "payload": {
+      "$ref": "#/$defs/SearchLocateRequest"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
 ## thread.markRead
 
 ```json
@@ -54722,6 +55459,111 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
   ],
   "additionalProperties": false,
   "description": "Requires thread.send on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## thread.search
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "thread.search"
+    },
+    "payload": {
+      "$ref": "#/$defs/SearchRequest"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on authorizationTarget. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
 }
 ```
 

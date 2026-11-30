@@ -22,6 +22,7 @@ export * from "./thread-link";
 export * from "./thread-list";
 export * from "./thread-pass";
 export * from "./thread-replica";
+export * from "./thread-search";
 export * from "./tool-activity";
 
 export type { TerminalUpdate } from "./terminal-observations";

@@ -8,6 +8,7 @@ import { fork, relationships } from "./session-fork";
 import { checkpoint } from "./checkpoint";
 import { editQueue, input, queueDecision } from "./inputs";
 import { lifecycle, rename, roundControl } from "./threads";
+import { threadSearch } from "./thread-search";
 import { git, subscription } from "./subscriptions";
 import { branches } from "./branches";
 import { todo } from "./todos";
@@ -144,6 +145,7 @@ const routes = new Map<
   route("thread.compact", compact),
   route("thread.delete", deletion),
   route("thread.fork", fork),
+  route("thread.locateHit", threadSearch),
   route("thread.markRead", subscription),
   route("thread.previewSession", session),
   route("thread.readEarlierSettled", subscription),
@@ -154,6 +156,7 @@ const routes = new Map<
   route("thread.readRelationships", relationships),
   route("thread.readSessionTransition", session),
   route("thread.rename", rename),
+  route("thread.search", threadSearch),
   route("thread.start", executor),
   route("thread.stopWorkflow", stopWorkflow),
   route("thread.switchSession", session),

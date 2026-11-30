@@ -177,6 +177,8 @@ export { deleteThread, type ThreadDeletion } from "./thread-delete";
 export * from "./thread-lifecycle";
 export * from "./thread-pass";
 export * from "./thread-pages";
+export * from "./thread-search";
+export * from "./thread-search-store";
 export type { AnswerEvent } from "./todo";
 export type { TodoEvent } from "./todo";
 export { transitionTodo } from "./todo";
