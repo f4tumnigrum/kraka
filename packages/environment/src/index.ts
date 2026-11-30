@@ -104,6 +104,14 @@ export {
   type ScopedPullDriver,
 } from "./forge-pulls";
 export * from "./forge-recovery";
+export {
+  guardIssueWrite,
+  issueLinkTables,
+  issueWriteEligibility,
+  type IssueWriteCheck,
+  type IssueWriteIntent,
+} from "./forge-issue-links";
+export { IssueService } from "./forge-issues";
 export * from "./git-status";
 export * from "./git-workspace";
 export * from "./input-command";

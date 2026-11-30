@@ -33,6 +33,14 @@ import {
   UnusedInviteSchema,
 } from "./access-management";
 import {
+  ForgeIssueReadRequestSchema,
+  ForgeIssueResultSchema,
+  ForgeIssueSearchRequestSchema,
+  IssueThreadsRequestSchema,
+  ThreadIssueTargetSchema,
+  ThreadIssuesRequestSchema,
+} from "./forge-issues";
+import {
   QueueOrderSchema,
   QueuedTargetSchema,
   QueueUpdateSchema,
@@ -817,6 +825,42 @@ export const REQUEST_METHODS = {
     "thread.view",
     "project",
     v.strictObject({ projectId: ProjectIdSchema }),
+  ),
+  searchForgeIssues: defineRequestMethod(
+    "forge.issues.search",
+    "thread.view",
+    "project",
+    ForgeIssueSearchRequestSchema,
+  ),
+  readForgeIssue: defineRequestMethod(
+    "forge.issue.read",
+    "thread.view",
+    "project",
+    ForgeIssueReadRequestSchema,
+  ),
+  linkForgeIssue: defineRequestMethod(
+    "forge.issue.link",
+    "thread.send",
+    "thread",
+    ThreadIssueTargetSchema,
+  ),
+  unlinkForgeIssue: defineRequestMethod(
+    "forge.issue.unlink",
+    "thread.send",
+    "thread",
+    ThreadIssueTargetSchema,
+  ),
+  readThreadIssues: defineRequestMethod(
+    "forge.threadIssues",
+    "thread.view",
+    "thread",
+    ThreadIssuesRequestSchema,
+  ),
+  readIssueThreads: defineRequestMethod(
+    "forge.issueThreads",
+    "thread.view",
+    "project",
+    IssueThreadsRequestSchema,
   ),
   publishForge: defineRequestMethod(
     "forge.publish",
@@ -1678,6 +1722,7 @@ export const RequestResultSchema = v.variant("kind", [
 
   v.strictObject({ kind: v.literal("forgeAccount"), account: ForgeAccountViewSchema }),
   v.strictObject({ kind: v.literal("repositorySource"), source: RepositorySourceSchema }),
+  ...ForgeIssueResultSchema.options,
   v.strictObject({ kind: v.literal("forgeOperation"), operation: ForgeProgressSchema }),
   v.strictObject({ kind: v.literal("forgeEdit"), edit: ForgeEditProgressSchema }),
   v.strictObject({ kind: v.literal("forgeFileReading"), reading: ForgeMarkViewSchema }),

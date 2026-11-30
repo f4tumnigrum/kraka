@@ -14,6 +14,7 @@ import { todo } from "./todos";
 import { attachment } from "./attachments";
 import { executor } from "./executor";
 import { forceStop } from "./force-stop";
+import { forgeIssues } from "./forge-issues";
 import { nativeSessions } from "./native-sessions";
 import { forgeRead } from "./forge";
 import { forgePublication } from "./forge-publications";
@@ -74,6 +75,12 @@ const routes = new Map<
   route("executor.refresh", executor),
   route("executor.refreshQuota", accountQuota),
   route("executor.startLogin", executor),
+  route("forge.issue.link", forgeIssues),
+  route("forge.issue.read", forgeIssues),
+  route("forge.issue.unlink", forgeIssues),
+  route("forge.issues.search", forgeIssues),
+  route("forge.issueThreads", forgeIssues),
+  route("forge.threadIssues", forgeIssues),
   route("forge.account", forgeRead),
   route("forge.checkoutPull", forgePulls),
   route("forge.editOperation", forgePublication),

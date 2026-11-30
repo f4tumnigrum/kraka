@@ -189,6 +189,7 @@ import {
   EnvironmentDescriptionSchema,
   UpgradeRequestSchema,
 } from "./upgrades";
+import { forgeIssueSchemas } from "./forge-issues";
 export const protocolSchemas = {
   AttachmentClaimAddress: AttachmentClaimAddressSchema,
   AttachmentClaimState: AttachmentClaimStateSchema,
@@ -275,6 +276,7 @@ export const protocolSchemas = {
   ...forgePullSchemas,
   ...checkpointSchemas,
   ...terminalSchemas,
+  ...forgeIssueSchemas,
   ...worktreeSchemas,
   ...projectSchemas,
   AccountQuotaSnapshot: AccountQuotaSnapshotSchema,

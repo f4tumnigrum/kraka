@@ -19,6 +19,7 @@ export {
 } from "./instance-login";
 export * from "./executor-tools";
 export * from "./flow-peer";
+export * from "./forge-issues";
 export * from "./git-branches";
 export * from "./forge";
 export * from "./forge-pulls";
