@@ -10,6 +10,7 @@ export { executorTools } from "./executor-tools";
 export { executors } from "./executors";
 export { forceStops } from "./force-stops";
 export { forge } from "./forge";
+export { forgePulls } from "./forge-pulls";
 export { logins } from "./logins";
 export { nativeImports } from "./native-imports";
 export { projects } from "./projects";

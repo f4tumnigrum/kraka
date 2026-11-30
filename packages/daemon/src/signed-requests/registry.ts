@@ -15,6 +15,7 @@ import { executor } from "./executor";
 import { forceStop } from "./force-stop";
 import { nativeSessions } from "./native-sessions";
 import { forgeRead } from "./forge";
+import { forgePulls } from "./forge-pulls";
 import { settings } from "./settings";
 import { preview } from "./preview";
 import { upgrade } from "./upgrade";
@@ -70,6 +71,12 @@ const routes = new Map<
   route("executor.refreshQuota", accountQuota),
   route("executor.startLogin", executor),
   route("forge.account", forgeRead),
+  route("forge.checkoutPull", forgePulls),
+  route("forge.pull", forgePulls),
+  route("forge.pullChecks", forgePulls),
+  route("forge.pullFile", forgePulls),
+  route("forge.pullPage", forgePulls),
+  route("forge.pulls", forgePulls),
   route("git.checkoutBranch", branches),
   route("git.createBranch", branches),
   route("git.listBranches", branches),

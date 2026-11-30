@@ -275,6 +275,7 @@ export class SubscriptionSession {
             e.request.method === "terminal.list" ||
             e.request.method === "terminal.open" ||
             e.request.method === "port.observe" ||
+            e.request.method.startsWith("forge.") ||
             // A refused send carries the worktree view. A project record carries host paths.
             e.request.method === "input.send" ||
             e.request.method.startsWith("project.") ||
