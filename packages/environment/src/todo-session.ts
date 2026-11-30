@@ -25,6 +25,8 @@ export function bindTodoSession<F extends AdapterFamily, H extends object>(
   adapter: ProviderAdapter<F, H>,
   capabilities: CapabilityDeclaration<F>,
   nativeOpen?: (request: NativeRequestId) => boolean,
+  /** Identity of the running external service this session is on, when requests can outlive us. */
+  service?: () => string | null,
 ) {
   const requests = new Map<NativeRequestId, ReturnType<TodoLedger["open"]>>();
   const attempts = new Map<AttemptId, NativeRequestId>();
@@ -42,6 +44,68 @@ export function bindTodoSession<F extends AdapterFamily, H extends object>(
         const support = capabilities.matrix.answerApprovalChoices;
         if (support.kind === "unsupported" || !session.nativeSessionId)
           throw Error("Missing native reply capability");
+        const identity = service?.() ?? null;
+        const native = {
+          instanceId: session.instanceId,
+          family: session.family,
+          epoch: session.epoch,
+          attemptId: p.attemptId,
+          ...(identity ? { service: identity } : {}),
+          ...(p.nativeNode ? { nativeNode: p.nativeNode } : {}),
+          ...(nativeOpen ? { available: () => nativeOpen(p.requestId) } : {}),
+          ...(p.approval ? { approval: p.approval } : {}),
+          async send(
+            answer: import("@kraka/protocol").TodoAnswer,
+            reply: import("@kraka/protocol").TodoReplyContent | null,
+          ) {
+            attempts.set(answer.attemptId, p.requestId);
+            const result = await adapter.invoke(
+              session,
+              {
+                family: session.family,
+                instanceId: session.instanceId,
+                capability: "answerApprovalChoices",
+                support,
+                capabilityVersion: capabilities.version,
+              },
+              {
+                kind: "deliverAnswer",
+                capability: "answerApprovalChoices",
+                deliveryId: answer.deliveryId,
+                attemptId: answer.attemptId,
+                requestId: p.requestId,
+                answer,
+                ...(reply ? { reply } : {}),
+              },
+            );
+            if (result.kind !== "ok" || result.value.kind !== "written")
+              throw Error("Answer write unconfirmed");
+            return result.value.deliveryId;
+          },
+        };
+        // A request that waited through a restart keeps its record. The service must still be the
+        // one it was opened on, and must still list the same request with the same content.
+        const waiting = ledger
+          .held(round.id)
+          .find(
+            ({ todo }) =>
+              todo.state.kind === "open" &&
+              todo.state.route.kind === "live" &&
+              todo.state.route.sessionId === session.nativeSessionId &&
+              todo.state.route.requestId === p.requestId,
+          );
+        if (waiting) {
+          const restored =
+            identity && Bun.deepEquals(waiting.todo.body, p.body)
+              ? ledger.rebind(waiting.todo.id, native, {
+                  requestId: p.requestId,
+                  service: identity,
+                })
+              : null;
+          if (restored) requests.set(p.requestId, restored);
+          else ledger.expireHeld(round.id, [waiting.todo.id]);
+          return true;
+        }
         const questions =
           p.recovery === "messageFallback" && p.body.kind === "question" && p.nativeNode
             ? p.body.questions.map((q) =>
@@ -86,47 +150,7 @@ export function bindTodoSession<F extends AdapterFamily, H extends object>(
             },
           },
         });
-        requests.set(
-          p.requestId,
-          ledger.open(
-            todo,
-            {
-              instanceId: session.instanceId,
-              family: session.family,
-              epoch: session.epoch,
-              attemptId: p.attemptId,
-              ...(p.nativeNode ? { nativeNode: p.nativeNode } : {}),
-              ...(nativeOpen ? { available: () => nativeOpen(p.requestId) } : {}),
-              ...(p.approval ? { approval: p.approval } : {}),
-              async send(answer, reply) {
-                attempts.set(answer.attemptId, p.requestId);
-                const result = await adapter.invoke(
-                  session,
-                  {
-                    family: session.family,
-                    instanceId: session.instanceId,
-                    capability: "answerApprovalChoices",
-                    support,
-                    capabilityVersion: capabilities.version,
-                  },
-                  {
-                    kind: "deliverAnswer",
-                    capability: "answerApprovalChoices",
-                    deliveryId: answer.deliveryId,
-                    attemptId: answer.attemptId,
-                    requestId: p.requestId,
-                    answer,
-                    ...(reply ? { reply } : {}),
-                  },
-                );
-                if (result.kind !== "ok" || result.value.kind !== "written")
-                  throw Error("Answer write unconfirmed");
-                return result.value.deliveryId;
-              },
-            },
-            questions,
-          ),
-        );
+        requests.set(p.requestId, ledger.open(todo, native, questions));
         return true;
       }
       if (p.kind !== "deliveryReceived" && p.kind !== "deliveryWritten") return false;
@@ -144,8 +168,12 @@ export function bindTodoSession<F extends AdapterFamily, H extends object>(
         });
       return true;
     },
-    close() {
-      for (const request of requests.values()) request.close();
+    /**
+     * Ends every callback of this session. When the environment itself is stopping, a request on
+     * an external service that keeps running is left open for the next start.
+     */
+    close(stopping = false) {
+      for (const request of requests.values()) if (!stopping || !request.detach()) request.close();
       requests.clear();
       attempts.clear();
     },

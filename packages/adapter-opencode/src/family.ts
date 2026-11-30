@@ -190,6 +190,12 @@ export const opencodeFamily: ExecutorFamily = {
             (handle) => ({
               processId: () => handle.lease.value.child?.pid ?? null,
               requestOpen: (id) => handle.requestOpen(id),
+              // Only a service this environment did not start outlives it with its requests.
+              service: () =>
+                handle.lease.value.child === null &&
+                d.requests.approval.afterSessionLoss === "liveOnly"
+                  ? handle.identity
+                  : null,
             }),
           ),
         refresh: () => discover(probe),

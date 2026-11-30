@@ -136,6 +136,25 @@ test(
         });
       }
 
+      // A tool of this round asks for approval. The request waits in the service's memory.
+      const request = {
+        id: "per_sample_shell",
+        action: "shell",
+        resources: ["printf seed"],
+        source: { type: "tool", messageID: "msg_sample_final", id: "sample-call-seed" },
+      };
+      await f.peer.set({ permission: { ...request, sessionID: t.session } });
+      await f.peer.emit("permission.asked", t.session, request);
+      const open = (index: 0 | 1) =>
+        f.todos(index).find((todo) => todo.threadId === t.threadId && todo.state.kind === "open");
+      for (const index of [0, 1] as const) await f.wait(index, () => !!open(index), "request");
+      const asked = open(0);
+      if (!asked) throw Error("Missing live request");
+      expect(asked).toMatchObject({
+        body: { kind: "approval", tool: "command" },
+        state: { route: { kind: "live", requestId: "per_sample_shell", sessionId: t.session } },
+      });
+
       // The daemon restarts. The external service keeps running under the same identity.
       const before = f.binding(t.threadId);
       const service = journal.find((n) => n.kind === "ready");
@@ -144,6 +163,61 @@ test(
         pid: service?.pid,
         paths: { tmp: service?.service },
       });
+      // The same attempt is taken back on that service. Nothing is dispatched or written again.
+      const back = await f.round(0, t.roundId, "working");
+      expect(back.round.attempt).toMatchObject({
+        attemptId: t.attemptId,
+        deliveryId: t.deliveryId,
+        phase: { root: { id: "root-A" } },
+      });
+      expect(f.binding(t.threadId)?.epoch).toBeGreaterThan(before?.epoch ?? 0);
+      expect((await f.peer.ledger()).map((row) => row.id)).toEqual([t.item]);
+      // Both devices still read the one request they read before, and one of them answers it.
+      for (const index of [0, 1] as const) expect(open(index)).toEqual(asked);
+      const decision = { kind: "approval", choiceKey: "once", decision: "allow", scope: "once" };
+      await f.rpc(
+        1,
+        "todo.decide",
+        { threadId: t.threadId, todoRequestId: asked.id, decision },
+        "todoAnswerStored",
+      );
+      for (const index of [0, 1] as const) {
+        const answered = () => f.todos(index).find((todo) => todo.id === asked.id);
+        await f.wait(
+          index,
+          () => {
+            const state = answered()?.state;
+            return state?.kind === "answered" && state.arrival.kind === "received";
+          },
+          "answer received",
+        );
+        expect(answered()?.state).toMatchObject({
+          arrival: { proof: { sessionId: t.session, requestId: "per_sample_shell" } },
+        });
+      }
+      // The service took this decision once. A second decision for the same request is refused.
+      const replies = [
+        {
+          kind: "permission",
+          id: "per_sample_shell",
+          sessionID: t.session,
+          verb: "reply",
+          body: { decision: "once" },
+        },
+      ];
+      expect((await f.peer.state()).replies).toEqual(replies);
+      expect(
+        await f.receipt(1, "todo.decide", {
+          threadId: t.threadId,
+          todoRequestId: asked.id,
+          decision: { ...decision, choiceKey: "reject", decision: "deny" },
+        }),
+      ).toMatchObject({ kind: "rejected" });
+      expect((await f.peer.state()).replies).toEqual(replies);
+      expect(f.todos(0).filter((todo) => todo.threadId === t.threadId)).toHaveLength(1);
+
+      // A second restart finds no request waiting, so the round is left for history to settle.
+      await f.restartWriter(t.threadId);
       // The execution finished while nobody was listening. Only history says so.
       await f.execution("succeeded", t.session, t.item, "root-A", false);
       const next = await f.send(t.threadId, "Name a label for this saved orchard.");
@@ -287,6 +361,10 @@ test(
             f.todos(index).some((item) => item.id === todo?.id && item.state.kind === "expired"),
           "expired callback",
         );
+        expect(f.todos(index).find((item) => item.id === todo?.id)?.state).toEqual({
+          kind: "expired",
+          reason: "native session closed: not resumable",
+        });
       }
       const resumed = await f.round(0, next.roundId, "received");
       expect(String(resumed.phase.proof.sessionId)).toBe(t.session);

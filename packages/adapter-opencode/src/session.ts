@@ -983,12 +983,8 @@ export class OpenCodeSessionHandle {
   }
   async answer(c: Extract<AdapterCommand, { kind: "deliverAnswer" }>): Promise<Result> {
     const request = this.requests.get(c.requestId);
-    if (
-      !request ||
-      c.answer.attemptId !== c.attemptId ||
-      c.answer.deliveryId !== c.deliveryId ||
-      request.attemptId !== c.attemptId
-    )
+    // An answer travels under an attempt and delivery of its own, apart from the round's.
+    if (!request || c.answer.attemptId !== c.attemptId || c.answer.deliveryId !== c.deliveryId)
       return denied("requestExpired");
     if (c.answer.content.kind !== "message" || !c.reply) return denied("unsupported");
     let body: unknown;

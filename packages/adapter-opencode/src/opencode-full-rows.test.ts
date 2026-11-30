@@ -514,17 +514,19 @@ test("Approvals and forms are answered once, and a live request survives a recon
     );
   };
   const answer = (requestId: string, reply: object) => {
-    const deliveryId = fresh.delivery();
+    // Each answer has an attempt and delivery of its own, as the todo ledger issues them.
+    const deliveryId = fresh.delivery(),
+      attemptId = fresh.attempt();
     return s.invoke({
       kind: "deliverAnswer",
       capability: "answerApprovalChoices",
       deliveryId,
-      attemptId: s.attemptId,
+      attemptId,
       requestId: requestId as NativeRequestId,
       answer: {
         authorId: "owner",
         at: Date.now(),
-        attemptId: s.attemptId,
+        attemptId,
         deliveryId,
         content: { kind: "message", messageId: fresh.message() },
       } as never,
@@ -726,18 +728,19 @@ test("A request still waiting in the service is restored by its native ID after 
   });
   const restored = await again.kind("requestOpened", "restored request");
   expect(restored).toMatchObject({ requestId: "per_live", attemptId: first.attemptId });
-  const deliveryId = fresh.delivery();
+  const deliveryId = fresh.delivery(),
+    answerAttempt = fresh.attempt();
   expect(
     await again.invoke({
       kind: "deliverAnswer",
       capability: "answerApprovalChoices",
       deliveryId,
-      attemptId: again.attemptId,
+      attemptId: answerAttempt,
       requestId: "per_live" as NativeRequestId,
       answer: {
         authorId: "owner",
         at: Date.now(),
-        attemptId: again.attemptId,
+        attemptId: answerAttempt,
         deliveryId,
         content: { kind: "message", messageId: fresh.message() },
       } as never,
