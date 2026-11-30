@@ -48,6 +48,7 @@ import {
   type GitHubAccountContext,
   type GitHubAccounts,
 } from "./forge-account";
+import { PUBLISH_MARKER_PREFIX } from "./forge-marker";
 import { ForgeReadFailure, readFileAnswer, readPull } from "./forge-pull-github";
 import { readForgeMarkRows, storedMark } from "./forge-pull-reads";
 import * as github from "./forge-review-github";
@@ -169,7 +170,7 @@ const refused = (reason: ForgeReviewRefusal, sent = false): ForgeReviewWrite => 
   sent,
 });
 const reserved = (text: string) =>
-  text.includes(FORGE_REVIEW_MARKER_PREFIX) || text.includes("<!-- kraka-publish:");
+  text.includes(FORGE_REVIEW_MARKER_PREFIX) || text.includes(PUBLISH_MARKER_PREFIX);
 function sameValue(a: ForgeFileValue, b: ForgeFileValue) {
   return a.kind === "deleted"
     ? b.kind === "deleted"

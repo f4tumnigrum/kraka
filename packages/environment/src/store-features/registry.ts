@@ -14,6 +14,7 @@ export { forgePulls } from "./forge-pulls";
 export { forgeReview } from "./forge-review";
 export { logins } from "./logins";
 export { nativeImports } from "./native-imports";
+export { publications } from "./publications";
 export { queues } from "./queues";
 export { rollbacks } from "./rollbacks";
 export { sessions } from "./sessions";
