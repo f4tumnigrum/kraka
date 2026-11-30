@@ -186,6 +186,25 @@ jobs:
             ${{ runner.temp }}/claude-sdk-turn.xml
             ${{ runner.temp }}/claude-sdk-turn.log
           if-no-files-found: error
+      - name: Verify three Claude workflow stop cases
+        shell: python
+        run: |
+          import os, pathlib, xml.etree.ElementTree as ET
+          root = ET.parse(pathlib.Path(os.environ["RUNNER_TEMP"]) / "claude-workflow-stop.xml")
+          cases = root.findall(".//testcase")
+          expected = ["1. The owner stops one named run (S-THREAD-037)",
+                      "2. The current executor can stop its workflow",
+                      "3. SDK history and context changes"]
+          assert sorted(c.get("name") for c in cases) == expected
+          assert all(c.find(tag) is None for c in cases for tag in ("skipped", "failure", "error"))
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: claude-workflow-stop-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/claude-workflow-stop.xml
+            ${{ runner.temp }}/claude-workflow-stop.log
+          if-no-files-found: error
       - name: Verify instance, quota, executor, and Claude live evidence
         shell: bash
         run: |

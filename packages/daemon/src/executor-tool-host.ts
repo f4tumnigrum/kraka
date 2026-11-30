@@ -239,7 +239,18 @@ export class ExecutorToolHost {
         "SELECT actor FROM receipts WHERE json_extract(data,'$.result.kind')='threadStarted' AND json_extract(data,'$.result.threadId')=? ORDER BY position LIMIT 1",
       )
       .get(thread.id);
-    const owner = v.parse(PrincipalIdSchema, delegated?.owner ?? starter?.actor);
+    const forker = this.store.db
+      .query<{ actor: string }, [string]>(
+        "SELECT actor FROM receipts WHERE json_extract(data,'$.result.kind')='threadForked' AND json_extract(data,'$.result.fork.targetThreadId')=? ORDER BY position LIMIT 1",
+      )
+      .get(thread.id);
+    const granted = v.safeParse(
+      PrincipalIdSchema,
+      delegated?.owner ?? starter?.actor ?? forker?.actor,
+    );
+    // A thread with no recorded starter has no principal to bound its tools, so it gets none.
+    if (!granted.success) return;
+    const owner = granted.output;
     const keys = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
     const { x, y } = keys.publicKey.export({ format: "jwk" });
     if (!x || !y) throw Error("Invalid tool public key");
