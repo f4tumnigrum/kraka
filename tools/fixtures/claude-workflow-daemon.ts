@@ -9,6 +9,7 @@ import {
   type ContextOperation,
   type RollbackProgress,
   type Round,
+  type Thread,
   type ThreadId,
   type WorkflowActivityResult,
 } from "@kraka/protocol";
@@ -48,7 +49,7 @@ export async function openClaudeWorkflow(peer: string, scenario: "workflow" | "h
     mkdirSync(project);
     mkdirSync(account);
     const literal = (value: string) => ({ kind: "literal" as const, value });
-    harness = await importHarness(dir, realpathSync.native(project), undefined, () => [
+    const registrations = () => [
       {
         version: "1",
         enabled: true,
@@ -69,7 +70,8 @@ export async function openClaudeWorkflow(peer: string, scenario: "workflow" | "h
         model: { id: "claude-sonnet-4-6", options: {} },
         permission: { selected: "ask", ceiling: "ask" },
       },
-    ]);
+    ];
+    harness = await importHarness(dir, realpathSync.native(project), undefined, registrations);
   } catch (error) {
     await control.close().catch(() => {});
     await removeFixtureState(dir);
@@ -79,6 +81,10 @@ export async function openClaudeWorkflow(peer: string, scenario: "workflow" | "h
   const rounds = (index: 0 | 1) =>
     Object.values(f.replica(index).cache.read().rows).flatMap((r): Round[] =>
       r.row?.objectType === "round" ? [r.row.value] : [],
+    );
+  const threads = (index: 0 | 1) =>
+    Object.values(f.replica(index).cache.read().rows).flatMap((r): Thread[] =>
+      r.row?.objectType === "thread" ? [r.row.value] : [],
     );
   let closing: Promise<void> | null = null;
   return {
@@ -92,6 +98,7 @@ export async function openClaudeWorkflow(peer: string, scenario: "workflow" | "h
     control,
     instanceId,
     rounds,
+    threads,
     /** Opens the thread on one client, so every later change arrives as an installed pass. */
     async follow(index: 0 | 1, threadId: ThreadId) {
       await (await f.replica(index).client.open(threadId, null, true)).receipt;

@@ -54,6 +54,9 @@ export function claudePeerControl() {
     countFor(kind: string, session: string) {
       return events.items.filter((e) => e.kind === kind && e.session === session).length;
     },
+    details(kind: string, session: string) {
+      return events.items.flatMap((e) => (e.kind === kind && e.session === session ? [e.detail] : []));
+    },
     until(kind: string, session: string, since = 0) {
       return events.until((e) => e.kind === kind && e.session === session, since);
     },

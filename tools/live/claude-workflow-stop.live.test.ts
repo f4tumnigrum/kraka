@@ -266,3 +266,173 @@ test("2. The current executor can stop its workflow", async () => {
   expect(f.control.count("stopReceived", session, ids.sibling.id)).toBe(1);
   expect(f.control.countFor("interrupt", session)).toBe(0);
 }, 90000);
+
+test("3. SDK history and context changes", async () => {
+  const f = await openClaudeWorkflow(peer, "history");
+  let session = "";
+  try {
+    const send = (threadId: ThreadId, text: string) =>
+      f.rpc(
+        0,
+        "input.send",
+        { threadId, content: { text, references: [], attachments: [] } },
+        "inputScheduled",
+      );
+    /** The sessions the SDK lists for this project under the instance's own account. */
+    const saved = async (index: 0 | 1) => {
+      const { listing } = await f.rpc(
+        index,
+        "executor.listNativeSessions",
+        { projectId: f.projectId, instanceId: f.instanceId, cursor: null },
+        "nativeSessionsListed",
+      );
+      if (listing.kind !== "available") throw Error(JSON.stringify(listing));
+      return listing.sessions.map((row) => String(row.source.nativeSessionId)).sort();
+    };
+    const first = await start(f, "Draft the notes"),
+      one = await f.round(0, first.roundId, "finished");
+    session = one.phase.root.sessionId;
+    const second = await send(first.threadId, "Shorten them"),
+      two = await f.round(0, second.roundId, "finished");
+    // The second round continued the saved conversation in a new CLI process.
+    expect(two.phase.root.sessionId).toBe(one.phase.root.sessionId);
+    expect(await saved(0)).toEqual([session]);
+
+    // Fork at the first round. The branch has its own ID, and both histories are listed while idle.
+    const { fork } = await f.rpc(
+      0,
+      "thread.fork",
+      { sourceThreadId: first.threadId, sourceRoundId: first.roundId },
+      "threadForked",
+    );
+    await f.follow(0, fork.targetThreadId);
+    const branched = await send(fork.targetThreadId, "Take another direction");
+    expect(branched.roundId).toBe(fork.firstRoundId);
+    const branch = (await f.round(0, branched.roundId, "finished")).phase.root.sessionId;
+    expect(branch).not.toBe(one.phase.root.sessionId);
+    expect(await saved(1)).toEqual([session, String(branch)].sort());
+    expect(
+      (
+        await f.rpc(
+          0,
+          "thread.readRelationships",
+          { threadId: fork.targetThreadId },
+          "threadRelationships",
+        )
+      ).fork?.state,
+    ).toBe("consumed");
+
+    // Rewind the dialogue to the end of the first round. The files have a result of their own.
+    const rewindId = command(),
+      checkout = f.threads(0).find((thread) => thread.id === first.threadId)?.directory;
+    if (!checkout) throw Error("Missing thread checkout");
+    await f.rpc(
+      0,
+      "checkpoint.rollbackDialogue",
+      {
+        threadId: first.threadId,
+        directoryId: checkout.directoryId,
+        generation: checkout.generation,
+        roundId: first.roundId,
+        attemptId: first.attemptId,
+        captureId: one.phase.captureId,
+        boundary: "after",
+      },
+      "checkpointRollback",
+      rewindId,
+    );
+    await f.rollback(0, rewindId, (p) => p.dialogue.kind === "succeeded");
+    const part = (name: "dialogue" | "files") =>
+      f.rpc(
+        1,
+        "checkpoint.readRollbackPart",
+        { threadId: first.threadId, operationId: rewindId, part: name },
+        "checkpointRollback",
+      );
+    expect((await part("dialogue")).progress.dialogue).toMatchObject({ kind: "succeeded" });
+    expect((await part("files")).progress.files).toEqual({ kind: "notRequested" });
+    // One CLI start named the entry the conversation was cut back to.
+    expect(
+      f.control
+        .details("boot", session)
+        .filter((boot) => !Bun.deepEquals(boot, { resume: session, resumeAt: null })),
+    ).toEqual([
+      { resume: null, resumeAt: null },
+      { resume: session, resumeAt: expect.any(String) },
+    ]);
+
+    // Compact during a working round: accepted, then unknown, then settled by its own boundary.
+    const third = await send(first.threadId, "[hold] summarize the work");
+    await f.round(0, third.roundId, "working");
+    await f.control.waitFor("ready", session, third.messageId);
+    const compact = await f.rpc(
+      0,
+      "thread.compact",
+      { threadId: first.threadId, instructions: null },
+      "contextOperation",
+    );
+    expect(compact.operation).toMatchObject({
+      action: "compact",
+      version: "1",
+      state: { kind: "accepted" },
+    });
+    const compactId = compact.operation.deliveryId,
+      acceptedAt = compact.operation.state.acceptedAt;
+    expect((await f.control.until("compact", session)).detail).toEqual({ text: "/compact" });
+    f.control.command(session, "commandResult", { action: "compact" });
+    expect(
+      await f.operation(1, compactId, (op) => op.state.kind === "unknown", "compact unknown"),
+    ).toMatchObject({ version: "2", state: { kind: "unknown", acceptedAt } });
+    // An automatic boundary leaves it unknown. The linked manual one settles it, once.
+    f.control.command(session, "boundary", { trigger: "auto", key: "auto" });
+    f.control.command(session, "boundary", { trigger: "manual" });
+    const settled = {
+      action: "compact",
+      deliveryId: compactId,
+      version: "3",
+      state: { kind: "completed", acceptedAt, summary: null, firstKeptEntryId: null },
+    };
+    expect(
+      await f.operation(0, compactId, (op) => op.state.kind === "completed", "compact completed"),
+    ).toMatchObject(settled);
+    f.control.command(session, "boundary", { trigger: "manual" });
+    await f.control.until("boundary", session, f.control.length);
+    f.control.command(session, "finish");
+    await f.round(0, third.roundId, "finished");
+    expect(
+      await f.operation(1, compactId, (op) => op.state.kind === "completed", "compact repeat"),
+    ).toMatchObject(settled);
+    expect(f.control.countFor("compact", session)).toBe(1);
+
+    // Clear: the reset has arrived and the binding write is held. Then the write goes through.
+    const held = Promise.withResolvers<void>(),
+      reached = Promise.withResolvers<string>();
+    f.store.services.context.bindingCommitHeld = async (deliveryId) => {
+      reached.resolve(deliveryId);
+      await held.promise;
+    };
+    const clear = await f.rpc(0, "thread.clear", { threadId: first.threadId }, "contextOperation");
+    const clearId = clear.operation.deliveryId;
+    await f.control.until("clear", session);
+    f.control.command(session, "reset");
+    const fresh = (await f.control.until("reset", session)).key;
+    expect(await reached.promise).toBe(clearId);
+    expect(
+      await f.operation(1, clearId, (op) => op.version === "1", "clear accepted"),
+    ).toMatchObject({ action: "clear", state: { kind: "accepted" } });
+    held.resolve();
+    // A second client reads the new conversation. The old one is still listed with the branch.
+    expect(
+      await f.operation(1, clearId, (op) => op.state.kind === "completed", "clear completed"),
+    ).toMatchObject({
+      version: "2",
+      state: { kind: "completed", nativeSessionId: fresh, acceptedAt: clear.operation.state.acceptedAt },
+    });
+    expect(fresh).not.toBe(session);
+    expect(await saved(1)).toEqual([session, String(branch)].sort());
+    expect(f.control.countFor("clear", session)).toBe(1);
+  } finally {
+    f.store.services.context.bindingCommitHeld = null;
+    await f.close();
+  }
+}, 120000);
