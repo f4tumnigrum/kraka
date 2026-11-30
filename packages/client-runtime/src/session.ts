@@ -180,6 +180,7 @@ type OnlineReadMethod = Extract<
   | "checkpoint.previewRollback"
   | "checkpoint.readRollbackPart"
   | "forge.operation"
+  | "forge.editOperation"
   | "forge.fileReading"
   | "forge.history"
 >;
