@@ -1,33 +1,97 @@
 import * as v from "valibot";
+import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
-import { NativeItemIdSchema, type AttemptId } from "@kraka/protocol";
+import {
+  MessageIdSchema,
+  NativeItemIdSchema,
+  NativeRequestIdSchema,
+  NativeRootTurnIdSchema,
+  NativeSessionIdSchema,
+  type AttemptId,
+  type ContextOperationObservation,
+  type DeliveryId,
+  type NativeItemId,
+  type NativeRootTurnId,
+  type NativeSessionId,
+  type ThreadId,
+} from "@kraka/protocol";
 import type {
+  AdapterAttachment,
   AdapterEventEnvelope,
+  AdapterEventPayload,
   AdapterCommand,
   AdapterCallResult,
+  AdapterJsonValue,
+  AdapterRejectedReason,
   InvocationResult,
   CloseReason,
+  SessionSetup,
 } from "@kraka/environment";
-import { translateOpenCodeFrame, correlate } from "./translate";
+import {
+  translateOpenCodeFrame,
+  correlate,
+  eventAssistant,
+  eventSource,
+  observeCompaction,
+  permissionRules,
+  approvalRequest,
+  questionRequest,
+  endOutcome,
+  usageCounters,
+} from "./translate";
 import type {
   FrozenPrompt,
   OpenCodeBinding,
   OpenCodeEvent,
   OpenCodeHistoryLink,
+  OpenCodeHistoryRow,
   OpenCodeNativeFrame,
   OpenCodeState,
+  PendingCompaction,
+  PromptFile,
 } from "./native";
 import { deadline, type ServiceOwner } from "./service";
-import { page, projection, readSse, sessionEvent, nativeReceipt, json } from "./wire";
+import {
+  page,
+  historyRow,
+  readSse,
+  sessionEvent,
+  nativeReceipt,
+  json,
+  sessionInfo,
+  compactionReceipt,
+  pendingPermission,
+  pendingForm,
+  diffList,
+} from "./wire";
+import { contentKey, recoverHistory, recoveryBufferLimit } from "./recovery";
+import { openToolBridge, type ToolBridge } from "./tools-bridge";
 type Lease = Awaited<ReturnType<ServiceOwner["borrow"]>>;
 type Event = AdapterEventEnvelope<"opencode">;
 type Send = Extract<AdapterCommand, { kind: "deliverInput" | "steer" }>;
 type Write = { prompt: FrozenPrompt; committed: boolean; buffered: Event[]; command: Send };
+type Result = AdapterCallResult<InvocationResult>;
+type Request =
+  | { kind: "permission"; attemptId: AttemptId; native: v.InferOutput<typeof pendingPermission> }
+  | { kind: "form"; attemptId: AttemptId; native: v.InferOutput<typeof pendingForm> };
 const uncertain = {
   kind: "rejected",
   reason: "unsafeToRetry",
   message: "OpenCode input could not be confirmed",
 } as const;
+const denied = (reason: AdapterRejectedReason, message: string | null = null) =>
+  ({ kind: "rejected", reason, message }) as const;
+const ok = (value: InvocationResult) => ({ kind: "ok", value }) as const;
+const hex = (id: string) => id.replaceAll("-", "");
+export type SessionFacts = {
+  /** The database the service reports. Null when it names none. */
+  database: string | null;
+  /** True when the service can read this machine's files and reach its loopback listeners. */
+  local: boolean;
+  title: string;
+  permission: SessionSetup["permission"];
+};
+
 export class OpenCodeSessionHandle {
   readonly family = "opencode";
   readonly controller = new AbortController();
@@ -43,29 +107,76 @@ export class OpenCodeSessionHandle {
     { event: OpenCodeEvent; item: Event; lastLink?: OpenCodeHistoryLink }
   >();
   private closing?: Promise<void>;
+  // The event cursor of this binding: what was already applied and published.
+  private readonly applied = new Set<string>();
+  private readonly finals = new Map<string, string>();
+  private readonly partials = new Map<string, string>();
+  /** Assistant messages whose parent user item native history named. */
+  private readonly assistants = new Map<string, NativeItemId>();
+  private readonly requests = new Map<string, Request>();
+  private readonly waiting = new Map<string, OpenCodeEvent>();
+  private readonly diffed = new Set<string>();
+  private recovery: { buffer: OpenCodeEvent[]; overflowed: boolean } | null = null;
+  private recovering: Promise<void> = Promise.resolve();
+  private generation = 0;
+  private serial: Promise<void> = Promise.resolve();
+  private bridge: ToolBridge | null = null;
+  root: NativeRootTurnId | null = null;
+  /** The model and variant the service last confirmed for this session. */
+  model: { id: string; variant: string | null } | null = null;
+  compaction: PendingCompaction | null = null;
+  /** The fresh session a clear allocated. Kept until the binding that names it is replaced. */
+  pendingClear: { deliveryId: DeliveryId; nativeSessionId: NativeSessionId } | null = null;
   constructor(
     readonly lease: Lease,
     readonly binding: OpenCodeBinding,
     readonly attemptId: AttemptId,
     readonly identity: string,
+    readonly facts: SessionFacts = {
+      database: null,
+      local: true,
+      title: "",
+      permission: { selected: "ask", ceiling: "ask" },
+    },
   ) {
     this.state = { lease: identity, binding, prompts: this.prompts, sources: new Map() };
   }
-  path(suffix: string) {
-    return "/api/session/" + encodeURIComponent(this.binding.nativeSessionId) + suffix;
+  path(suffix: string, session: string = this.binding.nativeSessionId) {
+    return "/api/session/" + encodeURIComponent(session) + suffix;
   }
-  async request(path: string, body?: unknown) {
+  private async http(method: string, path: string, body?: unknown, ms = deadline) {
     const response = await this.lease.value.request(
       path,
       {
-        method: body === undefined ? "GET" : "POST",
+        method,
         headers: { "x-opencode-directory": this.binding.directory },
         ...(body !== undefined && { body: JSON.stringify(body) }),
       },
-      AbortSignal.any([this.controller.signal, AbortSignal.timeout(deadline)]),
+      AbortSignal.any([this.controller.signal, AbortSignal.timeout(ms)]),
     );
-    if (response.status !== 200) throw Error("Unexpected OpenCode HTTP status " + response.status);
-    return (await response.json()) as unknown;
+    const text = await response.text();
+    let value: unknown = null;
+    try {
+      value = text ? JSON.parse(text) : null;
+    } catch {
+      /* A non-JSON body carries nothing this adapter reads. */
+    }
+    return { status: response.status, value };
+  }
+  async request(path: string, body?: unknown, method = body === undefined ? "GET" : "POST") {
+    const { status, value } = await this.http(method, path, body);
+    if (status !== 200) throw Error("Unexpected OpenCode HTTP status " + status);
+    return value;
+  }
+  private envelope(eventId: string, payload: AdapterEventPayload): Event {
+    return {
+      family: "opencode",
+      instanceId: this.binding.instanceId,
+      sessionId: this.binding.nativeSessionId,
+      epoch: this.binding.epoch,
+      eventId,
+      payload,
+    };
   }
   async subscribe() {
     const ready = Promise.withResolvers<void>();
@@ -101,8 +212,11 @@ export class OpenCodeSessionHandle {
             if (raw.type !== "server.connected") throw Error("Missing OpenCode stream greeting");
             clearTimeout(cancel);
             handshaken = true;
-            connected = true;
             backoff = 0;
+            this.generation++;
+            // A resubscription buffers from its first frame, then the durable state is read.
+            if (connected) this.beginRecovery();
+            connected = true;
             ready.resolve();
             continue;
           }
@@ -113,7 +227,7 @@ export class OpenCodeSessionHandle {
             (!event.location || event.location.directory === this.binding.directory) &&
             (!event.durable || event.durable.aggregateID === event.data.sessionID)
           )
-            await this.onEvent(event);
+            this.arrive(event);
         }
         if (!handshaken) throw Error("OpenCode stream closed before its greeting");
       } catch (error) {
@@ -122,9 +236,190 @@ export class OpenCodeSessionHandle {
         clearTimeout(cancel);
       }
       if (signal.aborted) break;
-      if (backoff) await delay(backoff, undefined, { signal });
+      this.interrupted();
+      if (backoff) await delay(backoff, undefined, { signal }).catch(() => {});
       backoff = backoff ? Math.min(8000, backoff * 2) : 1000;
     }
+  }
+  private run(work: () => Promise<void>) {
+    const next = this.serial.then(work).catch(() => {
+      /* One failed frame leaves the rest of the stream readable. */
+    });
+    this.serial = next;
+    return next;
+  }
+  private arrive(event: OpenCodeEvent) {
+    const recovery = this.recovery;
+    if (!recovery) return void this.run(() => this.onEvent(event));
+    if (recovery.buffer.length >= recoveryBufferLimit) {
+      recovery.buffer.length = 0;
+      recovery.overflowed = true;
+    } else recovery.buffer.push(event);
+  }
+  /** The stream ended. Evidence that only it could carry is now unknown until history supplies it. */
+  private interrupted() {
+    const pending = this.compaction;
+    if (!pending) return;
+    const result = observeCompaction(pending, { kind: "interrupted", at: Date.now() });
+    if (result) this.operation(result, "interrupted:" + this.generation);
+  }
+  private operation(result: ContextOperationObservation, source: string) {
+    this.emit(
+      this.envelope(
+        JSON.stringify([this.identity, "contextOperation", result.deliveryId, source]),
+        {
+          kind: "contextOperation",
+          result,
+        },
+      ),
+    );
+  }
+  private beginRecovery() {
+    const recovery = { buffer: [] as OpenCodeEvent[], overflowed: false };
+    this.recovery = recovery;
+    const generation = this.generation;
+    this.recovering = this.run(async () => {
+      try {
+        await this.recover(recovery, generation);
+      } finally {
+        // Anything that arrived while the merged result was applied is applied in arrival order.
+        for (;;) {
+          const rest = recovery.buffer.splice(0);
+          if (!rest.length) break;
+          for (const event of rest) await this.onEvent(event).catch(() => {});
+        }
+        if (this.recovery === recovery) this.recovery = null;
+      }
+    });
+  }
+  /** Resolves when the recovery read of the current stream generation has been applied. */
+  recovered() {
+    return this.recovering;
+  }
+  /** Reads durable history again while live events buffer, as after a resubscription. */
+  resync() {
+    if (!this.recovery) this.beginRecovery();
+    return this.recovering;
+  }
+  /** After a resume, lists the requests the service still waits on, by their native IDs. */
+  restoreRequests() {
+    return this.run(() => this.requestsAfterReconnect());
+  }
+  private async readPage(cursor: string | null) {
+    const response = v.parse(
+      page,
+      await this.request(
+        this.path("/message") + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""),
+      ),
+    );
+    return { rows: response.data, next: response.cursor.next ?? null };
+  }
+  private async recover(
+    recovery: { buffer: OpenCodeEvent[]; overflowed: boolean },
+    generation: number,
+  ) {
+    const merged = await recoverHistory({
+      lease: { identity: this.identity, database: this.facts.database, generation },
+      binding: this.binding,
+      installedCursor: { finals: this.finals, partials: this.partials, events: this.applied },
+      readPages: (cursor) => this.readPage(cursor),
+      bufferedEvents: () => recovery.buffer.splice(0),
+      get overflowed() {
+        return recovery.overflowed;
+      },
+    });
+    this.learn(merged.rows);
+    for (const write of this.writes.values())
+      if (!write.committed) {
+        const found = await this.findReceipt(write.prompt);
+        if (found) this.accept(write, found);
+      }
+    await this.requestsAfterReconnect();
+    for (const gap of merged.gaps)
+      this.emit(
+        this.envelope(JSON.stringify([this.identity, "gap", generation, gap.kind, gap.subject]), {
+          kind: "sessionObservation",
+          category: "history",
+          sourceId: JSON.stringify(["gap", generation, gap.kind, gap.subject]),
+          observedAt: Date.now(),
+          redactedSummary:
+            gap.kind === "delta"
+              ? "OpenCode stream gap: streamed progress was missed before the recovered message"
+              : gap.kind === "overflow"
+                ? "OpenCode stream gap: live events overflowed during recovery"
+                : "OpenCode history gap: a persisted page could not be read",
+        }),
+      );
+    for (const item of merged.items) {
+      const prompt = item.parentId ? this.prompts.get(item.parentId) : undefined;
+      if (!prompt || !item.publish || this.finals.get(item.key) === item.text) continue;
+      this.finals.set(item.key, item.text);
+      this.deliver(
+        this.envelope(JSON.stringify([this.identity, "history", item.key]), {
+          kind: "contentDelta",
+          attemptId: prompt.attemptId,
+          itemId: v.parse(NativeItemIdSchema, item.key),
+          role: item.role,
+          text: "",
+          finalText: item.text,
+        }),
+      );
+    }
+    for (const event of merged.events) await this.onEvent(event, merged.rows).catch(() => {});
+  }
+  /** Lists what the service still waits on. A request that vanished can no longer be answered. */
+  private async requestsAfterReconnect() {
+    const live = new Set<string>();
+    try {
+      const { data } = v.parse(
+        v.object({ data: v.array(v.unknown()) }),
+        await this.request(this.path("/permission")),
+      );
+      for (const raw of data) {
+        const p = v.safeParse(pendingPermission, raw);
+        if (!p.success) continue;
+        live.add(p.output.id);
+        if (!this.requests.has(p.output.id) && !this.waiting.has(p.output.id))
+          await this.onEvent({
+            id: "pending:" + p.output.id,
+            type: "permission.asked",
+            data: { ...p.output, id: v.parse(NativeItemIdSchema, p.output.id) },
+          });
+      }
+      const forms = v.parse(
+        v.object({ data: v.array(v.unknown()) }),
+        await this.request(this.path("/form")),
+      );
+      for (const raw of forms.data) {
+        const f = v.safeParse(pendingForm, raw);
+        if (!f.success) continue;
+        live.add(f.output.id);
+        if (!this.requests.has(f.output.id) && !this.waiting.has(f.output.id))
+          await this.onEvent({
+            id: "pending:" + f.output.id,
+            type: "form.created",
+            data: { ...f.output, id: v.parse(NativeItemIdSchema, f.output.id) },
+          });
+      }
+    } catch {
+      // Without the list nothing is known about the requests. They stay as they were.
+      return;
+    }
+    for (const [id, request] of this.requests)
+      if (!live.has(id)) {
+        this.requests.delete(id);
+        this.emit(
+          this.envelope(JSON.stringify([this.identity, "requestGone", id]), {
+            kind: "requestClosed",
+            attemptId: request.attemptId,
+            requestId: v.parse(NativeRequestIdSchema, id),
+          }),
+        );
+      }
+  }
+  /** True while the service still lists this request as waiting. */
+  requestOpen(id: string) {
+    return this.requests.has(id) && !this.controller.signal.aborted;
   }
   private emit(event: Event) {
     this.pending.push(event);
@@ -132,42 +427,65 @@ export class OpenCodeSessionHandle {
   }
   private async history() {
     const rows: unknown[] = [];
-    let cursor: string | undefined;
+    let cursor: string | null = null;
     const seen = new Set<string>();
     do {
-      const response = v.parse(
-        page,
-        await this.request(
-          this.path("/message") + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""),
-        ),
-      );
-      rows.push(...response.data);
-      cursor = response.cursor.next;
+      const response = await this.readPage(cursor);
+      rows.push(...response.rows);
+      cursor = response.next;
       if (cursor && seen.has(cursor)) throw Error("Repeated OpenCode history cursor");
       if (cursor) seen.add(cursor);
     } while (cursor);
     return rows;
   }
-  private links(rows: readonly unknown[], e: OpenCodeEvent): OpenCodeHistoryLink[] {
-    const links: OpenCodeHistoryLink[] = [];
-    const sourceId = e.data.assistantMessageID ?? e.data.inboxID ?? e.id;
+  private decoded(rows: readonly unknown[]) {
+    return rows.flatMap((raw) => {
+      const row = historyRow(raw);
+      return row ? [row] : [];
+    });
+  }
+  /** Records the relationships and results that native history states outright. */
+  private learn(rows: readonly OpenCodeHistoryRow[]) {
     for (const row of rows) {
-      const known = v.safeParse(projection, row);
-      if (!known.success) continue;
-      const item = known.output;
-      const assistant = e.data.assistantMessageID === item.id && item.type === "assistant";
+      if (row.type === "assistant" && row.parentID && this.prompts.has(row.parentID))
+        this.assistants.set(row.id, row.parentID);
+      const pending = this.compaction;
+      if (pending) {
+        const result = observeCompaction(pending, { kind: "history", row });
+        if (result) {
+          this.compaction = null;
+          this.operation(result, "history");
+        }
+      }
+    }
+  }
+  private links(rows: readonly OpenCodeHistoryRow[], e: OpenCodeEvent): OpenCodeHistoryLink[] {
+    const links: OpenCodeHistoryLink[] = [];
+    const sourceId = eventSource(e),
+      assistant = eventAssistant(e);
+    const source = { ...this.binding, eventId: e.id, sourceId };
+    for (const item of rows) {
+      if (!item.parentID || (item.type !== "assistant" && item.type !== "idle")) continue;
+      const assistantRow = assistant === item.id && item.type === "assistant";
       const explicit = item.sourceEventID === e.id && item.sourceID === sourceId;
-      if (!assistant && !explicit) continue;
-      const relationship =
-        explicit && item.executionID
-          ? { kind: "root" as const, nativeRootTurnId: item.executionID }
-          : { kind: "item" as const, nativeItemId: item.id };
+      if (!assistantRow && !explicit) continue;
+      const root = explicit && item.executionID;
       links.push({
-        source: { ...this.binding, eventId: e.id, sourceId },
-        relationship,
+        source,
+        relationship: root
+          ? { kind: "root", nativeRootTurnId: v.parse(NativeRootTurnIdSchema, root) }
+          : { kind: "item", nativeItemId: item.id },
         userItemId: item.parentID,
       });
     }
+    // A relationship history stated earlier still holds when a later page no longer repeats it.
+    const known = assistant ? this.assistants.get(assistant) : undefined;
+    if (assistant && known && !links.length)
+      links.push({
+        source,
+        relationship: { kind: "item", nativeItemId: assistant },
+        userItemId: known,
+      });
     return links;
   }
   private deliver(event: Event) {
@@ -185,16 +503,92 @@ export class OpenCodeSessionHandle {
     if (write && !write.committed) write.buffered.push(event);
     else this.emit(event);
   }
-  private async onEvent(e: OpenCodeEvent) {
+  /** Transient frames of a message whose owner is already known need no further history read. */
+  private needsHistory(e: OpenCodeEvent) {
+    if (e.type.startsWith("session.inbox.")) return this.observations.size > 0;
+    const assistant = eventAssistant(e);
+    if (assistant && this.assistants.has(assistant))
+      return !/\.(delta|progress|started)$/.test(e.type) && this.observations.size > 0;
+    return true;
+  }
+  private async onEvent(e: OpenCodeEvent, known?: readonly OpenCodeHistoryRow[]) {
     const observedAt = Date.now();
-    let rows: unknown[] = [];
-    if (this.observations.size || !e.type.startsWith("session.inbox.")) {
+    let rows: readonly OpenCodeHistoryRow[] = known ?? [];
+    if (!known && this.needsHistory(e)) {
       try {
-        rows = await this.history();
+        rows = this.decoded(await this.history());
       } catch {
         /* Missing history leaves session evidence intact. */
       }
     }
+    this.learn(rows);
+    this.promote(rows);
+    if (this.compactionEvent(e, observedAt)) {
+      this.applied.add(e.id);
+      return;
+    }
+    const assistant = eventAssistant(e);
+    const frame: OpenCodeNativeFrame = {
+      binding: this.binding,
+      lease: this.identity,
+      source: { kind: "event", event: e },
+      observedAt,
+      historyLinks: this.links(rows, e),
+      ...(this.root && { root: this.root }),
+      requests: new Map([...this.requests].map(([id, r]) => [id, r.attemptId])),
+      ...(assistant &&
+        e.data.ordinal !== undefined && {
+          contentItemId: v.parse(
+            NativeItemIdSchema,
+            contentKey(
+              assistant,
+              e.data.ordinal,
+              e.type.startsWith("session.reasoning.") ? "reasoning" : "assistant",
+            ),
+          ),
+        }),
+    };
+    const result = translateOpenCodeFrame(frame, this.state);
+    this.state = result.state;
+    this.applied.add(e.id);
+    if (result.conflict) {
+      if (!this.reportedConflicts.has(e.id)) {
+        this.reportedConflicts.add(e.id);
+        this.emit(
+          this.envelope(JSON.stringify([this.identity, e.id, "protocolError"]), {
+            kind: "sessionObservation",
+            category: "other",
+            sourceId: e.id,
+            observedAt,
+            redactedSummary: "OpenCode protocolError: conflicting event ID",
+          }),
+        );
+      }
+      return;
+    }
+    for (const item of result.events) {
+      const p = item.payload;
+      if (p.kind === "sessionObservation") {
+        this.observations.set(e.id, { event: e, item });
+        if ((e.type === "permission.asked" || e.type === "form.created") && e.data.id)
+          this.waiting.set(e.data.id, e);
+      }
+      if (p.kind === "contentDelta") {
+        if (p.finalText !== null) {
+          if (this.finals.get(p.itemId) === p.finalText) continue;
+          this.finals.set(p.itemId, p.finalText);
+        } else this.partials.set(p.itemId, (this.partials.get(p.itemId) ?? "") + p.text);
+      }
+      if (p.kind === "roundStarted") this.root = p.nativeRootTurnId;
+      if (p.kind === "requestOpened") this.track(e, p.attemptId);
+      if (p.kind === "requestClosed") this.requests.delete(p.requestId);
+      this.deliver(item);
+      if (p.kind === "usageUpdated" && e.data.files?.length && assistant)
+        await this.fileChanges(assistant, p.attemptId);
+    }
+  }
+  /** Gives a stored session observation its attempt once native history names the relationship. */
+  private promote(rows: readonly OpenCodeHistoryRow[]) {
     for (const observation of this.observations.values()) {
       const { item, event } = observation;
       const links = this.links(rows, event),
@@ -218,47 +612,93 @@ export class OpenCodeSessionHandle {
         },
       });
       observation.lastLink = link;
-    }
-    const frame: OpenCodeNativeFrame = {
-      binding: this.binding,
-      lease: this.identity,
-      source: { kind: "event", event: e },
-      observedAt,
-      historyLinks: this.links(rows, e),
-      ...(e.data.assistantMessageID &&
-        e.data.ordinal !== undefined && {
-          contentItemId: v.parse(
-            NativeItemIdSchema,
-            JSON.stringify([e.data.assistantMessageID, e.data.ordinal, e.type.split(".")[1]]),
-          ),
-        }),
-    };
-    const result = translateOpenCodeFrame(frame, this.state);
-    this.state = result.state;
-    if (result.conflict) {
-      if (!this.reportedConflicts.has(e.id)) {
-        this.reportedConflicts.add(e.id);
-        this.emit({
-          family: "opencode",
-          instanceId: this.binding.instanceId,
-          sessionId: this.binding.nativeSessionId,
-          epoch: this.binding.epoch,
-          eventId: JSON.stringify([this.identity, e.id, "protocolError"]),
-          payload: {
-            kind: "sessionObservation",
-            category: "other",
-            sourceId: e.id,
-            observedAt,
-            redactedSummary: "OpenCode protocolError: conflicting event ID",
-          },
-        });
+      // A request that waited for its owner opens once history names the message it came from.
+      const waiting = this.waiting.get(event.data.id ?? "");
+      if (waiting && link.relationship.kind === "item") {
+        this.waiting.delete(event.data.id ?? "");
+        this.open(waiting, prompt.attemptId, JSON.stringify([item.eventId, "open"]));
       }
-      return;
     }
-    for (const item of result.events) {
-      if (item.payload.kind === "sessionObservation")
-        this.observations.set(e.id, { event: e, item });
-      this.deliver(item);
+  }
+  private track(e: OpenCodeEvent, attemptId: AttemptId) {
+    const id = e.data.id;
+    if (!id) return;
+    if (e.type === "permission.asked") {
+      const native = v.safeParse(pendingPermission, e.data);
+      if (native.success)
+        this.requests.set(id, { kind: "permission", attemptId, native: native.output });
+    } else {
+      const native = v.safeParse(pendingForm, e.data);
+      if (native.success) this.requests.set(id, { kind: "form", attemptId, native: native.output });
+    }
+  }
+  private open(e: OpenCodeEvent, attemptId: AttemptId, eventId: string) {
+    const id = e.data.id;
+    if (!id) return;
+    const opened =
+      e.type === "permission.asked" && e.data.action
+        ? approvalRequest({
+            action: e.data.action,
+            resources: e.data.resources ?? [],
+            save: e.data.save,
+            source: e.data.source,
+          })
+        : e.data.questions
+          ? questionRequest({ questions: e.data.questions })
+          : null;
+    if (!opened) return;
+    this.track(e, attemptId);
+    this.deliver(
+      this.envelope(eventId, {
+        kind: "requestOpened",
+        attemptId,
+        requestId: v.parse(NativeRequestIdSchema, id),
+        ...opened,
+      }),
+    );
+  }
+  /** Start is matched by input ID. An end that names only the session cannot settle a delivery. */
+  private compactionEvent(e: OpenCodeEvent, observedAt: number) {
+    const pending = this.compaction;
+    if (!pending || !e.type.startsWith("session.compaction.")) return false;
+    if (e.type === "session.compaction.started" && e.data.inputID === pending.inputId) {
+      pending.started = true;
+      return true;
+    }
+    if (e.type === "session.compaction.ended" && this.compaction === pending) {
+      const result = observeCompaction(pending, { kind: "sessionEnd", at: observedAt });
+      if (result) this.operation(result, e.id);
+    }
+    return false;
+  }
+  /** A step names changed paths. The structured diff of that message says how each one changed. */
+  private async fileChanges(assistant: NativeItemId, attemptId: AttemptId) {
+    if (this.diffed.has(assistant)) return;
+    this.diffed.add(assistant);
+    try {
+      const { data } = v.parse(
+        diffList,
+        await this.request(this.path("/diff?messageID=" + encodeURIComponent(assistant))),
+      );
+      for (const [index, file] of data.entries())
+        this.deliver(
+          this.envelope(JSON.stringify([this.identity, "diff", assistant, index]), {
+            kind: "fileChanged",
+            itemId: assistant,
+            attemptId,
+            path: file.path,
+            change:
+              file.status === "added"
+                ? "created"
+                : file.status === "renamed"
+                  ? "moved"
+                  : file.status,
+            destination: file.destination ?? null,
+            patch: file.patch ?? null,
+          }),
+        );
+    } catch {
+      /* A path hint without a readable diff is not a change record. */
     }
   }
   async *events() {
@@ -272,18 +712,34 @@ export class OpenCodeSessionHandle {
       await this.wake.promise;
     }
   }
+  private frame(prompt: FrozenPrompt, receipt: NonNullable<ReturnType<typeof nativeReceipt>>) {
+    return {
+      lease: this.identity,
+      binding: this.binding,
+      observedAt: Date.now(),
+      historyLinks: [],
+      source: { kind: "http", frozenItemId: prompt.itemId, receipt },
+    } satisfies OpenCodeNativeFrame;
+  }
+  private accept(write: Write, raw: unknown) {
+    const receipt = nativeReceipt(raw);
+    if (!receipt) return false;
+    const f = this.frame(write.prompt, receipt);
+    if (!correlate(f, this.state).length) return false;
+    const result = translateOpenCodeFrame(f, this.state);
+    this.state = result.state;
+    if (write.committed) return true;
+    write.committed = true;
+    // A steer's HTTP result is persisted as submitted. Only its inboxID event proves a read.
+    if (write.command.kind === "deliverInput") for (const e of result.events) this.emit(e);
+    for (const e of write.buffered) this.emit(e);
+    write.buffered = [];
+    return true;
+  }
   private async findReceipt(prompt: FrozenPrompt) {
     const matches = (raw: unknown) => {
       const receipt = nativeReceipt(raw);
-      if (!receipt) return null;
-      const frame: OpenCodeNativeFrame = {
-        lease: this.identity,
-        binding: this.binding,
-        observedAt: Date.now(),
-        historyLinks: [],
-        source: { kind: "http", frozenItemId: prompt.itemId, receipt },
-      };
-      return correlate(frame, this.state).length ? receipt : null;
+      return receipt && correlate(this.frame(prompt, receipt), this.state).length ? receipt : null;
     };
     try {
       const inbox = v.parse(
@@ -313,59 +769,147 @@ export class OpenCodeSessionHandle {
         id,
         type,
         sessionID: this.binding.nativeSessionId,
-        delivery: "steer",
-        payload: { text, files, skills, agents },
+        delivery: prompt.delivery ?? "steer",
+        payload: {
+          text,
+          ...(files !== undefined && { files }),
+          ...(skills !== undefined && { skills }),
+          ...(agents !== undefined && { agents }),
+        },
       });
     } catch {
       return null;
     }
   }
-  async inspect(
-    c: Extract<AdapterCommand, { kind: "inspect" }>,
-  ): Promise<AdapterCallResult<InvocationResult>> {
+  async inspect(c: Extract<AdapterCommand, { kind: "inspect" }>): Promise<Result> {
     const write = this.writes.get(c.deliveryId);
     if (!write || write.prompt.subject !== c.subject || write.prompt.attemptId !== c.attemptId)
-      return { kind: "ok", value: { kind: "inspection", result: { kind: "unknown" } } };
+      return ok({ kind: "inspection", result: { kind: "unknown" } });
     const found = write.committed || (await this.findReceipt(write.prompt));
-    return {
-      kind: "ok",
-      value: {
-        kind: "inspection",
-        result: found ? { kind: "found", nativeId: write.prompt.itemId } : { kind: "unknown" },
-      },
-    };
+    return ok({
+      kind: "inspection",
+      result: found ? { kind: "found", nativeId: write.prompt.itemId } : { kind: "unknown" },
+    });
   }
-  async readHistory(): Promise<AdapterCallResult<InvocationResult>> {
+  /** The native executions of this session in history order, each with the user item it answers. */
+  private executions(rows: readonly OpenCodeHistoryRow[]) {
+    const seen = new Map<string, { parent: NativeItemId; end: OpenCodeHistoryRow | null }>();
+    for (const row of rows) {
+      if (!row.executionID || !row.parentID) continue;
+      const prior = seen.get(row.executionID);
+      if (prior && prior.parent !== row.parentID) throw Error("Ambiguous OpenCode execution");
+      const end = row.type === "idle" && row.time?.completed !== undefined ? row : null;
+      seen.set(row.executionID, { parent: row.parentID, end: end ?? prior?.end ?? null });
+    }
+    return seen;
+  }
+  async readHistory(target: NativeRootTurnId | null, deliveryId?: DeliveryId): Promise<Result> {
     try {
-      return {
-        kind: "ok",
-        value: { kind: "history", rows: v.parse(v.array(json), await this.history()), next: null },
-      };
+      const raw = await this.history();
+      if (target === null)
+        return ok({ kind: "history", rows: v.parse(v.array(json), raw), next: null });
+      const rows = this.decoded(raw);
+      const execution = this.executions(rows).get(target);
+      // The caller names the delivery and root it recorded for this attempt. Its native user item
+      // is derived from that delivery, so later history can attach this attempt's facts again.
+      const itemId = deliveryId && v.parse(NativeItemIdSchema, "msg_" + hex(deliveryId));
+      if (itemId && deliveryId && execution?.parent === itemId && !this.prompts.has(itemId)) {
+        this.prompts.set(itemId, {
+          itemId,
+          deliveryId,
+          attemptId: this.attemptId,
+          // A recovered binding does not know the host message. An input never reports it.
+          messageId: v.parse(MessageIdSchema, deliveryId),
+          subject: "input",
+          text: "",
+        });
+        this.root = target;
+        this.learn(rows);
+        this.promote(rows);
+      }
+      // An execution with no persisted end is still running, or its outcome is not known here.
+      if (!execution?.end) return ok({ kind: "history", rows: [], next: null });
+      const end = execution.end,
+        endedAt = end.time?.completed ?? Date.now();
+      const type =
+        end.outcome === "failed"
+          ? "session.execution.failed"
+          : end.outcome === "interrupted"
+            ? "session.execution.interrupted"
+            : "session.execution.succeeded";
+      const outcome = endOutcome({
+        id: end.id,
+        type,
+        data: {
+          sessionID: this.binding.nativeSessionId,
+          reason: end.reason,
+          ...(end.outcome === "failed" && { error: { type: end.reason ?? "unknown" } }),
+        },
+      });
+      this.root = target;
+      this.pending.unshift(
+        this.envelope(JSON.stringify([this.identity, "history-end", target]), {
+          kind: "roundEnded",
+          attemptId: this.attemptId,
+          nativeRootTurnId: target,
+          endedAt,
+          endTimeEvidence: {
+            source: "executorReported",
+            executorEndedAt: endedAt,
+            environmentObservedAt: Date.now(),
+          },
+          outcome,
+        }),
+      );
+      this.wake.resolve();
+      return ok({ kind: "history", rows: v.parse(v.array(json), [end]), next: null });
     } catch {
-      return {
-        kind: "rejected",
-        reason: "operationRejected",
-        message: "OpenCode history unavailable",
-      };
+      return denied("operationRejected", "OpenCode history unavailable");
     }
   }
-  async send(c: Send): Promise<AdapterCallResult<InvocationResult>> {
-    if (c.attemptId !== this.attemptId)
-      return { kind: "rejected", reason: "invalidState", message: null };
-    if (
-      (c.kind === "steer" && c.mode !== "insertCurrent") ||
-      c.input.attachments.length ||
-      c.input.references.length
-    )
-      return { kind: "rejected", reason: "unsupported", message: null };
+  /** Stored bytes become a URI the service can read. Bytes that no longer match are not sent. */
+  private async files(
+    attachments: Send["input"]["attachments"],
+    carriers: readonly AdapterAttachment[] = [],
+  ): Promise<PromptFile[] | null> {
+    const files: PromptFile[] = [];
+    for (const reference of attachments) {
+      const carrier = carriers.find((c) => Bun.deepEquals(c.reference, reference));
+      if (!carrier) return null;
+      const bytes = await Bun.file(carrier.path)
+        .bytes()
+        .catch(() => null);
+      if (
+        !bytes ||
+        bytes.length !== carrier.byteLength ||
+        new Bun.CryptoHasher("sha256").update(bytes).digest("hex") !== carrier.digest
+      )
+        return null;
+      // A remote service cannot open a path on this machine, so it receives the bytes themselves.
+      files.push({
+        uri: this.facts.local
+          ? pathToFileURL(carrier.path).href
+          : `data:${carrier.mediaType};base64,${Buffer.from(bytes).toString("base64")}`,
+        mime: carrier.mediaType,
+      });
+    }
+    return files;
+  }
+  async send(c: Send): Promise<Result> {
+    if (c.attemptId !== this.attemptId) return denied("invalidState");
+    if (c.kind === "steer" && c.mode === "restartCurrent") return denied("unsupported");
+    if (c.input.references.length) return denied("unsupported");
     const old = this.writes.get(c.deliveryId);
     if (old)
       return !Bun.deepEquals(old.command, c)
-        ? { kind: "rejected", reason: "idConflict", message: null }
+        ? denied("idConflict")
         : old.committed
-          ? { kind: "ok", value: { kind: "written", deliveryId: c.deliveryId } }
+          ? ok({ kind: "written", deliveryId: c.deliveryId })
           : uncertain;
-    const itemId = v.parse(NativeItemIdSchema, "msg_" + c.deliveryId.replaceAll("-", ""));
+    const files = await this.files(c.input.attachments, c.carriers);
+    if (!files) return denied("invalidState", "Attachment bytes are unavailable or changed");
+    const itemId = v.parse(NativeItemIdSchema, "msg_" + hex(c.deliveryId));
+    const delivery = c.kind === "steer" && c.mode === "queueNext" ? "queue" : "steer";
     const prompt: FrozenPrompt = {
       itemId,
       attemptId: c.attemptId,
@@ -373,53 +917,463 @@ export class OpenCodeSessionHandle {
       messageId: c.input.id,
       text: c.input.text,
       subject: c.kind === "steer" ? "steer" : "input",
+      ...(delivery === "queue" && { delivery }),
+      ...(files.length && { files }),
     };
     const write: Write = { command: c, prompt, buffered: [], committed: false };
     this.writes.set(c.deliveryId, write);
     this.prompts.set(itemId, prompt);
-    const body = { id: itemId, text: c.input.text, delivery: "steer" };
-    const frame = (
-      receipt: NonNullable<ReturnType<typeof nativeReceipt>>,
-    ): OpenCodeNativeFrame => ({
-      lease: this.identity,
-      binding: this.binding,
-      observedAt: Date.now(),
-      historyLinks: [],
-      source: { kind: "http", frozenItemId: itemId, receipt },
-    });
-    const accept = (raw: unknown) => {
-      const receipt = nativeReceipt(raw);
-      if (!receipt) return false;
-      const f = frame(receipt);
-      if (!correlate(f, this.state).length) return false;
-      const result = translateOpenCodeFrame(f, this.state);
-      this.state = result.state;
-      write.committed = true;
-      // A steer's HTTP result is persisted as submitted. Only its inboxID event proves a read.
-      if (c.kind === "deliverInput") for (const e of result.events) this.emit(e);
-      for (const e of write.buffered) this.emit(e);
-      write.buffered = [];
-      return true;
-    };
+    const body = { id: itemId, text: c.input.text, delivery, ...(files.length && { files }) };
     try {
       const response = v.parse(
         v.object({ data: v.unknown() }),
         await this.request(this.path("/prompt"), body),
       );
-      if (accept(response.data))
-        return { kind: "ok", value: { kind: "written", deliveryId: c.deliveryId } };
+      if (this.accept(write, response.data))
+        return ok({ kind: "written", deliveryId: c.deliveryId });
     } catch {
       /* A lost response can still have committed the frozen item. */
     }
     const found = await this.findReceipt(prompt);
-    if (found && accept(found))
-      return { kind: "ok", value: { kind: "written", deliveryId: c.deliveryId } };
+    if (found && this.accept(write, found))
+      return ok({ kind: "written", deliveryId: c.deliveryId });
     return uncertain;
+  }
+  /** Interrupts only an execution this attempt was proved to own. */
+  async stop(c: Extract<AdapterCommand, { kind: "stop" }>): Promise<Result> {
+    if (c.attemptId !== this.attemptId || !this.root) return denied("invalidState");
+    try {
+      const reply = v.parse(
+        v.object({ interrupted: v.boolean() }),
+        await this.request(this.path("/interrupt"), {}),
+      );
+      return reply.interrupted
+        ? ok({ kind: "written", deliveryId: c.deliveryId })
+        : denied("operationRejected", "OpenCode reported no running execution");
+    } catch {
+      return denied("unsafeToRetry", "OpenCode interrupt could not be confirmed");
+    }
+  }
+  async answer(c: Extract<AdapterCommand, { kind: "deliverAnswer" }>): Promise<Result> {
+    const request = this.requests.get(c.requestId);
+    if (
+      !request ||
+      c.answer.attemptId !== c.attemptId ||
+      c.answer.deliveryId !== c.deliveryId ||
+      request.attemptId !== c.attemptId
+    )
+      return denied("requestExpired");
+    if (c.answer.content.kind !== "message" || !c.reply) return denied("unsupported");
+    let body: unknown;
+    if (request.kind === "permission") {
+      const choices = approvalRequest(request.native).approval?.choices ?? [];
+      const reply = c.reply;
+      if (reply.kind !== "approval" || !choices.some((choice) => Bun.deepEquals(choice, reply)))
+        return denied("unsupported");
+      if (reply.choiceKey === "session") {
+        // This session only is a host rule: the exact resources are allowed, then this request once.
+        const { data } = v.parse(sessionInfo, await this.request(this.path("")));
+        const rules = [
+          ...request.native.resources.map((resource) => ({
+            action: request.native.action,
+            resource,
+            effect: "allow",
+          })),
+          ...data.permissions,
+        ];
+        const saved = v.parse(
+          sessionInfo,
+          await this.request(this.path(""), { permissions: rules }, "PATCH"),
+        );
+        if (!Bun.deepEquals(saved.data.permissions, rules))
+          return denied("operationRejected", "OpenCode did not save the session rule");
+      }
+      body = { decision: reply.choiceKey === "session" ? "once" : reply.choiceKey };
+    } else {
+      const reply = c.reply,
+        questions = request.native.questions;
+      if (reply.kind !== "question" || reply.answers.length !== questions.length)
+        return denied("unsupported");
+      const answers = new Map(reply.answers.map((a) => [a.questionKey, a.answer]));
+      if (
+        !questions.every((q) => {
+          const a = answers.get(q.key);
+          return a !== undefined && (!q.options?.length || q.options.includes(a));
+        })
+      )
+        return denied("unsupported");
+      body = { answers: Object.fromEntries(answers) };
+    }
+    let status: number;
+    try {
+      ({ status } = await this.http(
+        "POST",
+        this.path(`/${request.kind}/${encodeURIComponent(c.requestId)}/reply`),
+        body,
+      ));
+    } catch {
+      return denied("unsafeToRetry", "OpenCode answer could not be confirmed");
+    }
+    if (status === 404) {
+      this.requests.delete(c.requestId);
+      return denied("requestExpired");
+    }
+    if (status !== 204) return denied("operationRejected", "OpenCode refused the answer");
+    // The 204 belongs to this call: the service took this decision for this request.
+    this.emit(
+      this.envelope(JSON.stringify([this.identity, "answer", c.deliveryId]), {
+        kind: "deliveryReceived",
+        deliveryId: c.deliveryId,
+        attemptId: c.attemptId,
+        receipt: {
+          kind: "answer",
+          sessionId: this.binding.nativeSessionId,
+          requestId: c.requestId,
+        },
+      }),
+    );
+    return ok({ kind: "written", deliveryId: c.deliveryId });
+  }
+  /** Writes the selected mode as rules on this session. Tools already running keep their scope. */
+  async setPermission(c: Extract<AdapterCommand, { kind: "setPermission" }>): Promise<Result> {
+    const order = ["ask", "edits", "open"];
+    if (
+      !order.includes(c.selected) ||
+      order.indexOf(c.selected) > order.indexOf(this.facts.permission.ceiling)
+    )
+      return denied("unsupported", "Mode is above this instance's ceiling");
+    const rules = permissionRules(c.selected);
+    try {
+      const { data } = v.parse(
+        sessionInfo,
+        await this.request(this.path(""), { permissions: rules }, "PATCH"),
+      );
+      if (!Bun.deepEquals(data.permissions, rules))
+        return denied("operationRejected", "OpenCode did not confirm the rules");
+    } catch {
+      return denied("unsafeToRetry", "OpenCode permission change could not be confirmed");
+    }
+    this.emit(
+      this.envelope(JSON.stringify([this.identity, "permission", c.deliveryId]), {
+        kind: "permissionApplied",
+        attemptId: this.attemptId,
+        effectiveAt: "nextTool",
+        toolId: null,
+        mode: c.selected,
+        enforcement: "native",
+      }),
+    );
+    return ok({ kind: "service", result: { selected: c.selected, effectiveAt: "nextTool" } });
+  }
+  /** Switches the model of later provider calls. The step already sent keeps its model. */
+  async applyModel(model: SessionSetup["model"]): Promise<{ id: string; variant: string | null }> {
+    const variant = typeof model.options.variant === "string" ? model.options.variant : null;
+    if (model.id === "default" && variant === null)
+      return (this.model ??= { id: "default", variant });
+    const reply = v.parse(
+      v.object({
+        data: v.object({ model: v.object({ id: v.string(), variant: v.nullable(v.string()) }) }),
+      }),
+      await this.request(this.path("/model"), { modelID: model.id, variant }),
+    );
+    if (reply.data.model.id !== model.id || reply.data.model.variant !== variant)
+      throw Error("OpenCode confirmed a different model");
+    this.model = reply.data.model;
+    return this.model;
+  }
+  async changeModel(model: SessionSetup["model"]): Promise<Result> {
+    try {
+      await this.applyModel(model);
+      return ok({ kind: "service", result: { model, effectiveAt: "nextTurn" } });
+    } catch (error) {
+      return denied(
+        "operationRejected",
+        error instanceof Error ? error.message : "OpenCode refused the model",
+      );
+    }
+  }
+  async quiet() {
+    const reply = v.parse(
+      v.object({ data: v.object({ active: v.boolean() }) }),
+      await this.request(this.path("/active")),
+    );
+    return !reply.data.active;
+  }
+  /** Copies history up to and including the selected execution into a session of its own. */
+  async fork(target: NativeRootTurnId | null): Promise<Result> {
+    try {
+      if (!(await this.quiet())) return denied("invalidState", "OpenCode session is running");
+      const rows = this.decoded(await this.history());
+      let before: NativeItemId | undefined;
+      if (target !== null) {
+        const execution = this.executions(rows).get(target);
+        if (!execution) return denied("notFound", "Round is not in OpenCode history");
+        const at = rows.findIndex((row) => row.id === execution.parent);
+        // The exclusive boundary is the first user item after the selected round.
+        before = rows.slice(at + 1).find((row) => row.type === "user")?.id;
+      }
+      const { data } = v.parse(
+        sessionInfo,
+        await this.request(this.path("/fork"), before === undefined ? {} : { before }),
+      );
+      if (
+        data.id === this.binding.nativeSessionId ||
+        data.location.directory !== this.binding.directory
+      )
+        return denied("operationRejected", "OpenCode returned a foreign fork");
+      return ok({ kind: "nativeBinding", nativeSessionId: data.id });
+    } catch {
+      return denied("unsafeToRetry", "OpenCode fork could not be confirmed");
+    }
+  }
+  /**
+   * Stages the conversation boundary with files=false, then commits it. Files are restored by the
+   * host's checkpoints, so the native revert never touches the working tree.
+   */
+  async rewind(
+    c: Extract<AdapterCommand, { kind: "rewind" }>,
+    mayWrite: () => boolean,
+  ): Promise<Result> {
+    const outcome = (value: "succeeded" | "failed" | "unknown") =>
+      ok({ kind: "rewind", outcome: value });
+    const roots = async () => {
+      const rows = this.decoded(await this.history());
+      return { rows, executions: this.executions(rows) };
+    };
+    const target = c.roots.slice(0, c.keep);
+    const tail = (seen: string[], expected: readonly string[]) =>
+      Bun.deepEquals(seen.slice(Math.max(0, seen.length - expected.length)), [...expected]);
+    let staged = false;
+    try {
+      const before = await roots(),
+        seen = [...before.executions.keys()];
+      if (tail(seen, target) && !c.roots.slice(c.keep).some((root) => before.executions.has(root)))
+        return outcome("succeeded");
+      if (c.inspectOnly) return outcome("unknown");
+      const first = c.roots[c.keep],
+        boundary = first === undefined ? undefined : before.executions.get(first)?.parent;
+      if (!tail(seen, c.roots) || !boundary || !mayWrite() || !(await this.quiet()))
+        return outcome("failed");
+      const stage = v.parse(
+        sessionInfo,
+        await this.request(this.path("/revert"), { messageID: boundary, files: false }),
+      );
+      staged = true;
+      if (stage.data.revert?.messageID !== boundary || !mayWrite()) {
+        await this.request(this.path("/revert"), undefined, "DELETE");
+        return outcome("failed");
+      }
+      await this.request(this.path("/revert/commit"), {});
+      const after = await roots();
+      return outcome(
+        c.roots.slice(c.keep).some((root) => after.executions.has(root)) ? "unknown" : "succeeded",
+      );
+    } catch {
+      return outcome(staged ? "unknown" : "failed");
+    }
+  }
+  /** The 200 is an inbox receipt for the preallocated item. Completion needs evidence of its own. */
+  async compact(
+    deliveryId: DeliveryId,
+    request: { instructions: string | null; threadId?: ThreadId },
+  ): Promise<
+    AdapterCallResult<{
+      kind: "contextOperation";
+      result: Extract<ContextOperationObservation, { action: "compact" }>;
+    }>
+  > {
+    // The compact route carries no instruction field, so a custom instruction is never written.
+    if (request.instructions !== null)
+      return denied("unsupported", "OpenCode compaction takes no custom instructions");
+    const threadId = request.threadId;
+    if (!threadId || this.compaction) return denied("invalidState");
+    const inputId = "msg_" + hex(deliveryId);
+    const pending: PendingCompaction = { inputId, deliveryId, threadId, started: false };
+    const accepted = () => {
+      this.compaction = pending;
+      return {
+        kind: "ok",
+        value: {
+          kind: "contextOperation",
+          result: {
+            action: "compact",
+            threadId,
+            deliveryId,
+            state: { kind: "accepted", acceptedAt: Date.now() },
+          },
+        },
+      } as const;
+    };
+    const matches = (raw: unknown) => {
+      const receipt = v.safeParse(compactionReceipt, { data: raw });
+      return (
+        receipt.success &&
+        receipt.output.data.id === inputId &&
+        receipt.output.data.sessionID === this.binding.nativeSessionId
+      );
+    };
+    try {
+      const reply = v.parse(
+        v.object({ data: v.unknown() }),
+        await this.request(this.path("/compact"), { id: inputId, delivery: "steer" }),
+      );
+      if (matches(reply.data)) return accepted();
+    } catch {
+      /* A lost response can still have queued the item. */
+    }
+    try {
+      const inbox = v.parse(
+        v.object({ data: v.array(v.unknown()) }),
+        await this.request(this.path("/inbox")),
+      );
+      if (inbox.data.some(matches)) return accepted();
+    } catch {
+      /* The item is then looked for when history is next read. */
+    }
+    this.compaction = pending;
+    return denied("unsafeToRetry", "OpenCode compaction receipt could not be confirmed");
+  }
+  /**
+   * Creates the fresh session under an ID derived from the delivery, so a retry finds the session
+   * the first try created instead of creating a second one.
+   */
+  async clear(
+    deliveryId: DeliveryId,
+    threadId: ThreadId | undefined,
+  ): Promise<
+    AdapterCallResult<{
+      kind: "contextOperation";
+      result: Extract<ContextOperationObservation, { action: "clear" }>;
+    }>
+  > {
+    if (!threadId) return denied("invalidState");
+    const nativeSessionId = v.parse(NativeSessionIdSchema, "ses_" + hex(deliveryId));
+    this.pendingClear = { deliveryId, nativeSessionId };
+    try {
+      const current = v.parse(sessionInfo, await this.request(this.path("")));
+      const verify = (raw: unknown) => {
+        const { data } = v.parse(sessionInfo, raw);
+        return (
+          data.id === nativeSessionId &&
+          data.location.directory === this.binding.directory &&
+          Bun.deepEquals(data.permissions, current.data.permissions)
+        );
+      };
+      const existing = await this.http("GET", this.path("", nativeSessionId));
+      if (existing.status === 200) {
+        if (!verify(existing.value))
+          return denied("idConflict", "The allocated OpenCode session belongs to another target");
+      } else if (existing.status !== 404) return denied("unsafeToRetry");
+      else if (
+        !verify(
+          await this.request("/api/session", {
+            id: nativeSessionId,
+            title: this.facts.title,
+            location: { directory: this.binding.directory },
+            permissions: current.data.permissions,
+          }),
+        )
+      )
+        return denied("operationRejected", "OpenCode returned a different session");
+    } catch {
+      return denied("unsafeToRetry", "OpenCode session creation could not be confirmed");
+    }
+    return {
+      kind: "ok",
+      value: {
+        kind: "contextOperation",
+        result: {
+          action: "clear",
+          threadId,
+          deliveryId,
+          state: { kind: "completed", completedAt: Date.now(), nativeSessionId },
+        },
+      },
+    };
+  }
+  /** Registers this attempt's tools as one MCP server the service connects to at this directory. */
+  async provideTools(
+    tools: readonly { name: string; configuration: AdapterJsonValue }[],
+  ): Promise<Result> {
+    if (!this.facts.local)
+      return denied("unsupported", "A remote OpenCode service cannot reach this environment");
+    const bridge = openToolBridge(tools);
+    if (!bridge) return denied("unsupported", "Unknown tool configuration");
+    this.bridge?.close();
+    this.bridge = bridge;
+    try {
+      const reply = v.parse(
+        v.object({ data: v.object({ name: v.string(), status: v.string() }) }),
+        await this.request("/api/experimental/mcp", {
+          name: bridge.name,
+          config: { type: "remote", url: bridge.url, headers: bridge.headers },
+        }),
+      );
+      if (reply.data.name !== bridge.name)
+        return denied("operationRejected", "OpenCode registered a different tool server");
+      return ok({
+        kind: "service",
+        result: {
+          registered: true,
+          connection: reply.data.status,
+          tools: tools.map((t) => t.name),
+        },
+      });
+    } catch {
+      return denied("unsafeToRetry", "OpenCode tool registration could not be confirmed");
+    }
+  }
+  /** Session totals as the service keeps them. Step counts arrive as events of their own. */
+  async usage(kind: "usage" | "cost"): Promise<Result> {
+    try {
+      const { data } = v.parse(
+        v.object({
+          data: v.object({
+            id: NativeSessionIdSchema,
+            cost: v.optional(v.number()),
+            tokens: v.optional(
+              v.object({
+                input: v.optional(v.number()),
+                output: v.optional(v.number()),
+                reasoning: v.optional(v.number()),
+                cache: v.optional(
+                  v.object({ read: v.optional(v.number()), write: v.optional(v.number()) }),
+                ),
+              }),
+            ),
+          }),
+        }),
+        await this.request(this.path("")),
+      );
+      if (kind === "cost")
+        return ok({
+          kind: "service",
+          result: {
+            scope: "session",
+            nativeSessionId: data.id,
+            amounts:
+              data.cost === undefined
+                ? []
+                : [{ amount: data.cost, currency: "USD", priceSource: "reported" }],
+          },
+        });
+      return ok({
+        kind: "service",
+        result: {
+          scope: "session",
+          nativeSessionId: data.id,
+          counters: usageCounters(data.tokens),
+        },
+      });
+    } catch {
+      return denied("operationRejected", "OpenCode session totals unavailable");
+    }
   }
   close(reason: CloseReason) {
     this.closing ??= (async () => {
       this.controller.abort();
       this.wake.resolve();
+      this.bridge?.close();
       await this.stream;
       await this.lease.release(reason === "shutdown");
     })();

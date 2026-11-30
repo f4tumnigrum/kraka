@@ -154,6 +154,7 @@ async function performClear(
         capability: "clearSession",
         action: "clear",
         target: null,
+        threadId: operation.threadId,
         deliveryId: operation.deliveryId,
       }).then((r) =>
         r?.kind === "contextOperation" && r.result.state.kind !== "accepted" ? r.result : observed,
