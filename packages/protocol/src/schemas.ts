@@ -62,6 +62,8 @@ import {
   WorkspaceFileReadSchema,
   WorkspaceWriteResultSchema,
   WorkspaceSearchResultSchema,
+  WorkspaceEditorLaunchSchema,
+  WorkspaceRefusalSchema,
 } from "./workspace";
 import {
   ThreadLifecycleSchema,
@@ -244,6 +246,8 @@ export const protocolSchemas = {
   WorkspaceFileRead: WorkspaceFileReadSchema,
   WorkspaceWriteResult: WorkspaceWriteResultSchema,
   WorkspaceSearchResult: WorkspaceSearchResultSchema,
+  WorkspaceEditorLaunch: WorkspaceEditorLaunchSchema,
+  WorkspaceRefusal: WorkspaceRefusalSchema,
   QueueConflict: QueueConflictSchema,
   QueueUpdate: QueueUpdateSchema,
   QueueOrder: QueueOrderSchema,
