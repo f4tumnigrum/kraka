@@ -10,6 +10,7 @@ export type { QueueEditDraft } from "./queue-draft";
 export * from "./registration";
 export { RouteAttempt } from "./route-attempt";
 export * from "./routes";
+export * from "./saved-route";
 export * from "./session";
 export * from "./setting-batch";
 export * from "./setting-storage";

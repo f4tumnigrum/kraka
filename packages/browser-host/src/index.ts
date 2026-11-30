@@ -3,6 +3,7 @@ export { pageSession } from "./page";
 export { pageThread } from "./page";
 export { startBrowserPage } from "./page";
 export * from "./platform";
+export { openBrowserSavedRoute } from "./saved-route";
 export { browserSocketFactory } from "./session";
 export * from "./settings";
 export type { BrowserHostOptions } from "./storage";
