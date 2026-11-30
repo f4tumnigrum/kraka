@@ -5,6 +5,7 @@ import {
   FORGE_LOG_TAIL_LINES,
   GitObjectIdSchema,
   canonicalJson,
+  readForgeReviewBody,
   type ForgeCheckRun,
   type ForgeHistoryEvent,
   type ForgeHistorySource,
@@ -512,7 +513,8 @@ export async function readDiscussion(
         },
         detail: {
           author: row.user?.login || "ghost",
-          excerpt: body.slice(0, WATCH_EXCERPT_CHARACTERS),
+          // The marker line a review command ends its text with is not the commenter's text.
+          excerpt: readForgeReviewBody(body).body.slice(0, WATCH_EXCERPT_CHARACTERS),
         },
       });
     }

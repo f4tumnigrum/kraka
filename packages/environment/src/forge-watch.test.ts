@@ -14,6 +14,8 @@ import {
   QueuePositionSchema,
   RoundIdSchema,
   ThreadIdSchema,
+  encodeForgeReviewCommand,
+  markForgeReviewBody,
   type ForgeHistoryEvent,
 } from "@kraka/protocol";
 import {
@@ -34,7 +36,13 @@ import {
   planWatchScan,
   type WatchRecord,
 } from "./forge-watch";
-import { logTail, type HeadChecks, type SourceRead, type WatchEvent } from "./forge-watch-github";
+import {
+  logTail,
+  readDiscussion,
+  type HeadChecks,
+  type SourceRead,
+  type WatchEvent,
+} from "./forge-watch-github";
 import {
   commitWatchRead,
   endWatch,
@@ -494,4 +502,41 @@ test("a log tail keeps the last hundred lines within the byte cap", () => {
     omittedLines: false,
     omittedBytes: false,
   });
+}, 30000);
+
+test("a comment excerpt leaves out the marker line of a review command", async () => {
+  const marked = markForgeReviewBody("please look", encodeForgeReviewCommand("command 1"));
+  const read = await readDiscussion(
+    {
+      accountId: "1",
+      login: "alice",
+      repository: { platform: "github", host: "github.example", id: "7" },
+      remote: { name: "origin", host: "github.example", owner: "acme", repository: "widgets" },
+      push: true,
+      request: async ({ path }) => ({
+        kind: "ok",
+        status: 200,
+        next: null,
+        body: path.includes("/issues/")
+          ? [
+              {
+                id: 11,
+                user: { id: 2, login: "bob" },
+                body: marked,
+                created_at: "2026-01-01T00:00:00Z",
+              },
+              {
+                id: 12,
+                user: { id: 2, login: "bob" },
+                body: "plain",
+                created_at: "2026-01-01T00:00:01Z",
+              },
+            ]
+          : [],
+      }),
+    },
+    5,
+    0,
+  );
+  expect(read.events.map(({ detail }) => detail.excerpt)).toEqual(["please look", "plain"]);
 }, 30000);
