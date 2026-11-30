@@ -150,17 +150,18 @@ export const opencodeFamily: ExecutorFamily = {
         versionAdvisory: null,
         retryAt: now + 60000,
         quotaAccount: quota,
-        // The identity of the history a thread continues: the service, its database and the
-        // directory. A changed model or mode does not move a thread to another history.
+        // The identity a saved session resumes under: who runs it and where its history lives.
+        // The configuration version is left out, so saving the instance again (a new name,
+        // model or permission ceiling) leaves its threads resumable. The database the service
+        // names is part of it: the same address on another database is another history.
         bindingContext: canonicalJson({
           instance: reg.instanceId,
           credential: reg.credential,
           endpoint: reg.driver.endpoint,
-          executable: reg.driver.executable,
-          args: reg.driver.args ?? [],
           configurationRoot: reg.driver.configurationRoot,
-          database,
+          historyRoot: reg.driver.historyRoot,
           cwd,
+          database,
         }),
         // Only an account the service itself named lets another session continue this one.
         ...(account && available

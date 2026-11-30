@@ -3,6 +3,7 @@ import { ExecutorToolHost } from "./executor-tool-host";
 import { PreviewHostManager } from "./preview-host";
 import { DevelopmentPortDiscovery } from "./port-discovery";
 import { executorPreviewTool } from "./signed-requests/preview";
+import { ceilingOn } from "./access-ceiling";
 import { prepareForkSession } from "./fork-session";
 import { executorTransitions } from "./session-transitions";
 import { registerRecovery, draining } from "./writer-features/lifecycle";
@@ -110,7 +111,9 @@ export type WriterLifecycle = {
 export function threadWork<H extends object>(
   transaction: FirstSendStore,
   authHost: Awaited<ReturnType<typeof openAccessHost>>,
-  actor: Pick<LocalActor, "id">,
+  // A writer started for a local owner passes that owner's own permissions. The other writers
+  // pass only the owner's identity, and every permission comes from the access store.
+  actor: Pick<LocalActor, "id"> & Partial<Pick<LocalActor, "allows">>,
   executors: ExecutorInstances,
   replay: ReplayWriter<H>,
   lifecycle?: WriterLifecycle,
@@ -519,8 +522,12 @@ export function threadWork<H extends object>(
                 {
                   id: who,
                   environmentId: transaction.writer.environmentId,
-                  allows: (right, t) =>
-                    t.kind === "thread" && !!authHost.store.ceiling(who, t, right),
+                  allows:
+                    who === actor.id && actor.allows
+                      ? actor.allows
+                      : (right, t) =>
+                          t.kind === "thread" &&
+                          !!ceilingOn(authHost.store, transaction, who, t, right),
                 },
                 fork,
                 round,
@@ -583,7 +590,40 @@ export function threadWork<H extends object>(
       () => turns.delete(threadId),
       (error) => {
         turns.delete(threadId);
-        console.error(error);
+        // An input nobody claimed has not reached an executor. Leaving it filed would stall the
+        // thread with nothing to show for it, so it ends here and the next input can go. A
+        // closing writer leaves the input for the next start instead.
+        try {
+          const head = firstPending(loadQueue(transaction, threadId).rows);
+          const round = head && readRound(transaction.db, head.id);
+          const phase = round?.attempt.phase;
+          if (!accepting || !round || phase?.kind !== "filed" || phase.gate !== "eligible") {
+            console.error("Dispatch failed", { threadId, roundId: head?.id ?? null }, error);
+            return;
+          }
+          const reason = "Dispatch failed before delivery";
+          console.error(reason, { threadId, roundId: round.id }, error);
+          discardPrepared(round.id);
+          transaction.db.transaction(() => {
+            transaction.setPhase(round, { kind: "notDelivered", reason, lateReceipt: null });
+            advanceQueue(transaction, threadId);
+          })();
+          const recipient = recipients.get(round.id);
+          if (recipient?.readyState === 1)
+            recipient.send(
+              JSON.stringify({
+                kind: "executor.failed",
+                roundId: round.id,
+                attemptId: round.attempt.attemptId,
+                reason: "internalError",
+                message: reason,
+              } satisfies ExecutorTurnUpdate),
+            );
+          recipients.delete(round.id);
+          schedule(threadId, commandId);
+        } catch (failure) {
+          console.error("Dispatch failure could not be recorded", { threadId }, failure, error);
+        }
       },
     );
   }

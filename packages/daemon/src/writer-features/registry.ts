@@ -16,4 +16,6 @@ export { stops } from "./stops";
 export { terminalInput } from "./terminal-input";
 export { terminals } from "./terminals";
 export { transitions } from "./transitions";
+export { workflows } from "./workflows";
+export { worktreeLifecycle } from "./worktree-lifecycle";
 export { worktrees } from "./worktrees";

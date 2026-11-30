@@ -1,5 +1,6 @@
 import type { CommandReceipt, SignedRequest } from "@kraka/protocol";
 import type { FirstSendStore, LocalActor } from "@kraka/environment";
+import { ceilingOn } from "../access-ceiling";
 import type { Handler } from "./context";
 
 type ForgeRead = Extract<SignedRequest, { method: "forge.account" | "project.repositorySource" }>;
@@ -34,7 +35,8 @@ export function forgeReadOnControl(req: ForgeRead, store: FirstSendStore, actor:
 export const forgeRead: Handler<ForgeRead["method"]> = (req, c) => {
   const object = target(req, c.host.identity.id);
   const allowed = () =>
-    c.loginSession.active() && !!c.host.store.ceiling(c.principal.id, object, "thread.view");
+    c.loginSession.active() &&
+    !!ceilingOn(c.host.store, c.store, c.principal.id, object, "thread.view");
   void readForge(req, c.store, allowed).then(
     (receipt) => {
       if (!c.active()) return;

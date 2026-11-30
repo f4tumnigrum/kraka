@@ -1,4 +1,6 @@
+import { accessSync, constants } from "node:fs";
 import { join } from "node:path";
+import { physicalDirectory } from "./project-directory";
 import * as v from "valibot";
 import {
   WorktreeSelectionSchema,
@@ -39,6 +41,16 @@ const uuid = v.pipe(
   v.uuid("Expected worktree UUID"),
   v.regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i),
 );
+function writableDirectory(path: string) {
+  const physical = physicalDirectory(path);
+  if (!physical) return null;
+  try {
+    accessSync(physical.realPath, constants.W_OK | constants.X_OK);
+    return physical;
+  } catch {
+    return null;
+  }
+}
 export function selectWorktreeBase(ctx: FirstSendContext, payload: Prepare) {
   return recordCommand(
     ctx,
@@ -74,7 +86,7 @@ export function selectWorktreeBase(ctx: FirstSendContext, payload: Prepare) {
         project && project.environmentId === ctx.actor.environmentId && registeredRoot(db, project);
       if (!root) return reject(ctx.commandId, "notFound");
       const commit = selectedCommit(root.realPath, baseRef);
-      if (!commit || !validBranch(root.realPath, branch))
+      if (!commit || (branch !== null && !validBranch(root.realPath, branch)))
         return reject(ctx.commandId, "invalidState");
       const result = v.parse(WorktreeSelectionSchema, {
         kind: "worktreeBaseSelected",
@@ -113,7 +125,18 @@ export function acceptIsolatedStart({
 }) {
   const { db, writer } = transaction;
   const root = registeredRoot(db, project);
-  if (!root || !v.is(uuid, worktreeId) || readManaged(db, worktreeId)) return null;
+  if (!root) return null;
+  const existing = readManaged(db, worktreeId);
+  // Naming an existing checkout shares it. The claim stays with the thread that created it.
+  if (existing)
+    return existing.claim.projectId === project.id &&
+      existing.claim.environmentId === project.environmentId &&
+      existing.claim.phase.kind === "ready" &&
+      existing.cleanup?.kind !== "pending" &&
+      managedView(existing).availability === "usable"
+      ? existing.directory.binding
+      : null;
+  if (!v.is(uuid, worktreeId)) return null;
   const snapshot = settingsSnapshot(transaction, {
     target: { kind: "project", environmentId: project.environmentId, projectId: project.id },
     checkout: null,
@@ -131,8 +154,11 @@ export function acceptIsolatedStart({
     return null;
   const common = commonDirectory(root.realPath);
   const location = config.settings.worktreeLocation;
+  // A custom root must already be a writable directory on this host. Its identity is kept with the claim.
+  const customRoot = location.kind === "custom" ? writableDirectory(location.path) : null;
+  if (location.kind === "custom" && !customRoot) return null;
   const path = join(
-    location.kind === "custom" ? location.path : join(writer.stateDirectory, "worktrees"),
+    customRoot?.realPath ?? join(writer.stateDirectory, "worktrees"),
     hashId(project.id),
     hashId(worktreeId),
   );
@@ -177,6 +203,8 @@ export function acceptIsolatedStart({
     active: null,
     inspection: false,
     branchOwned: false,
+    children: [],
+    ...(customRoot && { location: customRoot }),
   });
   db.run("DELETE FROM worktree_selections WHERE actor=? AND project=? AND worktree=?", [
     actor.id,
