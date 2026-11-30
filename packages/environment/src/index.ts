@@ -54,6 +54,39 @@ export type {
   GitHubConfig,
 } from "./forge-account";
 export * from "./forge-history";
+export {
+  ForgePullEdits,
+  planPullEdit,
+  pullText,
+  settlePullEdit,
+  type PullEditHold,
+  type PullEditPlan,
+} from "./forge-edits";
+export {
+  commitObject,
+  freezePublication,
+  GIT_STEP_DEADLINE_MS,
+  readBranchProof,
+  readCommitProof,
+  runPublicationGit,
+  type GitOutcome,
+} from "./forge-git-steps";
+export * from "./forge-marker";
+export {
+  linkThreadPull,
+  readForgeRateLimit,
+  readPullSchedule,
+  readPullThreadLinks,
+  readThreadPullLinks,
+  saveForgeRateLimit,
+  savePullSchedule,
+  type KnownCreation,
+} from "./forge-publication-store";
+export {
+  ForgePublications,
+  type PublicationHold,
+  type PublicationSignal,
+} from "./forge-publications";
 export { checkoutPull } from "./forge-pull-checkout";
 export {
   PULL_CACHE_MS,
@@ -61,6 +94,15 @@ export {
   classifyPullFile,
   forgeMarkTables,
 } from "./forge-pull-reads";
+export {
+  scopedPullDriver,
+  type CreatedPull,
+  type PullDetail,
+  type PullListing,
+  type PullTextEdit,
+  type PullTextRead,
+  type ScopedPullDriver,
+} from "./forge-pulls";
 export * from "./forge-recovery";
 export * from "./git-status";
 export * from "./git-workspace";

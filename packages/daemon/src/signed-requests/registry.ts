@@ -16,6 +16,7 @@ import { executor } from "./executor";
 import { forceStop } from "./force-stop";
 import { nativeSessions } from "./native-sessions";
 import { forgeRead } from "./forge";
+import { forgePublication } from "./forge-publications";
 import { forgePulls } from "./forge-pulls";
 import { settings } from "./settings";
 import { preview } from "./preview";
@@ -72,6 +73,10 @@ const routes = new Map<
   route("executor.startLogin", executor),
   route("forge.account", forgeRead),
   route("forge.checkoutPull", forgePulls),
+  route("forge.editOperation", forgePublication),
+  route("forge.editPull", forgePublication),
+  route("forge.operation", forgePublication),
+  route("forge.publish", forgePublication),
   route("forge.pull", forgePulls),
   route("forge.pullChecks", forgePulls),
   route("forge.pullFile", forgePulls),

@@ -80,6 +80,8 @@ import {
   ForgeMarkViewSchema,
   ForgeWatchSchema,
   ForgeHistorySchema,
+  ForgeEditPullSchema,
+  ForgeEditProgressSchema,
 } from "./forge";
 import {
   ForgePullCheckoutRequestSchema,
@@ -794,6 +796,18 @@ export const REQUEST_METHODS = {
   ),
   readForgeOperation: defineRequestMethod(
     "forge.operation",
+    "thread.view",
+    "thread",
+    v.strictObject({ threadId: ThreadIdSchema, operationId: CommandIdSchema }),
+  ),
+  editForgePull: defineRequestMethod(
+    "forge.editPull",
+    "workspace.change",
+    "thread",
+    ForgeEditPullSchema,
+  ),
+  readForgeEdit: defineRequestMethod(
+    "forge.editOperation",
     "thread.view",
     "thread",
     v.strictObject({ threadId: ThreadIdSchema, operationId: CommandIdSchema }),
@@ -1570,6 +1584,7 @@ export const RequestResultSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("forgeAccount"), account: ForgeAccountViewSchema }),
   v.strictObject({ kind: v.literal("repositorySource"), source: RepositorySourceSchema }),
   v.strictObject({ kind: v.literal("forgeOperation"), operation: ForgeProgressSchema }),
+  v.strictObject({ kind: v.literal("forgeEdit"), edit: ForgeEditProgressSchema }),
   v.strictObject({ kind: v.literal("forgeFileReading"), reading: ForgeMarkViewSchema }),
   v.strictObject({ kind: v.literal("forgeHistory"), history: v.array(ForgeHistorySchema) }),
   ...ForgePullResultSchema.options,
