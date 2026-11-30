@@ -35,6 +35,7 @@ const clock = {
     return () => clearTimeout(t);
   },
 };
+export type StopClock = typeof clock;
 export class OrdinaryStops {
   private closed = false;
   readonly endpoints = new Map<AttemptId, Endpoint>();

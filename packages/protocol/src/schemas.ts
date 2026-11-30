@@ -145,6 +145,7 @@ import {
 } from "./ids";
 import { requestSchemas, PrivateSecretRequestSchema } from "./requests";
 import { RouteSchemas } from "./routes";
+import { sshProfileSchemas } from "./ssh-profiles";
 import { TransportSchema } from "./transport";
 import {
   CheckpointCaptureSchema,
@@ -179,6 +180,7 @@ import {
   BranchViewSchema,
 } from "./git-branches";
 import { forgeSchemas } from "./forge";
+import { forgePullSchemas } from "./forge-pulls";
 import {
   ReleaseVersionSchema,
   UpgradeViewSchema,
@@ -267,6 +269,7 @@ export const protocolSchemas = {
   UpgradeRequest: UpgradeRequestSchema,
   UpgradeView: UpgradeViewSchema,
   ...forgeSchemas,
+  ...forgePullSchemas,
   ...checkpointSchemas,
   ...terminalSchemas,
   ...worktreeSchemas,
@@ -282,6 +285,7 @@ export const protocolSchemas = {
   CapabilitySupport: CapabilitySupportSchema,
   ...AccessSchemas,
   ...RouteSchemas,
+  ...sshProfileSchemas,
   ...TransportSchema,
   ...requestSchemas,
 

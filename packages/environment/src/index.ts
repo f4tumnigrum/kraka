@@ -43,9 +43,11 @@ export { invokeExecutorTool, type ExecutorToolGrant } from "./executor-tools";
 export { InstanceLogins } from "./instance-login";
 export * from "./first-send";
 export * from "./first-send-store";
+export * from "./force-stop";
 export * from "./forge";
 export { GitHubAccounts, readGitHubConfig, githubConfigFile } from "./forge-account";
 export type {
+  GitHubAccountContext,
   GitHubAccountRead,
   GitHubRequest,
   GitHubResponse,
@@ -85,6 +87,13 @@ export {
   type PublicationHold,
   type PublicationSignal,
 } from "./forge-publications";
+export { checkoutPull } from "./forge-pull-checkout";
+export {
+  PULL_CACHE_MS,
+  PullReads,
+  classifyPullFile,
+  forgeMarkTables,
+} from "./forge-pull-reads";
 export {
   scopedPullDriver,
   type CreatedPull,
@@ -106,6 +115,7 @@ export * from "./local-diff";
 export * from "./migrations";
 export * from "./ordinary-stop";
 export * from "./pairing";
+export * from "./process-owner";
 export { abandonedPreflightScratch, releasePreflightScratch } from "./publication-scratch";
 export type { EditableQueue } from "./queue";
 export type { InputQueue } from "./queue";

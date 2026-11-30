@@ -172,8 +172,10 @@ export type GitHubRequest = (input: {
   path: string;
   method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   body?: unknown;
+  /** Sends the body to the host's GraphQL endpoint. The path is not used. */
+  graphql?: true;
 }) => Promise<GitHubResponse>;
-type Target = { root: URL; apiVersion: string; ca: string | undefined };
+type Target = { root: URL; graphql: URL; apiVersion: string; ca: string | undefined };
 const failed = (reason: PlatformReason) => ({ kind: "failed", reason }) as const;
 /** The latest valid lower bound GitHub gave for the next request, as UTC Unix milliseconds. */
 export function rateLimitRetryAt(headers: Headers, now: number): number | null {
@@ -201,14 +203,16 @@ async function send(
   lifetime: AbortSignal,
 ): Promise<GitHubResponse> {
   const { root } = target;
-  const method = input.method ?? "GET";
+  const method = input.graphql ? "POST" : (input.method ?? "GET");
   // One deadline covers every hop and the whole body. Partial bytes do not extend it.
   const signal = AbortSignal.any([lifetime, AbortSignal.timeout(GITHUB_REQUEST_TIMEOUT_MS)]);
   let url: URL;
   try {
-    url = new URL(
-      input.path.startsWith("/") ? root.href.replace(/\/$/, "") + input.path : input.path,
-    );
+    url = input.graphql
+      ? new URL(target.graphql)
+      : new URL(
+          input.path.startsWith("/") ? root.href.replace(/\/$/, "") + input.path : input.path,
+        );
   } catch {
     return failed("unexpectedResponse");
   }
@@ -294,8 +298,10 @@ const messages: Record<ForgeUnavailableReason, string> = {
   noRemote: "The project directory has no upstream or origin remote.",
   unsupportedRemote: "The project's remote URL does not name a GitHub repository.",
 };
-const publicStatus = (reason: ForgeUnavailableReason) =>
+/** The public form of a failed platform read. The text is fixed and quotes nothing from the platform. */
+export const forgeUnavailableView = (reason: ForgeUnavailableReason) =>
   ({ kind: "unavailable", reason, message: messages[reason] }) as const;
+const publicStatus = forgeUnavailableView;
 const unavailable = (reason: ForgeUnavailableReason): ForgeUnavailable => ({
   kind: "unavailable",
   reason,
@@ -311,6 +317,16 @@ export type GitHubAccountRead<T> =
   | { kind: "notFound" }
   | ForgeUnavailable;
 type Session = { account: ForgeAccount; request: GitHubRequest };
+/** What one verified read may use. Nothing here outlives the callback it was given to. */
+export type GitHubAccountContext = {
+  accountId: string;
+  login: string;
+  repository: ForgeRepository;
+  remote: ForgeRemote;
+  /** Whether the account may push to the repository. Null when the platform did not say. */
+  push: boolean | null;
+  request: GitHubRequest;
+};
 type Options = {
   config(): GitHubConfig;
   project(id: ProjectId): { project: Project; directory: string | null } | null;
@@ -352,7 +368,12 @@ export class GitHubAccounts implements ForgeLookupDriver {
         throw Error("Invalid API root");
       root.pathname = root.pathname.replace(/\/+$/, "");
       const ca = entry.caFile === undefined ? undefined : readFileSync(entry.caFile, "utf8");
-      target = { root, apiVersion: entry.apiVersion, ca };
+      // GitHub Enterprise Server serves GraphQL beside its REST root, not under it.
+      const graphql = new URL(root);
+      graphql.pathname = /\/api\/v3$/.test(root.pathname)
+        ? root.pathname.replace(/v3$/, "graphql")
+        : root.pathname + "/graphql";
+      target = { root, graphql, apiVersion: entry.apiVersion, ca };
     } catch {
       return unavailable("hostNotConfigured");
     }
@@ -382,21 +403,27 @@ export class GitHubAccounts implements ForgeLookupDriver {
   }
   private async resolve<T>(
     remote: ForgeRemote,
-    run: (found: Session & { repository: ForgeRepository }) => Promise<T>,
+    run: (found: Session & { repository: ForgeRepository; push: boolean | null }) => Promise<T>,
   ) {
     return this.operate(remote.host, async (session) => {
       const found = await session.request({
         path: `/repos/${remote.owner}/${remote.repository}`,
       });
       if (found.kind === "failed") return unavailable(found.reason);
-      const parsed = v.safeParse(v.object({ id: identity.entries.id }), found.body);
+      const parsed = v.safeParse(
+        v.object({
+          id: identity.entries.id,
+          permissions: v.optional(v.object({ push: v.optional(v.boolean()) })),
+        }),
+        found.body,
+      );
       if (!parsed.success) return unavailable("unexpectedResponse");
       const repository = {
         platform: this.platform,
         host: remote.host,
         id: String(parsed.output.id),
       } as const;
-      return run({ ...session, repository });
+      return run({ ...session, repository, push: parsed.output.permissions?.push ?? null });
     });
   }
   private async remote(projectId: ProjectId, tools = this.tools(this.options.config())) {
@@ -469,11 +496,7 @@ export class GitHubAccounts implements ForgeLookupDriver {
   withGitHubAccount<T>(
     scope: { actor: LocalActor } & Pick<ForgeScope, "projectId"> &
       Partial<Pick<ForgeScope, "repository">>,
-    read: (context: {
-      accountId: string;
-      repository: ForgeRepository;
-      request: GitHubRequest;
-    }) => Promise<T>,
+    read: (context: GitHubAccountContext) => Promise<T>,
   ): Promise<GitHubAccountRead<T>> {
     return this.track(
       (async (): Promise<GitHubAccountRead<T>> => {
@@ -484,12 +507,20 @@ export class GitHubAccounts implements ForgeLookupDriver {
         const found = visible ? await this.remote(scope.projectId) : null;
         if (!found) return { kind: "notFound" };
         if (!found.remote) return unavailable(found.reason);
-        return this.resolve(found.remote, async ({ account, repository, request }) =>
+        const { remote } = found;
+        return this.resolve(remote, async ({ account, repository, push, request }) =>
           scope.repository && !sameForgeRepository(scope.repository, repository)
             ? ({ kind: "repositoryChanged", repository } as const)
             : ({
                 kind: "completed",
-                value: await read({ accountId: account.id, repository, request }),
+                value: await read({
+                  accountId: account.id,
+                  login: account.login,
+                  repository,
+                  remote,
+                  push,
+                  request,
+                }),
               } as const),
         );
       })(),

@@ -12,9 +12,11 @@ import { branches } from "./branches";
 import { todo } from "./todos";
 import { attachment } from "./attachments";
 import { executor } from "./executor";
+import { forceStop } from "./force-stop";
 import { nativeSessions } from "./native-sessions";
 import { forgeRead } from "./forge";
 import { forgePublication } from "./forge-publications";
+import { forgePulls } from "./forge-pulls";
 import { settings } from "./settings";
 import { preview } from "./preview";
 import { upgrade } from "./upgrade";
@@ -69,10 +71,16 @@ const routes = new Map<
   route("executor.refreshQuota", accountQuota),
   route("executor.startLogin", executor),
   route("forge.account", forgeRead),
+  route("forge.checkoutPull", forgePulls),
   route("forge.editOperation", forgePublication),
   route("forge.editPull", forgePublication),
   route("forge.operation", forgePublication),
   route("forge.publish", forgePublication),
+  route("forge.pull", forgePulls),
+  route("forge.pullChecks", forgePulls),
+  route("forge.pullFile", forgePulls),
+  route("forge.pullPage", forgePulls),
+  route("forge.pulls", forgePulls),
   route("git.checkoutBranch", branches),
   route("git.createBranch", branches),
   route("git.listBranches", branches),
@@ -98,6 +106,8 @@ const routes = new Map<
   route("preview.resize", preview),
   route("preview.takeControl", preview),
   route("preview.watch", preview),
+  route("round.forceStop", forceStop),
+  route("round.forceStopStatus", forceStop),
   route("round.readStop", roundControl),
   route("round.stop", roundControl),
   route("settings.read", settings),

@@ -45,6 +45,7 @@ const forgeUnavailable = v.strictObject({
   reason: ForgeUnavailableReasonSchema,
   message: name,
 });
+export const ForgeUnavailableSchema = forgeUnavailable;
 const toolVersion = v.nullable(v.pipe(v.string(), v.regex(/^[0-9][0-9A-Za-z.+-]{0,63}$/)));
 /** A null tool version means the environment host could not run that tool. */
 export const ForgeAccountViewSchema = v.strictObject({
