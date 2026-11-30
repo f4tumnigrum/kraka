@@ -122,9 +122,7 @@ export function createPiAdapter(
           if (cmd.action === "fork") return ok(await h.fork(cmd));
           // A weak root names no native entry. Only the whole active branch can be read.
           if (cmd.action === "readHistory")
-            return cmd.target === null
-              ? ok(await h.readHistory())
-              : ok({ kind: "history", rows: [], next: null });
+            return ok(cmd.target === null ? await h.readHistory() : h.lostRoot(cmd.target));
           return reject("unsupported", "Pi rewinds through the rollback command");
         case "service": {
           const request = cmd.request;

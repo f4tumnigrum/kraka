@@ -22,6 +22,7 @@ import {
   type DeliveryId,
   type NativeRequestId,
   type NativeItemId,
+  type NativeRootTurnId,
   type NativeSessionId,
   type ThreadId,
 } from "@kraka/protocol";
@@ -115,6 +116,7 @@ export class PiSessionHandle {
   /** Set once a clear, fork or rewind moved this child to another native session. */
   private moved = false;
   private manual: ManualCompact | null = null;
+  private readonly lost = new Set<NativeRootTurnId>();
   private tools: PiToolBridge | null = null;
   /** The parent of the next entry this child appends. Undefined when a finished round moved it unseen. */
   private leaf: NativeItemId | null | undefined;
@@ -349,13 +351,9 @@ export class PiSessionHandle {
         if (!branch) return;
         const after =
           delivery.leaf === null ? 0 : branch.findIndex((e) => e.id === delivery.leaf) + 1;
-        const entry = branch[after];
-        if (
-          (delivery.leaf !== null && after === 0) ||
-          entry?.type !== "message" ||
-          entry.message?.role !== "user"
-        )
-          return;
+        // A model or level change of this process may sit between the leaf and the input.
+        const entry = branch.slice(after).find((e) => e.type === "message");
+        if ((delivery.leaf !== null && after === 0) || entry?.message?.role !== "user") return;
         delivery.entry = entry.id;
         this.emit(position, 1, {
           kind: "deliveryReceived",
@@ -984,6 +982,34 @@ export class PiSessionHandle {
           ? JSON.stringify([this.nativeSessionId, this.epoch, tree.leafId, from + limit])
           : null,
     };
+  }
+  /**
+   * A weak root belongs to one Pi process. When this handle reopened the session for the same
+   * attempt under a later epoch, that process is gone and its root can report nothing more: the
+   * root is ended with an unknown outcome, once. Any other root has no history here.
+   */
+  lostRoot(target: NativeRootTurnId): InvocationResult {
+    const weak = /^weak:pi:(\d+):(.+)$/.exec(target);
+    const epoch = Number(weak?.[1]);
+    if (!weak || weak[2] !== this.attemptId || epoch >= this.epoch || this.sent.size)
+      return { kind: "history", rows: [], next: null };
+    if (!this.lost.has(target)) {
+      this.lost.add(target);
+      const endedAt = Date.now();
+      this.emit(this.position, 1, {
+        kind: "roundEnded",
+        attemptId: this.attemptId,
+        nativeRootTurnId: target,
+        endedAt,
+        endTimeEvidence: {
+          source: "environmentObserved",
+          environmentObservedAt: endedAt,
+          executorEndedAt: null,
+        },
+        outcome: { reason: "unknown", nativeReason: null },
+      });
+    }
+    return { kind: "history", rows: [{ id: target, epoch, outcome: "unknown" }], next: null };
   }
   /** The entry that carried this attempt's input, once the tree showed it under the frozen leaf. */
   inspectInput(attemptId: AttemptId): InvocationResult {

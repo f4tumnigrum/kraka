@@ -27,7 +27,7 @@ import {
   type AdapterCallResult,
   type AdapterEventPayload,
 } from "@kraka/environment";
-import { buildPiPeer, piFixture } from "../../../tools/fixtures/pi-rpc";
+import { buildPiPeer, piBranches, piFixture, seedPiBranches } from "../../../tools/fixtures/pi-rpc";
 import { original, tid, withTransitionStore } from "../../../tools/fixtures/transition-store";
 import { selectHistoryBoundary } from "./history-boundary";
 import { joinPiCompaction } from "./translate";
@@ -119,39 +119,8 @@ async function turn(h: Opened, text: string, target = h.attemptId) {
   ok(await h.prompt(text, target));
   return until(h, "roundEnded");
 }
-const message = (
-  id: string,
-  parentId: string | null,
-  role: "user" | "assistant",
-  text: string,
-) => ({
-  type: "message",
-  id,
-  parentId,
-  message: { role, content: [{ type: "text", text }] },
-});
-// Two leaves written in turn. The main line ends at a3; x1 and x2 are an abandoned side branch.
-const branched = [
-  message("u1", null, "user", "first question"),
-  message("a1", "u1", "assistant", "first answer"),
-  message("u2", "a1", "user", "second question"),
-  message("x1", "a1", "user", "side question"),
-  message("a2", "u2", "assistant", "second answer"),
-  message("x2", "x1", "assistant", "side answer"),
-  message("u3", "a2", "user", "third question"),
-  message("a3", "u3", "assistant", "third answer"),
-];
-function seed(f: Fixture) {
-  const id = crypto.randomUUID();
-  const file = join(f.sessionDirectory, `seed_${id}.jsonl`);
-  writeFileSync(
-    file,
-    [{ type: "session", version: 3, id, cwd: f.cwd }, ...branched]
-      .map((line) => JSON.stringify(line))
-      .join("\n") + "\n",
-  );
-  return { id, file };
-}
+const branched = piBranches;
+const seed = (f: Fixture) => seedPiBranches(f.sessionDirectory, f.cwd);
 const roots = ["r1", "r2", "r3"].map((id) => v.parse(NativeRootTurnIdSchema, id));
 const rewind = (f: Fixture, h: Opened, receipts: (string | null)[]) =>
   f.adapter

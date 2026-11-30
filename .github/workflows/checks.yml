@@ -236,6 +236,25 @@ jobs:
           name: pi-rpc-turn-${{ matrix.os }}
           path: ${{ runner.temp }}/pi-rpc-turn.xml
           if-no-files-found: error
+      - name: Verify three Pi session action cases
+        shell: python
+        run: |
+          import os, pathlib, xml.etree.ElementTree as ET
+          root = ET.parse(pathlib.Path(os.environ["RUNNER_TEMP"]) / "pi-session-actions.xml")
+          cases = root.findall(".//testcase")
+          expected = ["1. Model settings and imported branch (J-2.4, J-6.5)",
+                      "2. Reopening a file cannot revive its approval (S-EXEC-024)",
+                      "3. Manual compact and a fresh file (S-THREAD-029)"]
+          assert sorted(c.get("name") for c in cases) == expected
+          assert all(c.find(tag) is None for c in cases for tag in ("skipped", "failure", "error"))
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pi-session-actions-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/pi-session-actions.xml
+            ${{ runner.temp }}/pi-session-actions.log
+          if-no-files-found: error
 
       - name: Test the rest of the workspace
         shell: bash

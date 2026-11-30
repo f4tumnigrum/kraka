@@ -648,4 +648,5 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
       refuse("Unknown fixture command");
   }
 }
-record("stdinClosed", { writes, streaming });
+// The fixture may already have stopped listening. The ledger row is written either way.
+await signal("stdinClosed", { writes, streaming, session: session.id }).catch(() => {});
