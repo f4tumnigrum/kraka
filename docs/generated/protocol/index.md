@@ -47,6 +47,8 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 | `thread.launchChildren` | `thread.send` | thread |
 | `thread.readChild` | `thread.view` | thread |
 | `thread.cancelChild` | `thread.send` | thread |
+| `thread.stopWorkflow` | `thread.send` | thread |
+| `thread.readWorkflows` | `thread.view` | thread |
 | `app.callback` | `thread.view` | thread |
 | `app.confirm` | `owner.decide` | thread |
 | `app.updateNote` | `thread.send` | thread |
@@ -55,9 +57,17 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 | `project.repositorySource` | `thread.view` | project |
 | `forge.publish` | `workspace.change` | thread |
 | `forge.operation` | `thread.view` | thread |
+| `forge.editPull` | `workspace.change` | thread |
+| `forge.editOperation` | `thread.view` | thread |
 | `forge.fileReading` | `thread.view` | thread |
 | `forge.markFile` | `thread.view` | thread |
 | `forge.history` | `thread.view` | thread |
+| `forge.pulls` | `thread.view` | project |
+| `forge.pull` | `thread.view` | project |
+| `forge.pullChecks` | `thread.view` | project |
+| `forge.pullPage` | `thread.view` | project |
+| `forge.pullFile` | `thread.view` | project |
+| `forge.checkoutPull` | `workspace.change and thread.view` | thread |
 | `checkpoint.diff` | `thread.view` | thread |
 | `checkpoint.rollbackDialogue` | `thread.send` | thread |
 | `checkpoint.restoreFiles` | `workspace.change` | thread |
@@ -6276,6 +6286,62 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "type": "object",
               "properties": {
                 "kind": {
+                  "const": "workflowStop"
+                },
+                "workflow": {
+                  "$ref": "#/$defs/WorkflowActivity"
+                }
+              },
+              "required": [
+                "kind",
+                "workflow"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "workflowActivity"
+                },
+                "threadId": {
+                  "$ref": "#/$defs/ThreadId"
+                },
+                "attemptId": {
+                  "$ref": "#/$defs/AttemptId"
+                },
+                "revision": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "workflows": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/WorkflowActivity"
+                  }
+                },
+                "nativeTasks": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/NativeTaskActivity"
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "threadId",
+                "attemptId",
+                "revision",
+                "workflows",
+                "nativeTasks"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
                   "const": "appCallback"
                 },
                 "result": {
@@ -6408,6 +6474,22 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "type": "object",
               "properties": {
                 "kind": {
+                  "const": "forgeEdit"
+                },
+                "edit": {
+                  "$ref": "#/$defs/ForgeEditProgress"
+                }
+              },
+              "required": [
+                "kind",
+                "edit"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
                   "const": "forgeFileReading"
                 },
                 "reading": {
@@ -6436,6 +6518,102 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "required": [
                 "kind",
                 "history"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "forgePulls"
+                },
+                "list": {
+                  "$ref": "#/$defs/ForgePullList"
+                }
+              },
+              "required": [
+                "kind",
+                "list"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "forgePull"
+                },
+                "pull": {
+                  "$ref": "#/$defs/ForgePullLookup"
+                }
+              },
+              "required": [
+                "kind",
+                "pull"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "forgePullChecks"
+                },
+                "checks": {
+                  "$ref": "#/$defs/ForgePullChecks"
+                }
+              },
+              "required": [
+                "kind",
+                "checks"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "forgePullPage"
+                },
+                "page": {
+                  "$ref": "#/$defs/ForgePullPage"
+                }
+              },
+              "required": [
+                "kind",
+                "page"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "forgePullFile"
+                },
+                "file": {
+                  "$ref": "#/$defs/ForgePullFile"
+                }
+              },
+              "required": [
+                "kind",
+                "file"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "forgePullCheckout"
+                },
+                "checkout": {
+                  "$ref": "#/$defs/ForgePullCheckout"
+                }
+              },
+              "required": [
+                "kind",
+                "checkout"
               ],
               "additionalProperties": false
             },
@@ -11730,6 +11908,695 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## ForgeCheck
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "run"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uri"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "enum": [
+            "queued",
+            "inProgress",
+            "completed",
+            "waiting",
+            "pending",
+            "other"
+          ],
+          "type": "string"
+        },
+        "conclusion": {
+          "anyOf": [
+            {
+              "enum": [
+                "success",
+                "failure",
+                "neutral",
+                "cancelled",
+                "skipped",
+                "timedOut",
+                "actionRequired",
+                "stale",
+                "other"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "suiteId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "startedAt": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "completedAt": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "name",
+        "url",
+        "status",
+        "conclusion",
+        "suiteId",
+        "startedAt",
+        "completedAt"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "status"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uri"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "enum": [
+            "success",
+            "pending",
+            "failure",
+            "error"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "name",
+        "url",
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "awaitingApproval"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uri"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "name",
+        "url"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "placeholder"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uri"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "name",
+        "url"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
+## ForgeEditProgress
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/ThreadPullKey"
+        },
+        "commandId": {
+          "$ref": "#/$defs/CommandId"
+        },
+        "draft": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "body": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "body": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "body"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "disposition": {
+          "const": "pending"
+        }
+      },
+      "required": [
+        "key",
+        "commandId",
+        "draft",
+        "disposition"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/ThreadPullKey"
+        },
+        "commandId": {
+          "$ref": "#/$defs/CommandId"
+        },
+        "draft": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "body": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "body": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "body"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "disposition": {
+          "const": "conflict"
+        },
+        "current": {
+          "$ref": "#/$defs/ForgePullText"
+        }
+      },
+      "required": [
+        "key",
+        "commandId",
+        "draft",
+        "disposition",
+        "current"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/ThreadPullKey"
+        },
+        "commandId": {
+          "$ref": "#/$defs/CommandId"
+        },
+        "draft": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "body": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "body": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "body"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "disposition": {
+          "const": "verified"
+        },
+        "current": {
+          "$ref": "#/$defs/ForgePullText"
+        }
+      },
+      "required": [
+        "key",
+        "commandId",
+        "draft",
+        "disposition",
+        "current"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/ThreadPullKey"
+        },
+        "commandId": {
+          "$ref": "#/$defs/CommandId"
+        },
+        "draft": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "body": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "body": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "body"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "disposition": {
+          "const": "changedAfterWrite"
+        },
+        "current": {
+          "$ref": "#/$defs/ForgePullText"
+        }
+      },
+      "required": [
+        "key",
+        "commandId",
+        "draft",
+        "disposition",
+        "current"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/ThreadPullKey"
+        },
+        "commandId": {
+          "$ref": "#/$defs/CommandId"
+        },
+        "draft": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "body": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "body": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "body"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "disposition": {
+          "const": "failed"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "current": {
+          "$ref": "#/$defs/ForgePullText"
+        }
+      },
+      "required": [
+        "key",
+        "commandId",
+        "draft",
+        "disposition",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/ThreadPullKey"
+        },
+        "commandId": {
+          "$ref": "#/$defs/CommandId"
+        },
+        "draft": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "body": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "body": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "body"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "disposition": {
+          "const": "verify"
+        },
+        "attemptId": {
+          "$ref": "#/$defs/AttemptId"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "current": {
+          "$ref": "#/$defs/ForgePullText"
+        }
+      },
+      "required": [
+        "key",
+        "commandId",
+        "draft",
+        "disposition",
+        "attemptId",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
+## ForgeEditPull
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "projectId": {
+      "$ref": "#/$defs/ProjectId"
+    },
+    "pull": {
+      "$ref": "#/$defs/ForgePull"
+    },
+    "seen": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "rawBody": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "rawBody"
+      ],
+      "additionalProperties": false
+    },
+    "changes": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "body": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "title"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "body": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "body"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "required": [
+    "threadId",
+    "projectId",
+    "pull",
+    "seen",
+    "changes"
+  ],
+  "additionalProperties": false
+}
+```
+
 ## ForgeFileKey
 
 ```json
@@ -13122,6 +13989,1473 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## ForgePullAction
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "action": {
+      "enum": [
+        "checkout",
+        "comment",
+        "review",
+        "edit"
+      ],
+      "type": "string"
+    },
+    "requires": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PermissionItem"
+      }
+    },
+    "platform": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "available"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "unavailable"
+            },
+            "reason": {
+              "enum": [
+                "closed",
+                "merged",
+                "locked",
+                "ownPullRequest",
+                "accountPermission"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "unknown"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "required": [
+    "action",
+    "requires",
+    "platform"
+  ],
+  "additionalProperties": false
+}
+```
+
+## ForgePullCheckout
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "checkedOut"
+        },
+        "pull": {
+          "$ref": "#/$defs/ForgePull"
+        },
+        "headOid": {
+          "$ref": "#/$defs/GitObjectId"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "head": {
+          "$ref": "#/$defs/GitObjectId"
+        }
+      },
+      "required": [
+        "kind",
+        "pull",
+        "headOid",
+        "path",
+        "head"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "refused"
+        },
+        "reason": {
+          "enum": [
+            "wrongProject",
+            "localChanges",
+            "sourceUnreadable",
+            "sourceChanged",
+            "checkoutFailed"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "staleRevision"
+        },
+        "headOid": {
+          "$ref": "#/$defs/GitObjectId"
+        },
+        "baseOid": {
+          "$ref": "#/$defs/GitObjectId"
+        }
+      },
+      "required": [
+        "kind",
+        "headOid",
+        "baseOid"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "repositoryChanged"
+        },
+        "repository": {
+          "$ref": "#/$defs/ForgeRepository"
+        }
+      },
+      "required": [
+        "kind",
+        "repository"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "unavailable"
+        },
+        "reason": {
+          "enum": [
+            "hostNotConfigured",
+            "toolMissing",
+            "notLoggedIn",
+            "loginExpired",
+            "forbidden",
+            "rateLimited",
+            "notVisible",
+            "unreachable",
+            "unexpectedResponse",
+            "rootUnavailable",
+            "noRemote",
+            "unsupportedRemote"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "kind",
+        "reason",
+        "message"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
+## ForgePullCheckoutRequest
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "projectId": {
+      "$ref": "#/$defs/ProjectId"
+    },
+    "target": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "thread"
+        },
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "directoryId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "generation": {
+          "$ref": "#/$defs/WorktreeGeneration"
+        }
+      },
+      "required": [
+        "kind",
+        "threadId",
+        "directoryId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "pull": {
+      "$ref": "#/$defs/ForgePull"
+    },
+    "headOid": {
+      "$ref": "#/$defs/GitObjectId"
+    }
+  },
+  "required": [
+    "projectId",
+    "target",
+    "pull",
+    "headOid"
+  ],
+  "additionalProperties": false
+}
+```
+
+## ForgePullChecks
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "checks"
+        },
+        "accountId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "readAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "pull": {
+          "$ref": "#/$defs/ForgePull"
+        },
+        "headOid": {
+          "$ref": "#/$defs/GitObjectId"
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ForgeCheck"
+          }
+        },
+        "counts": {
+          "type": "object",
+          "properties": {
+            "passed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "failed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "pending": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "other": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "awaitingApproval": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "placeholders": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "passed",
+            "failed",
+            "pending",
+            "other",
+            "awaitingApproval",
+            "placeholders"
+          ],
+          "additionalProperties": false
+        },
+        "sources": {
+          "type": "object",
+          "properties": {
+            "runs": {
+              "enum": [
+                "complete",
+                "truncated",
+                "unavailable"
+              ],
+              "type": "string"
+            },
+            "statuses": {
+              "enum": [
+                "complete",
+                "truncated",
+                "unavailable"
+              ],
+              "type": "string"
+            },
+            "approvals": {
+              "enum": [
+                "complete",
+                "truncated",
+                "unavailable"
+              ],
+              "type": "string"
+            },
+            "placeholders": {
+              "enum": [
+                "complete",
+                "truncated",
+                "unavailable"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "runs",
+            "statuses",
+            "approvals",
+            "placeholders"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "accountId",
+        "readAt",
+        "pull",
+        "headOid",
+        "checks",
+        "counts",
+        "sources"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "staleRevision"
+        },
+        "headOid": {
+          "$ref": "#/$defs/GitObjectId"
+        },
+        "baseOid": {
+          "$ref": "#/$defs/GitObjectId"
+        }
+      },
+      "required": [
+        "kind",
+        "headOid",
+        "baseOid"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "repositoryChanged"
+        },
+        "repository": {
+          "$ref": "#/$defs/ForgeRepository"
+        }
+      },
+      "required": [
+        "kind",
+        "repository"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "unavailable"
+        },
+        "reason": {
+          "enum": [
+            "hostNotConfigured",
+            "toolMissing",
+            "notLoggedIn",
+            "loginExpired",
+            "forbidden",
+            "rateLimited",
+            "notVisible",
+            "unreachable",
+            "unexpectedResponse",
+            "rootUnavailable",
+            "noRemote",
+            "unsupportedRemote"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "kind",
+        "reason",
+        "message"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
+## ForgePullComment
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "author": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ForgeAccount"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "body": {
+      "type": "string"
+    },
+    "createdAt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "updatedAt": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "author",
+    "body",
+    "createdAt",
+    "updatedAt"
+  ],
+  "additionalProperties": false
+}
+```
+
+## ForgePullDetail
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "pull": {
+      "$ref": "#/$defs/ForgePull"
+    },
+    "url": {
+      "type": "string",
+      "format": "uri"
+    },
+    "title": {
+      "type": "string"
+    },
+    "state": {
+      "enum": [
+        "open",
+        "closed",
+        "merged"
+      ],
+      "type": "string"
+    },
+    "draft": {
+      "type": "boolean"
+    },
+    "author": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ForgeAccount"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "repository": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ForgeRepository"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "repository",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "target": {
+      "type": "object",
+      "properties": {
+        "repository": {
+          "$ref": "#/$defs/ForgeRepository"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "repository",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "headOid": {
+      "$ref": "#/$defs/GitObjectId"
+    },
+    "baseOid": {
+      "$ref": "#/$defs/GitObjectId"
+    },
+    "updatedAt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "body": {
+      "type": "string"
+    },
+    "locked": {
+      "type": "boolean"
+    },
+    "counts": {
+      "type": "object",
+      "properties": {
+        "commits": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "comments": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reviewComments": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "changedFiles": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "additions": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "deletions": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "commits",
+        "comments",
+        "reviewComments",
+        "changedFiles",
+        "additions",
+        "deletions"
+      ],
+      "additionalProperties": false
+    },
+    "actions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ForgePullAction"
+      }
+    }
+  },
+  "required": [
+    "pull",
+    "url",
+    "title",
+    "state",
+    "draft",
+    "author",
+    "source",
+    "target",
+    "headOid",
+    "baseOid",
+    "updatedAt",
+    "body",
+    "locked",
+    "counts",
+    "actions"
+  ],
+  "additionalProperties": false
+}
+```
+
+## ForgePullFile
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "read"
+        },
+        "accountId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "readAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "key": {
+          "$ref": "#/$defs/ForgeFileKey"
+        },
+        "right": {
+          "$ref": "#/$defs/ForgePullFileSide"
+        },
+        "left": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ForgePullFileSide"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mark": {
+          "$ref": "#/$defs/ForgeReadMark"
+        },
+        "markVersion": {
+          "$ref": "#/$defs/ObjectVersion"
+        },
+        "legacy": {
+          "enum": [
+            "none",
+            "noBaseline",
+            "invalid"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "accountId",
+        "readAt",
+        "key",
+        "right",
+        "left",
+        "mark",
+        "markVersion",
+        "legacy"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "accountChanged"
+        },
+        "accountId": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "kind",
+        "accountId"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "repositoryChanged"
+        },
+        "repository": {
+          "$ref": "#/$defs/ForgeRepository"
+        }
+      },
+      "required": [
+        "kind",
+        "repository"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "unavailable"
+        },
+        "reason": {
+          "enum": [
+            "hostNotConfigured",
+            "toolMissing",
+            "notLoggedIn",
+            "loginExpired",
+            "forbidden",
+            "rateLimited",
+            "notVisible",
+            "unreachable",
+            "unexpectedResponse",
+            "rootUnavailable",
+            "noRemote",
+            "unsupportedRemote"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "kind",
+        "reason",
+        "message"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
+## ForgePullFileChange
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "key": {
+      "$ref": "#/$defs/ForgeFileKey"
+    },
+    "previousPath": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^(?![A-Za-z]:)(?![/\\\\])(?![\\s\\S]*(?:^|[/\\\\])\\.\\.(?:[/\\\\]|$))[^\\x00]+$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "status": {
+      "enum": [
+        "added",
+        "removed",
+        "modified",
+        "renamed",
+        "copied",
+        "changed",
+        "unchanged"
+      ],
+      "type": "string"
+    },
+    "side": {
+      "enum": [
+        "left",
+        "right",
+        "both"
+      ],
+      "type": "string"
+    },
+    "additions": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "deletions": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "category": {
+      "enum": [
+        "code",
+        "test",
+        "docs",
+        "mock",
+        "generated"
+      ],
+      "type": "string"
+    },
+    "patch": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "text"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "omitted"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "unavailable"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "required": [
+    "key",
+    "previousPath",
+    "status",
+    "side",
+    "additions",
+    "deletions",
+    "category",
+    "patch"
+  ],
+  "additionalProperties": false
+}
+```
+
+## ForgePullFileRequest
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "projectId": {
+      "$ref": "#/$defs/ProjectId"
+    },
+    "file": {
+      "$ref": "#/$defs/ForgeFileKey"
+    },
+    "left": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "baseOid": {
+              "$ref": "#/$defs/GitObjectId"
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^(?![A-Za-z]:)(?![/\\\\])(?![\\s\\S]*(?:^|[/\\\\])\\.\\.(?:[/\\\\]|$))[^\\x00]+$"
+            }
+          },
+          "required": [
+            "baseOid",
+            "path"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "refresh": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "projectId",
+    "file",
+    "left"
+  ],
+  "additionalProperties": false
+}
+```
+
+## ForgePullFileSide
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "commit": {
+      "$ref": "#/$defs/GitObjectId"
+    },
+    "path": {
+      "type": "string",
+      "pattern": "^(?![A-Za-z]:)(?![/\\\\])(?![\\s\\S]*(?:^|[/\\\\])\\.\\.(?:[/\\\\]|$))[^\\x00]+$"
+    },
+    "value": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ForgeFileValue"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "noAnswer"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "content": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "bytes"
+            },
+            "base64": {
+              "type": "string"
+            },
+            "size": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "kind",
+            "base64",
+            "size"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "unavailable"
+            },
+            "reason": {
+              "enum": [
+                "deleted",
+                "noAnswer",
+                "tooLarge",
+                "notFile"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "required": [
+    "commit",
+    "path",
+    "value",
+    "content"
+  ],
+  "additionalProperties": false
+}
+```
+
+## ForgePullList
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "listed"
+        },
+        "accountId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "readAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "repository": {
+          "$ref": "#/$defs/ForgeRepository"
+        },
+        "filter": {
+          "enum": [
+            "authored",
+            "reviewRequested"
+          ],
+          "type": "string"
+        },
+        "pulls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ForgePullSummary"
+          }
+        },
+        "nextCursor": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "accountId",
+        "readAt",
+        "repository",
+        "filter",
+        "pulls",
+        "nextCursor"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "invalidCursor"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "unavailable"
+        },
+        "reason": {
+          "enum": [
+            "hostNotConfigured",
+            "toolMissing",
+            "notLoggedIn",
+            "loginExpired",
+            "forbidden",
+            "rateLimited",
+            "notVisible",
+            "unreachable",
+            "unexpectedResponse",
+            "rootUnavailable",
+            "noRemote",
+            "unsupportedRemote"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "kind",
+        "reason",
+        "message"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
+## ForgePullListRequest
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "projectId": {
+      "$ref": "#/$defs/ProjectId"
+    },
+    "filter": {
+      "enum": [
+        "authored",
+        "reviewRequested"
+      ],
+      "type": "string"
+    },
+    "cursor": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "refresh": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "projectId",
+    "filter",
+    "cursor"
+  ],
+  "additionalProperties": false
+}
+```
+
+## ForgePullLocator
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "number"
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "kind",
+        "number"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "url"
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        }
+      },
+      "required": [
+        "kind",
+        "url"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
+## ForgePullLookup
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "found"
+        },
+        "accountId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "readAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "detail": {
+          "$ref": "#/$defs/ForgePullDetail"
+        }
+      },
+      "required": [
+        "kind",
+        "accountId",
+        "readAt",
+        "detail"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "invalidLocator"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "foreignLocator"
+        },
+        "reason": {
+          "enum": [
+            "host",
+            "repository"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "unavailable"
+        },
+        "reason": {
+          "enum": [
+            "hostNotConfigured",
+            "toolMissing",
+            "notLoggedIn",
+            "loginExpired",
+            "forbidden",
+            "rateLimited",
+            "notVisible",
+            "unreachable",
+            "unexpectedResponse",
+            "rootUnavailable",
+            "noRemote",
+            "unsupportedRemote"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "kind",
+        "reason",
+        "message"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
+## ForgePullLookupRequest
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "projectId": {
+      "$ref": "#/$defs/ProjectId"
+    },
+    "locator": {
+      "$ref": "#/$defs/ForgePullLocator"
+    },
+    "refresh": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "projectId",
+    "locator"
+  ],
+  "additionalProperties": false
+}
+```
+
 ## ForgePullMatch
 
 ```json
@@ -13186,6 +15520,635 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "currentHead",
     "verifiedMember",
     "state"
+  ],
+  "additionalProperties": false
+}
+```
+
+## ForgePullPage
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "commits"
+        },
+        "accountId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "readAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "pull": {
+          "$ref": "#/$defs/ForgePull"
+        },
+        "headOid": {
+          "$ref": "#/$defs/GitObjectId"
+        },
+        "baseOid": {
+          "$ref": "#/$defs/GitObjectId"
+        },
+        "commits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "oid": {
+                "$ref": "#/$defs/GitObjectId"
+              },
+              "message": {
+                "type": "string"
+              },
+              "author": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ForgeAccount"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "authorName": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "authoredAt": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "oid",
+              "message",
+              "author",
+              "authorName",
+              "authoredAt"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "nextCursor": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "accountId",
+        "readAt",
+        "pull",
+        "headOid",
+        "baseOid",
+        "commits",
+        "nextCursor"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "comments"
+        },
+        "accountId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "readAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "pull": {
+          "$ref": "#/$defs/ForgePull"
+        },
+        "headOid": {
+          "$ref": "#/$defs/GitObjectId"
+        },
+        "baseOid": {
+          "$ref": "#/$defs/GitObjectId"
+        },
+        "comments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ForgePullComment"
+          }
+        },
+        "commentsTruncated": {
+          "type": "boolean"
+        },
+        "nextCursor": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "accountId",
+        "readAt",
+        "pull",
+        "headOid",
+        "baseOid",
+        "comments",
+        "commentsTruncated",
+        "nextCursor"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "reviewThreads"
+        },
+        "accountId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "readAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "pull": {
+          "$ref": "#/$defs/ForgePull"
+        },
+        "headOid": {
+          "$ref": "#/$defs/GitObjectId"
+        },
+        "baseOid": {
+          "$ref": "#/$defs/GitObjectId"
+        },
+        "threads": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ForgeReviewThread"
+          }
+        },
+        "commentsTruncated": {
+          "type": "boolean"
+        },
+        "nextCursor": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "accountId",
+        "readAt",
+        "pull",
+        "headOid",
+        "baseOid",
+        "threads",
+        "commentsTruncated",
+        "nextCursor"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "reviewThread"
+        },
+        "accountId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "readAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "pull": {
+          "$ref": "#/$defs/ForgePull"
+        },
+        "headOid": {
+          "$ref": "#/$defs/GitObjectId"
+        },
+        "baseOid": {
+          "$ref": "#/$defs/GitObjectId"
+        },
+        "thread": {
+          "$ref": "#/$defs/ForgeReviewThread"
+        }
+      },
+      "required": [
+        "kind",
+        "accountId",
+        "readAt",
+        "pull",
+        "headOid",
+        "baseOid",
+        "thread"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "files"
+        },
+        "accountId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "readAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "pull": {
+          "$ref": "#/$defs/ForgePull"
+        },
+        "headOid": {
+          "$ref": "#/$defs/GitObjectId"
+        },
+        "baseOid": {
+          "$ref": "#/$defs/GitObjectId"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ForgePullFileChange"
+          }
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "nextCursor": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "accountId",
+        "readAt",
+        "pull",
+        "headOid",
+        "baseOid",
+        "files",
+        "truncated",
+        "nextCursor"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "staleRevision"
+        },
+        "headOid": {
+          "$ref": "#/$defs/GitObjectId"
+        },
+        "baseOid": {
+          "$ref": "#/$defs/GitObjectId"
+        }
+      },
+      "required": [
+        "kind",
+        "headOid",
+        "baseOid"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "invalidCursor"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "repositoryChanged"
+        },
+        "repository": {
+          "$ref": "#/$defs/ForgeRepository"
+        }
+      },
+      "required": [
+        "kind",
+        "repository"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "unavailable"
+        },
+        "reason": {
+          "enum": [
+            "hostNotConfigured",
+            "toolMissing",
+            "notLoggedIn",
+            "loginExpired",
+            "forbidden",
+            "rateLimited",
+            "notVisible",
+            "unreachable",
+            "unexpectedResponse",
+            "rootUnavailable",
+            "noRemote",
+            "unsupportedRemote"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "kind",
+        "reason",
+        "message"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
+## ForgePullPageRequest
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "projectId": {
+      "$ref": "#/$defs/ProjectId"
+    },
+    "pull": {
+      "$ref": "#/$defs/ForgePull"
+    },
+    "headOid": {
+      "$ref": "#/$defs/GitObjectId"
+    },
+    "part": {
+      "enum": [
+        "commits",
+        "comments",
+        "reviewThreads",
+        "reviewThread",
+        "files"
+      ],
+      "type": "string"
+    },
+    "cursor": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "refresh": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "projectId",
+    "pull",
+    "headOid",
+    "part",
+    "cursor"
+  ],
+  "additionalProperties": false
+}
+```
+
+## ForgePullRevisionRequest
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "projectId": {
+      "$ref": "#/$defs/ProjectId"
+    },
+    "pull": {
+      "$ref": "#/$defs/ForgePull"
+    },
+    "headOid": {
+      "$ref": "#/$defs/GitObjectId"
+    },
+    "refresh": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "projectId",
+    "pull",
+    "headOid"
+  ],
+  "additionalProperties": false
+}
+```
+
+## ForgePullSummary
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "pull": {
+      "$ref": "#/$defs/ForgePull"
+    },
+    "url": {
+      "type": "string",
+      "format": "uri"
+    },
+    "title": {
+      "type": "string"
+    },
+    "state": {
+      "enum": [
+        "open",
+        "closed",
+        "merged"
+      ],
+      "type": "string"
+    },
+    "draft": {
+      "type": "boolean"
+    },
+    "author": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ForgeAccount"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "repository": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ForgeRepository"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "repository",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "target": {
+      "type": "object",
+      "properties": {
+        "repository": {
+          "$ref": "#/$defs/ForgeRepository"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "repository",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "headOid": {
+      "$ref": "#/$defs/GitObjectId"
+    },
+    "baseOid": {
+      "$ref": "#/$defs/GitObjectId"
+    },
+    "updatedAt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    }
+  },
+  "required": [
+    "pull",
+    "url",
+    "title",
+    "state",
+    "draft",
+    "author",
+    "source",
+    "target",
+    "headOid",
+    "baseOid",
+    "updatedAt"
+  ],
+  "additionalProperties": false
+}
+```
+
+## ForgePullText
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string"
+    },
+    "body": {
+      "type": "string"
+    },
+    "rawBody": {
+      "type": "string"
+    },
+    "checkedAt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    }
+  },
+  "required": [
+    "title",
+    "body",
+    "rawBody",
+    "checkedAt"
   ],
   "additionalProperties": false
 }
@@ -13350,6 +16313,152 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "platform",
     "host",
     "id"
+  ],
+  "additionalProperties": false
+}
+```
+
+## ForgeReviewThread
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "path": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^(?![A-Za-z]:)(?![/\\\\])(?![\\s\\S]*(?:^|[/\\\\])\\.\\.(?:[/\\\\]|$))[^\\x00]+$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "line": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "side": {
+      "anyOf": [
+        {
+          "enum": [
+            "left",
+            "right"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "resolved": {
+      "type": "boolean"
+    },
+    "outdated": {
+      "type": "boolean"
+    },
+    "comments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "author": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ForgeAccount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "body": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "replyTo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "author",
+          "body",
+          "createdAt",
+          "updatedAt",
+          "replyTo"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "commentsTruncated": {
+      "type": "boolean"
+    },
+    "olderCursor": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "path",
+    "line",
+    "side",
+    "resolved",
+    "outdated",
+    "comments",
+    "commentsTruncated",
+    "olderCursor"
   ],
   "additionalProperties": false
 }
@@ -15188,6 +18297,61 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "displayName",
     "family",
     "listing"
+  ],
+  "additionalProperties": false
+}
+```
+
+## NativeTaskActivity
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "roundId": {
+      "$ref": "#/$defs/RoundId"
+    },
+    "attemptId": {
+      "$ref": "#/$defs/AttemptId"
+    },
+    "version": {
+      "$ref": "#/$defs/ObjectVersion"
+    },
+    "taskId": {
+      "$ref": "#/$defs/NativeRootTurnId"
+    },
+    "run": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "state": {
+      "enum": [
+        "active",
+        "completed",
+        "failed",
+        "stopped"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "threadId",
+    "roundId",
+    "attemptId",
+    "version",
+    "taskId",
+    "run",
+    "state"
   ],
   "additionalProperties": false
 }
@@ -27506,6 +30670,12 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "$ref": "#/$defs/thread.cancelChild"
     },
     {
+      "$ref": "#/$defs/thread.stopWorkflow"
+    },
+    {
+      "$ref": "#/$defs/thread.readWorkflows"
+    },
+    {
       "$ref": "#/$defs/app.callback"
     },
     {
@@ -27530,6 +30700,12 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "$ref": "#/$defs/forge.operation"
     },
     {
+      "$ref": "#/$defs/forge.editPull"
+    },
+    {
+      "$ref": "#/$defs/forge.editOperation"
+    },
+    {
       "$ref": "#/$defs/forge.fileReading"
     },
     {
@@ -27537,6 +30713,24 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     },
     {
       "$ref": "#/$defs/forge.history"
+    },
+    {
+      "$ref": "#/$defs/forge.pulls"
+    },
+    {
+      "$ref": "#/$defs/forge.pull"
+    },
+    {
+      "$ref": "#/$defs/forge.pullChecks"
+    },
+    {
+      "$ref": "#/$defs/forge.pullPage"
+    },
+    {
+      "$ref": "#/$defs/forge.pullFile"
+    },
+    {
+      "$ref": "#/$defs/forge.checkoutPull"
     },
     {
       "$ref": "#/$defs/checkpoint.diff"
@@ -34233,6 +37427,259 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## WorkflowActivity
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "roundId": {
+      "$ref": "#/$defs/RoundId"
+    },
+    "attemptId": {
+      "$ref": "#/$defs/AttemptId"
+    },
+    "version": {
+      "$ref": "#/$defs/ObjectVersion"
+    },
+    "coordinatorId": {
+      "$ref": "#/$defs/NativeRootTurnId"
+    },
+    "run": {
+      "type": "string",
+      "minLength": 1
+    },
+    "name": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "state": {
+      "enum": [
+        "running",
+        "completed",
+        "failed",
+        "stopped"
+      ],
+      "type": "string"
+    },
+    "stop": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/WorkflowStop"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "members": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/WorkflowMember"
+      }
+    }
+  },
+  "required": [
+    "threadId",
+    "roundId",
+    "attemptId",
+    "version",
+    "coordinatorId",
+    "run",
+    "name",
+    "state",
+    "stop",
+    "members"
+  ],
+  "additionalProperties": false
+}
+```
+
+## WorkflowMember
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "memberId": {
+      "$ref": "#/$defs/NativeRootTurnId"
+    },
+    "run": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "state": {
+      "enum": [
+        "active",
+        "completed",
+        "failed",
+        "stopped"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "memberId",
+    "run",
+    "state"
+  ],
+  "additionalProperties": false
+}
+```
+
+## WorkflowRead
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "attemptId": {
+      "$ref": "#/$defs/AttemptId"
+    },
+    "afterRevision": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "waitMs": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 45000
+    }
+  },
+  "required": [
+    "threadId",
+    "attemptId",
+    "afterRevision",
+    "waitMs"
+  ],
+  "additionalProperties": false
+}
+```
+
+## WorkflowStop
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "deliveryId": {
+      "$ref": "#/$defs/DeliveryId"
+    },
+    "requestedAt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "delivery": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "enum": [
+                "requested",
+                "accepted",
+                "unknown"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "refused"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "required": [
+    "commandId",
+    "deliveryId",
+    "requestedAt",
+    "delivery"
+  ],
+  "additionalProperties": false
+}
+```
+
+## WorkflowTarget
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "attemptId": {
+      "$ref": "#/$defs/AttemptId"
+    },
+    "coordinatorId": {
+      "$ref": "#/$defs/NativeRootTurnId"
+    },
+    "expectedRun": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "threadId",
+    "attemptId",
+    "coordinatorId",
+    "expectedRun"
+  ],
+  "additionalProperties": false
+}
+```
+
 ## WorkspaceAssetSource
 
 ```json
@@ -40554,6 +44001,334 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## forge.checkoutPull
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "forge.checkoutPull"
+    },
+    "payload": {
+      "$ref": "#/$defs/ForgePullCheckoutRequest"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires workspace.change and thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## forge.editOperation
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "forge.editOperation"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "operationId": {
+          "$ref": "#/$defs/CommandId"
+        }
+      },
+      "required": [
+        "threadId",
+        "operationId"
+      ],
+      "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## forge.editPull
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "forge.editPull"
+    },
+    "payload": {
+      "$ref": "#/$defs/ForgeEditPull"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires workspace.change on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
 ## forge.fileReading
 
 ```json
@@ -41144,6 +44919,531 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
   ],
   "additionalProperties": false,
   "description": "Requires workspace.change on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## forge.pull
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "forge.pull"
+    },
+    "payload": {
+      "$ref": "#/$defs/ForgePullLookupRequest"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on project. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## forge.pullChecks
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "forge.pullChecks"
+    },
+    "payload": {
+      "$ref": "#/$defs/ForgePullRevisionRequest"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on project. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## forge.pullFile
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "forge.pullFile"
+    },
+    "payload": {
+      "$ref": "#/$defs/ForgePullFileRequest"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on project. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## forge.pullPage
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "forge.pullPage"
+    },
+    "payload": {
+      "$ref": "#/$defs/ForgePullPageRequest"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on project. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## forge.pulls
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "forge.pulls"
+    },
+    "payload": {
+      "$ref": "#/$defs/ForgePullListRequest"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on project. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
 }
 ```
 
@@ -48989,6 +53289,111 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## thread.readWorkflows
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "thread.readWorkflows"
+    },
+    "payload": {
+      "$ref": "#/$defs/WorkflowRead"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
 ## thread.rename
 
 ```json
@@ -49299,6 +53704,111 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
   ],
   "additionalProperties": false,
   "description": "Requires thread.send on project. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## thread.stopWorkflow
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "thread.stopWorkflow"
+    },
+    "payload": {
+      "$ref": "#/$defs/WorkflowTarget"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.send on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
 }
 ```
 

@@ -1,4 +1,6 @@
 import type {
+  CommandId,
+  CommandReceipt,
   TerminalOffset,
   TerminalGap,
   TerminalSnapshot,
@@ -60,4 +62,29 @@ export function advanceTerminalCursor(
     if (from !== expected) return { kind: "rejected", reason: "invalidState" };
   }
   return { kind: "ok", value: { ...cursor, next } };
+}
+
+export type TerminalInputReading =
+  | { kind: "settled"; outcome: "accepted" | "confirmed" | "unknown" }
+  | { kind: "rejected"; receipt: Exclude<CommandReceipt, { kind: "accepted" }> }
+  | { kind: "mismatched" };
+/**
+ * Settle one signed write from its own receipt. The receipt names the command and shell generation and nothing else.
+ * It never moves the installed output cursor and never draws an echo, which only installed output does.
+ * An `unknown` outcome stays unknown: the client does not send those bytes again by itself.
+ */
+export function readTerminalInput(
+  write: Pick<TerminalCursor, "threadId" | "terminalId" | "generation"> & { commandId: CommandId },
+  receipt: CommandReceipt,
+): TerminalInputReading {
+  if (receipt.commandId !== write.commandId) return { kind: "mismatched" };
+  if (receipt.kind !== "accepted") return { kind: "rejected", receipt };
+  if (receipt.result.kind !== "terminalInput") return { kind: "mismatched" };
+  const input = receipt.result.receipt;
+  return input.commandId === write.commandId &&
+    input.threadId === write.threadId &&
+    input.terminalId === write.terminalId &&
+    input.generation === write.generation
+    ? { kind: "settled", outcome: input.outcome }
+    : { kind: "mismatched" };
 }

@@ -350,6 +350,11 @@ export function invokeExecutorTool({
           handleChild
         )
           result = handleChild(request, actor);
+        else if (request.method === "thread.stopWorkflow")
+          return store.services.workflows.stop(
+            { actor, commandId, transaction: store },
+            request.payload,
+          );
         else if (request.method === "attachment.upload") {
           const { attachmentId, transferId } = request.payload;
           const opened = store.services.attachments.beginUpload({

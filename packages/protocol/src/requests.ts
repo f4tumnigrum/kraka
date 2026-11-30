@@ -22,6 +22,12 @@ import { AccountQuotaSnapshotSchema, UsageReadSchema } from "./account-usage";
 import { ContextOperationReceiptSchema } from "./context-operations";
 import { ToolActivityReadResultSchema } from "./tool-activity";
 import {
+  WorkflowActivityResultSchema,
+  WorkflowReadSchema,
+  WorkflowStopResultSchema,
+  WorkflowTargetSchema,
+} from "./workflows";
+import {
   AccessPageRequestSchema,
   AccessChangeSchema,
   UnusedInviteSchema,
@@ -80,7 +86,18 @@ import {
   ForgeMarkViewSchema,
   ForgeWatchSchema,
   ForgeHistorySchema,
+  ForgeEditPullSchema,
+  ForgeEditProgressSchema,
 } from "./forge";
+import {
+  ForgePullCheckoutRequestSchema,
+  ForgePullFileRequestSchema,
+  ForgePullListRequestSchema,
+  ForgePullLookupRequestSchema,
+  ForgePullPageRequestSchema,
+  ForgePullResultSchema,
+  ForgePullRevisionRequestSchema,
+} from "./forge-pulls";
 import {
   DiffRequestSchema,
   DiffResultSchema,
@@ -754,6 +771,18 @@ export const REQUEST_METHODS = {
     "thread",
     v.strictObject(childTask),
   ),
+  stopWorkflow: defineRequestMethod(
+    "thread.stopWorkflow",
+    "thread.send",
+    "thread",
+    WorkflowTargetSchema,
+  ),
+  readWorkflows: defineRequestMethod(
+    "thread.readWorkflows",
+    "thread.view",
+    "thread",
+    WorkflowReadSchema,
+  ),
   appCallback: defineRequestMethod("app.callback", "thread.view", "thread", AppCallbackSchema),
   confirmAppCallback: defineRequestMethod(
     "app.confirm",
@@ -793,6 +822,18 @@ export const REQUEST_METHODS = {
     "thread",
     v.strictObject({ threadId: ThreadIdSchema, operationId: CommandIdSchema }),
   ),
+  editForgePull: defineRequestMethod(
+    "forge.editPull",
+    "workspace.change",
+    "thread",
+    ForgeEditPullSchema,
+  ),
+  readForgeEdit: defineRequestMethod(
+    "forge.editOperation",
+    "thread.view",
+    "thread",
+    v.strictObject({ threadId: ThreadIdSchema, operationId: CommandIdSchema }),
+  ),
   readForgeFileMark: defineRequestMethod(
     "forge.fileReading",
     "thread.view",
@@ -810,6 +851,43 @@ export const REQUEST_METHODS = {
     "thread.view",
     "thread",
     v.strictObject({ watch: ForgeWatchSchema, from: unixMilliseconds, through: unixMilliseconds }),
+  ),
+  listForgePulls: defineRequestMethod(
+    "forge.pulls",
+    "thread.view",
+    "project",
+    ForgePullListRequestSchema,
+  ),
+  readForgePull: defineRequestMethod(
+    "forge.pull",
+    "thread.view",
+    "project",
+    ForgePullLookupRequestSchema,
+  ),
+  readForgePullChecks: defineRequestMethod(
+    "forge.pullChecks",
+    "thread.view",
+    "project",
+    ForgePullRevisionRequestSchema,
+  ),
+  readForgePullPage: defineRequestMethod(
+    "forge.pullPage",
+    "thread.view",
+    "project",
+    ForgePullPageRequestSchema,
+  ),
+  readForgePullFile: defineRequestMethod(
+    "forge.pullFile",
+    "thread.view",
+    "project",
+    ForgePullFileRequestSchema,
+  ),
+  checkoutForgePull: defineRequestMethod(
+    "forge.checkoutPull",
+    "workspace.change",
+    "thread",
+    ForgePullCheckoutRequestSchema,
+    ["thread.view"],
   ),
   readDiff: defineRequestMethod(
     "checkpoint.diff",
@@ -1310,6 +1388,7 @@ export const EXECUTOR_TOOL_METHODS = {
   launchChildren: REQUEST_METHODS.launchChildren,
   readChild: REQUEST_METHODS.readChild,
   cancelChild: REQUEST_METHODS.cancelChild,
+  stopWorkflow: REQUEST_METHODS.stopWorkflow,
   "port.observe": REQUEST_METHODS.observePorts,
   "preview.list": REQUEST_METHODS.listPreviews,
   "preview.open": REQUEST_METHODS.openPreview,
@@ -1539,6 +1618,8 @@ export const RequestResultSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("childrenAccepted"), items: v.array(ChildReceiptSchema) }),
   v.strictObject({ kind: v.literal("childStatus"), child: ChildStatusSchema }),
   v.strictObject({ kind: v.literal("childResultTransfer"), transfer: ChildResultTransferSchema }),
+  WorkflowStopResultSchema,
+  WorkflowActivityResultSchema,
   v.strictObject({ kind: v.literal("appCallback"), result: AppCallbackResultSchema }),
   v.strictObject({ kind: v.literal("appConfirmed"), confirmation: AppConfirmationSchema }),
   v.strictObject({ kind: v.literal("appNoteChanged"), note: AppNoteSchema }),
@@ -1546,8 +1627,10 @@ export const RequestResultSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("forgeAccount"), account: ForgeAccountViewSchema }),
   v.strictObject({ kind: v.literal("repositorySource"), source: RepositorySourceSchema }),
   v.strictObject({ kind: v.literal("forgeOperation"), operation: ForgeProgressSchema }),
+  v.strictObject({ kind: v.literal("forgeEdit"), edit: ForgeEditProgressSchema }),
   v.strictObject({ kind: v.literal("forgeFileReading"), reading: ForgeMarkViewSchema }),
   v.strictObject({ kind: v.literal("forgeHistory"), history: v.array(ForgeHistorySchema) }),
+  ...ForgePullResultSchema.options,
   v.strictObject({ kind: v.literal("checkpointDiff"), diff: DiffResultSchema }),
   v.strictObject({
     kind: v.literal("rollbackPreview"),
