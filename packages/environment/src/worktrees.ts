@@ -22,7 +22,7 @@ type WorktreeSettings = {
 /** Older claims can lack settings. Recovery uses the values frozen for this generation. */
 export type WorktreeClaim = WorktreeStatus & {
   gitChild: ProcessIdentity | null;
-  settings?: WorktreeSettings;
+  settings?: WorktreeSettings | undefined;
 };
 export type CleanupInspection =
   | { kind: "unreadable" }
@@ -81,6 +81,33 @@ export function reserveWorktree(
     gitChild: null,
     ...(settings && { settings }),
   };
+}
+/** Resolve the one setup process a cancellation may stop. Anything else leaves every process alone. */
+export function cancelTarget(
+  claim: WorktreeClaim,
+  running: { kind: "git" | "setup"; process: ProcessIdentity } | null,
+  request: { generation: WorktreeGeneration; attemptId: AttemptId },
+):
+  | { kind: "cancel"; process: ProcessIdentity }
+  | { kind: "none"; reason: "idConflict" | "invalidState" | "wrongAttempt" } {
+  if (claim.generation !== request.generation) return { kind: "none", reason: "idConflict" };
+  const phase = claim.phase;
+  if (phase.kind !== "preparing") return { kind: "none", reason: "invalidState" };
+  if (phase.script.kind === "queued") return { kind: "none", reason: "invalidState" };
+  if (phase.script.attemptId !== request.attemptId) return { kind: "none", reason: "wrongAttempt" };
+  if (phase.script.kind !== "started" || running?.kind !== "setup")
+    return { kind: "none", reason: "invalidState" };
+  return { kind: "cancel", process: running.process };
+}
+/** Missing settings are unrecorded. A build that still needs the depth cannot assume the current value. */
+export function submodulePlan(
+  claim: WorktreeClaim,
+  declaresModules: boolean,
+): "recursive" | "topLevel" | "skip" | "inspect" {
+  if (!declaresModules) return "skip";
+  const depth = claim.settings?.worktreeSubmodules;
+  if (depth === undefined) return claim.phase.kind === "building" ? "inspect" : "skip";
+  return depth === "none" ? "skip" : depth;
 }
 function sameProcess(a: ProcessIdentity, b: ProcessIdentity) {
   return a.pid === b.pid && a.startedAt === b.startedAt;

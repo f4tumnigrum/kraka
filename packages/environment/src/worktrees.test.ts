@@ -13,6 +13,8 @@ import {
   type WorktreeOrigin,
 } from "@kraka/protocol";
 import {
+  cancelTarget,
+  submodulePlan,
   inspectCleanup,
   reconcileWorktree,
   projectWorktree,
@@ -324,4 +326,124 @@ test("branch policy is frozen at reservation, the path always hashes the origina
       child: { kind: "alive", process: { ...proc, startedAt: proc.startedAt + 1 } },
     }).availability,
   ).toBe("needsInspection");
+}, 30000);
+
+test("an old claim with unknown submodule depth needs inspection", () => {
+  // A claim written before settings were recorded carries none. Current values prove nothing about it.
+  expect(reservation.settings).toBeUndefined();
+  expect(submodulePlan(reservation, true)).toBe("inspect");
+  expect(submodulePlan(reservation, false)).toBe("skip");
+  const settings = {
+    worktreeLocation: { kind: "default" },
+    worktreeBranchNaming: { kind: "generated" },
+    worktreeSubmodules: "topLevel",
+  } as const;
+  const recorded = reserveWorktree(address, "feature", generation, op, origin, settings);
+  expect(submodulePlan(recorded, true)).toBe("topLevel");
+  expect(
+    submodulePlan({ ...recorded, settings: { ...settings, worktreeSubmodules: "none" } }, true),
+  ).toBe("skip");
+  expect(
+    submodulePlan(
+      { ...recorded, settings: { ...settings, worktreeSubmodules: "recursive" } },
+      true,
+    ),
+  ).toBe("recursive");
+  // Verified completed work of the old claim is preserved: path, branch and setup stay usable.
+  const verified = step(reservation, { ...ticket, kind: "verified" });
+  expect(submodulePlan(verified, true)).toBe("skip");
+  const started = step(verified, { ...ticket, kind: "startSetup", attemptId: attempt });
+  const old = step(started, { ...ticket, kind: "setupPassed", attemptId: attempt });
+  expect(old.settings).toBeUndefined();
+  expect(projectWorktree(old, complete)).toMatchObject({
+    availability: "usable",
+    status: { branch: "feature", phase: { kind: "ready", setup: "passed" } },
+  });
+  expect(reconcileWorktree(old, complete).action).toBe("useReady");
+}, 30000);
+
+test("cancel cannot stop a replacement process", () => {
+  const first = v.parse(AttemptIdSchema, "first-attempt"),
+    second = v.parse(AttemptIdSchema, "second-attempt");
+  const original = { kind: "setup" as const, process: { pid: 410, startedAt: 3000 } },
+    replacement = { kind: "setup" as const, process: { pid: 411, startedAt: 4000 } };
+  const preparing = step(reservation, { ...ticket, kind: "verified" });
+  expect(cancelTarget(preparing, null, { generation, attemptId: first })).toEqual({
+    kind: "none",
+    reason: "invalidState",
+  });
+  const running = step(preparing, { ...ticket, kind: "startSetup", attemptId: first });
+  expect(cancelTarget(running, original, { generation, attemptId: first })).toEqual({
+    kind: "cancel",
+    process: original.process,
+  });
+  // The attempt is committed before launch. Nothing is cancelled until its process is recorded.
+  expect(cancelTarget(running, null, { generation, attemptId: first }).kind).toBe("none");
+  // A Git writer of the same claim is never a setup target.
+  expect(
+    cancelTarget(running, { ...original, kind: "git" }, { generation, attemptId: first }),
+  ).toEqual({ kind: "none", reason: "invalidState" });
+  const failed = step(running, {
+    ...ticket,
+    kind: "setupFailed",
+    attemptId: first,
+    reason: "workspace_preparation_failed: setup cancelled",
+  });
+  // A stopped attempt returns no cancellation and stays held with its own attempt ID.
+  expect(cancelTarget(failed, null, { generation, attemptId: first })).toEqual({
+    kind: "none",
+    reason: "invalidState",
+  });
+  expect(projectWorktree(failed, complete)).toMatchObject({
+    availability: "unavailable",
+    status: { phase: { script: { kind: "failed", attemptId: first } } },
+  });
+  const retried = step(failed, {
+    ...ticket,
+    kind: "retrySetup",
+    attemptId: second,
+    previousAttemptId: first,
+  });
+  // A late request for the first attempt names no process, even while its replacement runs.
+  expect(cancelTarget(retried, replacement, { generation, attemptId: first })).toEqual({
+    kind: "none",
+    reason: "wrongAttempt",
+  });
+  expect(cancelTarget(retried, replacement, { generation, attemptId: second })).toEqual({
+    kind: "cancel",
+    process: replacement.process,
+  });
+  expect(
+    cancelTarget(retried, replacement, {
+      generation: v.parse(WorktreeGenerationSchema, "2"),
+      attemptId: second,
+    }),
+  ).toEqual({ kind: "none", reason: "idConflict" });
+  // Late success of the first attempt cannot release the replacement.
+  expect(transitionWorktree(retried, { ...ticket, kind: "setupPassed", attemptId: first })).toEqual(
+    { kind: "rejected", reason: "wrongAttempt" },
+  );
+  const lost = step(retried, { ...ticket, kind: "setupLost", attemptId: second });
+  expect(cancelTarget(lost, null, { generation, attemptId: second }).kind).toBe("none");
+  expect(projectWorktree(lost, complete).availability).toBe("needsInspection");
+  // Each protection keeps its own retained reason.
+  const ready = step(retried, { ...ticket, kind: "setupPassed", attemptId: second });
+  for (const [inspection, reason] of [
+    [{ ...cleanup, occupied: true }, { kind: "occupied" }],
+    [
+      { ...cleanup, ignored: [".env"] },
+      { kind: "files", paths: [".env"] },
+    ],
+    [{ ...cleanup, publication: "unpublished" }, { kind: "unpublished" }],
+    [{ ...cleanup, publication: "unknown" }, { kind: "uncertain" }],
+    [{ kind: "unreadable" }, { kind: "uncertain" }],
+  ] as const)
+    expect(
+      transitionWorktree(ready, {
+        kind: "clean",
+        generation,
+        operationId: cleanOp,
+        inspection,
+      }),
+    ).toMatchObject({ kind: "rejected", reason: "worktreeRetained", protection: reason });
 }, 30000);
