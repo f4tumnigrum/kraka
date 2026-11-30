@@ -18,6 +18,7 @@ import {
   permit,
 } from "../../../tools/fixtures/claude-adapter-site";
 import { removeFixtureState } from "../../../tools/fixtures/replay-process";
+import { settled } from "../../../tools/fixtures/settled";
 
 let dir: string, executable: string;
 beforeAll(async () => {
@@ -116,7 +117,7 @@ test("An image, a file and a text file travel as what their bytes still are", as
     // Bytes that changed after the upload are not sent at all.
     await writeFile(image.path, utf8("replaced"));
     const stale = await s.open(q.native);
-    await expect(stale.send("Describe it again", [image])).rejects.toThrow("invalidState");
+    expect(await settled(stale.send("Describe it again", [image]))).toThrow("invalidState");
     await stale.close();
     expect(s.control.countFor("input", q.native)).toBe(1);
   } finally {

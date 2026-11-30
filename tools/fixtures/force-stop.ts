@@ -10,6 +10,7 @@ import type { ExecutorTurnUpdate, ThreadId } from "@kraka/protocol";
 import { buildPeer } from "./codex-turn";
 import { accepted, configureLocalOwner, productRoot } from "./first-send";
 import { connectFirstSend } from "./first-send-client";
+import { refreshExecutor } from "./refresh-executor";
 import { captureStderr, fixture, terminate, within, withState } from "./replay-process";
 import { dispatchObservationMs, Journal } from "./route-network";
 
@@ -197,7 +198,11 @@ async function setup(dir: string, rate: number, mode: Mode) {
       "executorConfigured",
     );
     accepted(
-      (await client.send("executor.refresh", { projectId: project.id, instanceId })).receipt,
+      (
+        await refreshExecutor({ projectId: project.id, instanceId }, () =>
+          connectFirstSend(state, instance),
+        )
+      ).receipt,
       "executorRefreshed",
     );
     const event = (name: string, since = 0, match: (e: Observation) => boolean = () => true) =>

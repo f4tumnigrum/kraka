@@ -14,6 +14,7 @@ import { startPairedProject, commandId } from "../fixtures/paired-project";
 import { Journal } from "../fixtures/route-network";
 import { fixture, withState, within } from "../fixtures/replay-process";
 import { installedTool, expand, toolFact, type ActivityClient } from "../fixtures/tool-activity";
+import { settled } from "../fixtures/settled";
 
 test(
   "1. Live output while the recorded parent is running",
@@ -443,16 +444,18 @@ test(
             if (frame.lane === "data") deniedFrames.push(frame.streamId);
           },
         });
-        await expect(
-          denied.client.readActivity({
-            threadId: foreign,
-            itemId: foreignRow.id,
-            expectedVersion: null,
-            onVersion() {
-              throw Error("Foreign bytes");
-            },
-          }),
-        ).rejects.toThrow("notFound");
+        expect(
+          await settled(
+            denied.client.readActivity({
+              threadId: foreign,
+              itemId: foreignRow.id,
+              expectedVersion: null,
+              onVersion() {
+                throw Error("Foreign bytes");
+              },
+            }),
+          ),
+        ).toThrow("notFound");
         await f.control({
           ledger: { epoch: denied.client.hello.connectionId, streamId: 1, bytes: 0 },
         });

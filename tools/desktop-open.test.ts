@@ -24,6 +24,7 @@ import {
 } from "../packages/desktop/src/open-receiver";
 import { openRelay, submitOpenBytes } from "./fixtures/open-relay";
 import { removeFixtureState } from "./fixtures/replay-process";
+import { settled } from "./fixtures/settled";
 
 const environmentId = v.parse(EnvironmentIdSchema, "E"),
   projectB = v.parse(ProjectIdSchema, "project-b");
@@ -131,7 +132,7 @@ test("the endpoint belongs to one host, bounds a request and reports a missing h
   const desktop = await host("bounded");
   try {
     // A second host of the same profile may not join or replace a live endpoint.
-    await expect(listenDesktopOpen(desktop.at, async () => ({}) as never)).rejects.toThrow();
+    expect(await settled(listenDesktopOpen(desktop.at, async () => ({}) as never))).toThrow();
     // 64 KiB without a terminator is refused before any JSON is read.
     const socket = connect(desktop.at.path);
     await once(socket, "connect");

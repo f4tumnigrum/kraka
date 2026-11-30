@@ -32,6 +32,7 @@ import { WriterExecutorRegistry } from "./executor-registry";
 import { prepareChildResultTransfer } from "./child-results";
 import { applyInputCommand } from "./input-command";
 import { removeFixtureState } from "../../../tools/fixtures/replay-process";
+import { settled } from "../../../tools/fixtures/settled";
 
 async function fixture(
   openNative?: (
@@ -419,20 +420,22 @@ for (const stop of ["childSettled", "parentMessageCommitted", "returnCommitted"]
         firstMessage = { parentMessageId: event.parentMessageId, returnedAt: event.returnedAt };
       if (event.kind === stop) throw Error("interrupt after " + stop);
     };
-    await expect(
-      (async () => {
-        await initial.settle(completed, transfer);
-        expect(
-          await initial.markReturned(
-            transfer.id,
-            v.parse(MessageIdSchema, "invented"),
-            100,
-            transfer.version,
-          ),
-        ).toBe("conflict");
-        await initial.returnToParent(transfer.id);
-      })(),
-    ).rejects.toThrow("interrupt after " + stop);
+    expect(
+      await settled(
+        (async () => {
+          await initial.settle(completed, transfer);
+          expect(
+            await initial.markReturned(
+              transfer.id,
+              v.parse(MessageIdSchema, "invented"),
+              100,
+              transfer.version,
+            ),
+          ).toBe("conflict");
+          await initial.returnToParent(transfer.id);
+        })(),
+      ),
+    ).toThrow("interrupt after " + stop);
     f.close(f.store);
     const reopened = f.open(),
       worker = reopened.services.childTransfers;

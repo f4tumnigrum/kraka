@@ -11,6 +11,7 @@ import type { AcpTransport, AcpConnection } from "./acp";
 import { AcpDuplex } from "./rpc";
 import { translateAcpFrame } from "./translate";
 import { decodeAcpLines } from "./transport";
+import { settled } from "../../../tools/fixtures/settled";
 
 test("Two directions may use the same RPC ID", async () => {
   let input!: ReadableStreamDefaultController<unknown>;
@@ -85,5 +86,5 @@ test("A partial final line reports a protocol failure", async () => {
   }
   const reader = decodeAcpLines(chunks());
   expect(await reader.next()).toEqual({ value: "苔", done: false });
-  await expect(reader.next()).rejects.toThrow("Partial final ACP frame");
+  expect(await settled(reader.next())).toThrow("Partial final ACP frame");
 }, 30000);

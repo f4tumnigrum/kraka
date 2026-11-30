@@ -27,6 +27,7 @@ import { commandId } from "../fixtures/paired-project";
 import { projectSettingsHost, type ProjectSettingsHost } from "../fixtures/project-settings";
 import { withState } from "../fixtures/replay-process";
 import { git } from "../fixtures/worktree-lifecycle";
+import { settled } from "../fixtures/settled";
 
 const deadline = 180000;
 let versionsPrinted = false;
@@ -447,7 +448,7 @@ test(
     await f.drop(startId);
     const since = f.events.items.length;
     const start = { projectId: f.projectId, worktreeId: first, content: f.content };
-    await expect(f.cli.send("thread.start", start, startId)).rejects.toThrow();
+    expect(await settled(f.cli.send("thread.start", start, startId))).toThrow();
     expect(await f.dropped(startId, since)).toMatchObject({ kind: "accepted" });
     await f.reached("claimed", first, since);
     // The claim is committed and no Git writer has run for it. Its inputs are already frozen.

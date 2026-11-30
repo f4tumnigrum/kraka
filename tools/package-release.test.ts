@@ -15,6 +15,7 @@ import { buildArtifact, hostTarget, inspectArchive, installArtifact } from "./pa
 import { removeFixtureState } from "./fixtures/replay-process";
 import { DEFAULT_DEVICE_PERMISSIONS, ProjectIdSchema } from "@kraka/protocol";
 import * as v from "valibot";
+import { settled } from "./fixtures/settled";
 let dir: string, artifact: Awaited<ReturnType<typeof hostRelease>>;
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), "kraka-package-"));
@@ -164,21 +165,23 @@ test("a development service on the same host receives zero device signatures", a
       target: { kind: "project", projectId: v.parse(ProjectIdSchema, "local") },
       permissions: [...DEFAULT_DEVICE_PERMISSIONS],
     });
-    await expect(
-      verifiedIdentity(
-        {
-          ...local,
-          sign(message) {
-            signatures++;
-            return local.sign(message);
+    expect(
+      await settled(
+        verifiedIdentity(
+          {
+            ...local,
+            sign(message) {
+              signatures++;
+              return local.sign(message);
+            },
           },
-        },
-        catalog,
-        host.identity.id,
-        `ws://127.0.0.1:${service.port}/ws`,
-        AbortSignal.timeout(4000),
+          catalog,
+          host.identity.id,
+          `ws://127.0.0.1:${service.port}/ws`,
+          AbortSignal.timeout(4000),
+        ),
       ),
-    ).rejects.toThrow("unavailable");
+    ).toThrow("unavailable");
     expect([signatures, frames]).toEqual([0, 0]);
   } finally {
     catalog.close();

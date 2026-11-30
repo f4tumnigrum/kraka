@@ -9,6 +9,7 @@ import {
 import { notification } from "./native";
 import { readLines } from "./stdio";
 import { type CodexTurnState, translateCodexFrame } from "./translate";
+import { settled } from "../../../tools/fixtures/settled";
 const sessionId = v.parse(NativeSessionIdSchema, "thread"),
   root = v.parse(NativeRootTurnIdSchema, "root");
 function initial(): CodexTurnState {
@@ -91,5 +92,5 @@ test("stdio handles split UTF-8 and multiple complete lines and rejects incomple
   const lines: string[] = [];
   await readLines(stream([bytes.slice(0, 1), bytes.slice(1)]), (s) => lines.push(s));
   expect(lines).toEqual(["一", "2", "3"]);
-  await expect(readLines(stream([bytes.slice(0, -1)]), () => {})).rejects.toThrow("Incomplete");
+  expect(await settled(readLines(stream([bytes.slice(0, -1)]), () => {}))).toThrow("Incomplete");
 }, 30000);

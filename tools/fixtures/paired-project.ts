@@ -33,6 +33,7 @@ import {
   type LocalDevice,
 } from "../../packages/cli-client/src";
 import { Journal, route } from "./route-network";
+import { executorProbeMs } from "./refresh-executor";
 import { removeFixtureState, terminate, within } from "./replay-process";
 
 export const commandId = () => v.parse(CommandIdSchema, crypto.randomUUID());
@@ -97,7 +98,7 @@ export async function connectDevice(
         const event = await events.until(
           (e) => e.kind === "receipt" && e.receipt.commandId === cmd.commandId,
           start,
-          budgetMs,
+          budgetMs ?? (input.method === "executor.refresh" ? executorProbeMs : undefined),
           "the receipt for " + input.method,
         );
         if (event.kind !== "receipt") throw Error("Missing command receipt");
