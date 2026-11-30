@@ -286,7 +286,11 @@ export async function runClaudeWorkflowPeer(socket: WebSocket, scenario: "workfl
       }),
     );
     const response = wire(wire(reply.mcp_response).result ?? wire(reply.mcp_response).error);
-    send("toolResult", text(wire(detail.arguments).commandId), response.structuredContent ?? response);
+    send(
+      "toolResult",
+      text(wire(detail.arguments).commandId),
+      response.structuredContent ?? response,
+    );
   }
 
   socket.onmessage = (event) => {

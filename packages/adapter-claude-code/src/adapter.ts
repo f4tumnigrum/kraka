@@ -87,7 +87,9 @@ export function claudeCapabilityMatrix(scoped: boolean, commands: readonly strin
     answerAfterDisconnect: no("A closed local query cancels its pending requests"),
     selectPermissionMode: native,
     changePermissionDuringRun: no("The permission mode is fixed when the query opens"),
-    declareSandboxEnforcement: no("The optional Bash sandbox is not configured by this integration"),
+    declareSandboxEnforcement: no(
+      "The optional Bash sandbox is not configured by this integration",
+    ),
     forkAtRound: saved,
     rollbackRounds: saved,
     compactContext: slash("compact"),

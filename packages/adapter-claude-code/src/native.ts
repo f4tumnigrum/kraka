@@ -244,7 +244,8 @@ export function decodeClaudeSessionFrame(value: unknown, observedAt: number) {
         manual: kept.trigger === "manual",
         input: frame.user_message_uuid ?? null,
         summary: frame.summary ?? null,
-        firstKeptEntryId: kept.preserved_messages?.uuids[0] ?? kept.preserved_segment?.head_uuid ?? null,
+        firstKeptEntryId:
+          kept.preserved_messages?.uuids[0] ?? kept.preserved_segment?.head_uuid ?? null,
       };
     }
     case "reset": {

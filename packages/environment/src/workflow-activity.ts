@@ -214,7 +214,11 @@ export class WorkflowActivities {
     })();
   }
 
-  private settle(target: WorkflowTarget, deliveryId: DeliveryId, delivery: WorkflowStop["delivery"]) {
+  private settle(
+    target: WorkflowTarget,
+    deliveryId: DeliveryId,
+    delivery: WorkflowStop["delivery"],
+  ) {
     const changed = this.store.db
       .transaction(() => {
         const current = this.coordinator(

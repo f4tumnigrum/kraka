@@ -49,7 +49,8 @@ export async function runClaudeHistoryAction(raw: unknown) {
     // The round closes at the last entry before the next prompt.
     const following = chain.findIndex((entry, at) => at > start && opensRound(entry));
     const last = start < 0 ? undefined : chain[(following < 0 ? chain.length : following) - 1];
-    if (!last || !opensRound(chain[start])) reply = { kind: "fork", sessionId: null, verified: false };
+    if (!last || !opensRound(chain[start]))
+      reply = { kind: "fork", sessionId: null, verified: false };
     else {
       const copied = following < 0 ? chain.length : following;
       const forked = await forkSession(session, { dir, upToMessageId: last.uuid });

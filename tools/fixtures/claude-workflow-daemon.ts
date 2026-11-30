@@ -109,7 +109,8 @@ export async function openClaudeWorkflow(peer: string, scenario: "workflow" | "h
       roundId: Round["id"],
       kind: K,
     ) {
-      const find = () => rounds(index).find((r) => r.id === roundId && r.attempt.phase.kind === kind);
+      const find = () =>
+        rounds(index).find((r) => r.id === roundId && r.attempt.phase.kind === kind);
       await f.replica(index).until(() => !!find(), "round " + roundId + " " + kind, 30_000);
       const round = find();
       if (!round) throw Error("Missing round");

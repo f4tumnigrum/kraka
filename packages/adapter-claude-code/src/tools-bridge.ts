@@ -134,7 +134,9 @@ export function claudeToolBridge(tools: readonly { name: string; configuration: 
   const first = v.safeParse(configuration, tools[0]?.configuration);
   if (
     !first.success ||
-    !tools.every((tool) => known(tool.name) && Bun.deepEquals(tool.configuration, tools[0]?.configuration))
+    !tools.every(
+      (tool) => known(tool.name) && Bun.deepEquals(tool.configuration, tools[0]?.configuration),
+    )
   )
     return null;
   const client = signedClient(first.output);
@@ -180,7 +182,12 @@ export function claudeToolBridge(tools: readonly { name: string; configuration: 
         // A notification has no ID and takes no reply.
         if (id === undefined) return;
         const reply = (body: object) =>
-          void transport.send(v.parse(v.custom<Outgoing>(() => true), { jsonrpc: "2.0", id, ...body }));
+          void transport.send(
+            v.parse(
+              v.custom<Outgoing>(() => true),
+              { jsonrpc: "2.0", id, ...body },
+            ),
+          );
         answer(method, params).then(
           (result) => reply({ result }),
           (error) =>

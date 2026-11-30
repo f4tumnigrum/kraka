@@ -52,7 +52,10 @@ async function worker(
   configuration: string,
   request: v.InferInput<typeof claudeHistoryRequest>,
 ): Promise<v.InferOutput<typeof claudeHistoryReply> | null> {
-  const parsed = v.safeParse(claudeHistoryReply, await claudeHistoryProcess(configuration, request));
+  const parsed = v.safeParse(
+    claudeHistoryReply,
+    await claudeHistoryProcess(configuration, request),
+  );
   return parsed.success ? parsed.output : null;
 }
 /** Null when the account directory is missing or the action could not be read back. */

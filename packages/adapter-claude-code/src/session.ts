@@ -80,7 +80,10 @@ type ContextWrite = {
   acceptedAt: number;
   uncertain: boolean;
 };
-type Outgoing = { message: SDKUserMessage; picked: ReturnType<typeof Promise.withResolvers<boolean>> };
+type Outgoing = {
+  message: SDKUserMessage;
+  picked: ReturnType<typeof Promise.withResolvers<boolean>>;
+};
 
 export class ClaudeCodeSessionHandle {
   readonly family = "claude-code";
@@ -330,7 +333,8 @@ export class ClaudeCodeSessionHandle {
       case "boundary": {
         const write = this.compacting;
         // An automatic boundary, or one that names another input, proves nothing about this delivery.
-        if (!write || !frame.manual || (frame.input !== null && frame.input !== write.input)) return;
+        if (!write || !frame.manual || (frame.input !== null && frame.input !== write.input))
+          return;
         this.compacting = null;
         this.publish(frame.source, [
           {
@@ -347,7 +351,8 @@ export class ClaudeCodeSessionHandle {
       }
       case "reset": {
         const write = this.clearing;
-        if (!write || !frame.cleared || (frame.input !== null && frame.input !== write.input)) return;
+        if (!write || !frame.cleared || (frame.input !== null && frame.input !== write.input))
+          return;
         this.clearing = null;
         this.publish(frame.source, [
           {
@@ -362,7 +367,8 @@ export class ClaudeCodeSessionHandle {
         return;
       }
       case "command": {
-        const action = frame.command === "compact" || frame.command === "clear" ? frame.command : null;
+        const action =
+          frame.command === "compact" || frame.command === "clear" ? frame.command : null;
         const write = action === "compact" ? this.compacting : action ? this.clearing : null;
         if (!action || !write || (frame.input !== null && frame.input !== write.input)) return;
         if (frame.failed === null) {
@@ -596,8 +602,7 @@ export class ClaudeCodeSessionHandle {
   }
   async compact(command: Compact) {
     const { instructions, threadId } = command.request;
-    if (this.closed || this.failure || this.clearing || !threadId)
-      return rejected("invalidState");
+    if (this.closed || this.failure || this.clearing || !threadId) return rejected("invalidState");
     if (instructions !== null && /[\r\n]/.test(instructions))
       return rejected("unsupported", "Compact instructions must fit on one line");
     return this.context(
@@ -669,9 +674,15 @@ export class ClaudeCodeSessionHandle {
     const controller = new AbortController(),
       end = Promise.withResolvers<void>();
     const before = new Set(this.childClosures);
-    const idle = (async function* (): AsyncGenerator<SDKUserMessage> {
-      await end.promise;
-    })();
+    // This query takes no input. Its stream ends when the query is closed.
+    const idle: AsyncIterable<SDKUserMessage> = {
+      [Symbol.asyncIterator]: () => ({
+        async next() {
+          await end.promise;
+          return { done: true, value: undefined };
+        },
+      }),
+    };
     const resumed = query({
       prompt: idle,
       options: this.options({ resumeSessionAt: boundary, abortController: controller }, false),

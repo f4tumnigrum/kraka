@@ -141,9 +141,19 @@ async function site(scenario: "workflow" | "history") {
       expect(sent).toEqual({ kind: "ok", value: { kind: "written", deliveryId } });
       return task(id);
     }
-    const children = () =>
-      events.items.filter((p): p is Children => p.kind === "childChanged");
-    return { adapter: using, session, handle: session.handle, native, events, wait, send, close, children, attemptId };
+    const children = () => events.items.filter((p): p is Children => p.kind === "childChanged");
+    return {
+      adapter: using,
+      session,
+      handle: session.handle,
+      native,
+      events,
+      wait,
+      send,
+      close,
+      children,
+      attemptId,
+    };
   }
   return {
     control,
@@ -209,8 +219,7 @@ test("Two workflows with one name can stop independently", async () => {
       parentId: root,
       state: "started",
     });
-    const invoke = (cmd: StopChild) =>
-      q.adapter.invoke(q.session, permit("stopRound"), cmd);
+    const invoke = (cmd: StopChild) => q.adapter.invoke(q.session, permit("stopRound"), cmd);
     // An ordinary subtask, an unknown task and another run are not stop targets.
     expect(await invoke(stopChild(ids.subtask.id))).toMatchObject({ reason: "notFound" });
     expect(await invoke(stopChild("wf-unknown"))).toMatchObject({ reason: "notFound" });
@@ -281,7 +290,11 @@ test("A member that finished before the stop keeps its result", async () => {
       { childId: ids.activeMember.id, state: "stopped", run: ids.activeMember.run },
     ]);
     // The environment's projection keeps each member's own outcome beside the coordinator's.
-    const target = { threadId, roundId: v.parse(RoundIdSchema, "round-one"), attemptId: q.attemptId };
+    const target = {
+      threadId,
+      roundId: v.parse(RoundIdSchema, "round-one"),
+      attemptId: q.attemptId,
+    };
     const runs = new Map<string, WorkflowActivity>();
     for (const event of q.children()) {
       if (event.workflow?.role === "coordinator") {
@@ -324,7 +337,8 @@ async function saved(s: Awaited<ReturnType<typeof site>>, session: NativeSession
       session,
     },
   });
-  if (page.kind !== "ok" || page.value.result.kind !== "messages") throw Error(JSON.stringify(page));
+  if (page.kind !== "ok" || page.value.result.kind !== "messages")
+    throw Error(JSON.stringify(page));
   return page.value.result.messages.map((m) => m.text);
 }
 const rewind = (roots: readonly string[], keep: number, inspectOnly = false) => ({
@@ -377,9 +391,10 @@ test("A file rewind cannot confirm dialogue rewind", async () => {
     expect(await saved(s, first.native)).toHaveLength(6);
     // The dialogue counts as rewound once its own history ends at the kept round.
     const q = await s.open(first.native);
-    expect(
-      await q.adapter.invoke(q.session, permit("rollbackRounds"), rewind(all, 1)),
-    ).toEqual({ kind: "ok", value: { kind: "rewind", outcome: "succeeded" } });
+    expect(await q.adapter.invoke(q.session, permit("rollbackRounds"), rewind(all, 1))).toEqual({
+      kind: "ok",
+      value: { kind: "rewind", outcome: "succeeded" },
+    });
     expect(
       await q.adapter.invoke(q.session, permit("rollbackRounds"), rewind(all, 1, true)),
     ).toEqual({ kind: "ok", value: { kind: "rewind", outcome: "succeeded" } });
@@ -465,7 +480,10 @@ test("Late evidence settles only the original operation", async () => {
       throw Error(JSON.stringify(accepted));
     const acceptedAt = accepted.value.result.state.acceptedAt;
     let op = operation("compact", compactId, acceptedAt);
-    expect(transitionContextOperation(op, accepted.value.result)).toEqual({ kind: "ok", value: op });
+    expect(transitionContextOperation(op, accepted.value.result)).toEqual({
+      kind: "ok",
+      value: op,
+    });
     await s.control.until("compact", q.native);
     // A second manual compact cannot be pending on the same session.
     expect(await compact(crypto.randomUUID())).toMatchObject({ reason: "invalidState" });
@@ -476,10 +494,7 @@ test("Late evidence settles only the original operation", async () => {
     s.control.command(q.native, "boundary", { trigger: "auto", key: "auto" });
     s.control.command(q.native, "boundary", { trigger: "manual", key: "other", foreign: true });
     s.control.command(q.native, "boundary", { trigger: "manual", summary: "Kept the plan" });
-    const completed = await q.wait(
-      "contextOperation",
-      (e) => e.result.state.kind === "completed",
-    );
+    const completed = await q.wait("contextOperation", (e) => e.result.state.kind === "completed");
     op = apply(op, completed);
     const settled = {
       action: "compact",
@@ -500,7 +515,10 @@ test("Late evidence settles only the original operation", async () => {
     const variant = (change: object) =>
       transitionContextOperation(
         op,
-        v.parse(v.custom<Context["result"]>(() => true), { ...completed.result, ...change }),
+        v.parse(
+          v.custom<Context["result"]>(() => true),
+          { ...completed.result, ...change },
+        ),
       );
     expect(variant({ state: { ...state, summary: "Another summary" } })).toMatchObject({
       reason: "idConflict",
@@ -523,7 +541,8 @@ test("Late evidence settles only the original operation", async () => {
       deliveryId: v.parse(DeliveryIdSchema, failedId),
       request: { kind: "compact", instructions: "Keep decisions", threadId },
     });
-    if (pending.kind !== "ok" || pending.value.result.state.kind !== "accepted") throw Error("Compact");
+    if (pending.kind !== "ok" || pending.value.result.state.kind !== "accepted")
+      throw Error("Compact");
     let failed = operation("compact", failedId, pending.value.result.state.acceptedAt);
     expect((await s.control.until("compact", q.native, s.control.length - 1)).detail).toEqual({
       text: "/compact Keep decisions",
@@ -558,7 +577,10 @@ test("Late evidence settles only the original operation", async () => {
     let clear = operation("clear", clearId, cleared.value.result.state.acceptedAt);
     await s.control.until("clear", q.native);
     s.control.command(q.native, "commandResult", { action: "clear" });
-    clear = apply(clear, await c.wait("contextOperation", (e) => e.result.state.kind === "unknown"));
+    clear = apply(
+      clear,
+      await c.wait("contextOperation", (e) => e.result.state.kind === "unknown"),
+    );
     expect(clear).toMatchObject({ version: "2", state: { kind: "unknown" } });
     const fresh = v.parse(NativeSessionIdSchema, crypto.randomUUID());
     s.control.command(q.native, "reset", { foreign: true });
@@ -583,10 +605,13 @@ test("Late evidence settles only the original operation", async () => {
     expect(
       transitionContextOperation(
         clear,
-        v.parse(v.custom<Context["result"]>(() => true), {
-          ...reset.result,
-          state: { ...resetState, nativeSessionId: crypto.randomUUID() },
-        }),
+        v.parse(
+          v.custom<Context["result"]>(() => true),
+          {
+            ...reset.result,
+            state: { ...resetState, nativeSessionId: crypto.randomUUID() },
+          },
+        ),
       ),
     ).toMatchObject({ reason: "idConflict" });
     expect(clear).toMatchObject(fixed);

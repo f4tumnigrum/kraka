@@ -67,7 +67,10 @@ async function running(f: Fixture) {
   );
   return { ...t, session, reported };
 }
-const target = (t: { threadId: ThreadId; attemptId: AttemptId }, w: { id: string; run: string }) => ({
+const target = (
+  t: { threadId: ThreadId; attemptId: AttemptId },
+  w: { id: string; run: string },
+) => ({
   threadId: t.threadId,
   attemptId: t.attemptId,
   coordinatorId: w.id,
@@ -92,7 +95,9 @@ test("1. The owner stops one named run (S-THREAD-037)", async () => {
     for (const key of ["reportChildWork", "stopRound", "compactContext", "clearSession"] as const)
       expect(matrix[key]).toEqual({ kind: "native" });
     expect(
-      CAPABILITY_IDS.every((key) => matrix[key].kind === "native" || matrix[key].reason.length > 20),
+      CAPABILITY_IDS.every(
+        (key) => matrix[key].kind === "native" || matrix[key].reason.length > 20,
+      ),
     ).toBe(true);
     // Coordinators and the ordinary native subtask are read separately.
     expect(t.reported.workflows).toMatchObject([
@@ -122,7 +127,13 @@ test("1. The owner stops one named run (S-THREAD-037)", async () => {
         failure: { kind: "notFound" },
       });
     const stopId = command();
-    const stop = await f.rpc(0, "thread.stopWorkflow", target(t, ids.first), "workflowStop", stopId);
+    const stop = await f.rpc(
+      0,
+      "thread.stopWorkflow",
+      target(t, ids.first),
+      "workflowStop",
+      stopId,
+    );
     expect(stop.workflow).toMatchObject({
       coordinatorId: ids.first.id,
       state: "running",
@@ -142,7 +153,8 @@ test("1. The owner stops one named run (S-THREAD-037)", async () => {
     });
     // The same command returns its receipt. A second command for the run sends nothing more.
     expect(
-      (await f.rpc(0, "thread.stopWorkflow", target(t, ids.first), "workflowStop", stopId)).workflow,
+      (await f.rpc(0, "thread.stopWorkflow", target(t, ids.first), "workflowStop", stopId))
+        .workflow,
     ).toEqual(stop.workflow);
     expect(
       (await f.rpc(1, "thread.stopWorkflow", target(t, ids.first), "workflowStop")).workflow.stop,
@@ -426,7 +438,11 @@ test("3. SDK history and context changes", async () => {
       await f.operation(1, clearId, (op) => op.state.kind === "completed", "clear completed"),
     ).toMatchObject({
       version: "2",
-      state: { kind: "completed", nativeSessionId: fresh, acceptedAt: clear.operation.state.acceptedAt },
+      state: {
+        kind: "completed",
+        nativeSessionId: fresh,
+        acceptedAt: clear.operation.state.acceptedAt,
+      },
     });
     expect(fresh).not.toBe(session);
     expect(await saved(1)).toEqual([session, String(branch)].sort());
