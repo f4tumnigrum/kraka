@@ -175,7 +175,14 @@ export function executorTransitions(
           instances.current(s.reg.instanceId, actor.id, s.cwd)?.snapshot === s.snapshot &&
           Bun.deepEquals(bindings.latest(threadId), old),
         async open() {
-          const candidate = await resumeBinding(s, old.nativeSessionId, old.epoch, old.attemptId);
+          const candidate = await resumeBinding(
+            s,
+            old.nativeSessionId,
+            old.epoch,
+            old.attemptId,
+            undefined,
+            "clear",
+          );
           return candidate.opened.kind === "ok" ? wrap(s, candidate.opened.value) : null;
         },
       };

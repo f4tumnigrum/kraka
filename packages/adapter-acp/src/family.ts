@@ -1,10 +1,11 @@
 import { bindExecutorAdapter, type ExecutorFamily, type FamilyProbe } from "@kraka/environment";
-import { canonicalJson, type CapabilitySupport } from "@kraka/protocol";
-import { acpHistorySupport } from "./history";
+import { canonicalJson } from "@kraka/protocol";
+import { acpAttachmentCarrier } from "./attachments";
+import { acpAccount } from "./history";
+import { acpDeclaration, negotiate, type AcpNegotiation } from "./negotiation";
 import { AcpDuplex } from "./rpc";
 import { createAcpTransport } from "./transport";
 import { createAcpAdapter, initializeAcp } from "./adapter";
-import { acpCapabilities } from "./capabilities";
 export const acpFamily: ExecutorFamily = {
   family: "acp",
   supports: (r) =>
@@ -20,46 +21,61 @@ export const acpFamily: ExecutorFamily = {
     async function discover(previous?: FamilyProbe): Promise<FamilyProbe> {
       const transport = createAcpTransport();
       const opened = await transport.open(launch);
-      let history: CapabilitySupport | null = null;
-      let available = false,
-        resumable = false,
-        version: string | null = null;
+      let negotiation: AcpNegotiation | null = null;
       if (opened.kind === "ok") {
         const rpc = new AcpDuplex(transport, opened.value);
         try {
-          const peer = await initializeAcp(rpc);
-          available = true;
-          resumable =
-            peer.agentCapabilities.loadSession ||
-            !!peer.agentCapabilities.sessionCapabilities?.resume;
-          version = peer.agentInfo?.version ?? null;
-          history = acpHistorySupport(peer.agentCapabilities);
+          negotiation = negotiate(await initializeAcp(rpc));
         } catch {
           /* An incompatible peer cannot accept a session. */
         } finally {
           await rpc.close();
         }
       }
-      const declaration = acpCapabilities(
-        Date.now(),
-        available,
+      const checkedAt = Date.now();
+      const declaration = acpDeclaration(
+        negotiation,
+        checkedAt,
         previous?.declaration.version ?? 1,
       );
-      if (resumable) declaration.matrix.resumeSessionAfterProcessExit = { kind: "native" };
-      if (history) declaration.matrix.readHistory = history;
       if (previous && !Bun.deepEquals(previous.declaration.matrix, declaration.matrix))
         declaration.version++;
       const probe: FamilyProbe = {
         canStartWithUnknownAccountAndModel: true,
         declaration,
-        binaryVersion: version,
-        models: null,
-        compatibilityAdvisory: available ? null : "unsupported",
+        binaryVersion: negotiation?.agent?.version ?? null,
+        // The peer selects its own model. The catalog names that one choice and nothing else.
+        models: negotiation
+          ? {
+              checkedAt,
+              models: [
+                {
+                  id: "default",
+                  displayName: "Selected by the ACP peer",
+                  slug: "default",
+                  isDefault: true,
+                  options: {},
+                },
+              ],
+            }
+          : null,
+        compatibilityAdvisory: negotiation ? null : "unsupported",
         versionAdvisory: null,
         retryAt: Date.now() + 60000,
         bindingContext: canonicalJson([reg.instanceId, reg.credential, reg.version, cwd]),
+        ...(negotiation
+          ? {
+              sessionTransition: {
+                account: acpAccount(launch, negotiation.agent?.name ?? null),
+                continuationKey: canonicalJson([launch.command, launch.args]),
+                // Visible history is written with the new session's first prompt.
+                handoff: true,
+                modelChange: null,
+              },
+            }
+          : {}),
         selectModel: (model) =>
-          available && (!model || (model.id === "default" && !Object.keys(model.options).length))
+          negotiation && (!model || (model.id === "default" && !Object.keys(model.options).length))
             ? { id: "default", options: {} }
             : null,
         driver: (previousEpoch) =>
@@ -70,6 +86,7 @@ export const acpFamily: ExecutorFamily = {
               processId: () => h.rpc.transport.processId?.(h.rpc.connection) ?? null,
               requestOpen: h.available,
               pendingRoot: h.pendingRoot,
+              attachmentCarrier: (attachment) => acpAttachmentCarrier(attachment, h.negotiation),
             }),
           ),
         refresh: () => discover(probe),

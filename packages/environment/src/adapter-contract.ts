@@ -152,6 +152,8 @@ export type SessionSetup = {
   environment: Readonly<Record<string, string>>;
   model: { id: string; options: Readonly<Record<string, string | number | boolean>> };
   permission: InstancePermission;
+  /** Set when the session is opened only to replace its binding with a fresh native session. */
+  purpose?: "clear";
 };
 export type OpenSessionInput<F extends AdapterFamily> = {
   instance: AdapterInstance<F>;
@@ -161,6 +163,15 @@ export type OpenSessionInput<F extends AdapterFamily> = {
 };
 /** Text has already been expanded. References identify its sources and must not be expanded a second time. */
 export type AdapterInput = Pick<Message, "id" | "text" | "attachments" | "references">;
+/** One claimed attachment as frozen for a delivery: where its bytes are on this machine and what they were. */
+export type AdapterAttachment = {
+  reference: Message["attachments"][number];
+  path: string;
+  mediaType: string;
+  byteLength: number;
+  /** The digest recorded at upload. An adapter sends nothing whose bytes no longer match it. */
+  digest: string;
+};
 export type AdapterJsonValue =
   | null
   | boolean
@@ -310,6 +321,7 @@ export type AdapterCommand =
       deliveryId: DeliveryId;
       attemptId: AttemptId;
       input: AdapterInput;
+      carriers?: readonly AdapterAttachment[];
     }
   | {
       kind: "deliverAnswer";
@@ -337,6 +349,7 @@ export type AdapterCommand =
       attemptId: AttemptId;
       mode: SteeringMode;
       input: AdapterInput;
+      carriers?: readonly AdapterAttachment[];
     }
   | {
       kind: "inspect";
@@ -358,6 +371,8 @@ export type AdapterCommand =
       deliveryId: DeliveryId;
       action: "fork" | "rollback" | "clear" | "readHistory";
       target: NativeRootTurnId | null;
+      /** The host thread a clear reports on. An adapter cannot derive it from the native session. */
+      threadId?: import("@kraka/protocol").ThreadId;
     }
   | {
       kind: "rewind";
