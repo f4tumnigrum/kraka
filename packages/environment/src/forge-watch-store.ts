@@ -118,7 +118,21 @@ export function saveWatchAccount(db: Database, id: number, accountId: string) {
   db.run("UPDATE forge_watches SET account=? WHERE id=?", [accountId, id]);
 }
 /** The account a host's reads last ran under for this project, from any watch or publication. */
-export function knownForgeAccount(db: Database, host: string, projectId: string) {
+export function knownForgeAccount(
+  db: Database,
+  host: string,
+  projectId: string,
+  threadId?: ThreadId,
+) {
+  // A thread's own watch knows best which account its reads ran under.
+  const own = threadId
+    ? db
+        .query<{ account: string }, [string, string]>(
+          "SELECT account FROM forge_watches WHERE thread=? AND host=? AND account IS NOT NULL ORDER BY id DESC LIMIT 1",
+        )
+        .get(threadId, host)
+    : null;
+  if (own) return own.account;
   const watched = db
     .query<{ account: string }, [string, string]>(
       "SELECT account FROM forge_watches WHERE host=? AND account IS NOT NULL AND json_extract(data,'$.projectId')=? ORDER BY id DESC LIMIT 1",

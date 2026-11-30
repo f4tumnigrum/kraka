@@ -29,7 +29,6 @@ import {
   type GitObjectId,
   type PermissionItem,
   type PrincipalId,
-  type ProjectId,
   type SignedRequest,
   type Thread,
   type ThreadId,
@@ -159,13 +158,14 @@ export class ForgeWatches {
   /** One read under the project's account, unless that account is held by a rate limit. */
   private async platform<T>(
     owner: PrincipalId,
-    projectId: ProjectId,
+    thread: Pick<Thread, "id" | "projectId">,
     pull: ForgePull,
     run: (context: GitHubAccountContext) => Promise<T>,
   ): Promise<Platform<T>> {
     const { host } = pull.repository;
+    const { projectId } = thread;
     const limited = { kind: "unavailable", reason: "rateLimited" } as const;
-    const known = knownForgeAccount(this.store.db, host, projectId);
+    const known = knownForgeAccount(this.store.db, host, projectId, thread.id);
     if (this.heldUntil(host, known) !== null) return limited;
     let account = known;
     try {
@@ -242,7 +242,7 @@ export class ForgeWatches {
     const missing = unique.filter((pull) => !linked.some((link) => samePull(link.pull, pull)));
     let inputs: Omit<ThreadPullLink, "stackPosition">[] = [];
     if (missing.length) {
-      const read = await this.platform(actor.id, thread.projectId, first, async (github) => {
+      const read = await this.platform(actor.id, thread, first, async (github) => {
         const found: (typeof inputs)[number][] = [];
         for (const pull of missing) {
           const { summary } = await readPull(github, pull.number);
@@ -325,7 +325,7 @@ export class ForgeWatches {
     const linked = readThreadPullLinks(db, thread.id);
     const [first] = linked;
     if (request.refresh && first)
-      await this.platform(actor.id, thread.projectId, first.pull, async (github) => {
+      await this.platform(actor.id, thread, first.pull, async (github) => {
         for (const link of linked) {
           if (!sameForgeRepository(link.pull.repository, github.repository)) continue;
           const sample = await readWatchSample(github, link.pull.number);
@@ -347,7 +347,7 @@ export class ForgeWatches {
     if (!hasThreadPullLink(this.store.db, thread.id, request.pull))
       return { kind: "notLinked" } as const;
     return this.shown(
-      await this.platform(asker.actor.id, thread.projectId, request.pull, async (github) => {
+      await this.platform(asker.actor.id, thread, request.pull, async (github) => {
         const sample = await readWatchSample(github, request.pull.number);
         return run(github, await readHeadChecks(github, sample.headOid), sample.headOid);
       }),
