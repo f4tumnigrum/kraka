@@ -320,7 +320,9 @@ export async function openOpenCodeSite(
         const port = Number(new URL(endpoint).port);
         const pid = external.pid;
         await terminate(external);
-        await control.journal.until((n) => n.kind === "exit" && n.pid === pid);
+        // A terminated Windows process cannot report its own exit.
+        if (process.platform !== "win32")
+          await control.journal.until((n) => n.kind === "exit" && n.pid === pid);
         Object.assign(environment, replace);
         endpoint = (await spawnExternal(port)).url ?? endpoint;
       },

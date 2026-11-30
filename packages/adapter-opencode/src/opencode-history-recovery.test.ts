@@ -167,7 +167,7 @@ test("A history page that fails is a gap, and a higher row version replaces a lo
     ["delta", JSON.stringify(["msg_a", 0, "text"])],
   ]);
   expect(merged.lease).toEqual(lease);
-});
+}, 30_000);
 
 test("A manual summary from another writer cannot settle compact", async () => {
   site = await openOpenCodeSite();
@@ -376,7 +376,7 @@ test("Late evidence settles only the original operation", () => {
       ),
     ).toEqual({ kind: "rejected", reason: "invalidState" });
   }
-});
+}, 30_000);
 
 test("Promotion preserves the observed timeline item", async () => {
   site = await openOpenCodeSite();

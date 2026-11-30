@@ -1096,8 +1096,11 @@ export class OpenCodeSessionHandle {
   /** Switches the model of later provider calls. The step already sent keeps its model. */
   async applyModel(model: SessionSetup["model"]): Promise<{ id: string; variant: string | null }> {
     const variant = typeof model.options.variant === "string" ? model.options.variant : null;
-    if (model.id === "default" && variant === null)
-      return (this.model ??= { id: "default", variant });
+    if (model.id === "default" && variant === null) {
+      // The service's own default is left as it is.
+      this.model ??= { id: "default", variant };
+      return this.model;
+    }
     const reply = v.parse(
       v.object({
         data: v.object({ model: v.object({ id: v.string(), variant: v.nullable(v.string()) }) }),
@@ -1329,26 +1332,35 @@ export class OpenCodeSessionHandle {
     if (!bridge) return denied("unsupported", "Unknown tool configuration");
     this.bridge?.close();
     this.bridge = bridge;
+    // The route is experimental. A service that does not take the registration still runs the
+    // turn, without these tools, and the result says so.
+    const missing = (registered: false | null) =>
+      ok({ kind: "service", result: { registered, connection: null, tools: [] } });
     try {
-      const reply = v.parse(
-        v.object({ data: v.object({ name: v.string(), status: v.string() }) }),
-        await this.request("/api/experimental/mcp", {
-          name: bridge.name,
-          config: { type: "remote", url: bridge.url, headers: bridge.headers },
-        }),
+      const { status, value } = await this.http("POST", "/api/experimental/mcp", {
+        name: bridge.name,
+        config: { type: "remote", url: bridge.url, headers: bridge.headers },
+      });
+      const reply = v.safeParse(
+        v.object({ data: v.object({ name: v.literal(bridge.name), status: v.string() }) }),
+        value,
       );
-      if (reply.data.name !== bridge.name)
-        return denied("operationRejected", "OpenCode registered a different tool server");
+      if (status !== 200 || !reply.success) {
+        bridge.close();
+        this.bridge = null;
+        return missing(false);
+      }
       return ok({
         kind: "service",
         result: {
           registered: true,
-          connection: reply.data.status,
+          connection: reply.output.data.status,
           tools: tools.map((t) => t.name),
         },
       });
     } catch {
-      return denied("unsafeToRetry", "OpenCode tool registration could not be confirmed");
+      // The registration may have been taken. The bridge stays up for a service that did take it.
+      return missing(null);
     }
   }
   /** Session totals as the service keeps them. Step counts arrive as events of their own. */

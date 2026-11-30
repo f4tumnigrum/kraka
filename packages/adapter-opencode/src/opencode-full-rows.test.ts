@@ -1063,6 +1063,33 @@ test("The instance reads its account, models, quota and sessions, and signs in",
   controller.abort();
 }, 60_000);
 
+test("A service without the experimental tool route still runs the turn", async () => {
+  site = await openOpenCodeSite({ variables: { ...seeded, PEER_NO_MCP: "1" } });
+  const s = await site.open(await site.probe());
+  const keys = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const configuration = {
+    environmentId: "environment",
+    instanceId: "host-instance",
+    attemptId: s.attemptId,
+    endpoint: "ws://127.0.0.1:9/tools",
+    signer: { kind: "executor", principalId: "executor-principal", keyId: "executor-key" },
+    privateKey: keys.privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+  };
+  expect<unknown>(
+    await s.invoke({
+      kind: "service",
+      capability: "provideTools",
+      deliveryId: fresh.delivery(),
+      request: { kind: "provideTools", tools: [{ name: "inspectCheckout", configuration }] },
+    }),
+  ).toEqual({
+    kind: "ok",
+    value: { kind: "service", result: { registered: false, connection: null, tools: [] } },
+  });
+  const input = await deliver(s);
+  expect((await s.kind("deliveryReceived")).receipt).toMatchObject({ itemId: input.itemId });
+}, 60_000);
+
 test("A provided tool is called through a signed connection of this attempt", async () => {
   site = await openOpenCodeSite({ variables: seeded });
   const peer = site.peer,

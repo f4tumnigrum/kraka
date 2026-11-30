@@ -456,7 +456,7 @@ const server = Bun.serve({
     if (path === "/api/experimental/usage/limits") return data(limits);
     if (path === "/api/integration") return data(integrations);
     if (path === "/api/credential") return data(credentials);
-    if (path === "/api/experimental/mcp" && req.method === "POST") {
+    if (path === "/api/experimental/mcp" && req.method === "POST" && !process.env.PEER_NO_MCP) {
       const input = await body(
         req,
         v.object({
