@@ -292,10 +292,7 @@ test(
       ]);
       const startedAt = U + 62_000;
       const started = await f.peer.start(dispatch.deliveryId, startedAt);
-      await thread.until(
-        () => thread.round(dispatch.roundId).attempt.phase.kind === "working",
-        "R working",
-      );
+      await thread.until(() => thread.phase(dispatch.roundId)?.kind === "working", "R working");
       const working = thread.round(dispatch.roundId).attempt.phase;
       if (working.kind !== "working") throw Error("Expected the working phase");
       // The start time is the peer's own root start, not the dispatch time.
@@ -321,7 +318,7 @@ test(
       expect(failed?.round).toMatchObject({ state: "failed", startedAt, endedAt });
       expect(f.b.task(task.id)).toMatchObject({ lastResult: "failed", dispatchCount: 1 });
       await thread.until(
-        () => thread.round(dispatch.roundId).attempt.phase.kind === "endedEarly",
+        () => thread.phase(dispatch.roundId)?.kind === "endedEarly",
         "R ended in the thread view",
       );
       expect(thread.round(dispatch.roundId).attempt.phase).toMatchObject({
@@ -610,7 +607,10 @@ test(
         startedAt: U + 3_601_000,
         endedAt: U + 3_602_000,
       });
-      expect(thread.round(dispatch.roundId).attempt.phase.kind).toBe("finished");
+      await thread.until(
+        () => thread.phase(dispatch.roundId)?.kind === "finished",
+        "the finished round in the thread view",
+      );
       expect(f.peer.deliveries.items).toHaveLength(1);
       expect((await f.advanceTo(U + 3_700_000)).results).toEqual([]);
       expect((await f.snapshot(task.id)).triggerKeys).toHaveLength(1);

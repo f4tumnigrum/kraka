@@ -399,6 +399,8 @@ async function setup(dir: string, startAt: number, zone: string) {
               if (!round) throw Error(`${name} has not installed round ${id}`);
               return round;
             },
+            /** The installed phase of a round, or null while this device has not installed it. */
+            phase: (id: string) => rounds().find((row) => row.id === id)?.attempt.phase ?? null,
             until: settled,
             /** The position of the newest thread state this device has sealed and installed. */
             head: () => socket.heads.at(-1)?.through ?? null,

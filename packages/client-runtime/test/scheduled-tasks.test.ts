@@ -8,7 +8,7 @@ import {
   latestTrigger,
   noteTaskChange,
   owedTaskRead,
-} from "./scheduled-tasks";
+} from "../src/scheduled-tasks";
 
 const at = (value: number) => v.parse(SyncPositionSchema, String(value));
 const key = { kind: "scheduled", scheduleRevision: "1", dueAt: 60_000 };
