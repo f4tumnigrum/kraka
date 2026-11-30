@@ -37,6 +37,7 @@ import {
 import { CodexLogins, checkAccount, requireAccess } from "./login";
 import { Callbacks, serverRequest } from "./requests";
 import type { AdapterEventPayload } from "@kraka/environment";
+import { OwnedChild, type ChildBinding } from "@kraka/environment";
 import { CodexConnection, type Launch } from "./stdio";
 import { type CodexNativeFrame, NativeError, notification, object } from "./native";
 import {
@@ -89,6 +90,9 @@ export class CodexSessionHandle {
   busy = false;
   closed = false;
   lost: Error | null = null;
+  /** Set once by open. It owns the app-server child this session started. */
+  owner: OwnedChild | null = null;
+  readonly binding: ChildBinding;
   constructor(
     readonly rpc: CodexConnection,
     readonly instance: Instance,
@@ -103,6 +107,7 @@ export class CodexSessionHandle {
     mode = "ask",
   ) {
     this.policyState = codexPolicy(mode);
+    this.binding = { sessionId: nativeSessionId, attemptId };
     rpc.onNotice = (method, params, ordinal, observedAt) => {
       if (method === "account/updated") {
         quotaAccount = null;
@@ -470,6 +475,7 @@ export class CodexSessionHandle {
     this.callbacks.clear();
     this.closed = true;
     this.wake.resolve();
+    this.owner?.release();
     await this.rpc.close();
   }
 }
@@ -599,6 +605,23 @@ export function createCodexAdapter(
       } finally {
         await rpc?.close();
       }
+    }
+    if (cmd.kind === "forceStop") {
+      // No Codex wire method is involved. The live child handle is the only authority.
+      const { handle } = target;
+      if (
+        !owns(target) ||
+        handle.attemptId !== cmd.attemptId ||
+        handle.state?.root !== cmd.root ||
+        !handle.owner
+      )
+        return denied("invalidState");
+      const action = handle.owner.force({
+        process: cmd.process,
+        binding: handle.binding,
+        dispatchId: cmd.deliveryId,
+      });
+      return action ? ok({ kind: "forceStop", action }) : denied("invalidState");
     }
     if (!owns(target) || target.handle.closed) return denied("invalidState");
     const h = target.handle;
@@ -797,6 +820,7 @@ export function createCodexAdapter(
       let rpc: CodexConnection | undefined;
       try {
         rpc = new CodexConnection(launch);
+        const owner = new OwnedChild(rpc.child, epoch + 1, now);
         if ((await rpc.initialize()) !== probe.nativeHome)
           throw new NativeError("invalidState", "Codex history location changed");
         const account = object(await rpc.request("account/read", { refreshToken: false }));
@@ -827,6 +851,8 @@ export function createCodexAdapter(
           history,
           setup.permission.selected,
         );
+        handle.owner = owner;
+        owner.bind(handle.binding);
         handles.set(handle, model);
         setups.set(handle, setup);
         return ok({ ...i, epoch, nativeSessionId, handle });

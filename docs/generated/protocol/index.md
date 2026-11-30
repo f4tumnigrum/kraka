@@ -104,6 +104,8 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 | `input.releaseQueue` | `thread.send` | thread |
 | `round.readStop` | `thread.view` | thread |
 | `round.stop` | `thread.send` | thread |
+| `round.forceStop` | `thread.send` | thread |
+| `round.forceStopStatus` | `thread.view` | thread |
 | `input.resendUnknown` | `thread.send` | thread |
 | `input.dropUnknown` | `thread.send` | thread |
 | `todo.readAnswer` | `thread.view` | thread |
@@ -5077,6 +5079,155 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                 "disposition"
               ],
               "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "forceStop"
+                },
+                "forceCommandId": {
+                  "$ref": "#/$defs/CommandId"
+                },
+                "stopCommandId": {
+                  "$ref": "#/$defs/CommandId"
+                },
+                "threadId": {
+                  "$ref": "#/$defs/ThreadId"
+                },
+                "roundId": {
+                  "$ref": "#/$defs/RoundId"
+                },
+                "attemptId": {
+                  "$ref": "#/$defs/AttemptId"
+                },
+                "instanceId": {
+                  "$ref": "#/$defs/ExecutorInstanceId"
+                },
+                "epoch": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "sessionId": {
+                  "$ref": "#/$defs/NativeSessionId"
+                },
+                "rootId": {
+                  "$ref": "#/$defs/NativeRootTurnId"
+                },
+                "requestedAt": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "dispatchedAt": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "outcome": {
+                  "anyOf": [
+                    {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "releasing"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "released"
+                            },
+                            "releasedAt": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "releasedAt"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "killed"
+                            },
+                            "exitedAt": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "exitedAt"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "shared"
+                            },
+                            "sharedWithThreadIds": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/ThreadId"
+                              }
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "sharedWithThreadIds"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "forceCommandId",
+                "stopCommandId",
+                "threadId",
+                "roundId",
+                "attemptId",
+                "instanceId",
+                "epoch",
+                "sessionId",
+                "rootId",
+                "requestedAt",
+                "dispatchedAt",
+                "outcome"
+              ],
+              "additionalProperties": false,
+              "description": "Progress of one force operation on the native process, kept apart from the round phase. The outcome is null until the process owner answers. Only a confirmed exit after the targeted action reads killed. A shared process keeps running and lists the other threads the reader may view."
             },
             {
               "$ref": "#/$defs/ToolActivityReadResult"
@@ -27452,6 +27603,12 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "$ref": "#/$defs/round.stop"
     },
     {
+      "$ref": "#/$defs/round.forceStop"
+    },
+    {
+      "$ref": "#/$defs/round.forceStopStatus"
+    },
+    {
       "$ref": "#/$defs/input.resendUnknown"
     },
     {
@@ -27527,6 +27684,39 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "$ref": "#/$defs/attachment.download"
     }
   ]
+}
+```
+
+## SshProfile
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "reference": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "hostAlias": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,251}[A-Za-z0-9])?$"
+    },
+    "remotePort": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535
+    }
+  },
+  "required": [
+    "reference",
+    "environmentId",
+    "hostAlias",
+    "remotePort"
+  ],
+  "additionalProperties": false
 }
 ```
 
@@ -43604,6 +43794,251 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
   ],
   "additionalProperties": false,
   "description": "Requires thread.view on project. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## round.forceStop
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "round.forceStop"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "roundId": {
+          "$ref": "#/$defs/RoundId"
+        },
+        "attemptId": {
+          "$ref": "#/$defs/AttemptId"
+        },
+        "stopCommandId": {
+          "$ref": "#/$defs/CommandId"
+        }
+      },
+      "required": [
+        "threadId",
+        "roundId",
+        "attemptId",
+        "stopCommandId"
+      ],
+      "additionalProperties": false,
+      "description": "Names the ordinary stop that timed out. The envelope command ID identifies this force operation."
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.send on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## round.forceStopStatus
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "round.forceStopStatus"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "forceCommandId": {
+          "$ref": "#/$defs/CommandId"
+        }
+      },
+      "required": [
+        "threadId",
+        "forceCommandId"
+      ],
+      "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
 }
 ```
 
