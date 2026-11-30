@@ -396,6 +396,16 @@ export async function desktopTerminal(
           );
         }
       },
+      /** The grid in the last state this attachment printed. */
+      lastGrid() {
+        const state = lines.items
+          .filter(
+            (line): line is Extract<Line, { kind: "terminal.state" }> =>
+              line.kind === "terminal.state",
+          )
+          .at(-1);
+        return state && "grid" in state.session ? state.session.grid : null;
+      },
       grid: ({ cols, rows }: TerminalGrid, since = 0) =>
         until(
           `a ${cols}x${rows} state`,
@@ -466,16 +476,76 @@ export async function grantInput(site: Site, principalId: v.InferOutput<typeof P
   }
 }
 
+type Observation = Site["events"]["items"][number];
+const brief = (e: Observation) =>
+  e.kind === "settled"
+    ? {
+        settled: e.commandId,
+        generation: e.address?.generation,
+        writes: e.writes,
+        resizes: e.resizes,
+        confirmedGrid: e.grid,
+      }
+    : e.kind === "grid"
+      ? { childGrid: { cols: e.cols, rows: e.rows } }
+      : e.kind === "headCommitted"
+        ? { headCommitted: e.through, bytes: Buffer.from(e.bytes ?? "", "base64").length }
+        : e.kind === "line" || e.kind === "lines"
+          ? { [e.kind]: e.text ?? e.lines }
+          : { [e.kind]: e.session?.generation ?? e.current?.generation ?? true };
+/**
+ * Wait for one private observation from the daemon or the child in the PTY.
+ * A timeout says what was awaited and lists, in order, everything that arrived instead.
+ */
+export async function observed(
+  site: Site,
+  label: string,
+  match: (event: Observation) => boolean,
+  since: number,
+  context?: () => unknown,
+) {
+  try {
+    return await site.events.until(match, since);
+  } catch (cause) {
+    const seen = site.events.items.slice(since).map(brief);
+    const extra = context
+      ? " Context: " + JSON.stringify(await Promise.resolve().then(context).catch(String))
+      : "";
+    throw Error(
+      `Waited for ${label} and it did not arrive. Observed since the wait began (${seen.length}): ${JSON.stringify(seen)}.${extra}`,
+      { cause },
+    );
+  }
+}
 /** The writer's report for one resolved operation, with its cumulative native call counts. */
 export async function settled(site: Site, id: string, since: number) {
-  const event = await site.events.until((e) => e.kind === "settled" && e.commandId === id, since);
+  const event = await observed(
+    site,
+    "the writer to settle command " + id,
+    (e) => e.kind === "settled" && e.commandId === id,
+    since,
+  );
   if (event.writes === undefined || event.resizes === undefined || !event.address)
     throw Error("Incomplete settled report");
   return { address: event.address, writes: event.writes, resizes: event.resizes };
 }
-/** Ask the child inside the PTY for its grid and wait until it reports the expected one. */
-export async function childGrid(site: Site, { cols, rows }: TerminalGrid, since: number) {
+/**
+ * Ask the child inside the PTY for its grid and wait until it reports the expected one.
+ * `ends` adds what each viewer last heard, so a timeout shows all three sizes side by side.
+ */
+export async function childGrid(
+  site: Site,
+  { cols, rows }: TerminalGrid,
+  since: number,
+  ends?: () => unknown,
+) {
   site.ask("sample-grid");
-  return site.events.until((e) => e.kind === "grid" && e.cols === cols && e.rows === rows, since);
+  return observed(
+    site,
+    `the child in the PTY to report ${cols}x${rows}`,
+    (e) => e.kind === "grid" && e.cols === cols && e.rows === rows,
+    since,
+    ends,
+  );
 }
 export type { Phone };

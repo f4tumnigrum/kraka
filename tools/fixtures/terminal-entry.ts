@@ -22,8 +22,13 @@ if (pipe && (verb === "start" || verb === "--fixture-producer")) {
     // The shared-terminal cases also read what reaches this child through the PTY itself.
     const shared = process.argv[3] === "shared";
     const lines: string[] = [];
+    // The runtime caches the size and refreshes it on SIGWINCH. Windows has no such signal here.
+    const consoleGrid =
+      shared && process.platform === "win32"
+        ? (await import("./terminal-grid-windows")).consoleGrid
+        : null;
     const grid = () => {
-      const [cols, rows] = process.stdout.getWindowSize();
+      const [cols, rows] = consoleGrid?.() ?? process.stdout.getWindowSize();
       return { kind: "grid", cols, rows };
     };
     const typed = shared ? createInterface({ input: process.stdin }) : null;

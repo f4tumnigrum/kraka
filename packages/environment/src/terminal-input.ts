@@ -55,6 +55,8 @@ export type TerminalInputEvent =
       address: TerminalAddress;
       writes: number;
       resizes: number;
+      /** The last grid the PTY confirmed, which differs from a requested one after a failed resize. */
+      grid: TerminalGrid;
     };
 
 type Viewer = { environmentSessionId: EnvironmentSessionId; subscriptionId: SubscriptionId };
@@ -126,6 +128,7 @@ export class TerminalInputWriter {
           address: this.address,
           writes: this.writes,
           resizes: this.resizes,
+          grid: this.grid,
         });
       }
     });

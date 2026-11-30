@@ -14,6 +14,7 @@ import {
   desktopTerminal,
   grantInput,
   launchPhone,
+  observed,
   pairPhone,
   phoneBrowserPath,
   phoneTerminal,
@@ -151,7 +152,12 @@ async function release(site: Site, text: string) {
     start: bigint | undefined;
   site.ask(text);
   for (;;) {
-    const e = await site.events.until((e) => e.kind === "headCommitted", next);
+    const e = await observed(
+      site,
+      "the journal to commit " + text,
+      (e) => e.kind === "headCommitted",
+      next,
+    );
     next = site.events.items.indexOf(e, next) + 1;
     const bytes = Buffer.from(e.bytes ?? "", "base64");
     start ??= BigInt(e.through ?? "0") - BigInt(bytes.length);
@@ -203,7 +209,12 @@ shared("1. Read-only input and duplicate echo (S-CONN-028)", true, async (c) => 
   const line = "001 " + crypto.randomUUID(),
     id = crypto.randomUUID();
   since = site.events.items.length;
-  const read = site.events.until((e) => e.kind === "line" && e.text === line, since);
+  const read = observed(
+    site,
+    "the child to read the typed line",
+    (e) => e.kind === "line" && e.text === line,
+    since,
+  );
   const first = await phone.write(line + "\r", id);
   expect<unknown>(first).toEqual({
     kind: "accepted",
@@ -232,7 +243,12 @@ shared("1. Read-only input and duplicate echo (S-CONN-028)", true, async (c) => 
   const [view] = await Promise.all([phone.installed(later), desk.installed(later)]);
   expect(occurrences(plainText(view.text), line)).toBe(1);
   expect(occurrences(desk.text(), line)).toBe(1);
-  const listed = site.events.until((e) => e.kind === "lines", site.events.items.length);
+  const listed = observed(
+    site,
+    "the child to list the lines it read",
+    (e) => e.kind === "lines",
+    site.events.items.length,
+  );
   site.ask("list-lines");
   expect((await listed).lines).toEqual([line]);
   expect(lastSettled(site, terminalId)).toEqual({ ...base, writes: base.writes + 1 });
@@ -242,8 +258,18 @@ shared("2. Shared grid (S-WORK-036)", true, async (c) => {
   const { site } = c;
   const session = await open(c);
   const desk = await desktop(c, session, desktopGrid);
-  await childGrid(site, desktopGrid, 0);
+  await childGrid(site, desktopGrid, 0, () => ({ desktop: desk.lastGrid() }));
   const phone = await phoneFor(c, viewOnly);
+  // On a timeout, the size each viewer last heard is printed beside what the child read.
+  const ends = async () => ({
+    desktop: desk.lastGrid(),
+    phone: await phone
+      .view()
+      .then(
+        (view) => (view.session && "grid" in view.session ? view.session.grid : view.ended),
+        String,
+      ),
+  });
   let since = site.events.items.length,
     printed = desk.lines.items.length;
   await phone.open(session, phoneGrid);
@@ -251,7 +277,7 @@ shared("2. Shared grid (S-WORK-036)", true, async (c) => {
     desk.grid(sharedGrid, printed),
     phone.grid(sharedGrid),
   ]);
-  const child = await childGrid(site, sharedGrid, since);
+  const child = await childGrid(site, sharedGrid, since, ends);
   expect(onDesk.session).toMatchObject({ kind: "running", grid: sharedGrid });
   expect(onPhone.session).toMatchObject({ kind: "running", grid: sharedGrid });
   expect({ cols: child.cols, rows: child.rows }).toEqual(sharedGrid);
@@ -264,7 +290,7 @@ shared("2. Shared grid (S-WORK-036)", true, async (c) => {
   accepted(await phone.detach(), "actionAccepted");
   const restored = await desk.grid(desktopGrid, printed);
   expect(restored.session).toMatchObject({ kind: "running", grid: desktopGrid });
-  const native = await childGrid(site, desktopGrid, since);
+  const native = await childGrid(site, desktopGrid, since, () => ({ desktop: desk.lastGrid() }));
   expect({ cols: native.cols, rows: native.rows }).toEqual(desktopGrid);
   expect(lastSettled(site, session.terminalId)).toEqual({ writes: 0, resizes: 2 });
 });
@@ -281,9 +307,16 @@ shared("3. Unwatched output (S-WORK-037)", true, async (c) => {
 
   const since = site.events.items.length;
   accepted(await phone.detach(), "actionAccepted");
-  const firstGone = await site.events.until((e) => e.kind === "viewerDetached", since);
+  const firstGone = await observed(
+    site,
+    "the phone's viewer to detach",
+    (e) => e.kind === "viewerDetached",
+    since,
+  );
   await desk.detach();
-  await site.events.until(
+  await observed(
+    site,
+    "the desktop's viewer to detach",
     (e) => e.kind === "viewerDetached",
     site.events.items.indexOf(firstGone, since) + 1,
   );
@@ -366,7 +399,12 @@ shared("4. Old generation", false, async (c) => {
     .lease;
   const line = "001 " + crypto.randomUUID(),
     writeId = crypto.randomUUID();
-  const typed = site.events.until((e) => e.kind === "line" && e.text === line);
+  const typed = observed(
+    site,
+    "the child to read the typed line",
+    (e) => e.kind === "line" && e.text === line,
+    0,
+  );
   const write = { ...viewer, lease, bytes: base64(line + "\r") };
   const confirmed = await desk.request("terminal.write", write, writeId);
   expect(accepted(confirmed, "terminalInput").receipt.outcome).toBe("confirmed");
@@ -381,7 +419,12 @@ shared("4. Old generation", false, async (c) => {
   const oldWrite = { ...viewer, lease, bytes: base64("002 late\r") },
     oldResize = { ...viewer, grid: { cols: 90, rows: 20 } };
 
-  const recovery = site.events.until((e) => e.kind === "recovered", site.events.items.length);
+  const recovery = observed(
+    site,
+    "the restarted daemon to recover the terminal",
+    (e) => e.kind === "recovered",
+    site.events.items.length,
+  );
   await site.restart();
   const { current } = await recovery;
   await desk.disconnected;
