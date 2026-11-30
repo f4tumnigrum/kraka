@@ -36,6 +36,7 @@ import {
   inspectDatabase,
 } from "./migrations";
 import { physicalDirectory } from "./project-directory";
+import { scratchDirectory } from "./project-registration";
 import { directoryForThread } from "./worktrees";
 
 import { readManaged } from "./worktree-storage";
@@ -232,6 +233,10 @@ export class FirstSendStore {
   }
   directory(thread: Thread) {
     const project = readProject(this.db, thread.projectId);
+    if (thread.directory?.kind === "temporary")
+      return project?.environmentId === this.writer.environmentId
+        ? scratchDirectory(this.db, thread, project)
+        : null;
     if (thread.worktreeId && project) {
       const managed = readManaged(this.db, thread.worktreeId);
       return managed

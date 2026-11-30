@@ -182,6 +182,7 @@ import {
 } from "./git-branches";
 import { forgeSchemas } from "./forge";
 import { forgePullSchemas } from "./forge-pulls";
+import { projectSchemas } from "./projects";
 import {
   ReleaseVersionSchema,
   UpgradeViewSchema,
@@ -275,6 +276,7 @@ export const protocolSchemas = {
   ...checkpointSchemas,
   ...terminalSchemas,
   ...worktreeSchemas,
+  ...projectSchemas,
   AccountQuotaSnapshot: AccountQuotaSnapshotSchema,
   UsageBucket: UsageBucketSchema,
   ...settingSchemas,

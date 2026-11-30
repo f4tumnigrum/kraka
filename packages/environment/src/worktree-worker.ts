@@ -42,7 +42,7 @@ export async function writerStart(pid: number) {
   if (!Number.isSafeInteger(time)) throw Error("Invalid process start time");
   return time;
 }
-function ownPosixGroup(terminate: () => void) {
+export function ownPosixGroup(terminate: () => void) {
   const pid = process.pid;
   if (Number(ps("-o", "pgid=", "-p", String(pid))) !== pid)
     throw Error("Writer needs a private process group");
@@ -110,6 +110,8 @@ export async function runWorktreeWorker(arg: string | undefined) {
   const raw = JSON.parse(arg ?? "null");
   if (raw?.kind === "directoryLease")
     return (await import("./directory-lease")).runDirectoryWriter(raw);
+  if (raw?.kind === "projectClone")
+    return (await import("./project-clone-worker")).runCloneWorker(raw);
   let status = 0;
   try {
     await runWriterTask(v.parse(taskSchema, raw));

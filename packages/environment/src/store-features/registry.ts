@@ -13,6 +13,7 @@ export { forge } from "./forge";
 export { forgePulls } from "./forge-pulls";
 export { logins } from "./logins";
 export { nativeImports } from "./native-imports";
+export { projects } from "./projects";
 export { publications } from "./publications";
 export { queues } from "./queues";
 export { rollbacks } from "./rollbacks";
