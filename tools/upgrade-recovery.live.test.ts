@@ -568,7 +568,8 @@ async function assertRecoveredWork(started: Awaited<ReturnType<typeof beginUpgra
     phase: { kind: "finished" },
   });
   expect(back.historyRead.session).toBe(started.evidence.root.turn.session);
-  expect(back.historyRead.handle).not.toBe(started.evidence.root.turn.handle);
+  // A different peer process answered. Its process ID may be the old one again, so compare instances.
+  expect(back.historyRead.instance).not.toBe(started.evidence.root.turn.instance);
   // A, B and C keep their identities and order, A first, and wait for an explicit release.
   expect(back.queue).toEqual(
     started.evidence.queue.positions.map((position, index) => ({
