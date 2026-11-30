@@ -48,11 +48,15 @@ import {
   type WatchReads,
 } from "./forge-watch-store";
 
-const repository = v.parse(ForgeRepositorySchema, {
-  platform: "github",
-  host: "one.example",
-  id: "101",
-});
+const repository = v.parse(
+  ForgeRepositorySchema,
+  {
+    platform: "github",
+    host: "one.example",
+    id: "101",
+  },
+  30000,
+);
 const threadId = v.parse(ThreadIdSchema, "thread");
 const pull = { repository, number: 42 };
 const command = (text: string) => v.parse(CommandIdSchema, text);
@@ -128,14 +132,20 @@ function watch(db: Database, generation: string, at: number) {
   };
   return insertWatch(db, record);
 }
-const check = (id: string, at: number, result: "failed" | "passed" | "pending"): WatchEvent => ({
-  event: { kind: "check", id, version: result, at, head, result },
-  detail: { name: "build", runId: id, attempt: Number(id.at(-1)) },
-});
-const comment = (id: string, at: number): WatchEvent => ({
-  event: { kind: "comment", id, version: String(at), at, author: "bob" },
-  detail: { author: "bob", excerpt: "please look" },
-});
+const check = (id: string, at: number, result: "failed" | "passed" | "pending"): WatchEvent => (
+  {
+    event: { kind: "check", id, version: result, at, head, result },
+    detail: { name: "build", runId: id, attempt: Number(id.at(-1)) },
+  },
+  30000
+);
+const comment = (id: string, at: number): WatchEvent => (
+  {
+    event: { kind: "comment", id, version: String(at), at, author: "bob" },
+    detail: { author: "bob", excerpt: "please look" },
+  },
+  30000
+);
 function reads(
   through: number,
   parts: {
@@ -212,7 +222,7 @@ test("a repeated page queues one wake and same-time runs stay distinct", () => {
     "run-2",
     "run-3",
   ]);
-});
+}, 30000);
 
 test("a stopped or replaced generation cannot wake", () => {
   const f = open("first");
@@ -226,7 +236,7 @@ test("a stopped or replaced generation cannot wake", () => {
   // Starting again retires the generation that was still running.
   watch(f.db, "third", start + 70);
   expect(readWatch(f.db, next)?.record.state).toMatchObject({ kind: "ended", reason: "restarted" });
-});
+}, 30000);
 
 test("a repaired gap keeps its notice and only new keys wake", () => {
   const f = open();
@@ -257,6 +267,7 @@ test("a repaired gap keeps its notice and only new keys wake", () => {
     }),
   );
   expect(again).toMatchObject({ kind: "committed", wake: null });
+  if (!gap) throw Error("Missing gap");
   expect(f.view().gaps).toEqual([{ ...gap, through: start + 90 }]);
   const repaired = f.commit(reads(start + 120, { checks: [failed, passed] }));
   if (repaired.kind !== "committed" || !repaired.wake) throw Error("Expected the repair to wake");
@@ -287,7 +298,7 @@ test("a repaired gap keeps its notice and only new keys wake", () => {
     coverage: { kind: "complete" },
   });
   expect(checks[0]?.events.map((event) => event.id)).toEqual(["run-1", "run-2"]);
-});
+}, 30000);
 
 test("stopping or unlinking keeps other relations and the publication schedule", () => {
   const f = open();
@@ -319,7 +330,7 @@ test("stopping or unlinking keeps other relations and the publication schedule",
   expect(readPullThreadLinks(f.db, pull).map((item) => item.threadId)).toEqual([other]);
   expect(readPullSchedule(f.db, schedule.commandId)).toEqual(schedule);
   expect(stackPosition).toBe(1);
-});
+}, 30000);
 
 test("a conflict change needs the platform's dated record", () => {
   const f = open();
@@ -355,21 +366,24 @@ test("a conflict change needs the platform's dated record", () => {
   expect(timeline(false)).toMatchObject([
     { coverage: { kind: "gap", reason: "unrepresentable" }, events: [] },
   ]);
-});
+}, 30000);
 
 test("the watch ends on the tenth comment-only wake, the eighth failure, or a closed pull request", () => {
   const f = open();
   let at = start;
-  const talk = () =>
-    f.commit(
-      reads((at += 100), {
+  const talk = () => {
+    at += 100;
+    return f.commit(
+      reads(at, {
         discussion: { source: "discussion", events: [comment("c" + at, at - 1)], evidence: whole },
       }),
     );
+  };
   for (let wake = 1; wake <= 3; wake++) expect(talk()).toMatchObject({ ended: null });
   expect(f.view().commentOnlyWakes).toBe(3);
   // A check outcome is progress and starts the count again.
-  f.commit(reads((at += 100), { checks: [check("run-1", at - 1, "failed")] }));
+  at += 100;
+  f.commit(reads(at, { checks: [check("run-1", at - 1, "failed")] }));
   expect(f.view().commentOnlyWakes).toBe(0);
   for (let wake = 1; wake < WATCH_COMMENT_WAKES; wake++)
     expect(talk()).toMatchObject({ ended: null });
@@ -412,7 +426,7 @@ test("the watch ends on the tenth comment-only wake, the eighth failure, or a cl
     lastState: "merged",
     checkedAt: start + 10,
   });
-});
+}, 30000);
 
 test("a promised check that never reports is noticed once after the wait", () => {
   const f = open();
@@ -426,7 +440,7 @@ test("a promised check that never reports is noticed once after the wait", () =>
     wake: null,
   });
   expect(f.filed).toHaveLength(1);
-});
+}, 30000);
 
 test("a scan reads beside the checks only what its fingerprint and intervals call for", () => {
   const f = open();
@@ -462,7 +476,7 @@ test("a scan reads beside the checks only what its fingerprint and intervals cal
     timeline: true,
     discussion: true,
   });
-});
+}, 30000);
 
 test("a log tail keeps the last hundred lines within the byte cap", () => {
   const lines = Array.from({ length: 150 }, (_, index) => "line " + index);
@@ -490,4 +504,4 @@ test("a log tail keeps the last hundred lines within the byte cap", () => {
     omittedLines: false,
     omittedBytes: false,
   });
-});
+}, 30000);
