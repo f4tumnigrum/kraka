@@ -249,7 +249,7 @@ function settle() {
 }
 const userMessage = (text: string) => ({ role: "user", content: [{ type: "text", text }] });
 /** A full turn in the shape of the recordings: the user entry, one answer with its usage, then the settlement. */
-function answer(text: string) {
+function answer(text: string, sentWith = model) {
   const usage = {
     input: 18,
     output: 5,
@@ -261,8 +261,8 @@ function answer(text: string) {
   const message = {
     role: "assistant",
     content: [{ type: "text", text }],
-    provider: model.provider,
-    model: model.id,
+    provider: sentWith.provider,
+    model: sentWith.id,
     usage,
     stopReason: "stop",
   };
@@ -282,6 +282,8 @@ function answer(text: string) {
 }
 async function runPrompt(text: string, images: unknown, reply: (data: object) => void) {
   scenario = text;
+  // A request in flight keeps the model it was sent with.
+  const sentWith = model;
   ensureFile();
   if (text === "handled") {
     reply({ disposition: "handled" });
@@ -367,7 +369,7 @@ async function runPrompt(text: string, images: unknown, reply: (data: object) =>
       frame({ type: "message_end", message: userMessage(text) });
       // A held turn stays open for a steer, a compact or a model change until the test ends it.
       if (kind === "hold") await signal("turnHeld", { entry: input.id });
-      answer(rest.join(" ") || "Done.");
+      answer(rest.join(" ") || "Done.", sentWith);
       return;
     }
     case "files": {
@@ -381,7 +383,10 @@ async function runPrompt(text: string, images: unknown, reply: (data: object) =>
       ] as const) {
         const toolCallId = `call-${toolName}`;
         frame({ type: "tool_execution_start", toolCallId, toolName, args: { path } });
-        if (toolName === "write") writeFileSync(join(process.cwd(), path), "made");
+        if (toolName === "write") {
+          await signal("beforeWrite");
+          writeFileSync(join(process.cwd(), path), "made");
+        }
         frame({
           type: "tool_execution_end",
           toolCallId,
@@ -458,6 +463,7 @@ function compact(id: string, instructions: unknown) {
       frame({ type: "compaction_start", reason: "manual" });
       for (let i = 0; i < (step.times ?? 1); i++) frame(end);
     }
+    return signal("compactEventWritten");
   });
   const reply = signal("compactReply").then((step) => {
     if (step.drop) return;
@@ -599,11 +605,15 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
       break;
     case "new_session": {
       const prior = session.id;
-      const step = await signal("newSession");
-      wrote("clear", prior);
-      if (!step.cancelled) switchTo([]);
-      // A dropped reply leaves the reset in place. Only its proof is lost.
-      if (!step.drop) reply({ cancelled: step.cancelled === true });
+      // Other commands are still answered while the reset waits.
+      void signal("newSession")
+        .then((step) => {
+          wrote("clear", prior);
+          if (!step.cancelled) switchTo([]);
+          // A dropped reply leaves the reset in place. Only its proof is lost.
+          if (!step.drop) reply({ cancelled: step.cancelled === true });
+        })
+        .catch(fail);
       break;
     }
     case "fork": {

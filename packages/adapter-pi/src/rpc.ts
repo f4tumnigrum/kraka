@@ -14,6 +14,8 @@ type Reply = {
 };
 export class PiRpc {
   readonly child;
+  /** Taken before the child exists. Nothing this child does is older. */
+  readonly startedAt: number;
   readonly exited;
   private readonly reader;
   private readonly pending = new Map<string, Reply>();
@@ -30,6 +32,7 @@ export class PiRpc {
     readonly epoch: number,
     trackProcess?: typeof trackWindowsProcess,
   ) {
+    this.startedAt = Date.now();
     this.child = spawn(launch.executable, args, {
       cwd: launch.cwd,
       env: launch.env,

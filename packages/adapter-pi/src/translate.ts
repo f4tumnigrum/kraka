@@ -375,6 +375,11 @@ export function translatePiFrame(
         events.push({
           kind: "usageUpdated",
           sourceId: state.displayId(state.messagePosition ?? position, 0),
+          // A step is charged to the model its own message names, not to a later selection.
+          ...(event.message.provider &&
+            event.message.model && {
+              model: `${event.message.provider}/${event.message.model}`,
+            }),
           attemptId,
           scope: "step",
           // Pi counts reasoning tokens inside the output. It reports no separate figure.

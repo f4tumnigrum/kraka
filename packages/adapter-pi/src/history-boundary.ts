@@ -55,10 +55,8 @@ export function selectHistoryBoundary(input: {
   if (!branch) return { kind: "unsupported", reason: "The Pi session tree is not a single chain" };
   const at = branch.findIndex((entry) => entry.id === targetEntryId);
   const target = branch[at];
-  if (!target)
-    return { kind: "unsupported", reason: "The entry is not on the active Pi branch" };
-  if (!isUser(target))
-    return { kind: "unsupported", reason: "Pi forks only before a user entry" };
+  if (!target) return { kind: "unsupported", reason: "The entry is not on the active Pi branch" };
+  if (!isUser(target)) return { kind: "unsupported", reason: "Pi forks only before a user entry" };
   if (inclusion === "before")
     return { kind: "fork", sessionFile, leafId, entryId: target.id, parentId: target.parentId };
   // A host that recorded the following round names its first entry. A steer inside the kept

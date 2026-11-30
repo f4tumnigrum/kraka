@@ -511,6 +511,8 @@ export type AdapterEventPayload =
   | {
       kind: "usageUpdated";
       sourceId?: string;
+      /** The model the measured message itself reports, when it differs from the selection. */
+      model?: string;
       attemptId: AttemptId;
       scope: "step" | "round" | "session";
       counters: Readonly<Record<string, number | null>>;

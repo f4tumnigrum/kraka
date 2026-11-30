@@ -153,7 +153,9 @@ export function piCapabilityRows(q: PiQueries): Record<CapabilityId, Row> {
     },
     provideTools: q.hostTools
       ? "native"
-      : { unsupported: "This Pi binary did not register the kraka tool from the trusted extension" },
+      : {
+          unsupported: "This Pi binary did not register the kraka tool from the trusted extension",
+        },
     configureWorkspace: "native",
     configureEnvironment: "native",
   };

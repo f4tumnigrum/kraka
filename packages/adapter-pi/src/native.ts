@@ -167,7 +167,10 @@ export type PiEvent = v.InferOutput<
   | typeof retry
   | typeof compaction
 >;
-/** `fileExisted` is read by the I/O side when a `write` starts. The frame itself never says it. */
+/**
+ * `fileExisted` is read by the I/O side when a `write` starts: false when the file was absent,
+ * true when it is older than the Pi process. Left out when neither is proved.
+ */
 export type PiNativeFrame = {
   event: PiEvent;
   position: number;

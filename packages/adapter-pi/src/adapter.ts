@@ -110,7 +110,9 @@ export function createPiAdapter(
         case "steer":
           return ok(await h.steer(cmd));
         case "inspect":
-          return cmd.subject === "input" ? ok(h.inspectInput(cmd.attemptId)) : reject("unsupported");
+          return cmd.subject === "input"
+            ? ok(h.inspectInput(cmd.attemptId))
+            : reject("unsupported");
         case "setPermission":
           return ok(h.setPermission(cmd.selected, probe.declaration.permission.modes));
         case "rewind":

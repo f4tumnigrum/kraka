@@ -120,7 +120,11 @@ export const piFamily: ExecutorFamily = {
           const options = selection?.options ?? {};
           for (const [key, value] of Object.entries(options)) {
             const option = model.options[key];
-            if (option?.kind !== "enum" || typeof value !== "string" || !option.values.includes(value))
+            if (
+              option?.kind !== "enum" ||
+              typeof value !== "string" ||
+              !option.values.includes(value)
+            )
               return null;
           }
           return { id: model.id, options };

@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { statSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import * as v from "valibot";
@@ -248,7 +248,15 @@ export class PiSessionHandle {
       "path" in native.args &&
       typeof native.args.path === "string"
     )
-      fileExisted = existsSync(resolve(this.launch.cwd, native.args.path));
+      try {
+        // The tool may already have written by the time this frame is read. Only a file older
+        // than the process itself is known to have existed before the tool.
+        const { birthtimeMs } = statSync(resolve(this.launch.cwd, native.args.path));
+        if (Math.floor(birthtimeMs) <= this.process.rpc.startedAt) fileExisted = true;
+      } catch (error) {
+        if (error instanceof Error && "code" in error && error.code === "ENOENT")
+          fileExisted = false;
+      }
     const frame = fileExisted === undefined ? read : { ...read, fileExisted };
     const { events, state } = translatePiFrame(frame, this.state);
     this.state = state;
@@ -587,8 +595,10 @@ export class PiSessionHandle {
       reason: string | null = null;
     if (level !== null) {
       // The catalog only says whether a model reasons. Its levels are known once it is selected.
-      available = v.parse(levelsSchema, (await this.ask("get_available_thinking_levels")).data)
-        .levels;
+      available = v.parse(
+        levelsSchema,
+        (await this.ask("get_available_thinking_levels")).data,
+      ).levels;
       if (!available.includes(level)) reason = "Pi does not offer this thinking level here";
       else
         try {
@@ -603,8 +613,7 @@ export class PiSessionHandle {
       throw new PiError("unsafeToRetry", "Pi session changed during the model switch");
     this.model = `${state.model.provider}/${state.model.id}`;
     this.thinkingLevel = state.thinkingLevel ?? null;
-    const complete =
-      this.model === target.id && (level === null || this.thinkingLevel === level);
+    const complete = this.model === target.id && (level === null || this.thinkingLevel === level);
     const actual: Model = {
       id: this.model,
       options: level === null || !this.thinkingLevel ? {} : { thinkingLevel: this.thinkingLevel },
@@ -781,8 +790,7 @@ export class PiSessionHandle {
       kind: "contextOperation",
       result: { action: "clear", threadId, deliveryId, state },
     });
-    const failed = (reason: string) =>
-      result({ kind: "failed", failedAt: Date.now(), reason });
+    const failed = (reason: string) => result({ kind: "failed", failedAt: Date.now(), reason });
     const unknown = () => result({ kind: "unknown", observedAt: Date.now() });
     const reply = Promise.withResolvers<
       { kind: "ok"; data: unknown } | { kind: "rejected" | "lost" }
@@ -964,7 +972,8 @@ export class PiSessionHandle {
             ? content
             : (content ?? [])
                 .flatMap((block) => (block.type === "text" && block.text ? [block.text] : []))
-                .join("") || (entry.summary ?? null),
+                .join("") ||
+              (entry.summary ?? null),
       };
     });
     return {
