@@ -112,6 +112,7 @@ export async function runClaudeWorkflowPeer(socket: WebSocket, scenario: "workfl
     parent = "",
     held = false,
     terminal = false,
+    question: (() => void) | null = null,
     compacting: string | null = null,
     clearing: string | null = null;
   const repeats = new Map<string, object>();
@@ -324,6 +325,10 @@ export async function runClaudeWorkflowPeer(socket: WebSocket, scenario: "workfl
         break;
       case "finish":
         if (held) finish(parent, "done");
+        break;
+      case "question":
+        question?.();
+        question = null;
         break;
       case "callTool":
         void callTool(detail).catch((error) => send("toolFailed", String(error)));
@@ -629,7 +634,7 @@ export async function runClaudeWorkflowPeer(socket: WebSocket, scenario: "workfl
       }
       say(input, "Reply to: " + content);
       if (content.includes("[ask]")) {
-        const question = {
+        const asked = {
           questions: [
             {
               question: "Which tone should the notes take?",
@@ -643,19 +648,23 @@ export async function runClaudeWorkflowPeer(socket: WebSocket, scenario: "workfl
           ],
         };
         assistant(input, [
-          { type: "tool_use", id: "toolu_question_one", name: "AskUserQuestion", input: question },
+          { type: "tool_use", id: "toolu_question_one", name: "AskUserQuestion", input: asked },
         ]);
-        write({
-          type: "control_request",
-          request_id: questionRequest,
-          request: {
-            subtype: "can_use_tool",
-            tool_name: "AskUserQuestion",
-            input: question,
-            tool_use_id: "toolu_question_one",
-          },
-        });
-        send("request", questionRequest);
+        // The permission request follows on command, once the adapter has read this tool call.
+        question = () => {
+          write({
+            type: "control_request",
+            request_id: questionRequest,
+            request: {
+              subtype: "can_use_tool",
+              tool_name: "AskUserQuestion",
+              input: asked,
+              tool_use_id: "toolu_question_one",
+            },
+          });
+          send("request", questionRequest);
+        };
+        send("asked", input);
       }
       if (content.includes("[hold]")) {
         held = true;
