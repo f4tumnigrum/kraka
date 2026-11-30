@@ -114,11 +114,15 @@ export class CodexConnection {
       this.pending.delete(id);
     }
   }
-  async initialize() {
+  /** Experimental methods and fields are off unless the host opts in here. */
+  async initialize(experimental = false) {
     const r = object(
       await this.request(
         "initialize",
-        { clientInfo: { name: "kraka", title: "kraka", version: "0.1.0" }, capabilities: null },
+        {
+          clientInfo: { name: "kraka", title: "kraka", version: "0.1.0" },
+          capabilities: experimental ? { experimentalApi: true } : null,
+        },
         10000,
       ),
     );

@@ -54,7 +54,7 @@ export function controlledTurn(url: string, basic: string, write: (frame: unknow
           : value;
     return object(JSON.parse(JSON.stringify(raw, replace)));
   }
-  function end(outcome: string, publish: boolean) {
+  function end(outcome: string, publish: boolean, error?: object) {
     const raw = bound(
       outcome === "interrupted" ? "interrupt" : "command-approval",
       outcome === "interrupted" ? 8 : 16,
@@ -63,7 +63,9 @@ export function controlledTurn(url: string, basic: string, write: (frame: unknow
       ...object(object(raw.params).turn),
       id: root,
       status: outcome,
-      ...(outcome === "failed" ? { error: { message: "User declined the requested action" } } : {}),
+      ...(outcome === "failed"
+        ? { error: error ?? { message: "User declined the requested action" } }
+        : {}),
     };
     const history = saved();
     history.turns = history.turns.filter((t) => t.id !== root);
@@ -79,6 +81,7 @@ export function controlledTurn(url: string, basic: string, write: (frame: unknow
     interrupt = null;
   }
   const actions = sessionActions({
+    end,
     session: () => session,
     root: () => root,
     statePath: () => statePath,
@@ -195,6 +198,9 @@ export function controlledTurn(url: string, basic: string, write: (frame: unknow
         effort: params.config ? (object(params.config).model_reasoning_effort ?? null) : null,
         approvalPolicy: params.approvalPolicy,
         cwd: params.cwd,
+        dynamicTools: Array.isArray(params.dynamicTools)
+          ? params.dynamicTools.map((tool) => object(tool).name)
+          : null,
       });
       return method === "thread/resume" && existsSync(statePath + ".mismatch")
         ? "unexpected-thread"
@@ -255,9 +261,17 @@ export function controlledTurn(url: string, basic: string, write: (frame: unknow
         params: { threadId: session, turn: { ...object(begun.turn), id: root, rootTurnId: root } },
       });
       if (recording === "command-approval") write(bound("command-approval", 6));
-      note("turn", { text: scenario, inputs: p.input.length });
+      note("turn", {
+        text: scenario,
+        inputs: p.input.length,
+        input: p.input,
+        model: p.model ?? null,
+        effort: p.effort ?? null,
+        serviceTier: p.serviceTier ?? null,
+      });
     },
     async reply(r: Record<string, unknown>) {
+      if (actions.reply(r)) return;
       if (r.id !== callbackId || !r.result) throw Error("Wrong callback reply");
       denied = object(r.result).decision === "decline";
       note("reply-written", { id: r.id, result: r.result });
