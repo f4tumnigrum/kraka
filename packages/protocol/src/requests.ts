@@ -134,6 +134,10 @@ import {
   WorktreeSelectionSchema,
   WorktreeRetrySchema,
   WorktreeCleanSchema,
+  WorktreeCancelSetupSchema,
+  WorktreeInspectSchema,
+  WorktreeDetailSchema,
+  WorktreeCleanupSchema,
   WorktreeViewSchema,
   WorktreeRetainedSchema,
 } from "./worktrees";
@@ -1013,6 +1017,18 @@ export const REQUEST_METHODS = {
     "project",
     WorktreeCleanSchema,
   ),
+  cancelWorktreeSetup: defineRequestMethod(
+    "worktree.cancelSetup",
+    "workspace.change",
+    "project",
+    WorktreeCancelSetupSchema,
+  ),
+  inspectWorktree: defineRequestMethod(
+    "worktree.inspect",
+    "thread.view",
+    "project",
+    WorktreeInspectSchema,
+  ),
   readSetting: defineRequestMethod(
     "settings.read",
     "thread.view",
@@ -1105,6 +1121,12 @@ export const REQUEST_METHODS = {
     v.strictObject({
       realPath: v.pipe(v.string(), v.regex(/^(?:\/|[A-Za-z]:[\\/]|\\\\[^\\]+\\[^\\]+)/)),
     }),
+  ),
+  deleteThread: defineRequestMethod(
+    "thread.delete",
+    "thread.send",
+    "thread",
+    v.strictObject({ threadId: ThreadIdSchema, baseVersion: ObjectVersionSchema }),
   ),
   renameThread: defineRequestMethod(
     "thread.rename",
@@ -1640,11 +1662,35 @@ export const RequestResultSchema = v.variant("kind", [
   }),
   v.strictObject({ kind: v.literal("previewUpdated"), snapshot: PreviewTabSnapshotSchema }),
   WorktreeSelectionSchema,
-  v.strictObject({ kind: v.literal("worktreeStatus"), view: WorktreeViewSchema }),
+  v.strictObject({
+    kind: v.literal("worktreeStatus"),
+    view: WorktreeViewSchema,
+    /** Present on inspection, cancellation and cleanup results. */
+    detail: v.optional(WorktreeDetailSchema),
+  }),
+  v.strictObject({
+    kind: v.literal("threadDeleted"),
+    threadId: ThreadIdSchema,
+    version: ObjectVersionSchema,
+    deletedAt: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
+    /** Rounds that never reached an executor end here. */
+    cancelledRounds: v.array(RoundIdSchema),
+    /** Rounds an executor may still be running. Each settles through its own stop. */
+    stoppingRounds: v.array(RoundIdSchema),
+    /** Cleanup of a released checkout settles separately. Read it with worktree.inspect. */
+    worktree: v.nullable(
+      v.strictObject({
+        worktreeId: WorktreeIdSchema,
+        generation: WorktreeGenerationSchema,
+        cleanup: WorktreeCleanupSchema,
+      }),
+    ),
+  }),
   v.strictObject({
     kind: v.literal("worktreeRetained"),
     view: WorktreeViewSchema,
     reason: WorktreeRetainedSchema,
+    detail: v.optional(WorktreeDetailSchema),
   }),
   SettingReadResultSchema,
   SettingSavedSchema,
