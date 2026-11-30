@@ -106,9 +106,10 @@ function fixture() {
           : []),
       ]);
     },
-    branch(threadId: string, branch: string) {
+    /** One claimed checkout of the thread. A thread that moved its checkout holds several. */
+    branch(threadId: string, branch: string, claim = "worktree-" + threadId) {
       db.run("INSERT INTO managed_worktrees VALUES(?,?,?)", [
-        "worktree-" + threadId,
+        claim,
         threadId,
         JSON.stringify({ claim: { branch } }),
       ]);
@@ -361,6 +362,37 @@ test("a fork reads its parent's text up to the fork and nothing after it", () =>
     f.hidden.add("parent");
     expect(threadsOf(f.read(within("fork", "harbor")).hits)).toEqual(["fork"]);
     expect(f.locate(plan.locator)).toEqual({ kind: "unavailable" });
+  } finally {
+    f.db.close(true);
+  }
+}, 30000);
+
+test("every claimed branch of a thread finds it, and the thread is listed once", () => {
+  const f = fixture();
+  try {
+    f.project("project", "/work/atlas-notes");
+    f.thread("moved");
+    f.thread("other");
+    // The thread claimed one checkout, then moved to a second. Both claims stay on record.
+    f.branch("moved", "kraka/harbor-first", "claim-1");
+    f.branch("moved", "kraka/lantern-second", "claim-2");
+    f.branch("other", "kraka/harbor-elsewhere");
+    for (const [term, name] of [
+      ["harbor-first", "kraka/harbor-first"],
+      ["lantern-second", "kraka/lantern-second"],
+    ] as const)
+      expect(
+        f
+          .read(across(term))
+          .hits.map((hit) => (hit.kind === "thread" ? [hit.threadId, hit.field, hit.matched] : [])),
+      ).toEqual([["moved", "branch", name]]);
+    // A term both of its branches hold lists the thread once, under one branch hit.
+    f.branch("moved", "kraka/harbor-third", "claim-3");
+    const shared = f.read(across("harbor"));
+    expect(threadsOf(shared.hits)).toEqual(["moved", "other"]);
+    expect(shared.hits.filter((hit) => hit.kind === "thread" && hit.threadId === "moved")).toEqual([
+      expect.objectContaining({ field: "branch", matched: "kraka/harbor-first" }),
+    ]);
   } finally {
     f.db.close(true);
   }
