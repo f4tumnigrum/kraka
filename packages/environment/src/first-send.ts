@@ -85,10 +85,13 @@ export function acceptFirstInput({
   transaction,
   validate,
   selected,
+  independentRoot = false,
 }: {
   verifiedActor: LocalActor;
   commandId: CommandId;
   threadStart: Start;
+  /** An executor may start work that belongs to no parent. Its message keeps the executor as author. */
+  independentRoot?: boolean;
   selected?: (roundId: string) => void;
   validate?: () => "notFound" | "invalidState" | "unsupported" | null;
   transaction: FirstSendStore;
@@ -161,9 +164,10 @@ export function acceptFirstInput({
           ? { requestedMode: threadStart.requestedMode ?? threadStart.permission }
           : {}),
         version: "1",
-        lineage: verifiedActor.executor
-          ? { kind: "child", parentThreadId: verifiedActor.executor.threadId }
-          : { kind: "root" },
+        lineage:
+          verifiedActor.executor && !independentRoot
+            ? { kind: "child", parentThreadId: verifiedActor.executor.threadId }
+            : { kind: "root" },
         lifecycle: {
           archivedAt: null,
           state: {

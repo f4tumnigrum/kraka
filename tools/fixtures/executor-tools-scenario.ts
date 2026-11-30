@@ -101,6 +101,8 @@ async function openScenario(dir: string, stop: string, writerScript = toolWriter
       id?: string;
       attempt?: string;
       text?: string;
+      taskId?: string;
+      transferId?: string;
       commandId?: string;
       messageId?: string;
       attachmentId?: string;

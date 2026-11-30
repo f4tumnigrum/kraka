@@ -41,12 +41,22 @@ function emit(h: Handle, event: AdapterEventPayload) {
 }
 export function nativeEvent(
   attempt: AttemptId,
-  action: "question" | "approval" | "finish",
+  action: "question" | "approval" | "finish" | "activity",
   text: string,
 ) {
   const h = handles.get(attempt);
   if (!h) throw Error("Missing live native attempt");
-  if (action === "finish") {
+  if (action === "activity")
+    // A finished item of a turn that keeps running.
+    emit(h, {
+      kind: "contentDelta",
+      attemptId: attempt,
+      itemId: v.parse(NativeItemIdSchema, "activity-" + crypto.randomUUID()),
+      role: "assistant",
+      text,
+      finalText: text,
+    });
+  else if (action === "finish") {
     emit(h, {
       kind: "contentDelta",
       attemptId: attempt,

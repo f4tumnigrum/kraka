@@ -273,7 +273,11 @@ export class ExecutorToolHost {
     const handleChild = delegatedWork({
       store: this.store,
       access: this.access,
-      executors: this.executors,
+      executors: {
+        defaultFor: (project) => this.executors.registry.defaultFor(project),
+        choose: (instance, principal, cwd, model) =>
+          this.executors.select(this.executors.current(instance, principal, cwd), model),
+      },
       stops: this.stops,
       owner,
       parent: thread,
@@ -402,6 +406,12 @@ export class ExecutorToolHost {
       const undo = this.store.sync.subscribe(check);
       const timer = setTimeout(wait.resolve, request.payload.waitMs);
       try {
+        this.store.services.delegation.observer?.({
+          kind: "waitRegistered",
+          parentThreadId: grant.principal.threadId,
+          taskId: request.payload.taskId,
+          commandId: request.commandId,
+        });
         check();
         await wait.promise;
       } finally {
