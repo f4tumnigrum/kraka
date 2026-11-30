@@ -82,6 +82,28 @@ jobs:
           name: development-preview-native-${{ matrix.os }}
           path: ${{ runner.temp }}/preview-native.log
           if-no-files-found: error
+      - name: Verify five preview action cases
+        shell: bash
+        run: |
+          set -euo pipefail
+          export KRAKA_PREVIEW_ACTIONS_DIR="$RUNNER_TEMP/kraka-preview-actions-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          if [[ "$RUNNER_OS" == Linux ]]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; fi
+          trap 'bun tools/preview-fixture.ts clean --dir "$KRAKA_PREVIEW_ACTIONS_DIR"' EXIT
+          NO_COLOR=1 bun test tools/preview-actions.live.test.ts 2>&1 | tee "$RUNNER_TEMP/preview-actions.log"
+          grep -F "(pass) 1. Observe and act" "$RUNNER_TEMP/preview-actions.log"
+          grep -F "(pass) 2. Wait for the page" "$RUNNER_TEMP/preview-actions.log"
+          grep -F "(pass) 3. Owner takes the tab (S-WORK-032)" "$RUNNER_TEMP/preview-actions.log"
+          grep -F "(pass) 4. Read-only viewer (S-WORK-035)" "$RUNNER_TEMP/preview-actions.log"
+          grep -F "(pass) 5. Host exits during a wait" "$RUNNER_TEMP/preview-actions.log"
+          if grep -F "(skip) " "$RUNNER_TEMP/preview-actions.log"; then exit 1; fi
+          # The observed host and browser builds are archived with the case outcomes.
+          grep -F "Preview actions fixture " "$RUNNER_TEMP/preview-actions.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preview-actions-${{ matrix.os }}
+          path: ${{ runner.temp }}/preview-actions.log
+          if-no-files-found: error
       - run: bun run format:check
       - run: bun run lint
       - run: bun run typecheck

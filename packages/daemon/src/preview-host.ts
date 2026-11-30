@@ -11,7 +11,9 @@ import {
   type PreviewTabSnapshot,
   type PreviewViewport,
 } from "@kraka/protocol";
-import type { PreviewLoadingHost } from "@kraka/environment";
+import type { PreviewLoadingHost, PreviewOperation } from "@kraka/environment";
+import { previewHostObserver } from "./preview-host-observer";
+import { TabOperator } from "./preview-operate";
 
 type Pending = { resolve(value: unknown): void; reject(error: Error): void; timer: Timer };
 type Target = { id: string; session: string; frame: string };
@@ -118,18 +120,37 @@ class DevToolsConnection {
       { once: true },
     );
     this.socket.addEventListener("message", (event) => this.receive(event.data));
-    this.socket.addEventListener("close", () => this.rejectPending());
+    this.socket.addEventListener("close", () => {
+      this.rejectPending();
+      for (const listener of this.closing) listener();
+    });
+  }
+
+  private readonly closing = new Set<() => void>();
+  onClose(listener: () => void) {
+    this.closing.add(listener);
   }
 
   async command(method: string, params: Record<string, unknown> = {}, sessionId?: string) {
     await this.ready;
-    if (this.socket.readyState !== WebSocket.OPEN) throw Error("Browser DevTools disconnected");
+    return this.post(method, params, sessionId);
+  }
+
+  /** Writes the command to an open socket before returning, so a caller can check and send in one turn. */
+  post(
+    method: string,
+    params: Record<string, unknown> = {},
+    sessionId?: string,
+    timeoutMs = 10_000,
+  ): Promise<unknown> {
+    if (this.socket.readyState !== WebSocket.OPEN)
+      return Promise.reject(Error("Browser DevTools disconnected"));
     const id = ++this.sequence;
     const result = Promise.withResolvers<unknown>();
     const timer = setTimeout(() => {
       this.pending.delete(id);
       result.reject(Error(`Browser command timed out: ${method}`));
-    }, 10_000);
+    }, timeoutMs);
     this.pending.set(id, { ...result, timer });
     this.socket.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
     return result.promise;
@@ -182,14 +203,34 @@ class DevToolsConnection {
 class PreviewBrowser implements PreviewLoadingHost {
   private readonly targets = new Map<string, Target>();
   private readonly queues = new Map<string, Promise<unknown>>();
+  private readonly operators = new Map<string, TabOperator>();
+  private gone = false;
 
   private constructor(
     private readonly child: Bun.Subprocess,
     private readonly connection: DevToolsConnection,
     readonly generation: string,
-  ) {}
+    private readonly exited: () => void,
+  ) {
+    // Whichever ends first, the process or its DevTools socket, the host is lost from then on.
+    connection.onClose(() => this.lose());
+    void child.exited.then(() => this.lose());
+  }
 
-  static async launch(profileDirectory: string, generation: string) {
+  private lose() {
+    if (this.gone) return;
+    this.gone = true;
+    for (const operator of this.operators.values()) operator.lost();
+    this.operators.clear();
+    // Its tabs are reported gone once the process itself has exited, not while it is still closing.
+    void this.child.exited.then(() => this.exited());
+  }
+
+  kill() {
+    this.child.kill();
+  }
+
+  static async launch(profileDirectory: string, generation: string, exited: () => void = () => {}) {
     await mkdir(profileDirectory, { recursive: true, mode: 0o700 });
     const args = [
       browserExecutable(),
@@ -213,8 +254,17 @@ class PreviewBrowser implements PreviewLoadingHost {
       );
       const connection = new DevToolsConnection(version.webSocketDebuggerUrl);
       await connection.ready;
-      await connection.command("Browser.getVersion");
-      return new PreviewBrowser(child, connection, generation);
+      const build = v.parse(
+        v.object({ product: v.string() }),
+        await connection.command("Browser.getVersion"),
+      );
+      const browser = new PreviewBrowser(child, connection, generation, exited);
+      previewHostObserver.launched?.({
+        hostGeneration: generation,
+        product: build.product,
+        kill: () => browser.kill(),
+      });
+      return browser;
     } catch (error) {
       child.kill();
       await child.exited;
@@ -250,6 +300,12 @@ class PreviewBrowser implements PreviewLoadingHost {
       frame,
     );
     target.frame = tree.frameTree.frame.id;
+    // Console and dialog reports start before the first document, so none of its output is missed.
+    await this.connection.command("Runtime.enable", {}, target.session);
+    this.operators.set(
+      address.tabId,
+      new TabOperator(this.connection, target, address, () => this.capture({ address })),
+    );
     const evaluation = v.parse(
       evaluationSchema,
       await this.connection.command(
@@ -277,6 +333,8 @@ class PreviewBrowser implements PreviewLoadingHost {
     return this.serial(address, async () => {
       const target = this.target(address);
       const expected = new URL(requestedUrl);
+      const operator = this.operators.get(address.tabId);
+      operator?.beginNavigation(navigationId);
       let invalidRedirect = false;
       let failure: "network" | "tlsRejected" | null = null;
       let resolveLoad: (() => void) | undefined;
@@ -408,8 +466,28 @@ class PreviewBrowser implements PreviewLoadingHost {
         };
       } finally {
         unsubscribe();
+        operator?.endNavigation();
       }
     });
+  }
+
+  private operator(address: PreviewAddress) {
+    this.target(address);
+    const operator = this.operators.get(address.tabId);
+    if (!operator) throw Error("Preview target is unavailable");
+    return operator;
+  }
+
+  async read(input: Parameters<NonNullable<PreviewLoadingHost["read"]>>[0]) {
+    return this.operator(input.address).read(input);
+  }
+
+  async operate(operation: PreviewOperation) {
+    return this.operator(operation.address).operate(operation);
+  }
+
+  async wait(input: Parameters<NonNullable<PreviewLoadingHost["wait"]>>[0]) {
+    return this.operator(input.wait.address).wait(input);
   }
 
   async resize({ address, viewport }: { address: PreviewAddress; viewport: PreviewViewport }) {
@@ -484,6 +562,8 @@ class PreviewBrowser implements PreviewLoadingHost {
     const target = this.targets.get(address.tabId);
     if (!target) return;
     this.targets.delete(address.tabId);
+    this.operators.get(address.tabId)?.lost();
+    this.operators.delete(address.tabId);
     await this.connection.command("Target.closeTarget", { targetId: target.id });
   }
 
@@ -579,6 +659,10 @@ export class PreviewHostManager {
           this.profiles.delete(address.tabId);
         }
       },
+      read: async (input) => (await this.browser(this.profileFor(input.address))).read(input),
+      operate: async (operation) =>
+        (await this.browser(this.profileFor(operation.address))).operate(operation),
+      wait: async (input) => (await this.browser(this.profileFor(input.wait.address))).wait(input),
     };
     this.register(host, generation, runtime, profileId);
     return runtime;
@@ -623,12 +707,27 @@ export class PreviewHostManager {
       const generation =
         this.generations.get(profile) ?? v.parse(HostInstanceIdSchema, crypto.randomUUID());
       this.generations.set(profile, generation);
-      pending = PreviewBrowser.launch(directory, generation).catch((error: unknown) => {
+      pending = PreviewBrowser.launch(directory, generation, () =>
+        this.lost(profile, generation, pending),
+      ).catch((error: unknown) => {
         this.browsers.delete(profile);
         throw error;
       });
       this.browsers.set(profile, pending);
     }
     return pending;
+  }
+
+  /** A browser that exited on its own takes its generation with it. Its tabs report the host gone. */
+  private lost(
+    profile: string,
+    generation: import("@kraka/protocol").HostInstanceId,
+    browser: Promise<PreviewBrowser> | undefined,
+  ) {
+    if (this.closed) return;
+    if (this.browsers.get(profile) === browser) this.browsers.delete(profile);
+    if (this.generations.get(profile) === generation) this.generations.delete(profile);
+    this.remove({ kind: "environmentBrowser" }, generation, profile);
+    previewHostObserver.report?.({ kind: "hostExit", hostGeneration: generation });
   }
 }

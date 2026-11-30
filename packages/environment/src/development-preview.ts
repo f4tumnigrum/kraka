@@ -23,6 +23,7 @@ import {
   type ThreadId,
 } from "@kraka/protocol";
 import type { LocalActor } from "./command-receipts";
+import type { PreviewOperatingHost } from "./preview-operations";
 
 export type RegisteredDevelopmentService = {
   projectId: string & v.Brand<"ProjectId">;
@@ -123,7 +124,7 @@ export type PreviewLoadResult =
       sampledAt: number;
     };
 
-export interface PreviewLoadingHost {
+export interface PreviewLoadingHost extends Partial<PreviewOperatingHost> {
   open(input: {
     address: PreviewAddress;
     profile: PreviewTabSnapshot["profile"];

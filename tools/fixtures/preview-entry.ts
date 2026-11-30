@@ -6,6 +6,8 @@ import { runCommand } from "../../packages/daemon/src/commands/registry";
 import { terminalObserver } from "../../packages/daemon/src/terminal-supervisor";
 import { nativeEvent } from "./executor-tool-family";
 import { previewFamilyEvents } from "./preview-family";
+import { installPreviewHostControls, previewHostOrders } from "./preview-actions-control";
+import { previewActionsPage } from "./preview-actions-page";
 
 const pipe = process.env.KRAKA_FIXTURE_PIPE;
 const [verb, ...rest] = process.argv.slice(2);
@@ -54,8 +56,17 @@ if (verb === "--fixture-listener") {
         });
         return new Response(null, { status: 204 });
       }
+      if (url.pathname === "/event") {
+        // The actions page reports each of its DOM events here, in the order they happened.
+        link.send({ kind: "dom", marker, detail: await request.json() });
+        return new Response(null, { status: 204 });
+      }
       const instance = crypto.randomUUID();
       link.send({ kind: "request", marker, path: url.pathname + url.search, instance, cookie });
+      if (url.pathname === "/actions")
+        return new Response(previewActionsPage(marker, color), {
+          headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+        });
       const prime = url.searchParams.get("cookie");
       const facts = JSON.stringify({ path: url.pathname + url.search, instance });
       return new Response(
@@ -126,7 +137,9 @@ addEventListener("resize",report);report();
       };
       link.send({ kind: "family", event, attempt, tools });
     };
+    const hostOrder = installPreviewHostControls((event) => link.send(event));
     const order = v.variant("op", [
+      ...previewHostOrders,
       v.object({ op: v.literal("stop") }),
       v.object({ op: v.literal("startup"), terminalId: v.string(), command: v.string() }),
       v.object({ op: v.literal("finish"), attempt: AttemptIdSchema, text: v.string() }),
@@ -140,7 +153,8 @@ addEventListener("resize",report);report();
         const terminal = terminals.get(message.terminalId);
         if (!terminal) throw Error("No fixture terminal");
         terminal.write(message.command + "\r");
-      } else nativeEvent(message.attempt, "finish", message.text);
+      } else if (message.op === "finish") nativeEvent(message.attempt, "finish", message.text);
+      else hostOrder(message);
     });
     // Shutdown must not wait for the coordinator to hang up.
     link.socket.unref();

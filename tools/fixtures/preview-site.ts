@@ -58,6 +58,8 @@ const fixtureEvent = v.object({
   color: v.optional(v.nullable(v.string())),
   session: v.optional(TerminalSessionSchema),
   tools: v.optional(v.unknown()),
+  /** What the actions page or the loading host reported, read by the case that asked for it. */
+  detail: v.optional(v.unknown()),
 });
 export type PreviewFixtureEvent = v.InferOutput<typeof fixtureEvent>;
 const peerEvent = v.object({
@@ -115,6 +117,7 @@ async function openDevice(endpoint: string, credentials: Credentials) {
   );
   return {
     deviceId: credentials.signer.kind === "device" ? credentials.signer.deviceId : null,
+    connectionId: client.connectionId,
     previews,
     ports,
     request: client.request,
@@ -534,6 +537,8 @@ export async function startPreviewSite({
       origin,
       close,
       open,
+      /** One order for the daemon's own fixture controls, sent on the private pipe. */
+      order: (message: object) => order("observer", JSON.stringify(message)),
       executor: {
         instanceId: "primary",
         attemptId,

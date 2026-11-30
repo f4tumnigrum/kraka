@@ -29,6 +29,7 @@ export function sendPreviewNotice(
 }
 
 type Image = { bytes: Uint8Array; sampledAt: number };
+type ContentTransfer = v.InferOutput<typeof ContentTransferIdSchema>;
 type InFlight = { number: PreviewFrame["frameNumber"]; image: Image };
 
 export class PreviewViewer {
@@ -37,6 +38,8 @@ export class PreviewViewer {
   private frame = 0n;
   private inFlight: InFlight | null = null;
   private pending: Image | null = null;
+  /** Pictures a read named by content reference. A newer sample never replaces one of these. */
+  private readonly promised: { image: Image; transferId: ContentTransfer }[] = [];
   private closed = false;
   private descriptor = false;
   private sourceEnded = false;
@@ -88,13 +91,25 @@ export class PreviewViewer {
     if (!this.inFlight || through !== this.inFlight.number || !this.sourceEnded) return false;
     this.inFlight = null;
     clearTimeout(this.timer);
-    if (this.pending) {
+    const promised = this.promised.shift();
+    if (promised) this.send(promised.image, promised.transferId);
+    else if (this.pending) {
       const image = this.pending;
       this.pending = null;
       this.send(image);
     }
     this.wake();
     return true;
+  }
+
+  /** Sends this picture as a frame of the subscription and returns the content reference it will carry. */
+  deliver(image: Image) {
+    if (this.closed) return null;
+    const transferId = v.parse(ContentTransferIdSchema, crypto.randomUUID());
+    if (this.inFlight) this.promised.push({ image, transferId });
+    else this.send(image, transferId);
+    this.wake();
+    return transferId;
   }
 
   end(reason: "clientClosed" | "authorizationRevoked" | "acknowledgementTimeout") {
@@ -136,12 +151,15 @@ export class PreviewViewer {
     }
   }
 
-  private send(image: Image) {
+  private send(
+    image: Image,
+    transferId: ContentTransfer = v.parse(ContentTransferIdSchema, crypto.randomUUID()),
+  ) {
     this.inFlight = {
       number: v.parse(PreviewFrameNumberSchema, String(++this.frame)),
       image,
     };
-    this.transferId = v.parse(ContentTransferIdSchema, crypto.randomUUID());
+    this.transferId = transferId;
     this.descriptor = false;
     this.sourceEnded = false;
     this.chunks = binarySource({

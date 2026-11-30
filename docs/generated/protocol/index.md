@@ -80,6 +80,9 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 | `preview.releaseControl` | `thread.view and workspace.change` | thread |
 | `preview.watch` | `thread.view` | thread |
 | `preview.ackFrame` | `thread.view` | thread |
+| `preview.read` | `thread.view` | thread |
+| `preview.act` | `thread.view and workspace.change` | thread |
+| `preview.wait` | `thread.view` | thread |
 | `terminal.open` | `term.input` | thread |
 | `terminal.attach` | `term.view` | thread |
 | `terminal.control` | `term.input` | thread |
@@ -6807,6 +6810,54 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "type": "object",
               "properties": {
                 "kind": {
+                  "const": "previewObserved"
+                },
+                "observation": {
+                  "$ref": "#/$defs/PreviewObservation"
+                }
+              },
+              "required": [
+                "kind",
+                "observation"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "previewActed"
+                },
+                "result": {
+                  "$ref": "#/$defs/PreviewActionResult"
+                }
+              },
+              "required": [
+                "kind",
+                "result"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "previewWaited"
+                },
+                "result": {
+                  "$ref": "#/$defs/PreviewWaitResult"
+                }
+              },
+              "required": [
+                "kind",
+                "result"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
                   "const": "worktreeBaseSelected"
                 },
                 "projectId": {
@@ -7622,6 +7673,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
             },
             {
               "$ref": "#/$defs/AttachmentRefusal"
+            },
+            {
+              "$ref": "#/$defs/PreviewRefusal"
             },
             {
               "type": "object",
@@ -19545,6 +19599,286 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## PreviewAct
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "address": {
+      "$ref": "#/$defs/PreviewAddress"
+    },
+    "navigationId": {
+      "$ref": "#/$defs/PreviewNavigationId"
+    },
+    "controlEpoch": {
+      "$ref": "#/$defs/PreviewControlEpoch"
+    },
+    "action": {
+      "$ref": "#/$defs/PreviewAction"
+    }
+  },
+  "required": [
+    "address",
+    "navigationId",
+    "controlEpoch",
+    "action"
+  ],
+  "additionalProperties": false
+}
+```
+
+## PreviewAction
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "click"
+        },
+        "element": {
+          "$ref": "#/$defs/PreviewElementReference"
+        }
+      },
+      "required": [
+        "kind",
+        "element"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "type"
+        },
+        "element": {
+          "$ref": "#/$defs/PreviewElementReference"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "element",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "select"
+        },
+        "element": {
+          "$ref": "#/$defs/PreviewElementReference"
+        },
+        "values": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "string"
+            }
+          ],
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "element",
+        "values"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "drag"
+        },
+        "from": {
+          "$ref": "#/$defs/PreviewElementReference"
+        },
+        "to": {
+          "$ref": "#/$defs/PreviewElementReference"
+        }
+      },
+      "required": [
+        "kind",
+        "from",
+        "to"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "dialog"
+        },
+        "dialogId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "response": {
+          "enum": [
+            "accept",
+            "dismiss"
+          ],
+          "type": "string"
+        },
+        "promptText": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "dialogId",
+        "response"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "evaluate"
+        },
+        "expression": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65536
+        }
+      },
+      "required": [
+        "kind",
+        "expression"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
+## PreviewActionResult
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "effect": {
+          "const": "completed"
+        },
+        "action": {
+          "enum": [
+            "click",
+            "type",
+            "select",
+            "drag",
+            "dialog",
+            "evaluate"
+          ],
+          "type": "string"
+        },
+        "sampledAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "effect",
+        "action",
+        "sampledAt"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "effect": {
+          "const": "evaluationFailed"
+        },
+        "action": {
+          "const": "evaluate"
+        },
+        "sampledAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "error": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "message"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "effect",
+        "action",
+        "sampledAt",
+        "error"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "effect": {
+          "const": "unknown"
+        },
+        "action": {
+          "enum": [
+            "click",
+            "type",
+            "select",
+            "drag",
+            "dialog",
+            "evaluate"
+          ],
+          "type": "string"
+        },
+        "sampledAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "effect",
+        "action",
+        "sampledAt"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
 ## PreviewAddress
 
 ```json
@@ -19662,6 +19996,140 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 {
   "type": "string",
   "pattern": "^[1-9][0-9]*$"
+}
+```
+
+## PreviewDiagnostic
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "type": {
+      "enum": [
+        "console",
+        "exception",
+        "navigation",
+        "dialog"
+      ],
+      "type": "string"
+    },
+    "text": {
+      "type": "string"
+    },
+    "sampledAt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    }
+  },
+  "required": [
+    "type",
+    "text",
+    "sampledAt"
+  ],
+  "additionalProperties": false
+}
+```
+
+## PreviewDialog
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "dialogId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "type": {
+      "enum": [
+        "alert",
+        "confirm",
+        "prompt",
+        "beforeunload"
+      ],
+      "type": "string"
+    },
+    "message": {
+      "type": "string"
+    },
+    "defaultPrompt": {
+      "type": "string"
+    },
+    "openedAt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    }
+  },
+  "required": [
+    "dialogId",
+    "type",
+    "message",
+    "defaultPrompt",
+    "openedAt"
+  ],
+  "additionalProperties": false
+}
+```
+
+## PreviewElement
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "reference": {
+      "$ref": "#/$defs/PreviewElementReference"
+    },
+    "tag": {
+      "type": "string"
+    },
+    "role": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "name": {
+      "type": "string"
+    },
+    "text": {
+      "type": "string"
+    },
+    "value": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "visible": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "reference",
+    "tag",
+    "role",
+    "name",
+    "text",
+    "value",
+    "enabled",
+    "visible"
+  ],
+  "additionalProperties": false
 }
 ```
 
@@ -20011,6 +20479,121 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## PreviewObservation
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "address": {
+      "$ref": "#/$defs/PreviewAddress"
+    },
+    "navigationId": {
+      "$ref": "#/$defs/PreviewNavigationId"
+    },
+    "controlEpoch": {
+      "$ref": "#/$defs/PreviewControlEpoch"
+    },
+    "sampledAt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "dialog": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PreviewDialog"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "text": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "sampledAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "value",
+        "truncated",
+        "sampledAt"
+      ],
+      "additionalProperties": false
+    },
+    "controls": {
+      "type": "object",
+      "properties": {
+        "snapshotId": {
+          "$ref": "#/$defs/PreviewSnapshotId"
+        },
+        "elements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PreviewElement"
+          }
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "sampledAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "snapshotId",
+        "elements",
+        "truncated",
+        "sampledAt"
+      ],
+      "additionalProperties": false
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PreviewDiagnostic"
+      }
+    },
+    "screenshot": {
+      "$ref": "#/$defs/PreviewScreenshot"
+    },
+    "unavailable": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "text",
+          "controls",
+          "diagnostics",
+          "screenshot"
+        ],
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "address",
+    "navigationId",
+    "controlEpoch",
+    "sampledAt",
+    "dialog",
+    "unavailable"
+  ],
+  "additionalProperties": false
+}
+```
+
 ## PreviewOpen
 
 ```json
@@ -20046,6 +20629,84 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "threadId",
     "requestedUrl",
     "host"
+  ],
+  "additionalProperties": false
+}
+```
+
+## PreviewRead
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "address": {
+      "$ref": "#/$defs/PreviewAddress"
+    },
+    "navigationId": {
+      "$ref": "#/$defs/PreviewNavigationId"
+    },
+    "parts": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "enum": [
+            "text",
+            "controls",
+            "diagnostics",
+            "screenshot"
+          ],
+          "type": "string"
+        }
+      ],
+      "minItems": 1,
+      "items": {
+        "enum": [
+          "text",
+          "controls",
+          "diagnostics",
+          "screenshot"
+        ],
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "address",
+    "navigationId",
+    "parts"
+  ],
+  "additionalProperties": false
+}
+```
+
+## PreviewRefusal
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "previewRefused"
+    },
+    "reason": {
+      "enum": [
+        "controlChanged",
+        "navigationChanged",
+        "snapshotChanged",
+        "elementUnavailable",
+        "dialogUnavailable",
+        "hostUnavailable"
+      ],
+      "type": "string"
+    },
+    "control": {
+      "$ref": "#/$defs/PreviewControl"
+    }
+  },
+  "required": [
+    "kind",
+    "reason"
   ],
   "additionalProperties": false
 }
@@ -20100,6 +20761,51 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "controlEpoch",
     "width",
     "height"
+  ],
+  "additionalProperties": false
+}
+```
+
+## PreviewScreenshot
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "content": {
+      "$ref": "#/$defs/ContentTransferId"
+    },
+    "mediaType": {
+      "const": "image/png"
+    },
+    "width": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "height": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "byteLength": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "capturedAt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    }
+  },
+  "required": [
+    "content",
+    "mediaType",
+    "width",
+    "height",
+    "byteLength",
+    "capturedAt"
   ],
   "additionalProperties": false
 }
@@ -20412,8 +21118,7 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "timeoutMs": {
       "type": "integer",
       "minimum": 1,
-      "maximum": 9007199254740991,
-      "default": 10000
+      "maximum": 9007199254740991
     }
   },
   "required": [
@@ -30570,6 +31275,15 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     },
     {
       "$ref": "#/$defs/preview.ackFrame"
+    },
+    {
+      "$ref": "#/$defs/preview.read"
+    },
+    {
+      "$ref": "#/$defs/preview.act"
+    },
+    {
+      "$ref": "#/$defs/preview.wait"
     },
     {
       "$ref": "#/$defs/terminal.open"
@@ -46751,6 +47465,111 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## preview.act
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "preview.act"
+    },
+    "payload": {
+      "$ref": "#/$defs/PreviewAct"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view and workspace.change on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
 ## preview.list
 
 ```json
@@ -47066,6 +47885,111 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## preview.read
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "preview.read"
+    },
+    "payload": {
+      "$ref": "#/$defs/PreviewRead"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
 ## preview.releaseControl
 
 ```json
@@ -47378,6 +48302,111 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
   ],
   "additionalProperties": false,
   "description": "Requires thread.view and workspace.change on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## preview.wait
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "preview.wait"
+    },
+    "payload": {
+      "$ref": "#/$defs/PreviewWait"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
 }
 ```
 
