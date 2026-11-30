@@ -668,6 +668,9 @@ export function threadWork<H extends object>(
       inspections,
       schedule,
       resume,
+      access: authHost,
+      executors,
+      replayModel: replay?.modelId ?? null,
     });
     publish();
     const dispatched = Bun.sleep(0);

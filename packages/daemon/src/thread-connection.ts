@@ -131,6 +131,7 @@ export async function threadConnection(
       "forgeConflictHistory",
       "privateSecretSubmission",
       "queueEditing",
+      "scheduledTasks",
     ],
     identity: host.identity,
   };

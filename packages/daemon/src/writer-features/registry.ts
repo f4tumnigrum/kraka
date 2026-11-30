@@ -14,6 +14,7 @@ export { inputs } from "./inputs";
 export { projects } from "./projects";
 export { publicationScratch } from "./publication-scratch";
 export { rollbacks } from "./rollbacks";
+export { scheduledTasks } from "./scheduled-tasks";
 export { stops } from "./stops";
 export { terminalInput } from "./terminal-input";
 export { terminals } from "./terminals";

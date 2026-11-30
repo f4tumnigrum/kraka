@@ -57,6 +57,7 @@ export const EnvironmentGenerationSchema = v.pipe(
 
 export const NativeSessionIdSchema = identifierSchema("NativeSessionId");
 export const ChildTaskIdSchema = identifierSchema("ChildTaskId");
+export const ScheduledTaskIdSchema = identifierSchema("ScheduledTaskId");
 export const TimelineItemIdSchema = identifierSchema("TimelineItemId");
 export const NativeItemIdSchema = identifierSchema("NativeItemId");
 export const NativeRequestIdSchema = identifierSchema("NativeRequestId");
@@ -118,6 +119,7 @@ export type HistoryAnchorId = v.InferOutput<typeof HistoryAnchorIdSchema>;
 export type ContextTransferId = v.InferOutput<typeof ContextTransferIdSchema>;
 export type ChildResultTransferId = v.InferOutput<typeof ChildResultTransferIdSchema>;
 export type PortServiceId = v.InferOutput<typeof PortServiceIdSchema>;
+export type ScheduledTaskId = v.InferOutput<typeof ScheduledTaskIdSchema>;
 export type PortTicketId = v.InferOutput<typeof PortTicketIdSchema>;
 export type PortMappingId = v.InferOutput<typeof PortMappingIdSchema>;
 export type BrowserProfileId = v.InferOutput<typeof BrowserProfileIdSchema>;

@@ -26,6 +26,7 @@ export type Fault =
   | "activity-ledger"
   | "resume"
   | "recovery"
+  | "scheduled-tasks"
   | "settings"
   | "worktree-lifecycle";
 export function launchWriter(

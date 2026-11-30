@@ -171,6 +171,8 @@ export * from "./secret-file";
 export { SessionBindings } from "./session-binding";
 export { clearThreadSession } from "./session-clear";
 export { HandoffDeliveries, freezeTextHandoff } from "./session-delivery";
+export * from "./schedule-rule";
+export * from "./scheduled-tasks";
 export { pendingFork, forkAtRound, readForkRelationships } from "./session-fork";
 export {
   previewSessionTransition,

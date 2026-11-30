@@ -185,6 +185,7 @@ import { forgePullSchemas } from "./forge-pulls";
 import { forgeReviewSchemas } from "./forge-review";
 import { projectSchemas } from "./projects";
 import { forgeWatchSchemas } from "./forge-watch";
+import { scheduledTaskSchemas } from "./scheduled-tasks";
 import {
   ReleaseVersionSchema,
   UpgradeViewSchema,
@@ -279,6 +280,7 @@ export const protocolSchemas = {
   ...forgeReviewSchemas,
   ...forgeWatchSchemas,
   ...checkpointSchemas,
+  ...scheduledTaskSchemas,
   ...terminalSchemas,
   ...forgeIssueSchemas,
   ...worktreeSchemas,

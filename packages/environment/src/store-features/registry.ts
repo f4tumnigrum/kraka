@@ -20,6 +20,7 @@ export { projects } from "./projects";
 export { publications } from "./publications";
 export { queues } from "./queues";
 export { rollbacks } from "./rollbacks";
+export { scheduledTasks } from "./scheduled-tasks";
 export { sessions } from "./sessions";
 export { settings } from "./settings";
 export { terminals } from "./terminals";
