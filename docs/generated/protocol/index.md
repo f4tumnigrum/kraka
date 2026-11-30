@@ -26085,6 +26085,53 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
             "nextTurn"
           ],
           "type": "string"
+        },
+        "partial": {
+          "type": "object",
+          "properties": {
+            "actual": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "options": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "options"
+              ],
+              "additionalProperties": false
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "actual",
+            "reason"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [

@@ -20,6 +20,25 @@ import {
 import { resumeBinding, type PreparedSession } from "./durable-executor";
 import type { ExecutorSelection } from "./executor-instances";
 
+/**
+ * The stored input receipts that bound the source round in its native history: its own entry and
+ * the entry of the round after it. Null when a receipt that is needed was never recorded.
+ */
+function forkReceipts(store: FirstSendStore, source: Round, sessionId: string) {
+  const entry = "receipt" in source.attempt.phase ? source.attempt.phase.receipt : null;
+  if (!entry || entry.sessionId !== sessionId) return null;
+  const later = store.db
+    .query<{ id: string }, [string, string]>(
+      "SELECT id FROM rounds WHERE json_extract(data,'$.threadId')=? AND json_extract(data,'$.rolledBackBy') IS NULL AND rowid>(SELECT rowid FROM rounds WHERE id=?) ORDER BY rowid",
+    )
+    .all(source.threadId, source.id);
+  for (const row of later) {
+    const phase = readRound(store.db, row.id)?.attempt.phase;
+    if (!phase || !("root" in phase) || phase.root.sessionId !== sessionId) continue;
+    return phase.receipt ? { entry: entry.itemId, next: phase.receipt.itemId } : null;
+  }
+  return { entry: entry.itemId, next: null };
+}
 export async function prepareForkSession(
   store: FirstSendStore,
   actor: LocalActor,
@@ -109,6 +128,7 @@ export async function prepareForkSession(
       const support = s.snapshot.matrix.forkAtRound;
       if (support.kind === "unsupported" || session.nativeSessionId !== phase.root.sessionId)
         return null;
+      const receipts = forkReceipts(store, sourceRound, phase.root.sessionId);
       const reply = await session.invoke(
         { ...permit, support },
         {
@@ -117,6 +137,7 @@ export async function prepareForkSession(
           capability: "forkAtRound",
           deliveryId,
           target: phase.root.id,
+          ...(receipts && { receipts }),
         },
       );
       if (

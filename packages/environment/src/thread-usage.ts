@@ -46,7 +46,7 @@ export function recordUsageEvent(
     nativeSessionId: binding.nativeSessionId,
     sourceId: p.sourceId,
     scope,
-    model,
+    model: p.model ?? model,
     observedAt: at,
     counters: v.parse(TokenCountersSchema, normalized),
     amount: p.cost,

@@ -1,13 +1,14 @@
 import { DeliveryIdSchema } from "@kraka/protocol";
 import * as v from "valibot";
 import {
+  readRound,
   readThread,
   savedBinding,
   replaceBinding,
   type RollbackOperationStore,
   type FirstSendStore,
 } from "@kraka/environment";
-import type { PrincipalId } from "@kraka/protocol";
+import type { NativeItemId, PrincipalId } from "@kraka/protocol";
 import { resumeBinding } from "./durable-executor";
 import type { ExecutorInstances } from "./executor-instances";
 import type { openAccessHost } from "./access";
@@ -38,7 +39,10 @@ export function rollbackRuntime(
       const cwd = store.directory(thread) ?? store.projectDirectory(thread.projectId);
       const entry = cwd ? executors.current(binding.instanceId, owner.id, cwd) : null;
       if (!entry) return "unknown";
-      return entry.snapshot.matrix.rollbackRounds.kind === "native" ? "verified" : "unsupported";
+      // A substitute states its loss in the published capability row of the instance.
+      return entry.snapshot.matrix.rollbackRounds.kind === "unsupported"
+        ? "unsupported"
+        : "verified";
     },
     async rewind(op, recovery) {
       const { target } = op.progress,
@@ -58,12 +62,22 @@ export function rollbackRuntime(
       const s = await executors.resolve(reg, owner.id, thread);
       if (
         !s ||
-        s.snapshot.matrix.rollbackRounds.kind !== "native" ||
+        s.snapshot.matrix.rollbackRounds.kind === "unsupported" ||
         s.probe.bindingContext !== native.context ||
         s.reg.family !== prior.family ||
         s.reg.instanceId !== prior.instanceId
       )
         return recovery ? "unknown" : "failed";
+      const receipts = new Map<string, NativeItemId>();
+      for (const row of store.db
+        .query<{ id: string }, [string]>(
+          "SELECT id FROM rounds WHERE json_extract(data,'$.threadId')=?",
+        )
+        .all(target.threadId)) {
+        const phase = readRound(store.db, row.id)?.attempt.phase;
+        if (phase && "root" in phase && phase.root.sessionId === native.session && phase.receipt)
+          receipts.set(phase.root.id, phase.receipt.itemId);
+      }
       const { opened } = await resumeBinding(s, native.session, prior.epoch, target.attemptId);
       if (opened.kind !== "ok") return recovery ? "unknown" : "failed";
       try {
@@ -87,13 +101,27 @@ export function rollbackRuntime(
             roots: native.roots,
             keep: native.keep,
             inspectOnly: recovery,
+            receipts: native.roots.map((root) => receipts.get(root) ?? null),
           },
         );
-        return result.kind === "ok" && result.value.kind === "rewind"
-          ? result.value.outcome
-          : recovery
-            ? "unknown"
-            : "failed";
+        if (result.kind !== "ok" || result.value.kind !== "rewind")
+          return recovery ? "unknown" : "failed";
+        const moved = result.value.nativeSessionId;
+        // A substitute rewound into a new native session. The thread follows it or the result is unknown.
+        if (result.value.outcome === "succeeded" && moved && moved !== native.session) {
+          const current = savedBinding(store, target.threadId);
+          if (
+            !current ||
+            current.nativeSessionId !== native.session ||
+            !replaceBinding(store, current, {
+              ...current,
+              nativeSessionId: moved,
+              epoch: current.epoch + 1,
+            })
+          )
+            return "unknown";
+        }
+        return result.value.outcome;
       } finally {
         await opened.value.close("finished");
       }

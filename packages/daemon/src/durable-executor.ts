@@ -330,7 +330,7 @@ export async function dispatchExecutor(
       : message.attachments.length
         ? "submitFileInput"
         : "submitTextInput";
-    const capability = snapshot.matrix[wanted].kind === "native" ? wanted : "submitTextInput";
+    const capability = snapshot.matrix[wanted].kind !== "unsupported" ? wanted : "submitTextInput";
     const carriers =
       capability === "submitTextInput" || resumed
         ? []
@@ -357,7 +357,9 @@ export async function dispatchExecutor(
       })),
     };
     const support = snapshot.matrix[capability];
-    if (support.kind !== "native") return failed("unsupported", null);
+    // A substitute carrier is delivered too. Its published row says what the executor receives.
+    if (support.kind === "unsupported" || snapshot.matrix.submitTextInput.kind !== "native")
+      return failed("unsupported", null);
     const nextBinding = {
       ...binding,
       family: reg.family,
