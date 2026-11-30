@@ -98,7 +98,8 @@ export async function revertCodex(
   const first = expected[keep] ?? null;
   const local = await loaded(handle);
   let boundary = revertBoundary(local.turns, expected, keep, !canPage);
-  if (boundary.kind === "absent") boundary = revertBoundary(await paged(handle), expected, keep, true);
+  if (boundary.kind === "absent")
+    boundary = revertBoundary(await paged(handle), expected, keep, true);
   if (boundary.kind === "done") return { outcome: "succeeded", boundary: first, wrote: false };
   if (recovery) return { outcome: "unknown", boundary: first, wrote: false };
   if (boundary.kind !== "revert" || local.ephemeral || !mayWrite())

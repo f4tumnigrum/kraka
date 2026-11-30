@@ -235,7 +235,11 @@ export class CodexSessionHandle {
     }
   }
   /** `thread/compact/start` answers with an empty object. That reply is acceptance, never completion. */
-  async compact(deliveryId: DeliveryId, threadId: ThreadId | undefined, instructions: string | null) {
+  async compact(
+    deliveryId: DeliveryId,
+    threadId: ThreadId | undefined,
+    instructions: string | null,
+  ) {
     if (instructions !== null)
       return denied("unsupported", "Codex compacts a thread without custom instructions");
     const known = this.compactions.get(deliveryId);
@@ -251,7 +255,10 @@ export class CodexSessionHandle {
       return denied("invalidState", "Codex thread cannot start a compact now");
     const accepted = this.rpc.clock() ?? Date.now();
     const entry = {
-      watch: compactionWatch({ nativeSessionId: this.nativeSessionId, epoch: this.epoch }, deliveryId),
+      watch: compactionWatch(
+        { nativeSessionId: this.nativeSessionId, epoch: this.epoch },
+        deliveryId,
+      ),
       reported: {
         action: "compact",
         threadId,
@@ -698,13 +705,13 @@ export function createCodexAdapter(
           advertised("thread/turns/list"),
         );
         // The rollback command's own ID stays on the native result for later reconciliation.
-        if (reverted.wrote && reverted.outcome !== "unknown")
+        if (reverted.wrote && reverted.outcome === "succeeded")
           h.notice([
             {
               kind: "nativeActionCompleted",
               deliveryId: cmd.deliveryId,
               action: "rollback",
-              result: reverted.outcome === "succeeded" ? "completed" : "failed",
+              result: "completed",
               nativeRootTurnId: reverted.boundary,
             },
           ]);

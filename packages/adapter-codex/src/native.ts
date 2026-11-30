@@ -170,9 +170,13 @@ export function notification(method: string, raw: unknown, secrets: readonly str
   if (method === "item/started" || method === "item/completed") {
     const p = object(raw);
     if (
-      !["userMessage", "agentMessage", "commandExecution", "fileChange", "contextCompaction"].includes(
-        string(object(p.item).type),
-      )
+      ![
+        "userMessage",
+        "agentMessage",
+        "commandExecution",
+        "fileChange",
+        "contextCompaction",
+      ].includes(string(object(p.item).type))
     )
       return null;
     return { method, ...v.parse(targeted, p), item: v.parse(item, p.item) } as const;

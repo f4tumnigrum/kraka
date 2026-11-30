@@ -380,7 +380,7 @@ test("Late evidence settles only the original operation.", async () => {
   const invoked = await handle.compact(delivery, threadId, null);
   if (invoked.kind !== "ok") throw Error("Compact was not accepted");
   let compact = apply(start("compact", delivery), invoked.value.result);
-  expect(compact.version).toBe("1");
+  expect<string>(compact.version).toBe("1");
   const reports = () =>
     handle.events.flatMap((e) => (e.payload.kind === "contextOperation" ? [e.payload.result] : []));
   native.rpc.emit("turn/started", turn(maintenance, "inProgress"));
@@ -411,12 +411,17 @@ test("Late evidence settles only the original operation.", async () => {
     action: "compact",
     threadId,
     deliveryId: delivery,
-    state: { kind: "completed", completedAt: done.completedAt, summary: null },
+    state: {
+      kind: "completed",
+      completedAt: done.completedAt,
+      summary: null,
+      firstKeptEntryId: null,
+    },
   } as const;
   expect(
     refused(compact, {
       ...completed,
-      state: { ...completed.state, summary: "another summary", firstKeptEntryId: null },
+      state: { ...completed.state, summary: "another summary" },
     }),
   ).toBe("idConflict");
   expect(
@@ -433,22 +438,16 @@ test("Late evidence settles only the original operation.", async () => {
       refused(compact, {
         ...completed,
         ...foreign,
-        state: { ...completed.state, firstKeptEntryId: null },
       }),
     ).toBe("wrongDelivery");
-  expect(
-    apply(compact, { ...completed, state: { ...completed.state, firstKeptEntryId: null } }),
-  ).toBe(compact);
+  expect(apply(compact, completed)).toBe(compact);
 
   // Clear: a late fresh session completes the same delivery. Another ID or a failure conflicts.
   const clearDelivery = v.parse(DeliveryIdSchema, "clear-delivery");
   const observed = (state: Extract<ContextOperationObservation, { action: "clear" }>["state"]) =>
     ({ action: "clear", threadId, deliveryId: clearDelivery, state }) as const;
-  let clear = apply(
-    start("clear", clearDelivery),
-    observed({ kind: "unknown", observedAt: 2000 }),
-  );
-  expect(clear.version).toBe("2");
+  let clear = apply(start("clear", clearDelivery), observed({ kind: "unknown", observedAt: 2000 }));
+  expect<string>(clear.version).toBe("2");
   const success = observed({ kind: "completed", completedAt: 3000, nativeSessionId: fresh });
   clear = apply(clear, success);
   expect(clear).toMatchObject({

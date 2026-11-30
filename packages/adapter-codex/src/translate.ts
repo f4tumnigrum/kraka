@@ -1,8 +1,4 @@
-import type {
-  AdapterEventPayload,
-  PermissionEffectiveAt,
-  RoundEnd,
-} from "@kraka/environment";
+import type { AdapterEventPayload, PermissionEffectiveAt, RoundEnd } from "@kraka/environment";
 import type {
   AttemptId,
   DeliveryId,
@@ -351,7 +347,8 @@ export function forkBoundary(
 ): { kind: "fork"; lastTurnId: NativeRootTurnId; kept: number } | { kind: "absent" } | Refusal {
   const matches = history.flatMap((t, i) => (t.id === target ? [i] : []));
   const at = matches[0];
-  if (at === undefined) return complete ? { kind: "refused", reason: "mismatch" } : { kind: "absent" };
+  if (at === undefined)
+    return complete ? { kind: "refused", reason: "mismatch" } : { kind: "absent" };
   if (matches.length > 1) return { kind: "refused", reason: "ambiguous" };
   if (history[at]?.status === "inProgress") return { kind: "refused", reason: "active" };
   return { kind: "fork", lastTurnId: target, kept: at + 1 };

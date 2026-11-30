@@ -120,7 +120,8 @@ function declaration(
     ({
       kind: "unsupported",
       reason:
-        blocked && (!beforeReady.includes(id) || blocked === "configured" || blocked === "installed")
+        blocked &&
+        (!beforeReady.includes(id) || blocked === "configured" || blocked === "installed")
           ? `Not verified because the ${blocked} check has not passed`
           : CODEX_UNAVAILABLE[id],
     }) as const;
