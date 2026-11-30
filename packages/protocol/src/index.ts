@@ -40,6 +40,7 @@ export { validateReplayUpdate } from "./replay-sequence";
 export * from "./requests";
 export * from "./route-diagnostics";
 export * from "./routes";
+export * from "./scheduled-tasks";
 export { protocolSchemas } from "./schemas";
 export * from "./session-transitions";
 export * from "./settings";

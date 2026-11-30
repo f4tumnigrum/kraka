@@ -26,6 +26,7 @@ import {
   PortObservationsNotificationSchema,
 } from "./preview";
 import * as v from "valibot";
+import { ScheduledTaskPageNotificationSchema } from "./scheduled-tasks";
 import { ListValueChangeSchema } from "./list-wire";
 import { AttentionFactsSchema } from "./attention";
 import {
@@ -171,6 +172,7 @@ export const ControlMessageSchema = v.union([
   }),
   PreviewStateNotificationSchema,
   PortObservationsNotificationSchema,
+  ScheduledTaskPageNotificationSchema,
   ServerHelloSchema,
   ClientAuthenticationSchema,
   SessionAuthorizedSchema,

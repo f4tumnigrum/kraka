@@ -93,6 +93,19 @@ import {
   ForgePullRevisionRequestSchema,
 } from "./forge-pulls";
 import {
+  ScheduleCreateSchema,
+  ScheduleDeleteSchema,
+  ScheduleEditSchema,
+  ScheduleFailureSchema,
+  ScheduleListSchema,
+  SchedulePauseSchema,
+  ScheduleReadTriggerSchema,
+  ScheduleResumeSchema,
+  ScheduleRunNowSchema,
+  ScheduleSubscribeSchema,
+  scheduleResults,
+} from "./scheduled-tasks";
+import {
   DiffRequestSchema,
   DiffResultSchema,
   RollbackTargetSchema,
@@ -248,6 +261,7 @@ export const PROTOCOL_FEATURES = [
   "timelineItems",
   "directoryDiff",
   "attachmentTransfers",
+  "scheduledTasks",
 ] as const;
 export const ProtocolFeatureSchema = v.picklist(PROTOCOL_FEATURES);
 export const ProtocolFeatureSetSchema = v.pipe(
@@ -775,6 +789,60 @@ export const REQUEST_METHODS = {
     "environment.upgrade",
     "environment",
     UpgradeRequestSchema,
+  ),
+  createSchedule: defineRequestMethod(
+    "schedule.create",
+    "thread.send",
+    "authorizationTarget",
+    ScheduleCreateSchema,
+  ),
+  editSchedule: defineRequestMethod(
+    "schedule.edit",
+    "thread.send",
+    "authorizationTarget",
+    ScheduleEditSchema,
+  ),
+  listSchedules: defineRequestMethod(
+    "schedule.list",
+    "thread.view",
+    "authorizationTarget",
+    ScheduleListSchema,
+  ),
+  subscribeSchedules: defineRequestMethod(
+    "schedule.subscribe",
+    "thread.view",
+    "authorizationTarget",
+    ScheduleSubscribeSchema,
+  ),
+  readScheduleTrigger: defineRequestMethod(
+    "schedule.readTrigger",
+    "thread.view",
+    "authorizationTarget",
+    ScheduleReadTriggerSchema,
+  ),
+  pauseSchedule: defineRequestMethod(
+    "schedule.pause",
+    "thread.send",
+    "authorizationTarget",
+    SchedulePauseSchema,
+  ),
+  resumeSchedule: defineRequestMethod(
+    "schedule.resume",
+    "thread.send",
+    "authorizationTarget",
+    ScheduleResumeSchema,
+  ),
+  runScheduleNow: defineRequestMethod(
+    "schedule.runNow",
+    "thread.send",
+    "authorizationTarget",
+    ScheduleRunNowSchema,
+  ),
+  deleteSchedule: defineRequestMethod(
+    "schedule.delete",
+    "thread.send",
+    "authorizationTarget",
+    ScheduleDeleteSchema,
   ),
   readForgeAccount: defineRequestMethod(
     "forge.account",
@@ -1588,6 +1656,7 @@ export const RequestResultSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("forgeFileReading"), reading: ForgeMarkViewSchema }),
   v.strictObject({ kind: v.literal("forgeHistory"), history: v.array(ForgeHistorySchema) }),
   ...ForgePullResultSchema.options,
+  ...scheduleResults,
   v.strictObject({ kind: v.literal("checkpointDiff"), diff: DiffResultSchema }),
   v.strictObject({
     kind: v.literal("rollbackPreview"),
@@ -1725,6 +1794,7 @@ export const CommandReceiptSchema = v.variant("kind", [
       }),
       SettingWriteFailureSchema,
       AttachmentRefusalSchema,
+      ...ScheduleFailureSchema.options,
       v.strictObject({ kind: v.literal("todoChanged"), current: TodoRequestSchema }),
       v.strictObject({
         kind: v.picklist([
