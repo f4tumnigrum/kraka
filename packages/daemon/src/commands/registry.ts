@@ -5,6 +5,7 @@ import { worktreeWorkerCommand, runWorktreeWorker } from "@kraka/environment";
 import { claudeHistoryCommand, runClaudeHistoryWorker } from "@kraka/adapter-claude-code";
 import { accessCli } from "../access";
 import {
+  openDirectoryCli,
   threadListCli,
   threadsHistoryCli,
   threadsListCli,
@@ -27,6 +28,7 @@ const commands: [string, (args: string[]) => Promise<unknown>][] = [
   ["desktop-start", desktopStart],
   ["identity", identity],
   ["instance", instance],
+  ["open", openDirectoryCli],
   ["replay", replay],
   ["service install", serviceCommand("install")],
   ["service repair", serviceCommand("repair")],

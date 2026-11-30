@@ -22,6 +22,8 @@ export function savedRoutes(host: {
   observed(record: object): void;
   /** The installed thread of the session that owns the window, or nothing after it changed. */
   installed(record: InstalledThread | undefined): void;
+  /** The owning session changed phase, or its read of the thread was refused. */
+  changed?(): void;
 }) {
   const { environmentId, threadId, profile } = host;
   let viewer: Viewer | undefined;
@@ -66,11 +68,14 @@ export function savedRoutes(host: {
         snapshot(state) {
           if (viewer === own.viewer && state.phase !== "sendable") host.installed(undefined);
           events.snapshot(state);
+          host.changed?.();
         },
         installed(record) {
           if (viewer === own.viewer) host.installed(record);
         },
-        failed() {},
+        failed() {
+          if (viewer === own.viewer) host.changed?.();
+        },
         diagnostic: events.diagnostic,
         // The forward reports how SSH ended a connection that never produced a hello.
         ...(forward && { transport: () => forward.watch() }),

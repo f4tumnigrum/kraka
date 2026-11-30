@@ -9036,6 +9036,95 @@
       "type": "string",
       "minLength": 1
     },
+    "DesktopOpenRequest": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "desktop.open"
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "directory": {
+          "type": "string",
+          "maxLength": 32767,
+          "pattern": "^(?:\\/|[A-Za-z]:[\\\\/]|\\\\\\\\[^\\\\/]+[\\\\/][^\\\\/]+)"
+        }
+      },
+      "required": [
+        "kind",
+        "requestId",
+        "directory"
+      ],
+      "additionalProperties": false
+    },
+    "DesktopOpenResult": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "opened"
+            },
+            "requestId": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "environmentId": {
+              "$ref": "#/$defs/EnvironmentId"
+            },
+            "projectId": {
+              "$ref": "#/$defs/ProjectId"
+            }
+          },
+          "required": [
+            "kind",
+            "requestId",
+            "environmentId",
+            "projectId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "refused"
+            },
+            "requestId": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "reason": {
+              "enum": [
+                "invalidRequest",
+                "requestIdConflict",
+                "notDirectory",
+                "unregistered",
+                "ambiguous",
+                "environmentUnavailable",
+                "windowUnavailable"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "requestId",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
     "DesktopPortMapping": {
       "type": "object",
       "properties": {

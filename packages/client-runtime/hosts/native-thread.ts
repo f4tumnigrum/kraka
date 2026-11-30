@@ -74,6 +74,8 @@ export function observeNativeThread(options: {
   let currentInstallation: ThreadInstallation | undefined;
   let authorization: Extract<SessionSnapshot, { phase: "sendable" }>["authorization"] | undefined;
   let installedHead: SyncCursor | null = null;
+  // The answer to this connection's open request: accepted, or the reason the thread is unreadable.
+  let openReceipt: "accepted" | { rejected: string } | null = null;
   const sockets = new Map<string, ThreadReplica>();
   const set = (s: SessionSnapshot) => {
     phase = s;
@@ -84,7 +86,15 @@ export function observeNativeThread(options: {
     void replica.ready
       .then(() => replica.open(threadId, cached))
       .then(async (opened) => {
-        if ((await opened.receipt).kind !== "accepted") throw Error("Thread unavailable");
+        const receipt = await opened.receipt;
+        if (active !== replica) return;
+        if (receipt.kind === "accepted") openReceipt = "accepted";
+        else {
+          openReceipt = {
+            rejected: receipt.kind === "rejected" ? receipt.failure.kind : receipt.kind,
+          };
+          throw Error("Thread unavailable");
+        }
       })
       .catch((e: Error) => {
         if (active === replica) options.failed(e);
@@ -326,6 +336,7 @@ export function observeNativeThread(options: {
         authorization = undefined;
         currentInstallation = undefined;
         installedHead = null;
+        openReceipt = null;
         set({ phase: "opening", generation: phase.generation + 1 });
       }
       if (event.kind === "route" && event.status.kind === "unavailable") {
@@ -365,6 +376,13 @@ export function observeNativeThread(options: {
     snapshot: () => phase,
     current: () =>
       !!active && phase.phase === "sendable" && currentInstallation?.state.status === "current",
+    /** What this session learned about its own right to read the thread, for link resolution. */
+    authorization: () => ({
+      receipt: openReceipt,
+      permissions: currentInstallation?.state.permissions ?? [],
+      installed: installedHead,
+      cached: store.read().scopes[canonicalJson({ kind: "thread", threadId })]?.cursor ?? null,
+    }),
     rpc(method: Parameters<ThreadReplica["rpc"]>[0], payload: unknown) {
       if (!active || phase.phase !== "sendable") throw Error("Thread connection is unavailable");
       return active.rpc(method, payload);
