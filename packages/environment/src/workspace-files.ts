@@ -109,16 +109,19 @@ export function locateInRoot(
     try {
       real = realpathSync.native(candidate);
     } catch (error) {
-      if (errorCode(error) !== "ENOENT" && errorCode(error) !== "ENOTDIR")
-        return refused("unreadable");
+      // Hosts report an unresolvable link with different codes. The entry itself decides:
+      // one that exists without a real location is a dangling link.
       try {
         lstatSync(candidate);
-        return refused("danglingLink");
-      } catch {
+      } catch (absent) {
+        if (errorCode(absent) !== "ENOENT" && errorCode(absent) !== "ENOTDIR")
+          return refused("unreadable");
         return index === parts.length - 1
           ? { kind: "absent", parent: current, name }
           : refused("missing");
       }
+      const denied = errorCode(error) === "EACCES" || errorCode(error) === "EPERM";
+      return refused(denied ? "unreadable" : "danglingLink");
     }
     if (!within(root, real)) return refused("outsideRoot");
     if (excluded.some((hidden) => within(hidden, real))) return refused("privatePath");
@@ -329,9 +332,10 @@ function walkFiles(root: string): Candidates {
     for (const item of names) {
       if (++seen > WALK_ENTRY_BUDGET) return { files: files.sort(ordinal), walked: "budget" };
       const path = directory ? directory + "/" + item.name : item.name;
-      if (item.isDirectory()) {
-        if (item.name !== ".git") pending.push(path);
-      } else if (item.isFile() || item.isSymbolicLink()) files.push(path);
+      // A checkout's Git directory, or the file that points to it, is never a search candidate.
+      if (item.name === ".git") continue;
+      if (item.isDirectory()) pending.push(path);
+      else if (item.isFile() || item.isSymbolicLink()) files.push(path);
     }
   }
   return { files: files.sort(ordinal), walked: "complete" };

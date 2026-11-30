@@ -31,7 +31,12 @@ import type { WorkspaceReply } from "../../packages/client-runtime/src";
 import { openAccessHost } from "../../packages/daemon/src/access";
 import { hostEditorFile } from "../../packages/daemon/src/host-editor";
 import { launchBrowser } from "../fixtures/browser-selection";
-import { accepted, productRoot, startFirstSendFixture } from "../fixtures/first-send";
+import {
+  accepted,
+  configureLocalOwner,
+  productRoot,
+  startFirstSendFixture,
+} from "../fixtures/first-send";
 import { git, readClaim, seedGit } from "../fixtures/isolated-start";
 import { withState, within } from "../fixtures/replay-process";
 import { Journal } from "../fixtures/route-network";
@@ -68,6 +73,8 @@ function refusal<T>(reply: WorkspaceReply<T>) {
 }
 
 async function prepare(dir: string) {
+  // A failed setup names the step it was in, so a runner's log shows where it stopped.
+  let stage = "seeding the project repository";
   const repo = seedGit(dir);
   git(repo.path, "config", "core.autocrlf", "false");
   writeFileSync(join(repo.path, "notes.txt"), rootNotes);
@@ -77,15 +84,6 @@ async function prepare(dir: string) {
   git(repo.path, "commit", "-m", "files");
   const head = git(repo.path, "rev-parse", "HEAD");
   const state = join(dir, "state");
-  mkdirSync(state, { recursive: true, mode: 0o700 });
-  const build = await Bun.build({
-    entrypoints: [join(productRoot, "tools/fixtures/workspace-files-browser.ts")],
-    format: "iife",
-    target: "browser",
-    outdir: state,
-    naming: "s58-client.js",
-  });
-  if (!build.success) throw Error(build.logs.join("\n"));
   const completed = new Journal<{ roundId: string; threadId: string }>();
   const fileEvents = new Journal<WorkspaceFileEvent>();
   // The editor reports here when it has written its record. Its connection closes as it exits.
@@ -120,11 +118,27 @@ async function prepare(dir: string) {
     if (errors.length) throw new AggregateError(errors, "Workspace file fixture cleanup failed");
   }
   try {
+    // The product's private directory entry creates the state directory. On Windows it rejects
+    // one that anything else made first, because that directory's owner is not this user.
+    stage = "creating the state directory through the product";
+    await configureLocalOwner(state);
+    stage = "bundling the browser client into the state directory";
+    const build = await Bun.build({
+      entrypoints: [join(productRoot, "tools/fixtures/workspace-files-browser.ts")],
+      format: "iife",
+      target: "browser",
+      outdir: state,
+      naming: "s58-client.js",
+    });
+    if (!build.success) throw Error(build.logs.join("\n"));
     const daemon = await startFirstSendFixture({
       stateDir: state,
       projectDirectory: repo.path,
       adapter: "replay",
       point: "workspace-files",
+      onStage(name) {
+        stage = name;
+      },
       ipc(message) {
         const ended = v.safeParse(
           v.object({ event: v.literal("completed"), roundId: v.string(), threadId: v.string() }),
@@ -139,6 +153,7 @@ async function prepare(dir: string) {
       },
     });
     cleanup.push(() => daemon.close());
+    stage = "writing the host editor configuration";
     // The host launcher runs `bun editor.ts` with the verified path, line and column appended.
     writeFileSync(
       join(state, hostEditorFile),
@@ -154,6 +169,7 @@ async function prepare(dir: string) {
       }),
       { mode: 0o600 },
     );
+    stage = "registering the browser device with the fixture owner";
     const access = await openAccessHost(state, {
       present: async () => true,
       approve: async () => true,
@@ -206,6 +222,9 @@ async function prepare(dir: string) {
       generation: root.generation,
     });
     async function thread(worktreeId: string | null) {
+      stage = worktreeId
+        ? "starting the isolated replay thread"
+        : "starting the shared replay thread";
       const { receipt } = await daemon.client.send("thread.start", {
         ...daemon.payload,
         worktreeId,
@@ -234,6 +253,7 @@ async function prepare(dir: string) {
     const shared = await thread(null);
     const worktreeId = crypto.randomUUID();
     const isolated = await thread(worktreeId);
+    stage = "checking the isolated checkout";
     const claim = readClaim(state, worktreeId);
     if (managedView(claim).availability !== "usable")
       throw Error("Isolated checkout is not usable");
@@ -258,7 +278,10 @@ async function prepare(dir: string) {
     };
   } catch (error) {
     await close().catch(() => {});
-    throw error;
+    throw Error(
+      `Workspace file fixture failed while ${stage}: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
+    );
   }
 }
 type Fixture = Awaited<ReturnType<typeof prepare>>;
