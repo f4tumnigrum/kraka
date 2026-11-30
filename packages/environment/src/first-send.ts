@@ -120,8 +120,12 @@ export function acceptFirstInput({
             ? { kind: "projectRoot", directoryId: root.directoryId, generation: root.generation }
             : allocateScratch(transaction.db, transaction.writer, project, threadId);
       if (!directory) return reject(commandId, "invalidState");
-      // Only the thread that claims a new checkout waits for its preparation.
-      const held = "ownerThreadId" in directory && directory.ownerThreadId === threadId;
+      // Only the thread that claims a new checkout waits for its preparation. A Scratch thread
+      // owns its temporary directory too, and that directory needs none.
+      const held =
+        directory.kind === "managedWorktree" &&
+        "ownerThreadId" in directory &&
+        directory.ownerThreadId === threadId;
       const thread = v.parse(ThreadSchema, {
         id: threadId,
         projectId,
