@@ -263,7 +263,10 @@ export async function threadsListCli(args: string[]) {
     );
     try {
       const ready = Promise.withResolvers<ListReading>(),
-        socket = new WebSocket(url);
+        // The installed daemon serves three kinds of connection on /ws and tells them apart by
+        // subprotocol. Without one it answers as the device control connection, whose hello is
+        // not a transport frame.
+        socket = new WebSocket(url, "kraka.thread.v1");
       socket.binaryType = "arraybuffer";
       const encoder = new TextEncoder(),
         decoder = new TextDecoder("utf-8", { fatal: true });
@@ -300,7 +303,8 @@ export async function threadsListCli(args: string[]) {
             .then((buffer: ArrayBuffer) => client.input(new Uint8Array(buffer)));
       };
       socket.onerror = () => ready.reject(Error("Thread list connection failed"));
-      socket.onclose = () => ready.reject(Error("Thread list connection closed"));
+      socket.onclose = (event) =>
+        ready.reject(Error(`Thread list connection closed (code ${event.code})`));
       try {
         await ready.promise;
         const page = await client.readPage(query, values.after ?? null);
