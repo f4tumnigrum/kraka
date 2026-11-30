@@ -82,6 +82,15 @@ import {
   ForgeHistorySchema,
 } from "./forge";
 import {
+  ForgePullCheckoutRequestSchema,
+  ForgePullFileRequestSchema,
+  ForgePullListRequestSchema,
+  ForgePullLookupRequestSchema,
+  ForgePullPageRequestSchema,
+  ForgePullResultSchema,
+  ForgePullRevisionRequestSchema,
+} from "./forge-pulls";
+import {
   DiffRequestSchema,
   DiffResultSchema,
   RollbackTargetSchema,
@@ -807,6 +816,43 @@ export const REQUEST_METHODS = {
     "thread",
     v.strictObject({ watch: ForgeWatchSchema, from: unixMilliseconds, through: unixMilliseconds }),
   ),
+  listForgePulls: defineRequestMethod(
+    "forge.pulls",
+    "thread.view",
+    "project",
+    ForgePullListRequestSchema,
+  ),
+  readForgePull: defineRequestMethod(
+    "forge.pull",
+    "thread.view",
+    "project",
+    ForgePullLookupRequestSchema,
+  ),
+  readForgePullChecks: defineRequestMethod(
+    "forge.pullChecks",
+    "thread.view",
+    "project",
+    ForgePullRevisionRequestSchema,
+  ),
+  readForgePullPage: defineRequestMethod(
+    "forge.pullPage",
+    "thread.view",
+    "project",
+    ForgePullPageRequestSchema,
+  ),
+  readForgePullFile: defineRequestMethod(
+    "forge.pullFile",
+    "thread.view",
+    "project",
+    ForgePullFileRequestSchema,
+  ),
+  checkoutForgePull: defineRequestMethod(
+    "forge.checkoutPull",
+    "workspace.change",
+    "thread",
+    ForgePullCheckoutRequestSchema,
+    ["thread.view"],
+  ),
   readDiff: defineRequestMethod(
     "checkpoint.diff",
     "thread.view",
@@ -1526,6 +1572,7 @@ export const RequestResultSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("forgeOperation"), operation: ForgeProgressSchema }),
   v.strictObject({ kind: v.literal("forgeFileReading"), reading: ForgeMarkViewSchema }),
   v.strictObject({ kind: v.literal("forgeHistory"), history: v.array(ForgeHistorySchema) }),
+  ...ForgePullResultSchema.options,
   v.strictObject({ kind: v.literal("checkpointDiff"), diff: DiffResultSchema }),
   v.strictObject({
     kind: v.literal("rollbackPreview"),
