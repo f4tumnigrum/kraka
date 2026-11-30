@@ -5,9 +5,11 @@ import { certificate } from "./browser-cert";
 
 export type FixtureAccount = { id: number; login: string; credential: string };
 const invocation = v.strictObject({ argv: v.array(v.string()), overrides: v.array(v.string()) });
-type Helper = { kind: "helper" } & v.InferOutput<typeof invocation>;
+type Helper = { kind: "helper"; at: number } & v.InferOutput<typeof invocation>;
 type Api = {
   kind: "api";
+  // Milliseconds since the fixture started, for reading a slow run.
+  at: number;
   host: string;
   path: string;
   method: string;
@@ -25,6 +27,8 @@ export async function startForgeFixture({
   routes: (call: Api, requestBody: unknown) => Response | undefined | Promise<Response | undefined>;
 }) {
   const ledger: (Helper | Api)[] = [];
+  const started = performance.now();
+  const at = () => Math.round(performance.now() - started);
   const tls = await certificate(root);
   const origins = new Map<string, string>();
   const servers: Bun.Server<undefined>[] = [];
@@ -38,7 +42,7 @@ export async function startForgeFixture({
       port: 0,
       async fetch(request) {
         const call = v.parse(invocation, await request.json());
-        ledger.push({ kind: "helper", ...call });
+        ledger.push({ kind: "helper", at: at(), ...call });
         const [a, b, c, host] = call.argv;
         if (a === "--version" && call.argv.length === 1)
           return new Response("gh version " + ghVersion + "\n");
@@ -69,6 +73,7 @@ export async function startForgeFixture({
             request.headers.get("authorization") === "Bearer " + account.credential;
           const call: Api = {
             kind: "api",
+            at: at(),
             host,
             path: url.pathname + url.search,
             method: request.method,

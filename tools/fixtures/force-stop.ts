@@ -17,6 +17,7 @@ import { dispatchObservationMs, Journal } from "./route-network";
 const observation = v.looseObject({
   event: v.string(),
   handle: v.number(),
+  instance: v.string(),
   session: v.string(),
   root: v.string(),
 });
@@ -97,26 +98,28 @@ async function setup(dir: string, rate: number, mode: Mode) {
   const events = new Journal<Observation>(),
     updates = new Journal<ExecutorTurnUpdate>(),
     timeouts = new Journal<string>();
-  const peers = new Map<number, Bun.ServerWebSocket<{ handle: number | null }>>();
+  type PeerSocket = { handle: number | null; instance: string };
+  const peers = new Map<number, Bun.ServerWebSocket<PeerSocket>>();
   const exits = new Set<number>();
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     fetch(req, s) {
-      if (s.upgrade(req, { data: { handle: null } })) return;
+      if (s.upgrade(req, { data: { handle: null, instance: "" } })) return;
       return new Response(null, { status: 400 });
     },
     websocket: {
-      data: {} as { handle: number | null },
+      data: {} as PeerSocket,
       close(ws) {
-        const { handle } = ws.data;
+        const { handle, instance } = ws.data;
         if (handle === null) return;
         exits.add(handle);
-        events.push({ event: "socket-closed", handle, session: "", root: "" });
+        events.push({ event: "socket-closed", handle, instance, session: "", root: "" });
       },
       message(ws, raw) {
         const row = v.parse(observation, JSON.parse(String(raw)));
         ws.data.handle = row.handle;
+        ws.data.instance = row.instance;
         peers.set(row.handle, ws);
         events.push(row);
       },
