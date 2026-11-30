@@ -39,6 +39,8 @@ export type StopClock = typeof clock;
 export class OrdinaryStops {
   private closed = false;
   readonly endpoints = new Map<AttemptId, Endpoint>();
+  /** Runs once in the transaction that first records a stop, before its receipt is stored. */
+  recorded?: (stop: StopResult) => void;
   private timers = new Map<string, () => void>();
   constructor(
     private store: FirstSendStore,
@@ -201,6 +203,7 @@ export class OrdinaryStops {
         JSON.stringify(record),
       ]);
       if (!this.end(record) && endpoint) dispatch.push({ record, endpoint });
+      this.recorded?.(record);
       return { kind: "actionAccepted" };
     });
     const send = () => {

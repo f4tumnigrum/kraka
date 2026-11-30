@@ -1,5 +1,6 @@
 import { AccountQuota, type QuotaOptions } from "./account-quota";
 import { ExecutorToolHost } from "./executor-tool-host";
+import { stopOwnedChildren } from "./child-authority";
 import { PreviewHostManager } from "./preview-host";
 import { DevelopmentPortDiscovery } from "./port-discovery";
 import { executorPreviewTool } from "./signed-requests/preview";
@@ -134,6 +135,21 @@ export function threadWork<H extends object>(
     lifecycle?.previewRoutes,
   );
   const portDiscovery = new DevelopmentPortDiscovery(transaction);
+  // Stopping a parent also stops the delegated work it still owns and may still act on.
+  stops.recorded = (stop) => {
+    try {
+      stopOwnedChildren({
+        store: transaction,
+        access: authHost.store,
+        stops,
+        parent: stop.threadId,
+        environmentId: transaction.writer.environmentId,
+      });
+    } catch (error) {
+      // The parent's own stop stands even when its children cannot be read.
+      console.error("Could not stop the delegated children of", stop.threadId, error);
+    }
+  };
   const toolHost = new ExecutorToolHost(
     transaction,
     authHost.store,

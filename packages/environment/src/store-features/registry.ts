@@ -4,6 +4,7 @@ export { captures } from "./captures";
 export { attachments } from "./attachments";
 export { children } from "./children";
 export { context } from "./context";
+export { delegation } from "./delegation";
 export { diff } from "./diff";
 export { developmentPreviews } from "./development-previews";
 export { executorTools } from "./executor-tools";

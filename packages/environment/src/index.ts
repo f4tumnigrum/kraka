@@ -113,6 +113,7 @@ export * from "./isolated-start";
 export * from "./list-pass";
 export * from "./listener";
 export * from "./local-diff";
+export { lowerMode, type DelegationEvent, type LocalDelegation } from "./local-delegation";
 export * from "./migrations";
 export * from "./ordinary-stop";
 export * from "./pairing";
@@ -206,6 +207,7 @@ export {
 export * from "./workflow-activity";
 export * from "./worktrees";
 export * from "./writer";
+export { WriterRecovery } from "./writer-recovery";
 export { turnContent } from "./turn-content";
 export {
   serviceManager,
