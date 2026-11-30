@@ -637,11 +637,35 @@ jobs:
           fi
           "${run[@]}" 2>&1 | tee .build/desktop.log
           grep -F '(pass) installed desktop launches' .build/desktop.log
+      - name: Verify two native project and thread link cases
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          KRAKA_LINK_CASES: native
+          KRAKA_LINK_DESKTOP: electron
+          NO_COLOR: "1"
+        run: |
+          set -euo pipefail
+          archive=(.build/release/*.tar.gz)
+          export KRAKA_TEST_ARCHIVE="${archive[0]}"
+          run=(bun test tools/open-project-thread-link.live.test.ts)
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+            run=(xvfb-run -a "${run[@]}")
+          fi
+          "${run[@]}" 2>&1 | tee .build/thread-link-native.log
+          grep -F '(pass) native > 1. Directory and lost reply (native, J-1.1 registered-project route)' .build/thread-link-native.log
+          grep -F '(pass) native > 2. Desktop scheme delivery (native)' .build/thread-link-native.log
+          # Both cases must have driven the installed Electron host, and no other group may stand in.
+          test "$(grep -cF '"desktop":{"kind":"electron"' .build/thread-link-native.log)" -eq 2
+          if grep -E '\(pass\) (routed|loopback rehearsal) > ' .build/thread-link-native.log; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: desktop-launch-${{ matrix.os }}
-          path: .build/desktop.log
+          path: |
+            .build/desktop.log
+            .build/thread-link-native.log
 
   desktop-handoff:
     name: Desktop handoff routed
@@ -673,11 +697,33 @@ jobs:
           "${compose[@]}" exec -T desktop chown pwuser /fixture/leaf.key /fixture/mobile.sock /fixture/cdp.sock
           "${compose[@]}" exec -T -u pwuser -e HOME=/home/pwuser -e KRAKA_DESKTOP_CASES=routed -e NO_COLOR=1 desktop xvfb-run -a bun test tools/desktop-handoff.live.test.ts 2>&1 | tee "$RUNNER_TEMP/desktop-handoff.log"
           for group in 1 2 3 4; do grep -F "(pass) routed installed desktop handoff > handoff $group." "$RUNNER_TEMP/desktop-handoff.log"; done
+      - name: Verify three thread link cases on the private route
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The image of the build step, with new containers, volumes and browser profiles.
+          run_id="kraka-handoff-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          compose=(docker compose -p "$run_id" -f tools/fixtures/browser-network.compose.yml -f tools/fixtures/desktop-network.compose.yml)
+          trap '"${compose[@]}" down --volumes --remove-orphans' EXIT
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          "${compose[@]}" up -d --wait
+          "${compose[@]}" exec -T desktop chown pwuser /fixture/leaf.key /fixture/mobile.sock /fixture/cdp.sock
+          "${compose[@]}" exec -T -u pwuser -e HOME=/home/pwuser -e KRAKA_LINK_CASES=routed -e NO_COLOR=1 desktop xvfb-run -a bun test tools/open-project-thread-link.live.test.ts 2>&1 | tee "$RUNNER_TEMP/thread-link-routed.log"
+          grep -F "(pass) routed > 3. Archived history on the phone (routed, J-3.3)" "$RUNNER_TEMP/thread-link-routed.log"
+          grep -F "(pass) routed > 4. Follow-up (routed, J-3.5)" "$RUNNER_TEMP/thread-link-routed.log"
+          grep -F "(pass) routed > 5. Wrong identity (routed)" "$RUNNER_TEMP/thread-link-routed.log"
+          # Each case reports the phone's actual path through the router and the installed Electron host.
+          test "$(grep -cF '"route":{' "$RUNNER_TEMP/thread-link-routed.log")" -eq 3
+          test "$(grep -F '"route":{' "$RUNNER_TEMP/thread-link-routed.log" | grep -F '"gateway":"10.78.42.2"' | grep -cF '"desktop":{"kind":"electron"')" -eq 3
+          if grep -E "\(pass\) (native|loopback rehearsal) > " "$RUNNER_TEMP/thread-link-routed.log"; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: desktop-handoff-routed
-          path: ${{ runner.temp }}/desktop-handoff.log
+          path: |
+            ${{ runner.temp }}/desktop-handoff.log
+            ${{ runner.temp }}/thread-link-routed.log
 
   ssh-route:
     name: Desktop SSH route

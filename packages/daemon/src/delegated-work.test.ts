@@ -528,6 +528,9 @@ test("pending results recover at most eight at once", async () => {
       inspections: new Map(),
       resume: () => {},
       schedule: () => {},
+      access: null as never,
+      executors: null as never,
+      replayModel: null,
     });
     const finished = recovery.run();
     await Bun.sleep(0);

@@ -15,6 +15,7 @@ import {
 import { signP256, verifyP256 } from "@kraka/protocol/web-crypto";
 import {
   emptyThreadCache,
+  orderedCatalogRoutes,
   sameEnvironmentIdentity,
   deviceSettingsStore,
   sqliteSettingsStorage,
@@ -222,6 +223,18 @@ export async function openDesktopProfile(
           ],
         };
       });
+    },
+    /** The saved catalog as link resolution reads it: every environment of this device. */
+    async catalog() {
+      const data = await local.state.read(catalogKey);
+      return migrateRouteCatalog(data ? JSON.parse(new TextDecoder().decode(data)) : null);
+    },
+    /** The first saved route of this environment in the user's order, preferred one first. */
+    async firstRoute() {
+      const entry = catalog(await local.state.read(catalogKey)).environments.find(
+        (e) => e.environmentId === environmentId,
+      );
+      return entry ? (orderedCatalogRoutes(entry)[0] ?? null) : null;
     },
     /** The profile of a saved SSH route of this environment. Other references resolve to nothing. */
     async sshProfile(id: Route["id"]) {

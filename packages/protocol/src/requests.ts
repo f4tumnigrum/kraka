@@ -19,6 +19,7 @@ import {
   sessionResults,
 } from "./session-transitions";
 import { TextReturnResultSchema } from "./handoffs";
+import { WritingGenerateSchema, WritingResultSchema } from "./writing";
 import {
   ImportNativeSessionPayloadSchema,
   ListNativeSessionsPayloadSchema,
@@ -38,6 +39,14 @@ import {
   AccessChangeSchema,
   UnusedInviteSchema,
 } from "./access-management";
+import {
+  ForgeIssueReadRequestSchema,
+  ForgeIssueResultSchema,
+  ForgeIssueSearchRequestSchema,
+  IssueThreadsRequestSchema,
+  ThreadIssueTargetSchema,
+  ThreadIssuesRequestSchema,
+} from "./forge-issues";
 import {
   QueueOrderSchema,
   QueuedTargetSchema,
@@ -90,9 +99,7 @@ import {
   RepositorySourceSchema,
   ForgePublishSchema,
   ForgeProgressSchema,
-  ForgeFileKeySchema,
   ForgeMarkRequestSchema,
-  ForgeMarkViewSchema,
   ForgeWatchSchema,
   ForgeHistorySchema,
   ForgeEditPullSchema,
@@ -107,6 +114,34 @@ import {
   ForgePullResultSchema,
   ForgePullRevisionRequestSchema,
 } from "./forge-pulls";
+import {
+  ForgeFileReadingRequestSchema,
+  ForgeFileReadingSchema,
+  ForgeReviewWriteRequestSchema,
+  ForgeReviewWriteSchema,
+} from "./forge-review";
+import {
+  ForgeCheckLookupRequestSchema,
+  ForgeFailedLogRequestSchema,
+  ForgeLinkStackRequestSchema,
+  ForgeLinksRequestSchema,
+  ForgeUnlinkRequestSchema,
+  ForgeWatchRequestSchema,
+  ForgeWatchResultSchema,
+} from "./forge-watch";
+import {
+  ScheduleCreateSchema,
+  ScheduleDeleteSchema,
+  ScheduleEditSchema,
+  ScheduleFailureSchema,
+  ScheduleListSchema,
+  SchedulePauseSchema,
+  ScheduleReadTriggerSchema,
+  ScheduleResumeSchema,
+  ScheduleRunNowSchema,
+  ScheduleSubscribeSchema,
+  scheduleResults,
+} from "./scheduled-tasks";
 import {
   DiffRequestSchema,
   DiffResultSchema,
@@ -291,6 +326,8 @@ export const PROTOCOL_FEATURES = [
   "directoryDiff",
   "attachmentTransfers",
   "startFromCheckout",
+  "forgeConflictHistory",
+  "scheduledTasks",
 ] as const;
 export const ProtocolFeatureSchema = v.picklist(PROTOCOL_FEATURES);
 export const ProtocolFeatureSetSchema = v.pipe(
@@ -852,6 +889,60 @@ export const REQUEST_METHODS = {
     "environment",
     UpgradeRequestSchema,
   ),
+  createSchedule: defineRequestMethod(
+    "schedule.create",
+    "thread.send",
+    "authorizationTarget",
+    ScheduleCreateSchema,
+  ),
+  editSchedule: defineRequestMethod(
+    "schedule.edit",
+    "thread.send",
+    "authorizationTarget",
+    ScheduleEditSchema,
+  ),
+  listSchedules: defineRequestMethod(
+    "schedule.list",
+    "thread.view",
+    "authorizationTarget",
+    ScheduleListSchema,
+  ),
+  subscribeSchedules: defineRequestMethod(
+    "schedule.subscribe",
+    "thread.view",
+    "authorizationTarget",
+    ScheduleSubscribeSchema,
+  ),
+  readScheduleTrigger: defineRequestMethod(
+    "schedule.readTrigger",
+    "thread.view",
+    "authorizationTarget",
+    ScheduleReadTriggerSchema,
+  ),
+  pauseSchedule: defineRequestMethod(
+    "schedule.pause",
+    "thread.send",
+    "authorizationTarget",
+    SchedulePauseSchema,
+  ),
+  resumeSchedule: defineRequestMethod(
+    "schedule.resume",
+    "thread.send",
+    "authorizationTarget",
+    ScheduleResumeSchema,
+  ),
+  runScheduleNow: defineRequestMethod(
+    "schedule.runNow",
+    "thread.send",
+    "authorizationTarget",
+    ScheduleRunNowSchema,
+  ),
+  deleteSchedule: defineRequestMethod(
+    "schedule.delete",
+    "thread.send",
+    "authorizationTarget",
+    ScheduleDeleteSchema,
+  ),
   readForgeAccount: defineRequestMethod(
     "forge.account",
     "thread.view",
@@ -863,6 +954,42 @@ export const REQUEST_METHODS = {
     "thread.view",
     "project",
     v.strictObject({ projectId: ProjectIdSchema }),
+  ),
+  searchForgeIssues: defineRequestMethod(
+    "forge.issues.search",
+    "thread.view",
+    "project",
+    ForgeIssueSearchRequestSchema,
+  ),
+  readForgeIssue: defineRequestMethod(
+    "forge.issue.read",
+    "thread.view",
+    "project",
+    ForgeIssueReadRequestSchema,
+  ),
+  linkForgeIssue: defineRequestMethod(
+    "forge.issue.link",
+    "thread.send",
+    "thread",
+    ThreadIssueTargetSchema,
+  ),
+  unlinkForgeIssue: defineRequestMethod(
+    "forge.issue.unlink",
+    "thread.send",
+    "thread",
+    ThreadIssueTargetSchema,
+  ),
+  readThreadIssues: defineRequestMethod(
+    "forge.threadIssues",
+    "thread.view",
+    "thread",
+    ThreadIssuesRequestSchema,
+  ),
+  readIssueThreads: defineRequestMethod(
+    "forge.issueThreads",
+    "thread.view",
+    "project",
+    IssueThreadsRequestSchema,
   ),
   publishForge: defineRequestMethod(
     "forge.publish",
@@ -892,7 +1019,7 @@ export const REQUEST_METHODS = {
     "forge.fileReading",
     "thread.view",
     "thread",
-    v.strictObject({ threadId: ThreadIdSchema, file: ForgeFileKeySchema }),
+    ForgeFileReadingRequestSchema,
   ),
   markForgeFile: defineRequestMethod(
     "forge.markFile",
@@ -900,11 +1027,66 @@ export const REQUEST_METHODS = {
     "thread",
     ForgeMarkRequestSchema,
   ),
+  writeForgeReview: defineRequestMethod(
+    "forge.reviewWrite",
+    "workspace.change",
+    "thread",
+    ForgeReviewWriteRequestSchema,
+    ["thread.view"],
+  ),
   readForgeHistory: defineRequestMethod(
     "forge.history",
     "thread.view",
     "thread",
     v.strictObject({ watch: ForgeWatchSchema, from: unixMilliseconds, through: unixMilliseconds }),
+  ),
+  linkForgePulls: defineRequestMethod(
+    "forge.linkPulls",
+    "thread.send",
+    "thread",
+    ForgeLinkStackRequestSchema,
+  ),
+  unlinkForgePulls: defineRequestMethod(
+    "forge.unlinkPulls",
+    "thread.send",
+    "thread",
+    ForgeUnlinkRequestSchema,
+  ),
+  readForgeLinks: defineRequestMethod(
+    "forge.links",
+    "thread.view",
+    "thread",
+    ForgeLinksRequestSchema,
+  ),
+  lookupForgeCheck: defineRequestMethod(
+    "forge.checkLookup",
+    "thread.view",
+    "thread",
+    ForgeCheckLookupRequestSchema,
+  ),
+  readForgeFailedLog: defineRequestMethod(
+    "forge.failedLog",
+    "thread.view",
+    "thread",
+    ForgeFailedLogRequestSchema,
+  ),
+  startForgeWatch: defineRequestMethod(
+    "forge.watch",
+    "thread.send",
+    "thread",
+    ForgeWatchRequestSchema,
+  ),
+  stopForgeWatch: defineRequestMethod(
+    "forge.stopWatch",
+    "thread.send",
+    "thread",
+    ForgeWatchRequestSchema,
+  ),
+  readForgeWatch: defineRequestMethod(
+    "forge.watchStatus",
+    "thread.view",
+    "thread",
+    ForgeWatchRequestSchema,
   ),
   listForgePulls: defineRequestMethod(
     "forge.pulls",
@@ -1232,6 +1414,17 @@ export const REQUEST_METHODS = {
     "environment",
     v.strictObject({}),
   ),
+  generateWriting: defineRequestMethod(
+    "writing.generate",
+    "thread.send",
+    "project",
+    v.pipe(
+      WritingGenerateSchema,
+      v.description(
+        "Requires thread.send on the named thread, or on the project when no thread is named. A purpose with no selected model is rejected with invalidState.",
+      ),
+    ),
+  ),
   deleteThread: defineRequestMethod(
     "thread.delete",
     "thread.send",
@@ -1509,6 +1702,15 @@ export const EXECUTOR_TOOL_METHODS = {
   "preview.read": REQUEST_METHODS.readPreview,
   "preview.act": REQUEST_METHODS.actOnPreview,
   "preview.wait": REQUEST_METHODS.waitForPreview,
+  "forge.links": REQUEST_METHODS.readForgeLinks,
+  "forge.linkPulls": REQUEST_METHODS.linkForgePulls,
+  "forge.unlinkPulls": REQUEST_METHODS.unlinkForgePulls,
+  "forge.checkLookup": REQUEST_METHODS.lookupForgeCheck,
+  "forge.failedLog": REQUEST_METHODS.readForgeFailedLog,
+  "forge.watch": REQUEST_METHODS.startForgeWatch,
+  "forge.stopWatch": REQUEST_METHODS.stopForgeWatch,
+  "forge.watchStatus": REQUEST_METHODS.readForgeWatch,
+  "forge.history": REQUEST_METHODS.readForgeHistory,
 } as const;
 
 const privateSubmit = defineRequestMethod(
@@ -1699,6 +1901,7 @@ export const RequestResultSchema = v.variant("kind", [
     version: ObjectVersionSchema,
   }),
   TextReturnResultSchema,
+  WritingResultSchema,
   v.strictObject({
     kind: v.literal("grantsListed"),
     grants: v.array(PermissionGrantSchema),
@@ -1747,11 +1950,15 @@ export const RequestResultSchema = v.variant("kind", [
 
   v.strictObject({ kind: v.literal("forgeAccount"), account: ForgeAccountViewSchema }),
   v.strictObject({ kind: v.literal("repositorySource"), source: RepositorySourceSchema }),
+  ...ForgeIssueResultSchema.options,
   v.strictObject({ kind: v.literal("forgeOperation"), operation: ForgeProgressSchema }),
   v.strictObject({ kind: v.literal("forgeEdit"), edit: ForgeEditProgressSchema }),
-  v.strictObject({ kind: v.literal("forgeFileReading"), reading: ForgeMarkViewSchema }),
+  v.strictObject({ kind: v.literal("forgeFileReading"), reading: ForgeFileReadingSchema }),
+  v.strictObject({ kind: v.literal("forgeReviewWrite"), write: ForgeReviewWriteSchema }),
   v.strictObject({ kind: v.literal("forgeHistory"), history: v.array(ForgeHistorySchema) }),
   ...ForgePullResultSchema.options,
+  ...ForgeWatchResultSchema.options,
+  ...scheduleResults,
   v.strictObject({ kind: v.literal("checkpointDiff"), diff: DiffResultSchema }),
   v.strictObject({
     kind: v.literal("rollbackPreview"),
@@ -1918,6 +2125,7 @@ export const CommandReceiptSchema = v.variant("kind", [
       SettingWriteFailureSchema,
       AttachmentRefusalSchema,
       PreviewRefusalSchema,
+      ...ScheduleFailureSchema.options,
       v.strictObject({ kind: v.literal("todoChanged"), current: TodoRequestSchema }),
       v.strictObject({
         kind: v.picklist([

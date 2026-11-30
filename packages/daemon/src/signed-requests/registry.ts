@@ -16,18 +16,23 @@ import { todo } from "./todos";
 import { attachment } from "./attachments";
 import { executor } from "./executor";
 import { forceStop } from "./force-stop";
+import { forgeIssues } from "./forge-issues";
 import { nativeSessions } from "./native-sessions";
 import { forgeRead } from "./forge";
 import { forgePublication } from "./forge-publications";
 import { forgePulls } from "./forge-pulls";
+import { forgeReview } from "./forge-review";
+import { forgeWatch } from "./forge-watch";
 import { settings } from "./settings";
 import { preview } from "./preview";
 import { previewActions } from "./preview-actions";
+import { schedule } from "./schedule";
 import { upgrade } from "./upgrade";
 import { projects } from "./projects";
 import { readWorkflows, stopWorkflow } from "./workflows";
 import { workspaceFiles } from "./workspace-files";
 import { deletion, worktree } from "./worktrees";
+import { writing } from "./writing";
 import type { Request, RequestContext } from "./context";
 import type { CommandReceipt } from "@kraka/protocol";
 
@@ -78,10 +83,23 @@ const routes = new Map<
   route("executor.refresh", executor),
   route("executor.refreshQuota", accountQuota),
   route("executor.startLogin", executor),
+  route("forge.issue.link", forgeIssues),
+  route("forge.issue.read", forgeIssues),
+  route("forge.issue.unlink", forgeIssues),
+  route("forge.issues.search", forgeIssues),
+  route("forge.issueThreads", forgeIssues),
+  route("forge.threadIssues", forgeIssues),
   route("forge.account", forgeRead),
+  route("forge.checkLookup", forgeWatch),
   route("forge.checkoutPull", forgePulls),
   route("forge.editOperation", forgePublication),
   route("forge.editPull", forgePublication),
+  route("forge.failedLog", forgeWatch),
+  route("forge.fileReading", forgeReview),
+  route("forge.history", forgeWatch),
+  route("forge.linkPulls", forgeWatch),
+  route("forge.links", forgeWatch),
+  route("forge.markFile", forgeReview),
   route("forge.operation", forgePublication),
   route("forge.publish", forgePublication),
   route("forge.pull", forgePulls),
@@ -89,6 +107,11 @@ const routes = new Map<
   route("forge.pullFile", forgePulls),
   route("forge.pullPage", forgePulls),
   route("forge.pulls", forgePulls),
+  route("forge.reviewWrite", forgeReview),
+  route("forge.stopWatch", forgeWatch),
+  route("forge.unlinkPulls", forgeWatch),
+  route("forge.watch", forgeWatch),
+  route("forge.watchStatus", forgeWatch),
   route("git.checkoutBranch", branches),
   route("git.createBranch", branches),
   route("git.listBranches", branches),
@@ -130,6 +153,15 @@ const routes = new Map<
   route("round.forceStopStatus", forceStop),
   route("round.readStop", roundControl),
   route("round.stop", roundControl),
+  route("schedule.create", schedule),
+  route("schedule.delete", schedule),
+  route("schedule.edit", schedule),
+  route("schedule.list", schedule),
+  route("schedule.pause", schedule),
+  route("schedule.readTrigger", schedule),
+  route("schedule.resume", schedule),
+  route("schedule.runNow", schedule),
+  route("schedule.subscribe", schedule),
   route("settings.read", settings),
   route("settings.write", settings),
   route("subscription.close", subscription),
@@ -185,6 +217,7 @@ const routes = new Map<
   route("worktree.prepare", worktree),
   route("worktree.prepareFromCheckout", worktree),
   route("worktree.retrySetup", worktree),
+  route("writing.generate", writing),
 ]);
 export function dispatch(req: Request, c: RequestContext) {
   const handler = routes.get(req.method);

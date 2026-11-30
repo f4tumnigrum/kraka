@@ -279,6 +279,76 @@ test("a separately decoded custom worktree path completes its original write", (
   ).toBe(member);
 });
 
+test("a model selection decoded with its options in another order completes its original write", () => {
+  const target = { kind: "project", environmentId: "studio", projectId: "p" };
+  const selection = (options: unknown) => ({
+    kind: "set",
+    value: { instanceId: "writer", modelId: "small", options },
+  });
+  const member = advanceSettingWrite(
+    {
+      kind: "prepared",
+      commandId: v.parse(CommandIdSchema, "write-title-model"),
+      edit: v.parse(SettingWriteSchema, {
+        field: "threadTitleModel",
+        target,
+        checkout: null,
+        baseVersion: "0",
+        change: selection({ effort: "low", stream: false }),
+      }),
+    },
+    { kind: "sending" },
+  );
+  const saved = (atLayer: unknown) => ({
+    kind: "settingSaved",
+    supportedFields: ["threadTitleModel"],
+    readback: {
+      field: "threadTitleModel",
+      target,
+      checkout: null,
+      atLayer,
+      fieldVersion: "1",
+      readVersion: "1",
+      effective: { value: member.edit.change, source: target, sourceVersion: "1" },
+    },
+  });
+  const effective = (value: ReturnType<typeof saved>) => ({
+    ...value,
+    readback: {
+      ...value.readback,
+      effective: { ...value.readback.effective, value: selection({ effort: "low" }).value },
+    },
+  });
+  expect(
+    reply(
+      member,
+      effective(
+        saved(
+          JSON.parse(
+            '{"kind":"set","value":{"options":{"stream":false,"effort":"low"},"modelId":"small","instanceId":"writer"}}',
+          ),
+        ),
+      ),
+    ),
+  ).toMatchObject({ kind: "finished", outcome: { kind: "saved" } });
+  // One changed option, a changed option type, another model and a reset are each someone else's write.
+  for (const other of [
+    selection({ effort: "high", stream: false }),
+    selection({ effort: "low", stream: "false" }),
+    {
+      kind: "set",
+      value: { instanceId: "writer", modelId: "large", options: { effort: "low", stream: false } },
+    },
+    { kind: "set", value: null },
+    { kind: "absent" },
+  ])
+    expect(reply(member, effective(saved(other)))).toBe(member);
+  // A peer that predates the field reports the names it does support.
+  expect(
+    reply(member, { kind: "actionAccepted", supportedFields: ["directoryMode"] }),
+  ).toMatchObject({ kind: "finished", outcome: { kind: "unrecognized" } });
+});
+
 test("a separately decoded identical action list is saved once", () => {
   const target = { kind: "project", environmentId: "studio", projectId: "notes" };
   const checkout = { ...target, kind: "checkout", worktreeId: "a" };

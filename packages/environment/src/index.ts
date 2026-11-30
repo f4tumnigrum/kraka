@@ -105,6 +105,32 @@ export {
   type ScopedPullDriver,
 } from "./forge-pulls";
 export * from "./forge-recovery";
+export {
+  guardIssueWrite,
+  issueLinkTables,
+  issueWriteEligibility,
+  type IssueWriteCheck,
+  type IssueWriteIntent,
+} from "./forge-issue-links";
+export { IssueService } from "./forge-issues";
+export {
+  ForgeReviews,
+  forgeReviewTables,
+  githubReviewDriver,
+  submitReviewWrite,
+  type ReviewDriver,
+} from "./forge-review";
+export { patchLines, type Sent } from "./forge-review-github";
+export { WATCH_SCAN_MS, planWatchScan, wakeText, type WatchRecord } from "./forge-watch";
+export { logTail } from "./forge-watch-github";
+export {
+  commitWatchRead,
+  forgeWatchTables,
+  watchWakes,
+  type WatchCommit,
+  type WatchReads,
+} from "./forge-watch-store";
+export { ForgeWatches, type WatchDecision } from "./forge-watches";
 export * from "./git-status";
 export * from "./git-workspace";
 export * from "./input-command";
@@ -148,6 +174,8 @@ export * from "./secret-file";
 export { SessionBindings } from "./session-binding";
 export { clearThreadSession } from "./session-clear";
 export { HandoffDeliveries, freezeTextHandoff } from "./session-delivery";
+export * from "./schedule-rule";
+export * from "./scheduled-tasks";
 export { pendingFork, forkAtRound, readForkRelationships } from "./session-fork";
 export {
   previewSessionTransition,
@@ -226,6 +254,23 @@ export * from "./workflow-activity";
 export * from "./worktrees";
 export * from "./writer";
 export { WriterRecovery } from "./writer-recovery";
+export {
+  WritingOperations,
+  admitsWritingPermit,
+  checkWritingInstance,
+  readWritingDraft,
+  readWritingOperation,
+  readWritingReply,
+  writingPermit,
+  writingPrompt,
+  type TextCommand,
+  type TextPermit,
+  type WritingDraft,
+  type WritingHost,
+  type WritingInstance,
+  type WritingOperation,
+  type WritingRequest,
+} from "./writing";
 export { turnContent } from "./turn-content";
 export {
   serviceManager,

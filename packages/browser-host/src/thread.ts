@@ -184,6 +184,8 @@ export async function openBrowserThread(input: BrowserSessionInput, threadId: Th
   };
   let acknowledged: import("@kraka/protocol").SyncCursor | null = null;
   let error: string | undefined;
+  // The answer to the current connection's open request, for link resolution.
+  let openReceipt: "accepted" | { rejected: string } | null = null;
   async function flush() {
     clearTimeout(timer);
     const outcome = await browserInputs.flushHead(scope, connection);
@@ -320,10 +322,15 @@ export async function openBrowserThread(input: BrowserSessionInput, threadId: Th
             if (closed || stopped || opening !== replica) return;
             const opened = await opening.open(threadId, cache.scopes[stateKey]?.cursor ?? null);
             const result = await opened.receipt;
-            if (result.kind !== "accepted") {
+            if (closed || stopped || opening !== replica) return;
+            if (result.kind === "accepted") openReceipt = "accepted";
+            else {
+              openReceipt = {
+                rejected: result.kind === "rejected" ? result.failure.kind : result.kind,
+              };
               error = "Thread unavailable";
-              notify();
             }
+            notify();
           })
           .catch((e) => {
             if (!closed && !stopped) {
@@ -344,6 +351,7 @@ export async function openBrowserThread(input: BrowserSessionInput, threadId: Th
     installation = undefined;
     acknowledged = null;
     error = undefined;
+    openReceipt = null;
     session = openSession({ ...input, socketFactory }, [
       "strictSchemas",
       "signedRequests",
@@ -420,6 +428,9 @@ export async function openBrowserThread(input: BrowserSessionInput, threadId: Th
         acknowledged,
         permissions: installation?.state.permissions,
         subscriptionId: installation?.state.request.payload.subscriptionId,
+        receipt: openReceipt,
+        /** The head of the copy saved on this device. It is readable without a connection. */
+        cached: cache.scopes[stateKey]?.cursor ?? null,
       };
     },
     get current() {

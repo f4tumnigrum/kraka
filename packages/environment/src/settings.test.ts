@@ -357,6 +357,86 @@ const locationRead = v.parse(SettingReadSchema, {
   target: environment,
   checkout: null,
 });
+
+test("equal decoded model selections retain their field version", () => {
+  const select = (options: unknown, baseVersion = "0", target: unknown = project) =>
+    v.parse(SettingWriteSchema, {
+      field: "commitMessageModel",
+      target,
+      checkout: null,
+      baseVersion,
+      change: { kind: "set", value: { instanceId: "writer", modelId: "small", options } },
+    });
+  const query = v.parse(SettingReadSchema, {
+    field: "commitMessageModel",
+    target: project,
+    checkout: null,
+  });
+  // A snapshot written before the four fields existed has no row for them.
+  expect(readSetting(base, query)).toMatchObject({
+    atLayer: { kind: "absent" },
+    fieldVersion: "0",
+    effective: { value: null, source: { kind: "builtin" }, sourceVersion: null },
+  });
+  const saved = applySettingWrite(base, command, select({ effort: "low", stream: false }));
+  expect(saved.receipt).toMatchObject({
+    result: {
+      kind: "settingSaved",
+      supportedFields: expect.arrayContaining([
+        "threadTitleModel",
+        "commitMessageModel",
+        "pullRequestTextModel",
+        "transcriptCleanupModel",
+      ]),
+      readback: { fieldVersion: "1", readVersion: "41" },
+    },
+  });
+  // The same options decoded in another order, against a base version that is no longer current.
+  const reordered = applySettingWrite(
+    saved.snapshot,
+    v.parse(CommandIdSchema, "reordered"),
+    select(JSON.parse('{"stream":false,"effort":"low"}')),
+  );
+  expect(reordered.snapshot).toBe(saved.snapshot);
+  expect(reordered.receipt).toMatchObject({
+    result: { kind: "settingSaved", readback: { fieldVersion: "1", readVersion: "41" } },
+  });
+  // One option differs, so the stale base is a conflict and the current base advances the field.
+  for (const options of [
+    { effort: "high", stream: false },
+    { effort: "low", stream: "false" },
+    { effort: "low" },
+  ]) {
+    expect(applySettingWrite(saved.snapshot, command, select(options)).receipt).toMatchObject({
+      failure: { kind: "settingVersionConflict", readback: { fieldVersion: "1" } },
+    });
+    expect(applySettingWrite(saved.snapshot, command, select(options, "1")).receipt).toMatchObject({
+      result: { kind: "settingSaved", readback: { fieldVersion: "2", readVersion: "42" } },
+    });
+  }
+  // The project override wins over the environment default, and a reset falls back to it.
+  const fallback = applySettingWrite(
+    saved.snapshot,
+    command,
+    select({}, "0", environment),
+  ).snapshot;
+  expect(readSetting(fallback, query)?.effective).toMatchObject({
+    value: { instanceId: "writer", modelId: "small", options: { effort: "low", stream: false } },
+    source: project,
+  });
+  const reset = applySettingWrite(
+    fallback,
+    command,
+    v.parse(SettingWriteSchema, { ...query, baseVersion: "1", change: { kind: "absent" } }),
+  );
+  expect(readSetting(reset.snapshot, query)).toMatchObject({
+    atLayer: { kind: "absent" },
+    fieldVersion: "2",
+    effective: { value: { options: {} }, source: environment },
+  });
+  expect(v.safeParse(SettingWriteSchema, { ...select({}), target: checkout }).success).toBe(false);
+}, 30000);
+
 function save(snapshot: SettingsSnapshot, field: string, target: unknown, change: unknown) {
   const read = v.parse(SettingReadSchema, { field, target, checkout: null });
   const baseVersion = readSetting(snapshot, read)?.fieldVersion;

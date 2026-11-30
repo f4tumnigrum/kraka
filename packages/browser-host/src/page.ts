@@ -13,7 +13,11 @@ import {
   type EnvironmentIdentity,
   type PermissionItem,
 } from "@kraka/protocol";
-import type { SessionHandle } from "@kraka/client-runtime";
+import {
+  resolveThreadLink,
+  type SessionHandle,
+  type ThreadLinkOutcome,
+} from "@kraka/client-runtime";
 import {
   addBrowserRoute,
   browserPins,
@@ -28,6 +32,16 @@ export let pageThread: Awaited<ReturnType<typeof openBrowserThread>> | undefined
 export let pageTerminal: Awaited<ReturnType<typeof openBrowserTerminal>> | undefined;
 export let pagePairing: PairingPending | undefined;
 export let pageSession: SessionHandle | undefined;
+/** How the last opened link resolved on this device. It follows the session and the installation. */
+export let pageLink: ThreadLinkOutcome | undefined;
+const linkStatus: Record<ThreadLinkOutcome["kind"], string> = {
+  malformed: "Link is not a thread address",
+  unknownEnvironment: "Confirm the identity shown on your host.",
+  identityMismatch: "This route answered as another environment",
+  inaccessible: "Thread unavailable to this device",
+  offline: "Offline",
+  opened: "Thread opened",
+};
 export async function startBrowserPage(main: HTMLElement) {
   const status = main.querySelector("output") ?? main.appendChild(document.createElement("output"));
   let sessionInput: Parameters<typeof openBrowserSession>[0] | undefined;
@@ -60,14 +74,14 @@ export async function startBrowserPage(main: HTMLElement) {
     };
     return form;
   }
-  async function connect() {
+  async function connect(selected = identity?.id) {
     const loaded = await readBrowserCatalog();
     if (loaded.kind !== "ready") throw Error(loaded.kind);
     const row = loaded.catalog.environments.find(
       (e) =>
         e.pinnedIdentity &&
         e.routes.some((r) => r.endpoint === location.origin) &&
-        (!identity || e.environmentId === identity.id),
+        (!selected || e.environmentId === selected),
     );
     if (!row?.pinnedIdentity) {
       status.value = "Confirm the identity shown on your host.";
@@ -195,9 +209,86 @@ export async function startBrowserPage(main: HTMLElement) {
   delivery.setAttribute("role", "status");
   let revision: string | undefined,
     editing = Promise.resolve();
+  const link = document.createElement("p");
+  link.id = "link";
+  /** The link this page follows, or nothing after the user opened a thread by its ID. */
+  let followed: { target: string; resolve(): Promise<void> } | undefined;
+  function showLink(outcome: ThreadLinkOutcome) {
+    pageLink = outcome;
+    link.dataset.outcome = outcome.kind;
+    link.textContent =
+      outcome.kind === "offline" && outcome.cached
+        ? "Cached copy, offline"
+        : linkStatus[outcome.kind];
+    if (!link.isConnected) main.append(link);
+    link.dispatchEvent(new CustomEvent("kraka-link", { bubbles: true, detail: outcome }));
+  }
+  /**
+   * Open an application link given as data, or the fragment of the HTTPS companion address. The
+   * link selects an environment and a thread. The route and the rights are this device's own.
+   */
+  async function openLink(raw: string) {
+    const target = raw.trim();
+    followed = undefined;
+    const first = resolveThreadLink({
+      target,
+      catalog: await readBrowserCatalog(),
+      session: null,
+      authorization: null,
+    });
+    if (first.kind === "malformed") return showLink(first);
+    if (first.kind === "unknownEnvironment") {
+      // The existing confirmation and pairing forms take over, with the environment filled in.
+      const input = confirmHost.elements.namedItem("Environment ID");
+      if (input instanceof HTMLInputElement && !input.value) input.value = first.environmentId;
+      return showLink(first);
+    }
+    // A saved environment reached from this origin, or nothing to dial from this page.
+    const previous = identity;
+    identity = undefined;
+    await connect(first.environmentId);
+    if (!sessionInput || sessionInput.expectedIdentity.id !== first.environmentId) {
+      identity = previous;
+      return showLink({ ...first, kind: "offline", cached: null });
+    }
+    const mine = { target, resolve: async () => {} };
+    followed = mine;
+    let thread: Awaited<ReturnType<typeof showThread>>;
+    try {
+      thread = await showThread(first.threadId);
+    } catch {
+      // No usable registration for this environment on this device: pairing comes first.
+      followed = undefined;
+      return showLink({ ...first, kind: "unknownEnvironment" });
+    }
+    mine.resolve = async () => {
+      if (followed !== mine || pageThread !== thread) return;
+      const { session, receipt, permissions, installed, cached } = thread.status;
+      const outcome = resolveThreadLink({
+        target,
+        catalog: await readBrowserCatalog(),
+        session: session ?? null,
+        authorization: {
+          receipt,
+          permissions: permissions ?? [],
+          installed: thread.current && installed ? installed : null,
+          cached,
+        },
+      });
+      if (followed === mine && pageThread === thread) showLink(outcome);
+    };
+    thread.subscribe(() => void mine.resolve().catch(() => {}));
+    await mine.resolve();
+  }
+  form("Open link", ["Thread link"], async (data) => openLink(String(data.get("Thread link"))));
   form("Open thread", ["Thread ID"], async (data) => {
+    followed = undefined;
+    link.remove();
+    pageLink = undefined;
+    await showThread(v.parse(ThreadIdSchema, data.get("Thread ID")));
+  });
+  async function showThread(id: v.InferOutput<typeof ThreadIdSchema>) {
     if (!sessionInput) throw Error("Confirm host first");
-    const id = v.parse(ThreadIdSchema, data.get("Thread ID"));
     pageThread?.close();
     pageSession?.close();
     await editing;
@@ -291,7 +382,8 @@ export async function startBrowserPage(main: HTMLElement) {
         send.disabled = false;
       }
     };
-  });
+    return thread;
+  }
   const screen = document.createElement("pre");
   screen.setAttribute("aria-label", "Terminal output");
   const size = document.createElement("p");
@@ -353,4 +445,13 @@ export async function startBrowserPage(main: HTMLElement) {
   await connect().catch((error) => {
     status.value = String(error);
   });
+  // The HTTPS companion of a thread link arrives as ordinary navigation to this origin.
+  const followFragment = () => {
+    if (location.hash.startsWith("#thread/"))
+      void openLink(location.hash).catch((error) => {
+        status.value = String(error);
+      });
+  };
+  window.addEventListener("hashchange", followFragment);
+  followFragment();
 }

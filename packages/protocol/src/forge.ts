@@ -246,6 +246,12 @@ export const ForgeHistoryEventSchema = v.variant("kind", [
     state: v.picklist(["open", "closed", "merged"]),
   }),
   v.strictObject({ ...identity, kind: v.literal("comment"), author: name }),
+  /** A dated record the platform keeps of the pull request entering or leaving a merge conflict. */
+  v.strictObject({
+    ...identity,
+    kind: v.literal("conflict"),
+    state: v.picklist(["conflicting", "clean"]),
+  }),
 ]);
 export type ForgeHistoryEvent = v.InferOutput<typeof ForgeHistoryEventSchema>;
 const coverage = v.variant("kind", [

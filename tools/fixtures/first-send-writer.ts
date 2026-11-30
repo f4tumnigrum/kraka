@@ -10,6 +10,7 @@ import { projectSettings } from "./writer-scenarios/project-settings";
 import { projects } from "./writer-scenarios/projects";
 import { recovery } from "./writer-scenarios/recovery";
 import { resume } from "./writer-scenarios/resume";
+import { scheduledTasks } from "./writer-scenarios/scheduled-tasks";
 import { settings } from "./writer-scenarios/settings";
 import { workspaceFiles } from "./writer-scenarios/workspace-files";
 import { worktreeLifecycle } from "./writer-scenarios/worktree-lifecycle";
@@ -21,6 +22,7 @@ const scenarios = new Map<string, Scenario>([
   ["projects", projects],
   ["recovery", recovery],
   ["resume", resume],
+  ["scheduled-tasks", scheduledTasks],
   ["settings", settings],
   ["workspace-files", workspaceFiles],
   ["worktree-lifecycle", worktreeLifecycle],

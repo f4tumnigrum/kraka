@@ -149,6 +149,7 @@ import {
 } from "./ids";
 import { requestSchemas, PrivateSecretRequestSchema } from "./requests";
 import { RouteSchemas } from "./routes";
+import { desktopOpenSchemas } from "./desktop-open";
 import { sshProfileSchemas } from "./ssh-profiles";
 import { TransportSchema } from "./transport";
 import {
@@ -175,6 +176,7 @@ import { checkpointSchemas } from "./checkpoints";
 import { terminalSchemas } from "./terminal";
 import { worktreeSchemas } from "./worktrees";
 import { workspaceMoveSchemas } from "./workspace-moves";
+import { writingSchemas } from "./writing";
 import {
   BranchCheckoutSchema,
   BranchCreateSchema,
@@ -186,13 +188,17 @@ import {
 } from "./git-branches";
 import { forgeSchemas } from "./forge";
 import { forgePullSchemas } from "./forge-pulls";
+import { forgeReviewSchemas } from "./forge-review";
 import { projectSchemas } from "./projects";
+import { forgeWatchSchemas } from "./forge-watch";
+import { scheduledTaskSchemas } from "./scheduled-tasks";
 import {
   ReleaseVersionSchema,
   UpgradeViewSchema,
   EnvironmentDescriptionSchema,
   UpgradeRequestSchema,
 } from "./upgrades";
+import { forgeIssueSchemas } from "./forge-issues";
 export const protocolSchemas = {
   AttachmentClaimAddress: AttachmentClaimAddressSchema,
   AttachmentClaimState: AttachmentClaimStateSchema,
@@ -280,14 +286,19 @@ export const protocolSchemas = {
   UpgradeView: UpgradeViewSchema,
   ...forgeSchemas,
   ...forgePullSchemas,
+  ...forgeReviewSchemas,
+  ...forgeWatchSchemas,
   ...checkpointSchemas,
+  ...scheduledTaskSchemas,
   ...terminalSchemas,
+  ...forgeIssueSchemas,
   ...worktreeSchemas,
   ...projectSchemas,
   ...workspaceMoveSchemas,
   AccountQuotaSnapshot: AccountQuotaSnapshotSchema,
   UsageBucket: UsageBucketSchema,
   ...settingSchemas,
+  ...writingSchemas,
   ...attentionSchemas,
   ExecutorCapabilities: ExecutorCapabilitiesSchema,
   InstancePermission: InstancePermissionSchema,
@@ -297,6 +308,7 @@ export const protocolSchemas = {
   CapabilitySupport: CapabilitySupportSchema,
   ...AccessSchemas,
   ...RouteSchemas,
+  ...desktopOpenSchemas,
   ...sshProfileSchemas,
   ...TransportSchema,
   ...requestSchemas,

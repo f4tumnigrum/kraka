@@ -308,7 +308,7 @@ test("1. Search metadata and confirmed links (J-6.3)", async () => {
       expect(f.pullThreads(gadget.pull)).toHaveLength(1);
       await Promise.all([owner.close(), mobile.close()]);
     },
-    join(import.meta.dir, "../fixtures/thread-search-writer.ts"),
+    { writer: join(import.meta.dir, "../fixtures/thread-search-writer.ts") },
   );
 }, 480000);
 

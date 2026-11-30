@@ -1,3 +1,4 @@
+export * from "./desktop-open";
 export * from "./first-send";
 export * from "./git-client";
 export * from "./identity";

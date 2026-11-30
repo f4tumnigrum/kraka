@@ -6,6 +6,7 @@ import { acpToolRelayCommand, runAcpToolRelay } from "@kraka/adapter-acp";
 import { claudeHistoryCommand, runClaudeHistoryWorker } from "@kraka/adapter-claude-code";
 import { accessCli } from "../access";
 import {
+  openDirectoryCli,
   threadListCli,
   threadsFindCli,
   threadsHistoryCli,
@@ -32,6 +33,7 @@ const commands: [string, (args: string[]) => Promise<unknown>][] = [
   ["desktop-start", desktopStart],
   ["identity", identity],
   ["instance", instance],
+  ["open", openDirectoryCli],
   ["replay", replay],
   ["service install", serviceCommand("install")],
   ["service repair", serviceCommand("repair")],
