@@ -8,6 +8,7 @@ export type { PortObservationUpdate, PreviewUpdate } from "./preview-observation
 export { editRolledBackPrompt, fileRestoreMessage, rollbackEffectsLabel } from "./rollback";
 export type { QueueEditDraft } from "./queue-draft";
 export * from "./registration";
+export { ReviewDrafts, type ReviewDraft, type ReviewDraftStorage } from "./review-drafts";
 export { RouteAttempt } from "./route-attempt";
 export * from "./routes";
 export * from "./saved-route";

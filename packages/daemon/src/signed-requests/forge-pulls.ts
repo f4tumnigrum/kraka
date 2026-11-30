@@ -49,7 +49,11 @@ export const forgePulls: Handler<Method> = (req, context) => {
         return page ? accept({ kind: "forgePullPage", page }) : denied;
       }
       case "forge.pullFile": {
-        const file = await pulls.readPullFile({ actor, ...req.payload });
+        const file = await pulls.readPullFile({
+          actor,
+          owner: context.loginSession.owner,
+          ...req.payload,
+        });
         return file ? accept({ kind: "forgePullFile", file }) : denied;
       }
       case "forge.checkoutPull":

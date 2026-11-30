@@ -19,6 +19,7 @@ import { nativeSessions } from "./native-sessions";
 import { forgeRead } from "./forge";
 import { forgePublication } from "./forge-publications";
 import { forgePulls } from "./forge-pulls";
+import { forgeReview } from "./forge-review";
 import { settings } from "./settings";
 import { preview } from "./preview";
 import { upgrade } from "./upgrade";
@@ -85,6 +86,8 @@ const routes = new Map<
   route("forge.checkoutPull", forgePulls),
   route("forge.editOperation", forgePublication),
   route("forge.editPull", forgePublication),
+  route("forge.fileReading", forgeReview),
+  route("forge.markFile", forgeReview),
   route("forge.operation", forgePublication),
   route("forge.publish", forgePublication),
   route("forge.pull", forgePulls),
@@ -92,6 +95,7 @@ const routes = new Map<
   route("forge.pullFile", forgePulls),
   route("forge.pullPage", forgePulls),
   route("forge.pulls", forgePulls),
+  route("forge.reviewWrite", forgeReview),
   route("git.checkoutBranch", branches),
   route("git.createBranch", branches),
   route("git.listBranches", branches),

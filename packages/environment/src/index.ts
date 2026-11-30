@@ -112,6 +112,14 @@ export {
   type IssueWriteIntent,
 } from "./forge-issue-links";
 export { IssueService } from "./forge-issues";
+export {
+  ForgeReviews,
+  forgeReviewTables,
+  githubReviewDriver,
+  submitReviewWrite,
+  type ReviewDriver,
+} from "./forge-review";
+export { patchLines, type Sent } from "./forge-review-github";
 export * from "./git-status";
 export * from "./git-workspace";
 export * from "./input-command";
