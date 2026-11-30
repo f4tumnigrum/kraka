@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from "node:crypto";
-import { mkdirSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import type { Page } from "playwright";
 import * as v from "valibot";
 import {
@@ -13,12 +13,13 @@ import {
   type Project,
   type ProjectCreation,
 } from "@kraka/protocol";
-import { hashId } from "@kraka/environment";
+import { hashId, openReceiptReader, writerStart } from "@kraka/environment";
 import { openAccessHost } from "../../packages/daemon/src/access";
 import { launchBrowser } from "./browser-selection";
 import { accepted, productRoot, startFirstSendFixture } from "./first-send";
 import { git } from "./isolated-start";
 import type { FixtureCredentials } from "./local-diff-browser";
+import { within } from "./replay-process";
 import { Journal } from "./route-network";
 import { startRelayController } from "./upload-pack-relay";
 
@@ -46,6 +47,41 @@ const event = v.object({
   claim: v.optional(v.nullable(v.object({ phase: v.string(), generation: v.string() }))),
 });
 export type ProjectsEvent = v.InferOutput<typeof event>;
+const storedOperation = v.object({
+  creation: ProjectCreationSchema,
+  clone: v.nullable(
+    v.object({
+      target: v.string(),
+      cancelRequested: v.boolean(),
+      child: v.nullable(v.object({ pid: v.number(), startedAt: v.number() })),
+    }),
+  ),
+});
+/** Windows only: the processes whose image or command line names this case's directory. */
+async function caseProcesses(dir: string) {
+  if (process.platform !== "win32") return "not collected on " + process.platform;
+  try {
+    const child = Bun.spawn(
+      [
+        "powershell.exe",
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "$n=$env:KRAKA_FIXTURE_NAME; Get-CimInstance Win32_Process | Where-Object { ($_.ExecutablePath -and $_.ExecutablePath.Contains($n)) -or ($_.CommandLine -and $_.CommandLine.Contains($n)) } | ForEach-Object { '' + $_.ProcessId + ' parent ' + $_.ParentProcessId + ' ' + $_.Name + ' ' + $_.CommandLine.Substring(0, [Math]::Min(160, $_.CommandLine.Length)) }",
+      ],
+      {
+        env: { ...process.env, KRAKA_FIXTURE_NAME: basename(dir) },
+        stdin: "ignore",
+        stdout: "pipe",
+        stderr: "ignore",
+        timeout: 20000,
+      },
+    );
+    return (await new Response(child.stdout).text()).trim().split(/\r?\n/);
+  } catch (error) {
+    return "not collected: " + String(error);
+  }
+}
 
 /** The signed session of one fresh browser profile. Every business call of a case goes through it. */
 async function openBrowser(credentials: FixtureCredentials) {
@@ -199,10 +235,49 @@ export async function startProjectsCase(dir: string) {
       return browser;
     };
     const first = await open();
+    /** What a missing signal leaves behind: each operation as stored, its helper, and the daemon's log. */
+    async function diagnose() {
+      const operations = [];
+      const db = openReceiptReader(state);
+      try {
+        for (const { data } of db
+          .query<{ data: string }, []>("SELECT data FROM project_creations")
+          .all()) {
+          const row = v.parse(storedOperation, JSON.parse(data));
+          const helper = row.clone?.child;
+          operations.push({
+            operationId: row.creation.operationId,
+            state: row.creation.state,
+            cancelRequested: row.clone?.cancelRequested,
+            helper,
+            helperAlive: helper
+              ? (await writerStart(helper.pid).catch(() => null)) === helper.startedAt
+              : null,
+            destination:
+              row.clone && existsSync(row.clone.target) ? readdirSync(row.clone.target) : null,
+            exitRecords: existsSync(join(state, "project-clones"))
+              ? readdirSync(join(state, "project-clones"))
+              : [],
+          });
+        }
+      } finally {
+        db.close(true);
+      }
+      return JSON.stringify({
+        operations,
+        daemonAlive: daemon.child.exitCode === null && daemon.child.signalCode === null,
+        processes: await caseProcesses(root),
+        daemonStderr: daemon.stderrTail(),
+      });
+    }
+    const explained = async (message: string, cause: unknown) =>
+      Error(`${message}; ${await diagnose().catch((e) => "no diagnosis: " + String(e))}`, {
+        cause,
+      });
     const until = (label: string, match: (e: ProjectsEvent) => boolean, since = 0) =>
-      events.until(match, since, observationMs).catch((cause) => {
+      events.until(match, since, observationMs).catch(async (cause) => {
         const seen = events.items.slice(-8).map((e) => `${e.event}:${e.point ?? e.phase ?? ""}`);
-        throw Error(`Missing ${label}; observed ${seen.join(", ")}`, { cause });
+        throw await explained(`Missing ${label}; observed ${seen.join(", ")}`, cause);
       });
     return {
       root,
@@ -227,6 +302,19 @@ export async function startProjectsCase(dir: string) {
             e.point === point &&
             e.creation?.operationId === operationId,
         ),
+      /** The records the page's listener collected, ending with the settled one. */
+      async settled(operationId: string) {
+        if (!browser) throw Error("Browser is closed");
+        return within(
+          browser.settled(operationId),
+          observationMs,
+          `Settlement of ${operationId}`,
+        ).catch(async (cause) => {
+          throw await explained(`Operation ${operationId} did not settle`, cause);
+        });
+      },
+      /** A failed expectation about an operation carries the same evidence as a missing signal. */
+      diagnose,
       /** The round's dispatch work, including its replay delivery, has completed. */
       ended: (roundId: string) =>
         until(`end of round ${roundId}`, (e) => e.event === "roundEnded" && e.roundId === roundId),

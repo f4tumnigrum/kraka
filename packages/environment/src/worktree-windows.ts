@@ -7,6 +7,7 @@ const { symbols: kernel } = dlopen("kernel32.dll", {
   QueryInformationJobObject: { args: ["u64", "i32", "ptr", "u32", "ptr"], returns: "i32" },
   TerminateJobObject: { args: ["u64", "u32"], returns: "i32" },
   OpenProcess: { args: ["u32", "i32", "u32"], returns: "u64" },
+  TerminateProcess: { args: ["u64", "u32"], returns: "i32" },
   GetProcessTimes: { args: ["u64", "ptr", "ptr", "ptr", "ptr"], returns: "i32" },
   CloseHandle: { args: ["u64"], returns: "i32" },
   GetLastError: { args: [], returns: "u32" },
@@ -50,6 +51,27 @@ export function ownWindowsJob() {
     },
     force() {
       if (!kernel.TerminateJobObject(job, 1)) failed("TerminateJobObject");
+    },
+    /** Terminate every other job member so this helper can still publish their exit. */
+    stopOthers() {
+      // JOBOBJECT_BASIC_PROCESS_ID_LIST: two DWORD counts, then pointer-sized process IDs.
+      const capacity = 1024,
+        list = Buffer.alloc(8 + capacity * 8);
+      if (!kernel.QueryInformationJobObject(job, 3, ptr(list), list.length, null))
+        failed("QueryInformationJobObject");
+      const listed = Math.min(list.readUInt32LE(4), capacity);
+      for (let i = 0; i < listed; i++) {
+        const pid = Number(list.readBigUInt64LE(8 + i * 8));
+        if (pid === process.pid) continue;
+        const handle = kernel.OpenProcess(0x0001, 0, pid); // PROCESS_TERMINATE
+        // A member that exited between the listing and this call has no handle.
+        if (!handle) continue;
+        try {
+          kernel.TerminateProcess(handle, 1);
+        } finally {
+          kernel.CloseHandle(handle);
+        }
+      }
     },
   };
 }

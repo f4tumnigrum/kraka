@@ -165,6 +165,32 @@ function localRepository(source: string) {
     : null;
 }
 
+/**
+ * Reads a child's pipe as text until it ends or the child has exited. A process the child started
+ * can inherit the pipe and hold it open, and must not be able to keep its owner waiting.
+ */
+async function untilExit(
+  stream: ReadableStream<Uint8Array>,
+  exited: Promise<unknown>,
+  receive: (text: string) => void,
+) {
+  const reader = stream.getReader(),
+    decoder = new TextDecoder();
+  const gone = exited.then(
+    () => null,
+    () => null,
+  );
+  try {
+    for (;;) {
+      const next = await Promise.race([reader.read(), gone]);
+      if (!next || next.done) return;
+      receive(decoder.decode(next.value, { stream: true }));
+    }
+  } finally {
+    void reader.cancel().catch(() => {});
+  }
+}
+
 export class ProjectCreations {
   hook: ProjectCreationHook | undefined;
   /** Test seams: the command that starts the clone helper, and extra `git clone` options. */
@@ -452,17 +478,19 @@ export class ProjectCreations {
     if (!unchanged(c.parent)) return fail("validating", "parentUnavailable");
     const found = this.destination(c.target);
     if (found === "occupied") return fail("validating", "destinationOccupied");
-    if (found === "leftover") await removeTree(c.target);
-    if (found !== "empty") {
-      mkdirSync(c.target);
-      c.created = true;
-    }
+    // A leftover keeps its directory: only what the earlier clone wrote inside is removed. Deleting
+    // and recreating the directory itself can fail on Windows while its removal is still pending.
+    if (found === "leftover") await removeTree(join(c.target, ".git"), { retries: 8 });
+    else if (found === "absent") mkdirSync(c.target);
+    if (found !== "empty") c.created = true;
     const disk = physicalDirectory(c.target);
-    if (disk?.realPath !== c.target) return fail("validating", "destinationOccupied");
+    if (disk?.realPath !== c.target || readdirSync(c.target).length)
+      return fail("validating", "destinationOccupied");
     c.disk = disk;
     c.token = crypto.randomUUID();
     this.save(live);
-    await this.settle(live, c, await this.execute(live, c));
+    const { exit, said } = await this.execute(live, c);
+    await this.settle(live, c, exit, said);
   }
   private exit(c: Clone) {
     if (!c.token || !c.child) return null;
@@ -510,16 +538,19 @@ export class ProjectCreations {
       stderr: "pipe",
       env: gitEnvironment(),
     });
-    const errors = new Response(child.stderr).text();
     const id = row.creation.operationId;
+    // What the helper and Git last said, kept for the log line of a clone that does not complete.
+    const said = { helper: "", git: [] as string[] };
+    const errors = untilExit(child.stderr, child.exited, (text) => {
+      said.helper = (said.helper + text).slice(-2048);
+    });
     try {
-      const decoder = new TextDecoder();
       let pending = "",
         registered = false,
         published = 0,
         last: ProjectCreationProgress | null = null;
-      for await (const chunk of child.stdout) {
-        pending += decoder.decode(chunk, { stream: true });
+      await untilExit(child.stdout, child.exited, (text) => {
+        pending += text;
         const lines = pending.split("\n");
         pending = lines.pop() ?? "";
         for (const line of lines) {
@@ -551,6 +582,8 @@ export class ProjectCreations {
           }
           const parsed = v.safeParse(v.object({ progress: v.string() }), JSON.parse(line));
           const progress = parsed.success ? cloneProgress(parsed.output.progress) : null;
+          if (parsed.success && !progress)
+            said.git = [...said.git, parsed.output.progress.slice(0, 512)].slice(-8);
           if (!progress || Bun.deepEquals(progress, last)) continue;
           const now = performance.now();
           if (
@@ -563,9 +596,10 @@ export class ProjectCreations {
           published = now;
           this.publish(row, { kind: "started", stage: "cloning", progress }, "progress");
         }
-      }
-      await child.exited;
-      return this.exit(c);
+      });
+      const code = await child.exited;
+      await errors;
+      return { exit: this.exit(c), said: { helperExit: code, ...said } };
     } finally {
       this.helpers.delete(id);
       child.stdin.end();
@@ -573,12 +607,19 @@ export class ProjectCreations {
       await errors;
     }
   }
-  /** No member of the helper's process group may outlive it before the destination is judged. */
-  private async groupGone(c: Clone) {
+  /**
+   * No member of the helper's process group may outlive it before the destination is judged.
+   * `observedExit` says this process started the helper and has seen it exit.
+   */
+  private async groupGone(c: Clone, observedExit: boolean) {
     if (!c.child) return true;
     if (process.platform === "win32")
-      // The helper's job closes with it and ends every member.
-      return (await writerStart(c.child.pid).catch(() => null)) !== c.child.startedAt;
+      // The helper's job closes with it and ends every member, so the helper's exit is the proof.
+      // A PID we spawned can still be opened for a moment after that exit, with its original
+      // start time. Only a helper this process never held is asked for by PID.
+      return (
+        observedExit || (await writerStart(c.child.pid).catch(() => null)) !== c.child.startedAt
+      );
     try {
       process.kill(-c.child.pid, 0);
       return false;
@@ -586,10 +627,23 @@ export class ProjectCreations {
       return e instanceof Error && "code" in e && e.code === "ESRCH";
     }
   }
-  private async settle(row: Row, c: Clone, exit: v.InferOutput<typeof cloneExitSchema> | null) {
-    const fail = (stage: ProjectCreationStage, reason: ProjectCreationFailure) =>
+  private async settle(
+    row: Row,
+    c: Clone,
+    exit: v.InferOutput<typeof cloneExitSchema> | null,
+    observed: { helperExit: number; helper: string; git: string[] } | null,
+  ) {
+    const fail = (stage: ProjectCreationStage, reason: ProjectCreationFailure) => {
+      // The typed reason is all a client is told. The host's log keeps what Git and the helper said.
+      if (stage === "cloning")
+        console.error(
+          "Project clone did not complete " +
+            JSON.stringify({ operationId: row.creation.operationId, reason, exit, ...observed }),
+        );
       this.publish(row, { kind: "failed", stage, reason });
-    if (!(await this.groupGone(c))) return fail("cloning", "ownershipUnconfirmed");
+    };
+    if (!(await this.groupGone(c, observed !== null)))
+      return fail("cloning", "ownershipUnconfirmed");
     this.hook?.("groupExited", row.creation);
     if (c.token) rmSync(join(this.exits, `${c.token}.exit`), { force: true });
     if (c.cancelRequested) return this.publish(row, { kind: "cancelled", stage: "cloning" });
@@ -744,7 +798,7 @@ export class ProjectCreations {
         await Bun.sleep(50);
     }
     // Git's own exit status is the only proof that a clone finished while nobody watched.
-    await this.settle(row, c, this.exit(c));
+    await this.settle(row, c, this.exit(c), null);
   }
   /** Stops every helper and waits for its operation to settle. Waiting reads return what is committed. */
   close() {

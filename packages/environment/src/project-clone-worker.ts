@@ -27,10 +27,9 @@ const graceMs = 2000;
  */
 export async function runCloneWorker(raw: unknown) {
   const task = v.parse(cloneTaskSchema, raw);
-  const group =
-    process.platform === "win32"
-      ? (await import("./worktree-windows")).ownWindowsJob()
-      : ownPosixGroup();
+  const job =
+    process.platform === "win32" ? (await import("./worktree-windows")).ownWindowsJob() : null;
+  const group = job ?? ownPosixGroup();
   const identity = { pid: process.pid, startedAt: await writerStart(process.pid) };
   const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
   const permit = Promise.withResolvers<void>();
@@ -67,7 +66,9 @@ export async function runCloneWorker(raw: unknown) {
     env: process.env,
   });
   signal = () => {
-    if (process.platform === "win32") child.kill();
+    // Windows has no group signal. Ending only Git would leave its shell, transport helper and
+    // upload-pack running, so every other member of this helper's job is ended instead.
+    if (job) job.stopOthers();
     else process.kill(-process.pid, "SIGTERM");
   };
   if (stopped) signal();

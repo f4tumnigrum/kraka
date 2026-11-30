@@ -342,8 +342,11 @@ test.skipIf(!!skip)(
       expect(existsSync(join(destination, "readme.md"))).toBe(false);
       expect((await f.projects()).some((p) => p.root?.realPath === destination)).toBe(false);
       barrier.release();
+      const records = await f.settled(operationId);
+      if (records.at(-1)?.state.kind !== "completed")
+        throw Error(`Clone settled as ${JSON.stringify(records.at(-1))}; ${await f.diagnose()}`);
+      await f.witness(operationId, "groupExited");
       await f.witness(operationId, "registered");
-      const records = await f.browser.settled(operationId);
       expect(records.some((r) => r.state.kind === "started")).toBe(true);
       expect(
         records.every((r, i) => i === 0 || r.sequence > (records[i - 1]?.sequence ?? -1)),
@@ -383,7 +386,7 @@ test.skipIf(!!skip)(
         stage: "validating",
         reason: "destinationOccupied",
       });
-      expect(await f.browser.settled(refusedId)).toEqual([refused]);
+      expect(await f.settled(refusedId)).toEqual([refused]);
       expect(readdirSync(occupied)).toEqual(["mine.txt"]);
       expect(readFileSync(join(occupied, "mine.txt"), "utf8")).toBe("mine");
       expect((await f.projects()).some((p) => p.root?.realPath === occupied)).toBe(false);
@@ -416,8 +419,10 @@ test.skipIf(!!skip)(
       // The relay stays blocked until the daemon has accepted the cancellation.
       await f.witness(operationId, "cancelAccepted");
       barrier.release();
+      const records = await f.settled(operationId);
+      if (records.at(-1)?.state.kind !== "cancelled")
+        throw Error(`Clone settled as ${JSON.stringify(records.at(-1))}; ${await f.diagnose()}`);
       await f.witness(operationId, "groupExited");
-      const records = await f.browser.settled(operationId);
       expect(records.at(-1)?.state).toEqual({ kind: "cancelled", stage: "cloning" });
       expect(
         f.events.items.some(
