@@ -87,7 +87,9 @@ export async function connectDevice(
       traffic,
       configuration: ready.configuration,
       close: selector.close,
-      async request(input: RouteCommand) {
+      // The budget is how long the receipt may take. A command that starts processes on the
+      // environment host needs more than the ordinary observation margin.
+      async request(input: RouteCommand, budgetMs?: number) {
         stage?.("signed receipt for " + input.method);
         const cmd = device.freeze(input),
           start = events.items.length;
@@ -95,7 +97,7 @@ export async function connectDevice(
         const event = await events.until(
           (e) => e.kind === "receipt" && e.receipt.commandId === cmd.commandId,
           start,
-          undefined,
+          budgetMs,
           "the receipt for " + input.method,
         );
         if (event.kind !== "receipt") throw Error("Missing command receipt");

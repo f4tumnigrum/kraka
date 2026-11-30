@@ -70,6 +70,28 @@ export async function installedDirectory(dir: string, bin: string) {
   return { bin: selected, cwd, state, client, env };
 }
 type Installation = Awaited<ReturnType<typeof installedDirectory>>;
+const recordMs = 15000;
+// The first record follows the first run of an executable that was written moments earlier.
+// On Windows the three installed cases take 8 to 13 s, 5.5 to 7.5 s and 16 to 24 s when CI is
+// healthy. In the Launch win32-x64 job that failed, cases 1 and 2 each took about 13 s longer and
+// case 3 its usual time: the start was slow, and the daemon's output was read in order.
+const startupMs = 45000;
+function recordKind(schema: v.GenericSchema) {
+  const kind =
+    "entries" in schema && schema.entries && typeof schema.entries === "object"
+      ? Reflect.get(schema.entries, "kind")
+      : null;
+  const literal = kind && typeof kind === "object" ? Reflect.get(kind, "literal") : null;
+  return typeof literal === "string" ? `"${literal}" record` : "record";
+}
+function lineKind(line: string) {
+  try {
+    const kind: unknown = Reflect.get(Object(JSON.parse(line)), "kind");
+    return typeof kind === "string" ? kind : "record without a kind";
+  } catch {
+    return "line that is not JSON";
+  }
+}
 export async function runIdentity(site: Installation) {
   const child = Bun.spawn([site.bin, "identity", "--state-dir", site.state, "--json"], {
     cwd: site.cwd,
@@ -101,8 +123,22 @@ export function startInstalled(site: Installation, mode?: string, stderrLimit?: 
   const { tail: stderrTail, drained: errors } = captureStderr(child.stderr, stderrLimit);
   const lines = createInterface({ input: Readable.fromWeb(child.stdout), crlfDelay: Infinity });
   const reader = lines[Symbol.asyncIterator]();
-  async function next<S extends v.GenericSchema>(schema: S): Promise<v.InferOutput<S>> {
-    const result = await within(reader.next(), 15000, "Installed daemon output");
+  const records: string[] = [];
+  // The reader is attached when the daemon is spawned and hands out lines in order, so a record
+  // printed before a case asks for it is not lost.
+  async function next<S extends v.GenericSchema>(
+    schema: S,
+    budgetMs = recordMs,
+  ): Promise<v.InferOutput<S>> {
+    const result = await within(reader.next(), budgetMs, "Installed daemon output").catch(
+      (cause) => {
+        throw Error(
+          `Installed daemon printed no ${recordKind(schema)} within ${budgetMs} ms, ${Math.round(performance.now() - start)} ms after it was started. Records before it: ${JSON.stringify(records)}. Standard error so far: ${JSON.stringify(stderrTail())}`,
+          { cause },
+        );
+      },
+    );
+    if (!result.done) records.push(lineKind(result.value));
     if (result.done) {
       const code = await child.exited;
       throw Error(
@@ -114,6 +150,7 @@ export function startInstalled(site: Installation, mode?: string, stderrLimit?: 
   async function ready() {
     const { publication } = await next(
       v.strictObject({ kind: v.literal("ready"), publication: InstancePublicationSchema }),
+      startupMs,
     );
     if (
       publication.pid !== child.pid ||
