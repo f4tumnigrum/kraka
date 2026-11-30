@@ -42,6 +42,7 @@ export * from "./routes";
 export { protocolSchemas } from "./schemas";
 export * from "./session-transitions";
 export * from "./settings";
+export * from "./ssh-profiles";
 export * from "./stream-codec";
 export * from "./stream-flow";
 export * from "./stream-receiver";
