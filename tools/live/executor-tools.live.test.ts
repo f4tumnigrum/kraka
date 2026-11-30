@@ -14,6 +14,7 @@ import {
   toolScenario,
   type ToolScenario,
 } from "../fixtures/executor-tools-scenario";
+import { sealObservationMs } from "../fixtures/observation";
 
 type Parent = Awaited<ReturnType<ToolScenario["start"]>>;
 const item = (f: ToolScenario, instruction: string) => ({
@@ -329,22 +330,50 @@ test(
   90000,
 );
 
+const storedRound = v.object({
+  id: v.string(),
+  threadId: v.string(),
+  attempt: v.object({ phase: v.object({ kind: v.string() }) }),
+});
 async function crashAt(stop: "childSettled" | "parentMessageCommitted" | "returnCommitted") {
   await toolScenario(async (f) => {
     const parent = await f.start("parent"),
       child = await launch(f, parent);
     const originalParent = await f.device("owner", parent.threadId);
     await f.control("finish", { attempt: parent.attemptId, text: "parent finished" });
-    await originalParent.until(
-      () =>
-        Object.values(originalParent.cache.read().rows).some(
-          (r) =>
-            r.row?.objectType === "round" &&
-            r.row.value.id === parent.roundId &&
-            r.row.value.attempt.phase.kind === "finished",
-        ),
-      "sealed original parent round",
-    );
+    // The replica is subscribed before the finish command, and the wait reads the cached state
+    // before it waits for a change, so a seal that lands first is not missed.
+    const replicaRounds = () =>
+      Object.values(originalParent.cache.read().rows).flatMap((r) =>
+        r.row?.objectType === "round" && r.row.value.threadId === parent.threadId
+          ? [`${r.row.value.id}=${r.row.value.attempt.phase.kind}`]
+          : [],
+      );
+    const states: string[] = [];
+    await originalParent
+      .until(
+        () => {
+          const now = replicaRounds().join(" ");
+          if (states.at(-1) !== now) states.push(now);
+          return now.split(" ").includes(`${parent.roundId}=finished`);
+        },
+        "sealed original parent round",
+        sealObservationMs,
+      )
+      .catch((cause) => {
+        const stored = f.read((db) =>
+          db
+            .query<{ data: string }, []>("SELECT data FROM rounds")
+            .all()
+            .map((row) => v.parse(storedRound, JSON.parse(row.data)))
+            .filter((round) => round.threadId === parent.threadId)
+            .map((round) => `${round.id}=${round.attempt.phase.kind}`),
+        );
+        throw Error(
+          `The parent round ${parent.roundId} was not sealed on the owner device within ${sealObservationMs} ms of its finish. Round states the device saw, in order: ${JSON.stringify(states)}. Rounds in the writer's database now: ${JSON.stringify(stored)}. Last writer events: ${JSON.stringify(f.log.items.slice(-12).map((x) => x.event))}`,
+          { cause },
+        );
+      });
     const text = "original result";
     await f.control("finish", { attempt: child.attempt, text });
     const boundary = await f.until(stop);
