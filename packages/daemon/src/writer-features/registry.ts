@@ -13,6 +13,7 @@ export { projects } from "./projects";
 export { publicationScratch } from "./publication-scratch";
 export { rollbacks } from "./rollbacks";
 export { stops } from "./stops";
+export { terminalInput } from "./terminal-input";
 export { terminals } from "./terminals";
 export { transitions } from "./transitions";
 export { worktrees } from "./worktrees";

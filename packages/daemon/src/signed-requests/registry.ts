@@ -1,5 +1,6 @@
 import { accountQuota, threadUsage } from "./account-usage";
 import { terminal } from "./terminal";
+import { terminalInput } from "./terminal-input";
 import { compact } from "./context-operations";
 import { rollback } from "./rollback";
 import { session } from "./session";
@@ -125,9 +126,12 @@ const routes = new Map<
   route("terminal.ack", terminal),
   route("terminal.attach", terminal),
   route("terminal.close", terminal),
+  route("terminal.control", terminalInput),
   route("terminal.detach", terminal),
   route("terminal.list", terminal),
   route("terminal.open", terminal),
+  route("terminal.resize", terminalInput),
+  route("terminal.write", terminalInput),
   route("thread.changeLifecycle", lifecycle),
   route("thread.clear", session),
   route("thread.compact", compact),
