@@ -211,6 +211,57 @@ test("1. Model settings and imported branch (J-2.4, J-6.5)", async () => {
       "turn Reasoned answer.",
     ]);
 
+    // Each step is charged to the model its own message names, with Pi's estimated price.
+    const usage = await f.rpc(0, "thread.readUsage", { threadId }, "threadUsage");
+    expect(usage.buckets).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          scope: { kind: "step", roundId: second.id, stepId: expect.any(String) },
+          model: piModels.reasoner,
+          counters: expect.objectContaining({ uncachedInput: 18, output: 5, total: 23 }),
+          amount: 0.0004,
+          currency: "USD",
+          priceSource: "providerEstimated",
+        }),
+        expect.objectContaining({ scope: { kind: "session" }, priceSource: "providerEstimated" }),
+      ]),
+    );
+
+    // Fork at the first round. Keeping it whole means forking before the second round's entry.
+    const secondEntry = round(w, second.id).phase.receipt?.itemId;
+    const { fork: forked } = await f.rpc(
+      0,
+      "thread.fork",
+      { sourceThreadId: threadId, sourceRoundId: first.id },
+      "threadForked",
+    );
+    const child = await f.watch(forked.targetThreadId, 1);
+    const forkedAt = f.signals.items.length;
+    const input = await f.rpc(
+      0,
+      "input.send",
+      { threadId: forked.targetThreadId, content: text("turn In the fork.") },
+      "inputScheduled",
+    );
+    expect(input.roundId).toBe(forked.firstRoundId);
+    expect(await f.step("forkRead", forkedAt)).toMatchObject({
+      session: f.source.id,
+      file: f.source.file,
+      entry: secondEntry,
+    });
+    f.release("forkRead");
+    await finished(child, input.roundId, "the forked round to finish");
+    const childSession = binding(f, forked.targetThreadId).nativeSessionId;
+    expect(childSession).not.toBe(held.nativeSessionId);
+    const childEntries = f
+      .entries(f.sessionFile(f.roots.first.sessions, String(childSession)))
+      .map((e) => e.id);
+    expect(childEntries).toContain(receipt.itemId);
+    expect(childEntries).not.toContain(secondEntry);
+    expect(childEntries).toContain(round(child, input.roundId).phase.receipt?.itemId);
+    // The source thread still points at its own session.
+    expect(binding(f, threadId)).toEqual(held);
+
     // Rewind the second round. The RPC adapter forks before its user entry into a new file.
     const root = f.store.db
       .query<{ directory: string; generation: string }, [string]>(
@@ -266,7 +317,7 @@ test("1. Model settings and imported branch (J-2.4, J-6.5)", async () => {
     expect((await progress("files")).files).toEqual({ kind: "notRequested" });
     const moved = binding(f, threadId);
     expect(moved.nativeSessionId).not.toBe(held.nativeSessionId);
-    expect(f.frames("fork")).toHaveLength(1);
+    expect(f.frames("fork")).toMatchObject([{ entryId: secondEntry }, { entryId: secondEntry }]);
     // The source file kept every entry, including the rewound round and the side branch.
     expect(readFileSync(f.source.file, "utf8")).toBe(sourceBytes);
     expect(f.entries(f.source.file).map((e) => e.id)).toEqual(
@@ -279,7 +330,9 @@ test("1. Model settings and imported branch (J-2.4, J-6.5)", async () => {
   } finally {
     ledger = await f.close();
   }
+  // One fork for the forked thread and one for the rewind, each written once by its own process.
   expect(ledger.filter((r) => r.event === "nativeWrite")).toMatchObject([
+    { action: "fork", count: 1 },
     { action: "fork", count: 1 },
   ]);
 }, 180_000);
@@ -498,6 +551,27 @@ test("3. Manual compact and a fresh file (S-THREAD-029)", async () => {
     expect(readFileSync(file(original.nativeSessionId), "utf8")).toContain("jade");
     // The host still reads the earlier round and its message.
     expect(w.rounds().map((r) => r.id)).toEqual([started.roundId, next.roundId]);
+    expect(readFileSync(file(reset.session), "utf8")).not.toContain("jade");
+
+    // Pi calls a thread tool through the trusted extension. The adapter signs it for this attempt.
+    const call = crypto.randomUUID();
+    const toolAt = f.signals.items.length;
+    const tooled = await f.rpc(
+      0,
+      "input.send",
+      {
+        threadId,
+        content: text(
+          `tool ${JSON.stringify({ tool: "inspectCheckout", commandId: call, payload: { threadId } })}`,
+        ),
+      },
+      "inputScheduled",
+    );
+    const answered = await f.step("toolResult", toolAt);
+    expect(answered).toMatchObject({ tool: "kraka_tool" });
+    // The tool listener's own receipt, under the command ID Pi chose.
+    expect(JSON.parse(String(answered.text))).toMatchObject({ kind: "accepted", commandId: call });
+    await finished(w, tooled.roundId, "the round that called a tool");
     const messages = f.store.db
       .query<{ text: string }, [string]>(
         "SELECT json_extract(data,'$.text') text FROM messages WHERE json_extract(data,'$.threadId')=? ORDER BY rowid",

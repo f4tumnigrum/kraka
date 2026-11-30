@@ -143,6 +143,8 @@ export class PiSessionHandle {
     readonly instance: AdapterInstance<"pi">,
     readonly attemptId: AttemptId,
     private readonly launch: PiLaunch,
+    /** The model and options this open selected. Applied before the first prompt, never earlier. */
+    private selection: Model | null = null,
   ) {
     this.nativeSessionId = process.nativeSessionId;
     this.epoch = process.rpc.epoch;
@@ -442,6 +444,13 @@ export class PiSessionHandle {
     )
       throw new PiError("invalidState", "Pi attempt unavailable");
     const body = await this.content(cmd.input, cmd.carriers);
+    const selection = this.selection;
+    if (selection && (this.model !== selection.id || Object.keys(selection.options).length)) {
+      const applied = await this.selectModel(selection);
+      // A round is not started on a model or level other than the one selected for it.
+      if (!applied.complete) throw new PiError("unsupported", applied.reason ?? "Model refused");
+    }
+    this.selection = null;
     this.sent.add(cmd.attemptId);
     this.pending = [];
     this.delivery = {
@@ -624,6 +633,8 @@ export class PiSessionHandle {
     };
   }
   async changeModel(target: Model): Promise<InvocationResult> {
+    // An explicit change replaces the selection this session was opened with.
+    this.selection = null;
     const effectiveAt = this.state.root ? "nextTurn" : "now";
     const { actual, complete, available, reason } = await this.selectModel(target);
     if (complete) return { kind: "service", result: { model: target, effectiveAt } };
@@ -638,6 +649,7 @@ export class PiSessionHandle {
   }
   async setModelOptions(options: Model["options"]): Promise<InvocationResult> {
     if (!this.model) throw new PiError("invalidState", "Pi has no selected model");
+    this.selection = null;
     const { actual, complete, available, reason } = await this.selectModel({
       id: this.model,
       options,

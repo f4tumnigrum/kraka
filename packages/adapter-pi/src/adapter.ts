@@ -178,21 +178,15 @@ export function createPiAdapter(
           resume,
           model: setup.model.id,
         });
-        const handle = new PiSessionHandle(process, instance, attemptId, launch);
-        // A resumed file keeps its own model and level. The selection of this open is applied to it.
-        if (
-          !options.keepModel &&
-          (handle.model !== setup.model.id || Object.keys(setup.model.options).length)
-        ) {
-          const applied = await handle.selectModel(setup.model).catch(async (error) => {
-            await handle.close();
-            throw error;
-          });
-          if (!applied.complete) {
-            await handle.close();
-            return reject("unsupported", applied.reason);
-          }
-        }
+        // A resumed file keeps its own model. This open's selection is applied with its first prompt,
+        // so a session opened only to fork, rewind, clear or inspect writes no model change.
+        const handle = new PiSessionHandle(
+          process,
+          instance,
+          attemptId,
+          launch,
+          options.keepModel ? null : setup.model,
+        );
         handles.add(handle);
         return ok({
           ...instance,

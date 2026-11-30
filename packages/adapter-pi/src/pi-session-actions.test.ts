@@ -550,6 +550,22 @@ test("All 46 rows are published, and a narrowed binary withdraws the ones it can
       restartCurrent: { support: { kind: "unsupported" } },
     });
 
+    // The account is checked again on each call, in this instance's own account directory.
+    expect(
+      ok(
+        await f.adapter.invoke(f.instance, f.permit("checkAuthentication"), {
+          kind: "service",
+          capability: "checkAuthentication",
+          deliveryId: delivery(),
+          request: { kind: "checkAuthentication" },
+        }),
+      ),
+    ).toMatchObject({ result: { status: { state: "yes" }, account: f.probe.account } });
+    expect(f.probe.account).toMatch(/^[a-f0-9]{64}$/);
+    expect(
+      (await f.rows()).filter((row) => JSON.stringify(row).includes('"auth","check"')).length,
+    ).toBeGreaterThan(1);
+
     const narrow = narrowed.probe.declaration.matrix;
     expect(narrow).toMatchObject({
       setModelOptions: {
@@ -654,14 +670,32 @@ test("The model and its thinking level are read back, also when only one of them
     });
     await f.adapter.close(h.session, "finished");
 
-    // A reopened file keeps the model it recorded. A new selection is applied to it at open.
-    const kept = await f.open(h.session.nativeSessionId, { id: reasoner, options: {} });
-    expect(kept.session.handle.model).toBe(reasoner);
-    await f.adapter.close(kept.session, "finished");
+    // A reopened file keeps the model it recorded. Opening it for another selection writes
+    // nothing: the selection is applied with the first prompt of that open.
     const before = (await frames(f, "set_model")).length;
     const switched = await f.open(h.session.nativeSessionId);
+    expect(switched.session.handle.model).toBe(reasoner);
+    expect(await frames(f, "set_model")).toHaveLength(before);
+    ok(await switched.prompt("turn On the first model."));
+    expect(await until(switched, "usageUpdated")).toMatchObject({
+      model: "sample-provider/sample-chat",
+    });
     expect(switched.session.handle.model).toBe("sample-provider/sample-chat");
     expect(await frames(f, "set_model")).toHaveLength(before + 1);
+    await until(switched, "roundEnded");
+    await f.adapter.close(switched.session, "finished");
+    // A level the model does not offer stops the round before anything is prompted.
+    const prompts = (await frames(f, "prompt")).length;
+    const refused = await f.open(h.session.nativeSessionId, {
+      id: reasoner,
+      options: { thinkingLevel: "medium" },
+    });
+    expect(await refused.prompt("turn Never sent.")).toMatchObject({
+      kind: "rejected",
+      reason: "unsupported",
+      message: expect.stringContaining("thinking level"),
+    });
+    expect(await frames(f, "prompt")).toHaveLength(prompts);
   } finally {
     await f.close();
   }
