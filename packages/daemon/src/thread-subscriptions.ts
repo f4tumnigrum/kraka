@@ -433,6 +433,13 @@ export class ThreadSubscriptions {
           progress: this.store.services.rollbacks.project(actor, op),
         });
       }
+      for (const operation of this.store.services.publications.changedFor(
+        open.threadId,
+        after,
+        plan.through.through,
+        this.access.principal,
+      ))
+        plan.changes.push({ kind: "forge.progress", operation });
     }
     return plan;
   }

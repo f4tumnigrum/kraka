@@ -8,6 +8,7 @@ export { developmentPreviews } from "./development-previews";
 export { executors } from "./executors";
 export { forceStops } from "./force-stops";
 export { forge } from "./forge";
+export { forgePublications } from "./forge-publications";
 export { inputs } from "./inputs";
 export { projects } from "./projects";
 export { publicationScratch } from "./publication-scratch";
