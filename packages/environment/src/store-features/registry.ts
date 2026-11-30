@@ -26,3 +26,4 @@ export { upgrades } from "./upgrades";
 export { workflows } from "./workflows";
 export { worktreeLifecycle } from "./worktree-lifecycle";
 export { worktrees } from "./worktrees";
+export { workspaceFiles } from "./workspace-files";

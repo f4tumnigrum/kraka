@@ -23,6 +23,7 @@ import { preview } from "./preview";
 import { upgrade } from "./upgrade";
 import { projects } from "./projects";
 import { readWorkflows, stopWorkflow } from "./workflows";
+import { workspaceFiles } from "./workspace-files";
 import { deletion, worktree } from "./worktrees";
 import type { Request, RequestContext } from "./context";
 import type { CommandReceipt } from "@kraka/protocol";
@@ -91,6 +92,7 @@ const routes = new Map<
   route("git.pullFastForward", branches),
   route("git.readStatus", git),
   route("git.subscribeStatus", git),
+  route("host.listDirectory", workspaceFiles),
   route("history.pageSaved", subscription),
   route("input.cancelQueued", editQueue),
   route("input.dropUnknown", queueDecision),
@@ -163,6 +165,11 @@ const routes = new Map<
   route("todo.readSecretReceipt", todo),
   route("todo.submitSecret", todo),
   route("tool.readActivity", subscription),
+  route("workspace.list", workspaceFiles),
+  route("workspace.openEditor", workspaceFiles),
+  route("workspace.readFile", workspaceFiles),
+  route("workspace.search", workspaceFiles),
+  route("workspace.writeFile", workspaceFiles),
   route("worktree.cancelSetup", worktree),
   route("worktree.clean", worktree),
   route("worktree.inspect", worktree),
