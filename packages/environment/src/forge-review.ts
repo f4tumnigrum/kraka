@@ -235,6 +235,7 @@ function plan(
         const kept = readForgeReviewBody(text).marker;
         return kept === null ? action.body : markForgeReviewBody(action.body, kept);
       };
+      let seen = "";
       return {
         settable: true,
         async precheck() {
@@ -243,7 +244,9 @@ function plan(
           if (blocked) return blocked;
           const comment = await current();
           if (!comment) return refused("targetMissing");
-          return mine(comment.author) ? null : refused("notAuthor");
+          if (!mine(comment.author)) return refused("notAuthor");
+          seen = comment.text;
+          return null;
         },
         async find() {
           const comment = await current();
@@ -255,11 +258,8 @@ function plan(
             ids: [comment.id],
           };
         },
-        async send() {
-          const comment = await current();
-          if (!comment) return { kind: "refused", reason: "targetMissing" };
-          return driver.editIssueComment(account, action.commentId, target(comment.text));
-        },
+        // The text read before the reservation decides the marker. Sending is the one request.
+        send: () => driver.editIssueComment(account, action.commentId, target(seen)),
       };
     }
     case "reply":
@@ -428,16 +428,14 @@ function plan(
           const left = [...inline];
           const comments = [];
           for (const draft of drafts) {
-            const at = left.findIndex(
-              (row) =>
-                row.path === draft.path &&
-                row.side === draft.side &&
-                row.line === draft.line &&
-                row.body === draft.body,
-            );
+            // The review is identified by its marker. Its inline comments only have to sit where they were put.
+            const here = (row: github.PlatformInline) =>
+              row.path === draft.path && row.side === draft.side && row.line === draft.line;
+            const exact = left.findIndex((row) => here(row) && row.body === draft.body);
+            const at = exact < 0 ? left.findIndex(here) : exact;
             const [row] = at < 0 ? [] : left.splice(at, 1);
             if (!row) return null;
-            comments.push({ id: row.id, ...draft });
+            comments.push({ id: row.id, ...draft, body: row.body });
           }
           return {
             publication: {

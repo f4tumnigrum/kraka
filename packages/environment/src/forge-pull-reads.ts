@@ -737,11 +737,15 @@ export class PullReads {
   /** Expands one listed file at the exact key the device shows, with the base side when asked. */
   async readPullFile({
     actor,
+    owner = actor.id,
     projectId,
     file,
     left,
     refresh,
-  }: Asker & ForgePullFileRequest): Promise<ForgePullFile | null> {
+  }: Asker & {
+    /** Whose marks are shown. Marks belong to the person, whichever device saved them. */
+    owner?: PrincipalId;
+  } & ForgePullFileRequest): Promise<ForgePullFile | null> {
     return this.run({ actor, projectId, repository: file.pull.repository }, async (context) => {
       const { accountId } = context;
       if (file.accountId !== accountId) return { kind: "accountChanged", accountId } as const;
@@ -754,7 +758,7 @@ export class PullReads {
         key: file,
         right,
         left: base,
-        ...storedMark(actor.id, file, this.options.marks(actor.id, file)),
+        ...storedMark(owner, file, this.options.marks(owner, file)),
       } as const;
     });
   }
