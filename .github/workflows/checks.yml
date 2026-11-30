@@ -522,6 +522,8 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
+          # The restored cache on windows-11-arm sometimes lacks bun.exe, so that runner downloads it.
+          no-cache: ${{ matrix.runner == 'windows-11-arm' }}
       - run: bun --version
       - run: bun install --frozen-lockfile
       - run: bun tools/package-release.ts ${{ matrix.args }} --out .build/release
@@ -560,6 +562,8 @@ jobs:
         if: ${{ !matrix.alpine }}
         with:
           bun-version: 1.4.5
+          # The restored cache on windows-11-arm sometimes lacks bun.exe, so that runner downloads it.
+          no-cache: ${{ matrix.runner == 'windows-11-arm' }}
       - if: ${{ !matrix.alpine }}
         run: bun install --frozen-lockfile
       - name: Launch on host
