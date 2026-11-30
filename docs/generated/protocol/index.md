@@ -34907,6 +34907,10 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                   "type": "null"
                 }
               ]
+            },
+            "message": {
+              "type": "string",
+              "maxLength": 1024
             }
           },
           "required": [
@@ -34929,6 +34933,35 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
         },
         "reason": {
           "$ref": "#/$defs/WorktreeRetained"
+        },
+        "lastError": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "minLength": 1
+            },
+            "path": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "message": {
+              "type": "string",
+              "maxLength": 1024
+            }
+          },
+          "required": [
+            "code",
+            "path"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [

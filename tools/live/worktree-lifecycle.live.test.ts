@@ -427,8 +427,15 @@ test(
 test(
   "4. Shared tree and deletion release one binding at a time",
   suite({ remote: true }, async (f) => {
+    // Ordinary removal is the only removal (design 11 §5). Git for Windows refuses it when the
+    // checkout path plus "/.git" passes 220 characters, and this suite's state directory is deep.
+    // A short custom root keeps the path inside that limit on every platform.
+    const shortRoot = join(f.dir, "w");
+    mkdirSync(shortRoot);
+    await write(f, "worktreeLocation", { kind: "set", value: { kind: "custom", path: shortRoot } });
     const worktreeId = crypto.randomUUID();
     const owner = await prepared(f, worktreeId);
+    expect(owner.detail.path).toBe(join(shortRoot, hashId(f.projectId), hashId(worktreeId)));
     const first = owner.thread.threadId,
       path = owner.detail.path,
       branch = owner.view.status.branch;
@@ -572,6 +579,33 @@ test(
     expect(kept.detail?.cleanup).toEqual({ kind: "retained", reason: kept.reason });
     expect(readFileSync(sentinel, "utf8")).toBe("SECRET=kept\n");
 
+    // Git's own refusal changes nothing. The checkout is ready again and the result says why.
+    rmSync(sentinel);
+    git(f.repo.path, "worktree", "lock", path);
+    const refused = await f.result("worktreeRetained", "worktree.clean", {
+      projectId: f.projectId,
+      threadId,
+      worktreeId,
+      generation: "1",
+    });
+    expect(refused.reason).toEqual({ kind: "uncertain" });
+    expect(refused.view).toMatchObject({
+      availability: "usable",
+      status: { phase: { kind: "ready" } },
+    });
+    expect(refused.detail?.cleanup).toMatchObject({
+      kind: "retained",
+      reason: { kind: "uncertain" },
+      lastError: { code: "git exit 128", path, message: expect.stringContaining("locked") },
+    });
+    expect(refused.detail?.children.at(-1)).toMatchObject({
+      step: "removal",
+      exit: { kind: "exited", code: 128 },
+    });
+    expect(readFileSync(join(path, "version.txt"), "utf8")).toBe("first");
+    git(f.repo.path, "worktree", "unlock", path);
+    writeFileSync(sentinel, "SECRET=kept\n");
+
     // A second claim stops before its first Git writer. Both records then lose their settings.
     await write(f, "worktreeSubmodules", { kind: "absent" });
     const interrupted = crypto.randomUUID();
@@ -598,8 +632,14 @@ test(
     // The old ready claim keeps its verified path, branch and completed work.
     const old = await f.inspect(worktreeId);
     expect(old.detail.settings).toBeNull();
-    expect(old.view).toEqual(tree.view);
-    expect(old.detail).toMatchObject({ path, children: tree.detail.children, users: [threadId] });
+    // A cleanup takes over the claim's operation ID (design 11 §3). Everything else is as built.
+    expect(old.view).toEqual(refused.view);
+    expect(old.view.status).toMatchObject({ ...tree.view.status, operationId: expect.anything() });
+    expect(old.detail).toMatchObject({
+      path,
+      children: refused.detail?.children,
+      users: [threadId],
+    });
     const reopened = await f.watch(threadId);
     const followup = await f.result("inputScheduled", "input.send", {
       threadId,
@@ -729,7 +769,11 @@ test(
       availability: "needsInspection",
       status: { phase: { kind: "removing", checkedHead: foreign.head } },
     });
-    expect(kept.detail.cleanup).toEqual({ kind: "retained", reason: { kind: "uncertain" } });
+    expect(kept.detail.cleanup).toEqual({
+      kind: "retained",
+      reason: { kind: "uncertain" },
+      lastError: { code: "leftoverUnproven", path: foreign.detail.path },
+    });
     expect(readFileSync(note, "utf8")).toBe("written during the removal");
     expect(readFileSync(join(foreign.detail.path, "version.txt"), "utf8")).toBe("first");
     expect(f.round(foreign.thread.roundId)?.attempt.phase.kind).toBe("finished");

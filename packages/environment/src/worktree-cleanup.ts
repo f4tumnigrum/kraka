@@ -255,28 +255,39 @@ function attempted(m: Managed, lastError?: RemovalError) {
     ...(lastError && { lastError }),
   };
 }
+function reported(failure: RemovalError | null | undefined) {
+  if (!failure) return {};
+  const message = failure.detail.trim().slice(-1024);
+  return {
+    lastError: {
+      code: failure.code || "unknown",
+      path: failure.path || null,
+      ...(message && { message }),
+    },
+  };
+}
 /** Commit the outcome with the claim. Only a pending removal keeps its row for the next start. */
 function settle(
   store: FirstSendStore,
   m: Managed,
   operationId: CommandId,
   outcome: CleanupOutcome,
+  refusal: RemovalError | null = null,
 ): CleanupOutcome {
   const { db } = store,
     worktreeId = m.claim.worktreeId;
   if (outcome.kind === "invalidState") delete m.cleanup;
-  else if (outcome.kind === "pending") {
-    const failure = m.removal?.lastError;
+  else if (outcome.kind === "pending")
     m.cleanup = {
       kind: "pending",
       ...(m.removal && { attempts: m.removal.attempts }),
-      ...(failure && {
-        lastError: { code: failure.code || "unknown", path: failure.path || null },
-      }),
+      ...reported(m.removal?.lastError),
     };
-  } else {
+  else {
     m.cleanup =
-      outcome.kind === "retained" ? { kind: "retained", reason: bounded(outcome.reason) } : outcome;
+      outcome.kind === "retained"
+        ? { kind: "retained", reason: bounded(outcome.reason), ...reported(refusal) }
+        : outcome;
     delete m.cleanupFor;
   }
   db.transaction(() => {
@@ -351,14 +362,20 @@ async function concludeRemoval(
     // Nothing here proves which process should finish the removal.
     if (failure) attempted(m, failure);
     m.inspection = true;
-    return settle(store, m, operationId, { kind: "retained", reason: { kind: "uncertain" } });
+    return settle(
+      store,
+      m,
+      operationId,
+      { kind: "retained", reason: { kind: "uncertain" } },
+      failure,
+    );
   };
   if (seen.registration === "absent" && !exists(path)) return removed();
   if (seen.disk === "verifiedCheckout" && seen.registration === "owned") {
     // Git refused before it changed anything. The checkout is ready again.
     if (git) attempted(m, git);
     applyWorktreeEvent(m, { kind: "retain" });
-    return settle(store, m, operationId, { kind: "retained", reason: { kind: "uncertain" } });
+    return settle(store, m, operationId, { kind: "retained", reason: { kind: "uncertain" } }, git);
   }
   if (seen.registration !== "absent") return inspect(git);
   if (!leftoverRemovable(m, checked))
