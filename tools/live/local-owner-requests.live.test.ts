@@ -1,6 +1,6 @@
-// Live cases 1; required groups ["1."]
+// Live cases 2; required groups ["1.", "2."]
 import { expect, test } from "bun:test";
-import { inputHistory, readInstancePublication } from "@kraka/environment";
+import { inputHistory, readInstancePublication, readThread } from "@kraka/environment";
 import { accepted } from "../fixtures/first-send";
 import { connectFirstSend } from "../fixtures/first-send-client";
 import { within } from "../fixtures/replay-process";
@@ -40,6 +40,22 @@ test(
           "threadRelationships",
         ).fork?.state,
       ).toBe("consumed");
+    }),
+  60000,
+);
+
+test(
+  "2. project.repositorySource as the first request on a thread connection gets a definite answer",
+  () =>
+    withSessionDaemon(async (f) => {
+      const projectId = readThread(f.store.db, tid)?.projectId;
+      if (!projectId) throw Error("Missing fixture project");
+      // Nothing on this connection has asked about the project yet.
+      const receipt = await f.client.rpc("project.repositorySource", { projectId });
+      expect(accepted(receipt, "repositorySource").source).toMatchObject({ projectId });
+      expect(
+        await f.client.rpc("project.repositorySource", { projectId: "not-registered" }),
+      ).toMatchObject({ kind: "rejected", failure: { kind: "notFound" } });
     }),
   60000,
 );
