@@ -534,6 +534,88 @@ jobs:
           name: desktop-handoff-routed
           path: ${{ runner.temp }}/desktop-handoff.log
 
+  ssh-route:
+    name: Desktop SSH route
+    needs: release
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: kraka-linux-x64-glibc
+          path: .build/release
+      - name: Download and verify pinned Electron
+        run: bun tools/fixtures/ci-electron.ts
+      - run: bun run --filter @kraka/desktop build
+      - name: Install the Chromium build for Playwright 1.56.1
+        shell: bash
+        run: |
+          export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/kraka-chromium"
+          echo "PLAYWRIGHT_BROWSERS_PATH=$PLAYWRIGHT_BROWSERS_PATH" >> "$GITHUB_ENV"
+          bun run playwright install --with-deps chromium
+          echo "KRAKA_BROWSER=chromium" >> "$GITHUB_ENV"
+      - name: Require the OpenSSH programs and name the disposable directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The hosted image ships the client. Its own package supplies sshd where the image lacks it.
+          if [[ ! -x /usr/sbin/sshd ]]; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends openssh-server
+          fi
+          for program in ssh ssh-keygen ssh-agent ssh-add /usr/sbin/sshd; do command -v "$program"; done
+          echo "CASE_DIR=$RUNNER_TEMP/kraka-ssh-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_ENV"
+      - name: Start the SSH fixture and record its builds
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun tools/ssh-fixture.ts up --dir "$CASE_DIR" | tee .build/ssh-manifest.json
+          bun tools/ssh-fixture.ts check --dir "$CASE_DIR"
+      - name: Verify the six SSH route cases
+        shell: bash
+        env:
+          NO_COLOR: "1"
+        run: |
+          set -euo pipefail
+          archive=(.build/release/*.tar.gz)
+          export KRAKA_TEST_ARCHIVE="${archive[0]}"
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          xvfb-run -a bun test tools/ssh-route.live.test.ts --reporter=junit --reporter-outfile=.build/ssh-route.xml 2>&1 | tee .build/ssh-route.log
+          grep -F '"desktop":{"kind":"electron"' .build/ssh-route.log
+          python - <<'PY'
+          from collections import Counter
+          import xml.etree.ElementTree as ET
+          cases = ET.parse(".build/ssh-route.xml").findall(".//testcase")
+          expected = [
+              "Save, return and close (S-CONN-001)",
+              "Wrong SSH host key",
+              "Wrong environment (S-CONN-003)",
+              "Connection and authorization refusals",
+              "Phone returns (J-3.2, S-CLIENT-018)",
+              "Ordinary browser (S-CLIENT-039)",
+          ]
+          assert Counter(case.get("name") for case in cases) == Counter(expected)
+          assert all(case.find(tag) is None for case in cases for tag in ("skipped", "failure", "error"))
+          PY
+      - name: Release the SSH fixture
+        if: always() && env.CASE_DIR != ''
+        shell: bash
+        run: bun tools/ssh-fixture.ts down --dir "$CASE_DIR"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ssh-route
+          path: |
+            .build/ssh-manifest.json
+            .build/ssh-route.xml
+            .build/ssh-route.log
+
   service:
     name: Native service ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
