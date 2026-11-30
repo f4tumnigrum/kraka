@@ -168,6 +168,8 @@ export { promoteSessionObservation } from "./session-observations";
 export * from "./setting-store";
 export * from "./settings";
 export * from "./terminal";
+export * from "./terminal-input";
+export { terminalInputJournal } from "./terminal-input-journal";
 export { TerminalLogStore } from "./terminal-store";
 export * from "./thread-lifecycle";
 export * from "./thread-pass";

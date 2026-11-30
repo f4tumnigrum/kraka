@@ -117,7 +117,28 @@ export async function terminalClient(
         print(r);
         done.resolve();
       })());
-    const release = await ownDetach(subscriptionId, detach);
+    const viewer = {
+      threadId,
+      terminalId: open.terminalId,
+      generation: open.generation,
+      subscriptionId,
+    };
+    // Another local command reaches this connection, which is the one that holds the viewer and any lease.
+    const release = await ownDetach(subscriptionId, detach, (body) =>
+      body.kind === "control"
+        ? socket.request("terminal.control", viewer, body.commandId)
+        : body.kind === "write"
+          ? socket.request(
+              "terminal.write",
+              { ...viewer, lease: body.lease, bytes: body.bytes },
+              body.commandId,
+            )
+          : socket.request(
+              "terminal.resize",
+              { ...viewer, grid: { cols: body.cols, rows: body.rows } },
+              body.commandId,
+            ),
+    );
     process.once("SIGINT", cancel);
     process.once("SIGTERM", cancel);
     try {
