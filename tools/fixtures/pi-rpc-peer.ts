@@ -182,6 +182,7 @@ function switchTo(entries: Entry[]) {
 }
 // A narrowed binary: no thinking-level or statistics query, and an extension API without tools.
 const narrow = !!process.env.KRAKA_PI_NARROW;
+const replyFrame = v.object({ type: v.literal("response"), id: v.string(), command: v.string() });
 const commands: { name: string; source: string }[] = [];
 type ToolHook = (
   e: { toolName: string; input: object },
@@ -219,7 +220,12 @@ if (!process.env.KRAKA_PI_MISSING_BRIDGE) {
   }
 }
 function frame(data: object) {
-  writeSync(1, `${JSON.stringify(data)}\n`);
+  // A pipe can take fewer bytes than offered. The line is complete only when all of it is written.
+  const bytes = Buffer.from(`${JSON.stringify(data)}\n`);
+  for (let sent = 0; sent < bytes.length; ) sent += writeSync(1, bytes, sent);
+  // The ledger shows the last reply this process finished writing, next to the last frame it read.
+  const reply = v.safeParse(replyFrame, data);
+  if (reply.success) record("replyWritten", { id: reply.output.id, command: reply.output.command });
 }
 function assistant(stopReason: string, content: object[] = []) {
   return { role: "assistant", stopReason, content };

@@ -920,7 +920,21 @@ test("File changes, usage, cost and the input receipt come from Pi's own records
       next: null,
     });
     await turn(h, "turn More.", attempt());
-    expect(h.session.handle.readHistory(first.next, 1)).rejects.toThrow("another leaf");
+    // An ordinary await. `expect(promise).rejects` waits inside a nested event loop, where on
+    // Windows the reply on the child's pipe never arrives and the request runs into its deadline.
+    const stale = await h.session.handle.readHistory(first.next, 1).then(
+      () => "a page",
+      (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    );
+    if (!stale.includes("another leaf")) {
+      // Name what the peer last read and last finished writing, so a log alone locates the gap.
+      const tail = (await f.rows())
+        .filter((row) => row.event === "frameRead" || row.event === "replyWritten")
+        .slice(-6);
+      throw Error(
+        `The stale cursor read ended with ${stale}. Peer ledger: ${JSON.stringify(tail)}`,
+      );
+    }
   } finally {
     await f.close();
   }
