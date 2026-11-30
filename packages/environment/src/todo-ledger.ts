@@ -33,14 +33,32 @@ export type LiveTodo = {
   approval?: ApprovalAuthority;
   available?: () => boolean;
   nativeNode?: import("@kraka/protocol").NativeItemId;
+  /**
+   * Identity of an external service that keeps running, with this request, across a restart of
+   * the environment. Absent for every executor whose requests end with the environment's process.
+   */
+  service?: string;
   send: (answer: TodoAnswer, content: TodoReplyContent | null) => Promise<DeliveryId>;
 };
+/** What a rebind was checked against. It is kept beside the request it moved. */
+export type RebindEvidence = { requestId: string; service: string };
 const binding = v.object({
   family: v.optional(AdapterFamilySchema),
   epoch: v.optional(v.number()),
   nativeNode: v.optional(NativeItemIdSchema),
   instanceId: ExecutorInstanceIdSchema,
   attemptId: AttemptIdSchema,
+  service: v.optional(v.string()),
+  /** One registered move of this request to the epoch of a session resumed on the same service. */
+  rebound: v.optional(
+    v.object({
+      from: v.number(),
+      to: v.number(),
+      requestId: v.string(),
+      service: v.string(),
+      at: v.number(),
+    }),
+  ),
   approval: v.optional(
     v.object({ permission: PermissionItemSchema, choices: v.array(TodoDecisionSchema.options[0]) }),
   ),
@@ -53,18 +71,144 @@ export const todoTables = `CREATE TABLE IF NOT EXISTS todo_requests(id TEXT PRIM
 
 export class TodoLedger {
   private live = new Map<TodoRequestId, LiveTodo>();
+  /** Open requests kept at startup until the recovery of their round rebinds or expires them. */
+  private readonly waiting = new Set<TodoRequestId>();
   constructor(private store: FirstSendStore) {}
   recover() {
     const db = this.store.db;
     db.transaction(() => {
       for (const row of db
-        .query<{ data: string }, []>(
-          "SELECT data FROM todo_requests WHERE json_extract(data,'$.state.route.kind')='live' AND (json_extract(data,'$.state.kind')='open' OR json_extract(data,'$.state.arrival.kind') IN ('recorded','armed','handed'))",
+        .query<Row, []>(
+          "SELECT data,binding FROM todo_requests WHERE json_extract(data,'$.state.route.kind')='live' AND (json_extract(data,'$.state.kind')='open' OR json_extract(data,'$.state.arrival.kind') IN ('recorded','armed','handed'))",
         )
         .all()) {
-        this.lost(v.parse(TodoRequestSchema, JSON.parse(row.data)));
+        const todo = v.parse(TodoRequestSchema, JSON.parse(row.data));
+        if (this.mayOutlive(todo, v.parse(binding, JSON.parse(row.binding))))
+          this.waiting.add(todo.id);
+        else this.lost(todo);
       }
     })();
+  }
+  /**
+   * Only an unanswered request that its executor recorded on a running external service, in a
+   * round that had started its native root, waits for that round's recovery. Every other live
+   * request ends with the process that held its callback.
+   */
+  private mayOutlive(todo: TodoRequest, saved: v.InferOutput<typeof binding>) {
+    if (todo.state.kind !== "open" || !saved.service) return false;
+    const phase = readRound(this.store.db, todo.roundId)?.attempt.phase;
+    return (
+      phase?.kind === "working" || (phase?.kind === "unobserved" && phase.seen.kind === "root")
+    );
+  }
+  /** The waiting requests of one round, with what each was bound to before the restart. */
+  held(roundId: Round["id"]) {
+    return [...this.waiting].flatMap((id) => {
+      const row = this.get(id);
+      return row && row.todo.roundId === roundId && row.todo.state.kind === "open" ? [row] : [];
+    });
+  }
+  /** Expires waiting requests the way a lost session always has. Without IDs, all of one round. */
+  expireHeld(roundId: Round["id"], only?: readonly TodoRequestId[]) {
+    const expired = this.held(roundId).filter((row) => !only || only.includes(row.todo.id));
+    if (!expired.length) return;
+    this.store.db.transaction(() => {
+      for (const { todo } of expired) {
+        this.waiting.delete(todo.id);
+        this.lost(todo);
+      }
+    })();
+    this.store.sync.notify();
+  }
+  /**
+   * Moves one waiting request to the epoch of the session resumed on the same running service.
+   * The instance, family, attempt, native session, request ID and service identity must all be
+   * the ones recorded before the restart. Only the epoch differs, and the move is recorded.
+   */
+  rebind(id: TodoRequestId, native: LiveTodo, evidence: RebindEvidence) {
+    const moved = this.store.db.transaction(() => {
+      const row = this.get(id);
+      if (!row || !this.waiting.has(id)) return null;
+      const { todo, binding: saved } = row;
+      if (todo.state.kind !== "open" || todo.state.route.kind !== "live") return null;
+      const round = readRound(this.store.db, todo.roundId);
+      const frozen = round && frozenInput(this.store, round.attempt.deliveryId);
+      if (
+        !round ||
+        !frozen ||
+        round.attempt.attemptId !== native.attemptId ||
+        isTerminalRoundPhase(round.attempt.phase) ||
+        round.attempt.phase.kind === "closing" ||
+        saved.attemptId !== native.attemptId ||
+        saved.instanceId !== native.instanceId ||
+        saved.family !== native.family ||
+        frozen.target.instanceId !== native.instanceId ||
+        frozen.target.family !== native.family ||
+        frozen.target.nativeSessionId !== todo.state.route.sessionId ||
+        todo.state.route.requestId !== evidence.requestId ||
+        !saved.service ||
+        saved.service !== evidence.service ||
+        native.service !== evidence.service ||
+        native.epoch <= frozen.target.epoch
+      )
+        return null;
+      const next = v.parse(binding, {
+        ...saved,
+        epoch: native.epoch,
+        rebound: {
+          from: frozen.target.epoch,
+          to: native.epoch,
+          requestId: evidence.requestId,
+          service: evidence.service,
+          at: Date.now(),
+        },
+      });
+      this.store.db.run("UPDATE todo_requests SET binding=? WHERE id=?", [
+        JSON.stringify(next),
+        id,
+      ]);
+      return todo;
+    })();
+    if (!moved || moved.state.kind !== "open" || moved.state.route.kind !== "live") return null;
+    const route = moved.state.route;
+    this.waiting.delete(id);
+    this.live.set(id, native);
+    return this.handle(id, native, route.sessionId);
+  }
+  /** True when a rebind of this attempt registered exactly this epoch over the frozen one. */
+  private rebound(attemptId: LiveTodo["attemptId"], from: number, to: number) {
+    return !!this.store.db
+      .query(
+        "SELECT 1 FROM todo_requests WHERE json_extract(binding,'$.attemptId')=? AND json_extract(binding,'$.rebound.from')=? AND json_extract(binding,'$.rebound.to')=?",
+      )
+      .get(attemptId, from, to);
+  }
+  private handle(id: TodoRequestId, native: LiveTodo, sessionId: string) {
+    return {
+      evidence: (event: AnswerEvent) => this.observe(id, { kind: "delivery", event }),
+      /**
+       * Drops the callback of a request recorded on a running external service and leaves the
+       * request as it is. The next start decides whether it is rebound or expires.
+       */
+      detach: () => {
+        if (!native.service || this.live.get(id) !== native) return false;
+        this.live.delete(id);
+        return true;
+      },
+      close: (resolved = false) => {
+        if (this.live.get(id) !== native) return;
+        this.live.delete(id);
+        const current = this.get(id)?.todo;
+        if (
+          current &&
+          current.state.kind !== "expired" &&
+          current.state.route.kind === "live" &&
+          current.state.route.sessionId === sessionId
+        )
+          this.store.db.transaction(() => this.lost(current, resolved))();
+        this.store.sync.notify();
+      },
+    };
   }
   get(id: TodoRequestId) {
     const row = this.store.db
@@ -98,7 +242,8 @@ export class TodoLedger {
     return (
       frozen?.target.instanceId === native.instanceId &&
       frozen.target.family === native.family &&
-      frozen.target.epoch === native.epoch &&
+      (frozen.target.epoch === native.epoch ||
+        this.rebound(native.attemptId, frozen.target.epoch, native.epoch)) &&
       frozen.target.nativeSessionId === todo.state.route.sessionId
     );
   }
@@ -141,22 +286,7 @@ export class TodoLedger {
     })();
     this.live.set(todo.id, native);
     this.store.sync.notify();
-    return {
-      evidence: (event: AnswerEvent) => this.observe(todo.id, { kind: "delivery", event }),
-      close: (resolved = false) => {
-        if (this.live.get(todo.id) !== native) return;
-        this.live.delete(todo.id);
-        const current = this.get(todo.id)?.todo;
-        if (
-          current &&
-          current.state.kind !== "expired" &&
-          current.state.route.kind === "live" &&
-          current.state.route.sessionId === route.sessionId
-        )
-          this.store.db.transaction(() => this.lost(current, resolved))();
-        this.store.sync.notify();
-      },
-    };
+    return this.handle(todo.id, native, route.sessionId);
   }
   private lost(todo: TodoRequest, resolved = false) {
     if (todo.state.kind === "expired" || todo.state.route.kind !== "live") return;

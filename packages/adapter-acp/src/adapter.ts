@@ -15,10 +15,11 @@ import type {
 } from "@kraka/environment";
 import type { AcpConnection, AcpLaunchSpec, AcpTransport } from "./acp";
 import { AcpDuplex, type Reply } from "./rpc";
-import { initialized, newSession, validated, authMessage, sessionUpdate } from "./native";
+import { initialized, newSession, validated, authMessage } from "./native";
 import { AcpSessionHandle } from "./session";
-import { acpCapabilities } from "./capabilities";
+import { acpDeclaration, clientCapabilities, negotiate } from "./negotiation";
 import { discoverAcpHistory } from "./history";
+import { AcpToolBridge } from "./tools-bridge";
 export { AcpSessionHandle } from "./session";
 export type AcpAdapterFactory = (
   transport: AcpTransport<AcpConnection>,
@@ -30,7 +31,13 @@ type Options = {
   launch: AcpLaunchSpec;
   declaration: CapabilityDeclaration<"acp">;
   previousEpoch: number;
+  /** How long a held control reply may stay open before its operation counts as unknown. */
+  controlWait?: number;
 };
+const listing = v.object({
+  modes: v.optional(v.unknown()),
+  configOptions: v.optional(v.unknown()),
+});
 const rejected = (
   reason:
     | "unsupported"
@@ -46,7 +53,7 @@ export function rpcResult(r: Reply) {
   return r.result;
 }
 export async function initializeAcp(rpc: AcpDuplex) {
-  const call = rpc.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
+  const call = rpc.request("initialize", { protocolVersion: 1, clientCapabilities });
   await call.written;
   return validated(initialized, rpcResult(await call.reply));
 }
@@ -56,7 +63,21 @@ export function createAcpAdapter(
 ): ProviderAdapter<"acp", AcpSessionHandle> {
   let epoch = options?.previousEpoch ?? 0;
   const owned = new WeakSet<AcpSessionHandle>();
-  const declaration = options?.declaration ?? acpCapabilities(Date.now());
+  const declaration =
+    options?.declaration ??
+    acpDeclaration(
+      {
+        list: false,
+        load: false,
+        resume: false,
+        image: false,
+        embeddedContext: false,
+        manualCompact: null,
+        authMethods: [],
+        agent: null,
+      },
+      Date.now(),
+    );
   function matches(i: Instance) {
     return i.family === "acp" && (!options || options.instance.instanceId === i.instanceId);
   }
@@ -93,7 +114,7 @@ export function createAcpAdapter(
         : page;
     }
     if (!("handle" in s) || !owned.has(s.handle)) return rejected("notFound");
-    return s.handle.invoke(c);
+    return s.handle.invoke(c, p);
   }
   return {
     invoke,
@@ -102,8 +123,11 @@ export function createAcpAdapter(
     },
     async open({ instance, resume, attemptId, setup }) {
       if (!matches(instance)) return rejected("wrongFamily");
+      const clear = setup.purpose === "clear";
+      if (clear && resume === null) return rejected("invalidState");
       if (
-        (resume !== null &&
+        (!clear &&
+          resume !== null &&
           declaration.matrix.resumeSessionAfterProcessExit.kind === "unsupported") ||
         setup.additionalDirectories.length ||
         setup.permission.selected !== "ask" ||
@@ -122,30 +146,65 @@ export function createAcpAdapter(
       const connection = await transport.open(spec);
       if (connection.kind === "rejected") return connection;
       const rpc = new AcpDuplex(transport, connection.value);
+      let bridge: AcpToolBridge | null = null;
       try {
-        const negotiation = await initializeAcp(rpc);
-        const caps = negotiation.agentCapabilities;
+        const negotiation = negotiate(await initializeAcp(rpc));
+        const context = {
+          negotiation,
+          declaration,
+          workingDirectory: setup.workingDirectory,
+          controlWait: options?.controlWait ?? 10000,
+        };
+        if (clear && resume !== null) {
+          // A clear needs no old session. It asks this connection for a new one and binds that.
+          const handle = new AcpSessionHandle(
+            rpc,
+            instance,
+            resume,
+            attemptId,
+            ++epoch,
+            crypto.randomUUID(),
+            {
+              ...context,
+              attached: false,
+              history: { replayed: 0, cursor: null },
+              commands: [],
+              options: [],
+              bridge: null,
+            },
+          );
+          owned.add(handle);
+          return { kind: "ok", value: { ...instance, epoch, nativeSessionId: resume, handle } };
+        }
+        // Resume, load and a new session are separate promises. Resume needs no replay.
         const method =
           resume === null
             ? "session/new"
-            : caps.sessionCapabilities?.resume
+            : negotiation.resume
               ? "session/resume"
-              : caps.loadSession
+              : negotiation.load
                 ? "session/load"
                 : null;
         if (!method) {
           await rpc.close();
           return rejected("unsupported");
         }
+        bridge = new AcpToolBridge();
         const call = rpc.request(method, {
           cwd: setup.workingDirectory,
-          mcpServers: [],
+          mcpServers: [bridge.server()],
           ...(resume ? { sessionId: resume } : {}),
         });
+        // Replayed frames are history. No handle exists yet, so none of them can open a live request.
+        const history = { replayed: 0, cursor: null as string | null };
         if (method === "session/load")
-          rpc.onNotice = (kind, params) => {
-            if (kind === "session/update" && sessionUpdate(params)?.sessionId === resume)
-              rpc.refreshDeadline(call.id);
+          rpc.onNotice = (kind, params, cursor) => {
+            const replayed = v.safeParse(v.object({ sessionId: v.string() }), params);
+            if (kind !== "session/update" || !replayed.success) return;
+            if (replayed.output.sessionId !== resume) return;
+            history.replayed++;
+            history.cursor = cursor;
+            rpc.refreshDeadline(call.id);
           };
         await call.written;
         const result = rpcResult(await call.reply);
@@ -153,6 +212,7 @@ export function createAcpAdapter(
         if (resume !== null)
           validated(v.object({ sessionId: v.optional(v.literal(resume)) }), result);
         if (rpc.failure) throw rpc.failure;
+        const listed = v.safeParse(listing, result);
         const handle = new AcpSessionHandle(
           rpc,
           instance,
@@ -160,10 +220,21 @@ export function createAcpAdapter(
           attemptId,
           ++epoch,
           crypto.randomUUID(),
+          {
+            ...context,
+            attached: true,
+            history,
+            commands: [],
+            options: listed.success
+              ? [listed.output.modes, listed.output.configOptions].filter((o) => o !== undefined)
+              : [],
+            bridge,
+          },
         );
         owned.add(handle);
         return { kind: "ok", value: { ...instance, epoch, nativeSessionId: sessionId, handle } };
       } catch (e) {
+        bridge?.close();
         await rpc.close();
         return e instanceof Error && e.message === authMessage
           ? rejected("notAuthenticated", authMessage)

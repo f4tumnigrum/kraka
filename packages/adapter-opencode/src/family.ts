@@ -5,70 +5,155 @@ import {
   type ProbeScope,
 } from "@kraka/environment";
 import { canonicalJson } from "@kraka/protocol";
-import { ServiceOwner } from "./service";
+import { ServiceOwner, databaseIdentity } from "./service";
 import { createOpenCodeAdapter } from "./adapter";
-import { declaration } from "./capabilities";
-const owners = new WeakMap<NonNullable<ProbeScope["onClose"]>, Map<string, ServiceOwner>>();
+import { declaration, type OpenCodeFacts } from "./capabilities";
+import {
+  OpenCodeLogins,
+  checkAuthentication,
+  listModels,
+  oauthIntegration,
+  readLimits,
+} from "./instance";
+type Shared = { owner: ServiceOwner; logins: OpenCodeLogins };
+const owners = new WeakMap<NonNullable<ProbeScope["onClose"]>, Map<string, Shared>>();
+const unscoped = new Map<string, Shared>();
+/** A model the catalog lists and enables, with at most a variant that model actually offers. */
+type Catalog = FamilyProbe["models"];
+export function selectedModel(
+  catalog: Catalog,
+  model: { id: string; options: Readonly<Record<string, string | number | boolean>> } | null,
+) {
+  if (!model || (model.id === "default" && !Object.keys(model.options).length))
+    return { id: "default", options: {} };
+  const listed = catalog?.models.find((m) => m.id === model.id && !m.unavailableReason);
+  if (!listed) return null;
+  for (const [key, value] of Object.entries(model.options)) {
+    const option = listed.options[key];
+    if (
+      key !== "variant" ||
+      option?.kind !== "enum" ||
+      typeof value !== "string" ||
+      !option.values.includes(value)
+    )
+      return null;
+  }
+  return { id: model.id, options: { ...model.options } };
+}
 export const opencodeFamily: ExecutorFamily = {
   family: "opencode",
   supports: (r) =>
     !!(r.driver.endpoint || r.driver.executable) &&
     !(r.driver.endpoint && (r.driver.executable || r.driver.args?.length)),
   async probe(reg, cwd, environment, scope) {
-    const key = canonicalJson([reg.instanceId, reg.version]);
+    // One service per launch configuration. A changed model or mode keeps the running service.
+    const key = new Bun.CryptoHasher("sha256")
+      .update(canonicalJson([reg.instanceId, reg.driver, reg.credential, cwd, environment]))
+      .digest("hex");
     const register = scope?.onClose;
-    const services = (register && owners.get(register)) ?? new Map<string, ServiceOwner>();
-    const priorOwner = services.get(key);
-    const owner =
-      priorOwner ??
-      new ServiceOwner({
-        cwd,
-        environment,
-        endpoint: reg.driver.endpoint,
-        executable: reg.driver.executable ?? "opencode",
-        args: reg.driver.args ?? [],
-      });
-    if (register && !priorOwner) {
-      owners.set(register, services);
-      services.set(key, owner);
-      register(async () => {
-        services.delete(key);
-        await owner.stop();
-      });
+    const services = (register && owners.get(register)) ?? (register ? new Map() : unscoped);
+    if (reg.driver.configurationRoot && !reg.driver.endpoint)
+      environment.OPENCODE_CONFIG_DIR = reg.driver.configurationRoot;
+    let shared = services.get(key);
+    if (!shared) {
+      const created: Shared = {
+        owner: new ServiceOwner({
+          cwd,
+          environment,
+          endpoint: reg.driver.endpoint,
+          executable: reg.driver.executable ?? "opencode",
+          args: reg.driver.args ?? [],
+        }),
+        logins: new OpenCodeLogins(),
+      };
+      shared = created;
+      services.set(key, created);
+      if (register) {
+        owners.set(register, services);
+        register(async () => {
+          services.delete(key);
+          await created.owner.stop();
+        });
+      }
     }
+    const { owner, logins } = shared;
     const instance = { family: "opencode" as const, instanceId: reg.instanceId };
+    const owned = !reg.driver.endpoint;
     async function discover(prior?: FamilyProbe): Promise<FamilyProbe> {
-      let available = false,
-        version: string | null = null;
+      const now = Date.now();
+      const facts: OpenCodeFacts = {
+        version: null,
+        failure: null,
+        owned,
+        local: owned,
+        persistent: false,
+        isolated: owned && !!reg.driver.configurationRoot,
+        todo: owned && (environment.OPENCODE_FLAGS ?? "").split(",").includes("todo"),
+        oauth: false,
+        limits: false,
+        authenticated: null,
+        models: false,
+      };
+      let database: string | null = null,
+        models: Catalog = null,
+        account: string | null = null,
+        quota: string | null = null;
       try {
         const lease = await owner.borrow();
         try {
-          version = (await lease.value.info()).version;
-          available = /^2\./.test(version);
+          const service = lease.value,
+            info = await service.info();
+          facts.version = info.version;
+          facts.local = service.local;
+          database = databaseIdentity(info);
+          facts.persistent = database !== null;
+          if (/^2\./.test(info.version)) {
+            // Each optional surface is read on its own, so one refusal narrows only its rows.
+            const [catalog, auth, oauth, limits] = await Promise.allSettled([
+              listModels(service, cwd, now),
+              checkAuthentication(service, now),
+              oauthIntegration(service),
+              readLimits(service, now),
+            ]);
+            if (catalog.status === "fulfilled" && catalog.value.models.length) {
+              models = catalog.value;
+              facts.models = true;
+            }
+            if (auth.status === "fulfilled") {
+              facts.authenticated =
+                auth.value.status.state === "unknown" ? null : auth.value.status.state === "yes";
+              account = auth.value.account;
+            }
+            facts.oauth = oauth.status === "fulfilled" && oauth.value !== null;
+            if (limits.status === "fulfilled" && limits.value) {
+              facts.limits = true;
+              quota = limits.value.account;
+            }
+          }
         } finally {
           await lease.release();
         }
-      } catch {
-        /* Keep unavailable installations visible to refresh. */
+      } catch (error) {
+        // An unreachable installation stays visible to refresh, with the reason it gave.
+        facts.failure = error instanceof Error ? error.message : "probe failed";
       }
-      const d = declaration(
-        available,
-        Date.now(),
-        reg.permission.ceiling,
-        prior?.declaration.version ?? 1,
-      );
+      const available = facts.version !== null && /^2\./.test(facts.version);
+      const d = declaration(facts, now, reg.permission.ceiling, prior?.declaration.version ?? 1);
       if (prior && !Bun.deepEquals(prior.declaration.matrix, d.matrix)) d.version++;
+      const continuation = canonicalJson([reg.driver.endpoint, reg.driver.executable, database]);
       const probe: FamilyProbe = {
         declaration: d,
         canStartWithUnknownAccountAndModel: true,
-        binaryVersion: version,
-        models: null,
+        binaryVersion: facts.version,
+        models,
         compatibilityAdvisory: available ? null : "unsupported",
         versionAdvisory: null,
-        retryAt: Date.now() + 60000,
+        retryAt: now + 60000,
+        quotaAccount: quota,
         // The identity a saved session resumes under: who runs it and where its history lives.
         // The configuration version is left out, so saving the instance again (a new name,
-        // model or permission ceiling) leaves its threads resumable.
+        // model or permission ceiling) leaves its threads resumable. The database the service
+        // names is part of it: the same address on another database is another history.
         bindingContext: canonicalJson({
           instance: reg.instanceId,
           credential: reg.credential,
@@ -76,11 +161,20 @@ export const opencodeFamily: ExecutorFamily = {
           configurationRoot: reg.driver.configurationRoot,
           historyRoot: reg.driver.historyRoot,
           cwd,
+          database,
         }),
-        selectModel: (model) =>
-          available && (!model || (model.id === "default" && !Object.keys(model.options).length))
-            ? { id: "default", options: {} }
-            : null,
+        // Only an account the service itself named lets another session continue this one.
+        ...(account && available
+          ? {
+              sessionTransition: {
+                account,
+                continuationKey: continuation,
+                handoff: false,
+                modelChange: d.matrix.changeModel.kind === "unsupported" ? null : "nextTurn",
+              },
+            }
+          : {}),
+        selectModel: (model) => (available ? selectedModel(models, model) : null),
         driver: (epoch) =>
           bindExecutorAdapter(
             instance,
@@ -91,9 +185,18 @@ export const opencodeFamily: ExecutorFamily = {
               declaration: d,
               previousEpoch: epoch,
               permission: reg.permission,
+              logins,
+              account,
             }),
             (handle) => ({
               processId: () => handle.lease.value.child?.pid ?? null,
+              requestOpen: (id) => handle.requestOpen(id),
+              // Only a service this environment did not start outlives it with its requests.
+              service: () =>
+                handle.lease.value.child === null &&
+                d.requests.approval.afterSessionLoss === "liveOnly"
+                  ? handle.identity
+                  : null,
             }),
           ),
         refresh: () => discover(probe),

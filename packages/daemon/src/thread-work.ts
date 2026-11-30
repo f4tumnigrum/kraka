@@ -14,7 +14,7 @@ import {
   type FixtureSettingReply,
 } from "./thread-connection";
 import { rollbackRuntime } from "./rollback-native";
-import { ExecutorInstances } from "./executor-instances";
+import { ExecutorInstances, type ExecutorSelection } from "./executor-instances";
 import {
   dispatchExecutor,
   reconcileExecutor,
@@ -37,6 +37,7 @@ import {
   type PreparationHook,
   applyInputCommand,
   advanceQueue,
+  type ExecutorSession,
   type FirstSendStore,
   firstPending,
   loadQueue,
@@ -168,29 +169,71 @@ export function threadWork<H extends object>(
     return run;
   }
   const recovering = new Map<ThreadId, Promise<boolean>>();
+  /** Sessions resumed on a service that still runs the round and still holds a request of it. */
+  const reattached = new Map<RoundId, { session: ExecutorSession; selection: ExecutorSelection }>();
+  /**
+   * Decides whether a resumed session takes its round back. Every waiting request must be one the
+   * family declares live-only, recorded on the same running external service, for the same
+   * instance, family, attempt and native session, and still listed by that service. A request
+   * that fails any of these expires as it always has.
+   */
+  function takeBack(round: Round, selection: ExecutorSelection, session: ExecutorSession) {
+    const held = transaction.todos.held(round.id),
+      service = session.view.service?.() ?? null,
+      declared = selection.probe.declaration.requests;
+    const live = held.filter(({ todo, binding }) => {
+      const route =
+        todo.state.kind === "open" && todo.state.route.kind === "live" ? todo.state.route : null;
+      return (
+        !!route &&
+        todo.body.kind !== "secret" &&
+        declared[todo.body.kind].afterSessionLoss === "liveOnly" &&
+        !!service &&
+        binding.service === service &&
+        binding.instanceId === session.instanceId &&
+        binding.family === session.family &&
+        binding.attemptId === round.attempt.attemptId &&
+        route.sessionId === session.nativeSessionId &&
+        session.view.requestOpen?.(route.requestId) === true
+      );
+    });
+    transaction.todos.expireHeld(
+      round.id,
+      held.flatMap((row) => (live.includes(row) ? [] : [row.todo.id])),
+    );
+    if (!live.length) return false;
+    reattached.set(round.id, { session, selection });
+    return true;
+  }
   function recoverRoot(threadId: ThreadId, roundId: RoundId) {
     const active = recovering.get(threadId);
     if (active) return active;
     const recover = async () => {
-      const reg = executors.forThread(threadId),
-        thread = readThread(transaction.db, threadId);
-      if (!thread || !reg) return false;
-      const selection = await executors.resolve(reg, actor.id, thread),
-        round = readRound(transaction.db, roundId);
-      return (
-        !!(selection && round && accepting) &&
-        reconcileExecutor(
-          transaction,
-          round,
-          selection,
-          () =>
-            accepting &&
-            executors.current(selection.reg.instanceId, actor.id, selection.cwd)?.snapshot ===
-              selection.snapshot &&
-            transaction.directory(thread) === selection.cwd,
-          stops,
-        )
-      );
+      try {
+        const reg = executors.forThread(threadId),
+          thread = readThread(transaction.db, threadId);
+        if (!thread || !reg) return false;
+        const selection = await executors.resolve(reg, actor.id, thread),
+          round = readRound(transaction.db, roundId);
+        return (
+          !!(selection && round && accepting) &&
+          (await reconcileExecutor(
+            transaction,
+            round,
+            selection,
+            () =>
+              accepting &&
+              executors.current(selection.reg.instanceId, actor.id, selection.cwd)?.snapshot ===
+                selection.snapshot &&
+              transaction.directory(thread) === selection.cwd,
+            stops,
+            (session) => takeBack(round, selection, session),
+          ))
+        );
+      } finally {
+        // A request whose round was not taken back ends with the session that held its callback.
+        if (!reattached.has(roundId)) transaction.todos.expireHeld(roundId);
+      }
     };
     const work = recover().finally(() => recovering.delete(threadId));
     recovering.set(threadId, work);
@@ -261,7 +304,11 @@ export function threadWork<H extends object>(
         let queue = loadQueue(transaction, threadId, true);
         const head = firstPending(queue.rows);
         if (head?.attempt.phase.kind === "unobserved") {
-          if (!(await recoverRoot(threadId, head.id))) return refuse();
+          if (!(await recoverRoot(threadId, head.id))) {
+            // A round taken back on its running service continues on the thread's own turn.
+            if (reattached.has(head.id)) schedule(threadId, command.commandId);
+            return refuse();
+          }
           prior = savedBinding(transaction, threadId);
           if (!prior) return refuse();
           queue = loadQueue(transaction, threadId, true);
@@ -397,8 +444,41 @@ export function threadWork<H extends object>(
           continue;
         }
         if (phase.kind === "unobserved" && phase.seen.kind === "root") {
-          if (await recoverRoot(threadId, head.id)) continue;
-          return;
+          if (!reattached.has(head.id) && (await recoverRoot(threadId, head.id))) continue;
+          const live = reattached.get(head.id);
+          if (!live) return;
+          reattached.delete(head.id);
+          const round = readRound(transaction.db, head.id);
+          if (!round || !accepting) {
+            await live.session.close("restart");
+            return;
+          }
+          // The same attempt and delivery continue. Nothing is dispatched again.
+          await dispatchExecutor(
+            transaction,
+            round,
+            live.selection,
+            () =>
+              executors.current(live.selection.reg.instanceId, actor.id, live.selection.cwd)
+                ?.snapshot === live.selection.snapshot,
+            (event: ExecutorTurnUpdate) => {
+              const recipient = recipients.get(round.id);
+              if (recipient?.readyState === 1) recipient.send(JSON.stringify(event));
+            },
+            controller.signal,
+            stops,
+            steers,
+            undefined,
+            lifecycle?.quota?.clock.now,
+            accountQuota,
+            lifecycle?.usageCommitted,
+            toolHost,
+            live.session,
+          );
+          const after = readRound(transaction.db, head.id)?.attempt.phase;
+          // A round that is still unobserved was not continued. It is not offered again here.
+          if (after?.kind === "unobserved") return;
+          continue;
         }
         if (
           (phase.kind !== "filed" && phase.kind !== "recovering") ||
@@ -728,6 +808,7 @@ export function threadWork<H extends object>(
       await Promise.allSettled(opening.values());
       for (const r of prepared.values())
         if (r.opened.kind === "ok") await r.opened.value.close("shutdown");
+      for (const r of reattached.values()) await r.session.close("shutdown");
 
       await previewHosts.close();
       stops.close();

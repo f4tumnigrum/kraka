@@ -100,9 +100,9 @@ test("1. Four history sources in the selected project (J-1.1)", async () => {
         history: { coverage: "complete", omitted: 0 },
         source: row.source,
       });
-      // Only Codex declares a continuation identity today. The other imports stay read-only.
+      // Codex, Pi and the ACP peer that resumes declare a continuation identity. The other imports stay read-only.
       expect(imported.continuation.choice).toEqual(
-        family === "codex"
+        family === "codex" || family === "acp" || family === "pi"
           ? { kind: "nativeResume", nativeSessionId: row.source.nativeSessionId }
           : { kind: "unavailable", reason: "resumeUnsupported" },
       );

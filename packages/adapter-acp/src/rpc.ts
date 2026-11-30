@@ -109,7 +109,13 @@ export class AcpDuplex {
   request(
     method: string,
     params: object,
-    options: { id?: RpcId; onReply?: (r: Reply) => void; prepare?: (id: RpcId) => void } = {},
+    options: {
+      id?: RpcId;
+      onReply?: (r: Reply) => void;
+      prepare?: (id: RpcId) => void;
+      /** False leaves the wait to the caller, so a held reply does not end the connection. */
+      deadline?: false;
+    } = {},
   ) {
     const id = options.id ?? this.next++;
     if (this.lost) throw this.lost;
@@ -126,7 +132,7 @@ export class AcpDuplex {
     };
     options.prepare?.(id);
     this.pending.set(id, p);
-    if (method !== "session/prompt") this.refreshDeadline(id);
+    if (method !== "session/prompt" && options.deadline !== false) this.refreshDeadline(id);
     const written = this.send({ method, id, params });
     void written.catch((e) => this.fail(e));
     void done.promise.catch(() => {});

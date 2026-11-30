@@ -14,8 +14,16 @@ const infoSchema = v.object({
   version: v.string(),
   pid: v.number(),
   urls: v.array(v.string()),
-  paths: v.object({ tmp: v.string() }),
+  paths: v.object({ tmp: v.string(), data: v.optional(v.string()) }),
+  database: v.optional(v.string()),
 });
+export type ServiceInfo = v.InferOutput<typeof infoSchema>;
+/** The database a session's history lives in, as far as the service names it. */
+export function databaseIdentity(info: ServiceInfo) {
+  return info.database === undefined && info.paths.data === undefined
+    ? null
+    : JSON.stringify([info.database ?? null, info.paths.data ?? null]);
+}
 type Child = ReturnType<typeof spawnService>;
 function spawnService(c: ServiceConfig, password: string) {
   return Bun.spawn(
@@ -83,6 +91,13 @@ export class OpenCodeService {
     const response = await this.request("/api/info");
     if (response.status !== 200) throw Error("OpenCode service probe failed");
     return v.parse(infoSchema, await response.json());
+  }
+  /** True when the service shares this machine's files and loopback listeners. */
+  get local() {
+    return (
+      this.child !== null ||
+      ["127.0.0.1", "localhost", "[::1]"].includes(new URL(this.url).hostname)
+    );
   }
   async close() {
     if (this.child) await stop(this.child);

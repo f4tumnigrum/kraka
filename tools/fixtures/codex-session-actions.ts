@@ -9,9 +9,10 @@ import { accepted } from "./first-send";
 import { Journal } from "./route-network";
 import type { PatchHost } from "./round-patch";
 import { connectReplica } from "./thread-resume";
+import type { AdvertisedActions } from "./codex-session-peer";
 
 /** A second signed device that records every installed context operation, round and todo. */
-export async function sessionDevice(s: PatchHost, threadId: ThreadId) {
+export async function sessionDevice(s: PatchHost, threadId: ThreadId, minor: 1 | 3 = 1) {
   const cache = new SqliteThreadCache(join(s.dir, crypto.randomUUID() + ".sqlite"), "session");
   const operations = new Journal<ContextOperation>(),
     rounds = new Journal<Round>(),
@@ -23,7 +24,7 @@ export async function sessionDevice(s: PatchHost, threadId: ThreadId) {
       s.pair.owner,
       cache,
       {
-        minor: 1,
+        minor,
         installed() {
           const view = cache.read();
           for (const operation of Object.values(view.contextOperations ?? {}))
@@ -45,6 +46,7 @@ export async function sessionDevice(s: PatchHost, threadId: ThreadId) {
       rounds,
       todos,
       rpc: socket.client.rpc.bind(socket.client),
+      client: socket.client,
       async close() {
         await socket.close();
         cache.close();
@@ -59,7 +61,7 @@ export async function sessionDevice(s: PatchHost, threadId: ThreadId) {
  * A registration without a host secret is visible to the paired device as well as the local owner,
  * so the device can ask for the session operations that resolve this instance.
  */
-export async function shareInstance(s: PatchHost, requests: readonly string[]) {
+export async function shareInstance(s: PatchHost, requests: readonly string[] | AdvertisedActions) {
   const base = s.f.registration;
   const registration = {
     ...base,
@@ -85,10 +87,12 @@ export async function shareInstance(s: PatchHost, requests: readonly string[]) {
   return { configure, refreshed: await advertise(s, requests) };
 }
 /** Switch optional native methods on for the next probe and return the refreshed instance. */
-export async function advertise(s: PatchHost, requests: readonly string[]) {
+export async function advertise(s: PatchHost, requests: readonly string[] | AdvertisedActions) {
   writeFileSync(
     join(s.dir, "session-actions.json"),
-    JSON.stringify({ requests, notices: ["thread/tokenUsage/updated"] }),
+    JSON.stringify(
+      "notices" in requests ? requests : { requests, notices: ["thread/tokenUsage/updated"] },
+    ),
   );
   return accepted(
     (
