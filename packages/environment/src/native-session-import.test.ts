@@ -27,6 +27,7 @@ import { planSession } from "./session-preview";
 import { orderRows, visibleThreadRows } from "./thread-pass";
 import { readImportedSessionSource } from "./session-source";
 import { openWriter } from "./writer";
+import { settled } from "../../../tools/fixtures/settled";
 
 const instanceId = v.parse(ExecutorInstanceIdSchema, "codex-main");
 const command = (id: string) => v.parse(CommandIdSchema, id);
@@ -576,15 +577,17 @@ test(
         store.beforeCommit = (method) => {
           if (method === "executor.importNativeSession") throw Error("crash before commit");
         };
-        await expect(
-          imports.importNativeSession({
-            principal: actor,
-            commandId: command("crashed"),
-            projectId: id,
-            source: source(id, directory, file),
-            expectedBinding: null,
-          }),
-        ).rejects.toThrow("crash before commit");
+        expect(
+          await settled(
+            imports.importNativeSession({
+              principal: actor,
+              commandId: command("crashed"),
+              projectId: id,
+              source: source(id, directory, file),
+              expectedBinding: null,
+            }),
+          ),
+        ).toThrow("crash before commit");
         return id;
       });
       await withStore(state, async (store, actor) => {

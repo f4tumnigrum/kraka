@@ -138,8 +138,11 @@ export function threadWork<H extends object>(
     lifecycle?.previewRoutes,
   );
   const portDiscovery = new DevelopmentPortDiscovery(transaction);
-  // Stopping a parent also stops the delegated work it still owns and may still act on.
-  stops.recorded = (stop) => {
+  // Stopping a parent also stops the delegated work it still owns and may still act on. That
+  // holds for a stop someone asked for (S-THREAD-038). A stop the environment issues to hand an
+  // attempt over leaves the thread working, so its children stay.
+  stops.recorded = (stop, origin) => {
+    if (origin !== "principal") return;
     try {
       stopOwnedChildren({
         store: transaction,

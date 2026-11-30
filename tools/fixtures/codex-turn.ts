@@ -5,6 +5,7 @@ import { Journal } from "./route-network";
 import type { ExecutorTurnUpdate } from "@kraka/protocol";
 import { configureLocalOwner, launchWriter, accepted, productRoot } from "./first-send";
 import { connectFirstSend, fixtureActor } from "./first-send-client";
+import { refreshExecutor } from "./refresh-executor";
 import { fixture, sampleRequest } from "./replay-process";
 export type Profile = {
   kind?: "ready" | "early" | "history" | "logged-out" | "denied" | "mismatch";
@@ -170,7 +171,10 @@ export async function codexFixture(
               },
           expectedVersion,
         });
-      const refresh = () => client.send("executor.refresh", { projectId: project.id, instanceId });
+      const refresh = () =>
+        refreshExecutor({ projectId: project.id, instanceId }, () =>
+          connectFirstSend(stateDir, instance),
+        );
       const payload = { projectId: project.id, worktreeId: null, content: sampleRequest.input };
       let closing: Promise<void> | undefined;
       return {

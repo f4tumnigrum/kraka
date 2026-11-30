@@ -12,6 +12,7 @@ import { invite, approve } from "./fixtures/paired-project";
 import { openBrowserFixture, pin, phase, readInvites, snapshot } from "./fixtures/browser";
 import { ProjectIdSchema } from "@kraka/protocol";
 import * as v from "valibot";
+import { settled } from "./fixtures/settled";
 
 export { startBrowserFixture } from "./fixtures/browser";
 const group = process.env.KRAKA_BROWSER_CASES ?? (routedEnabled ? "routed" : "native");
@@ -409,7 +410,7 @@ if (!routedEnabled) {
     const route = JSON.parse(await f.route());
     expect(route[0].gateway).toBe("10.78.42.2");
     await f.disconnect();
-    await expect(f.route()).rejects.toThrow();
+    expect(await settled(f.route())).toThrow();
     const failure = await f.page.evaluate(
       async ({ identity, origin }) => {
         const path = "/assets/browser-host.js",
@@ -602,7 +603,7 @@ if (!routedEnabled) {
       },
     });
     try {
-      await expect(f.page.goto(`https://kraka.test:${server.port}`)).rejects.toThrow(
+      expect(await settled(f.page.goto(`https://kraka.test:${server.port}`))).toThrow(
         "ERR_CERT_AUTHORITY_INVALID",
       );
       expect(pages).toBe(0);

@@ -20,6 +20,7 @@ import { SubscriptionSession } from "../../packages/client-runtime/src/subscript
 import { utf8 } from "../../packages/daemon/src/flow-socket";
 import { entry, terminate, within, withState } from "../fixtures/replay-process";
 import { transfer } from "../stream-flow-bench";
+import { rejection } from "../fixtures/settled";
 
 const root = join(import.meta.dir, "../..");
 test("the business client distinguishes expired, unknown and revoked keys", () => {
@@ -132,7 +133,7 @@ test("1. the ordinary RPC waits for configuration and the thread waits for its s
     const c = await connect("desktop", { gates: [config, page, seal], deferOpen: true });
     await config.armed();
     const command = c.session.request("access.listSessions", {});
-    await expect(c.client.rpc(command)).rejects.toBeInstanceOf(EnvironmentRpcUnavailableError);
+    expect(await rejection(c.client.rpc(command))).toBeInstanceOf(EnvironmentRpcUnavailableError);
     expect(c.dispatches()).toBe(0);
     config.release(c.remote);
     await c.wait(() => ready(c), "configuration");

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { withState } from "./fixtures/replay-process";
 import { compare } from "./perf-compare";
 import { alternateBlocks } from "./perf-pair";
+import { settled } from "./fixtures/settled";
 
 function rename(role: "baseline" | "candidate", median: number, p99: number) {
   const summary = { series: "single", unit: "ms", count: 100, median, p99, min: median, max: p99 };
@@ -225,14 +226,16 @@ test("paired sampling alternates completed blocks and releases the other side af
   await alternateBlocks(blocks("A", 3), blocks("B", 3));
   expect(order).toEqual(["A1", "B1", "A2", "B2", "A3", "B3"]);
   order.length = 0;
-  await expect(
-    alternateBlocks(
-      async (next) => {
-        await blocks("A", 1)(next);
-        throw Error("broken baseline");
-      },
-      blocks("B", 3),
+  expect(
+    await settled(
+      alternateBlocks(
+        async (next) => {
+          await blocks("A", 1)(next);
+          throw Error("broken baseline");
+        },
+        blocks("B", 3),
+      ),
     ),
-  ).rejects.toThrow("broken baseline");
+  ).toThrow("broken baseline");
   expect(order).toEqual(["A1", "B1", "B2", "B3"]);
 }, 30000);

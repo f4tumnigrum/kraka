@@ -15,6 +15,7 @@ import { threadFixture, turnRows } from "../fixtures/thread-resume";
 import { choices, todoFor } from "../fixtures/todo";
 import { browserProfiles, type AttentionFixture } from "../fixtures/attention-browser";
 import { within } from "../fixtures/replay-process";
+import { settled } from "../fixtures/settled";
 
 async function cli(f: AttentionFixture): Promise<ListReading> {
   const child = Bun.spawn(
@@ -380,7 +381,7 @@ test("3. S-STATE-052 holds the new seal and verifies a displaced unchanged row o
         ...Array.from({ length: 28 }, (_, i) => id(27 - i)),
       ]);
       expect(rest.next).toBeNull();
-      await expect(reconnect.client.earlier(fetched.through, previous.next)).rejects.toThrow(
+      expect(await settled(reconnect.client.earlier(fetched.through, previous.next))).toThrow(
         "cursorExpired",
       );
     } finally {

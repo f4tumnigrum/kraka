@@ -8,6 +8,7 @@ import dropScenario from "../../fixtures/scenarios/dropping-an-unknown-input-kee
 import heldScenario from "../../fixtures/scenarios/human-queue-waits-for-release-after-restart.json";
 import { accepted } from "../fixtures/first-send";
 import { withInputPeer } from "../fixtures/input-recovery";
+import { settled } from "../fixtures/settled";
 
 function scenarioPhase(fixture: unknown, after: string, id: string) {
   const match = v
@@ -189,7 +190,7 @@ test(
           content: { ...f.writer.payload.content, text: "steer" },
         };
         writeFileSync(marker, "");
-        await expect(f.client.send("input.steer", payload, key)).rejects.toThrow();
+        expect(await settled(f.client.send("input.steer", payload, key))).toThrow();
         rmSync(marker);
         await f.reconnect();
         const original = f.writer.receipt(key)!;
@@ -227,7 +228,7 @@ test(
         marker = join(f.stateDir, "lose-" + key);
       const payload = { threadId: a.threadId, content: f.writer.payload.content };
       writeFileSync(marker, "");
-      await expect(f.client.send("input.send", payload, key)).rejects.toThrow();
+      expect(await settled(f.client.send("input.send", payload, key))).toThrow();
       rmSync(marker);
       await f.reconnect();
       const saved = f.writer.receipt(key)!;

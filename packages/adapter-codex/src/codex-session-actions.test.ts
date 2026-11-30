@@ -29,6 +29,7 @@ import {
   translateCompactionFrame,
   type CodexTurnState,
 } from "./translate";
+import { settled } from "../../../tools/fixtures/settled";
 
 const id = (text: string) => v.parse(NativeRootTurnIdSchema, text);
 const session = v.parse(NativeSessionIdSchema, "thread-source"),
@@ -179,10 +180,10 @@ test("The selected turn is included in the fork.", async () => {
   expect(native.writes()).toHaveLength(2);
 
   // An absent, repeated or still running boundary is refused before any native write.
-  await expect(forkCodex(source, id("turn-9"), true)).rejects.toThrow("not an ended turn");
+  expect(await settled(forkCodex(source, id("turn-9"), true))).toThrow("not an ended turn");
   expect(native.calls.filter((c) => c.method === "thread/turns/list").length).toBeGreaterThan(0);
   const repeated = nativeThreads(["turn-1", "turn-2", "turn-2"]);
-  await expect(forkCodex(repeated.handle(), id("turn-2"), true)).rejects.toThrow("Ambiguous");
+  expect(await settled(forkCodex(repeated.handle(), id("turn-2"), true))).toThrow("Ambiguous");
   expect(
     await revertCodex(repeated.handle(), [id("turn-2")], 0, false, () => true, true),
   ).toMatchObject({ outcome: "failed", wrote: false });

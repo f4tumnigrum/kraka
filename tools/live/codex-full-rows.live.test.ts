@@ -1,4 +1,4 @@
-// Live cases 2; required groups ["1.", "2."]
+// Live cases 3; required groups ["1.", "2.", "3."]
 // Live junit codex-full-rows.xml
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -249,6 +249,103 @@ test(
           { taskId: "turn-of-thread-child", run: "thread-child", state: "completed" },
         ]);
         expect(activity.workflows).toEqual([]);
+      } finally {
+        await device.close();
+      }
+    }),
+  120000,
+);
+
+test(
+  "3. A plan Codex updates during a round is read back and found by its text (S-STATE-053)",
+  () =>
+    patchCase(async (s) => {
+      const { refreshed } = await shareInstance(s, actions);
+      expect(refreshed.snapshot?.matrix.updatePlan).toEqual({ kind: "native" });
+      const first = await s.start("command");
+      const device = await sessionDevice(s, first.threadId);
+      try {
+        const search = async (words: string) =>
+          accepted(
+            await device.rpc("thread.search", {
+              query: { kind: "timeline", threadId: first.threadId, text: words },
+              continuation: null,
+            }),
+            "threadSearch",
+          ).page;
+        const plans = (page: Awaited<ReturnType<typeof search>>) =>
+          page.hits.flatMap((hit) =>
+            hit.kind === "timeline" && hit.field === "plan" ? [hit] : [],
+          );
+        expect(plans(await search("Pick a color"))).toEqual([]);
+        // The peer reports the plan, repeats it unchanged, then completes its second step.
+        const from = s.events.items.length;
+        s.action(first.turn.handle, "plan");
+        await s.event("plan", from);
+        s.action(first.turn.handle, "finish");
+        await device.rounds.until(
+          (r) => r.id === first.roundId && r.attempt.phase.kind === "finished",
+        );
+
+        // Any step's text finds the one plan of this attempt, on this thread.
+        const found = await search("PICK a color");
+        expect(found.coverage).toBe("complete");
+        const [hit, ...others] = plans(found);
+        if (!hit) throw Error("The plan was not found by its text");
+        expect(others).toEqual([]);
+        expect(hit).toMatchObject({
+          // The searched text is the whole plan, one step per line, so one step is a part of it.
+          quality: "substring",
+          snippet: "Read the label\nPick a color\nWrite it down",
+          locator: {
+            kind: "plan",
+            itemId: first.attemptId,
+            sourceThreadId: first.threadId,
+            viewingThreadId: first.threadId,
+          },
+        });
+        expect(plans(await search("Write it down")).map((h) => h.locator)).toEqual([hit.locator]);
+        expect(plans(await search("a step nobody planned"))).toEqual([]);
+
+        // The hit opens at the position of the first report and carries the last list.
+        const location = accepted(
+          await device.rpc("thread.locateHit", { locator: hit.locator }),
+          "threadHitLocated",
+        ).location;
+        if (location.kind !== "located" || location.item.kind !== "plan")
+          throw Error("The plan hit did not open as a plan");
+        expect(location.position).toBe(hit.locator.createdPosition);
+        expect<unknown>(location.item.plan).toEqual({
+          id: first.attemptId,
+          threadId: first.threadId,
+          roundId: first.roundId,
+          // Steps are numbered by position. The repeat was no change, so two reports made two versions.
+          items: [
+            { id: "1", text: "Read the label", state: "complete" },
+            { id: "2", text: "Pick a color", state: "complete" },
+            { id: "3", text: "Write it down", state: "pending" },
+          ],
+          createdPosition: hit.locator.createdPosition,
+          version: "2",
+        });
+        expect(hit.locator.observedVersion).toBe(location.item.plan.version);
+
+        // A second round reports its own plan. The first one keeps its place and its content.
+        const since = s.events.items.length;
+        const next = accepted((await s.input(first.threadId, "command")).receipt, "inputScheduled");
+        const turn = await s.event("turn", since);
+        s.action(turn.handle, "plan");
+        await s.event("plan", since);
+        s.action(turn.handle, "finish");
+        await device.rounds.until(
+          (r) => r.id === next.roundId && r.attempt.phase.kind === "finished",
+        );
+        const both = plans(await search("Pick a color")).map((h) => h.locator);
+        expect(both.map((l) => l.itemId)).toEqual([first.attemptId, next.attemptId]);
+        expect(both[0]).toEqual(hit.locator);
+        expect(BigInt(both[1]?.createdPosition ?? "0")).toBeGreaterThan(
+          BigInt(hit.locator.createdPosition),
+        );
       } finally {
         await device.close();
       }

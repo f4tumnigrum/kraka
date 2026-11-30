@@ -84,6 +84,8 @@ export function checkoutMoveDriver({
           commandId: stop.commandId,
           payload: { threadId, attemptId: stop.attemptId },
         },
+        // Nobody stopped this thread: it carries on in the target, and so does what it delegated.
+        "handoff",
       );
     } catch (error) {
       // The attempt then runs to its own end. The next one still opens only after it.

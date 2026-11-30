@@ -36,11 +36,18 @@ const clock = {
   },
 };
 export type StopClock = typeof clock;
+/**
+ * Who a stop came from. "principal" is a stop someone asked for: a user on a device, or an
+ * executor through its tools. "handoff" is one the environment issues itself to end an attempt
+ * whose thread carries on, as when the thread's checkout moves. Kept in memory only: it decides
+ * what happens in the transaction that records the stop and is not part of the stored result.
+ */
+export type StopOrigin = "principal" | "handoff";
 export class OrdinaryStops {
   private closed = false;
   readonly endpoints = new Map<AttemptId, Endpoint>();
   /** Runs once in the transaction that first records a stop, before its receipt is stored. */
-  recorded?: (stop: StopResult) => void;
+  recorded?: (stop: StopResult, origin: StopOrigin) => void;
   private timers = new Map<string, () => void>();
   constructor(
     private store: FirstSendStore,
@@ -138,7 +145,11 @@ export class OrdinaryStops {
     };
     this.timers.set(key, this.time.after(ms, check));
   }
-  command(ctx: FirstSendContext, cmd: StopCommand): CommandReceipt {
+  command(
+    ctx: FirstSendContext,
+    cmd: StopCommand,
+    origin: StopOrigin = "principal",
+  ): CommandReceipt {
     const { threadId } = cmd.payload,
       target = { kind: "thread" as const, threadId };
     const reject = (kind: "invalidState" | "notFound" | "unsupported" | "idConflict") => ({
@@ -203,7 +214,7 @@ export class OrdinaryStops {
         JSON.stringify(record),
       ]);
       if (!this.end(record) && endpoint) dispatch.push({ record, endpoint });
-      this.recorded?.(record);
+      this.recorded?.(record, origin);
       return { kind: "actionAccepted" };
     });
     const send = () => {
