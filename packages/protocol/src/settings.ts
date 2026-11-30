@@ -4,6 +4,7 @@ import * as v from "valibot";
 import {
   DeviceIdSchema,
   EnvironmentIdSchema,
+  ExecutorInstanceIdSchema,
   ObjectVersionSchema,
   ProjectIdSchema,
   WorktreeIdSchema,
@@ -73,6 +74,22 @@ export const WorktreeBranchNamingSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("fixedPrefix"), prefix: branchPrefix }),
 ]);
 export const WorktreeSubmodulesSchema = v.picklist(["none", "topLevel", "recursive"]);
+/** The purposes a writing model can be selected for. Each has its own setting and its own route. */
+export const WRITING_TASKS = [
+  "threadTitle",
+  "commitMessage",
+  "pullRequestText",
+  "transcriptCleanup",
+] as const;
+export const WritingTaskSchema = v.picklist(WRITING_TASKS);
+export type WritingTask = v.InferOutput<typeof WritingTaskSchema>;
+/** One instance, one of its models and that model's typed options. Null in a setting means no target. */
+export const WritingModelSelectionSchema = v.strictObject({
+  instanceId: ExecutorInstanceIdSchema,
+  modelId: v.pipe(v.string(), v.minLength(1)),
+  options: v.record(v.string(), v.union([v.string(), v.number(), v.boolean()])),
+});
+export type WritingModelSelection = v.InferOutput<typeof WritingModelSelectionSchema>;
 export type WorktreeLocation = v.InferOutput<typeof WorktreeLocationSchema>;
 export type WorktreeBranchNaming = v.InferOutput<typeof WorktreeBranchNamingSchema>;
 export type WorktreeSubmodules = v.InferOutput<typeof WorktreeSubmodulesSchema>;
@@ -166,6 +183,14 @@ function deviceField<const K extends string, S extends v.GenericSchema>(
   });
   return { ...definition, targets: [device] as const, lockable: false as const, row, edit };
 }
+/** An environment default with project overrides. No repository declaration, lock or organization default. */
+function writingModelField<const K extends string>(name: K) {
+  return remoteField(name, v.nullable(WritingModelSelectionSchema), null, [environment, project], {
+    repository: false,
+    lockable: false,
+    organizationDefault: false,
+  });
+}
 export const deviceSettings = [
   deviceField("fontSize", v.pipe(v.number(), v.safeInteger(), v.minValue(1), v.maxValue(256)), 16),
 ] as const;
@@ -210,7 +235,18 @@ export const remoteSettings = [
     [environment, project, checkout],
     { repository: true, lockable: false, organizationDefault: false },
   ),
+  writingModelField("threadTitleModel"),
+  writingModelField("commitMessageModel"),
+  writingModelField("pullRequestTextModel"),
+  writingModelField("transcriptCleanupModel"),
 ] as const;
+/** The purpose alone fixes which setting a writing request reads. */
+export const WRITING_MODEL_SETTINGS = {
+  threadTitle: "threadTitleModel",
+  commitMessage: "commitMessageModel",
+  pullRequestText: "pullRequestTextModel",
+  transcriptCleanup: "transcriptCleanupModel",
+} as const satisfies Record<WritingTask, (typeof remoteSettings)[number]["name"]>;
 
 export const DeviceSettingRowSchema = v.variant(
   "field",
@@ -296,6 +332,8 @@ export function sameSettingChoice(
     b = right.value;
   if (a === b) return true;
   if (a === null || b === null || typeof a !== "object" || typeof b !== "object") return false;
+  if ("instanceId" in a || "instanceId" in b)
+    return "instanceId" in a && "instanceId" in b && sameWritingModelSelection(a, b);
   switch (a.kind) {
     case "modelRates":
       return b.kind === "modelRates" && canonicalJson(a) === canonicalJson(b);
@@ -307,6 +345,15 @@ export function sameSettingChoice(
     case "fixedPrefix":
       return b.kind === "fixedPrefix" && a.prefix === b.prefix;
   }
+}
+
+/** Option order is not part of a selection. A string "1" and a number 1 are different option values. */
+export function sameWritingModelSelection(a: WritingModelSelection, b: WritingModelSelection) {
+  return (
+    a.instanceId === b.instanceId &&
+    a.modelId === b.modelId &&
+    canonicalJson(a.options) === canonicalJson(b.options)
+  );
 }
 
 export function sameSettingTarget(a: RemoteSettingTarget, b: RemoteSettingTarget): boolean {
@@ -322,6 +369,8 @@ export function sameSettingTarget(a: RemoteSettingTarget, b: RemoteSettingTarget
 }
 
 export const settingSchemas = {
+  WritingTask: WritingTaskSchema,
+  WritingModelSelection: WritingModelSelectionSchema,
   WorktreeLocation: WorktreeLocationSchema,
   WorktreeBranchNaming: WorktreeBranchNamingSchema,
   WorktreeSubmodules: WorktreeSubmodulesSchema,

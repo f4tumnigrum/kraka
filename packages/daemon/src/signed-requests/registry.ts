@@ -21,6 +21,7 @@ import { forgePulls } from "./forge-pulls";
 import { settings } from "./settings";
 import { preview } from "./preview";
 import { upgrade } from "./upgrade";
+import { writing } from "./writing";
 import type { Request, RequestContext } from "./context";
 import type { CommandReceipt } from "@kraka/protocol";
 
@@ -149,6 +150,7 @@ const routes = new Map<
   route("todo.readSecretReceipt", todo),
   route("todo.submitSecret", todo),
   route("tool.readActivity", subscription),
+  route("writing.generate", writing),
 ]);
 export function dispatch(req: Request, c: RequestContext) {
   const handler = routes.get(req.method);

@@ -27,6 +27,7 @@ import type {
   ContextOperationObservation,
   TodoAnswer,
   TodoRequestBody,
+  WritingTask,
 } from "@kraka/protocol";
 
 import {
@@ -244,7 +245,16 @@ type ServiceCommand =
         };
       }
     >
-  | Service<"generateText", { kind: "generateText"; prompt: string }>
+  | Service<
+      "generateText",
+      {
+        kind: "generateText";
+        prompt: string;
+        /** The purpose the text is for. The adapter must not fall back to a session's model. */
+        task: WritingTask;
+        model: SessionSetup["model"];
+      }
+    >
   | Service<"changeModel", { kind: "changeModel"; model: SessionSetup["model"] }>
   | Service<
       "setModelOptions",

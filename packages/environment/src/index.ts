@@ -197,6 +197,23 @@ export {
 } from "./worktree-worker";
 export * from "./worktrees";
 export * from "./writer";
+export {
+  WritingOperations,
+  admitsWritingPermit,
+  checkWritingInstance,
+  readWritingDraft,
+  readWritingOperation,
+  readWritingReply,
+  writingPermit,
+  writingPrompt,
+  type TextCommand,
+  type TextPermit,
+  type WritingDraft,
+  type WritingHost,
+  type WritingInstance,
+  type WritingOperation,
+  type WritingRequest,
+} from "./writing";
 export { turnContent } from "./turn-content";
 export {
   serviceManager,

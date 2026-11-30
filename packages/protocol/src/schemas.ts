@@ -170,6 +170,7 @@ import { attentionSchemas } from "./attention";
 import { checkpointSchemas } from "./checkpoints";
 import { terminalSchemas } from "./terminal";
 import { worktreeSchemas } from "./worktrees";
+import { writingSchemas } from "./writing";
 import {
   BranchCheckoutSchema,
   BranchCreateSchema,
@@ -276,6 +277,7 @@ export const protocolSchemas = {
   AccountQuotaSnapshot: AccountQuotaSnapshotSchema,
   UsageBucket: UsageBucketSchema,
   ...settingSchemas,
+  ...writingSchemas,
   ...attentionSchemas,
   ExecutorCapabilities: ExecutorCapabilitiesSchema,
   InstancePermission: InstancePermissionSchema,

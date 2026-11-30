@@ -1,0 +1,16 @@
+import { recoverWritingOperations, writingTables } from "../writing";
+import type { StoreFeature } from "./types";
+export const writing = {
+  schema: {
+    order: 36,
+    run(db) {
+      db.exec(writingTables);
+    },
+  },
+  initialize: {
+    order: 80,
+    run(store) {
+      recoverWritingOperations(store);
+    },
+  },
+} satisfies StoreFeature;
