@@ -26,7 +26,8 @@ export type Fault =
   | "resume"
   | "recovery"
   | "scheduled-tasks"
-  | "settings";
+  | "settings"
+  | "worktree-lifecycle";
 export function launchWriter(
   stateDir: string,
   root: string,
@@ -34,6 +35,7 @@ export function launchWriter(
   recording = join(root, fixture),
   ipc?: (message: unknown) => void,
   executable?: string,
+  env?: Record<string, string>,
 ) {
   const argv =
     point === "codex-cli"
@@ -53,6 +55,8 @@ export function launchWriter(
       stdout: "pipe",
       stderr: "pipe",
       ...(ipc || point !== "codex" ? { ipc: ipc ?? (() => {}) } : {}),
+      // Bun gives a child the original environment unless one is passed explicitly.
+      ...(env && { env: { ...process.env, ...env } }),
     },
   );
   const { tail: stderrTail, drained: stderr } = captureStderr(child.stderr);

@@ -10,6 +10,7 @@ import { recovery } from "./writer-scenarios/recovery";
 import { resume } from "./writer-scenarios/resume";
 import { scheduledTasks } from "./writer-scenarios/scheduled-tasks";
 import { settings } from "./writer-scenarios/settings";
+import { worktreeLifecycle } from "./writer-scenarios/worktree-lifecycle";
 import type { Scenario } from "./writer-scenarios/fixture";
 const scenarios = new Map<string, Scenario>([
   ["activity-ledger", resume],
@@ -18,6 +19,7 @@ const scenarios = new Map<string, Scenario>([
   ["resume", resume],
   ["scheduled-tasks", scheduledTasks],
   ["settings", settings],
+  ["worktree-lifecycle", worktreeLifecycle],
 ]);
 if (process.argv[2] === worktreeWorkerCommand) {
   await runWorktreeWorker(process.argv[3]);

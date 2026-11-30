@@ -150,6 +150,8 @@ export function acceptFirstInput({
               generation: project.root.generation,
             };
       if (!directory) return reject(commandId, "invalidState");
+      // Only the thread that claims a new checkout waits for its preparation.
+      const held = "ownerThreadId" in directory && directory.ownerThreadId === threadId;
       const thread = v.parse(ThreadSchema, {
         id: threadId,
         projectId,
@@ -174,8 +176,7 @@ export function acceptFirstInput({
         },
         directory,
       });
-      if (worktreeId === null && !transaction.directory(thread))
-        return reject(commandId, "invalidState");
+      if (!held && !transaction.directory(thread)) return reject(commandId, "invalidState");
 
       claim.commit();
       const message = v.parse(MessageSchema, {
@@ -197,7 +198,7 @@ export function acceptFirstInput({
         attempt: {
           attemptId: crypto.randomUUID(),
           deliveryId: crypto.randomUUID(),
-          phase: { kind: "filed", gate: worktreeId === null ? "eligible" : "held" },
+          phase: { kind: "filed", gate: held ? "held" : "eligible" },
         },
       });
       transaction.sync.record([
@@ -218,7 +219,7 @@ export function acceptFirstInput({
         .run(round.id, JSON.stringify(round));
       transaction.db
         .query("INSERT INTO deliveries VALUES(?,?,?,NULL)")
-        .run(deliveryId, round.id, Number(worktreeId === null));
+        .run(deliveryId, round.id, Number(!held));
       return {
         kind: "threadStarted",
         threadId: thread.id,

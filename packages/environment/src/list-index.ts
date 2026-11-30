@@ -151,6 +151,8 @@ export class ListIndex {
     for (const row of rows) {
       if (!canRead(row.source)) continue;
       const thread = v.parse(ThreadSchema, JSON.parse(row.thread));
+      // A deleted thread leaves every list. Its history stays readable by ID.
+      if (thread.deletedAt !== undefined) continue;
       const lifecycle = thread.lifecycle ?? active;
       const summary = {
         threadId: thread.id,

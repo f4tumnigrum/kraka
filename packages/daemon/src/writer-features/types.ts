@@ -4,7 +4,7 @@ export interface RecoveryContext {
   store: FirstSendStore;
   replay: boolean;
   inspections: Map<ThreadId, Round[]>;
-  resume(claim: Managed): unknown;
+  resume(claim: Managed, retry?: boolean): unknown;
   schedule(thread: ThreadId, command: CommandId): void;
   access: Awaited<ReturnType<typeof import("../access").openAccessHost>>;
   executors: import("../executor-instances").ExecutorInstances;

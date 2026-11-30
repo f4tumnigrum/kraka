@@ -18,7 +18,10 @@ import {
   type SettingRead,
   type SettingReadback,
   type SettingRow,
+  type SettingValue,
   type SettingWrite,
+  type ProjectId,
+  type WorktreeId,
 } from "@kraka/protocol";
 
 /** One committed view. Each (target, field) has at most one current row, including a reset tombstone. */
@@ -201,6 +204,52 @@ export function applySettingWrite(
       kind: "accepted",
       commandId,
       result: { kind: "settingSaved", supportedFields, readback },
+    },
+  };
+}
+
+export type WorktreeSettings = {
+  [K in "worktreeLocation" | "worktreeBranchNaming" | "worktreeSubmodules"]: SettingValue<K>;
+};
+/** The three choices of a new claim, read from one snapshot. Location belongs to the environment. Naming and submodules follow the project and the selected source checkout. */
+export function readWorktreeSettings(
+  snapshot: SettingsSnapshot,
+  source: { projectId: ProjectId; checkout?: WorktreeId | null },
+) {
+  const environment = { kind: "environment", environmentId: snapshot.environmentId },
+    project = { ...environment, kind: "project", projectId: source.projectId },
+    checkout = source.checkout
+      ? { ...project, kind: "checkout", worktreeId: source.checkout }
+      : null;
+  const read = (field: keyof WorktreeSettings) =>
+    readSetting(
+      snapshot,
+      v.parse(SettingReadSchema, {
+        field,
+        target: field === "worktreeLocation" ? environment : project,
+        checkout: field === "worktreeLocation" ? null : checkout,
+      }),
+    );
+  const location = read("worktreeLocation"),
+    naming = read("worktreeBranchNaming"),
+    modules = read("worktreeSubmodules");
+  if (
+    location?.field !== "worktreeLocation" ||
+    naming?.field !== "worktreeBranchNaming" ||
+    modules?.field !== "worktreeSubmodules"
+  )
+    return null;
+  const settings: WorktreeSettings = {
+    worktreeLocation: location.effective.value,
+    worktreeBranchNaming: naming.effective.value,
+    worktreeSubmodules: modules.effective.value,
+  };
+  return {
+    settings,
+    sources: {
+      worktreeLocation: location.effective.source,
+      worktreeBranchNaming: naming.effective.source,
+      worktreeSubmodules: modules.effective.source,
     },
   };
 }
