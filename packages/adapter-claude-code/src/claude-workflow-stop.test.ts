@@ -1,26 +1,17 @@
 import { test, expect, beforeAll, afterAll } from "bun:test";
 import { generateKeyPairSync, verify } from "node:crypto";
-import { realpathSync } from "node:fs";
-import { mkdir, mkdtemp } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import * as v from "valibot";
 import {
-  AttemptIdSchema,
   CAPABILITY_IDS,
   ContextOperationSchema,
   DeliveryIdSchema,
-  ExecutorInstanceIdSchema,
-  MessageIdSchema,
-  NativeRootTurnIdSchema,
   NativeSessionIdSchema,
-  ProjectIdSchema,
   RoundIdSchema,
-  ThreadIdSchema,
   canonicalJson,
-  type CapabilityId,
   type ContextOperation,
-  type NativeSessionId,
   type WorkflowActivity,
 } from "@kraka/protocol";
 import {
@@ -28,159 +19,31 @@ import {
   observeMember,
   transitionContextOperation,
   type AdapterCommand,
-  type AdapterEventPayload,
 } from "@kraka/environment";
-import { claudePeerControl } from "../../../tools/fixtures/claude-peer-control";
+import {
+  buildClaudeAdapterPeer,
+  claudeAdapterSite,
+  delivery,
+  instance,
+  permit,
+  savedClaudeText,
+  task,
+  threadId,
+  type Context,
+} from "../../../tools/fixtures/claude-adapter-site";
 import { claudeWorkflowIds as ids } from "../../../tools/fixtures/claude-workflow-peer";
 import { removeFixtureState } from "../../../tools/fixtures/replay-process";
-import { Journal } from "../../../tools/fixtures/route-network";
-import { createClaudeCodeAdapter } from "./adapter";
 
 let dir: string, executable: string;
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), "kraka-claude-workflow-"));
-  executable = join(dir, process.platform === "win32" ? "peer.exe" : "peer");
-  const child = Bun.spawn(
-    [
-      process.execPath,
-      "build",
-      "--compile",
-      resolve(import.meta.dir, "../../../tools/fixtures/claude-cli-peer.ts"),
-      "--outfile",
-      executable,
-    ],
-    { stdout: "ignore", stderr: "pipe" },
-  );
-  const [code, error] = await Promise.all([child.exited, new Response(child.stderr).text()]);
-  if (code !== 0) throw Error(error);
+  executable = await buildClaudeAdapterPeer(dir);
 }, 60000);
 afterAll(async () => {
   if (dir) await removeFixtureState(dir);
 }, 60000);
 
-const instance = {
-  family: "claude-code",
-  instanceId: v.parse(ExecutorInstanceIdSchema, "claude-workflow-test"),
-} as const;
-const threadId = v.parse(ThreadIdSchema, "thread-one");
-const delivery = () => v.parse(DeliveryIdSchema, crypto.randomUUID());
-const task = (id: string) => v.parse(NativeRootTurnIdSchema, id);
-function permit<C extends CapabilityId>(capability: C) {
-  return { ...instance, capabilityVersion: 1, capability, support: { kind: "native" as const } };
-}
-type Children = Extract<AdapterEventPayload, { kind: "childChanged" }>;
-type Context = Extract<AdapterEventPayload, { kind: "contextOperation" }>;
-
-/** One account, one project directory and one control channel. Every query of a case opens here. */
-async function site(scenario: "workflow" | "history") {
-  const control = claudePeerControl();
-  const cwd = await mkdtemp(join(dir, "project-")),
-    config = join(cwd, "account");
-  await mkdir(config);
-  const adapter = (extra: Record<string, string> = {}, commands = ["compact", "clear"]) =>
-    createClaudeCodeAdapter({
-      executable,
-      commands,
-      environment: {
-        CLAUDE_CONFIG_DIR: config,
-        KRAKA_CLAUDE_PEER: control.url,
-        KRAKA_CLAUDE_CASE: scenario,
-        ...extra,
-      },
-    });
-  const live = new Set<() => Promise<void>>();
-  async function open(resume: NativeSessionId | null = null, using = adapter()) {
-    const attemptId = v.parse(AttemptIdSchema, crypto.randomUUID());
-    const opened = await using.open({
-      instance,
-      resume,
-      attemptId,
-      setup: {
-        workingDirectory: cwd,
-        additionalDirectories: [],
-        model: { id: "claude-sonnet-4-6", options: {} },
-        permission: { selected: "ask", ceiling: "ask" },
-        environment: {},
-      },
-    });
-    if (opened.kind !== "ok") throw Error(JSON.stringify(opened));
-    const session = opened.value,
-      native = session.handle.binding.nativeSessionId;
-    const events = new Journal<AdapterEventPayload>();
-    const reader = (async () => {
-      for await (const event of using.events(session, null)) events.push(event.payload);
-    })();
-    const close = async () => {
-      if (!live.delete(close)) return;
-      await using.close(session, "shutdown");
-      await reader;
-    };
-    live.add(close);
-    const wait = async <K extends AdapterEventPayload["kind"]>(
-      kind: K,
-      match: (event: Extract<AdapterEventPayload, { kind: K }>) => boolean = () => true,
-    ) => {
-      const narrowed = (p: AdapterEventPayload): p is Extract<AdapterEventPayload, { kind: K }> =>
-        p.kind === kind;
-      const event = await events.until(
-        (p) => p.kind === "sessionLost" || (narrowed(p) && match(p)),
-      );
-      if (!narrowed(event)) throw Error(JSON.stringify(event));
-      return event;
-    };
-    async function send(text: string) {
-      const id = v.parse(MessageIdSchema, crypto.randomUUID()),
-        deliveryId = delivery();
-      const sent = await using.invoke(session, permit("submitTextInput"), {
-        kind: "deliverInput",
-        capability: "submitTextInput",
-        attemptId,
-        deliveryId,
-        input: { id, text, references: [], attachments: [] },
-      });
-      expect(sent).toEqual({ kind: "ok", value: { kind: "written", deliveryId } });
-      return task(id);
-    }
-    const children = () => events.items.filter((p): p is Children => p.kind === "childChanged");
-    return {
-      adapter: using,
-      session,
-      handle: session.handle,
-      native,
-      events,
-      wait,
-      send,
-      close,
-      children,
-      attemptId,
-    };
-  }
-  return {
-    control,
-    cwd,
-    config,
-    adapter,
-    open,
-    /** One completed round in a query of its own, as a later resume finds it saved. */
-    async round(text: string, resume: NativeSessionId | null = null) {
-      const query = await open(resume);
-      try {
-        const root = await query.send(text);
-        await query.wait("roundEnded");
-        return { root, native: query.native };
-      } finally {
-        await query.close();
-      }
-    },
-    async close() {
-      try {
-        for (const close of [...live]) await close();
-      } finally {
-        await control.close();
-      }
-    },
-  };
-}
+const site = (scenario: "workflow" | "history") => claudeAdapterSite(executable, dir, scenario);
 type StopChild = Extract<AdapterCommand, { kind: "service"; capability: "stopRound" }>;
 const stopChild = (childId: string, run?: string): StopChild => ({
   kind: "service",
@@ -322,25 +185,7 @@ test("A member that finished before the stop keeps its result", async () => {
   }
 }, 60000);
 
-async function saved(s: Awaited<ReturnType<typeof site>>, session: NativeSessionId) {
-  const page = await s.adapter().invoke(instance, permit("readHistory"), {
-    kind: "service",
-    capability: "readHistory",
-    deliveryId: delivery(),
-    request: {
-      kind: "discover",
-      instance,
-      credentialVersion: null,
-      projectId: v.parse(ProjectIdSchema, "project"),
-      canonicalDirectory: realpathSync.native(s.cwd),
-      cursor: null,
-      session,
-    },
-  });
-  if (page.kind !== "ok" || page.value.result.kind !== "messages")
-    throw Error(JSON.stringify(page));
-  return page.value.result.messages.map((m) => m.text);
-}
+const saved = savedClaudeText;
 const rewind = (roots: readonly string[], keep: number, inspectOnly = false) => ({
   kind: "rewind" as const,
   capability: "rollbackRounds" as const,
@@ -633,43 +478,23 @@ test("All 46 rows are published and a narrowed session keeps the basic turn", as
     expect(CAPABILITY_IDS).toHaveLength(46);
     const kinds = (kind: string) =>
       CAPABILITY_IDS.filter((key) => full.value.matrix[key].kind === kind);
-    expect(kinds("native")).toEqual([
-      "startSession",
-      "resumeSessionAfterProcessExit",
-      "submitTextInput",
-      "streamResponse",
-      "reportToolActivity",
-      "reportRoundEnd",
-      "reportFileChanges",
-      "stopRound",
-      "requestCommandApproval",
-      "requestFileApproval",
-      "answerApprovalChoices",
-      "selectPermissionMode",
-      "forkAtRound",
-      "rollbackRounds",
-      "compactContext",
-      "clearSession",
-      "readHistory",
-      "reportChildWork",
-      "isolateAccounts",
-      "declareTransport",
-      "negotiateProtocol",
-      "provideTools",
-      "configureWorkspace",
-      "configureEnvironment",
-    ]);
-    // The one substitute names what a restart loses. Every unavailable row gives its own reason.
+    // Every row the Claude design lists as native is driven by this package. Two rows are not.
+    expect(kinds("unsupported")).toEqual(["startLogin", "declareTerms"]);
     expect(kinds("substitute")).toEqual(["resumeSessionAfterHostRestart"]);
+    expect(kinds("native")).toHaveLength(43);
     const reasons = CAPABILITY_IDS.flatMap((key) => {
       const row = full.value.matrix[key];
       return row.kind === "native" ? [] : [row.reason];
     });
-    expect(reasons).toHaveLength(22);
     expect(reasons.every((reason) => reason.length > 20)).toBe(true);
     expect(canonicalJson(full.value.matrix.resumeSessionAfterHostRestart)).toContain(
       "pending approvals are not taken over",
     );
+    expect(full.value.steering).toMatchObject({
+      insertCurrent: { support: { kind: "native" }, readReceipt: "yes" },
+      queueNext: { support: { kind: "native" } },
+      restartCurrent: { support: { kind: "unsupported" } },
+    });
     expect(full.value.childWork).toBe("nativeTaskAndWorkflow");
 
     // A CLI that lists neither command narrows two rows and nothing else.

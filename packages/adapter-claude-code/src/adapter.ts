@@ -108,7 +108,9 @@ export function claudeCapabilityMatrix(
       ? native
       : no("This instance has no configuration directory of its own"),
     checkAuthentication: located,
-    startLogin: no("An open non-interactive query cannot run the terminal login"),
+    startLogin: no(
+      "The CLI's own login runs in a terminal with the end user. No sample of that flow exists to verify one against",
+    ),
     listModels: located,
     changeModel: native,
     setModelOptions: native,
@@ -118,7 +120,7 @@ export function claudeCapabilityMatrix(
     classifyErrors: native,
     declareTransport: native,
     negotiateProtocol: native,
-    declareTerms: no("Account terms are not read from the CLI"),
+    declareTerms: no("The capability snapshot has no field that carries account terms"),
     provideTools: native,
     configureWorkspace: native,
     configureEnvironment: native,

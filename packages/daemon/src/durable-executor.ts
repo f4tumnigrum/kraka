@@ -257,7 +257,17 @@ export async function dispatchExecutor(
       threadId: thread.id,
       attemptId,
     };
-    const carriers = attachmentCarriers(store, thread.id, message.attachments);
+    // An executor that advertises image or file input receives the stored bytes with their digest.
+    const wanted = message.attachments.some((a) => a.kind === "image")
+      ? "submitImageInput"
+      : message.attachments.length
+        ? "submitFileInput"
+        : "submitTextInput";
+    const capability = snapshot.matrix[wanted].kind === "native" ? wanted : "submitTextInput";
+    const carriers =
+      capability === "submitTextInput"
+        ? []
+        : attachmentCarriers(store, thread.id, message.attachments);
     if (!carriers) return failed("invalidState", "Attachment is no longer available");
     const delivery: FrozenDelivery = {
       ...ticket,
@@ -275,12 +285,6 @@ export async function dispatchExecutor(
         carrier: { kind: "executorPath", path: carrier.path, digest: carrier.digest },
       })),
     };
-    // The input is submitted under the capability of what it carries.
-    const capability = message.attachments.some((a) => a.kind === "image")
-      ? "submitImageInput"
-      : message.attachments.length
-        ? "submitFileInput"
-        : "submitTextInput";
     const support = snapshot.matrix[capability];
     if (support.kind !== "native") return failed("unsupported", null);
     const nextBinding = {
@@ -584,16 +588,24 @@ export async function dispatchExecutor(
           const steer = selection.probe.declaration.steering.insertCurrent;
           if (steer.support.kind === "native" && steer.accepts.includes("text")) {
             const support = steer.support;
+            const attached = snapshot.matrix.steerCurrentWithAttachments;
             steers.set(attemptId, async (input, id) => {
+              const carriers =
+                input.attachments.length && attached.kind === "native"
+                  ? attachmentCarriers(store, thread.id, input.attachments)
+                  : null;
               const submission = await session.invoke(
                 { capabilityVersion: snapshot.version, support },
                 {
                   kind: "steer",
-                  capability: "steerCurrentRound",
+                  capability: carriers?.length
+                    ? "steerCurrentWithAttachments"
+                    : "steerCurrentRound",
                   attemptId,
                   deliveryId: id,
                   mode: "insertCurrent",
                   input,
+                  ...(carriers?.length && { carriers }),
                 },
               );
               recordSteerSubmission(

@@ -377,6 +377,16 @@ test("3. SDK history and context changes", async () => {
     const third = await send(first.threadId, "[hold] summarize the work");
     await f.round(0, third.roundId, "working");
     await f.control.waitFor("ready", session, third.messageId);
+    // A message sent into the working round reaches the CLI as an insertion.
+    expect(
+      await f.receipt(0, "input.steer", {
+        threadId: first.threadId,
+        attemptId: third.attemptId,
+        mode: "insertCurrent",
+        content: { text: "Mention the tests", references: [], attachments: [] },
+      }),
+    ).toMatchObject({ kind: "accepted" });
+    expect((await f.control.until("steer", session)).detail).toMatchObject({ priority: "next" });
     const compact = await f.rpc(
       0,
       "thread.compact",
@@ -415,6 +425,22 @@ test("3. SDK history and context changes", async () => {
       await f.operation(1, compactId, (op) => op.state.kind === "completed", "compact repeat"),
     ).toMatchObject(settled);
     expect(f.control.countFor("compact", session)).toBe(1);
+    // Each finished round left its token counters, and the session its dollar estimate.
+    const usage = await f.rpc(1, "thread.readUsage", { threadId: first.threadId }, "threadUsage");
+    expect(usage.buckets).toContainEqual(
+      expect.objectContaining({
+        scope: { kind: "round", roundId: third.roundId },
+        counters: expect.objectContaining({ uncachedInput: 114, output: 19, cacheRead: 7 }),
+      }),
+    );
+    expect(usage.buckets).toContainEqual(
+      expect.objectContaining({
+        scope: { kind: "session" },
+        amount: 0.0004,
+        currency: "USD",
+        priceSource: "providerEstimated",
+      }),
+    );
 
     // Clear: the reset has arrived and the binding write is held. Then the write goes through.
     const held = Promise.withResolvers<void>(),

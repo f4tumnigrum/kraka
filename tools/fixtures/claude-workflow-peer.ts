@@ -12,6 +12,7 @@ const obj = v.record(v.string(), v.unknown());
 const wire = (x: unknown) => v.parse(obj, x);
 const text = (x: unknown) => v.parse(v.string(), x);
 const version = "2.1.332";
+const questionRequest = "fixture-question-one";
 const workflowTasks = [
   { id: "wf-a", run: "wf-a-run-0001", tool: "toolu_workflow_a" },
   { id: "wf-b", run: "wf-b-run-0001", tool: "toolu_workflow_b" },
@@ -35,7 +36,8 @@ export async function runClaudeWorkflowPeer(socket: WebSocket, scenario: "workfl
     process.argv.find((a) => a.startsWith(name + "="))?.slice(name.length + 1);
   const resume = option("--resume"),
     resumeAt = option("--resume-session-at");
-  let session = text(resume ?? option("--session-id"));
+  // A query that only reads the account or its models names no conversation.
+  let session = text(resume ?? option("--session-id") ?? crypto.randomUUID());
   const cwd = realpathSync.native(process.cwd());
   const account = process.env.CLAUDE_CONFIG_DIR;
   const write = (frame: object) => process.stdout.write(JSON.stringify(frame) + "\n");
@@ -123,7 +125,7 @@ export async function runClaudeWorkflowPeer(socket: WebSocket, scenario: "workfl
       apiKeySource: "none",
       claude_code_version: version,
       cwd: process.cwd(),
-      tools: ["Bash", "Edit", "Workflow", "Task"],
+      tools: ["Bash", "Edit", "Workflow", "Task", "TodoWrite", "AskUserQuestion"],
       mcp_servers: [],
       model: option("--model"),
       permissionMode: option("--permission-mode"),
@@ -177,7 +179,13 @@ export async function runClaudeWorkflowPeer(socket: WebSocket, scenario: "workfl
         result,
         stop_reason: "end_turn",
         terminal_reason: "completed",
-        total_cost_usd: 0,
+        total_cost_usd: 0.0004,
+        usage: {
+          input_tokens: 114,
+          output_tokens: 19,
+          cache_read_input_tokens: 7,
+          cache_creation_input_tokens: 0,
+        },
         ...answered(input),
       }),
     );
@@ -390,6 +398,12 @@ export async function runClaudeWorkflowPeer(socket: WebSocket, scenario: "workfl
       if (row.type === "control_response") {
         const envelope = wire(row.response),
           waiter = outstanding.get(text(envelope.request_id));
+        if (envelope.request_id === questionRequest) {
+          // The answer to the structured question returns on the original callback.
+          send("answer", questionRequest, envelope.response ?? null);
+          say(parent, "Thanks for the answer");
+          continue;
+        }
         outstanding.delete(text(envelope.request_id));
         if (envelope.subtype === "success") waiter?.resolve(envelope.response ?? {});
         else waiter?.reject(Error(String(envelope.error)));
@@ -419,11 +433,13 @@ export async function runClaudeWorkflowPeer(socket: WebSocket, scenario: "workfl
                   value: "claude-sonnet-4-6",
                   displayName: "Fixture model",
                   description: "Recorded CLI peer",
+                  supportsEffort: true,
+                  supportedEffortLevels: ["low", "medium", "high"],
                 },
               ],
               output_style: "default",
               available_output_styles: ["default"],
-              account: { tokenSource: "fixture" },
+              account: { tokenSource: "fixture", email: "fake-user@example.invalid" },
             });
             break;
           case "mcp_set_servers":
@@ -438,6 +454,44 @@ export async function runClaudeWorkflowPeer(socket: WebSocket, scenario: "workfl
             send("interrupt", parent);
             reply({ still_queued: [] });
             break;
+          case "set_permission_mode":
+            send("permission", text(req.mode));
+            // An older CLI answers without naming the mode now in effect.
+            reply(process.env.KRAKA_CLAUDE_PERMISSION === "silent" ? {} : { mode: req.mode });
+            break;
+          case "set_model":
+            send("model", text(req.model));
+            reply({});
+            break;
+          case "apply_flag_settings":
+            send("flags", session, req.settings);
+            reply({});
+            break;
+          case "get_usage": {
+            const window = (utilization: number, resets_at: string) => ({ utilization, resets_at });
+            const subscribed = process.env.KRAKA_CLAUDE_PLAN === "subscription";
+            send("usage", session);
+            reply({
+              session: {
+                total_cost_usd: 0,
+                total_api_duration_ms: 0,
+                total_duration_ms: 0,
+                total_lines_added: 0,
+                total_lines_removed: 0,
+                model_usage: {},
+              },
+              subscription_type: subscribed ? "max" : null,
+              rate_limits_available: subscribed,
+              rate_limits: subscribed
+                ? {
+                    five_hour: window(42, "2026-01-01T05:00:00.000Z"),
+                    seven_day: window(7.5, "2026-01-07T00:00:00.000Z"),
+                  }
+                : null,
+              behaviors: null,
+            });
+            break;
+          }
           case "rewind_files":
             send("rewindFiles", text(req.user_message_id));
             reply({ canRewind: true, filesChanged: [], insertions: 0, deletions: 0 });
@@ -452,7 +506,44 @@ export async function runClaudeWorkflowPeer(socket: WebSocket, scenario: "workfl
         continue;
       }
       const input = text(row.uuid),
-        content = text(wire(row.message).content);
+        body = wire(row.message).content;
+      // What arrived, block by block, without the bytes themselves.
+      const blocks = (Array.isArray(body) ? body : [{ type: "text", text: body }]).map((raw) => {
+        const block = wire(raw);
+        if (block.type !== "image") return { type: block.type, text: block.text };
+        const source = wire(block.source);
+        return {
+          type: "image",
+          mediaType: source.media_type,
+          digest: new Bun.CryptoHasher("sha256")
+            .update(Buffer.from(text(source.data), "base64"))
+            .digest("hex"),
+        };
+      });
+      const content = blocks.map((block) => ("text" in block ? String(block.text) : "")).join("\n");
+      const detail = { blocks, priority: row.priority ?? null };
+      if (held && !content.startsWith("/")) {
+        // A message during the running round. The next reply lists it only when it was inserted.
+        if (row.priority === "next") {
+          send("steer", input, detail);
+          write(
+            frame({
+              type: "assistant",
+              parent_tool_use_id: null,
+              message: {
+                id: "msg_" + input.slice(-8),
+                type: "message",
+                role: "assistant",
+                model: "claude-sonnet-4-6",
+                content: [{ type: "text", text: "Taking that into account", citations: null }],
+              },
+              user_message_uuid: parent,
+              user_message_uuids: [parent, input],
+            }),
+          );
+        } else send("queued", input, detail);
+        continue;
+      }
       if (content.startsWith("/compact")) {
         compacting = input;
         init(input);
@@ -467,14 +558,105 @@ export async function runClaudeWorkflowPeer(socket: WebSocket, scenario: "workfl
       }
       parent = input;
       terminal = false;
-      send("input", input);
+      send("input", input, detail);
       init(input);
       record("user", input, content);
       if (scenario === "workflow") {
         startWorkflows(input);
         continue;
       }
+      if (content.includes("[limit]") || content.includes("[auth]")) {
+        // A failed round, with the evidence that tells an account limit from a rejected login.
+        const limited = content.includes("[limit]");
+        if (limited)
+          write(
+            frame({
+              type: "rate_limit_event",
+              rate_limit_info: { status: "rejected", resetsAt: 1767229200 },
+            }),
+          );
+        terminal = true;
+        write(
+          frame({
+            type: "result",
+            subtype: "error_during_execution",
+            is_error: true,
+            errors: [limited ? "Usage limit reached" : "Invalid credentials"],
+            ...(limited ? {} : { error: "authentication_failed", api_error_status: 401 }),
+            ...answered(input),
+          }),
+        );
+        send("terminal", input);
+        continue;
+      }
+      if (content.includes("[think]"))
+        assistant(input, [
+          { type: "thinking", thinking: "Weighing two outlines", signature: "fake-signature" },
+        ]);
+      if (content.includes("[plan]")) {
+        assistant(input, [
+          {
+            type: "tool_use",
+            id: "toolu_plan_one",
+            name: "TodoWrite",
+            input: {
+              todos: [
+                { content: "Draft the outline", status: "completed", activeForm: "Drafting" },
+                { content: "Review the notes", status: "in_progress", activeForm: "Reviewing" },
+                { content: "Publish", status: "pending", activeForm: "Publishing" },
+              ],
+            },
+          },
+        ]);
+        write(
+          frame({
+            type: "user",
+            parent_tool_use_id: null,
+            message: {
+              role: "user",
+              content: [
+                {
+                  type: "tool_result",
+                  tool_use_id: "toolu_plan_one",
+                  content: "Todos have been modified successfully",
+                  is_error: false,
+                },
+              ],
+            },
+            ...answered(input),
+          }),
+        );
+      }
       say(input, "Reply to: " + content);
+      if (content.includes("[ask]")) {
+        const question = {
+          questions: [
+            {
+              question: "Which tone should the notes take?",
+              header: "Tone",
+              options: [
+                { label: "Formal", description: "For the release page" },
+                { label: "Casual", description: "For the team channel" },
+              ],
+              multiSelect: false,
+            },
+          ],
+        };
+        assistant(input, [
+          { type: "tool_use", id: "toolu_question_one", name: "AskUserQuestion", input: question },
+        ]);
+        write({
+          type: "control_request",
+          request_id: questionRequest,
+          request: {
+            subtype: "can_use_tool",
+            tool_name: "AskUserQuestion",
+            input: question,
+            tool_use_id: "toolu_question_one",
+          },
+        });
+        send("request", questionRequest);
+      }
       if (content.includes("[hold]")) {
         held = true;
         send("ready", input);
