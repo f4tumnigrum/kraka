@@ -16,7 +16,7 @@ import {
 import { hashId, openReceiptReader, writerStart } from "@kraka/environment";
 import { openAccessHost } from "../../packages/daemon/src/access";
 import { launchBrowser } from "./browser-selection";
-import { accepted, productRoot, startFirstSendFixture } from "./first-send";
+import { accepted, configureLocalOwner, productRoot, startFirstSendFixture } from "./first-send";
 import { git } from "./isolated-start";
 import type { FixtureCredentials } from "./local-diff-browser";
 import { within } from "./replay-process";
@@ -187,7 +187,8 @@ async function confirmDevice(state: string) {
 export async function startProjectsCase(dir: string) {
   const root = realpathSync.native(dir);
   const state = join(root, "state");
-  mkdirSync(state, { mode: 0o700 });
+  // The product's private-directory entry creates the state directory, so its owner check holds.
+  await configureLocalOwner(state);
   const build = await Bun.build({
     entrypoints: [join(productRoot, "tools/fixtures/projects-browser.ts")],
     format: "iife",
