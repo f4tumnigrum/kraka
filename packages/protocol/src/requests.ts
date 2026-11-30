@@ -22,6 +22,12 @@ import { AccountQuotaSnapshotSchema, UsageReadSchema } from "./account-usage";
 import { ContextOperationReceiptSchema } from "./context-operations";
 import { ToolActivityReadResultSchema } from "./tool-activity";
 import {
+  WorkflowActivityResultSchema,
+  WorkflowReadSchema,
+  WorkflowStopResultSchema,
+  WorkflowTargetSchema,
+} from "./workflows";
+import {
   AccessPageRequestSchema,
   AccessChangeSchema,
   UnusedInviteSchema,
@@ -761,6 +767,18 @@ export const REQUEST_METHODS = {
     "thread",
     v.strictObject(childTask),
   ),
+  stopWorkflow: defineRequestMethod(
+    "thread.stopWorkflow",
+    "thread.send",
+    "thread",
+    WorkflowTargetSchema,
+  ),
+  readWorkflows: defineRequestMethod(
+    "thread.readWorkflows",
+    "thread.view",
+    "thread",
+    WorkflowReadSchema,
+  ),
   appCallback: defineRequestMethod("app.callback", "thread.view", "thread", AppCallbackSchema),
   confirmAppCallback: defineRequestMethod(
     "app.confirm",
@@ -1348,6 +1366,7 @@ export const EXECUTOR_TOOL_METHODS = {
   launchChildren: REQUEST_METHODS.launchChildren,
   readChild: REQUEST_METHODS.readChild,
   cancelChild: REQUEST_METHODS.cancelChild,
+  stopWorkflow: REQUEST_METHODS.stopWorkflow,
   "port.observe": REQUEST_METHODS.observePorts,
   "preview.list": REQUEST_METHODS.listPreviews,
   "preview.open": REQUEST_METHODS.openPreview,
@@ -1577,6 +1596,8 @@ export const RequestResultSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("childrenAccepted"), items: v.array(ChildReceiptSchema) }),
   v.strictObject({ kind: v.literal("childStatus"), child: ChildStatusSchema }),
   v.strictObject({ kind: v.literal("childResultTransfer"), transfer: ChildResultTransferSchema }),
+  WorkflowStopResultSchema,
+  WorkflowActivityResultSchema,
   v.strictObject({ kind: v.literal("appCallback"), result: AppCallbackResultSchema }),
   v.strictObject({ kind: v.literal("appConfirmed"), confirmation: AppConfirmationSchema }),
   v.strictObject({ kind: v.literal("appNoteChanged"), note: AppNoteSchema }),
