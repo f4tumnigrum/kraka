@@ -79,6 +79,8 @@ type Access = {
 export type SearchStore = Pick<FirstSendStore, "db" | "sync"> & {
   writer: Pick<FirstSendStore["writer"], "environmentId">;
 };
+/** The negotiated read shape. A history anchor is bound to it, so it must match the subscription's. */
+export type ReadShape = { timelineItems: boolean; directoryDiff: boolean; protocolMinor: number };
 export type SearchObservation =
   | { kind: "coverage"; covered: SyncPosition; head: SyncPosition }
   | { kind: "page"; actor: PrincipalId; query: SearchQuery; page: SearchPage };
@@ -426,17 +428,20 @@ export class ThreadSearch {
     }
     return { candidates, examined, examinedThrough };
   }
-  private scope(threadId: ThreadId, access: Access, timelineItems: boolean): AuthorizedScope {
+  private scope(threadId: ThreadId, access: Access, shape: ReadShape): AuthorizedScope {
     return {
       threadId,
       environmentId: this.store.writer.environmentId,
       canRead: access.canRead,
-      timelineItems,
-      protocolMinor: 1,
+      ...shape,
     };
   }
   private timeline(threadId: ThreadId, access: Access): TimelineCandidate[] | null {
-    const scope = this.scope(threadId, access, false);
+    const scope = this.scope(threadId, access, {
+      timelineItems: false,
+      directoryDiff: false,
+      protocolMinor: 1,
+    });
     const view = this.store.sync.read(scope, access.visibility);
     const { rows, visible } = visibleThreadRows(scope, view);
     if (!rows.some((item) => item.row.objectType === "thread" && item.source === threadId))
@@ -541,15 +546,15 @@ export class ThreadSearch {
     return result;
   }
   /** Finds the source again and opens a fresh history page around its original position. */
-  locate(access: Access & { locator: SearchLocator; timelineItems: boolean }): SearchLocation {
+  locate(access: Access & { locator: SearchLocator; shape: ReadShape }): SearchLocation {
     const { locator } = access;
     return this.db
       .transaction((): SearchLocation => {
         if (locator.environmentId !== this.store.writer.environmentId)
           return { kind: "unavailable" };
-        if (locator.kind === "timelineItem" && !access.timelineItems)
+        if (locator.kind === "timelineItem" && !access.shape.timelineItems)
           return { kind: "unavailable" };
-        const scope = this.scope(locator.viewingThreadId, access, access.timelineItems);
+        const scope = this.scope(locator.viewingThreadId, access, access.shape);
         const view = this.store.sync.read(scope, access.visibility);
         const { rows, visible } = visibleThreadRows(scope, view);
         const source = locateHit({

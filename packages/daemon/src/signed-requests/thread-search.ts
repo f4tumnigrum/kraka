@@ -28,7 +28,11 @@ export const threadSearch: Handler<"thread.search" | "thread.locateHit"> = (m, c
     const location = c.store.services.search.locate({
       ...access,
       locator,
-      timelineItems: c.session.features.includes("timelineItems"),
+      shape: {
+        timelineItems: c.session.features.includes("timelineItems"),
+        directoryDiff: c.session.features.includes("directoryDiff"),
+        protocolMinor: c.session.protocolVersion.minor,
+      },
     });
     c.disclose(
       { kind: "accepted", commandId, result: { kind: "threadHitLocated", location } },

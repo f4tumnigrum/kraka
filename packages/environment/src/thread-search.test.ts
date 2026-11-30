@@ -152,7 +152,11 @@ function fixture() {
       return pages;
     },
     locate(locator: SearchLocator, timelineItems = true) {
-      return search.locate({ ...access, locator, timelineItems });
+      return search.locate({
+        ...access,
+        locator,
+        shape: { timelineItems, directoryDiff: false, protocolMinor: 1 },
+      });
     },
   };
 }

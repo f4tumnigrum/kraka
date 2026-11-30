@@ -16,7 +16,7 @@ const name = v.pipe(v.string(), v.minLength(1));
 const count = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 const token = v.pipe(v.string(), v.minLength(1), v.maxLength(4096));
 /** Search text is matched literally after case folding. It holds at least one visible character. */
-const text = v.pipe(v.string(), v.regex(/\S/u), v.maxLength(512));
+const text = v.pipe(v.string(), v.regex(/\S/), v.maxLength(512));
 
 export const SearchQuerySchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("threads"), text }),
