@@ -190,12 +190,9 @@ test("two messages with the same words reopen different source items", () => {
     expect(first.position).not.toBe(second.position);
     expect(first.locator.anchor).not.toBe(second.locator.anchor);
     // A locator that names the other item's position no longer describes one source.
-    expect(
-      f.locate({
-        ...hits[0]!.locator,
-        createdPosition: hits[1]!.locator.createdPosition,
-      }),
-    ).toEqual({ kind: "stale" });
+    expect(f.locate({ ...first.locator, createdPosition: second.position })).toEqual({
+      kind: "stale",
+    });
   } finally {
     f.db.close(true);
   }

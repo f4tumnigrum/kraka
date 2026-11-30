@@ -85,6 +85,22 @@ export type SearchObservation =
   | { kind: "coverage"; covered: SyncPosition; head: SyncPosition }
   | { kind: "page"; actor: PrincipalId; query: SearchQuery; page: SearchPage };
 
+/** One request asks about the same thread many times. Its rights are read once per thread. */
+function remembered<T extends Access>(access: T): T {
+  const known = new Map<ThreadId, boolean>();
+  return {
+    ...access,
+    canRead(threadId: ThreadId) {
+      let allowed = known.get(threadId);
+      if (allowed === undefined) {
+        allowed = access.canRead(threadId);
+        known.set(threadId, allowed);
+      }
+      return allowed;
+    },
+  };
+}
+
 /** Refreshes the readable attributes of a confirmed link. Its durable key and origin stay. */
 export function refreshThreadPullLink(
   db: Database,
@@ -480,8 +496,9 @@ export class ThreadSearch {
     return orderTimelineCandidates(candidates);
   }
 
-  search(access: Access & { query: SearchQuery; continuation: string | null }): SearchPageResult {
-    const { actor, query, continuation } = access;
+  search(request: Access & { query: SearchQuery; continuation: string | null }): SearchPageResult {
+    const access = remembered(request);
+    const { actor, query, continuation } = request;
     const result = this.db
       .transaction((): SearchPageResult => {
         const meta = this.meta();
@@ -546,8 +563,9 @@ export class ThreadSearch {
     return result;
   }
   /** Finds the source again and opens a fresh history page around its original position. */
-  locate(access: Access & { locator: SearchLocator; shape: ReadShape }): SearchLocation {
-    const { locator } = access;
+  locate(request: Access & { locator: SearchLocator; shape: ReadShape }): SearchLocation {
+    const access = remembered(request);
+    const { locator } = request;
     return this.db
       .transaction((): SearchLocation => {
         if (locator.environmentId !== this.store.writer.environmentId)
