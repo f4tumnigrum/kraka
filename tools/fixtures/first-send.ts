@@ -32,6 +32,7 @@ export async function startFirstSendFixture({
   recording,
   ipc,
   onStage,
+  env,
 }: {
   stateDir: string;
   projectDirectory: string;
@@ -42,13 +43,14 @@ export async function startFirstSendFixture({
   recording?: string;
   onStage?: (name: string) => void;
   ipc?: (message: unknown) => void;
+  env?: Record<string, string>;
 }) {
   if (adapter !== "replay") throw new Error("Expected replay adapter");
   onStage?.("preparing writer credentials");
   await configureLocalOwner(stateDir);
   mkdirSync(projectDirectory, { recursive: true });
   onStage?.("waiting for the writer to publish and confirm its endpoint");
-  const launcher = launchWriter(stateDir, root, point, recording, ipc, executable);
+  const launcher = launchWriter(stateDir, root, point, recording, ipc, executable, env);
   try {
     const { kind, publication: instance } = await launcher.ready();
     if (kind !== "ready") throw new Error("Expected owned writer");

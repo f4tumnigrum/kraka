@@ -23,6 +23,7 @@ import { preview } from "./preview";
 import { upgrade } from "./upgrade";
 import { projects } from "./projects";
 import { readWorkflows, stopWorkflow } from "./workflows";
+import { deletion, worktree } from "./worktrees";
 import type { Request, RequestContext } from "./context";
 import type { CommandReceipt } from "@kraka/protocol";
 
@@ -141,6 +142,7 @@ const routes = new Map<
   route("thread.changeLifecycle", lifecycle),
   route("thread.clear", session),
   route("thread.compact", compact),
+  route("thread.delete", deletion),
   route("thread.fork", fork),
   route("thread.markRead", subscription),
   route("thread.previewSession", session),
@@ -161,6 +163,11 @@ const routes = new Map<
   route("todo.readSecretReceipt", todo),
   route("todo.submitSecret", todo),
   route("tool.readActivity", subscription),
+  route("worktree.cancelSetup", worktree),
+  route("worktree.clean", worktree),
+  route("worktree.inspect", worktree),
+  route("worktree.prepare", worktree),
+  route("worktree.retrySetup", worktree),
 ]);
 export function dispatch(req: Request, c: RequestContext) {
   const handler = routes.get(req.method);

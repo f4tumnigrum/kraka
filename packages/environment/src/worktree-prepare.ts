@@ -21,17 +21,62 @@ import {
   ownerRef,
   rebuildSource,
 } from "./worktree-git";
-import { readManaged, saveManaged, type Managed } from "./worktree-storage";
+import {
+  readManaged,
+  recordChild,
+  saveManaged,
+  settleChild,
+  touchWorktree,
+  type Managed,
+} from "./worktree-storage";
 import { physicalDirectory } from "./project-directory";
-import { reconcileWorktree, transitionWorktree, type WorktreeEvent } from "./worktrees";
-import { checkoutLease, runWriter, waitForOriginal, forgetOutcome } from "./worktree-runner";
-export type PreparationPoint = "claimed" | "registered" | "beforeSetup" | "setupExited";
-export type PreparationHook = (point: PreparationPoint, claim: Managed) => void;
+import {
+  reconcileWorktree,
+  submodulePlan,
+  transitionWorktree,
+  type WorktreeEvent,
+} from "./worktrees";
+import {
+  checkoutLease,
+  runWriter,
+  waitForOriginal,
+  forgetOutcome,
+  writerOutput,
+  type WriterExit,
+} from "./worktree-runner";
+import type { AttemptId, WorktreeChild } from "@kraka/protocol";
+export type PreparationPoint =
+  | "claimed"
+  | "registered"
+  | "beforeSetup"
+  | "setupStarted"
+  | "setupExited"
+  | "settled";
+/** Only the "claimed" point waits for a returned promise. No Git writer has run for the claim yet. */
+export type PreparationHook = (point: PreparationPoint, claim: Managed) => void | Promise<void>;
 type Event = WorktreeEvent extends infer E
   ? E extends WorktreeEvent
     ? Omit<E, "operationId" | "generation">
     : never
   : never;
+type Exit = { code: number; stopped?: WriterExit["stopped"] | null };
+function childExit(exit: Exit): WorktreeChild["exit"] {
+  return exit.stopped === "requested" || exit.stopped === "deadline"
+    ? { kind: "cancelled", reason: exit.stopped }
+    : { kind: "exited", code: exit.code };
+}
+function setupFailure(exit: Exit) {
+  const cause =
+    exit.stopped === "requested"
+      ? "setup cancelled"
+      : exit.stopped === "deadline"
+        ? "setup exceeded its deadline"
+        : `setup exited ${exit.code}`;
+  return `workspace_preparation_failed: ${cause}`;
+}
+export function applyWorktreeEvent(m: Managed, event: Event, operationId = m.claim.operationId) {
+  apply(m, event, operationId);
+}
 function apply(m: Managed, event: Event, operationId = m.claim.operationId) {
   const next = transitionWorktree(m.claim, {
     ...event,
@@ -65,7 +110,10 @@ export async function prepareClaim({
     repo = m.root.realPath;
   let lease: ReturnType<typeof checkoutLease> | undefined;
   const acquire = () => checkoutLease(state, m.directory.binding.directoryId);
-  const persist = () => saveManaged(db, m);
+  const persist = () => {
+    saveManaged(db, m);
+    touchWorktree(transaction, m.claim.worktreeId);
+  };
   const change = (event: Event) => {
     apply(m, event);
     persist();
@@ -98,23 +146,31 @@ export async function prepareClaim({
         ]);
       }
     })();
+  const keepOutput = (token: string, attemptId: AttemptId | null) => {
+    const output = attemptId && writerOutput(state, token);
+    if (output && attemptId) m.output = { attemptId, ...output };
+  };
   async function execute(
     kind: "git" | "setup",
+    step: WorktreeChild["step"],
     cwd: string,
     argv: string[],
     input: Buffer = Buffer.alloc(0),
     after?: PreparationPoint,
+    attemptId: AttemptId | null = null,
   ) {
     if (
       !matches(m.root) ||
       !matches(m.common) ||
       !m.parent ||
       !matches(m.parent) ||
+      (m.location && !matches(m.location)) ||
       (m.disk && !matches(m.disk))
     )
       throw Error("Directory changed");
     lease?.close();
     lease = undefined;
+    let started: NonNullable<Managed["active"]> | undefined;
     const r = await runWriter(
       state,
       m.directory.binding.directoryId,
@@ -123,32 +179,62 @@ export async function prepareClaim({
       argv,
       input,
       (active) => {
+        started = active;
         m.active = active;
         if (kind === "git") apply(m, { kind: "gitStarted", process: active.process });
+        recordChild(m, { step, attemptId, process: active.process, exit: { kind: "running" } });
         persist();
+        if (kind === "setup") hook?.("setupStarted", m);
       },
-    );
+      attemptId
+        ? {
+            KRAKA_WORKTREE_ID: m.claim.worktreeId,
+            KRAKA_WORKTREE_GENERATION: m.claim.generation,
+            KRAKA_SETUP_ATTEMPT_ID: attemptId,
+          }
+        : undefined,
+    ).catch((error) => {
+      // No exit record exists. The child stays recorded as unknown for inspection.
+      if (started)
+        settleChild(m, started.process.pid, started.process.startedAt, { kind: "unknown" });
+      throw error;
+    });
     lease = acquire();
     if (after) hook?.(after, m);
     if (kind === "git") apply(m, { kind: "gitExited", process: r.active.process });
+    settleChild(m, r.active.process.pid, r.active.process.startedAt, childExit(r));
+    keepOutput(r.active.token, attemptId);
     m.active = null;
     persist();
     forgetOutcome(state, r.active.token);
     if (kind === "git" && r.code !== 0) throw Error(`Git exited ${r.code}`);
-    return r.code;
+    return r;
   }
   try {
     if (m.inspection || m.claim.phase.kind === "ready") return;
     if (m.active) {
       const active = m.active,
-        code = await waitForOriginal(state, active);
-      if (code === null) throw Error("Unconfirmed writer");
+        exit = await waitForOriginal(state, active);
+      if (exit === null) {
+        settleChild(m, active.process.pid, active.process.startedAt, { kind: "unknown" });
+        throw Error("Unconfirmed writer");
+      }
       lease = acquire();
       if (active.kind === "git") apply(m, { kind: "gitExited", process: active.process });
+      settleChild(m, active.process.pid, active.process.startedAt, childExit(exit));
+      const original = m.claim.phase;
+      keepOutput(
+        active.token,
+        active.kind === "setup" &&
+          original.kind === "preparing" &&
+          original.script.kind === "started"
+          ? original.script.attemptId
+          : null,
+      );
       m.active = null;
       persist();
       forgetOutcome(state, active.token);
-      if (active.kind === "git" && code !== 0) throw Error("Git failed");
+      if (active.kind === "git" && exit.code !== 0) throw Error("Git failed");
       const phase = m.claim.phase;
       if (
         active.kind === "setup" &&
@@ -157,12 +243,13 @@ export async function prepareClaim({
       ) {
         if (reconcileWorktree(m.claim, observe(m)).action === "inspect")
           throw Error("Checkout changed");
-        if (code === 0) ready({ kind: "setupPassed", attemptId: phase.script.attemptId });
+        if (exit.code === 0 && !exit.stopped)
+          ready({ kind: "setupPassed", attemptId: phase.script.attemptId });
         else
           change({
             kind: "setupFailed",
             attemptId: phase.script.attemptId,
-            reason: `workspace_preparation_failed: setup exited ${code}`,
+            reason: setupFailure(exit),
           });
         return;
       }
@@ -171,10 +258,18 @@ export async function prepareClaim({
     if (m.claim.phase.kind === "building") {
       const origin = m.claim.phase.origin;
       if (origin.kind === "empty") throw Error("No pinned commit");
-      hook?.("claimed", m);
+      await hook?.("claimed", m);
+      // An unrecorded depth is decided before any Git writer runs for this claim.
+      const listed = gitRead(repo, "ls-tree", "--name-only", origin.commit, "--", ".gitmodules");
+      if (listed.exitCode !== 0) throw Error("Cannot read pinned tree");
+      const modules = submodulePlan(m.claim, listed.stdout.length > 0);
+      if (modules === "inspect") throw Error("Unrecorded submodule depth");
       if (!m.parent) {
-        const parent = dirname(path);
-        ownDirectory(dirname(parent), true);
+        const parent = dirname(path),
+          location = ownDirectory(dirname(parent), true);
+        if (m.location && !Bun.deepEquals(m.location, location))
+          throw Error("Managed root replaced");
+        m.location ??= location;
         m.parent = ownDirectory(parent, true);
         persist();
       }
@@ -188,7 +283,7 @@ export async function prepareClaim({
         throw Error("Ownership unconfirmed");
       if (seen.branch === "absent") {
         const refs = `create refs/heads/${m.claim.branch} ${origin.commit}\ncreate ${ownerRef(m)} ${origin.commit}\n`;
-        await execute("git", repo, ["git", "update-ref", "--stdin"], Buffer.from(refs));
+        await execute("git", "branch", repo, ["git", "update-ref", "--stdin"], Buffer.from(refs));
       }
       if (observe(m).branch !== "expected") throw Error("Unexpected ref");
       m.branchOwned = true;
@@ -201,6 +296,7 @@ export async function prepareClaim({
         if (readdirSync(path).length) throw Error("Occupied checkout");
         await execute(
           "git",
+          "registration",
           repo,
           ["git", "worktree", "add", "--no-checkout", "--", path, m.claim.branch],
           Buffer.alloc(0),
@@ -216,21 +312,21 @@ export async function prepareClaim({
         ) {
           if (gitText(path, "ls-files", "-z") || readdirSync(path).some((f) => f !== ".git"))
             throw Error("Partially occupied checkout");
-          await execute("git", path, ["git", "read-tree", origin.commit]);
+          await execute("git", "checkout", path, ["git", "read-tree", origin.commit]);
         }
         const missing = gitRead(path, "ls-files", "--deleted", "-z");
         if (missing.exitCode !== 0) throw Error("Cannot read index");
         if (missing.stdout.length)
           await execute(
             "git",
+            "checkout",
             path,
             ["git", "checkout-index", "-u", "-z", "--stdin"],
             missing.stdout,
           );
       }
-      const modules = m.claim.settings.worktreeSubmodules;
-      if (modules !== "none" && exists(join(path, ".gitmodules")))
-        await execute("git", path, [
+      if (modules !== "skip" && exists(join(path, ".gitmodules")))
+        await execute("git", "submodules", path, [
           "git",
           "submodule",
           "update",
@@ -260,14 +356,17 @@ export async function prepareClaim({
         : v.parse(AttemptIdSchema, crypto.randomUUID());
     if (!retry) change({ kind: "startSetup", attemptId });
     hook?.("beforeSetup", m);
-    const code = await execute("setup", path, m.setup, Buffer.alloc(0), "setupExited");
-    if (code === 0) ready({ kind: "setupPassed", attemptId });
-    else
-      change({
-        kind: "setupFailed",
-        attemptId,
-        reason: `workspace_preparation_failed: setup exited ${code}`,
-      });
+    const exit = await execute(
+      "setup",
+      "setup",
+      path,
+      m.setup,
+      Buffer.alloc(0),
+      "setupExited",
+      attemptId,
+    );
+    if (exit.code === 0 && !exit.stopped) ready({ kind: "setupPassed", attemptId });
+    else change({ kind: "setupFailed", attemptId, reason: setupFailure(exit) });
   } catch {
     const p = m.claim.phase;
     if (p.kind === "preparing" && p.script.kind === "started")
@@ -276,6 +375,7 @@ export async function prepareClaim({
     persist();
   } finally {
     lease?.close();
+    hook?.("settled", m);
   }
 }
 export function retryPreparation(
@@ -307,6 +407,7 @@ export function retryPreparation(
       if (result.kind !== "ok") return reject(ctx.commandId, "invalidState");
       m.claim = { ...result.value, settings: m.claim.settings };
       saveManaged(ctx.transaction.db, m);
+      touchWorktree(ctx.transaction, m.claim.worktreeId);
       return { kind: "worktreeStatus", view: managedView(m) };
     },
   );
@@ -321,7 +422,9 @@ export async function restoreForInput(
     target = { kind: "thread" as const, threadId: p.threadId },
     method = REQUEST_METHODS.sendInput;
   // Ordinary queues keep their existing admission and receipt transaction.
-  if (!readThread(db, p.threadId)?.worktreeId) return send();
+  const addressed = readThread(db, p.threadId);
+  // A deleted thread released its binding. It never rebuilds the checkout.
+  if (!addressed?.worktreeId || addressed.deletedAt !== undefined) return send();
   const begin = db.transaction(() => {
     const checked = checkCommand(ctx, method, p, target);
     if (checked.receipt) return checked.receipt;
@@ -347,12 +450,18 @@ export async function restoreForInput(
       m.disk = null;
       m.admin = null;
       m.branchOwned = false;
+      m.children = [];
+      delete m.output;
+      delete m.cleanup;
+      delete m.cleanupFor;
+      delete m.removal;
       m.directory.binding.generation = nextGeneration;
       thread.directory = m.directory.binding;
       thread.version = nextVersion(thread.version);
       ctx.transaction.sync.record([{ objectType: "thread", value: thread }]);
       db.run("UPDATE threads SET data=? WHERE id=?", [JSON.stringify(thread), thread.id]);
       saveManaged(db, m);
+      touchWorktree(ctx.transaction, m.claim.worktreeId);
     }
     const phase = m.claim.phase;
     if (

@@ -168,6 +168,26 @@ jobs:
             ${{ runner.temp }}/native-session-import.log
           if-no-files-found: error
 
+      - name: Verify three Codex session action cases
+        shell: python
+        run: |
+          import os, pathlib, xml.etree.ElementTree as ET
+          root = ET.parse(pathlib.Path(os.environ["RUNNER_TEMP"]) / "codex-session-actions.xml")
+          cases = root.findall(".//testcase")
+          expected = ["1. Steer and switch policy (J-2.4, S-EXEC-006)",
+                      "2. Fork and rewind at a known boundary (S-THREAD-033, S-EXEC-003)",
+                      "3. Compact and clear on distinct deliveries (S-THREAD-029)"]
+          assert sorted(c.get("name") for c in cases) == expected
+          assert all(c.find(tag) is None for c in cases for tag in ("skipped", "failure", "error"))
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: codex-session-actions-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/codex-session-actions.xml
+            ${{ runner.temp }}/codex-session-actions.log
+          if-no-files-found: error
+
       - name: Verify four Claude SDK cases
         shell: python
         run: |

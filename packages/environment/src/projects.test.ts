@@ -25,7 +25,7 @@ import {
   type RequestResult,
 } from "@kraka/protocol";
 import { openWriter } from "./writer";
-import { openStore, readThread } from "./first-send-store";
+import { openStore, readRound, readThread } from "./first-send-store";
 import { acceptFirstInput, registerProject } from "./first-send";
 import { classifyStarterFiles, cloneProgress, type ProjectCreationPoint } from "./projects";
 import { releaseScratch, restoreScratch } from "./project-registration";
@@ -646,6 +646,11 @@ test(
         );
         const thread = readThread(store.db, started.threadId);
         if (!thread) throw Error("Missing thread");
+        // A temporary directory needs no preparation, so the first input is not held for one.
+        expect(readRound(store.db, started.roundId)?.attempt.phase).toEqual({
+          kind: "filed",
+          gate: "eligible",
+        });
         return thread;
       };
       const a = start(),

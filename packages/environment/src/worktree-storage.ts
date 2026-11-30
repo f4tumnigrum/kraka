@@ -10,17 +10,23 @@ import {
   WorktreeSubmodulesSchema,
   WorktreeLocationSchema,
   WorktreeSelectionSchema,
+  WorktreeChildSchema,
+  WorktreeCleanupSchema,
+  AttemptIdSchema,
+  ThreadIdSchema,
   DirectoryRecordSchema,
   CommandIdSchema,
   RoundIdSchema,
-  SettingReadSchema,
   SettingRowSchema,
   sameSettingTarget,
   type WorktreeBranchNaming,
+  type WorktreeChild,
+  type WorktreeDetail,
   type Project,
+  type ThreadId,
   type WorktreeId,
 } from "@kraka/protocol";
-import { readSetting, type SettingsSnapshot } from "./settings";
+import { readWorktreeSettings, type SettingsSnapshot } from "./settings";
 import { physicalDirectory } from "./project-directory";
 
 export const selectionLifetimeMs = 24 * 60 * 60 * 1000;
@@ -32,7 +38,11 @@ CREATE TABLE IF NOT EXISTS ready_dispatch(round TEXT PRIMARY KEY,worktree TEXT N
 CREATE TABLE IF NOT EXISTS restoring_commands(actor TEXT NOT NULL,command TEXT NOT NULL,intent TEXT NOT NULL,PRIMARY KEY(actor,command));
 CREATE TABLE IF NOT EXISTS managed_worktrees(id TEXT PRIMARY KEY,thread TEXT UNIQUE NOT NULL,path TEXT UNIQUE NOT NULL,unfinished INTEGER NOT NULL,data TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS preparing_worktrees ON managed_worktrees(id) WHERE unfinished=1;
+CREATE INDEX IF NOT EXISTS worktree_threads ON threads(json_extract(data,'$.directory.worktreeId')) WHERE json_extract(data,'$.directory.worktreeId') IS NOT NULL;
+CREATE TABLE IF NOT EXISTS worktree_cleanups(worktree TEXT PRIMARY KEY,generation TEXT NOT NULL,operation TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS worktree_changes(worktree TEXT PRIMARY KEY,changed TEXT NOT NULL);
 `;
+export const childHistoryLimit = 32;
 const settings = v.strictObject({
   worktreeBranchNaming: WorktreeBranchNamingSchema,
   worktreeLocation: WorktreeLocationSchema,
@@ -48,7 +58,8 @@ export const managedSchema = v.strictObject({
   claim: v.strictObject({
     ...WorktreeStatusSchema.entries,
     gitChild: v.nullable(ProcessIdentitySchema),
-    settings,
+    /** Claims written before settings were recorded omit this. Nothing else proves their choices. */
+    settings: v.optional(settings),
   }),
   directory: DirectoryRecordSchema,
   root: physical,
@@ -62,6 +73,25 @@ export const managedSchema = v.strictObject({
   active: v.nullable(activeWriter),
   inspection: v.boolean(),
   branchOwned: v.boolean(),
+  /** The verified managed root this claim was placed under. */
+  location: v.optional(physical),
+  /** Git and setup children of the current generation, oldest first. */
+  children: v.optional(v.array(WorktreeChildSchema)),
+  output: v.optional(
+    v.strictObject({ attemptId: AttemptIdSchema, truncated: v.boolean(), text: v.string() }),
+  ),
+  cleanup: v.optional(WorktreeCleanupSchema),
+  /** The thread whose departure requested the pending cleanup. */
+  cleanupFor: v.optional(ThreadIdSchema),
+  /** Removal attempts of this generation and what the last one could not delete. */
+  removal: v.optional(
+    v.strictObject({
+      attempts: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
+      lastError: v.optional(
+        v.strictObject({ code: v.string(), path: v.nullable(v.string()), detail: v.string() }),
+      ),
+    }),
+  ),
 });
 export type Managed = v.InferOutput<typeof managedSchema>;
 export function hashId(id: string) {
@@ -102,31 +132,9 @@ export function policy(state: string, project: Project, committed?: SettingsSnap
         rows: saved.rows,
         overlays: [],
       };
-  const target = {
-    kind: "project" as const,
-    environmentId: project.environmentId,
-    projectId: project.id,
-  };
-  const value = (field: keyof typeof settings.entries) =>
-    readSetting(
-      snapshot,
-      v.parse(SettingReadSchema, {
-        field,
-        target:
-          field === "worktreeLocation"
-            ? { kind: "environment", environmentId: project.environmentId }
-            : target,
-        checkout: null,
-      }),
-    )?.effective.value;
-  return {
-    settings: v.parse(settings, {
-      worktreeBranchNaming: value("worktreeBranchNaming"),
-      worktreeLocation: value("worktreeLocation"),
-      worktreeSubmodules: value("worktreeSubmodules"),
-    }),
-    setup: saved.setup,
-  };
+  const resolved = readWorktreeSettings(snapshot, { projectId: project.id });
+  if (!resolved) throw Error("Project settings are unreadable");
+  return { settings: v.parse(settings, resolved.settings), setup: saved.setup };
 }
 export function readManaged(db: Database, id: string) {
   const row = db
@@ -150,6 +158,64 @@ export function saveManaged(db: Database, m: Managed) {
       JSON.stringify(m),
     ],
   );
+}
+/** Every undeleted thread still bound to this checkout, archived ones included. */
+export function worktreeUsers(db: Database, id: string): ThreadId[] {
+  return db
+    .query<{ id: string }, [string]>(
+      "SELECT id FROM threads WHERE json_extract(data,'$.directory.worktreeId')=? ORDER BY id",
+    )
+    .all(id)
+    .map((row) => v.parse(ThreadIdSchema, row.id));
+}
+export function recordChild(m: Managed, child: WorktreeChild) {
+  m.children = [...(m.children ?? []), child].slice(-childHistoryLimit);
+}
+export function settleChild(
+  m: Managed,
+  pid: number,
+  startedAt: number,
+  exit: WorktreeChild["exit"],
+) {
+  m.children = (m.children ?? []).map((child) =>
+    child.process.pid === pid &&
+    child.process.startedAt === startedAt &&
+    child.exit.kind === "running"
+      ? { ...child, exit }
+      : child,
+  );
+}
+export function managedDetail(db: Database, m: Managed): WorktreeDetail {
+  return {
+    path: m.directory.realPath,
+    settings: m.claim.settings ?? null,
+    users: worktreeUsers(db, m.claim.worktreeId),
+    children: m.children ?? [],
+    output: m.output ?? null,
+    cleanup: m.cleanup ?? null,
+  };
+}
+/** Only the exact registered directory of a claim resolves. A path inside or beside it does not. */
+export function managedAt(db: Database, path: string) {
+  const physical = physicalDirectory(path);
+  const row = db
+    .query<{ id: string }, [string]>("SELECT id FROM managed_worktrees WHERE path=?")
+    .get(physical?.realPath ?? path);
+  const m = row && readManaged(db, row.id);
+  if (!m) return null;
+  // A replaced directory keeps its claim visible, but the caller must see the mismatch.
+  return m;
+}
+/** Subscribers of every bound thread read the new view after this position. */
+export function touchWorktree(
+  store: { db: Database; sync: { advanceClock(): string; notify(): void } },
+  id: string,
+) {
+  store.db.run(
+    "INSERT INTO worktree_changes VALUES(?,?) ON CONFLICT(worktree) DO UPDATE SET changed=excluded.changed",
+    [id, store.sync.advanceClock()],
+  );
+  store.sync.notify();
 }
 export function selection(db: Database, actor: string, project: string, worktree: string) {
   const row = db

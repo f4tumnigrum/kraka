@@ -243,6 +243,10 @@ test("A structured question is answered once, also after its reader reconnects",
   try {
     const q = await s.open(),
       root = await q.send("[ask] [hold] Draft the notes");
+    // The CLI asks for permission once it has made the tool call and the adapter has read it.
+    await s.control.waitFor("asked", q.native, root);
+    await q.wait("toolActivity", (e) => e.callId === "toolu_question_one" && e.phase === "started");
+    s.control.command(q.native, "question");
     const opened = await q.wait("requestOpened");
     expect(opened).toMatchObject({
       recovery: "liveOnly",
@@ -258,7 +262,15 @@ test("A structured question is answered once, also after its reader reconnects",
     const at = q.handle.records.find((e) => e.payload === opened);
     if (!at || !opened.nativeNode) throw Error("Missing request envelope");
     const later = q.adapter.events(q.session, at.eventId)[Symbol.asyncIterator]();
-    const next = later.next();
+    // Whatever else follows the request, the reply to its answer is read from this cursor.
+    const reply = (async () => {
+      for (;;) {
+        const next: IteratorResult<AdapterEventEnvelope> = await later.next();
+        if (next.done) return null;
+        const p = next.value.payload;
+        if (p.kind === "contentDelta" && p.finalText === "Thanks for the answer") return p;
+      }
+    })();
     expect(q.handle.approvals.pending.has(opened.requestId)).toBe(true);
     const answer = (text: string) =>
       q.handle.resolveTool({
@@ -279,12 +291,7 @@ test("A structured question is answered once, also after its reader reconnects",
         answers: { "Which tone should the notes take?": "Formal" },
       },
     });
-    const resumed: IteratorResult<AdapterEventEnvelope> = await next;
-    expect(resumed.done).toBe(false);
-    expect(resumed.value?.payload).toMatchObject({
-      kind: "contentDelta",
-      finalText: "Thanks for the answer",
-    });
+    expect(await reply).toMatchObject({ kind: "contentDelta", attemptId: q.attemptId });
     await later.return?.();
     s.control.command(q.native, "finish");
     await q.wait("roundEnded");
@@ -300,8 +307,9 @@ test("The mode, the model and the effort change on the CLI's word", async () => 
     const q = await s.open(null, s.adapter(), { selected: "ask", ceiling: "edits" }),
       root = await q.send("Start [hold]");
     await s.control.waitFor("ready", q.native, root);
-    // The CLI enforces the mode it reported at init.
-    expect(q.events.items.find((p) => p.kind === "permissionApplied")).toMatchObject({
+    // The CLI enforces the mode it reported at init. The peer's signal says nothing about
+    // how far this reader is, so the event itself is awaited.
+    expect(await q.wait("permissionApplied")).toMatchObject({
       mode: "ask",
       enforcement: "native",
       effectiveAt: "now",

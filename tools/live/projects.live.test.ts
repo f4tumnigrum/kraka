@@ -250,7 +250,7 @@ test.skipIf(!!skip)(
         .slice(0, delivering)
         .filter((e) => e.event === "preparation" && e.worktreeId === worktreeId)
         .map((e) => e.point);
-      expect(prepared).toEqual(["claimed", "registered"]);
+      expect(prepared).toEqual(["claimed", "registered", "settled"]);
       expect(
         f.events.items.filter((e) => e.event === "delivering" && e.threadId === isolated.threadId),
       ).toHaveLength(1);
