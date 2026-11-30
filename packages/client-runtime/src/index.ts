@@ -2,6 +2,7 @@ export * from "./attention";
 export * from "./capture-range";
 export type { DesktopBridge } from "./desktop";
 export * from "./list-connection";
+export * from "./new-work";
 export * from "./outbox";
 export * from "./platform";
 export type { PortObservationUpdate, PreviewUpdate } from "./preview-observations";

@@ -3,8 +3,12 @@ import * as v from "valibot";
 import {
   CommandIdSchema,
   CommandReceiptSchema,
+  DirectoryBindingSchema,
   EnvironmentIdSchema,
+  GitObjectIdSchema,
   ObjectVersionSchema,
+  readSettingWritePayload,
+  SettingSourceSchema,
   ProjectSchema,
   remoteSettings,
   SettingOverlaySchema,
@@ -22,6 +26,7 @@ import {
 } from "./settings";
 import { WorktreeAddressSchema, WorktreeGenerationSchema, WorktreeIdSchema } from "@kraka/protocol";
 import { reserveWorktree } from "./worktrees";
+import { resolveNewWork, type NewWorkRefs } from "./new-work";
 import { worktreeName } from "./worktree-storage";
 
 const environmentId = v.parse(EnvironmentIdSchema, "env");
@@ -473,4 +478,313 @@ test("a new prefix affects only the next claim", () => {
   expect(readWorktreeSettings(declared, { projectId: "p" as never })?.settings).toMatchObject({
     worktreeSubmodules: "recursive",
   });
+}, 30000);
+
+const sibling = v.parse(RemoteSettingTargetSchema, {
+  kind: "checkout",
+  environmentId,
+  projectId: "p",
+  worktreeId: "w2",
+});
+const two: SettingsSnapshot = {
+  ...base,
+  worktrees: [...base.worktrees, v.parse(WorktreeSchema, { id: "w2", projectId: "p", version })],
+};
+const actions = [
+  { id: "build", label: "Build", command: "bun run build" },
+  { id: "test", label: "Test", command: "bun test" },
+];
+const at = (snapshot: SettingsSnapshot, field: string, target: unknown, context: unknown = null) =>
+  readSetting(snapshot, v.parse(SettingReadSchema, { field, target, checkout: context }));
+function put(
+  snapshot: SettingsSnapshot,
+  field: string,
+  target: unknown,
+  change: unknown,
+  baseVersion: string | undefined = at(snapshot, field, target)?.fieldVersion,
+  id = "write",
+) {
+  return applySettingWrite(
+    snapshot,
+    v.parse(CommandIdSchema, id),
+    v.parse(SettingWriteSchema, { field, target, checkout: null, change, baseVersion }),
+  );
+}
+
+test("a separately decoded identical action list is saved once", () => {
+  expect(at(two, "projectActions", project)).toMatchObject({
+    atLayer: { kind: "absent" },
+    fieldVersion: "0",
+    effective: { value: [], source: { kind: "builtin" }, sourceVersion: null },
+  });
+  const first = put(two, "projectActions", project, { kind: "set", value: actions });
+  expect(first.receipt).toMatchObject({
+    result: {
+      kind: "settingSaved",
+      readback: { fieldVersion: "1", readVersion: "41", effective: { value: actions } },
+    },
+  });
+  // The same list arrives from another process at a base that is now stale.
+  const decoded = JSON.parse(JSON.stringify({ kind: "set", value: actions }));
+  const retry = put(first.snapshot, "projectActions", project, decoded, "0", "again");
+  expect(retry.snapshot).toBe(first.snapshot);
+  expect(retry.receipt).toMatchObject({
+    kind: "accepted",
+    result: { readback: { fieldVersion: "1", readVersion: "41", atLayer: decoded } },
+  });
+  // Order, label and command text are each part of the choice.
+  const variants = [
+    [...actions].reverse(),
+    actions.map((action) => ({ ...action, label: action.label + "!" })),
+    actions.map((action) => ({ ...action, command: action.command + " --watch" })),
+    actions.slice(0, 1),
+  ];
+  for (const value of variants) {
+    const stale = put(first.snapshot, "projectActions", project, { kind: "set", value }, "0");
+    expect(stale.snapshot).toBe(first.snapshot);
+    expect(stale.receipt).toMatchObject({
+      failure: { kind: "settingVersionConflict", readback: { fieldVersion: "1" } },
+    });
+    expect(
+      put(first.snapshot, "projectActions", project, { kind: "set", value }).receipt,
+    ).toMatchObject({ result: { readback: { fieldVersion: "2", readVersion: "42" } } });
+  }
+  const repeated = {
+    field: "projectActions",
+    target: project,
+    checkout: null,
+    baseVersion: "1",
+    change: { kind: "set", value: [actions[0], { ...actions[1], id: "build" }] },
+  };
+  expect(readSettingWritePayload(command, repeated).kind).toBe("invalid");
+  expect(
+    readSettingWritePayload(command, { ...repeated, change: { kind: "set", value: actions } }).kind,
+  ).toBe("known");
+  for (const value of [[{ ...actions[0], label: "" }], [{ ...actions[0], command: "" }]])
+    expect(
+      readSettingWritePayload(command, { ...repeated, change: { kind: "set", value } }).kind,
+    ).toBe("invalid");
+  // Appearance and actions belong to a project or one of its checkouts.
+  for (const field of ["projectName", "projectIcon", "projectActions"])
+    expect(
+      v.safeParse(SettingReadSchema, { field, target: environment, checkout: null }).success,
+    ).toBe(false);
+}, 30000);
+
+test("an empty override hides inherited actions until reset", () => {
+  let state = put(two, "projectActions", project, { kind: "set", value: actions }).snapshot;
+  state = put(state, "projectName", project, { kind: "set", value: "Notes" }).snapshot;
+  state = put(state, "projectActions", checkout, { kind: "set", value: [] }).snapshot;
+  state = put(state, "projectName", checkout, { kind: "set", value: null }).snapshot;
+  expect(at(state, "projectActions", checkout)).toMatchObject({
+    atLayer: { kind: "set", value: [] },
+    fieldVersion: "1",
+    effective: { value: [], source: checkout, sourceVersion: "1" },
+  });
+  // An explicit null is a choice of this checkout. It is not a reset.
+  expect(at(state, "projectName", checkout)).toMatchObject({
+    atLayer: { kind: "set", value: null },
+    effective: { value: null, source: checkout, sourceVersion: "1" },
+  });
+  expect(at(state, "projectActions", sibling)?.effective).toMatchObject({
+    value: actions,
+    source: project,
+  });
+  expect(at(state, "projectName", sibling)?.effective).toMatchObject({ value: "Notes" });
+  const reset = put(state, "projectActions", checkout, { kind: "absent" });
+  expect(reset.receipt).toMatchObject({
+    result: {
+      readback: {
+        atLayer: { kind: "absent" },
+        fieldVersion: "2",
+        effective: { value: actions, source: project, sourceVersion: "1" },
+      },
+    },
+  });
+  expect(at(reset.snapshot, "projectActions", project, checkout)?.effective).toMatchObject({
+    value: actions,
+    source: project,
+  });
+  // The other field of the same checkout keeps its own layer.
+  expect(at(reset.snapshot, "projectName", checkout)?.effective.source).toEqual(checkout);
+}, 30000);
+
+test("resetting one checkout never changes its sibling", () => {
+  let state = put(two, "projectName", project, { kind: "set", value: "Notes" }).snapshot;
+  const prefix = (name: string) => ({ kind: "set", value: { kind: "fixedPrefix", prefix: name } });
+  state = put(state, "worktreeBranchNaming", environment, prefix("env")).snapshot;
+  for (const [target, name] of [
+    [checkout, "left"],
+    [sibling, "right"],
+  ] as const) {
+    state = put(state, "projectName", target, { kind: "set", value: name }).snapshot;
+    state = put(state, "worktreeBranchNaming", target, prefix(name)).snapshot;
+  }
+  const before = {
+    name: at(state, "projectName", sibling),
+    naming: at(state, "worktreeBranchNaming", sibling),
+  };
+  // A stale edit of the sibling is refused and leaves its row where it was.
+  const stale = put(state, "projectName", sibling, { kind: "set", value: "late" }, "0");
+  expect(stale.snapshot).toBe(state);
+  expect(stale.receipt).toMatchObject({
+    failure: { kind: "settingVersionConflict", readback: { fieldVersion: "1" } },
+  });
+  state = put(state, "projectName", checkout, { kind: "absent" }).snapshot;
+  state = put(state, "worktreeBranchNaming", checkout, { kind: "absent" }).snapshot;
+  expect(at(state, "projectName", checkout)).toMatchObject({
+    atLayer: { kind: "absent" },
+    fieldVersion: "2",
+    effective: { value: "Notes", source: project, sourceVersion: "1" },
+  });
+  expect(at(state, "worktreeBranchNaming", checkout)?.effective).toMatchObject({
+    value: { kind: "fixedPrefix", prefix: "env" },
+    source: environment,
+  });
+  const after = {
+    name: at(state, "projectName", sibling),
+    naming: at(state, "worktreeBranchNaming", sibling),
+  };
+  // Only the snapshot version moved for the sibling.
+  expect({ ...after.name, readVersion: null }).toEqual({ ...before.name, readVersion: null });
+  expect({ ...after.naming, readVersion: null }).toEqual({ ...before.naming, readVersion: null });
+  expect(after.name?.effective).toMatchObject({ value: "right", source: sibling });
+}, 30000);
+
+test("a new claim keeps its source checkout, settings and commit after its branch moves", () => {
+  const first = v.parse(GitObjectIdSchema, "1".repeat(40)),
+    moved = v.parse(GitObjectIdSchema, "2".repeat(40)),
+    head = v.parse(GitObjectIdSchema, "3".repeat(40));
+  const branches = new Map([["feature", first]]);
+  const gitRefs: NewWorkRefs = {
+    resolve: (ref) => branches.get(ref) ?? null,
+    head: () => head,
+    validBranch: (name) => !name.includes(" "),
+    branchExists: (name) => (name === "unreadable" ? null : branches.has(name)),
+  };
+  const generation = v.parse(WorktreeGenerationSchema, "3");
+  const source = { worktreeId: v.parse(WorktreeIdSchema, "w"), generation };
+  const declaration = v.parse(SettingSourceSchema, {
+    ...checkout,
+    kind: "repository",
+    path: "kraka.json",
+    generation,
+  });
+  const binding = v.parse(DirectoryBindingSchema, {
+    kind: "managedWorktree",
+    directoryId: "directory-w",
+    generation,
+    worktreeId: "w",
+    ownerThreadId: "owner",
+  });
+  let snapshot: SettingsSnapshot = {
+    ...two,
+    overlays: [
+      v.parse(SettingOverlaySchema, {
+        field: "worktreeSubmodules",
+        source: declaration,
+        value: "topLevel",
+        version: "4",
+      }),
+    ],
+  };
+  snapshot = put(snapshot, "worktreeBranchNaming", project, {
+    kind: "set",
+    value: { kind: "fixedPrefix", prefix: "feature" },
+  }).snapshot;
+  const projectRecord = v.parse(ProjectSchema, { id: "p", environmentId, version });
+  const id = v.parse(WorktreeIdSchema, "0f8fad5b-d9cb-469f-a165-70867728950e"),
+    later = v.parse(WorktreeIdSchema, "7c9e6679-7425-40de-944b-e07fc1f90ae7");
+  const resolve = (
+    worktreeId: typeof id,
+    options: Partial<Parameters<typeof resolveNewWork>[0]> = {},
+  ) =>
+    resolveNewWork({
+      snapshot,
+      project: projectRecord,
+      sourceCheckout: source,
+      directoryBinding: binding,
+      explicitRequest: { branch: null, baseRef: "feature" },
+      gitRefs,
+      worktreeId,
+      ...options,
+    });
+  const resolved = resolve(id);
+  if (resolved.kind !== "resolved") throw Error("Unresolved new work");
+  expect<unknown>(resolved.value).toEqual({
+    branch: "feature-7728950e",
+    origin: { kind: "selected", ref: "feature", commit: first, prior: { kind: "first" } },
+    settings: {
+      worktreeLocation: { kind: "default" },
+      worktreeBranchNaming: { kind: "fixedPrefix", prefix: "feature" },
+      worktreeSubmodules: "topLevel",
+    },
+    sources: {
+      worktreeLocation: { source: { kind: "builtin" }, version: null },
+      worktreeBranchNaming: { source: project, version: v.parse(ObjectVersionSchema, "1") },
+      worktreeSubmodules: { source: declaration, version: v.parse(ObjectVersionSchema, "4") },
+    },
+    snapshotVersion: snapshot.version,
+    sourceBinding: { ...source, directoryId: "directory-w" },
+  });
+  const claim = reserveWorktree(
+    v.parse(WorktreeAddressSchema, {
+      environmentId,
+      projectId: "p",
+      threadId: "thread",
+      worktreeId: id,
+    }),
+    resolved.value.branch,
+    v.parse(WorktreeGenerationSchema, "1"),
+    command,
+    resolved.value.origin,
+    resolved.value.settings,
+  );
+  // A generation the host did not verify, or a checkout it does not know, selects nothing.
+  for (const mismatch of [
+    { sourceCheckout: { ...source, generation: v.parse(WorktreeGenerationSchema, "2") } },
+    { directoryBinding: null },
+    { directoryBinding: { ...binding, worktreeId: v.parse(WorktreeIdSchema, "w2") } },
+    { snapshot: { ...snapshot, worktrees: [] } },
+  ])
+    expect(resolve(id, mismatch)).toEqual({ kind: "rejected", reason: "sourceMismatch" });
+  // The source ref moves and the source checkout changes its own choice.
+  branches.set("feature", moved);
+  snapshot = put(snapshot, "worktreeSubmodules", checkout, { kind: "set", value: "none" }).snapshot;
+  expect(resolve(later)).toMatchObject({
+    kind: "resolved",
+    value: {
+      branch: "feature-c1f90ae7",
+      origin: { ref: "feature", commit: moved },
+      settings: { worktreeSubmodules: "none" },
+      sources: { worktreeSubmodules: { source: checkout, version: "1" } },
+      snapshotVersion: snapshot.version,
+    },
+  });
+  expect(claim.phase).toEqual({ kind: "building", origin: resolved.value.origin });
+  expect(claim.settings).toEqual(resolved.value.settings);
+  // Without a source checkout the project is read on its own. No declaration is borrowed.
+  expect(
+    resolve(later, { sourceCheckout: null, directoryBinding: null, explicitRequest: null }),
+  ).toMatchObject({
+    kind: "resolved",
+    value: {
+      origin: { kind: "projectHead", ref: "HEAD", commit: head },
+      settings: { worktreeSubmodules: "recursive" },
+      sources: { worktreeSubmodules: { source: { kind: "builtin" }, version: null } },
+      sourceBinding: null,
+    },
+  });
+  // An explicit name wins over the naming setting. An earlier selection keeps its commit.
+  expect(
+    resolve(later, { explicitRequest: { branch: "topic/x", baseRef: "feature", commit: first } }),
+  ).toMatchObject({ value: { branch: "topic/x", origin: { commit: first } } });
+  const refusals = [
+    [{ branch: "feature", baseRef: "feature" }, "branchOccupied"],
+    [{ branch: "unreadable", baseRef: "feature" }, "branchOccupied"],
+    [{ branch: "not valid", baseRef: "feature" }, "invalidBranch"],
+    [{ branch: null, baseRef: "missing" }, "noCommit"],
+  ] as const;
+  for (const [explicitRequest, reason] of refusals)
+    expect(resolve(later, { explicitRequest })).toEqual({ kind: "rejected", reason });
 }, 30000);

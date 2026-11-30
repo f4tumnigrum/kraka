@@ -113,6 +113,7 @@ export * from "./list-pass";
 export * from "./listener";
 export * from "./local-diff";
 export * from "./migrations";
+export * from "./new-work";
 export * from "./ordinary-stop";
 export * from "./pairing";
 export * from "./process-owner";

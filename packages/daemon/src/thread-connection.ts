@@ -130,6 +130,7 @@ export async function threadConnection(
       "attachmentTransfers",
       "privateSecretSubmission",
       "queueEditing",
+      "startFromCheckout",
     ],
     identity: host.identity,
   };

@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   selectWorktreeBase,
+  selectWorktreeSource,
   retryPreparation,
   readManaged,
   applyInputCommand,
@@ -53,6 +54,7 @@ const methods = v.variant("method", [
   REQUEST_METHODS.startThread.schema,
   REQUEST_METHODS.renameThread.schema,
   REQUEST_METHODS.prepareWorktree.schema,
+  REQUEST_METHODS.prepareWorktreeFromCheckout.schema,
   REQUEST_METHODS.retryWorktreeSetup.schema,
   ...inputReadMethods.map((m) => m.schema),
   ...inputMethods.map((m) => m.schema),
@@ -299,6 +301,9 @@ async function openDurableWriter<H extends object>(
                 break;
               case "worktree.prepare":
                 receipt = selectWorktreeBase(context, req.payload);
+                break;
+              case "worktree.prepareFromCheckout":
+                receipt = selectWorktreeSource(context, req.payload);
                 break;
               case "worktree.retrySetup":
                 receipt = retryPreparation(context, req.payload);

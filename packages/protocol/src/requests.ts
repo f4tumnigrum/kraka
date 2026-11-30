@@ -131,7 +131,9 @@ import {
 import { DevelopmentUrlSchema, PortObservationResultSchema } from "./ports";
 import {
   WorktreePrepareSchema,
+  WorktreePrepareFromCheckoutSchema,
   WorktreeSelectionSchema,
+  WorktreeSourceSelectionSchema,
   WorktreeRetrySchema,
   WorktreeCleanSchema,
   WorktreeCancelSetupSchema,
@@ -147,6 +149,7 @@ import {
   RemoteSettingTargetSchema,
   SettingCheckoutSchema,
   remoteSettings,
+  uniqueActionIds,
   SettingReadSchema,
   SettingWriteSchema,
   SettingReadResultSchema,
@@ -258,6 +261,7 @@ export const PROTOCOL_FEATURES = [
   "timelineItems",
   "directoryDiff",
   "attachmentTransfers",
+  "startFromCheckout",
 ] as const;
 export const ProtocolFeatureSchema = v.picklist(PROTOCOL_FEATURES);
 export const ProtocolFeatureSetSchema = v.pipe(
@@ -1005,6 +1009,12 @@ export const REQUEST_METHODS = {
     "project",
     WorktreePrepareSchema,
   ),
+  prepareWorktreeFromCheckout: defineRequestMethod(
+    "worktree.prepareFromCheckout",
+    "workspace.change",
+    "project",
+    WorktreePrepareFromCheckoutSchema,
+  ),
   retryWorktreeSetup: defineRequestMethod(
     "worktree.retrySetup",
     "workspace.change",
@@ -1662,6 +1672,7 @@ export const RequestResultSchema = v.variant("kind", [
   }),
   v.strictObject({ kind: v.literal("previewUpdated"), snapshot: PreviewTabSnapshotSchema }),
   WorktreeSelectionSchema,
+  WorktreeSourceSelectionSchema,
   v.strictObject({
     kind: v.literal("worktreeStatus"),
     view: WorktreeViewSchema,
@@ -1874,7 +1885,14 @@ export function readSettingWritePayload(
   raw: unknown,
 ) {
   const current = v.safeParse(SettingWriteSchema, raw);
-  if (current.success) return { kind: "known" as const, edit: current.output };
+  if (current.success) {
+    const edit = current.output;
+    return edit.field === "projectActions" &&
+      edit.change.kind === "set" &&
+      !uniqueActionIds(edit.change.value)
+      ? { kind: "invalid" as const }
+      : { kind: "known" as const, edit };
+  }
   const other = v.safeParse(unknownSettingPayload, raw);
   if (!other.success || remoteSettings.some((def) => def.name === other.output.field))
     return { kind: "invalid" as const };
