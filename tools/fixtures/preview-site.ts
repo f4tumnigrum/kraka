@@ -335,14 +335,9 @@ export async function startPreviewSite({
   let control: { close(): void } | undefined;
   async function close() {
     const failures: unknown[] = [];
-    let stepNumber = 0;
     const step = async (run: () => unknown) => {
-      const n = ++stepNumber;
-      const t = performance.now();
       try {
         await run();
-        if (process.env.KRAKA_PREVIEW_DIAG)
-          console.error(`close step ${n} ${Math.round(performance.now() - t)} ms`);
       } catch (error) {
         failures.push(error);
       }

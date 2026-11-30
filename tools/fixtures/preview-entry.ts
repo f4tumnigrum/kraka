@@ -102,12 +102,6 @@ addEventListener("resize",report);report();
     socket: {
       open(socket) {
         socket.data = { head: "", settled: false };
-        // TEMP-DIAG: the behaviour the case had before, to reproduce its CI failure.
-        if (process.env.KRAKA_RAW_PEER === "closeOnAccept") {
-          socket.data.settled = true;
-          link.send({ kind: "accepted", attempt: rest[0], count: ++accepted });
-          socket.end();
-        }
       },
       data(socket, chunk) {
         const state = socket.data;

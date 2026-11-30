@@ -83,7 +83,8 @@ async function devToolsEndpoint(browser: Bun.Subprocess<"ignore", "ignore", "pip
     for await (const chunk of browser.stderr) {
       if (found) continue;
       text += decoder.decode(chunk, { stream: true });
-      const endpoint = /DevTools listening on (ws:\/\/\S+)/.exec(text)?.[1];
+      // The line is complete only once its end has arrived.
+      const endpoint = /DevTools listening on (ws:\/\/\S+)\r?\n/.exec(text)?.[1];
       if (endpoint) {
         found = true;
         announced.resolve(endpoint);
@@ -103,15 +104,6 @@ async function devToolsEndpoint(browser: Bun.Subprocess<"ignore", "ignore", "pip
 }
 
 const devToolsDisconnected = "Browser DevTools disconnected";
-// TEMP-DIAG
-export function diag(message: string) {
-  const file = process.env.KRAKA_PREVIEW_DIAG;
-  if (file)
-    require("node:fs").appendFileSync(
-      file,
-      `${new Date().toISOString()} ${process.pid} ${message}\n`,
-    );
-}
 
 class DevToolsConnection {
   private readonly socket: WebSocket;
@@ -222,16 +214,12 @@ class PreviewBrowser implements PreviewLoadingHost {
     ];
     if (process.platform === "linux" && process.getuid?.() === 0) args.splice(1, 0, "--no-sandbox");
     const child = Bun.spawn(args, { stdin: "ignore", stdout: "ignore", stderr: "pipe" });
-    diag("launch spawned " + child.pid);
     try {
       const connection = new DevToolsConnection(await devToolsEndpoint(child));
-      diag("launch announced");
       await connection.ready;
       await connection.command("Browser.getVersion");
-      diag("launch ready");
       return new PreviewBrowser(child, connection, generation);
     } catch (error) {
-      diag("launch failed " + error);
       child.kill();
       await child.exited;
       throw error;
@@ -307,15 +295,7 @@ class PreviewBrowser implements PreviewLoadingHost {
         () => null,
         (error: unknown) => error,
       );
-      const trace: string[] = [];
-      const began = performance.now();
       const unsubscribe = this.connection.subscribe((message) => {
-        const p = (message.params ?? {}) as Record<string, unknown> & {
-          request?: { url?: string };
-        };
-        trace.push(
-          `${Math.round(performance.now() - began)} ${message.method} ${message.sessionId === target.session ? "" : "other-session "}${p.frameId === undefined || p.frameId === target.frame ? "" : "other-frame "}${p.resourceType ?? ""} ${p.errorText ?? p.request?.url ?? p.url ?? ""}`,
-        );
         if (message.sessionId !== target.session) return;
         if (message.method === "Page.loadEventFired") {
           // A failed navigation also loads a page: the browser's own error page.
@@ -410,9 +390,6 @@ class PreviewBrowser implements PreviewLoadingHost {
           // The result does not wait for the browser to confirm the stop. The tab's next
           // command follows this one on the same session, so the browser still sees them in order.
           void this.connection.command("Page.stopLoading", {}, target.session).catch(() => {});
-          diag(
-            `navigate failed committed=${committed} loadEvent=${loadEvent} failure=${failure} hostGone=${hostGone} trace=${JSON.stringify(trace)}`,
-          );
           return {
             kind: "loadFailed" as const,
             reason: invalidRedirect
@@ -529,17 +506,13 @@ class PreviewBrowser implements PreviewLoadingHost {
 
   async shutdown() {
     if (this.child.exitCode !== null) return;
-    diag("shutdown begin");
     try {
       await this.connection.command("Browser.close");
-      diag("shutdown answered");
-    } catch (e) {
-      diag("shutdown no answer " + e);
+    } catch {
       this.child.kill();
     }
     this.connection.close();
     await this.child.exited;
-    diag("shutdown exited");
   }
 
   private target(address: PreviewAddress) {

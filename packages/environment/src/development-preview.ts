@@ -455,10 +455,6 @@ export function beginPreview({
           recheckService,
         });
       } catch (e) {
-        // TEMP-DIAG
-        const file = process.env.KRAKA_PREVIEW_DIAG;
-        if (file)
-          require("node:fs").appendFileSync(file, `${new Date().toISOString()} load failed ${e}\n`);
         return previews.change(tab.address, (snapshot) => ({
           ...snapshot,
           availability: "hostDisconnected",
