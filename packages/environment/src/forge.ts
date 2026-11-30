@@ -734,7 +734,7 @@ function sameMark(a: ForgeReadMark, b: ForgeReadMark) {
 /** Commit a saved row with its receipt. On replay return the original receipt and leave the current row alone. */
 export function updateForgeMark(
   previous: ForgeMarkRow | null,
-  scope: ForgeScope,
+  scope: Pick<ForgeScope, "owner" | "repository" | "threadId">,
   accountId: string,
   commandId: CommandId,
   request: ForgeMarkRequest,

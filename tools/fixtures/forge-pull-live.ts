@@ -20,6 +20,7 @@ import { launchBrowser } from "./browser-selection";
 import { accepted, configureLocalOwner, productRoot, startFirstSendFixture } from "./first-send";
 import { startForgeFixture } from "./forge";
 import { pullPeer, type FileScript, type PeerObjects } from "./forge-pull-peer";
+import { reviewPeer } from "./forge-review-peer";
 import { git, seedGit } from "./isolated-start";
 import type { FixtureCredentials } from "./local-diff-browser";
 import { withState, within } from "./replay-process";
@@ -108,31 +109,31 @@ async function browserClient(
     (input) => (globalThis as BrowserAPI).S15Client.connect(input),
     credentials,
   );
-  return async <K extends RequestResult["kind"]>(
+  /** The receipt as the browser received it, refusals included. */
+  const receipt = (method: string, payload: unknown, commandId: string = crypto.randomUUID()) =>
+    within(
+      client.evaluate((c, r) => c.request(r.method, r.payload, r.commandId), {
+        method,
+        payload,
+        commandId,
+      }),
+      30000,
+      "Signed receipt for " + method,
+    ).catch((error) => {
+      throw Error(`${method} was not answered. Daemon stderr:\n${diagnostics()}`, {
+        cause: error,
+      });
+    });
+  const request = async <K extends RequestResult["kind"]>(
     method: string,
     payload: unknown,
     kind: K,
-    commandId: string = crypto.randomUUID(),
-  ) =>
-    accepted(
-      await within(
-        client.evaluate((c, r) => c.request(r.method, r.payload, r.commandId), {
-          method,
-          payload,
-          commandId,
-        }),
-        30000,
-        "Signed receipt for " + method,
-      ).catch((error) => {
-        throw Error(`${method} was not answered. Daemon stderr:\n${diagnostics()}`, {
-          cause: error,
-        });
-      }),
-      kind,
-    );
+    commandId?: string,
+  ) => accepted(await receipt(method, payload, commandId), kind);
+  return { page, client, request, receipt };
 }
 
-async function open(dir: string) {
+async function open(dir: string, entry = "tools/fixtures/local-diff-browser.ts") {
   const project = seedGit(dir);
   const parent = dirname(project.path);
   const remote = join(parent, "remote.git"),
@@ -165,10 +166,12 @@ async function open(dir: string) {
     objects: gitObjects(author),
     pageSize: { files: 3, replies: 2 },
   });
+  // Review writes change the same scripts the reads answer from.
+  const review = reviewPeer(peer, { owner: "team", name: "widget", account: forgeAccount });
   const forge = await startForgeFixture({
     root: dir,
     accounts: { [forgeHost]: forgeAccount },
-    routes: (call, body) => peer.routes(call, body),
+    routes: (call, body) => review.routes(call, body),
   });
   const closers: (() => Promise<unknown>)[] = [() => forge.close()];
   /** Held requests are released first, so the daemon can finish its reads before it is stopped. */
@@ -184,7 +187,7 @@ async function open(dir: string) {
     await configureLocalOwner(state);
     writeFileSync(join(state, githubConfigFile), JSON.stringify(forge.config));
     const built = await Bun.build({
-      entrypoints: [join(productRoot, "tools/fixtures/local-diff-browser.ts")],
+      entrypoints: [join(productRoot, entry)],
       format: "iife",
       target: "browser",
       outdir: state,
@@ -251,20 +254,31 @@ async function open(dir: string) {
     }
     const browser = await launchBrowser();
     closers.push(() => browser.close());
-    const context = await browser.newContext();
-    closers.push(() => context.close());
-    const request = await browserClient(await context.newPage(), credentials, () =>
-      daemon.stderrTail(),
-    );
+    /** Another browser context of the same owner, with its own storage and its own connection. */
+    async function device() {
+      const context = await browser.newContext();
+      closers.push(() => context.close());
+      return browserClient(await context.newPage(), credentials, () => daemon.stderrTail());
+    }
+    /** Loads the page again in the same context and connects anew. Its storage is kept. */
+    const reopen = (page: Page) => browserClient(page, credentials, () => daemon.stderrTail());
+    const first = await device();
+    const { request } = first;
     const root = daemon.project.root;
     if (!root) throw Error("Missing registered checkout");
     return {
       dir,
       state,
       peer,
+      review,
       forge,
       daemon,
       request,
+      first,
+      device,
+      reopen,
+      credentials,
+      diagnostics: () => daemon.stderrTail(),
       projectId: daemon.project.id,
       principalId: credentials.principal.id,
       project: project.path,
@@ -349,9 +363,9 @@ async function open(dir: string) {
 }
 export type PullScenario = Awaited<ReturnType<typeof open>>;
 /** Drains the peer and closes the browser, the daemon and the HTTPS peer before the case root is removed. */
-export function pullScenario(run: (f: PullScenario) => Promise<void>) {
+export function pullScenario(run: (f: PullScenario) => Promise<void>, entry?: string) {
   return withState(async (dir) => {
-    const f = await open(dir);
+    const f = await open(dir, entry);
     try {
       await run(f);
     } finally {

@@ -5965,12 +5965,28 @@
                       "const": "forgeFileReading"
                     },
                     "reading": {
-                      "$ref": "#/$defs/ForgeMarkView"
+                      "$ref": "#/$defs/ForgeFileReading"
                     }
                   },
                   "required": [
                     "kind",
                     "reading"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "forgeReviewWrite"
+                    },
+                    "write": {
+                      "$ref": "#/$defs/ForgeReviewWrite"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "write"
                   ],
                   "additionalProperties": false
                 },
@@ -11295,6 +11311,138 @@
       ],
       "additionalProperties": false
     },
+    "ForgeFileReading": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "read"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "file": {
+              "$ref": "#/$defs/ForgeFileKey"
+            },
+            "version": {
+              "$ref": "#/$defs/ObjectVersion"
+            },
+            "result": {
+              "$ref": "#/$defs/ForgeReadResult"
+            },
+            "comparedHeadOid": {
+              "$ref": "#/$defs/GitObjectId"
+            },
+            "legacy": {
+              "enum": [
+                "none",
+                "noBaseline",
+                "invalid"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "file",
+            "version",
+            "result",
+            "comparedHeadOid",
+            "legacy"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "accountChanged"
+            },
+            "accountId": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind",
+            "accountId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "repositoryChanged"
+            },
+            "repository": {
+              "$ref": "#/$defs/ForgeRepository"
+            }
+          },
+          "required": [
+            "kind",
+            "repository"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "unavailable"
+            },
+            "reason": {
+              "enum": [
+                "hostNotConfigured",
+                "toolMissing",
+                "notLoggedIn",
+                "loginExpired",
+                "forbidden",
+                "rateLimited",
+                "notVisible",
+                "unreachable",
+                "unexpectedResponse",
+                "rootUnavailable",
+                "noRemote",
+                "unsupportedRemote"
+              ],
+              "type": "string"
+            },
+            "message": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind",
+            "reason",
+            "message"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ForgeFileReadingRequest": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "file": {
+          "$ref": "#/$defs/ForgeFileKey"
+        },
+        "compareHeadOid": {
+          "$ref": "#/$defs/GitObjectId"
+        }
+      },
+      "required": [
+        "threadId",
+        "file"
+      ],
+      "additionalProperties": false
+    },
     "ForgeFileValue": {
       "oneOf": [
         {
@@ -14794,6 +14942,323 @@
       ],
       "additionalProperties": false
     },
+    "ForgeReviewAction": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "comment"
+            },
+            "body": {
+              "type": "string",
+              "maxLength": 60000,
+              "pattern": "\\S"
+            }
+          },
+          "required": [
+            "kind",
+            "body"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "editComment"
+            },
+            "commentId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "body": {
+              "type": "string",
+              "maxLength": 60000,
+              "pattern": "\\S"
+            }
+          },
+          "required": [
+            "kind",
+            "commentId",
+            "body"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "reply"
+            },
+            "discussionId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "body": {
+              "type": "string",
+              "maxLength": 60000,
+              "pattern": "\\S"
+            }
+          },
+          "required": [
+            "kind",
+            "discussionId",
+            "body"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "resolve"
+            },
+            "discussionId": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind",
+            "discussionId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "reopen"
+            },
+            "discussionId": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind",
+            "discussionId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "review"
+            },
+            "decision": {
+              "enum": [
+                "approve",
+                "comment",
+                "requestChanges"
+              ],
+              "type": "string"
+            },
+            "body": {
+              "type": "string",
+              "maxLength": 60000
+            },
+            "comments": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "anchor": {
+                    "$ref": "#/$defs/ForgeReviewAnchor"
+                  },
+                  "body": {
+                    "type": "string",
+                    "maxLength": 60000,
+                    "pattern": "\\S"
+                  }
+                },
+                "required": [
+                  "anchor",
+                  "body"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 50
+            }
+          },
+          "required": [
+            "kind",
+            "decision",
+            "body",
+            "comments"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ForgeReviewAnchor": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "$ref": "#/$defs/ForgeFileKey"
+        },
+        "value": {
+          "$ref": "#/$defs/ForgeFileValue"
+        },
+        "side": {
+          "enum": [
+            "left",
+            "right"
+          ],
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "file",
+        "value",
+        "side",
+        "line"
+      ],
+      "additionalProperties": false
+    },
+    "ForgeReviewPublication": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "comment"
+            },
+            "comment": {
+              "$ref": "#/$defs/ForgePullComment"
+            }
+          },
+          "required": [
+            "kind",
+            "comment"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "reply"
+            },
+            "discussionId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "comment": {
+              "$ref": "#/$defs/ForgePullComment"
+            }
+          },
+          "required": [
+            "kind",
+            "discussionId",
+            "comment"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "discussion"
+            },
+            "discussionId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "resolved": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "discussionId",
+            "resolved"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "review"
+            },
+            "reviewId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "commitOid": {
+              "$ref": "#/$defs/GitObjectId"
+            },
+            "decision": {
+              "enum": [
+                "approve",
+                "comment",
+                "requestChanges"
+              ],
+              "type": "string"
+            },
+            "body": {
+              "type": "string"
+            },
+            "comments": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "path": {
+                    "type": "string",
+                    "pattern": "^(?![A-Za-z]:)(?![/\\\\])(?![\\s\\S]*(?:^|[/\\\\])\\.\\.(?:[/\\\\]|$))[^\\x00]+$"
+                  },
+                  "side": {
+                    "enum": [
+                      "left",
+                      "right"
+                    ],
+                    "type": "string"
+                  },
+                  "line": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "body": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "path",
+                  "side",
+                  "line",
+                  "body"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "reviewId",
+            "commitOid",
+            "decision",
+            "body",
+            "comments"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
     "ForgeReviewThread": {
       "type": "object",
       "properties": {
@@ -14932,6 +15397,233 @@
         "comments",
         "commentsTruncated",
         "olderCursor"
+      ],
+      "additionalProperties": false
+    },
+    "ForgeReviewWrite": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "published"
+            },
+            "accountId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "pull": {
+              "$ref": "#/$defs/ForgePull"
+            },
+            "proof": {
+              "enum": [
+                "response",
+                "reconciled"
+              ],
+              "type": "string"
+            },
+            "publication": {
+              "$ref": "#/$defs/ForgeReviewPublication"
+            }
+          },
+          "required": [
+            "kind",
+            "accountId",
+            "pull",
+            "proof",
+            "publication"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "refused"
+            },
+            "reason": {
+              "enum": [
+                "reservedText",
+                "emptyReview",
+                "closed",
+                "merged",
+                "locked",
+                "ownPullRequest",
+                "targetMissing",
+                "notAuthor",
+                "anchorMismatch",
+                "anchorUnverified",
+                "loginExpired",
+                "forbidden",
+                "rateLimited",
+                "notVisible",
+                "platformRejected"
+              ],
+              "type": "string"
+            },
+            "sent": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "reason",
+            "sent"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "staleRevision"
+            },
+            "headOid": {
+              "$ref": "#/$defs/GitObjectId"
+            },
+            "baseOid": {
+              "$ref": "#/$defs/GitObjectId"
+            }
+          },
+          "required": [
+            "kind",
+            "headOid",
+            "baseOid"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "staleLine"
+            },
+            "anchors": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "anchors"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "deliveryUnknown"
+            },
+            "platformIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "platformIds"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "accountChanged"
+            },
+            "accountId": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind",
+            "accountId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "repositoryChanged"
+            },
+            "repository": {
+              "$ref": "#/$defs/ForgeRepository"
+            }
+          },
+          "required": [
+            "kind",
+            "repository"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "unavailable"
+            },
+            "reason": {
+              "enum": [
+                "hostNotConfigured",
+                "toolMissing",
+                "notLoggedIn",
+                "loginExpired",
+                "forbidden",
+                "rateLimited",
+                "notVisible",
+                "unreachable",
+                "unexpectedResponse",
+                "rootUnavailable",
+                "noRemote",
+                "unsupportedRemote"
+              ],
+              "type": "string"
+            },
+            "message": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind",
+            "reason",
+            "message"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ForgeReviewWriteRequest": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "pull": {
+          "$ref": "#/$defs/ForgePull"
+        },
+        "headOid": {
+          "$ref": "#/$defs/GitObjectId"
+        },
+        "action": {
+          "$ref": "#/$defs/ForgeReviewAction"
+        }
+      },
+      "required": [
+        "threadId",
+        "pull",
+        "headOid",
+        "action"
       ],
       "additionalProperties": false
     },
@@ -28408,6 +29100,9 @@
           "$ref": "#/$defs/forge.markFile"
         },
         {
+          "$ref": "#/$defs/forge.reviewWrite"
+        },
+        {
           "$ref": "#/$defs/forge.history"
         },
         {
@@ -40711,20 +41406,7 @@
           "const": "forge.fileReading"
         },
         "payload": {
-          "type": "object",
-          "properties": {
-            "threadId": {
-              "$ref": "#/$defs/ThreadId"
-            },
-            "file": {
-              "$ref": "#/$defs/ForgeFileKey"
-            }
-          },
-          "required": [
-            "threadId",
-            "file"
-          ],
-          "additionalProperties": false
+          "$ref": "#/$defs/ForgeFileReadingRequest"
         },
         "signature": {
           "$ref": "#/$defs/P256Signature"
@@ -41701,6 +42383,106 @@
       ],
       "additionalProperties": false,
       "description": "Requires thread.view on project. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+    },
+    "forge.reviewWrite": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "signedRequest"
+        },
+        "protocolVersion": {
+          "$ref": "#/$defs/ProtocolVersion"
+        },
+        "environmentId": {
+          "$ref": "#/$defs/EnvironmentId"
+        },
+        "connectionId": {
+          "$ref": "#/$defs/ConnectionId"
+        },
+        "challengeId": {
+          "$ref": "#/$defs/ConnectionChallengeId"
+        },
+        "challenge": {
+          "$ref": "#/$defs/ConnectionChallenge"
+        },
+        "signer": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "device"
+                },
+                "deviceId": {
+                  "$ref": "#/$defs/DeviceId"
+                },
+                "keyId": {
+                  "$ref": "#/$defs/DeviceKeyId"
+                }
+              },
+              "required": [
+                "kind",
+                "deviceId",
+                "keyId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "executor"
+                },
+                "principalId": {
+                  "$ref": "#/$defs/PrincipalId"
+                },
+                "keyId": {
+                  "$ref": "#/$defs/ExecutorKeyId"
+                }
+              },
+              "required": [
+                "kind",
+                "principalId",
+                "keyId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "commandId": {
+          "$ref": "#/$defs/CommandId"
+        },
+        "method": {
+          "const": "forge.reviewWrite"
+        },
+        "payload": {
+          "$ref": "#/$defs/ForgeReviewWriteRequest"
+        },
+        "signature": {
+          "$ref": "#/$defs/P256Signature"
+        }
+      },
+      "required": [
+        "kind",
+        "protocolVersion",
+        "environmentId",
+        "connectionId",
+        "challengeId",
+        "challenge",
+        "signer",
+        "sequence",
+        "commandId",
+        "method",
+        "payload",
+        "signature"
+      ],
+      "additionalProperties": false,
+      "description": "Requires workspace.change and thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
     },
     "git.checkoutBranch": {
       "type": "object",

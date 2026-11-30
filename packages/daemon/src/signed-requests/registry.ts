@@ -16,6 +16,7 @@ import { forceStop } from "./force-stop";
 import { nativeSessions } from "./native-sessions";
 import { forgeRead } from "./forge";
 import { forgePulls } from "./forge-pulls";
+import { forgeReview } from "./forge-review";
 import { settings } from "./settings";
 import { preview } from "./preview";
 import { upgrade } from "./upgrade";
@@ -71,11 +72,14 @@ const routes = new Map<
   route("executor.startLogin", executor),
   route("forge.account", forgeRead),
   route("forge.checkoutPull", forgePulls),
+  route("forge.fileReading", forgeReview),
+  route("forge.markFile", forgeReview),
   route("forge.pull", forgePulls),
   route("forge.pullChecks", forgePulls),
   route("forge.pullFile", forgePulls),
   route("forge.pullPage", forgePulls),
   route("forge.pulls", forgePulls),
+  route("forge.reviewWrite", forgeReview),
   route("git.checkoutBranch", branches),
   route("git.createBranch", branches),
   route("git.listBranches", branches),

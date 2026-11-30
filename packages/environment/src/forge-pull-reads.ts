@@ -26,6 +26,7 @@ import {
   type GitObjectId,
   type ObjectVersion,
   type PrincipalId,
+  readForgeReviewBody,
 } from "@kraka/protocol";
 import type { LocalActor } from "./command-receipts";
 import { readStoredForgeMark, sameForgeRepository, type ForgeDriver } from "./forge";
@@ -566,6 +567,10 @@ export class PullReads {
                 const { older, ...thread } = read;
                 return {
                   ...thread,
+                  comments: thread.comments.map((comment) => ({
+                    ...comment,
+                    body: readForgeReviewBody(comment.body).body,
+                  })),
                   olderCursor:
                     older === null
                       ? null
@@ -585,7 +590,11 @@ export class PullReads {
                   return {
                     kind: "comments",
                     ...origin,
-                    comments,
+                    // The marker line a review command ends its text with is not the user's text.
+                    comments: comments.map((comment) => ({
+                      ...comment,
+                      body: readForgeReviewBody(comment.body).body,
+                    })),
                     commentsTruncated: more,
                     nextCursor: next(more),
                   };

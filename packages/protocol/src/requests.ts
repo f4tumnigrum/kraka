@@ -75,9 +75,7 @@ import {
   RepositorySourceSchema,
   ForgePublishSchema,
   ForgeProgressSchema,
-  ForgeFileKeySchema,
   ForgeMarkRequestSchema,
-  ForgeMarkViewSchema,
   ForgeWatchSchema,
   ForgeHistorySchema,
 } from "./forge";
@@ -90,6 +88,12 @@ import {
   ForgePullResultSchema,
   ForgePullRevisionRequestSchema,
 } from "./forge-pulls";
+import {
+  ForgeFileReadingRequestSchema,
+  ForgeFileReadingSchema,
+  ForgeReviewWriteRequestSchema,
+  ForgeReviewWriteSchema,
+} from "./forge-review";
 import {
   DiffRequestSchema,
   DiffResultSchema,
@@ -802,13 +806,20 @@ export const REQUEST_METHODS = {
     "forge.fileReading",
     "thread.view",
     "thread",
-    v.strictObject({ threadId: ThreadIdSchema, file: ForgeFileKeySchema }),
+    ForgeFileReadingRequestSchema,
   ),
   markForgeFile: defineRequestMethod(
     "forge.markFile",
     "thread.view",
     "thread",
     ForgeMarkRequestSchema,
+  ),
+  writeForgeReview: defineRequestMethod(
+    "forge.reviewWrite",
+    "workspace.change",
+    "thread",
+    ForgeReviewWriteRequestSchema,
+    ["thread.view"],
   ),
   readForgeHistory: defineRequestMethod(
     "forge.history",
@@ -1570,7 +1581,8 @@ export const RequestResultSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("forgeAccount"), account: ForgeAccountViewSchema }),
   v.strictObject({ kind: v.literal("repositorySource"), source: RepositorySourceSchema }),
   v.strictObject({ kind: v.literal("forgeOperation"), operation: ForgeProgressSchema }),
-  v.strictObject({ kind: v.literal("forgeFileReading"), reading: ForgeMarkViewSchema }),
+  v.strictObject({ kind: v.literal("forgeFileReading"), reading: ForgeFileReadingSchema }),
+  v.strictObject({ kind: v.literal("forgeReviewWrite"), write: ForgeReviewWriteSchema }),
   v.strictObject({ kind: v.literal("forgeHistory"), history: v.array(ForgeHistorySchema) }),
   ...ForgePullResultSchema.options,
   v.strictObject({ kind: v.literal("checkpointDiff"), diff: DiffResultSchema }),
