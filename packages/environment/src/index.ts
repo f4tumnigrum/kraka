@@ -47,12 +47,20 @@ export * from "./force-stop";
 export * from "./forge";
 export { GitHubAccounts, readGitHubConfig, githubConfigFile } from "./forge-account";
 export type {
+  GitHubAccountContext,
   GitHubAccountRead,
   GitHubRequest,
   GitHubResponse,
   GitHubConfig,
 } from "./forge-account";
 export * from "./forge-history";
+export { checkoutPull } from "./forge-pull-checkout";
+export {
+  PULL_CACHE_MS,
+  PullReads,
+  classifyPullFile,
+  forgeMarkTables,
+} from "./forge-pull-reads";
 export * from "./forge-recovery";
 export * from "./git-status";
 export * from "./git-workspace";
