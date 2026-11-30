@@ -22,6 +22,7 @@ import { settings } from "./settings";
 import { preview } from "./preview";
 import { upgrade } from "./upgrade";
 import { projects } from "./projects";
+import { readWorkflows, stopWorkflow } from "./workflows";
 import type { Request, RequestContext } from "./context";
 import type { CommandReceipt } from "@kraka/protocol";
 
@@ -147,10 +148,12 @@ const routes = new Map<
   route("thread.readPage", subscription),
   route("thread.readHistory", subscription),
   route("thread.readUsage", threadUsage),
+  route("thread.readWorkflows", readWorkflows),
   route("thread.readRelationships", relationships),
   route("thread.readSessionTransition", session),
   route("thread.rename", rename),
   route("thread.start", executor),
+  route("thread.stopWorkflow", stopWorkflow),
   route("thread.switchSession", session),
   route("todo.answer", todo),
   route("todo.decide", todo),

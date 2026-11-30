@@ -47,6 +47,8 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 | `thread.launchChildren` | `thread.send` | thread |
 | `thread.readChild` | `thread.view` | thread |
 | `thread.cancelChild` | `thread.send` | thread |
+| `thread.stopWorkflow` | `thread.send` | thread |
+| `thread.readWorkflows` | `thread.view` | thread |
 | `app.callback` | `thread.view` | thread |
 | `app.confirm` | `owner.decide` | thread |
 | `app.updateNote` | `thread.send` | thread |
@@ -6316,6 +6318,62 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "required": [
                 "kind",
                 "transfer"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "workflowStop"
+                },
+                "workflow": {
+                  "$ref": "#/$defs/WorkflowActivity"
+                }
+              },
+              "required": [
+                "kind",
+                "workflow"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "workflowActivity"
+                },
+                "threadId": {
+                  "$ref": "#/$defs/ThreadId"
+                },
+                "attemptId": {
+                  "$ref": "#/$defs/AttemptId"
+                },
+                "revision": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "workflows": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/WorkflowActivity"
+                  }
+                },
+                "nativeTasks": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/NativeTaskActivity"
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "threadId",
+                "attemptId",
+                "revision",
+                "workflows",
+                "nativeTasks"
               ],
               "additionalProperties": false
             },
@@ -18296,6 +18354,61 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "displayName",
     "family",
     "listing"
+  ],
+  "additionalProperties": false
+}
+```
+
+## NativeTaskActivity
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "roundId": {
+      "$ref": "#/$defs/RoundId"
+    },
+    "attemptId": {
+      "$ref": "#/$defs/AttemptId"
+    },
+    "version": {
+      "$ref": "#/$defs/ObjectVersion"
+    },
+    "taskId": {
+      "$ref": "#/$defs/NativeRootTurnId"
+    },
+    "run": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "state": {
+      "enum": [
+        "active",
+        "completed",
+        "failed",
+        "stopped"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "threadId",
+    "roundId",
+    "attemptId",
+    "version",
+    "taskId",
+    "run",
+    "state"
   ],
   "additionalProperties": false
 }
@@ -30897,6 +31010,12 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "$ref": "#/$defs/thread.cancelChild"
     },
     {
+      "$ref": "#/$defs/thread.stopWorkflow"
+    },
+    {
+      "$ref": "#/$defs/thread.readWorkflows"
+    },
+    {
       "$ref": "#/$defs/app.callback"
     },
     {
@@ -37674,6 +37793,259 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "additionalProperties": false
     }
   ]
+}
+```
+
+## WorkflowActivity
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "roundId": {
+      "$ref": "#/$defs/RoundId"
+    },
+    "attemptId": {
+      "$ref": "#/$defs/AttemptId"
+    },
+    "version": {
+      "$ref": "#/$defs/ObjectVersion"
+    },
+    "coordinatorId": {
+      "$ref": "#/$defs/NativeRootTurnId"
+    },
+    "run": {
+      "type": "string",
+      "minLength": 1
+    },
+    "name": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "state": {
+      "enum": [
+        "running",
+        "completed",
+        "failed",
+        "stopped"
+      ],
+      "type": "string"
+    },
+    "stop": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/WorkflowStop"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "members": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/WorkflowMember"
+      }
+    }
+  },
+  "required": [
+    "threadId",
+    "roundId",
+    "attemptId",
+    "version",
+    "coordinatorId",
+    "run",
+    "name",
+    "state",
+    "stop",
+    "members"
+  ],
+  "additionalProperties": false
+}
+```
+
+## WorkflowMember
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "memberId": {
+      "$ref": "#/$defs/NativeRootTurnId"
+    },
+    "run": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "state": {
+      "enum": [
+        "active",
+        "completed",
+        "failed",
+        "stopped"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "memberId",
+    "run",
+    "state"
+  ],
+  "additionalProperties": false
+}
+```
+
+## WorkflowRead
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "attemptId": {
+      "$ref": "#/$defs/AttemptId"
+    },
+    "afterRevision": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "waitMs": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 45000
+    }
+  },
+  "required": [
+    "threadId",
+    "attemptId",
+    "afterRevision",
+    "waitMs"
+  ],
+  "additionalProperties": false
+}
+```
+
+## WorkflowStop
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "deliveryId": {
+      "$ref": "#/$defs/DeliveryId"
+    },
+    "requestedAt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "delivery": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "enum": [
+                "requested",
+                "accepted",
+                "unknown"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "refused"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "required": [
+    "commandId",
+    "deliveryId",
+    "requestedAt",
+    "delivery"
+  ],
+  "additionalProperties": false
+}
+```
+
+## WorkflowTarget
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "attemptId": {
+      "$ref": "#/$defs/AttemptId"
+    },
+    "coordinatorId": {
+      "$ref": "#/$defs/NativeRootTurnId"
+    },
+    "expectedRun": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "threadId",
+    "attemptId",
+    "coordinatorId",
+    "expectedRun"
+  ],
+  "additionalProperties": false
 }
 ```
 
@@ -53673,6 +54045,111 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## thread.readWorkflows
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "thread.readWorkflows"
+    },
+    "payload": {
+      "$ref": "#/$defs/WorkflowRead"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
 ## thread.rename
 
 ```json
@@ -53983,6 +54460,111 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
   ],
   "additionalProperties": false,
   "description": "Requires thread.send on project. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## thread.stopWorkflow
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "thread.stopWorkflow"
+    },
+    "payload": {
+      "$ref": "#/$defs/WorkflowTarget"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.send on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
 }
 ```
 

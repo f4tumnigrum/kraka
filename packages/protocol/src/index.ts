@@ -58,5 +58,6 @@ export * from "./tool-activity";
 export * from "./transport";
 export * from "./transport-limits";
 export * from "./upgrades";
+export * from "./workflows";
 export * from "./workspace";
 export * from "./worktrees";

@@ -45,8 +45,21 @@ type Pending = {
   binding: Binding;
   toolUseId: NativeItemId;
   input: Record<string, unknown>;
+  /** The question texts of an AskUserQuestion call, in order. Absent for an approval. */
+  questions?: readonly string[];
   finish(result: PermissionResult): void;
 };
+const asked = v.object({
+  questions: v.pipe(
+    v.array(
+      v.object({
+        question: v.pipe(v.string(), v.minLength(1)),
+        options: v.optional(v.array(v.object({ label: v.string() }))),
+      }),
+    ),
+    v.minLength(1),
+  ),
+});
 export class ClaudeApprovals {
   readonly pending = new Map<NativeRequestId, Pending>();
   private readonly seen = new Set<NativeRequestId>();
@@ -64,12 +77,13 @@ export class ClaudeApprovals {
     const requestId = v.parse(NativeRequestIdSchema, opts.requestId),
       toolUseId = v.parse(NativeItemIdSchema, opts.toolUseID);
     const command = name === "Bash";
-    const target = command ? input.command : input.file_path;
+    const question = name === "AskUserQuestion" ? v.safeParse(asked, input) : null;
+    const target = command ? input.command : question ? "" : input.file_path;
     if (
       typeof target !== "string" ||
       this.seen.has(requestId) ||
       opts.signal.aborted ||
-      !(command || ["Edit", "Write", "MultiEdit"].includes(name))
+      (question ? !question.success : !(command || ["Edit", "Write", "MultiEdit"].includes(name)))
     )
       return Promise.resolve({ behavior: "deny", message: "Request unavailable" });
     this.seen.add(requestId);
@@ -89,12 +103,30 @@ export class ClaudeApprovals {
       binding: { ...this.binding },
       toolUseId,
       input: structuredClone(input),
+      ...(question?.success && { questions: question.output.questions.map((q) => q.question) }),
       finish: (result) => {
         opts.signal.removeEventListener("abort", abort);
         deferred.resolve(result);
       },
     });
     opts.signal.addEventListener("abort", abort, { once: true });
+    if (question?.success) {
+      const [first, ...rest] = question.output.questions.map((q, index) => ({
+        key: String(index + 1),
+        text: q.question,
+        choices: (q.options ?? []).map((option) => option.label),
+      }));
+      if (!first) throw Error("Empty question");
+      this.publish("callback/open/" + requestId, {
+        kind: "requestOpened",
+        attemptId: this.attemptId,
+        requestId,
+        nativeNode: toolUseId,
+        recovery: "liveOnly",
+        body: { kind: "question", questions: [first, ...rest] },
+      });
+      return deferred.promise;
+    }
     this.publish("callback/open/" + requestId, {
       kind: "requestOpened",
       attemptId: this.attemptId,
@@ -124,6 +156,21 @@ export class ClaudeApprovals {
     const p = this.pending.get(r.requestId);
     if (!p || p.toolUseId !== r.toolUseId || !sameBinding(p.binding, r.binding))
       return rejected("requestExpired");
+    if (p.questions) {
+      // Each answer returns to the question it names, on the original callback.
+      if (r.answer.kind !== "question") return rejected("unsupported");
+      const answers: Record<string, string> = {};
+      for (const [index, text] of p.questions.entries()) {
+        const given = r.answer.answers.find((a) => a.questionKey === String(index + 1));
+        if (!given) return rejected("unsupported");
+        answers[text] = given.answer;
+      }
+      if (r.answer.answers.length !== p.questions.length) return rejected("unsupported");
+      this.pending.delete(r.requestId);
+      this.delivered.set(r.deliveryId, structuredClone(r));
+      p.finish({ behavior: "allow", updatedInput: { ...p.input, answers } });
+      return ok({ kind: "written" as const, deliveryId: r.deliveryId });
+    }
     const choice = choices.find((c) => Bun.deepEquals(c, r.answer));
     if (!choice) return rejected("unsupported");
     this.pending.delete(r.requestId);

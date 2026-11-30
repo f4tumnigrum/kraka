@@ -1,5 +1,6 @@
 import { getSessionInfo, getSessionMessages, listSessions } from "@anthropic-ai/claude-agent-sdk";
 import * as v from "valibot";
+import { runClaudeHistoryAction } from "./history-actions";
 
 /** The SDK reads its account directory from the process environment, so each read runs in a process of its own. */
 export const claudeHistoryCommand = "--internal-claude-history";
@@ -28,7 +29,9 @@ export const claudeHistoryReply = v.variant("kind", [
   }),
 ]);
 export async function runClaudeHistoryWorker(argument: string | undefined) {
-  const request = v.parse(claudeHistoryRequest, JSON.parse(argument ?? "null"));
+  const raw: unknown = JSON.parse(argument ?? "null");
+  if (raw && typeof raw === "object" && "action" in raw) return runClaudeHistoryAction(raw);
+  const request = v.parse(claudeHistoryRequest, raw);
   const { directory: dir, offset, limit } = request;
   let reply: v.InferInput<typeof claudeHistoryReply>;
   if (request.session === null) {
