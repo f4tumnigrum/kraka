@@ -37,7 +37,7 @@ export function checkoutMoveDriver({
 }: {
   store: FirstSendStore;
   executors: ExecutorInstances;
-  owner: PrincipalId;
+  owner: () => PrincipalId;
   stops: OrdinaryStops;
   prepare: (claim: Managed) => Promise<unknown>;
   schedule: (thread: ThreadId, command: CommandId) => void;
@@ -61,29 +61,34 @@ export function checkoutMoveDriver({
     const saved = executors.forThread(threadId);
     const instance = saved && v.safeParse(ExecutorInstanceIdSchema, saved.instance);
     const entry = instance?.success
-      ? await executors.lookup(instance.output, owner, projectId, () => path)
+      ? await executors.lookup(instance.output, owner(), projectId, () => path)
       : null;
     if (!accepting()) return;
     const done = commitMove(store, operationId, entry?.probe.bindingContext ?? null);
     if (!done?.stop) return;
     // The attempt that asked was opened in the source. It ends before the next one opens.
     const { stop } = done;
-    stops.command(
-      {
-        actor: {
-          id: stop.actor,
-          environmentId: store.writer.environmentId,
-          allows: (_right, target) => target.kind === "thread" && target.threadId === threadId,
+    try {
+      stops.command(
+        {
+          actor: {
+            id: stop.actor,
+            environmentId: store.writer.environmentId,
+            allows: (_right, target) => target.kind === "thread" && target.threadId === threadId,
+          },
+          transaction: store,
+          commandId: stop.commandId,
         },
-        transaction: store,
-        commandId: stop.commandId,
-      },
-      {
-        method: "round.stop",
-        commandId: stop.commandId,
-        payload: { threadId, attemptId: stop.attemptId },
-      },
-    );
+        {
+          method: "round.stop",
+          commandId: stop.commandId,
+          payload: { threadId, attemptId: stop.attemptId },
+        },
+      );
+    } catch (error) {
+      // The attempt then runs to its own end. The next one still opens only after it.
+      console.error("Could not stop the attempt that moved", { operationId }, error);
+    }
     schedule(threadId, operationId);
   }
   function start(operationId: CommandId) {

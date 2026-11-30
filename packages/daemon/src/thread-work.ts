@@ -150,7 +150,8 @@ export function threadWork<H extends object>(
   transaction.services.workspaceMoves.driver = checkoutMoveDriver({
     store: transaction,
     executors,
-    owner: actor.id,
+    // The foreground owner is registered after this writer is built, so it is read when needed.
+    owner: () => actor.id,
     stops,
     prepare: (claim) => resume(claim),
     schedule,
