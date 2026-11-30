@@ -28,7 +28,15 @@ export type CodexTurnState = {
   finals: ReadonlySet<string>;
   tools: ReadonlySet<string>;
   terminal: { observedAt: number | null; outcome: RoundEnd } | null;
+  /** Reasoning items whose published summary has started. Their raw text is then not shown twice. */
+  summaries?: ReadonlySet<string>;
+  /** The last plan as received, so a repeated notification is not a second replacement. */
+  plan?: string;
+  /** Native child threads named by this root, with the child root once that thread proves one. */
+  children?: ReadonlyMap<string, { root: NativeRootTurnId | null; state: ChildState | null }>;
 };
+type ChildState = Extract<AdapterEventPayload, { kind: "childChanged" }>["state"];
+const planStates = { pending: "pending", inProgress: "active", completed: "complete" } as const;
 function milliseconds(raw: unknown) {
   if (typeof raw !== "number") return null;
   const ms = raw * 1000;
@@ -43,6 +51,39 @@ export function translateCodexFrame(
   let next = state;
   let lookup = false;
   const { attemptId, root } = state;
+  const child = state.children?.get(frame.threadId);
+  if (child && "turn" in frame && frame.threadId !== state.sessionId && !state.ended) {
+    // A child is registered by its own thread's root. The parent's tool item alone proves no root.
+    const { turn } = frame;
+    const started = frame.method === "turn/started" || turn.status === "inProgress";
+    // A repeated start of the same root says nothing new.
+    if (started && child.root !== null) return { state, events, lookup };
+    const reported: ChildState = started
+      ? "started"
+      : turn.status === "completed"
+        ? "completed"
+        : turn.status === "interrupted"
+          ? "stopped"
+          : "failed";
+    const settled =
+      child.state === "completed" || child.state === "failed" || child.state === "stopped";
+    if (settled || (child.root !== null && child.root !== turn.id) || child.state === reported)
+      return { state, events, lookup };
+    events.push({
+      kind: "childChanged",
+      attemptId,
+      childId: turn.id,
+      parentId: root,
+      origin: "nativeTask",
+      state: reported,
+      run: frame.threadId,
+    });
+    const children = new Map(state.children).set(frame.threadId, {
+      root: turn.id,
+      state: reported,
+    });
+    return { state: { ...state, children }, events, lookup };
+  }
   if (frame.threadId !== state.sessionId || state.ended) return { state, events, lookup };
   if (frame.method === "serverRequest/resolved" || frame.method === "callback")
     return { state, events, lookup };
@@ -124,7 +165,49 @@ export function translateCodexFrame(
           priceSource: "unknown",
         });
       }
+    } else if (frame.method === "turn/plan/updated") {
+      const items = frame.plan.map((step, i) => ({
+        id: String(i + 1),
+        text: step.step,
+        state:
+          step.status === "inProgress" || step.status === "completed"
+            ? planStates[step.status]
+            : planStates.pending,
+      }));
+      const plan = JSON.stringify(items);
+      if (plan !== state.plan) {
+        next = { ...state, plan };
+        events.push({ kind: "planChanged", attemptId, items });
+      }
+    } else if (frame.method === "item/reasoning/summaryPartAdded") {
+      // Parts keep their order. A later part starts a new paragraph of the same item.
+      if (frame.summaryIndex > 0 && !state.finals.has(frame.itemId))
+        events.push({
+          kind: "contentDelta",
+          attemptId,
+          itemId: frame.itemId,
+          role: "reasoning",
+          text: "\n\n",
+          finalText: null,
+        });
     } else if ("delta" in frame) {
+      const summary = frame.method === "item/reasoning/summaryTextDelta";
+      if (
+        (summary || frame.method === "item/reasoning/textDelta") &&
+        !state.finals.has(frame.itemId) &&
+        (summary || !state.summaries?.has(frame.itemId))
+      ) {
+        if (summary && !state.summaries?.has(frame.itemId))
+          next = { ...state, summaries: new Set(state.summaries).add(frame.itemId) };
+        events.push({
+          kind: "contentDelta",
+          attemptId,
+          itemId: frame.itemId,
+          role: "reasoning",
+          text: frame.delta,
+          finalText: null,
+        });
+      }
       if (frame.method === "item/agentMessage/delta" && !state.finals.has(frame.itemId))
         events.push({
           kind: "contentDelta",
@@ -169,6 +252,72 @@ export function translateCodexFrame(
           text: "",
           finalText: item.text,
         });
+      }
+      if (
+        item.type === "reasoning" &&
+        frame.method === "item/completed" &&
+        !state.finals.has(item.id)
+      ) {
+        // The published summary is shown when there is one. Reasoning that was not published is not made up.
+        const parts = item.summary?.length ? item.summary : (item.content ?? []);
+        if (parts.length) {
+          next = { ...state, finals: new Set(state.finals).add(item.id) };
+          events.push({
+            kind: "contentDelta",
+            attemptId,
+            itemId: item.id,
+            role: "reasoning",
+            text: "",
+            finalText: parts.join("\n\n"),
+          });
+        }
+      }
+      if (item.type === "collabAgentToolCall" || item.type === "subAgentActivity") {
+        const threads =
+          item.type === "subAgentActivity" ? [item.agentThreadId] : (item.receiverThreadIds ?? []);
+        const children = new Map(state.children);
+        for (const thread of threads)
+          if (thread !== state.sessionId && !children.has(thread))
+            children.set(thread, { root: null, state: null });
+        // Activity the parent reports for a child whose root is already known moves it on.
+        const agent = item.type === "subAgentActivity" ? item.agentThreadId : null;
+        const working = agent === null ? undefined : children.get(agent);
+        if (agent !== null && working?.root && working.state === "started") {
+          children.set(agent, { root: working.root, state: "active" });
+          events.push({
+            kind: "childChanged",
+            attemptId,
+            childId: working.root,
+            parentId: root,
+            origin: "nativeTask",
+            state: "active",
+            run: agent,
+          });
+          next = { ...state, children };
+        } else if (children.size !== (state.children?.size ?? 0)) next = { ...state, children };
+        // Without a child root the call is still shown as the tool activity it is.
+        const start = frame.method === "item/started",
+          tools = new Set(next.tools);
+        if (start !== tools.has(item.id)) {
+          if (start) tools.add(item.id);
+          else tools.delete(item.id);
+          next = { ...next, tools };
+          events.push({
+            kind: "toolActivity",
+            attemptId,
+            callId: item.id,
+            relationship: { kind: "root", nativeRootTurnId: root },
+            phase: start ? "started" : "ended",
+            input: start
+              ? item.type === "subAgentActivity"
+                ? { tool: "subAgentActivity", kind: item.kind ?? null, threads }
+                : { tool: item.tool, threads }
+              : null,
+            output: start
+              ? null
+              : { status: item.type === "collabAgentToolCall" ? (item.status ?? null) : null },
+          });
+        }
       }
       if (item.type === "fileChange" && frame.method === "item/completed") {
         for (const change of item.changes) {

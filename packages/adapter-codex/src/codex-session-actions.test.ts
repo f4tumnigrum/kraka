@@ -499,5 +499,5 @@ test("Every one of the 46 rows has its own reason when it is unavailable.", () =
   expect(Object.keys(CODEX_UNAVAILABLE)).toEqual([...CAPABILITY_IDS]);
   expect(CAPABILITY_IDS).toHaveLength(46);
   for (const reason of Object.values(CODEX_UNAVAILABLE)) expect(reason.length).toBeGreaterThan(20);
-  expect(CODEX_UNAVAILABLE.declareTerms).toContain("terms are not verified");
+  expect(CODEX_UNAVAILABLE.declareTerms).toContain("no field that carries account terms");
 }, 30000);

@@ -208,6 +208,25 @@ jobs:
             ${{ runner.temp }}/codex-session-actions.log
           if-no-files-found: error
 
+      - name: Verify two Codex full-row cases
+        shell: python
+        run: |
+          import os, pathlib, xml.etree.ElementTree as ET
+          root = ET.parse(pathlib.Path(os.environ["RUNNER_TEMP"]) / "codex-full-rows.xml")
+          cases = root.findall(".//testcase")
+          expected = ["1. A tool call and an uploaded image reach Codex through the daemon (CAP-EXEC-021)",
+                      "2. A newly chosen model opens the next turn, and its reasoning, plan and child work are kept"]
+          assert sorted(c.get("name") for c in cases) == expected
+          assert all(c.find(tag) is None for c in cases for tag in ("skipped", "failure", "error"))
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: codex-full-rows-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/codex-full-rows.xml
+            ${{ runner.temp }}/codex-full-rows.log
+          if-no-files-found: error
+
       - name: Verify four Claude SDK cases
         shell: python
         run: |

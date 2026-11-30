@@ -31,6 +31,7 @@ if (
     .trim()
     .split("\n")
     .map((line) => JSON.parse(line));
+  const advertised = advertisedActions(process.env.PEER_HISTORY_DIRECTORY);
   if (process.env.PEER_CONTROL)
     writeFileSync(
       join(args[3], "ServerRequest.json"),
@@ -39,6 +40,7 @@ if (
           "item/commandExecution/requestApproval",
           "item/fileChange/requestApproval",
           "item/tool/requestUserInput",
+          ...advertised.server,
         ].map((method) => ({ properties: { method: { const: method } } })),
       }),
     );
@@ -51,7 +53,7 @@ if (
         .filter((r) => r.direction === direction && typeof r.frame.method === "string")
         .map((r) => r.frame.method),
     );
-    const optional = advertisedActions(process.env.PEER_HISTORY_DIRECTORY);
+    const optional = advertised;
     for (const method of direction === "toExecutor" ? optional.requests : optional.notices)
       methods.add(method);
     if (direction === "toExecutor") {
@@ -70,29 +72,53 @@ if (
     writeFileSync(
       join(args[3], file),
       JSON.stringify({
-        oneOf: [...methods].map((method) => ({
-          properties: {
-            method: { enum: [method] },
-            ...(method === "turn/steer"
-              ? {
-                  params: {
-                    properties: {
-                      threadId: { type: "string" },
-                      expectedTurnId: { type: "string" },
-                      input: {
-                        type: "array",
-                        items: {
-                          oneOf: [
-                            { properties: { type: { const: "text" }, text: { type: "string" } } },
-                          ],
+        oneOf: [
+          ...[...methods].map((method) => ({
+            properties: {
+              method: { enum: [method] },
+              ...(direction === "toExecutor" && (method === "turn/steer" || optional.inputs[method])
+                ? {
+                    params: {
+                      properties: {
+                        threadId: { type: "string" },
+                        ...(method === "turn/steer" && { expectedTurnId: { type: "string" } }),
+                        input: {
+                          type: "array",
+                          items: {
+                            oneOf: [
+                              { properties: { type: { const: "text" }, text: { type: "string" } } },
+                              ...(optional.inputs[method] ?? []).map((kind) => ({
+                                properties: { type: { const: kind }, path: { type: "string" } },
+                              })),
+                            ],
+                          },
+                        },
+                      },
+                    },
+                  }
+                : {}),
+            },
+          })),
+          // The item kinds a real schema lists under its item notifications.
+          ...(direction === "fromExecutor" && optional.items.length
+            ? [
+                {
+                  properties: {
+                    method: { enum: ["item/completed"] },
+                    params: {
+                      properties: {
+                        item: {
+                          oneOf: optional.items.map((kind) => ({
+                            properties: { type: { const: kind } },
+                          })),
                         },
                       },
                     },
                   },
-                }
-              : {}),
-          },
-        })),
+                },
+              ]
+            : []),
+        ],
       }),
     );
   }
@@ -122,6 +148,7 @@ function write(f: unknown) {
   process.stdout.write(`${JSON.stringify(f)}\n`);
 }
 let initialized = false,
+  experimental = false,
   handshake = false,
   session: string | null = null,
   openedModel: unknown = null,
@@ -130,6 +157,7 @@ let initialized = false,
 log("spawn", null, {
   present: process.env.SYNTHETIC_CODEX === "fake-private-marker",
   cwd: process.cwd(),
+  variable: process.env.SYNTHETIC_ROWS ?? null,
 });
 async function signal(event: string) {
   const url = process.env.PEER_SIGNALS;
@@ -189,7 +217,11 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
   );
   if (method === "initialize") {
     if (handshake || id !== 1) throw new Error("Unexpected initialize");
-    write({ id, result: frame(2).result });
+    experimental = p.capabilities ? obj(p.capabilities).experimentalApi === true : false;
+    log("capabilities", id, { experimental });
+    const home =
+      advertisedActions(process.env.PEER_HISTORY_DIRECTORY).echoHome && process.env.CODEX_HOME;
+    write({ id, result: { ...obj(frame(2).result), ...(home ? { codexHome: home } : {}) } });
     handshake = true;
     await signal("initialize");
     continue;
@@ -255,6 +287,9 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
       (!controlled && p.sandbox !== "read-only")
     )
       throw new Error("Unexpected submitted open policy");
+    // Dynamic tools are an experimental field. A host that did not opt in may not send it.
+    if (p.dynamicTools !== undefined && (!experimental || method !== "thread/start"))
+      throw new Error("Dynamic tools without the experimental API");
     session = String(thread.id);
     if (controlled && !p.ephemeral) session = await controlled.open(method, p);
     if (!controlled && method === "thread/resume" && p.threadId !== session)
