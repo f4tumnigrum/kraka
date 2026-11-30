@@ -92,32 +92,33 @@ export const codexFamily: ExecutorFamily = {
                     enforcement: "native",
                   };
                 if (p.kind !== "toolActivity") return null;
+                // Only a command has this shape. Other tool items are kept as activity records.
                 const callId = p.callId;
-                if (p.phase === "started")
-                  return {
-                    kind: "tool.started",
-                    ...ids,
-                    callId,
-                    ...v.parse(v.object({ command: v.string() }), p.input),
-                  };
-                if (p.phase === "progress")
-                  return {
-                    kind: "tool.output",
-                    ...ids,
-                    callId,
-                    ...v.parse(v.object({ text: v.string() }), p.output),
-                  };
-                const output = v.parse(
+                if (p.phase === "started") {
+                  const input = v.safeParse(v.object({ command: v.string() }), p.input);
+                  return input.success
+                    ? { kind: "tool.started", ...ids, callId, command: input.output.command }
+                    : null;
+                }
+                if (p.phase === "progress") {
+                  const output = v.safeParse(v.object({ text: v.string() }), p.output);
+                  return output.success
+                    ? { kind: "tool.output", ...ids, callId, text: output.output.text }
+                    : null;
+                }
+                const output = v.safeParse(
                   v.object({ text: v.nullable(v.string()), exitCode: v.nullable(v.number()) }),
                   p.output,
                 );
-                return {
-                  kind: "tool.ended",
-                  ...ids,
-                  callId,
-                  output: output.text,
-                  exitCode: output.exitCode,
-                };
+                return output.success
+                  ? {
+                      kind: "tool.ended",
+                      ...ids,
+                      callId,
+                      output: output.output.text,
+                      exitCode: output.output.exitCode,
+                    }
+                  : null;
               },
             }),
           ),
