@@ -30,7 +30,7 @@ import {
   type ThreadId,
   type WorktreeId,
 } from "@kraka/protocol";
-import { readWorktreeSettings, type SettingsSnapshot } from "./settings";
+import type { SettingsSnapshot } from "./settings";
 import { physicalDirectory } from "./project-directory";
 
 export const selectionLifetimeMs = 24 * 60 * 60 * 1000;
@@ -156,12 +156,6 @@ export function policySnapshot(state: string, project: Project, committed?: Sett
         overlays: [],
       };
   return { snapshot, setup: saved.setup };
-}
-export function policy(state: string, project: Project, committed?: SettingsSnapshot) {
-  const { snapshot, setup } = policySnapshot(state, project, committed);
-  const resolved = readWorktreeSettings(snapshot, { projectId: project.id });
-  if (!resolved) throw Error("Project settings are unreadable");
-  return { settings: v.parse(settings, resolved.settings), setup };
 }
 export function readManaged(db: Database, id: string) {
   const row = db
