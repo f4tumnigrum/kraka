@@ -5,7 +5,9 @@ import {
   BUSINESS_WEBSOCKET_PATH,
   ROUTE_LIMITS,
   RouteDiagnosticSchema,
+  SshProfileSchema,
   migrateRouteCatalog,
+  sshRemoteOrigin,
 } from "./index";
 
 const first = {
@@ -136,4 +138,68 @@ test("route peers share upgrade, close and scheduling constants", () => {
     sshBindAttempts: 3,
     sshReadyTimeoutMs: 15000,
   });
+});
+
+test("a saved SSH route keeps its priority, profile reference and pin across a reload", () => {
+  const written = JSON.parse(JSON.stringify(catalog));
+  const loaded = migrateRouteCatalog(written);
+  if (loaded.kind !== "ready") throw Error("Expected a current catalog");
+  const [entry] = loaded.catalog.environments;
+  expect(entry?.routes.map((route) => [route.id, route.sshProfileReference])).toEqual([
+    ["first", undefined],
+    ["second", "ssh-profile"],
+  ]);
+  expect<unknown>(entry?.preferredRouteId).toBe("second");
+  expect<unknown>(entry?.pinnedIdentity).toEqual(catalog.environments[0]?.pinnedIdentity);
+  // Two rows with one origin stay distinct while their profile references differ.
+  const twoProfiles = {
+    ...catalog,
+    environments: [
+      {
+        ...catalog.environments[0],
+        routes: [
+          { ...second, sshProfileReference: "ssh-profile" },
+          { ...second, id: "third", sshProfileReference: "other-profile" },
+        ],
+      },
+    ],
+  };
+  const both = migrateRouteCatalog(twoProfiles);
+  expect(both.kind === "ready" && both.catalog.environments[0]?.routes).toHaveLength(2);
+  // The route row holds a reference only: login material and commands are not part of its shape.
+  for (const extra of [
+    { password: "secret" },
+    { privateKey: "secret" },
+    { command: "ssh host" },
+    { sshProfileReference: "" },
+  ])
+    expect(
+      migrateRouteCatalog({
+        ...catalog,
+        environments: [{ ...catalog.environments[0], routes: [{ ...second, ...extra }] }],
+      }),
+    ).toEqual({ kind: "invalidCatalog" });
+});
+
+test("an SSH profile names a host alias and a remote loopback port without login material", () => {
+  const profile = {
+    reference: "ssh-profile",
+    environmentId: "environment",
+    hostAlias: "dev-box.internal",
+    remotePort: 49152,
+  };
+  expect(v.parse(SshProfileSchema, profile)).toEqual(v.parse(SshProfileSchema, { ...profile }));
+  expect(sshRemoteOrigin(v.parse(SshProfileSchema, profile))).toBe(second.endpoint);
+  for (const invalid of [
+    { ...profile, hostAlias: "-oProxyCommand=sh" },
+    { ...profile, hostAlias: "user@host" },
+    { ...profile, hostAlias: "host;id" },
+    { ...profile, hostAlias: "host " },
+    { ...profile, remotePort: 0 },
+    { ...profile, remotePort: 65536 },
+    { ...profile, reference: "" },
+    { ...profile, identityFile: "~/.ssh/id_ed25519" },
+    { ...profile, password: "secret" },
+  ])
+    expect(v.safeParse(SshProfileSchema, invalid).success).toBe(false);
 });
