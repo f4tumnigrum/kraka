@@ -32,6 +32,7 @@ import { applyInputCommand } from "./input-command";
 import { acceptTodoReply } from "./todo-command";
 import { commandIntent, type LocalActor } from "./command-receipts";
 import { ownerForUpload } from "./attachments";
+import { moveExecutorCheckout, readWorkspaceMove } from "./worktree-move";
 import type { ThreadBindingStore, ThreadSessionBinding } from "./executor-records";
 
 const bindingSchema = v.object({
@@ -170,11 +171,15 @@ export class ExecutorTools implements Pick<ThreadBindingStore, "current"> {
       phase.kind !== "working"
     )
       return false;
+    // The thread still runs on this instance, and the instance is enabled and still at the
+    // configuration version the grant was issued under. The version the thread's first round
+    // recorded is not compared: a thread outlives later changes to its instance, and each new
+    // round opens its grant under the configuration current at that time.
     return !!this.store.db
       .query(
         `SELECT 1 FROM round_executors choice JOIN executor_registrations reg ON reg.id=choice.instance
-       WHERE choice.round=(SELECT id FROM rounds WHERE json_extract(data,'$.threadId')=? ORDER BY rowid LIMIT 1) AND choice.instance=? AND choice.version=?
-         AND json_extract(reg.data,'$.version')=choice.version AND json_extract(reg.data,'$.family')=?
+       WHERE choice.round=(SELECT id FROM rounds WHERE json_extract(data,'$.threadId')=? ORDER BY rowid LIMIT 1) AND choice.instance=?
+         AND json_extract(reg.data,'$.version')=? AND json_extract(reg.data,'$.family')=?
          AND json_extract(reg.data,'$.enabled')=1`,
       )
       .get(round.threadId, grant.binding.instanceId, grant.instanceVersion, grant.binding.family);
@@ -301,6 +306,14 @@ export function invokeExecutorTool({
         });
       if (request.method === "input.send")
         return applyInputCommand({ actor, command: request, transaction: store });
+      if (request.method === "thread.moveCheckout")
+        return moveExecutorCheckout({ actor, commandId, transaction: store, ...request.payload });
+      if (request.method === "thread.readCheckoutMove") {
+        const move = readWorkspaceMove(store, actor, target.threadId, request.payload.operationId);
+        return move
+          ? { kind: "accepted", commandId, result: { kind: "workspaceMove", move } }
+          : refuse("notFound");
+      }
       const thread = readThread(store.db, target.threadId);
       if (!thread) return refuse("notFound");
       if (
@@ -312,6 +325,8 @@ export function invokeExecutorTool({
       if (prior && prior.intent !== intent) return refuse("idConflict");
       if (request.method !== "thread.inspectCheckout") {
         if (request.method.startsWith("preview.") || request.method === "port.observe") {
+          // A repeated command reads back its first receipt. Only a new one is cleared to run.
+          if (prior) return prior.receipt;
           if (observe) return { kind: "accepted", commandId, result: { kind: "actionAccepted" } };
           if (!previewResult) return refuse("unsupported");
           const receipt: CommandReceipt = { kind: "accepted", commandId, result: previewResult };

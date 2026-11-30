@@ -153,6 +153,8 @@ export type SessionSetup = {
   environment: Readonly<Record<string, string>>;
   model: { id: string; options: Readonly<Record<string, string | number | boolean>> };
   permission: InstancePermission;
+  /** Set when the session is opened only to replace its binding with a fresh native session. */
+  purpose?: "clear";
 };
 export type OpenSessionInput<F extends AdapterFamily> = {
   instance: AdapterInstance<F>;
@@ -389,6 +391,11 @@ export type AdapterCommand =
       target: NativeRootTurnId | null;
       /** The thread a clear settles. An adapter that reports the operation itself needs it. */
       threadId?: import("@kraka/protocol").ThreadId;
+      /**
+       * A fork of a history without native turn IDs. `entry` is the stored input receipt of the
+       * target round and `next` that of the round after it, or null when the target is the last.
+       */
+      receipts?: { entry: NativeItemId; next: NativeItemId | null };
     }
   | {
       kind: "rewind";
@@ -397,6 +404,8 @@ export type AdapterCommand =
       roots: readonly NativeRootTurnId[];
       keep: number;
       inspectOnly: boolean;
+      /** The stored input receipt of each root, in the same order. Null where none was recorded. */
+      receipts?: readonly (NativeItemId | null)[];
     };
 
 export type InspectionResult =
@@ -404,7 +413,12 @@ export type InspectionResult =
   | { kind: "definitelyAbsent" }
   | { kind: "unknown" };
 export type InvocationResult =
-  | { kind: "rewind"; outcome: "succeeded" | "failed" | "unknown" }
+  | {
+      kind: "rewind";
+      outcome: "succeeded" | "failed" | "unknown";
+      /** Set when the rewind is a new native session that left the original one untouched. */
+      nativeSessionId?: NativeSessionId;
+    }
   | { kind: "written"; deliveryId: DeliveryId }
   | { kind: "forceStop"; action: ForceAction }
   | { kind: "inspection"; result: InspectionResult }
@@ -523,6 +537,8 @@ export type AdapterEventPayload =
   | {
       kind: "usageUpdated";
       sourceId?: string;
+      /** The model the measured message itself reports, when it differs from the selection. */
+      model?: string;
       attemptId: AttemptId;
       scope: "step" | "round" | "session";
       counters: Readonly<Record<string, number | null>>;

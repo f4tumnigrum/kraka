@@ -8,6 +8,12 @@ import {
 } from "./thread-list";
 import { ThreadPageRequestSchema, ThreadPageSchema } from "./thread-pages";
 import {
+  SearchLocateRequestSchema,
+  SearchLocationSchema,
+  SearchPageSchema,
+  SearchRequestSchema,
+} from "./thread-search";
+import {
   SessionBindingSchema,
   SessionPreviewIdSchema,
   sessionResults,
@@ -74,6 +80,9 @@ import {
   WorkspaceSearchResultSchema,
   WriteWorkspaceFileSchema,
   WorkspaceWriteResultSchema,
+  OpenWorkspaceEditorSchema,
+  WorkspaceEditorLaunchSchema,
+  WorkspaceRefusalSchema,
 } from "./workspace";
 import {
   BranchCheckoutSchema,
@@ -153,8 +162,15 @@ import {
   TerminalInputReceiptSchema,
 } from "./terminal";
 import {
+  PreviewActSchema,
+  PreviewActionResultSchema,
   PreviewListSchema,
   PreviewNavigateSchema,
+  PreviewObservationSchema,
+  PreviewReadSchema,
+  PreviewRefusalSchema,
+  PreviewWaitResultSchema,
+  PreviewWaitSchema,
   PreviewOpenSchema,
   PreviewReleaseControlSchema,
   PreviewResizeSchema,
@@ -165,8 +181,15 @@ import {
 } from "./preview";
 import { DevelopmentUrlSchema, PortObservationResultSchema } from "./ports";
 import {
+  WorkspaceMoveReadSchema,
+  WorkspaceMoveRequestSchema,
+  WorkspaceMoveSchema,
+} from "./workspace-moves";
+import {
   WorktreePrepareSchema,
+  WorktreePrepareFromCheckoutSchema,
   WorktreeSelectionSchema,
+  WorktreeSourceSelectionSchema,
   WorktreeRetrySchema,
   WorktreeCleanSchema,
   WorktreeCancelSetupSchema,
@@ -190,6 +213,7 @@ import {
   RemoteSettingTargetSchema,
   SettingCheckoutSchema,
   remoteSettings,
+  uniqueActionIds,
   SettingReadSchema,
   SettingWriteSchema,
   SettingReadResultSchema,
@@ -301,6 +325,7 @@ export const PROTOCOL_FEATURES = [
   "timelineItems",
   "directoryDiff",
   "attachmentTransfers",
+  "startFromCheckout",
   "forgeConflictHistory",
   "scheduledTasks",
 ] as const;
@@ -600,6 +625,18 @@ export const REQUEST_METHODS = {
     "authorizationTarget",
     ThreadPageRequestSchema,
   ),
+  searchThreads: defineRequestMethod(
+    "thread.search",
+    "thread.view",
+    "authorizationTarget",
+    SearchRequestSchema,
+  ),
+  locateSearchHit: defineRequestMethod(
+    "thread.locateHit",
+    "thread.view",
+    "thread",
+    SearchLocateRequestSchema,
+  ),
   changeThreadLifecycle: defineRequestMethod(
     "thread.changeLifecycle",
     "thread.send",
@@ -771,11 +808,7 @@ export const REQUEST_METHODS = {
     "workspace.openEditor",
     "workspace.change",
     "workspace",
-    v.strictObject({
-      ...ReadWorkspaceFileSchema.entries,
-      line: positiveCounter,
-      column: positiveCounter,
-    }),
+    OpenWorkspaceEditorSchema,
     ["thread.view"],
   ),
   readSecretReceipt: defineRequestMethod(
@@ -793,6 +826,19 @@ export const REQUEST_METHODS = {
     "thread.view",
     "thread",
     v.strictObject(parent),
+  ),
+  moveCheckout: defineRequestMethod(
+    "thread.moveCheckout",
+    "workspace.change",
+    "thread",
+    WorkspaceMoveRequestSchema,
+    ["thread.view"],
+  ),
+  readCheckoutMove: defineRequestMethod(
+    "thread.readCheckoutMove",
+    "thread.view",
+    "thread",
+    WorkspaceMoveReadSchema,
   ),
   launchChildren: defineRequestMethod(
     "thread.launchChildren",
@@ -1156,6 +1202,14 @@ export const REQUEST_METHODS = {
     "thread",
     PreviewFrameAckSchema,
   ),
+  /** Samples text, controls, diagnostics and a screenshot of one navigation. */
+  readPreview: defineRequestMethod("preview.read", "thread.view", "thread", PreviewReadSchema),
+  /** A write by the tab's current controller at the control epoch it names. */
+  actOnPreview: defineRequestMethod("preview.act", "thread.view", "thread", PreviewActSchema, [
+    "workspace.change",
+  ]),
+  /** The payload's command ID is the request's own. */
+  waitForPreview: defineRequestMethod("preview.wait", "thread.view", "thread", PreviewWaitSchema),
   openTerminal: defineRequestMethod("terminal.open", "term.input", "thread", TerminalOpenSchema),
   attachTerminal: defineRequestMethod(
     "terminal.attach",
@@ -1194,6 +1248,12 @@ export const REQUEST_METHODS = {
     "workspace.change",
     "project",
     WorktreePrepareSchema,
+  ),
+  prepareWorktreeFromCheckout: defineRequestMethod(
+    "worktree.prepareFromCheckout",
+    "workspace.change",
+    "project",
+    WorktreePrepareFromCheckoutSchema,
   ),
   retryWorktreeSetup: defineRequestMethod(
     "worktree.retrySetup",
@@ -1623,6 +1683,8 @@ export const REQUEST_METHODS = {
 export const EXECUTOR_TOOL_METHODS = {
   listBranches: REQUEST_METHODS.listBranches,
   inspectCheckout: REQUEST_METHODS.inspectCheckout,
+  moveCheckout: REQUEST_METHODS.moveCheckout,
+  readCheckoutMove: REQUEST_METHODS.readCheckoutMove,
   sendInput: REQUEST_METHODS.sendInput,
   answerQuestion: REQUEST_METHODS.answerTodo,
   prepareAttachment: REQUEST_METHODS.beginAttachmentUpload,
@@ -1637,6 +1699,9 @@ export const EXECUTOR_TOOL_METHODS = {
   "preview.open": REQUEST_METHODS.openPreview,
   "preview.navigate": REQUEST_METHODS.navigatePreview,
   "preview.resize": REQUEST_METHODS.resizePreview,
+  "preview.read": REQUEST_METHODS.readPreview,
+  "preview.act": REQUEST_METHODS.actOnPreview,
+  "preview.wait": REQUEST_METHODS.waitForPreview,
   "forge.links": REQUEST_METHODS.readForgeLinks,
   "forge.linkPulls": REQUEST_METHODS.linkForgePulls,
   "forge.unlinkPulls": REQUEST_METHODS.unlinkForgePulls,
@@ -1860,6 +1925,8 @@ export const RequestResultSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("inviteCancelled"), inviteId: PairingInviteIdSchema }),
   v.strictObject({ kind: v.literal("earlierSettled"), page: EarlierSettledPageSchema }),
   v.strictObject({ kind: v.literal("threadPage"), page: ThreadPageSchema }),
+  v.strictObject({ kind: v.literal("threadSearch"), page: SearchPageSchema }),
+  v.strictObject({ kind: v.literal("threadHitLocated"), location: SearchLocationSchema }),
   v.strictObject({ kind: v.literal("threadChanged"), summary: ThreadSummarySchema }),
   v.strictObject({ kind: v.literal("queueUpdated"), update: QueueUpdateSchema }),
   v.strictObject({ kind: v.literal("gitStatus"), snapshot: GitStatusSchema }),
@@ -1868,8 +1935,10 @@ export const RequestResultSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("fileRead"), file: WorkspaceFileReadSchema }),
   v.strictObject({ kind: v.literal("fileWritten"), write: WorkspaceWriteResultSchema }),
   v.strictObject({ kind: v.literal("workspaceMatches"), search: WorkspaceSearchResultSchema }),
+  v.strictObject({ kind: v.literal("editorLaunch"), launch: WorkspaceEditorLaunchSchema }),
   v.strictObject({ kind: v.literal("secretReceipt"), receipt: SecretReceiptSchema }),
   v.strictObject({ kind: v.literal("checkoutObserved"), checkout: CheckoutResultSchema }),
+  v.strictObject({ kind: v.literal("workspaceMove"), move: WorkspaceMoveSchema }),
   v.strictObject({ kind: v.literal("childrenAccepted"), items: v.array(ChildReceiptSchema) }),
   v.strictObject({ kind: v.literal("childStatus"), child: ChildStatusSchema }),
   v.strictObject({ kind: v.literal("childResultTransfer"), transfer: ChildResultTransferSchema }),
@@ -1920,7 +1989,11 @@ export const RequestResultSchema = v.variant("kind", [
     reason: v.picklist(["isolation", "routing", "tlsRejected"]),
   }),
   v.strictObject({ kind: v.literal("previewUpdated"), snapshot: PreviewTabSnapshotSchema }),
+  v.strictObject({ kind: v.literal("previewObserved"), observation: PreviewObservationSchema }),
+  v.strictObject({ kind: v.literal("previewActed"), result: PreviewActionResultSchema }),
+  v.strictObject({ kind: v.literal("previewWaited"), result: PreviewWaitResultSchema }),
   WorktreeSelectionSchema,
+  WorktreeSourceSelectionSchema,
   v.strictObject({
     kind: v.literal("worktreeStatus"),
     view: WorktreeViewSchema,
@@ -2051,6 +2124,7 @@ export const CommandReceiptSchema = v.variant("kind", [
       }),
       SettingWriteFailureSchema,
       AttachmentRefusalSchema,
+      PreviewRefusalSchema,
       ...ScheduleFailureSchema.options,
       v.strictObject({ kind: v.literal("todoChanged"), current: TodoRequestSchema }),
       v.strictObject({
@@ -2071,6 +2145,7 @@ export const CommandReceiptSchema = v.variant("kind", [
         ]),
       }),
       BranchOperationRefusalSchema,
+      WorkspaceRefusalSchema,
     ]),
   }),
   v.strictObject({
@@ -2134,7 +2209,14 @@ export function readSettingWritePayload(
   raw: unknown,
 ) {
   const current = v.safeParse(SettingWriteSchema, raw);
-  if (current.success) return { kind: "known" as const, edit: current.output };
+  if (current.success) {
+    const edit = current.output;
+    return edit.field === "projectActions" &&
+      edit.change.kind === "set" &&
+      !uniqueActionIds(edit.change.value)
+      ? { kind: "invalid" as const }
+      : { kind: "known" as const, edit };
+  }
   const other = v.safeParse(unknownSettingPayload, raw);
   if (!other.success || remoteSettings.some((def) => def.name === other.output.field))
     return { kind: "invalid" as const };

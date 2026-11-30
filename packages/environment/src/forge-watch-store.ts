@@ -48,6 +48,7 @@ import {
   type WakeNotice,
   type WatchRecord,
 } from "./forge-watch";
+import { refreshThreadPullLink as refreshLinkRow } from "./thread-search-store";
 
 /** Observation is stored beside the link rows and keyed like them, one row per generation. */
 export const forgeWatchTables = `
@@ -279,35 +280,16 @@ function saveBatch(db: Database, id: number, batch: ForgeHistory) {
     );
 }
 
-function updateLink(
-  db: Database,
-  threadId: ThreadId,
-  pull: ForgePull,
-  change: Partial<ThreadPullLink>,
-) {
-  const key = [threadId, ...pullKey(pull)] as const;
-  const found = db
-    .query<{ link: string }, [string, string, string, number]>(
-      "SELECT link FROM thread_pull_links WHERE thread=? AND host=? AND repository=? AND number=?",
-    )
-    .get(...key);
-  if (!found) return false;
-  const link = v.parse(ThreadPullLinkSchema, { ...JSON.parse(found.link), ...change });
-  db.run(
-    "UPDATE thread_pull_links SET link=? WHERE thread=? AND host=? AND repository=? AND number=?",
-    [JSON.stringify(link), ...key],
-  );
-  return true;
-}
 /** Refreshes the summary a link shows. The key and stack position never change here. */
 export function refreshThreadPullLink(
   db: Database,
   threadId: ThreadId,
   pull: ForgePull,
-  change: Pick<ThreadPullLink, "lastState" | "checkedAt"> &
-    Partial<Pick<ThreadPullLink, "title" | "url">>,
+  change: Pick<ThreadPullLink, "lastState"> & { checkedAt: number } & Partial<
+      Pick<ThreadPullLink, "title" | "url">
+    >,
 ) {
-  return updateLink(db, threadId, pull, change);
+  return refreshLinkRow(db, { threadId, pull }, change) !== null;
 }
 /** Removes this thread's row only. Another thread's link to the same pull request stays. */
 export function unlinkThreadPull(db: Database, threadId: ThreadId, pull: ForgePull, at: number) {

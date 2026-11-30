@@ -2,6 +2,12 @@ import { expect, test } from "bun:test";
 import * as v from "valibot";
 import {
   CommandIdSchema,
+  CommandReceiptSchema,
+  ProjectIdSchema,
+  RemoteSettingTargetSchema,
+  SettingCheckoutSchema,
+  WorktreeIdSchema,
+  WorktreeSourceSchema,
   readSettingWritePayload,
   TransportFrameHeaderSchema,
   DeviceSettingRowSchema,
@@ -11,6 +17,9 @@ import {
 } from "@kraka/protocol";
 import {
   advanceSettingWrite,
+  newTaskDefault,
+  newTaskRead,
+  newWorkRequest,
   prepareSettingWrites,
   readDeviceSetting,
   type SettingWriteMember,
@@ -338,6 +347,129 @@ test("a model selection decoded with its options in another order completes its 
   expect(
     reply(member, { kind: "actionAccepted", supportedFields: ["directoryMode"] }),
   ).toMatchObject({ kind: "finished", outcome: { kind: "unrecognized" } });
+});
+
+test("a separately decoded identical action list is saved once", () => {
+  const target = { kind: "project", environmentId: "studio", projectId: "notes" };
+  const checkout = { ...target, kind: "checkout", worktreeId: "a" };
+  const actions = [
+    { id: "build", label: "Build", command: "bun run build" },
+    { id: "test", label: "Test", command: "bun test" },
+  ];
+  const change = { kind: "set", value: actions };
+  const member = advanceSettingWrite(
+    {
+      kind: "prepared",
+      commandId: v.parse(CommandIdSchema, "write-actions"),
+      edit: v.parse(SettingWriteSchema, {
+        field: "projectActions",
+        target: checkout,
+        checkout: null,
+        baseVersion: "0",
+        change,
+      }),
+    },
+    { kind: "sending" },
+  );
+  const saved = (atLayer: unknown, to: unknown = checkout) => ({
+    kind: "settingSaved",
+    supportedFields: ["projectName", "projectIcon", "projectActions"],
+    readback: {
+      field: "projectActions",
+      target: to,
+      checkout: null,
+      atLayer,
+      fieldVersion: "1",
+      readVersion: "7",
+      effective: { value: actions, source: to, sourceVersion: "1" },
+    },
+  });
+  const finished = reply(member, JSON.parse(JSON.stringify(saved(change))));
+  expect(finished).toMatchObject({
+    kind: "finished",
+    outcome: { kind: "saved", readback: { fieldVersion: "1", atLayer: change } },
+  });
+  // A repeated receipt cannot settle the member a second time.
+  expect(reply(finished, saved(change))).toBe(finished);
+  // A different order, a missing entry, an empty list, a reset or another checkout leaves it checking.
+  for (const other of [
+    saved({ kind: "set", value: [...actions].reverse() }),
+    saved({ kind: "set", value: actions.slice(0, 1) }),
+    saved({ kind: "set", value: [] }),
+    saved({ kind: "absent" }),
+    saved(change, { ...checkout, worktreeId: "b" }),
+  ])
+    expect(reply(member, other)).toBe(member);
+  // An older peer names the fields it knows. The member reports the missing one.
+  expect(
+    reply(member, { ...saved(change), supportedFields: ["directoryMode", "defaultModel"] }),
+  ).toMatchObject({
+    kind: "finished",
+    outcome: { kind: "unrecognized", supportedFields: ["directoryMode", "defaultModel"] },
+  });
+});
+
+test("a source checkout is sent only to a peer that negotiated the request", () => {
+  const draft = {
+    projectId: v.parse(ProjectIdSchema, "notes"),
+    worktreeId: v.parse(WorktreeIdSchema, "0f8fad5b-d9cb-469f-a165-70867728950e"),
+    branch: null,
+    baseRef: "feature",
+    source: v.parse(WorktreeSourceSchema, { worktreeId: "a", generation: "2" }),
+  };
+  expect(newWorkRequest(["signedRequests"], draft)).toEqual({
+    kind: "unsupported",
+    feature: "startFromCheckout",
+  });
+  const sent = newWorkRequest(["signedRequests", "startFromCheckout"], draft);
+  if (sent.kind !== "send") throw Error("Expected a request");
+  expect(sent.method).toBe("worktree.prepareFromCheckout");
+  expect(
+    v.parse(REQUEST_METHODS.prepareWorktreeFromCheckout.schema.entries.payload, sent.payload),
+  ).toEqual(draft);
+  // Without a source the original selection request carries the ref, and a bare start sends nothing.
+  const plain = newWorkRequest([], { ...draft, source: null });
+  if (plain.kind !== "send") throw Error("Expected a request");
+  expect(plain.method).toBe("worktree.prepare");
+  expect(v.parse(REQUEST_METHODS.prepareWorktree.schema.entries.payload, plain.payload)).toEqual({
+    projectId: draft.projectId,
+    worktreeId: draft.worktreeId,
+    branch: null,
+    baseRef: "feature",
+  });
+  expect(newWorkRequest([], { ...draft, source: null, baseRef: null })).toEqual({ kind: "none" });
+  // The new-task entry accepts only the answer to its own read.
+  const target = { kind: "project" as const, environmentId: "studio", projectId: "notes" };
+  const checkout = { ...target, kind: "checkout" as const, worktreeId: "a" };
+  const request = newTaskRead(
+    "directoryMode",
+    v.parse(RemoteSettingTargetSchema.options[1], target),
+    v.parse(SettingCheckoutSchema, checkout),
+  );
+  const receipt = (context: unknown) =>
+    v.parse(CommandReceiptSchema, {
+      kind: "accepted",
+      commandId: "read",
+      result: {
+        kind: "settingRead",
+        readback: {
+          field: "directoryMode",
+          target,
+          checkout: context,
+          atLayer: { kind: "absent" },
+          fieldVersion: "0",
+          readVersion: "3",
+          effective: {
+            value: "worktree",
+            source: { ...checkout, kind: "repository", path: "kraka.json", generation: "2" },
+            sourceVersion: "1",
+          },
+        },
+      },
+    });
+  expect(newTaskDefault(request, receipt(checkout))?.effective.value).toBe("worktree");
+  expect(newTaskDefault(request, receipt({ ...checkout, worktreeId: "b" }))).toBeNull();
+  expect(newTaskDefault(request, receipt(null))).toBeNull();
 });
 
 test("a returned input leaves a durable setting checking until its own readback arrives", async () => {

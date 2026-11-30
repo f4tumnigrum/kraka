@@ -4,6 +4,7 @@ import {
   worktreeWorkerCommand,
   runWorktreeWorker,
   prepareChildResultTransfer,
+  readThread,
   type FirstSendStore,
 } from "@kraka/environment";
 import {
@@ -11,7 +12,10 @@ import {
   ChildResultTransferIdSchema,
   ChildTaskIdSchema,
   MessageIdSchema,
+  PermissionModeSchema,
   ProjectIdSchema,
+  ThreadIdSchema,
+  ThreadSchema,
   ExecutorInstanceIdSchema,
 } from "@kraka/protocol";
 import { toolFamily, nativeEvent } from "./executor-tool-family";
@@ -40,6 +44,7 @@ const writer = await startWriter(dir, null, {
       if (event.kind === stop) await barrier.promise;
     };
     if (hold === "hold") s.services.childTransfers.beforeRecovery = () => recovery.promise;
+    s.services.delegation.observer = (event) => publish({ event: event.kind, ...event });
   },
   beforeInputReceipt(request, receipt, deliver) {
     if (
@@ -80,7 +85,7 @@ if (writer.kind !== "ready") throw Error("Expected owned writer");
 publish({ event: "ready", publication: writer.instance });
 const control = v.variant("action", [
   v.object({
-    action: v.picklist(["question", "approval", "finish"]),
+    action: v.picklist(["question", "approval", "finish", "activity"]),
     attempt: AttemptIdSchema,
     text: v.string(),
   }),
@@ -94,6 +99,11 @@ const control = v.variant("action", [
     instance: ExecutorInstanceIdSchema,
   }),
   v.object({ action: v.literal("replay"), taskId: ChildTaskIdSchema }),
+  v.object({
+    action: v.literal("raiseMode"),
+    threadId: ThreadIdSchema,
+    mode: PermissionModeSchema,
+  }),
   v.object({ action: v.literal("return"), transferId: ChildResultTransferIdSchema }),
   v.object({ action: v.literal("conflict"), transferId: ChildResultTransferIdSchema }),
 ]);
@@ -106,8 +116,25 @@ process.on("message", async (raw) => {
       case "question":
       case "approval":
       case "finish":
+      case "activity":
         nativeEvent(msg.attempt, msg.action, msg.text);
         break;
+      case "raiseMode": {
+        // No signed request changes a thread's mode yet. This stands in for the owner doing so.
+        const thread = readThread(store.db, msg.threadId);
+        if (!thread) throw Error("Missing thread");
+        const raised = v.parse(ThreadSchema, {
+          ...thread,
+          requestedMode: msg.mode,
+          version: String(BigInt(thread.version) + 1n),
+        });
+        store.db.transaction(() => {
+          store.db.run("UPDATE threads SET data=? WHERE id=?", [JSON.stringify(raised), raised.id]);
+          store.sync.record([{ objectType: "thread", value: raised }]);
+        })();
+        store.sync.notify();
+        break;
+      }
       case "release":
         recovery.resolve();
         break;

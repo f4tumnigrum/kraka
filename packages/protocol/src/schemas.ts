@@ -20,6 +20,7 @@ import { nativeSessionSchemas } from "./native-sessions";
 import { handoffSchemas } from "./handoffs";
 import { RouteDiagnosticSchema } from "./route-diagnostics";
 import { contextOperationSchemas } from "./context-operations";
+import { threadSearchSchemas } from "./thread-search";
 import { timelineSchemas } from "./timeline";
 import { toolActivitySchemas } from "./tool-activity";
 import { workflowSchemas } from "./workflows";
@@ -62,6 +63,8 @@ import {
   WorkspaceFileReadSchema,
   WorkspaceWriteResultSchema,
   WorkspaceSearchResultSchema,
+  WorkspaceEditorLaunchSchema,
+  WorkspaceRefusalSchema,
 } from "./workspace";
 import {
   ThreadLifecycleSchema,
@@ -172,6 +175,7 @@ import { attentionSchemas } from "./attention";
 import { checkpointSchemas } from "./checkpoints";
 import { terminalSchemas } from "./terminal";
 import { worktreeSchemas } from "./worktrees";
+import { workspaceMoveSchemas } from "./workspace-moves";
 import { writingSchemas } from "./writing";
 import {
   BranchCheckoutSchema,
@@ -216,6 +220,7 @@ export const protocolSchemas = {
   ...nativeSessionSchemas,
   ...contextOperationSchemas,
   ...timelineSchemas,
+  ...threadSearchSchemas,
   ...toolActivitySchemas,
   ...workflowSchemas,
   RouteDiagnostic: RouteDiagnosticSchema,
@@ -250,6 +255,8 @@ export const protocolSchemas = {
   WorkspaceFileRead: WorkspaceFileReadSchema,
   WorkspaceWriteResult: WorkspaceWriteResultSchema,
   WorkspaceSearchResult: WorkspaceSearchResultSchema,
+  WorkspaceEditorLaunch: WorkspaceEditorLaunchSchema,
+  WorkspaceRefusal: WorkspaceRefusalSchema,
   QueueConflict: QueueConflictSchema,
   QueueUpdate: QueueUpdateSchema,
   QueueOrder: QueueOrderSchema,
@@ -287,6 +294,7 @@ export const protocolSchemas = {
   ...forgeIssueSchemas,
   ...worktreeSchemas,
   ...projectSchemas,
+  ...workspaceMoveSchemas,
   AccountQuotaSnapshot: AccountQuotaSnapshotSchema,
   UsageBucket: UsageBucketSchema,
   ...settingSchemas,

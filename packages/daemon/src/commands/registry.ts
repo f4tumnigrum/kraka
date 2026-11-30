@@ -2,16 +2,20 @@ import { serviceCommand } from "./service";
 import { desktopStart } from "./desktop-start";
 import { run as terminal } from "./terminal";
 import { worktreeWorkerCommand, runWorktreeWorker } from "@kraka/environment";
+import { acpToolRelayCommand, runAcpToolRelay } from "@kraka/adapter-acp";
 import { claudeHistoryCommand, runClaudeHistoryWorker } from "@kraka/adapter-claude-code";
 import { accessCli } from "../access";
 import {
   openDirectoryCli,
   threadListCli,
+  threadsFindCli,
   threadsHistoryCli,
   threadsListCli,
+  threadsLocateCli,
   threadsOpenCli,
   threadsRelatedCli,
   threadsRestoreCli,
+  threadsSearchCli,
 } from "@kraka/cli-client";
 import { run as daemon } from "./daemon";
 import { run as identity } from "./identity";
@@ -21,6 +25,7 @@ import { run as start } from "./start";
 import { run as follow } from "./thread-follow";
 
 const commands: [string, (args: string[]) => Promise<unknown>][] = [
+  [acpToolRelayCommand, () => runAcpToolRelay()],
   [claudeHistoryCommand, (args) => runClaudeHistoryWorker(args[0])],
   [worktreeWorkerCommand, (args) => runWorktreeWorker(args[0])],
   ["access", accessCli],
@@ -43,11 +48,14 @@ const commands: [string, (args: string[]) => Promise<unknown>][] = [
   ["terminal open", terminal("open")],
   ["terminal resize", terminal("resize")],
   ["terminal write", terminal("write")],
+  ["threads find", threadsFindCli],
   ["threads history", threadsHistoryCli],
   ["threads list", threadsListCli],
+  ["threads locate", threadsLocateCli],
   ["threads open", threadsOpenCli],
   ["threads related", threadsRelatedCli],
   ["threads restore", threadsRestoreCli],
+  ["threads search", threadsSearchCli],
   ["thread follow", follow],
   ["thread list", threadListCli],
 ];

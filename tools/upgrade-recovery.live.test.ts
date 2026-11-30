@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { createServer, type Socket } from "node:net";
 import { Database } from "bun:sqlite";
 import { watch } from "node:fs";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { createInterface } from "node:readline";
@@ -35,7 +35,7 @@ import {
   readActiveRelease,
 } from "../packages/client-runtime/hosts/installed-release";
 import { startUpgradeReleasePeer } from "./fixtures/upgrade-release-peer";
-import { openDeviceCredentials } from "../packages/cli-client/src";
+import { openDeviceCredentials, ownedDirectory } from "../packages/cli-client/src";
 import { openAccessHost } from "../packages/daemon/src/access";
 import { waitForServiceReady } from "./fixtures/service-ready";
 import { framedDial, installEvidencePeer, startUpgradeEvidence } from "./fixtures/upgrade-evidence";
@@ -52,6 +52,8 @@ type CrashPoint =
 
 let fixture: Awaited<ReturnType<typeof manifest>>;
 let service: Awaited<ReturnType<typeof seed>>;
+// The stopped 1,000-thread environment on release A that every case starts from a copy of.
+let seeded: Awaited<ReturnType<typeof seed>>;
 let manager: ReturnType<typeof nativeService> | undefined;
 let peer: Awaited<ReturnType<typeof startUpgradeReleasePeer>> | undefined;
 let signed: Awaited<ReturnType<typeof connectDevice>> | undefined;
@@ -583,6 +585,21 @@ async function assertRecoveredWork(started: Awaited<ReturnType<typeof beginUpgra
   expect(back.deliveries).toEqual([started.evidence.root.deliveryId]);
   for (const receipt of started.evidence.queue.receipts)
     expect(back.deliveries).not.toContain(receipt.deliveryId);
+
+  // Only an explicit release from a signed client moves the held queue (S-CLIENT-016,
+  // S-STATE-024). The head is dispatched first and once; B and C wait behind it, no longer held,
+  // and follow in their original order. The peer's ledger grows by exactly one delivery each time.
+  const released = await started.evidence.release();
+  expect(released.receipt).toMatchObject({ kind: "accepted", result: { kind: "actionAccepted" } });
+  const rootDelivery = started.evidence.root.deliveryId;
+  const [a, b, c] = started.evidence.queue.receipts.map((receipt) => String(receipt.deliveryId));
+  const eligible = { kind: "filed", gate: "eligible" };
+  expect<unknown>(released.turns).toEqual([
+    { text: "A", delivered: [rootDelivery, a], behind: [eligible, eligible] },
+    { text: "B", delivered: [rootDelivery, a, b], behind: [eligible] },
+    { text: "C", delivered: [rootDelivery, a, b, c], behind: [] },
+  ]);
+  expect<unknown>(released.deliveries).toEqual([rootDelivery, a, b, c]);
 }
 
 const recoverySchema = v.object({
@@ -701,7 +718,8 @@ beforeAll(async () => {
   if (!directory) return;
   fixture = await manifest(directory);
   evidencePeer = await installEvidencePeer(fixture.spec.root);
-}, 120000);
+  await prepareSeed();
+}, 240000);
 
 afterEach(async () => {
   await evidence?.close().catch(() => {});
@@ -713,15 +731,15 @@ afterEach(async () => {
   controller = undefined;
   if (peer) await peer.close();
   peer = undefined;
-  if (manager) {
-    try {
-      await removeService(manager, !caseCompleted);
-    } finally {
-      if (process.platform === "win32") console.info("Windows SCM evidence", await scmEvents());
-      await removeFixtureState(join(fixture.root, "service-1"));
-    }
+  try {
+    if (manager) await removeService(manager, !caseCompleted);
+  } finally {
+    if (manager && process.platform === "win32")
+      console.info("Windows SCM evidence", await scmEvents());
+    manager = undefined;
+    // The case's copy goes even when the case failed before its service was registered.
+    if (fixture) await removeFixtureState(join(fixture.root, "service-1"));
   }
-  manager = undefined;
 }, 120000);
 
 // A case that failed can leave a writer that will not stop, and stopping it politely can then
@@ -747,8 +765,9 @@ const baseVersion = daemonPackage.version;
 const releasePath = (version: string) => join(fixture.spec.root, "releases", version);
 const baseExecutable = () => join(releasePath(baseVersion), fixture.upgradeArtifact.executableName);
 
-// The cases share one install root. An earlier case leaves release B selected and B's manifest,
-// signed by that case's ephemeral key, published; each case starts again from release A alone.
+// The cases share the one installed program. An earlier case leaves release B selected and B's
+// manifest, signed by that case's ephemeral key, published; each case starts again from release A
+// alone, on its own copy of the seed.
 async function selectBaseRelease() {
   await activateRelease(fixture.spec.root, {
     version: baseVersion,
@@ -759,21 +778,26 @@ async function selectBaseRelease() {
   await removeFixtureState(releasePath(fixture.upgradeArtifact.version));
 }
 
-async function prepareService() {
-  if (!directory) throw Error("Native service fixture is not selected");
-  fixture = await manifest(directory);
+// Seeds once, as the test's own account: the owner device and its upgrade grant, the fixture
+// thread, and 999 more threads. Nothing is running in it when this returns.
+async function prepareSeed() {
   await selectBaseRelease();
-  selectedToken = crypto.randomUUID();
-  await writeFile(join(fixture.root, "case"), "1");
-  service = await seed(join(fixture.root, "service-1"), fixture.executable);
-  const fixtureDevice = await openDeviceCredentials(join(service.site.client, "device.sqlite"));
-  const accessHost = await openAccessHost(service.site.state, {
+  const root = join(fixture.root, "upgrade-seed");
+  seeded = await seed(root, fixture.executable);
+  // Every case's project is this one working directory, which the service account has to enter.
+  if (process.platform === "win32") {
+    const granted = Bun.spawnSync(["icacls.exe", root, "/grant", `${fixture.id}:(RX)`]);
+    if (granted.exitCode !== 0)
+      throw Error("Cannot let the service account traverse the seed: " + granted.stderr.toString());
+  }
+  const fixtureDevice = await openDeviceCredentials(join(seeded.site.client, "device.sqlite"));
+  const accessHost = await openAccessHost(seeded.site.state, {
     present: async () => true,
     approve: async () => true,
   });
   try {
     const ownerGrant = await accessHost.trusted.grantOwnerUpgrade({
-      environmentId: service.identity.id,
+      environmentId: seeded.identity.id,
       deviceId: fixtureDevice.deviceId,
       keyId: fixtureDevice.keyId,
       commandId: commandId(),
@@ -783,9 +807,9 @@ async function prepareService() {
         "Fixture owner could not grant environment.upgrade before service-account ownership " +
           JSON.stringify({
             operation: "host.grantOwnerUpgrade",
-            actor: service.principal,
+            actor: seeded.principal,
             signer: { deviceId: fixtureDevice.deviceId, keyId: fixtureDevice.keyId },
-            target: { kind: "environment", environmentId: service.identity.id },
+            target: { kind: "environment", environmentId: seeded.identity.id },
             accessHostEnvironment: accessHost.identity.id,
             registeredOwner: !!accessHost.store.registeredOwner(
               fixtureDevice.deviceId,
@@ -799,7 +823,7 @@ async function prepareService() {
     fixtureDevice.close();
   }
   const lock = await openWriter(
-    service.site.state,
+    seeded.site.state,
     v.parse(HostInstanceIdSchema, crypto.randomUUID()),
     performance.now() + 10000,
   );
@@ -808,8 +832,8 @@ async function prepareService() {
     const store = openStore(lock.lease);
     try {
       const actor = {
-        id: service.principal.id,
-        environmentId: service.identity.id,
+        id: seeded.principal.id,
+        environmentId: seeded.identity.id,
         allows: () => true,
       };
       for (let index = 1; index < 1000; index++) {
@@ -818,7 +842,7 @@ async function prepareService() {
           verifiedActor: actor,
           commandId: v.parse(ProtocolCommandIdSchema, crypto.randomUUID()),
           threadStart: {
-            projectId: service.projectId,
+            projectId: seeded.projectId,
             worktreeId: null,
             content: { ...sampleRequest.input, text: `upgrade seed thread ${index}` },
           },
@@ -832,6 +856,36 @@ async function prepareService() {
   } finally {
     lock.close();
   }
+}
+
+// Copies the stopped seed into this case's own state and client directories. The product's
+// private-directory entry creates both, so that their owner is the one it accepts; the project
+// keeps pointing at the seed's working directory, whose identity a copy would not have.
+async function copySeed(): Promise<typeof seeded> {
+  const root = join(fixture.root, "service-1");
+  const state = join(root, "state"),
+    client = join(root, "client");
+  await mkdir(root);
+  for (const [from, to] of [
+    [seeded.site.state, state],
+    [seeded.site.client, client],
+  ] as const) {
+    await ownedDirectory(to);
+    await cp(from, to, { recursive: true });
+  }
+  return {
+    ...seeded,
+    site: { ...seeded.site, state, client, env: { ...seeded.site.env, KRAKA_CLIENT_DIR: client } },
+  };
+}
+
+async function prepareService() {
+  if (!directory) throw Error("Native service fixture is not selected");
+  fixture = await manifest(directory);
+  await selectBaseRelease();
+  selectedToken = crypto.randomUUID();
+  await writeFile(join(fixture.root, "case"), "1");
+  service = await copySeed();
   const spec = specFor(fixture.root, 1);
   spec.stateDirectory = service.site.state;
   manager = nativeService(spec);

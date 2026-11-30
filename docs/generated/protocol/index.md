@@ -15,6 +15,8 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 | `device.pairing.cancel` | `access.give` | authorizationTarget |
 | `thread.readEarlierSettled` | `thread.view` | authorizationTarget |
 | `thread.readPage` | `thread.view` | authorizationTarget |
+| `thread.search` | `thread.view` | authorizationTarget |
+| `thread.locateHit` | `thread.view` | thread |
 | `thread.changeLifecycle` | `thread.send` | thread |
 | `thread.previewSession` | `thread.view` | thread |
 | `thread.switchSession` | `thread.send` | thread |
@@ -44,6 +46,8 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 | `workspace.openEditor` | `workspace.change and thread.view` | workspace |
 | `todo.readSecretReceipt` | `owner.decide` | thread |
 | `thread.inspectCheckout` | `thread.view` | thread |
+| `thread.moveCheckout` | `workspace.change and thread.view` | thread |
+| `thread.readCheckoutMove` | `thread.view` | thread |
 | `thread.launchChildren` | `thread.send` | thread |
 | `thread.readChild` | `thread.view` | thread |
 | `thread.cancelChild` | `thread.send` | thread |
@@ -106,6 +110,9 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 | `preview.releaseControl` | `thread.view and workspace.change` | thread |
 | `preview.watch` | `thread.view` | thread |
 | `preview.ackFrame` | `thread.view` | thread |
+| `preview.read` | `thread.view` | thread |
+| `preview.act` | `thread.view and workspace.change` | thread |
+| `preview.wait` | `thread.view` | thread |
 | `terminal.open` | `term.input` | thread |
 | `terminal.attach` | `term.view` | thread |
 | `terminal.control` | `term.input` | thread |
@@ -115,6 +122,7 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 | `terminal.detach` | `term.view` | thread |
 | `terminal.close` | `term.input` | thread |
 | `worktree.prepare` | `workspace.change` | project |
+| `worktree.prepareFromCheckout` | `workspace.change` | project |
 | `worktree.retrySetup` | `workspace.change` | project |
 | `worktree.clean` | `workspace.change` | project |
 | `worktree.cancelSetup` | `workspace.change` | project |
@@ -6096,6 +6104,38 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "type": "object",
               "properties": {
                 "kind": {
+                  "const": "threadSearch"
+                },
+                "page": {
+                  "$ref": "#/$defs/SearchPage"
+                }
+              },
+              "required": [
+                "kind",
+                "page"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "threadHitLocated"
+                },
+                "location": {
+                  "$ref": "#/$defs/SearchLocation"
+                }
+              },
+              "required": [
+                "kind",
+                "location"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
                   "const": "threadChanged"
                 },
                 "summary": {
@@ -6283,6 +6323,22 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "type": "object",
               "properties": {
                 "kind": {
+                  "const": "editorLaunch"
+                },
+                "launch": {
+                  "$ref": "#/$defs/WorkspaceEditorLaunch"
+                }
+              },
+              "required": [
+                "kind",
+                "launch"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
                   "const": "secretReceipt"
                 },
                 "receipt": {
@@ -6308,6 +6364,22 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "required": [
                 "kind",
                 "checkout"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "workspaceMove"
+                },
+                "move": {
+                  "$ref": "#/$defs/WorkspaceMove"
+                }
+              },
+              "required": [
+                "kind",
+                "move"
               ],
               "additionalProperties": false
             },
@@ -7209,6 +7281,54 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "type": "object",
               "properties": {
                 "kind": {
+                  "const": "previewObserved"
+                },
+                "observation": {
+                  "$ref": "#/$defs/PreviewObservation"
+                }
+              },
+              "required": [
+                "kind",
+                "observation"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "previewActed"
+                },
+                "result": {
+                  "$ref": "#/$defs/PreviewActionResult"
+                }
+              },
+              "required": [
+                "kind",
+                "result"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "previewWaited"
+                },
+                "result": {
+                  "$ref": "#/$defs/PreviewWaitResult"
+                }
+              },
+              "required": [
+                "kind",
+                "result"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
                   "const": "worktreeBaseSelected"
                 },
                 "projectId": {
@@ -7243,6 +7363,67 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                 "branch",
                 "baseRef",
                 "commit"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "worktreeSourceSelected"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                },
+                "branch": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "baseRef": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "source": {
+                  "type": "object",
+                  "properties": {
+                    "worktreeId": {
+                      "$ref": "#/$defs/WorktreeId"
+                    },
+                    "generation": {
+                      "$ref": "#/$defs/WorktreeGeneration"
+                    }
+                  },
+                  "required": [
+                    "worktreeId",
+                    "generation"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "kind",
+                "projectId",
+                "worktreeId",
+                "branch",
+                "baseRef",
+                "source"
               ],
               "additionalProperties": false
             },
@@ -8107,6 +8288,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "$ref": "#/$defs/AttachmentRefusal"
             },
             {
+              "$ref": "#/$defs/PreviewRefusal"
+            },
+            {
               "type": "object",
               "properties": {
                 "kind": {
@@ -8214,6 +8398,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
             },
             {
               "$ref": "#/$defs/BranchOperationRefusal"
+            },
+            {
+              "$ref": "#/$defs/WorkspaceRefusal"
             }
           ]
         }
@@ -22825,6 +23012,286 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## PreviewAct
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "address": {
+      "$ref": "#/$defs/PreviewAddress"
+    },
+    "navigationId": {
+      "$ref": "#/$defs/PreviewNavigationId"
+    },
+    "controlEpoch": {
+      "$ref": "#/$defs/PreviewControlEpoch"
+    },
+    "action": {
+      "$ref": "#/$defs/PreviewAction"
+    }
+  },
+  "required": [
+    "address",
+    "navigationId",
+    "controlEpoch",
+    "action"
+  ],
+  "additionalProperties": false
+}
+```
+
+## PreviewAction
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "click"
+        },
+        "element": {
+          "$ref": "#/$defs/PreviewElementReference"
+        }
+      },
+      "required": [
+        "kind",
+        "element"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "type"
+        },
+        "element": {
+          "$ref": "#/$defs/PreviewElementReference"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "element",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "select"
+        },
+        "element": {
+          "$ref": "#/$defs/PreviewElementReference"
+        },
+        "values": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "string"
+            }
+          ],
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "element",
+        "values"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "drag"
+        },
+        "from": {
+          "$ref": "#/$defs/PreviewElementReference"
+        },
+        "to": {
+          "$ref": "#/$defs/PreviewElementReference"
+        }
+      },
+      "required": [
+        "kind",
+        "from",
+        "to"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "dialog"
+        },
+        "dialogId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "response": {
+          "enum": [
+            "accept",
+            "dismiss"
+          ],
+          "type": "string"
+        },
+        "promptText": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "dialogId",
+        "response"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "evaluate"
+        },
+        "expression": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65536
+        }
+      },
+      "required": [
+        "kind",
+        "expression"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
+## PreviewActionResult
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "effect": {
+          "const": "completed"
+        },
+        "action": {
+          "enum": [
+            "click",
+            "type",
+            "select",
+            "drag",
+            "dialog",
+            "evaluate"
+          ],
+          "type": "string"
+        },
+        "sampledAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "effect",
+        "action",
+        "sampledAt"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "effect": {
+          "const": "evaluationFailed"
+        },
+        "action": {
+          "const": "evaluate"
+        },
+        "sampledAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "error": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "message"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "effect",
+        "action",
+        "sampledAt",
+        "error"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "effect": {
+          "const": "unknown"
+        },
+        "action": {
+          "enum": [
+            "click",
+            "type",
+            "select",
+            "drag",
+            "dialog",
+            "evaluate"
+          ],
+          "type": "string"
+        },
+        "sampledAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "effect",
+        "action",
+        "sampledAt"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
 ## PreviewAddress
 
 ```json
@@ -22942,6 +23409,140 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 {
   "type": "string",
   "pattern": "^[1-9][0-9]*$"
+}
+```
+
+## PreviewDiagnostic
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "type": {
+      "enum": [
+        "console",
+        "exception",
+        "navigation",
+        "dialog"
+      ],
+      "type": "string"
+    },
+    "text": {
+      "type": "string"
+    },
+    "sampledAt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    }
+  },
+  "required": [
+    "type",
+    "text",
+    "sampledAt"
+  ],
+  "additionalProperties": false
+}
+```
+
+## PreviewDialog
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "dialogId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "type": {
+      "enum": [
+        "alert",
+        "confirm",
+        "prompt",
+        "beforeunload"
+      ],
+      "type": "string"
+    },
+    "message": {
+      "type": "string"
+    },
+    "defaultPrompt": {
+      "type": "string"
+    },
+    "openedAt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    }
+  },
+  "required": [
+    "dialogId",
+    "type",
+    "message",
+    "defaultPrompt",
+    "openedAt"
+  ],
+  "additionalProperties": false
+}
+```
+
+## PreviewElement
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "reference": {
+      "$ref": "#/$defs/PreviewElementReference"
+    },
+    "tag": {
+      "type": "string"
+    },
+    "role": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "name": {
+      "type": "string"
+    },
+    "text": {
+      "type": "string"
+    },
+    "value": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "visible": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "reference",
+    "tag",
+    "role",
+    "name",
+    "text",
+    "value",
+    "enabled",
+    "visible"
+  ],
+  "additionalProperties": false
 }
 ```
 
@@ -23291,6 +23892,121 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## PreviewObservation
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "address": {
+      "$ref": "#/$defs/PreviewAddress"
+    },
+    "navigationId": {
+      "$ref": "#/$defs/PreviewNavigationId"
+    },
+    "controlEpoch": {
+      "$ref": "#/$defs/PreviewControlEpoch"
+    },
+    "sampledAt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "dialog": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PreviewDialog"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "text": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "sampledAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "value",
+        "truncated",
+        "sampledAt"
+      ],
+      "additionalProperties": false
+    },
+    "controls": {
+      "type": "object",
+      "properties": {
+        "snapshotId": {
+          "$ref": "#/$defs/PreviewSnapshotId"
+        },
+        "elements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PreviewElement"
+          }
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "sampledAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "snapshotId",
+        "elements",
+        "truncated",
+        "sampledAt"
+      ],
+      "additionalProperties": false
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PreviewDiagnostic"
+      }
+    },
+    "screenshot": {
+      "$ref": "#/$defs/PreviewScreenshot"
+    },
+    "unavailable": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "text",
+          "controls",
+          "diagnostics",
+          "screenshot"
+        ],
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "address",
+    "navigationId",
+    "controlEpoch",
+    "sampledAt",
+    "dialog",
+    "unavailable"
+  ],
+  "additionalProperties": false
+}
+```
+
 ## PreviewOpen
 
 ```json
@@ -23326,6 +24042,84 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "threadId",
     "requestedUrl",
     "host"
+  ],
+  "additionalProperties": false
+}
+```
+
+## PreviewRead
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "address": {
+      "$ref": "#/$defs/PreviewAddress"
+    },
+    "navigationId": {
+      "$ref": "#/$defs/PreviewNavigationId"
+    },
+    "parts": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "enum": [
+            "text",
+            "controls",
+            "diagnostics",
+            "screenshot"
+          ],
+          "type": "string"
+        }
+      ],
+      "minItems": 1,
+      "items": {
+        "enum": [
+          "text",
+          "controls",
+          "diagnostics",
+          "screenshot"
+        ],
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "address",
+    "navigationId",
+    "parts"
+  ],
+  "additionalProperties": false
+}
+```
+
+## PreviewRefusal
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "previewRefused"
+    },
+    "reason": {
+      "enum": [
+        "controlChanged",
+        "navigationChanged",
+        "snapshotChanged",
+        "elementUnavailable",
+        "dialogUnavailable",
+        "hostUnavailable"
+      ],
+      "type": "string"
+    },
+    "control": {
+      "$ref": "#/$defs/PreviewControl"
+    }
+  },
+  "required": [
+    "kind",
+    "reason"
   ],
   "additionalProperties": false
 }
@@ -23380,6 +24174,51 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "controlEpoch",
     "width",
     "height"
+  ],
+  "additionalProperties": false
+}
+```
+
+## PreviewScreenshot
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "content": {
+      "$ref": "#/$defs/ContentTransferId"
+    },
+    "mediaType": {
+      "const": "image/png"
+    },
+    "width": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "height": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "byteLength": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "capturedAt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    }
+  },
+  "required": [
+    "content",
+    "mediaType",
+    "width",
+    "height",
+    "byteLength",
+    "capturedAt"
   ],
   "additionalProperties": false
 }
@@ -23692,8 +24531,7 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "timeoutMs": {
       "type": "integer",
       "minimum": 1,
-      "maximum": 9007199254740991,
-      "default": 10000
+      "maximum": 9007199254740991
     }
   },
   "required": [
@@ -24135,6 +24973,34 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## ProjectAction
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "label": {
+      "type": "string",
+      "minLength": 1
+    },
+    "command": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "id",
+    "label",
+    "command"
+  ],
+  "additionalProperties": false
+}
+```
+
 ## ProjectCreation
 
 ```json
@@ -24454,12 +25320,13 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "timelineItems",
       "directoryDiff",
       "attachmentTransfers",
+      "startFromCheckout",
       "forgeConflictHistory",
       "scheduledTasks"
     ],
     "type": "string"
   },
-  "maxItems": 12
+  "maxItems": 13
 }
 ```
 
@@ -27922,6 +28789,527 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## SearchHit
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "thread"
+        },
+        "environmentId": {
+          "$ref": "#/$defs/EnvironmentId"
+        },
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "field": {
+          "enum": [
+            "title",
+            "project",
+            "branch"
+          ],
+          "type": "string"
+        },
+        "quality": {
+          "enum": [
+            "exact",
+            "prefix",
+            "substring"
+          ],
+          "type": "string"
+        },
+        "matched": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "environmentId",
+        "threadId",
+        "field",
+        "quality",
+        "matched"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "pull"
+        },
+        "environmentId": {
+          "$ref": "#/$defs/EnvironmentId"
+        },
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "field": {
+          "enum": [
+            "number",
+            "url"
+          ],
+          "type": "string"
+        },
+        "quality": {
+          "enum": [
+            "exact",
+            "prefix",
+            "substring"
+          ],
+          "type": "string"
+        },
+        "matched": {
+          "type": "string"
+        },
+        "link": {
+          "$ref": "#/$defs/ThreadPullLink"
+        }
+      },
+      "required": [
+        "kind",
+        "environmentId",
+        "threadId",
+        "field",
+        "quality",
+        "matched",
+        "link"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "timeline"
+        },
+        "field": {
+          "enum": [
+            "message",
+            "plan"
+          ],
+          "type": "string"
+        },
+        "quality": {
+          "enum": [
+            "exact",
+            "prefix",
+            "substring"
+          ],
+          "type": "string"
+        },
+        "snippet": {
+          "type": "string"
+        },
+        "locator": {
+          "$ref": "#/$defs/SearchLocator"
+        }
+      },
+      "required": [
+        "kind",
+        "field",
+        "quality",
+        "snippet",
+        "locator"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
+## SearchLocateRequest
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "locator": {
+      "$ref": "#/$defs/SearchLocator"
+    }
+  },
+  "required": [
+    "locator"
+  ],
+  "additionalProperties": false
+}
+```
+
+## SearchLocation
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "located"
+        },
+        "locator": {
+          "type": "object",
+          "properties": {
+            "environmentId": {
+              "$ref": "#/$defs/EnvironmentId"
+            },
+            "viewingThreadId": {
+              "$ref": "#/$defs/ThreadId"
+            },
+            "sourceThreadId": {
+              "$ref": "#/$defs/ThreadId"
+            },
+            "kind": {
+              "enum": [
+                "message",
+                "plan",
+                "timelineItem"
+              ],
+              "type": "string"
+            },
+            "itemId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "createdPosition": {
+              "$ref": "#/$defs/SyncPosition"
+            },
+            "observedVersion": {
+              "$ref": "#/$defs/ObjectVersion"
+            },
+            "anchor": {
+              "$ref": "#/$defs/HistoryAnchorId"
+            }
+          },
+          "required": [
+            "environmentId",
+            "viewingThreadId",
+            "sourceThreadId",
+            "kind",
+            "itemId",
+            "createdPosition",
+            "observedVersion",
+            "anchor"
+          ],
+          "additionalProperties": false
+        },
+        "verifiedAt": {
+          "$ref": "#/$defs/SyncCursor"
+        },
+        "position": {
+          "$ref": "#/$defs/SyncPosition"
+        },
+        "item": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "message"
+                },
+                "message": {
+                  "$ref": "#/$defs/Message"
+                }
+              },
+              "required": [
+                "kind",
+                "message"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "plan"
+                },
+                "plan": {
+                  "$ref": "#/$defs/ThreadPlan"
+                }
+              },
+              "required": [
+                "kind",
+                "plan"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "timelineItem"
+                },
+                "item": {
+                  "$ref": "#/$defs/TimelineItem"
+                }
+              },
+              "required": [
+                "kind",
+                "item"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "locator",
+        "verifiedAt",
+        "position",
+        "item"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "removed",
+            "unavailable",
+            "stale"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
+## SearchLocator
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "viewingThreadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "sourceThreadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "kind": {
+      "enum": [
+        "message",
+        "plan",
+        "timelineItem"
+      ],
+      "type": "string"
+    },
+    "itemId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "createdPosition": {
+      "$ref": "#/$defs/SyncPosition"
+    },
+    "observedVersion": {
+      "$ref": "#/$defs/ObjectVersion"
+    },
+    "anchor": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/HistoryAnchorId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "environmentId",
+    "viewingThreadId",
+    "sourceThreadId",
+    "kind",
+    "itemId",
+    "createdPosition",
+    "observedVersion",
+    "anchor"
+  ],
+  "additionalProperties": false
+}
+```
+
+## SearchPage
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "snapshot": {
+      "$ref": "#/$defs/SearchSnapshot"
+    },
+    "hits": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SearchHit"
+      }
+    },
+    "coverage": {
+      "enum": [
+        "complete",
+        "partial"
+      ],
+      "type": "string"
+    },
+    "checked": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "next": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "snapshot",
+    "hits",
+    "coverage",
+    "checked",
+    "next"
+  ],
+  "additionalProperties": false
+}
+```
+
+## SearchQuery
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "threads"
+        },
+        "text": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "kind",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "timeline"
+        },
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "text": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "kind",
+        "threadId",
+        "text"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
+## SearchRequest
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "query": {
+      "$ref": "#/$defs/SearchQuery"
+    },
+    "continuation": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "query",
+    "continuation"
+  ],
+  "additionalProperties": false
+}
+```
+
+## SearchSnapshot
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "databaseGeneration": {
+      "type": "string",
+      "minLength": 1
+    },
+    "visibilityGeneration": {
+      "type": "string",
+      "minLength": 1
+    },
+    "through": {
+      "$ref": "#/$defs/SyncPosition"
+    },
+    "startedAt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    }
+  },
+  "required": [
+    "environmentId",
+    "databaseGeneration",
+    "visibilityGeneration",
+    "through",
+    "startedAt"
+  ],
+  "additionalProperties": false
+}
+```
+
 ## SecretFileGrant
 
 ```json
@@ -30009,6 +31397,53 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
             "nextTurn"
           ],
           "type": "string"
+        },
+        "partial": {
+          "type": "object",
+          "properties": {
+            "actual": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "options": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "options"
+              ],
+              "additionalProperties": false
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "actual",
+            "reason"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -30589,6 +32024,98 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
         },
         "value": {
           "$ref": "#/$defs/WorktreeSubmodules"
+        }
+      },
+      "required": [
+        "field",
+        "source",
+        "version",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
+          "const": "projectName"
+        },
+        "source": {
+          "not": {}
+        },
+        "version": {
+          "$ref": "#/$defs/ObjectVersion"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "field",
+        "source",
+        "version",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
+          "const": "projectIcon"
+        },
+        "source": {
+          "not": {}
+        },
+        "version": {
+          "$ref": "#/$defs/ObjectVersion"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "field",
+        "source",
+        "version",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
+          "const": "projectActions"
+        },
+        "source": {
+          "not": {}
+        },
+        "version": {
+          "$ref": "#/$defs/ObjectVersion"
+        },
+        "value": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProjectAction"
+          },
+          "description": "Ordered. Action IDs are unique within the list; a write that repeats one is rejected as invalid."
         }
       },
       "required": [
@@ -31303,6 +32830,288 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       ],
       "additionalProperties": false,
       "description": "Built-in value \"recursive\". Writable at environment, project, checkout. Repository declarations: true. Administrator lock: false."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
+          "const": "projectName"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "project"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "checkout": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "field",
+        "target",
+        "checkout"
+      ],
+      "additionalProperties": false,
+      "description": "Built-in value null. Writable at project, checkout. Repository declarations: false. Administrator lock: false."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
+          "const": "projectIcon"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "project"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "checkout": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "field",
+        "target",
+        "checkout"
+      ],
+      "additionalProperties": false,
+      "description": "Built-in value null. Writable at project, checkout. Repository declarations: false. Administrator lock: false."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
+          "const": "projectActions"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "project"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "checkout": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "field",
+        "target",
+        "checkout"
+      ],
+      "additionalProperties": false,
+      "description": "Built-in value []. Writable at project, checkout. Repository declarations: false. Administrator lock: false."
     },
     {
       "type": "object",
@@ -33409,6 +35218,765 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "type": "object",
       "properties": {
         "field": {
+          "const": "projectName"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "project"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "checkout": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "atLayer": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "absent"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "set"
+                },
+                "value": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "fieldVersion": {
+          "$ref": "#/$defs/ObjectVersion"
+        },
+        "effective": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "source": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "builtin"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "additionalProperties": false
+                },
+                "sourceVersion": {
+                  "type": "null"
+                }
+              },
+              "required": [
+                "value",
+                "source",
+                "sourceVersion"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "source": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "project"
+                        },
+                        "environmentId": {
+                          "$ref": "#/$defs/EnvironmentId"
+                        },
+                        "projectId": {
+                          "$ref": "#/$defs/ProjectId"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "environmentId",
+                        "projectId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "checkout"
+                        },
+                        "environmentId": {
+                          "$ref": "#/$defs/EnvironmentId"
+                        },
+                        "projectId": {
+                          "$ref": "#/$defs/ProjectId"
+                        },
+                        "worktreeId": {
+                          "$ref": "#/$defs/WorktreeId"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "environmentId",
+                        "projectId",
+                        "worktreeId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "sourceVersion": {
+                  "$ref": "#/$defs/ObjectVersion"
+                }
+              },
+              "required": [
+                "value",
+                "source",
+                "sourceVersion"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "readVersion": {
+          "$ref": "#/$defs/ObjectVersion"
+        }
+      },
+      "required": [
+        "field",
+        "target",
+        "checkout",
+        "atLayer",
+        "fieldVersion",
+        "effective",
+        "readVersion"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
+          "const": "projectIcon"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "project"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "checkout": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "atLayer": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "absent"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "set"
+                },
+                "value": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "fieldVersion": {
+          "$ref": "#/$defs/ObjectVersion"
+        },
+        "effective": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "source": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "builtin"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "additionalProperties": false
+                },
+                "sourceVersion": {
+                  "type": "null"
+                }
+              },
+              "required": [
+                "value",
+                "source",
+                "sourceVersion"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "source": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "project"
+                        },
+                        "environmentId": {
+                          "$ref": "#/$defs/EnvironmentId"
+                        },
+                        "projectId": {
+                          "$ref": "#/$defs/ProjectId"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "environmentId",
+                        "projectId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "checkout"
+                        },
+                        "environmentId": {
+                          "$ref": "#/$defs/EnvironmentId"
+                        },
+                        "projectId": {
+                          "$ref": "#/$defs/ProjectId"
+                        },
+                        "worktreeId": {
+                          "$ref": "#/$defs/WorktreeId"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "environmentId",
+                        "projectId",
+                        "worktreeId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "sourceVersion": {
+                  "$ref": "#/$defs/ObjectVersion"
+                }
+              },
+              "required": [
+                "value",
+                "source",
+                "sourceVersion"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "readVersion": {
+          "$ref": "#/$defs/ObjectVersion"
+        }
+      },
+      "required": [
+        "field",
+        "target",
+        "checkout",
+        "atLayer",
+        "fieldVersion",
+        "effective",
+        "readVersion"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
+          "const": "projectActions"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "project"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "checkout": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "atLayer": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "absent"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "set"
+                },
+                "value": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/ProjectAction"
+                  },
+                  "description": "Ordered. Action IDs are unique within the list; a write that repeats one is rejected as invalid."
+                }
+              },
+              "required": [
+                "kind",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "fieldVersion": {
+          "$ref": "#/$defs/ObjectVersion"
+        },
+        "effective": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/ProjectAction"
+                  },
+                  "description": "Ordered. Action IDs are unique within the list; a write that repeats one is rejected as invalid."
+                },
+                "source": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "builtin"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "additionalProperties": false
+                },
+                "sourceVersion": {
+                  "type": "null"
+                }
+              },
+              "required": [
+                "value",
+                "source",
+                "sourceVersion"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/ProjectAction"
+                  },
+                  "description": "Ordered. Action IDs are unique within the list; a write that repeats one is rejected as invalid."
+                },
+                "source": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "project"
+                        },
+                        "environmentId": {
+                          "$ref": "#/$defs/EnvironmentId"
+                        },
+                        "projectId": {
+                          "$ref": "#/$defs/ProjectId"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "environmentId",
+                        "projectId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "checkout"
+                        },
+                        "environmentId": {
+                          "$ref": "#/$defs/EnvironmentId"
+                        },
+                        "projectId": {
+                          "$ref": "#/$defs/ProjectId"
+                        },
+                        "worktreeId": {
+                          "$ref": "#/$defs/WorktreeId"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "environmentId",
+                        "projectId",
+                        "worktreeId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "sourceVersion": {
+                  "$ref": "#/$defs/ObjectVersion"
+                }
+              },
+              "required": [
+                "value",
+                "source",
+                "sourceVersion"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "readVersion": {
+          "$ref": "#/$defs/ObjectVersion"
+        }
+      },
+      "required": [
+        "field",
+        "target",
+        "checkout",
+        "atLayer",
+        "fieldVersion",
+        "effective",
+        "readVersion"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
           "const": "threadTitleModel"
         },
         "target": {
@@ -35028,6 +37596,320 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "type": "object",
       "properties": {
         "field": {
+          "const": "projectName"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "project"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "version": {
+          "$ref": "#/$defs/ObjectVersion"
+        },
+        "explicit": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "absent"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "set"
+                },
+                "value": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "field",
+        "target",
+        "version",
+        "explicit"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
+          "const": "projectIcon"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "project"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "version": {
+          "$ref": "#/$defs/ObjectVersion"
+        },
+        "explicit": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "absent"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "set"
+                },
+                "value": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "field",
+        "target",
+        "version",
+        "explicit"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
+          "const": "projectActions"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "project"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "version": {
+          "$ref": "#/$defs/ObjectVersion"
+        },
+        "explicit": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "absent"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "set"
+                },
+                "value": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/ProjectAction"
+                  },
+                  "description": "Ordered. Action IDs are unique within the list; a write that repeats one is rejected as invalid."
+                }
+              },
+              "required": [
+                "kind",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "field",
+        "target",
+        "version",
+        "explicit"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
           "const": "threadTitleModel"
         },
         "target": {
@@ -36475,6 +39357,416 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "type": "object",
       "properties": {
         "field": {
+          "const": "projectName"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "project"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "checkout": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "baseVersion": {
+          "$ref": "#/$defs/ObjectVersion"
+        },
+        "change": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "absent"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "set"
+                },
+                "value": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "field",
+        "target",
+        "checkout",
+        "baseVersion",
+        "change"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
+          "const": "projectIcon"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "project"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "checkout": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "baseVersion": {
+          "$ref": "#/$defs/ObjectVersion"
+        },
+        "change": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "absent"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "set"
+                },
+                "value": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "field",
+        "target",
+        "checkout",
+        "baseVersion",
+        "change"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
+          "const": "projectActions"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "project"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "checkout": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "baseVersion": {
+          "$ref": "#/$defs/ObjectVersion"
+        },
+        "change": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "absent"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "set"
+                },
+                "value": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/ProjectAction"
+                  },
+                  "description": "Ordered. Action IDs are unique within the list; a write that repeats one is rejected as invalid."
+                }
+              },
+              "required": [
+                "kind",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "field",
+        "target",
+        "checkout",
+        "baseVersion",
+        "change"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
           "const": "threadTitleModel"
         },
         "target": {
@@ -37157,6 +40449,12 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "$ref": "#/$defs/thread.readPage"
     },
     {
+      "$ref": "#/$defs/thread.search"
+    },
+    {
+      "$ref": "#/$defs/thread.locateHit"
+    },
+    {
       "$ref": "#/$defs/thread.changeLifecycle"
     },
     {
@@ -37242,6 +40540,12 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     },
     {
       "$ref": "#/$defs/thread.inspectCheckout"
+    },
+    {
+      "$ref": "#/$defs/thread.moveCheckout"
+    },
+    {
+      "$ref": "#/$defs/thread.readCheckoutMove"
     },
     {
       "$ref": "#/$defs/thread.launchChildren"
@@ -37430,6 +40734,15 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "$ref": "#/$defs/preview.ackFrame"
     },
     {
+      "$ref": "#/$defs/preview.read"
+    },
+    {
+      "$ref": "#/$defs/preview.act"
+    },
+    {
+      "$ref": "#/$defs/preview.wait"
+    },
+    {
       "$ref": "#/$defs/terminal.open"
     },
     {
@@ -37455,6 +40768,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     },
     {
       "$ref": "#/$defs/worktree.prepare"
+    },
+    {
+      "$ref": "#/$defs/worktree.prepareFromCheckout"
     },
     {
       "$ref": "#/$defs/worktree.retrySetup"
@@ -42446,6 +45762,77 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## ThreadPlan
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "roundId": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RoundId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "text": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "active",
+              "complete"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "state"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "createdPosition": {
+      "$ref": "#/$defs/SyncPosition"
+    },
+    "version": {
+      "$ref": "#/$defs/ObjectVersion"
+    }
+  },
+  "required": [
+    "id",
+    "threadId",
+    "roundId",
+    "items",
+    "createdPosition",
+    "version"
+  ],
+  "additionalProperties": false
+}
+```
+
 ## ThreadPullKey
 
 ```json
@@ -44745,6 +48132,74 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## WorkspaceEditorLaunch
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "target": {
+      "$ref": "#/$defs/WorkspaceTarget"
+    },
+    "path": {
+      "type": "string",
+      "pattern": "^(?![A-Za-z]:)(?![/\\\\])(?![\\s\\S]*(?:^|[/\\\\])\\.\\.(?:[/\\\\]|$))[^\\x00]+$"
+    },
+    "line": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "column": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "outcome": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "launched"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "unknown"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "required": [
+    "target",
+    "path",
+    "line",
+    "column",
+    "outcome"
+  ],
+  "additionalProperties": false
+}
+```
+
 ## WorkspaceFileRead
 
 ```json
@@ -44824,6 +48279,276 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "additionalProperties": false
     }
   ]
+}
+```
+
+## WorkspaceMove
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "operationId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "projectId": {
+      "$ref": "#/$defs/ProjectId"
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "directoryId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "generation": {
+          "$ref": "#/$defs/WorktreeGeneration"
+        }
+      },
+      "required": [
+        "directoryId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "worktreeId": {
+      "$ref": "#/$defs/WorktreeId"
+    },
+    "generation": {
+      "$ref": "#/$defs/WorktreeGeneration"
+    },
+    "branch": {
+      "type": "string",
+      "minLength": 1
+    },
+    "commit": {
+      "$ref": "#/$defs/GitObjectId"
+    },
+    "status": {
+      "$ref": "#/$defs/WorkspaceMoveStatus"
+    }
+  },
+  "required": [
+    "operationId",
+    "threadId",
+    "projectId",
+    "source",
+    "worktreeId",
+    "generation",
+    "branch",
+    "commit",
+    "status"
+  ],
+  "additionalProperties": false
+}
+```
+
+## WorkspaceMoveRead
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "operationId": {
+      "$ref": "#/$defs/CommandId"
+    }
+  },
+  "required": [
+    "threadId",
+    "operationId"
+  ],
+  "additionalProperties": false
+}
+```
+
+## WorkspaceMoveRequest
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "directoryId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "generation": {
+          "$ref": "#/$defs/WorktreeGeneration"
+        }
+      },
+      "required": [
+        "directoryId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "worktreeId": {
+      "$ref": "#/$defs/WorktreeId"
+    },
+    "branch": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "threadId",
+    "source",
+    "worktreeId",
+    "branch"
+  ],
+  "additionalProperties": false
+}
+```
+
+## WorkspaceMoveStatus
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "preparing"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "moved"
+        },
+        "binding": {
+          "$ref": "#/$defs/DirectoryBinding"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "kind",
+        "binding",
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "superseded"
+        },
+        "binding": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DirectoryBinding"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "binding"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "failed"
+        },
+        "reason": {
+          "enum": [
+            "setupFailed",
+            "setupUnknown",
+            "ownershipUnconfirmed",
+            "targetUnavailable"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
+## WorkspaceRefusal
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "workspaceRefused"
+    },
+    "operation": {
+      "enum": [
+        "hostList",
+        "list",
+        "read",
+        "search",
+        "write",
+        "openEditor"
+      ],
+      "type": "string"
+    },
+    "reason": {
+      "enum": [
+        "bindingUnavailable",
+        "outsideRoot",
+        "danglingLink",
+        "privatePath",
+        "missing",
+        "notFile",
+        "notDirectory",
+        "notText",
+        "unreadable",
+        "cursorInvalid",
+        "contentMismatch",
+        "editorUnavailable"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "kind",
+    "operation",
+    "reason"
+  ],
+  "additionalProperties": false
 }
 ```
 
@@ -56437,6 +60162,111 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## preview.act
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "preview.act"
+    },
+    "payload": {
+      "$ref": "#/$defs/PreviewAct"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view and workspace.change on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
 ## preview.list
 
 ```json
@@ -56752,6 +60582,111 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## preview.read
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "preview.read"
+    },
+    "payload": {
+      "$ref": "#/$defs/PreviewRead"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
 ## preview.releaseControl
 
 ```json
@@ -57064,6 +60999,111 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
   ],
   "additionalProperties": false,
   "description": "Requires thread.view and workspace.change on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## preview.wait
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "preview.wait"
+    },
+    "payload": {
+      "$ref": "#/$defs/PreviewWait"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
 }
 ```
 
@@ -63107,6 +67147,111 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## thread.locateHit
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "thread.locateHit"
+    },
+    "payload": {
+      "$ref": "#/$defs/SearchLocateRequest"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
 ## thread.markRead
 
 ```json
@@ -63226,6 +67371,111 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
   ],
   "additionalProperties": false,
   "description": "Requires thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## thread.moveCheckout
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "thread.moveCheckout"
+    },
+    "payload": {
+      "$ref": "#/$defs/WorkspaceMoveRequest"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires workspace.change and thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
 }
 ```
 
@@ -63444,6 +67694,111 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
         "expectedBinding"
       ],
       "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## thread.readCheckoutMove
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "thread.readCheckoutMove"
+    },
+    "payload": {
+      "$ref": "#/$defs/WorkspaceMoveRead"
     },
     "signature": {
       "$ref": "#/$defs/P256Signature"
@@ -64500,6 +68855,111 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
   ],
   "additionalProperties": false,
   "description": "Requires thread.send on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## thread.search
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "thread.search"
+    },
+    "payload": {
+      "$ref": "#/$defs/SearchRequest"
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on authorizationTarget. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
 }
 ```
 
@@ -66902,6 +71362,165 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
           "additionalProperties": false
         }
       ]
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires workspace.change on project. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## worktree.prepareFromCheckout
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "worktree.prepareFromCheckout"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "$ref": "#/$defs/ProjectId"
+        },
+        "worktreeId": {
+          "$ref": "#/$defs/WorktreeId"
+        },
+        "branch": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "baseRef": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "type": "object",
+          "properties": {
+            "worktreeId": {
+              "$ref": "#/$defs/WorktreeId"
+            },
+            "generation": {
+              "$ref": "#/$defs/WorktreeGeneration"
+            }
+          },
+          "required": [
+            "worktreeId",
+            "generation"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "projectId",
+        "worktreeId",
+        "branch",
+        "baseRef",
+        "source"
+      ],
+      "additionalProperties": false
     },
     "signature": {
       "$ref": "#/$defs/P256Signature"

@@ -10,6 +10,7 @@ import {
   readReceipt,
   retryPreparation,
   selectWorktreeBase,
+  selectWorktreeSource,
 } from "@kraka/environment";
 import type { Handler, RequestContext } from "./context";
 
@@ -21,6 +22,7 @@ function reply(c: RequestContext, receipt: CommandReceipt) {
 
 type Method =
   | "worktree.prepare"
+  | "worktree.prepareFromCheckout"
   | "worktree.retrySetup"
   | "worktree.clean"
   | "worktree.cancelSetup"
@@ -29,6 +31,14 @@ export const worktree: Handler<Method> = (m, c) => {
   const context = { actor: c.principal, commandId: m.commandId, transaction: c.store };
   if (m.method === "worktree.inspect") return reply(c, inspectWorktree(context, m.payload));
   if (m.method === "worktree.prepare") return reply(c, selectWorktreeBase(context, m.payload));
+  if (m.method === "worktree.prepareFromCheckout")
+    // A session that did not negotiate the request is answered like any other unsupported call.
+    return reply(
+      c,
+      c.session.features.includes("startFromCheckout")
+        ? selectWorktreeSource(context, m.payload)
+        : { kind: "rejected", commandId: m.commandId, failure: { kind: "unsupported" } },
+    );
   if (m.method === "worktree.retrySetup") {
     const repeated = readReceipt(c.store.db, c.principal.id, m.commandId);
     const receipt = retryPreparation(context, m.payload);

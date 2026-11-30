@@ -36,6 +36,7 @@ export { checkCommand, commandIntent, recordCommand } from "./command-receipts";
 export { transitionContextOperation } from "./context-operations";
 export * from "./directory-lease";
 export * from "./development-preview";
+export * from "./preview-operations";
 export * from "./environment-identity";
 export * from "./executor-records";
 export * from "./executor-registry";
@@ -138,7 +139,9 @@ export * from "./isolated-start";
 export * from "./list-pass";
 export * from "./listener";
 export * from "./local-diff";
+export { lowerMode, type DelegationEvent, type LocalDelegation } from "./local-delegation";
 export * from "./migrations";
+export * from "./new-work";
 export * from "./ordinary-stop";
 export * from "./pairing";
 export * from "./process-owner";
@@ -205,6 +208,8 @@ export { deleteThread, type ThreadDeletion } from "./thread-delete";
 export * from "./thread-lifecycle";
 export * from "./thread-pass";
 export * from "./thread-pages";
+export * from "./thread-search";
+export * from "./thread-search-store";
 export type { AnswerEvent } from "./todo";
 export type { TodoEvent } from "./todo";
 export { transitionTodo } from "./todo";
@@ -217,8 +222,25 @@ export type { ToolActivityEvent } from "./tool-activity";
 export { readActivity } from "./tool-activity";
 export { recordAdapterActivity } from "./tool-activity";
 export * from "./tool-scope";
+export {
+  WorkspaceFiles,
+  type EditorCommand,
+  type EditorOutcome,
+  type HostEditorLauncher,
+  type WorkspaceFileEvent,
+} from "./workspace-files";
 export * from "./worktree-cleanup";
 export { managedView } from "./worktree-git";
+export {
+  commitMove,
+  moveExecutorCheckout,
+  moveProgress,
+  readWorkspaceMove,
+  unsettledMoves,
+  type MoveCommit,
+  type MoveStep,
+  type WorkspaceMoveDriver,
+} from "./worktree-move";
 export * from "./worktree-prepare";
 export { cancelWriter, checkoutLease } from "./worktree-runner";
 export * from "./worktree-storage";
@@ -231,6 +253,7 @@ export {
 export * from "./workflow-activity";
 export * from "./worktrees";
 export * from "./writer";
+export { WriterRecovery } from "./writer-recovery";
 export {
   WritingOperations,
   admitsWritingPermit,

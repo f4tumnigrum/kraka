@@ -81,7 +81,8 @@ const orderBound = v.strictObject({
   type: v.string(),
   id: v.string(),
 });
-type Bound = v.InferOutput<typeof orderBound>;
+export type HistoryBound = v.InferOutput<typeof orderBound>;
+type Bound = HistoryBound;
 const bound = (item: ReadRow): Bound => ({
   created: item.created,
   source: item.source,
@@ -714,6 +715,8 @@ export class ThreadJournal {
     visibility: string,
     principal: string,
     anchor: HistoryPage["anchor"] | null,
+    /** A located source. The fresh page is the bounded window that holds this creation position. */
+    around?: Bound,
   ): HistoryPage | null {
     return this.db.transaction(() => {
       const view = this.read(scope, visibility);
@@ -781,7 +784,15 @@ export class ThreadJournal {
           olderAnchor: older.length ? make(older) : null,
         };
       }
-      const rest = entries.slice(boundedEntries(entries).length);
+      let rest = entries.slice(boundedEntries(entries).length);
+      if (around) {
+        // Entries run newest first. Start a few entries above the source and keep it inside the window.
+        const found = entries.findIndex((item) => orderBounded(item, around) <= 0);
+        const at = found < 0 ? Math.max(entries.length - 1, 0) : found;
+        let lead = Math.min(at, 20);
+        while (lead > 0 && boundedEntries(entries.slice(at - lead)).length <= lead) lead--;
+        rest = entries.slice(at - lead);
+      }
       selected = boundedEntries(rest);
       const older = boundedEntries(rest.slice(selected.length));
       return {

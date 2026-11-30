@@ -328,8 +328,13 @@ export async function startUpgradeEvidence(input: {
       ["filed", "filed", "filed"],
     );
     await queueView.close();
-    const dispatchedBefore = ledger.rows().filter((row) => row.event === "turn/start");
-    assert.equal(dispatchedBefore.length, 1);
+    // The executor names each delivery it is handed by its delivery ID.
+    const deliveries = () =>
+      ledger
+        .rows()
+        .filter((row) => row.event === "turn/start")
+        .map((row) => v.parse(v.looseObject({ clientId: v.string() }), row).clientId);
+    assert.equal(deliveries().length, 1);
     // Everything the peers report from here on belongs to the restarted service.
     const since = events.items.length;
 
@@ -398,11 +403,60 @@ export async function startUpgradeEvidence(input: {
             phase: r.attempt.phase,
             text: queue.messages.find((m) => m.id === r.messageId)?.text,
           })),
-          deliveries: ledger
-            .rows()
-            .filter((row) => row.event === "turn/start")
-            .map((row) => v.parse(v.looseObject({ clientId: v.string() }), row).clientId),
+          deliveries: deliveries(),
         };
+      },
+      /**
+       * Releases the held queue from a signed thread connection and follows A, B and C to the
+       * peer. The peer holds every turn until it is told to finish, so each step is read while
+       * exactly one of the three is with the executor.
+       */
+      async release() {
+        const view = await replica(a.threadId);
+        const phases = () =>
+          (view.snapshots.items.at(-1)?.rounds ?? []).map((r) => r.attempt.phase.kind);
+        const waitFor = (name: string, reached: (rounds: Round[]) => boolean) =>
+          step(
+            name,
+            view.snapshots
+              .until((s) => reached(s.rounds), 0, 30000)
+              .catch((cause) => {
+                throw Error(`rounds are ${JSON.stringify(phases())}`, { cause });
+              }),
+          );
+        let since = events.items.length;
+        const receipt = await step(
+          "input.releaseQueue receipt",
+          view.rpc("input.releaseQueue", { threadId: a.threadId }),
+        );
+        const turns: { text: unknown; delivered: string[]; behind: Round["attempt"]["phase"][] }[] =
+          [];
+        for (const [index, row] of [a, b, c].entries()) {
+          const turn = await event("turn", since);
+          since = events.items.indexOf(turn) + 1;
+          const working = await waitFor(`round ${index + 1} working`, (rounds) =>
+            rounds.some((r) => r.id === row.roundId && r.attempt.phase.kind === "working"),
+          );
+          turns.push({
+            text: turn.text,
+            delivered: deliveries(),
+            behind: working.rounds.slice(index + 1).map((r) => r.attempt.phase),
+          });
+          const native = peers.get(turn.handle);
+          if (!native || native.send("finish") <= 0)
+            throw Error("Missing native peer " + turn.handle);
+          await waitFor(`round ${index + 1} finished`, (rounds) =>
+            rounds.some((r) => r.id === row.roundId && r.attempt.phase.kind === "finished"),
+          );
+        }
+        // Client seal, then the peer fence, as in the readback.
+        await seal();
+        await within(
+          Promise.all([...open.values()].map((socket) => socket.promise)),
+          20000,
+          "Native peers closed after the release",
+        );
+        return { receipt, turns, deliveries: deliveries() };
       },
     };
   } catch (error) {

@@ -6,21 +6,25 @@ import { startWriter } from "../../packages/daemon/src/first-send";
 import { fixture } from "./replay-process";
 import { faults } from "./writer-scenarios/faults";
 import { localDiff } from "./writer-scenarios/local-diff";
+import { projectSettings } from "./writer-scenarios/project-settings";
 import { projects } from "./writer-scenarios/projects";
 import { recovery } from "./writer-scenarios/recovery";
 import { resume } from "./writer-scenarios/resume";
 import { scheduledTasks } from "./writer-scenarios/scheduled-tasks";
 import { settings } from "./writer-scenarios/settings";
+import { workspaceFiles } from "./writer-scenarios/workspace-files";
 import { worktreeLifecycle } from "./writer-scenarios/worktree-lifecycle";
 import type { Scenario } from "./writer-scenarios/fixture";
 const scenarios = new Map<string, Scenario>([
   ["activity-ledger", resume],
   ["local-diff", localDiff],
+  ["project-settings", projectSettings],
   ["projects", projects],
   ["recovery", recovery],
   ["resume", resume],
   ["scheduled-tasks", scheduledTasks],
   ["settings", settings],
+  ["workspace-files", workspaceFiles],
   ["worktree-lifecycle", worktreeLifecycle],
 ]);
 if (process.argv[2] === worktreeWorkerCommand) {

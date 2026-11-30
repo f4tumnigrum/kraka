@@ -10,6 +10,10 @@ import {
   WorktreeSubmodulesSchema,
   WorktreeLocationSchema,
   WorktreeSelectionSchema,
+  WorktreeSourceSelectionSchema,
+  WorktreeSourceSchema,
+  SettingSourceSchema,
+  ObjectVersionSchema,
   WorktreeChildSchema,
   WorktreeCleanupSchema,
   AttemptIdSchema,
@@ -31,12 +35,15 @@ import { physicalDirectory } from "./project-directory";
 
 export const selectionLifetimeMs = 24 * 60 * 60 * 1000;
 export const selectionSweepMs = 60 * 60 * 1000;
+/** A thread can hold several claims. Only the worktree ID and the managed path are unique. */
+export const managedWorktreesTable =
+  "CREATE TABLE IF NOT EXISTS managed_worktrees(id TEXT PRIMARY KEY,thread TEXT NOT NULL,path TEXT UNIQUE NOT NULL,unfinished INTEGER NOT NULL,data TEXT NOT NULL);";
 export const worktreeTables = `
 CREATE TABLE IF NOT EXISTS worktree_selections(actor TEXT,project TEXT,worktree TEXT,data TEXT NOT NULL,expires INTEGER NOT NULL,PRIMARY KEY(actor,project,worktree));
 CREATE INDEX IF NOT EXISTS selection_expiry ON worktree_selections(expires);
 CREATE TABLE IF NOT EXISTS ready_dispatch(round TEXT PRIMARY KEY,worktree TEXT NOT NULL,generation TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS restoring_commands(actor TEXT NOT NULL,command TEXT NOT NULL,intent TEXT NOT NULL,PRIMARY KEY(actor,command));
-CREATE TABLE IF NOT EXISTS managed_worktrees(id TEXT PRIMARY KEY,thread TEXT UNIQUE NOT NULL,path TEXT UNIQUE NOT NULL,unfinished INTEGER NOT NULL,data TEXT NOT NULL);
+${managedWorktreesTable}
 CREATE INDEX IF NOT EXISTS preparing_worktrees ON managed_worktrees(id) WHERE unfinished=1;
 CREATE INDEX IF NOT EXISTS worktree_threads ON threads(json_extract(data,'$.directory.worktreeId')) WHERE json_extract(data,'$.directory.worktreeId') IS NOT NULL;
 CREATE TABLE IF NOT EXISTS worktree_cleanups(worktree TEXT PRIMARY KEY,generation TEXT NOT NULL,operation TEXT NOT NULL);
@@ -49,6 +56,10 @@ const settings = v.strictObject({
   worktreeSubmodules: WorktreeSubmodulesSchema,
 });
 const physical = v.strictObject({ realPath: v.string(), identity: v.string() });
+const settingSource = v.strictObject({
+  source: SettingSourceSchema,
+  version: v.nullable(ObjectVersionSchema),
+});
 const activeWriter = v.strictObject({
   token: v.pipe(v.string(), v.uuid()),
   process: ProcessIdentitySchema,
@@ -73,6 +84,20 @@ export const managedSchema = v.strictObject({
   active: v.nullable(activeWriter),
   inspection: v.boolean(),
   branchOwned: v.boolean(),
+  /** Where the frozen settings came from: the snapshot, the source checkout and each winning layer. */
+  newWork: v.optional(
+    v.strictObject({
+      snapshotVersion: ObjectVersionSchema,
+      sourceBinding: v.nullable(
+        v.strictObject({ ...WorktreeSourceSchema.entries, directoryId: v.string() }),
+      ),
+      sources: v.strictObject({
+        worktreeLocation: settingSource,
+        worktreeBranchNaming: settingSource,
+        worktreeSubmodules: settingSource,
+      }),
+    }),
+  ),
   /** The verified managed root this claim was placed under. */
   location: v.optional(physical),
   /** Git and setup children of the current generation, oldest first. */
@@ -114,7 +139,8 @@ function projectPolicy(state: string, project: Project) {
   );
 }
 
-export function policy(state: string, project: Project, committed?: SettingsSnapshot) {
+/** Committed rows win. A row that exists only in the operator's policy file fills the same layer. */
+export function policySnapshot(state: string, project: Project, committed?: SettingsSnapshot) {
   const saved = projectPolicy(state, project);
   const fallback = saved.rows.filter(
     (old) =>
@@ -132,9 +158,14 @@ export function policy(state: string, project: Project, committed?: SettingsSnap
         rows: saved.rows,
         overlays: [],
       };
+  return { snapshot, setup: saved.setup };
+}
+/** The three worktree settings as the project alone resolves them, with no source checkout. */
+export function policy(state: string, project: Project, committed?: SettingsSnapshot) {
+  const { snapshot, setup } = policySnapshot(state, project, committed);
   const resolved = readWorktreeSettings(snapshot, { projectId: project.id });
   if (!resolved) throw Error("Project settings are unreadable");
-  return { settings: v.parse(settings, resolved.settings), setup: saved.setup };
+  return { settings: v.parse(settings, resolved.settings), setup };
 }
 export function readManaged(db: Database, id: string) {
   const row = db
@@ -223,7 +254,12 @@ export function selection(db: Database, actor: string, project: string, worktree
       "SELECT data FROM worktree_selections WHERE actor=? AND project=? AND worktree=? AND expires>?",
     )
     .get(actor, project, worktree, Date.now());
-  return row ? v.parse(WorktreeSelectionSchema, JSON.parse(row.data)) : null;
+  return row
+    ? v.parse(
+        v.variant("kind", [WorktreeSelectionSchema, WorktreeSourceSelectionSchema]),
+        JSON.parse(row.data),
+      )
+    : null;
 }
 export function registeredRoot(db: Database, project: Project) {
   const root = project.root && physicalDirectory(project.root.realPath);

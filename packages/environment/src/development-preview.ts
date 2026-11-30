@@ -1,6 +1,7 @@
 import * as v from "valibot";
 import {
   BrowserProfileIdSchema,
+  PREVIEW_LIMITS,
   HostInstanceIdSchema,
   PortNumberSchema,
   PortObservationSchema,
@@ -23,6 +24,7 @@ import {
   type ThreadId,
 } from "@kraka/protocol";
 import type { LocalActor } from "./command-receipts";
+import type { PreviewOperatingHost } from "./preview-operations";
 
 export type RegisteredDevelopmentService = {
   projectId: string & v.Brand<"ProjectId">;
@@ -123,7 +125,7 @@ export type PreviewLoadResult =
       sampledAt: number;
     };
 
-export interface PreviewLoadingHost {
+export interface PreviewLoadingHost extends Partial<PreviewOperatingHost> {
   open(input: {
     address: PreviewAddress;
     profile: PreviewTabSnapshot["profile"];
@@ -450,7 +452,7 @@ export function beginPreview({
           address: tab.address,
           controlEpoch: tab.control.epoch,
           requestedUrl: requested.href,
-          timeoutMs: 10_000,
+          timeoutMs: PREVIEW_LIMITS.navigationTimeoutMs,
           recheckService,
         });
       } catch (e) {

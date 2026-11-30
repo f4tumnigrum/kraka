@@ -2,6 +2,7 @@ export * from "./attention";
 export * from "./capture-range";
 export type { DesktopBridge } from "./desktop";
 export * from "./list-connection";
+export * from "./new-work";
 export * from "./outbox";
 export * from "./platform";
 export type { PortObservationUpdate, PreviewUpdate } from "./preview-observations";
@@ -24,6 +25,15 @@ export * from "./thread-link";
 export * from "./thread-list";
 export * from "./thread-pass";
 export * from "./thread-replica";
+export * from "./thread-search";
 export * from "./tool-activity";
+export {
+  overwriteBase,
+  workspaceFiles,
+  type SaveBase,
+  type WorkspaceFileClient,
+  type WorkspaceFilePort,
+  type WorkspaceReply,
+} from "./workspace-files";
 
 export type { TerminalUpdate } from "./terminal-observations";

@@ -37,57 +37,59 @@ export type CodexProbe = {
   nativeMethods?: readonly string[];
 };
 const missing = (method: string) => `This Codex version does not advertise ${method}`;
-const later = "this adapter version";
 /** Why each row is unavailable once the instance itself is ready. */
 export const CODEX_UNAVAILABLE: Readonly<Record<CapabilityId, string>> = {
   startSession: "The basic turn protocol was not verified",
   resumeSessionAfterProcessExit: missing("thread/resume"),
   resumeSessionAfterHostRestart: missing("thread/resume"),
   submitTextInput: "The basic turn protocol was not verified",
-  submitImageInput: `Image carriers are not sent by ${later}`,
-  submitFileInput: `File carriers are not sent by ${later}`,
+  submitImageInput: missing("localImage input on turn/start"),
+  submitFileInput: "The basic turn protocol was not verified",
   streamResponse: "The basic turn protocol was not verified",
-  exposeReasoning: `Reasoning items are not translated by ${later}`,
+  exposeReasoning: missing("reasoning items with their delta notifications"),
   reportToolActivity: "The basic turn protocol was not verified",
   reportRoundEnd: "The basic turn protocol was not verified",
-  reportFileChanges: `File changes are item patches, not verified disk state, in ${later}`,
-  updatePlan: `turn/plan/updated is not translated by ${later}`,
+  reportFileChanges: missing("fileChange items"),
+  updatePlan: missing("turn/plan/updated"),
   stopRound: missing("turn/interrupt"),
   steerCurrentRound: missing("turn/steer with text input"),
-  queueNextInput: "Experimental thread/queue/add was not negotiated",
-  steerCurrentWithAttachments: `Attachment carriers are not sent with turn/steer by ${later}`,
+  queueNextInput:
+    "The environment's own queue holds the next input. No sample of the experimental thread/queue/add exists to bind a second queue to it",
+  steerCurrentWithAttachments: missing("localImage input on turn/steer"),
   requestCommandApproval: missing("item/commandExecution/requestApproval"),
   requestFileApproval: missing("item/fileChange/requestApproval"),
   askStructuredQuestion: missing("item/tool/requestUserInput"),
   answerApprovalChoices: "No approval or question callback is advertised",
-  answerAfterDisconnect: "A callback cannot be answered after its app-server process exits",
+  answerAfterDisconnect: missing(
+    "item/tool/requestUserInput, the only request that outlives its process",
+  ),
   selectPermissionMode: "The basic turn protocol was not verified",
   changePermissionDuringRun:
-    "Experimental turn/settings/update was not negotiated. A new mode applies at the next turn",
+    "A running turn can only change its reviewer, and every mode here uses the same one. A new mode applies at the next turn",
   declareSandboxEnforcement: "The basic turn protocol was not verified",
   forkAtRound: missing("thread/fork"),
   rollbackRounds: missing("thread/revert or thread/rollback"),
   compactContext: missing("thread/compact/start"),
   clearSession: "The basic turn protocol was not verified",
   readHistory: "Codex history could not be verified",
-  reportChildWork: `Collaboration and sub-agent items are not translated by ${later}`,
-  isolateAccounts: `Separate CODEX_HOME roots are not verified per account by ${later}`,
+  reportChildWork: missing("collabAgentToolCall or subAgentActivity items"),
+  isolateAccounts:
+    "This instance has no configuration directory of its own that Codex reported using",
   checkAuthentication: missing("account/read"),
   startLogin: missing("account/login/start with its completion notice"),
   listModels: missing("model/list"),
-  changeModel: "The model is submitted when the next turn opens. A live session cannot switch it",
-  setModelOptions:
-    "Model options are submitted when the next turn opens. A live session cannot change them",
+  changeModel: "The basic turn protocol was not verified",
+  setModelOptions: "The basic turn protocol was not verified",
   reportTokenUsage: missing("thread/tokenUsage/updated"),
   reportQuota: "No verified ChatGPT account with account/rateLimits/read",
   reportCost: "No verified ChatGPT account with account/usage/read",
-  classifyErrors: `Error classes are not published as a separate row by ${later}`,
+  classifyErrors: "The basic turn protocol was not verified",
   declareTransport: "Codex app-server did not complete initialize",
   negotiateProtocol: "Codex app-server did not complete initialize",
-  declareTerms: "Subscription terms are not verified for this account",
-  provideTools: "Experimental dynamic tools were not negotiated",
-  configureWorkspace: `Additional workspace roots are not submitted by ${later}`,
-  configureEnvironment: `Instance variables are applied at spawn and not declared as a row by ${later}`,
+  declareTerms: "The capability snapshot has no field that carries account terms",
+  provideTools: missing("the experimental item/tool/call request for dynamic tools"),
+  configureWorkspace: "The basic turn protocol was not verified",
+  configureEnvironment: "The basic turn protocol was not verified",
 };
 const beforeReady: readonly CapabilityId[] = [
   "declareTransport",
@@ -112,6 +114,9 @@ function declaration(
   readiness: ExecutorRefreshed["readiness"],
   supported: Set<CapabilityId>,
   mode: PermissionMode,
+  substitutes: ReadonlyMap<CapabilityId, string> = new Map(),
+  steerAccepts: readonly ("text" | "image" | "file")[] = ["text"],
+  childWork: CapabilityDeclaration["childWork"] = "unsupported",
 ): CapabilityDeclaration<"codex"> {
   const layers = ["configured", "installed", "authenticated", "model", "operation"] as const;
   const blocked = layers.find((layer) => readiness[layer].state !== "yes");
@@ -137,7 +142,17 @@ function declaration(
     matrix: v.parse(
       CapabilityMatrixSchema,
       Object.fromEntries(
-        CAPABILITY_IDS.map((id) => [id, supported.has(id) ? { kind: "native" } : unavailable(id)]),
+        CAPABILITY_IDS.map((id) => {
+          const loss = substitutes.get(id);
+          return [
+            id,
+            supported.has(id)
+              ? { kind: "native" }
+              : loss !== undefined && !blocked
+                ? { kind: "substitute", reason: loss }
+                : unavailable(id),
+          ];
+        }),
       ),
     ),
     input: { ...none, receipt: "proof" },
@@ -145,7 +160,7 @@ function declaration(
     steering: {
       queueNext: steer,
       insertCurrent: supported.has("steerCurrentRound")
-        ? { support: { kind: "native" }, readReceipt: "no", accepts: ["text"] }
+        ? { support: { kind: "native" }, readReceipt: "no", accepts: steerAccepts }
         : steer,
       restartCurrent: steer,
     },
@@ -156,7 +171,7 @@ function declaration(
       changeEffective: "nextTurn",
     },
     endReasons: ["completed", "failed", "stopped", "unknown"],
-    childWork: "unsupported",
+    childWork,
   };
 }
 const pageSchema = v.object({
@@ -244,6 +259,8 @@ export async function openThread(
   mode: PermissionMode = "ask",
   resume: NativeSessionId | null = null,
   historyRoot: string | null = null,
+  /** Declared only on a new thread, and only after the experimental API was opted into. */
+  dynamicTools: readonly object[] | null = null,
 ) {
   const { effort, serviceTier } = model.options;
   const approvalPolicy =
@@ -286,6 +303,7 @@ export async function openThread(
       ...(Object.keys(config).length ? { config } : {}),
       ...(serviceTier ? { serviceTier } : {}),
       ...(probe ? { ephemeral: true } : {}),
+      ...(dynamicTools && !resume && !probe ? { dynamicTools } : {}),
     }),
   );
   const thread = object(r.thread),
@@ -345,6 +363,10 @@ async function basicMethods(launch: Launch) {
     async function methods(file: string) {
       const schema = object(JSON.parse(await readFile(join(dir, file), "utf8")));
       const names = new Set<string>();
+      /** Every `type` tag a variant in this file declares, such as an item or input kind. */
+      const tags = new Set<string>();
+      /** The input kinds each request accepts in `params.input`. */
+      const inputs = new Map<string, Set<string>>();
       function resolveRef(raw: unknown): Record<string, unknown> {
         let node = object(raw);
         const seen = new Set<string>();
@@ -375,6 +397,18 @@ async function basicMethods(launch: Launch) {
           resolveRef(props.text).type === "string"
         );
       }
+      function inputKinds(raw: unknown, found = new Set<string>(), depth = 0) {
+        if (!raw || typeof raw !== "object" || depth > 8) return found;
+        const n = resolveRef(raw);
+        const choices = n.oneOf ?? n.anyOf ?? n.allOf;
+        if (Array.isArray(choices)) for (const c of choices) inputKinds(c, found, depth + 1);
+        if (n.properties && object(n.properties).type) {
+          const tag = resolveRef(object(n.properties).type);
+          for (const value of Array.isArray(tag.enum) ? tag.enum : [tag.const])
+            if (typeof value === "string") found.add(value);
+        }
+        return found;
+      }
       function supportsSteer(raw: unknown) {
         if (!raw || typeof raw !== "object") return false;
         const params = resolveRef(raw);
@@ -392,22 +426,33 @@ async function basicMethods(launch: Launch) {
         }
         const node = object(raw);
         if (node.properties && typeof node.properties === "object") {
+          const tag = object(node.properties).type;
+          if (tag && typeof tag === "object") {
+            const values = object(tag);
+            for (const value of Array.isArray(values.enum) ? values.enum : [values.const])
+              if (typeof value === "string") tags.add(value);
+          }
           const method = object(node.properties).method;
           if (method && typeof method === "object") {
             const values = object(method);
             const methods = Array.isArray(values.enum) ? values.enum : [values.const];
+            const params = object(node.properties).params;
             for (const value of methods)
-              if (
-                typeof value === "string" &&
-                (value !== "turn/steer" || supportsSteer(object(node.properties).params))
-              )
+              if (typeof value === "string" && (value !== "turn/steer" || supportsSteer(params))) {
                 names.add(value);
+                if (params && typeof params === "object") {
+                  const body = resolveRef(params);
+                  const input = body.properties ? object(body.properties).input : null;
+                  if (input && typeof input === "object")
+                    inputs.set(value, inputKinds(resolveRef(input).items));
+                }
+              }
           }
         }
         Object.values(node).forEach(visit);
       }
       visit(schema);
-      return names;
+      return Object.assign(names, { tags, inputs });
     }
     const [requests, notices] = await Promise.all([
       methods("ClientRequest.json"),
@@ -423,7 +468,7 @@ async function basicMethods(launch: Launch) {
         "item/agentMessage/delta",
         "item/commandExecution/outputDelta",
       ].every((m) => notices.has(m));
-    const server = (await Bun.file(join(dir, "ServerRequest.json")).exists())
+    const server: ReadonlySet<string> = (await Bun.file(join(dir, "ServerRequest.json")).exists())
       ? await methods("ServerRequest.json")
       : new Set<string>();
     return { basic, requests, server, notices };
@@ -477,6 +522,8 @@ export async function probeCodex(
   let transient = false;
   let nativeMethods: readonly string[] = [];
   const supported = new Set<CapabilityId>();
+  const substitutes = new Map<CapabilityId, string>();
+  let steerAccepts: ("text" | "image" | "file")[] = ["text"];
   const result = () => ({
     binaryVersion,
     accountContext,
@@ -497,6 +544,9 @@ export async function probeCodex(
       readiness,
       supported,
       reg.permission.selected,
+      substitutes,
+      steerAccepts,
+      supported.has("reportChildWork") ? "nativeTask" : "unsupported",
     ),
   });
   if (!reg.enabled || !authorize()) return result();
@@ -586,6 +636,45 @@ export async function probeCodex(
     if (methods.requests.has("thread/compact/start")) supported.add("compactContext");
     // A clear is the verified `thread/start` this probe has just exercised.
     supported.add("clearSession");
+    // The directory and the variables the probe itself ran with are the ones a session gets.
+    supported.add("configureWorkspace");
+    supported.add("configureEnvironment");
+    // Failures are classed from `codexErrorInfo` on the turn end and on a refused request.
+    supported.add("classifyErrors");
+    // `turn/start` carries the model and its options, so a change applies from the next turn.
+    supported.add("changeModel");
+    supported.add("setModelOptions");
+    if (reg.driver.configurationRoot && nativeHome === reg.driver.configurationRoot)
+      supported.add("isolateAccounts");
+    const turnInput = methods.requests.inputs.get("turn/start"),
+      steerInput = methods.requests.inputs.get("turn/steer");
+    if (turnInput?.has("localImage")) supported.add("submitImageInput");
+    substitutes.set(
+      "submitFileInput",
+      "Codex has no input for file bytes. A text file is expanded into the message and any other file is named by its frozen path, which does not prove that it was opened",
+    );
+    if (methods.requests.has("turn/steer") && steerInput?.has("localImage")) {
+      supported.add("steerCurrentWithAttachments");
+      steerAccepts = ["text", "image", "file"];
+    }
+    const items = methods.notices.tags;
+    if (items.has("fileChange")) supported.add("reportFileChanges");
+    if (
+      items.has("reasoning") &&
+      (methods.notices.has("item/reasoning/summaryTextDelta") ||
+        methods.notices.has("item/reasoning/textDelta"))
+    )
+      supported.add("exposeReasoning");
+    if (methods.notices.has("turn/plan/updated")) supported.add("updatePlan");
+    if (items.has("collabAgentToolCall") || items.has("subAgentActivity"))
+      supported.add("reportChildWork");
+    // Dynamic tools are experimental: declared on `thread/start` and called back as `item/tool/call`.
+    if (methods.server.has("item/tool/call")) supported.add("provideTools");
+    if (methods.server.has("item/tool/requestUserInput"))
+      substitutes.set(
+        "answerAfterDisconnect",
+        "The stdio app-server ends with its session. A question that does not block is then answered by a linked message, and an open approval expires",
+      );
     if (methods.requests.has("turn/interrupt")) supported.add("stopRound");
     if (methods.requests.has("turn/steer")) supported.add("steerCurrentRound");
     for (const [method, id] of [

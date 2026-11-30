@@ -1,11 +1,11 @@
-// Live cases 3; required groups ["1.", "2.", "3."]
+// Live cases 4; required groups ["1.", "2.", "2b.", "3."]
 import { afterAll, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { chromium } from "playwright";
 import * as v from "valibot";
-import { PreviewNavigationIdSchema } from "@kraka/protocol";
+import { PREVIEW_LIMITS, PreviewNavigationIdSchema, type PortObservation } from "@kraka/protocol";
 import { accepted } from "./fixtures/first-send";
 import {
   nativeBrowserSkipReason,
@@ -106,6 +106,26 @@ async function frame(
   if (update.kind !== "frame") throw Error("Expected a preview frame");
   expect(update.bytes.byteLength).toBe(update.frame.byteLength);
   return update;
+}
+
+/** Goes with a navigation result that is not the expected one: what reached the listener. */
+function listenerSaw({ executor }: PreviewCase) {
+  return `The raw listener had answered ${executor.rawAccepted()} requests and was holding ${executor.rawHeld()}`;
+}
+
+/** A failed page says nothing about the listener, which a new sample still finds. */
+async function expectStillListening(fixture: PreviewCase, before: PortObservation) {
+  const after = observationOf(
+    await fixture.executor.callTool("port.observe", { threadId: fixture.threadId }),
+    fixture.executor.rawPort,
+  );
+  expect(after.observedAt).toBeGreaterThanOrEqual(before.observedAt);
+  expect(after).toMatchObject({
+    kind: "listening",
+    web: "unverified",
+    ownership: before.ownership,
+    service: before.service,
+  });
 }
 
 if (selected === "native") {
@@ -235,7 +255,8 @@ if (selected === "native") {
         { actors: ["executor", "owner"], page: { marker: "unused", open: false, service: false } },
         async (fixture) => {
           const { executor, owner, threadId } = fixture;
-          // The executor's own process holds a listener that closes every connection unanswered.
+          // The executor's own process holds a listener that reads each request, answers with
+          // bytes that are not HTTP and closes the connection.
           const before = observationOf(
             await owner.request("port.observe", { threadId }),
             executor.rawPort,
@@ -256,31 +277,112 @@ if (selected === "native") {
           const url = `http://127.0.0.1:${executor.rawPort}/`;
           const { opened, settled } = await fixture.openTab(url, executor.rawPort);
           expect(opened.navigation).toEqual({ kind: "idle" });
-          expect(settled.navigation).toMatchObject({
+          // The listener answered, and what it sent is not a web page: a network failure.
+          expect(settled.navigation, listenerSaw(fixture)).toMatchObject({
             kind: "loadFailed",
             reason: "network",
             requestedUrl: url,
           });
           await fixture.site.until(
-            "the raw listener's accepted connection",
+            "the raw listener's answer to the page request",
             (event) => event.kind === "accepted" && event.attempt === executor.attemptId,
           );
           expect(executor.rawAccepted()).toBeGreaterThan(0);
-          // The failed page says nothing about the listener, which a new sample still finds.
-          const after = observationOf(
-            await executor.callTool("port.observe", { threadId }),
-            executor.rawPort,
-          );
-          expect(after.observedAt).toBeGreaterThanOrEqual(before.observedAt);
-          expect(after).toMatchObject({
-            kind: "listening",
-            web: "unverified",
-            ownership: before.ownership,
-            service: before.service,
-          });
+          expect(executor.rawHeld()).toBe(0);
+          await expectStillListening(fixture, before);
           const [tab] = await fixture.tabs();
           if (tab?.navigation.kind !== "loadFailed") throw Error("Expected the failed navigation");
           expect<unknown>(tab.navigation).toEqual(settled.navigation);
+        },
+      ),
+    caseDeadlineMs,
+  );
+
+  test.skipIf(!!skipped)(
+    "2b. TCP that never answers (native, S-WORK-033)",
+    () =>
+      withCase(
+        { actors: ["executor", "owner"], page: { marker: "unused", open: false, service: false } },
+        async (fixture) => {
+          const { executor, owner, threadId } = fixture;
+          const before = observationOf(
+            await owner.request("port.observe", { threadId }),
+            executor.rawPort,
+          );
+          const base = `http://127.0.0.1:${executor.rawPort}`;
+          const { opened, settled } = await fixture.openTab(`${base}/`, executor.rawPort);
+          expect(settled.navigation, listenerSaw(fixture)).toMatchObject({
+            kind: "loadFailed",
+            reason: "network",
+          });
+          // Under /silent the same listener reads the request and then neither answers nor
+          // closes. Only the navigation's own deadline can end that, and the caller sets it.
+          const timeoutMs = 2_000;
+          expect(timeoutMs).not.toBe(PREVIEW_LIMITS.navigationTimeoutMs);
+          const navigationId = v.parse(PreviewNavigationIdSchema, crypto.randomUUID());
+          const silent = `${base}/silent`;
+          accepted(
+            await executor.callTool("preview.navigate", {
+              address: opened.address,
+              controlEpoch: settled.control.epoch,
+              navigationId,
+              requestedUrl: silent,
+              timeoutMs,
+            }),
+            "actionAccepted",
+          );
+          const ofThis = (snapshot: typeof settled) =>
+            snapshot.navigation.kind !== "idle" &&
+            snapshot.navigation.navigationId === navigationId;
+          const expired = await owner.state(
+            opened.address,
+            (snapshot) => ofThis(snapshot) && snapshot.navigation.kind === "loadFailed",
+            timeoutMs,
+          );
+          expect(expired.navigation, listenerSaw(fixture)).toMatchObject({
+            kind: "loadFailed",
+            reason: "timeout",
+            navigationId,
+            requestedUrl: silent,
+          });
+          expect(expired.availability).toBe("available");
+          // The request reached the listener, which is still holding it.
+          await fixture.site.until(
+            "the raw listener holding the page request",
+            (event) => event.kind === "held" && event.attempt === executor.attemptId,
+          );
+          expect(executor.rawHeld()).toBe(1);
+          // The product waited out the whole deadline before it gave up.
+          const loading = owner
+            .states(opened.address)
+            .find((snapshot) => ofThis(snapshot) && snapshot.navigation.kind === "loading");
+          if (loading?.navigation.kind !== "loading" || expired.navigation.kind !== "loadFailed")
+            throw Error("Missing the navigation's loading state");
+          expect(
+            expired.navigation.sampledAt - loading.navigation.startedAt,
+          ).toBeGreaterThanOrEqual(timeoutMs);
+          await expectStillListening(fixture, before);
+          // The tab is usable after an expired navigation, and the next result is its own.
+          const answered = executor.rawAccepted();
+          const again = v.parse(PreviewNavigationIdSchema, crypto.randomUUID());
+          accepted(
+            await executor.callTool("preview.navigate", {
+              address: opened.address,
+              controlEpoch: expired.control.epoch,
+              navigationId: again,
+              requestedUrl: `${base}/again`,
+            }),
+            "actionAccepted",
+          );
+          const [tab] = await fixture.tabs();
+          expect(tab?.navigation, listenerSaw(fixture)).toMatchObject({
+            kind: "loadFailed",
+            reason: "network",
+            navigationId: again,
+            requestedUrl: `${base}/again`,
+          });
+          expect(executor.rawAccepted()).toBeGreaterThan(answered);
+          expect(executor.rawHeld()).toBe(1);
         },
       ),
     caseDeadlineMs,

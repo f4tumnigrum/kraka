@@ -28,14 +28,79 @@ async function event(kind: string, key: string | number, wire?: unknown) {
   return response;
 }
 // In these scenarios the test controller owns every frame this peer writes.
-const scripted = scenario === "history" || scenario === "resume-only";
-const script = v.object({ frames: v.array(v.unknown()) });
+const profiled = scenario.startsWith("profile-");
+const scripted = scenario === "history" || scenario === "resume-only" || profiled;
+const script = v.object({
+  frames: v.array(v.unknown()),
+  /** Starts the stdio MCP server a session named, as an ACP agent does. */
+  spawn: v.optional(
+    v.object({
+      command: v.string(),
+      args: v.array(v.string()),
+      env: v.array(v.object({ name: v.string(), value: v.string() })),
+    }),
+  ),
+  /** Lines for that MCP server's stdin. */
+  mcp: v.optional(v.array(v.unknown())),
+  done: v.optional(v.boolean()),
+});
 const write = (value: unknown) =>
   new Promise<void>((resolve, reject) =>
     process.stdout.write(JSON.stringify(value) + "\n", (error) =>
       error ? reject(error) : resolve(),
     ),
   );
+type ToolServer = Bun.Subprocess<"pipe", "pipe", "ignore">;
+const server: { child: ToolServer | null; lines: Promise<void> } = {
+  child: null,
+  lines: Promise.resolve(),
+};
+async function* lines(stream: ReadableStream<Uint8Array>) {
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for await (const chunk of stream) {
+    buffer += decoder.decode(chunk, { stream: true });
+    for (let end = buffer.indexOf("\n"); end >= 0; end = buffer.indexOf("\n")) {
+      yield buffer.slice(0, end).replace(/\r$/, "");
+      buffer = buffer.slice(end + 1);
+    }
+  }
+}
+async function apply(reply: v.InferOutput<typeof script>) {
+  for (const item of reply.frames) await write(item);
+  if (reply.spawn && !server.child) {
+    const child = Bun.spawn([reply.spawn.command, ...reply.spawn.args], {
+      env: {
+        ...process.env,
+        ...Object.fromEntries(reply.spawn.env.map((entry) => [entry.name, entry.value])),
+      },
+      stdin: "pipe",
+      stdout: "pipe",
+      stderr: "ignore",
+    });
+    server.child = child;
+    server.lines = (async () => {
+      let n = 0;
+      for await (const line of lines(child.stdout))
+        if (line)
+          await apply(v.parse(script, await (await event("mcp", ++n, JSON.parse(line))).json()));
+    })().catch(() => {});
+  }
+  for (const line of reply.mcp ?? []) {
+    server.child?.stdin.write(JSON.stringify(line) + "\n");
+    await server.child?.stdin.flush();
+  }
+}
+// The controller pushes frames that answer no line, such as a held reply or a notification.
+const polling = profiled
+  ? (async () => {
+      for (let n = 1; ; n++) {
+        const reply = v.parse(script, await (await event("poll", n)).json());
+        await apply(reply);
+        if (reply.done) return;
+      }
+    })().catch(() => {})
+  : Promise.resolve();
 const selected = Promise.withResolvers<void>();
 const tasks: Promise<void>[] = [];
 const schema = v.object({
@@ -50,18 +115,35 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
   const key = request.id ?? "notification";
   const answered = await event(request.method ?? "reply", key, raw);
   if (scripted) {
-    for (const reply of v.parse(script, await answered.json()).frames) await write(reply);
+    await apply(v.parse(script, await answered.json()));
     continue;
   }
   if (request.method === "initialize") {
-    if (!Bun.deepEquals(raw, frame(1))) throw Error("Unexpected initialize");
+    // The client announces what it implements. The recorded sample predates compaction notices.
+    const { clientCapabilities, ...rest } = v.parse(
+      v.object({ protocolVersion: v.number(), clientCapabilities: v.unknown() }),
+      request.params,
+    );
+    if (
+      !Bun.deepEquals({ ...raw, params: { ...rest, clientCapabilities: {} } }, frame(1)) ||
+      !Bun.deepEquals(clientCapabilities, { session: { compaction: {} } })
+    )
+      throw Error("Unexpected initialize");
     await write(frame(2));
   } else if (request.method === "session/new") {
     const p = v.parse(
-      v.object({ cwd: v.string(), mcpServers: v.array(v.unknown()) }),
+      v.object({ cwd: v.string(), mcpServers: v.array(v.object({ name: v.string() })) }),
       request.params,
     );
-    if (p.cwd !== process.cwd() || p.mcpServers.length || key !== 2)
+    // The only server a session names is the environment's own tool relay.
+    if (
+      p.cwd !== process.cwd() ||
+      !Bun.deepEquals(
+        p.mcpServers.map((server) => server.name),
+        ["kraka"],
+      ) ||
+      key !== 2
+    )
       throw Error("Wrong session setup");
     await write(frame(4));
   } else if (request.method === "session/prompt") {
@@ -98,4 +180,16 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
 }
 selected.resolve();
 await Promise.allSettled(tasks);
+const child = server.child;
+if (child) {
+  void Promise.resolve(child.stdin.end()).catch(() => {});
+  const timer = setTimeout(() => child.kill(), 3000);
+  await child.exited;
+  clearTimeout(timer);
+  await server.lines;
+}
+if (profiled) {
+  await event("closing", "closing");
+  await polling;
+}
 await event("eof", "eof");

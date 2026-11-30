@@ -74,6 +74,24 @@ export const WorktreeBranchNamingSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("fixedPrefix"), prefix: branchPrefix }),
 ]);
 export const WorktreeSubmodulesSchema = v.picklist(["none", "topLevel", "recursive"]);
+const displayText = v.pipe(v.string(), v.minLength(1));
+/** A saved definition only describes the action. Nothing runs when it is stored. */
+export const ProjectActionSchema = v.strictObject({
+  id: displayText,
+  label: displayText,
+  command: displayText,
+});
+export const ProjectActionsSchema = v.pipe(
+  v.array(ProjectActionSchema),
+  v.description(
+    "Ordered. Action IDs are unique within the list; a write that repeats one is rejected as invalid.",
+  ),
+);
+/** JSON Schema cannot state this rule, so the write decoder applies it to every explicit choice. */
+export function uniqueActionIds(actions: readonly { id: string }[]) {
+  return new Set(actions.map((action) => action.id)).size === actions.length;
+}
+export type ProjectAction = v.InferOutput<typeof ProjectActionSchema>;
 /** The purposes a writing model can be selected for. Each has its own setting and its own route. */
 export const WRITING_TASKS = [
   "threadTitle",
@@ -235,6 +253,22 @@ export const remoteSettings = [
     [environment, project, checkout],
     { repository: true, lockable: false, organizationDefault: false },
   ),
+  // Null leaves the directory name or the default icon in place. Neither identifies a checkout.
+  remoteField("projectName", v.nullable(displayText), null, [project, checkout], {
+    repository: false,
+    lockable: false,
+    organizationDefault: false,
+  }),
+  remoteField("projectIcon", v.nullable(displayText), null, [project, checkout], {
+    repository: false,
+    lockable: false,
+    organizationDefault: false,
+  }),
+  remoteField("projectActions", ProjectActionsSchema, [], [project, checkout], {
+    repository: false,
+    lockable: false,
+    organizationDefault: false,
+  }),
   writingModelField("threadTitleModel"),
   writingModelField("commitMessageModel"),
   writingModelField("pullRequestTextModel"),
@@ -332,6 +366,21 @@ export function sameSettingChoice(
     b = right.value;
   if (a === b) return true;
   if (a === null || b === null || typeof a !== "object" || typeof b !== "object") return false;
+  if (Array.isArray(a) || Array.isArray(b))
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((action, index) => {
+        const other = b[index];
+        return (
+          other !== undefined &&
+          action.id === other.id &&
+          action.label === other.label &&
+          action.command === other.command
+        );
+      })
+    );
   if ("instanceId" in a || "instanceId" in b)
     return "instanceId" in a && "instanceId" in b && sameWritingModelSelection(a, b);
   switch (a.kind) {
@@ -369,6 +418,7 @@ export function sameSettingTarget(a: RemoteSettingTarget, b: RemoteSettingTarget
 }
 
 export const settingSchemas = {
+  ProjectAction: ProjectActionSchema,
   WritingTask: WritingTaskSchema,
   WritingModelSelection: WritingModelSelectionSchema,
   WorktreeLocation: WorktreeLocationSchema,

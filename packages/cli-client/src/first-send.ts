@@ -1,10 +1,12 @@
 import { createPrivateKey, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { matchesSettingRead } from "@kraka/client-runtime";
+import { newTaskDefault, newTaskRead, newWorkRequest } from "@kraka/client-runtime";
 import { Database } from "bun:sqlite";
 import * as v from "valibot";
 import {
-  SettingReadSchema,
+  ProjectIdSchema,
+  WorktreeGenerationSchema,
+  WorktreeSourceSchema,
   type TextReturnResult,
   SettingCheckoutSchema,
   SubscriptionPageSchema,
@@ -20,6 +22,7 @@ import {
   canonicalJson,
   CommandReceiptSchema,
   CommandIdSchema,
+  EnvironmentIdSchema,
   ConnectionChallengeSchema,
   type CommandReceipt,
 } from "@kraka/protocol";
@@ -282,11 +285,22 @@ const draft = v.strictObject({
   content: payload.entries.content,
   checkout: v.optional(
     v.variant("kind", [
-      v.strictObject({ kind: v.literal("inherit"), context: v.nullable(SettingCheckoutSchema) }),
+      v.strictObject({
+        kind: v.literal("inherit"),
+        context: v.nullable(SettingCheckoutSchema),
+        /** With the context's verified generation, an isolated task starts from that checkout. */
+        generation: v.optional(WorktreeGenerationSchema),
+      }),
       v.strictObject({ kind: v.literal("shared") }),
       v.strictObject({
         kind: v.literal("isolated"),
         selection: v.nullable(v.strictObject({ baseRef: v.string(), branch: v.string() })),
+      }),
+      v.strictObject({
+        kind: v.literal("fromCheckout"),
+        source: WorktreeSourceSchema,
+        baseRef: v.nullable(v.string()),
+        branch: v.nullable(v.string()),
       }),
     ]),
   ),
@@ -312,24 +326,30 @@ export async function sendFirstTask(
     db.run(
       "CREATE TABLE IF NOT EXISTS first_tasks(key TEXT PRIMARY KEY,intent TEXT NOT NULL,ids TEXT NOT NULL)",
     );
-    let isolated = input.checkout?.kind === "isolated";
+    let isolated = input.checkout?.kind === "isolated" || input.checkout?.kind === "fromCheckout";
     let model: v.InferOutput<typeof payload.entries.model>;
     if (!db.query("SELECT 1 FROM first_tasks WHERE key=?").get(key)) {
       const inherit = !input.checkout || input.checkout.kind === "inherit";
-      const checkout = input.checkout?.kind === "inherit" ? input.checkout.context : null;
-      const target = { kind: "project", environmentId: environment, projectId: input.projectId };
+      const target = {
+        kind: "project" as const,
+        environmentId: v.parse(EnvironmentIdSchema, environment),
+        projectId: v.parse(ProjectIdSchema, input.projectId),
+      };
+      // Defaults are read at the checkout the task starts from, never at an arbitrary one.
+      const checkout =
+        input.checkout?.kind === "inherit"
+          ? input.checkout.context
+          : input.checkout?.kind === "fromCheckout"
+            ? { ...target, kind: "checkout" as const, worktreeId: input.checkout.source.worktreeId }
+            : null;
       const readDefault = async (field: "directoryMode" | "defaultModel") => {
-        const request = v.parse(SettingReadSchema, { field, target, checkout });
+        const request = newTaskRead(field, target, checkout);
         const { receipt } = await client.send("settings.read", request);
         if (!inherit && receipt.kind === "rejected" && receipt.failure.kind === "missingPermission")
           return null;
-        if (
-          receipt.kind !== "accepted" ||
-          receipt.result.kind !== "settingRead" ||
-          !matchesSettingRead(request, receipt.result.readback)
-        )
-          throw Error("Cannot read new-task " + field);
-        return receipt.result.readback;
+        const readback = newTaskDefault(request, receipt);
+        if (!readback) throw Error("Cannot read new-task " + field);
+        return readback;
       };
       const mode = inherit ? await readDefault("directoryMode") : null;
       const selected = await readDefault("defaultModel");
@@ -365,15 +385,36 @@ export async function sendFirstTask(
   }
   const { projectId, content } = input,
     { worktreeId } = frozen;
-  if (input.checkout?.kind === "isolated" && input.checkout.selection) {
-    const selected = await client.send(
-      "worktree.prepare",
-      { projectId, worktreeId, ...input.checkout.selection },
-      frozen.prepare,
-    );
+  const chosen = input.checkout;
+  const source =
+    chosen?.kind === "fromCheckout"
+      ? chosen.source
+      : chosen?.kind === "inherit" && chosen.context && chosen.generation
+        ? { worktreeId: chosen.context.worktreeId, generation: chosen.generation }
+        : null;
+  const selection =
+    chosen?.kind === "fromCheckout"
+      ? chosen
+      : chosen?.kind === "isolated" && chosen.selection
+        ? chosen.selection
+        : null;
+  // The local command socket is served by this same build, so it always carries the request.
+  const prepare =
+    worktreeId === null
+      ? null
+      : newWorkRequest(["startFromCheckout"], {
+          projectId: v.parse(ProjectIdSchema, projectId),
+          worktreeId,
+          branch: selection?.branch ?? null,
+          baseRef: selection?.baseRef ?? null,
+          source,
+        });
+  if (prepare?.kind === "send") {
+    const selected = await client.send(prepare.method, prepare.payload, frozen.prepare);
     if (
       selected.receipt.kind !== "accepted" ||
-      selected.receipt.result.kind !== "worktreeBaseSelected"
+      (selected.receipt.result.kind !== "worktreeBaseSelected" &&
+        selected.receipt.result.kind !== "worktreeSourceSelected")
     )
       return selected;
   }

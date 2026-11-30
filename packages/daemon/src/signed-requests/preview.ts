@@ -16,6 +16,7 @@ import {
   type SubscriptionId,
   type ThreadId,
   withinPrincipalCeiling,
+  matchesPreviewAddress,
 } from "@kraka/protocol";
 import {
   navigatePreview,
@@ -33,6 +34,7 @@ import type { DevelopmentPortDiscovery } from "../port-discovery";
 import type { PreviewHostManager } from "../preview-host";
 import { PreviewViewer, sendPreviewNotice } from "../preview-viewer";
 import type { Handler, RequestContext } from "./context";
+import { executorPreviewAction } from "./preview-actions";
 
 type PreviewMethod =
   | "port.observe"
@@ -113,6 +115,13 @@ export function closePreviewRequests(peer: FlowPeer) {
 function closeDeviceTab(entry: DeviceTabEntry) {
   entry.revoke();
   void entry.previews.close(entry.address);
+}
+
+/** The subscription this connection holds on a tab, whose stream can carry a picture to it. */
+export function previewViewerFor(peer: FlowPeer, address: PreviewAddress) {
+  for (const entry of viewers.get(peer)?.values() ?? [])
+    if (matchesPreviewAddress(entry.viewer.open.address, address)) return entry.viewer;
+  return null;
 }
 
 export const preview: Handler<PreviewMethod> = (request, context) => {
@@ -733,6 +742,12 @@ export async function executorPreviewTool(
     commandId,
     failure: { kind },
   });
+  if (
+    request.method === "preview.read" ||
+    request.method === "preview.act" ||
+    request.method === "preview.wait"
+  )
+    return executorPreviewAction(store, grant, request, allows);
   if (!isPreviewToolRequest(request)) return fail("unsupported");
   const threadId =
     "threadId" in request.payload ? request.payload.threadId : request.payload.address.threadId;

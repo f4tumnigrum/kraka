@@ -15,8 +15,9 @@ import {
 } from "@kraka/protocol";
 import { seedRound, round as requestRound, todoFor, choices, native } from "./todo";
 import { type FirstSendStore, readRound } from "@kraka/environment";
+import { searchControl, serveSearchControls } from "./thread-search-controls";
 const schema = HistoryPageSchema.entries.rows.item;
-function persist(store: FirstSendStore, rows: HistoryRow[]) {
+export function persist(store: FirstSendStore, rows: HistoryRow[]) {
   store.db.transaction(() => {
     for (const row of rows) {
       if (
@@ -137,18 +138,22 @@ const seedCommand = v.union([
     quota: v.nullable(v.object({ resetAt: v.nullable(v.number()) })),
   }),
   v.strictObject({ returned: TextReturnedEventSchema }),
+  v.strictObject({ search: searchControl }),
 ]);
 
 export function serveSeed(store: FirstSendStore) {
   if (!process.send) throw Error("Seed writer requires a private IPC channel");
   const reply = process.send.bind(process);
   const callbacks = new Map<string, ReturnType<typeof store.todos.open>>();
+  const search = serveSearchControls(store);
   process.on("message", (message: unknown) => {
     const { id, command } = v.parse(v.object({ id: v.string(), command: v.unknown() }), message);
     let error: string | null = null;
+    let result: unknown;
     try {
       const op = v.parse(seedCommand, command);
-      if ("ledger" in op) {
+      if ("search" in op) result = search(op.search);
+      else if ("ledger" in op) {
         const streams = sent.get(op.ledger.epoch);
         if (!streams || (streams.get(op.ledger.streamId) ?? 0) !== op.ledger.bytes)
           throw Error("Sent-byte ledger mismatch");
@@ -196,7 +201,7 @@ export function serveSeed(store: FirstSendStore) {
     } catch (e) {
       error = String(e);
     }
-    reply({ id, error });
+    reply({ id, error, ...(result === undefined ? {} : { result }) });
   });
   process.channel?.unref();
 }

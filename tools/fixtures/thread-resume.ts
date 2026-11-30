@@ -28,6 +28,7 @@ import { verifyP256 } from "@kraka/protocol/web-crypto";
 import { startPairedProject, type Client } from "./paired-project";
 import { startFirstSendFixture, productRoot } from "./first-send";
 import { within, withState } from "./replay-process";
+import type { SearchControl } from "./thread-search-controls";
 
 type Observation = { kind: string; message: unknown; at: number };
 type Options = {
@@ -353,7 +354,7 @@ async function setup(
     requests: [["thread.view", "thread.send", "thread.reply", "owner.decide", "term.input"]],
   });
   const stateDir = join(pairing.stateDir, "host");
-  const pending = new Map<string, ReturnType<typeof Promise.withResolvers<void>>>();
+  const pending = new Map<string, ReturnType<typeof Promise.withResolvers<unknown>>>();
   const launch = () =>
     startFirstSendFixture({
       stateDir,
@@ -363,9 +364,16 @@ async function setup(
       point: recordSentBytes ? "activity-ledger" : "resume",
       ...(onStage && { onStage }),
       ipc(message) {
-        const reply = v.parse(v.object({ id: v.string(), error: v.nullable(v.string()) }), message);
+        const reply = v.parse(
+          v.object({
+            id: v.string(),
+            error: v.nullable(v.string()),
+            result: v.optional(v.unknown()),
+          }),
+          message,
+        );
         const waiter = pending.get(reply.id);
-        if (reply.error === null) waiter?.resolve();
+        if (reply.error === null) waiter?.resolve(reply.result);
         else waiter?.reject(Error(reply.error));
       },
     }).catch(async (e) => {
@@ -382,17 +390,20 @@ async function setup(
     exit = Error(`Seed writer exited (${f.child.signalCode ?? code})`);
     for (const waiter of pending.values()) waiter.reject(exit);
   });
-  async function control(command: object) {
+  async function request(command: object) {
     if (exit) throw exit;
     const id = crypto.randomUUID();
-    const waiter = Promise.withResolvers<void>();
+    const waiter = Promise.withResolvers<unknown>();
     pending.set(id, waiter);
     try {
       f.child.send({ id, command });
-      await waiter.promise;
+      return await waiter.promise;
     } finally {
       pending.delete(id);
     }
+  }
+  async function control(command: object) {
+    await request(command);
   }
   const threadId = v.parse(ThreadIdSchema, "thread-notes");
   return {
@@ -423,6 +434,8 @@ async function setup(
     async seed(rows: unknown[]) {
       await control({ rows });
     },
+    /** A search fixture control. Its answer is the control's own result. */
+    search: (command: SearchControl) => request({ search: command }),
     async start() {
       await control({
         rows: [

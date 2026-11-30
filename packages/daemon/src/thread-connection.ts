@@ -132,6 +132,7 @@ export async function threadConnection(
       "privateSecretSubmission",
       "queueEditing",
       "scheduledTasks",
+      "startFromCheckout",
     ],
     identity: host.identity,
   };
