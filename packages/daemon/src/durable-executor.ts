@@ -57,9 +57,11 @@ export async function resumeBinding(
   expectedEpoch: number,
   attemptId: Round["attempt"]["attemptId"],
   threadTitle?: string,
+  purpose?: "clear",
 ) {
   const opened = await s.probe.driver(expectedEpoch).open(savedThreadId, attemptId, {
     ...(threadTitle !== undefined && { threadTitle }),
+    ...(purpose && { purpose }),
     workingDirectory: s.cwd,
     additionalDirectories: [],
     environment: {},
@@ -347,7 +349,11 @@ export async function dispatchExecutor(
       parts: carriers.map((carrier) => ({
         kind: "attachment",
         attachment: carrier.reference,
-        carrier: { kind: "executorPath", path: carrier.path, digest: carrier.digest },
+        carrier: session.view.attachmentCarrier?.(carrier) ?? {
+          kind: "executorPath",
+          path: carrier.path,
+          digest: carrier.digest,
+        },
       })),
     };
     const support = snapshot.matrix[capability];

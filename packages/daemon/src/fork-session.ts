@@ -57,7 +57,8 @@ export async function prepareForkSession(
     saved.instanceId === s.reg.instanceId &&
     saved.family === s.reg.family &&
     saved.context === s.probe.bindingContext &&
-    s.snapshot.matrix.forkAtRound.kind !== "unsupported";
+    // A substitute row means the bounded-history handoff below, not a native fork call.
+    s.snapshot.matrix.forkAtRound.kind === "native";
   if (!native && (!policy?.handoff || s.snapshot.matrix.startSession.kind === "unsupported"))
     return null;
   const selected = selectHandoff(

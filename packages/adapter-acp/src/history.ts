@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { canonicalJson, NativeSessionIdSchema, type CapabilitySupport } from "@kraka/protocol";
+import { canonicalJson, NativeSessionIdSchema } from "@kraka/protocol";
 import type {
   AdapterCallResult,
   NativeDiscoveredMessage,
@@ -9,9 +9,9 @@ import type {
 } from "@kraka/environment";
 import type { AcpConnection, AcpLaunchSpec, AcpTransport } from "./acp";
 import { initialized, validated } from "./native";
+import { acpHistorySupport, clientCapabilities, negotiate } from "./negotiation";
 import { AcpDuplex, type Reply } from "./rpc";
 
-type Negotiated = v.InferOutput<typeof initialized>["agentCapabilities"];
 const listed = v.object({
   sessions: v.array(v.unknown()),
   nextCursor: v.optional(v.nullable(v.string())),
@@ -32,22 +32,11 @@ const replayed = v.object({
 });
 const textContent = v.object({ type: v.literal("text"), text: v.string() });
 
-/** List, load and resume are separate promises of a peer. History needs both list and load. */
-export function acpHistorySupport(caps: Negotiated): CapabilitySupport {
-  const list = !!caps.sessionCapabilities?.list,
-    load = caps.loadSession,
-    resume = !!caps.sessionCapabilities?.resume;
-  if (list && load) return { kind: "native" };
-  return {
-    kind: "unsupported",
-    reason: list
-      ? "The peer lists sessions but cannot replay one through session/load."
-      : load
-        ? "The peer loads a known session but cannot list sessions."
-        : resume
-          ? "The peer resumes sessions but advertises neither session/list nor session/load, so its history cannot be listed or read."
-          : "The peer advertises no session/list, session/load or session/resume.",
-  };
+/** The registered entry point is the only account identity a generic peer exposes. */
+export function acpAccount(launch: AcpLaunchSpec, agentName: string | null) {
+  return new Bun.CryptoHasher("sha256")
+    .update(canonicalJson([launch.command, ...launch.args, agentName]))
+    .digest("hex");
 }
 function result(reply: Reply) {
   if ("code" in reply) throw Error("ACP history request rejected");
@@ -69,15 +58,12 @@ export async function discoverAcpHistory(
   if (opened.kind === "rejected") return opened;
   const rpc = new AcpDuplex(transport, opened.value);
   try {
-    const hello = rpc.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
+    const hello = rpc.request("initialize", { protocolVersion: 1, clientCapabilities });
     await hello.written;
     const peer = validated(initialized, result(await hello.reply));
-    const support = acpHistorySupport(peer.agentCapabilities);
+    const support = acpHistorySupport(negotiate(peer));
     if (support.kind === "unsupported") return rejected("unsupported", support.reason);
-    // The registered entry point is the only account identity a generic peer exposes.
-    const account = new Bun.CryptoHasher("sha256")
-      .update(canonicalJson([launch.command, ...launch.args, peer.agentInfo?.name ?? null]))
-      .digest("hex");
+    const account = acpAccount(launch, peer.agentInfo?.name ?? null);
     const summary = (raw: unknown): NativeDiscoveredSession | null => {
       const parsed = v.safeParse(info, raw);
       if (!parsed.success) return null;

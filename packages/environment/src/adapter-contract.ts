@@ -152,6 +152,8 @@ export type SessionSetup = {
   environment: Readonly<Record<string, string>>;
   model: { id: string; options: Readonly<Record<string, string | number | boolean>> };
   permission: InstancePermission;
+  /** Set when the session is opened only to replace its binding with a fresh native session. */
+  purpose?: "clear";
 };
 export type OpenSessionInput<F extends AdapterFamily> = {
   instance: AdapterInstance<F>;

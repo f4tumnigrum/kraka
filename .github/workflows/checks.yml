@@ -148,6 +148,26 @@ jobs:
           path: .build/branch-operations.xml
           if-no-files-found: error
 
+      - name: Verify three ACP session action cases
+        shell: python
+        run: |
+          import os, pathlib, xml.etree.ElementTree as ET
+          root = ET.parse(pathlib.Path(os.environ["RUNNER_TEMP"]) / "acp-session-actions.xml")
+          cases = root.findall(".//testcase")
+          expected = ["1. Two capability profiles (J-6.2, J-6.5)",
+                      "2. Rejection before native dispatch (S-EXEC-003, S-EXEC-027)",
+                      "3. Negotiated compact and ordinary clear"]
+          assert sorted(c.get("name") for c in cases) == expected
+          assert all(c.find(tag) is None for c in cases for tag in ("skipped", "failure", "error"))
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: acp-session-actions-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/acp-session-actions.xml
+            ${{ runner.temp }}/acp-session-actions.log
+          if-no-files-found: error
+
       - name: Verify five native session import cases
         shell: python
         run: |
