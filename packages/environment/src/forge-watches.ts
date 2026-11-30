@@ -459,7 +459,7 @@ export class ForgeWatches {
     );
     if (started) {
       this.baseline?.(started);
-      void this.runDue();
+      void this.runDue().catch((error) => console.error("Pull request watch failed", error));
     }
     return receipt;
   }
@@ -582,9 +582,16 @@ export class ForgeWatches {
         this.decided?.({ watch: row.record.watch, kind: ended ? "ended" : "failed", reason });
       }
     };
+    const postpone = () => {
+      for (const row of due)
+        postponeWatch(db, row.id, row.record.watch.generation, now + FORGE_RECHECK_INTERVAL_MS);
+    };
     const limited = (retryAt: number | null) => {
       this.limit(host, account, retryAt);
-      decide("limited", { until: this.heldUntil(host, account) ?? now });
+      const until = this.heldUntil(host, account);
+      // Without a known account there is no row to wait on, so the watch itself waits one interval.
+      if (until === null) postpone();
+      decide("limited", { until: until ?? now + FORGE_RECHECK_INTERVAL_MS });
     };
     const witness = this.page
       ? (page: { path: string; rows: number }) => this.page?.({ pull, ...page })
@@ -655,6 +662,8 @@ export class ForgeWatches {
     } catch (error) {
       if (error instanceof ForgeWatchLimited) return limited(error.retryAt);
       if (error instanceof ForgeWatchReadFailure) return fail(error.reason);
+      // An unexpected fault must not turn into a scan on every timer tick.
+      postpone();
       throw error;
     }
   }
@@ -748,7 +757,7 @@ export class ForgeWatches {
     const wait = Math.min(Math.max(1_000, due - this.clock()), 2_147_483_647);
     this.timer = setTimeout(() => {
       this.timer = undefined;
-      void this.runDue();
+      void this.runDue().catch((error) => console.error("Pull request watch failed", error));
     }, wait);
     this.timer.unref();
   }
