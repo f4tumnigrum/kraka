@@ -205,7 +205,8 @@ export class PiRpc {
     });
     const timer = setTimeout(() => {
       timedOut = true;
-      wait.reject(new PiError("unsafeToRetry", "Pi RPC response timed out"));
+      // The command and its ID say which reply never came.
+      wait.reject(new PiError("unsafeToRetry", `Pi RPC response timed out (${command} ${id})`));
     }, timeout);
     try {
       void this.write({ ...params, type: command, id }).catch(wait.reject);
