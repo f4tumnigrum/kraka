@@ -15,6 +15,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./desktop-open": "./hosts/desktop-open.ts",
     "./installed-release": "./hosts/installed-release.ts",
     "./sqlite": "./hosts/sqlite.ts",
     "./native-thread": "./hosts/native-thread.ts"

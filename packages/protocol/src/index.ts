@@ -8,6 +8,7 @@ export * from "./checkpoints";
 export * from "./context-operations";
 export { ControlStream } from "./control-stream";
 export * from "./desktop-ipc";
+export * from "./desktop-open";
 export * from "./device-registration";
 export * from "./executor-capabilities";
 export * from "./executor-instance";

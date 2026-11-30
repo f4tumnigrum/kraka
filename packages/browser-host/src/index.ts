@@ -1,3 +1,4 @@
+export { pageLink } from "./page";
 export { pagePairing } from "./page";
 export { pageSession } from "./page";
 export { pageTerminal } from "./page";

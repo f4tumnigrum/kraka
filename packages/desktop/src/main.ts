@@ -9,40 +9,72 @@ import {
   AttachmentIdSchema,
   EnvironmentIdSchema,
   ThreadIdSchema,
-  RouteIdSchema,
-  type Route,
 } from "@kraka/protocol";
 import { readDeviceSetting, type ClientPlatformCapabilities } from "@kraka/client-runtime";
-import type { InstalledThread } from "@kraka/client-runtime/native-thread";
 import { dispatchDesktop, type DesktopMethod } from "./bridge";
-import { openDesktopProfile } from "./profile";
-import { desktopInstances } from "./instance";
-import { savedRoutes } from "./saved-routes";
+import { desktopWorkHost, launchLink } from "./work-host";
 
-async function launch() {
-  const environmentId = v.parse(
-    EnvironmentIdSchema,
-    app.commandLine.getSwitchValue("environment-id"),
-  );
-  const threadId = v.parse(ThreadIdSchema, app.commandLine.getSwitchValue("thread-id"));
+// Private to the main process. No renderer can subscribe to this emitter.
+const observed = (record: object) => void app.emit("kraka:host-observation", record);
+
+async function launch(initialLink: string | null) {
   const appDir = app.getAppPath();
   const prefix = join(appDir, "..");
-
   const stateDir = app.commandLine.getSwitchValue("state-dir");
   if (!stateDir) throw Error("Missing environment state directory");
-  const instances = desktopInstances(
-    async () => (await readActiveRelease(prefix)).launcher,
+  const sshConfig = app.commandLine.getSwitchValue("ssh-config");
+  let shown: BrowserWindow | undefined;
+  let url = "";
+  // One pending acceptance per request ID. The preload answers after it showed the project.
+  const accepting = new Map<string, () => void>();
+  const usable = (window: BrowserWindow | undefined): window is BrowserWindow =>
+    !!window && !window.isDestroyed();
+  const host = await desktopWorkHost({
+    userData: app.getPath("userData"),
     stateDir,
-  );
-  const profile = await openDesktopProfile(app.getPath("userData"), environmentId, threadId);
-  const routeId = v.parse(RouteIdSchema, environmentId + "-local");
-  const document = pathToFileURL(join(appDir, "thread.html"));
-  document.search = new URLSearchParams({ environmentId, threadId, routeId }).toString();
-  const url = document.href;
+    launcher: async () => (await readActiveRelease(prefix)).launcher,
+    ...(sshConfig && { sshConfig }),
+    initialLink,
+    switches: () => ({
+      environmentId: v.parse(EnvironmentIdSchema, app.commandLine.getSwitchValue("environment-id")),
+      threadId: v.parse(ThreadIdSchema, app.commandLine.getSwitchValue("thread-id")),
+    }),
+    observed,
+    window: {
+      async load(target) {
+        if (!usable(shown)) return;
+        const document = pathToFileURL(join(appDir, "thread.html"));
+        document.search = new URLSearchParams(target).toString();
+        url = document.href;
+        await shown.loadURL(url);
+      },
+      installed(record) {
+        if (usable(shown)) shown.webContents.send("kraka:installed", record);
+      },
+      projectOpened(opened) {
+        return new Promise<void>((resolve, reject) => {
+          if (!usable(shown)) return reject(Error("No work window"));
+          accepting.set(opened.requestId, () => {
+            accepting.delete(opened.requestId);
+            resolve();
+          });
+          shown.webContents.send("kraka:project-opened", opened);
+        });
+      },
+      focus() {
+        if (!usable(shown)) return;
+        shown.show();
+        shown.focus();
+      },
+    },
+  });
+  const { instances } = host;
   const window = new BrowserWindow({
     show: false,
     webPreferences: {
-      defaultFontSize: readDeviceSetting(await profile.deviceSettings.read("fontSize")).value,
+      defaultFontSize: readDeviceSetting(
+        await host.target().profile.deviceSettings.read("fontSize"),
+      ).value,
       preload: join(appDir, "preload.cjs"),
       sandbox: true,
       contextIsolation: true,
@@ -50,57 +82,37 @@ async function launch() {
       webviewTag: false,
     },
   });
+  shown = window;
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  // The main process alone moves the window, and only to its own page of the current target.
   window.webContents.on("will-navigate", (event) => event.preventDefault());
-  let closed = false;
-  let latest: InstalledThread | undefined;
-  const sshConfig = app.commandLine.getSwitchValue("ssh-config");
-  const routes = savedRoutes({
-    environmentId,
-    threadId,
-    profile,
-    ...(sshConfig && { sshConfig }),
-    // Private to the main process. No renderer can subscribe to this emitter.
-    observed: (record) => app.emit("kraka:host-observation", record),
-    installed(record) {
-      latest = record;
-      if (record && !closed) window.webContents.send("kraka:installed", record);
-    },
-  });
-  async function discoverLocalRoute() {
-    const instance = await instances.read();
-    if (closed || !instance || instance.environmentId !== environmentId) return "unavailable";
-    const endpoint = new URL(instance.endpoint);
+  ipcMain.on("kraka:project-accepted", (event, requestId: unknown) => {
+    // Only the window's own page of the current target can accept a project.
     if (
-      endpoint.protocol !== "ws:" ||
-      endpoint.hostname !== "127.0.0.1" ||
-      endpoint.pathname !== "/ws"
+      typeof requestId !== "string" ||
+      host.closed ||
+      window.isDestroyed() ||
+      event.sender !== window.webContents ||
+      event.senderFrame !== window.webContents.mainFrame ||
+      event.senderFrame?.url !== url
     )
-      return "unavailable";
-    endpoint.protocol = "http:";
-    const discovered: Route = {
-      environmentId,
-      id: routeId,
-      kind: "local",
-      endpoint: endpoint.origin,
-      status: { kind: "untested" },
-    };
-    await profile.saveLocalRoute(discovered);
-  }
-  await discoverLocalRoute();
+      return;
+    accepting.get(requestId)?.();
+  });
   const bridge: NonNullable<ClientPlatformCapabilities["desktop"]> = {
     async connectRoute(input) {
       // The target, port and SSH profile come from the saved route that these two IDs select.
-      if (input.environmentId !== environmentId || closed) return "unavailable";
-      return routes.connect(input.routeId);
+      const target = host.target();
+      if (input.environmentId !== target.environmentId || host.closed) return "unavailable";
+      return target.routes.connect(input.routeId);
     },
     async focusThread(input) {
+      const target = host.target();
       if (
-        closed ||
-        input.environmentId !== environmentId ||
-        input.threadId !== threadId ||
-        !latest ||
-        !routes.viewer()?.current()
+        host.closed ||
+        input.environmentId !== target.environmentId ||
+        input.threadId !== target.threadId ||
+        !target.live()
       )
         throw Error("Thread unavailable");
       window.show();
@@ -109,17 +121,20 @@ async function launch() {
     },
     async localEnvironment({ action }) {
       const outcome = await instances.action(action);
-      if (action === "start" && outcome === "running") await discoverLocalRoute();
+      if (action === "start" && outcome === "running") await host.discoverLocalRoute();
       return outcome;
     },
     async showNotification({ title, body, reminder }) {
       const key = reminder.key,
         obj = key.object;
+      const target = host.target();
+      const { profile } = target,
+        latest = target.latest();
       if (
         !latest ||
-        !routes.viewer()?.current() ||
-        key.environmentId !== environmentId ||
-        key.threadId !== threadId ||
+        !target.live() ||
+        key.environmentId !== target.environmentId ||
+        key.threadId !== target.threadId ||
         key.ownerId !== profile.registration.principal.id ||
         key.databaseGeneration !== latest.head.databaseGeneration ||
         !latest.rows.some((r) =>
@@ -137,13 +152,14 @@ async function launch() {
       if (claim.present) {
         const notification = new Notification({ title, body });
         notification.once("show", () => {
-          if (!closed) void profile.reminders.update(key, "confirmed");
+          if (!host.closed && !target.closed) void profile.reminders.update(key, "confirmed");
         });
         notification.show();
       }
       return { kind: "done" };
     },
     async chooseAttachment() {
+      const { profile } = host.target();
       const choice = await dialog.showOpenDialog(window, { properties: ["openFile"] });
       const path = choice.filePaths[0];
       if (choice.canceled || !path) return null;
@@ -156,14 +172,15 @@ async function launch() {
       return { id, name: basename(path), byteLength: file.size };
     },
     async openProjectDirectory(input) {
-      const project = latest?.rows.find(
-        (row) => row.objectType === "project" && row.value.id === input.projectId,
-      );
+      const target = host.target();
+      const project = target
+        .latest()
+        ?.rows.find((row) => row.objectType === "project" && row.value.id === input.projectId);
       if (
-        !routes.viewer()?.current() ||
-        input.environmentId !== environmentId ||
+        !target.live() ||
+        input.environmentId !== target.environmentId ||
         project?.objectType !== "project" ||
-        project.value.environmentId !== environmentId ||
+        project.value.environmentId !== target.environmentId ||
         !project.value.root
       )
         throw Error("Local project directory unavailable");
@@ -190,7 +207,7 @@ async function launch() {
       dispatchDesktop(
         method,
         event,
-        closed || window.isDestroyed()
+        host.closed || window.isDestroyed()
           ? null
           : {
               contents: window.webContents,
@@ -201,6 +218,24 @@ async function launch() {
         bridge,
       ),
     );
+  // A later launch hands its link to this process and ends. macOS delivers a link as an event.
+  const secondInstance = (_event: unknown, argv: string[], _cwd: string, data: unknown) => {
+    const handed =
+      typeof data === "object" && data !== null && "link" in data && typeof data.link === "string"
+        ? data.link
+        : launchLink(argv);
+    if (handed) void host.links.route(handed, "running");
+    else if (!window.isDestroyed()) {
+      window.show();
+      window.focus();
+    }
+  };
+  const openUrl = (event: { preventDefault(): void }, link: string) => {
+    event.preventDefault();
+    void host.links.route(link, "running");
+  };
+  app.on("second-instance", secondInstance);
+  app.on("open-url", openUrl);
   let quitting = false,
     approved = false;
   app.on("before-quit", (event) => {
@@ -224,7 +259,7 @@ async function launch() {
       }
       await instances.close();
       // Releasing a forward stops only its own SSH child. The remote daemon is not asked to stop.
-      await routes.close();
+      await host.close();
       approved = true;
       app.quit();
     })();
@@ -235,27 +270,38 @@ async function launch() {
       app.quit();
     }
   });
-  const foreground = () => routes.foreground();
+  const foreground = () => host.target().routes.foreground();
   powerMonitor.on("resume", foreground);
   window.on("focus", foreground);
   window.on("closed", () => {
-    closed = true;
-    void routes.close().finally(() => profile.close());
+    void host.close();
     powerMonitor.off("resume", foreground);
+    app.off("second-instance", secondInstance);
+    app.off("open-url", openUrl);
+    ipcMain.removeAllListeners("kraka:project-accepted");
     for (const method of Object.keys(DESKTOP_IPC)) ipcMain.removeHandler("kraka:" + method);
   });
-  await window.loadURL(url);
+  await host.load();
   window.show();
+  // The window can accept a project from here on, so the local endpoint opens last.
+  await host.listen();
 }
 const userData = app.commandLine.getSwitchValue("user-data-dir");
 if (userData) app.setPath("userData", userData);
-app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") app.quit();
-});
-void app
-  .whenReady()
-  .then(launch)
-  .catch((error: unknown) => {
-    console.error(error instanceof Error ? error.message : "Desktop launch failed");
-    app.exit(1);
+const initialLink = launchLink(process.argv.slice(1));
+// One host per profile. A second launch passes its link to the first and leaves without a window.
+if (!app.requestSingleInstanceLock({ link: initialLink })) app.quit();
+else {
+  // An unpackaged run leaves the host's scheme associations as they are.
+  if (app.isPackaged) app.setAsDefaultProtocolClient("kraka");
+  app.on("window-all-closed", () => {
+    if (process.platform !== "darwin") app.quit();
   });
+  void app
+    .whenReady()
+    .then(() => launch(initialLink))
+    .catch((error: unknown) => {
+      console.error(error instanceof Error ? error.message : "Desktop launch failed");
+      app.exit(1);
+    });
+}

@@ -145,6 +145,7 @@ import {
 } from "./ids";
 import { requestSchemas, PrivateSecretRequestSchema } from "./requests";
 import { RouteSchemas } from "./routes";
+import { desktopOpenSchemas } from "./desktop-open";
 import { sshProfileSchemas } from "./ssh-profiles";
 import { TransportSchema } from "./transport";
 import {
@@ -287,6 +288,7 @@ export const protocolSchemas = {
   CapabilitySupport: CapabilitySupportSchema,
   ...AccessSchemas,
   ...RouteSchemas,
+  ...desktopOpenSchemas,
   ...sshProfileSchemas,
   ...TransportSchema,
   ...requestSchemas,
