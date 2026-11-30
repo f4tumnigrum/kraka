@@ -445,17 +445,12 @@ export class ForgePublications {
   ): Promise<GitPreflight | null> {
     const { request, commandId } = book.progress;
     try {
-      const seen = await readPublicationPreflight({
+      return await readPublicationPreflight({
         lease: checkout,
         step,
         request,
         intent: book.intent,
       });
-      // The branch reading says the requested ref is absent. Its branch is that ref in the
-      // repository actually read, not the branch still checked out before creation.
-      return seen.step === "branch"
-        ? { ...seen, branch: { repository: seen.branch.repository, name: request.source.name } }
-        : seen;
     } catch (error) {
       this.stalled?.(commandId, step, preflightProblem(error));
       return null;

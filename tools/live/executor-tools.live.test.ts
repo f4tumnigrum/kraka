@@ -1,4 +1,4 @@
-// Live cases 5; required groups ["1.", "2.", "3.", "4.", "5."]
+// Live cases 6; required groups ["1.", "2.", "3.", "4.", "5.", "6."]
 import { expect, test } from "bun:test";
 import * as v from "valibot";
 import {
@@ -435,3 +435,36 @@ test("5. Restart after parent commit", async () => {
   await crashAt("parentMessageCommitted");
   await crashAt("returnCommitted");
 }, 150000);
+test(
+  "6. Tools after the instance is reconfigured",
+  async () =>
+    toolScenario(async (f) => {
+      const first = await f.start("first");
+      const inspect = (attempt: Parent["attemptId"]) =>
+        f.callTool(attempt, "inspectCheckout", { threadId: first.threadId });
+      accepted(await inspect(first.attemptId), "checkoutObserved");
+      const observer = await f.device("owner", first.threadId);
+      const phase = (roundId: string) =>
+        Object.values(observer.cache.read().rows).flatMap((r) =>
+          r.row?.objectType === "round" && r.row.value.id === roundId
+            ? [r.row.value.attempt.phase.kind]
+            : [],
+        )[0];
+      await f.control("finish", { attempt: first.attemptId, text: "done" });
+      await observer.until(() => phase(first.roundId) === "finished", "first round end");
+
+      // Saving the instance again under a new name makes configuration version 2. The thread
+      // started under version 1 and keeps its instance and model.
+      await f.config("primary", "model-a", "1", "Renamed primary");
+      const next = await f.input(first.threadId, "after the change");
+      await f.until("start", { attempt: next.attemptId });
+      // The executor of the new round can use its tools on this thread.
+      expect(accepted(await inspect(next.attemptId), "checkoutObserved").checkout).toMatchObject({
+        kind: "available",
+        shared: false,
+      });
+      // A round that has ended still cannot.
+      expect(await inspect(first.attemptId)).toMatchObject({ failure: { kind: "expired" } });
+    }),
+  90000,
+);

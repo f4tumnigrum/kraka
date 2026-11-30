@@ -244,14 +244,19 @@ async function openScenario(dir: string, stop: string, writerScript = toolWriter
       });
       if (granted.kind !== "accepted") throw Error("Could not grant second device scope");
     }
-    async function config(instanceId: string, model: string, version: string | null = null) {
+    async function config(
+      instanceId: string,
+      model: string,
+      version: string | null = null,
+      displayName = instanceId,
+    ) {
       const r = await current().client.send("executor.configure", {
         expectedVersion: version,
         registration: {
           family: "replay",
           instanceId,
           enabled: true,
-          displayName: instanceId,
+          displayName,
           driver: {
             executable: null,
             endpoint: null,

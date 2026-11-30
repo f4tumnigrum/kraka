@@ -170,11 +170,15 @@ export class ExecutorTools implements Pick<ThreadBindingStore, "current"> {
       phase.kind !== "working"
     )
       return false;
+    // The thread still runs on this instance, and the instance is enabled and still at the
+    // configuration version the grant was issued under. The version the thread's first round
+    // recorded is not compared: a thread outlives later changes to its instance, and each new
+    // round opens its grant under the configuration current at that time.
     return !!this.store.db
       .query(
         `SELECT 1 FROM round_executors choice JOIN executor_registrations reg ON reg.id=choice.instance
-       WHERE choice.round=(SELECT id FROM rounds WHERE json_extract(data,'$.threadId')=? ORDER BY rowid LIMIT 1) AND choice.instance=? AND choice.version=?
-         AND json_extract(reg.data,'$.version')=choice.version AND json_extract(reg.data,'$.family')=?
+       WHERE choice.round=(SELECT id FROM rounds WHERE json_extract(data,'$.threadId')=? ORDER BY rowid LIMIT 1) AND choice.instance=?
+         AND json_extract(reg.data,'$.version')=? AND json_extract(reg.data,'$.family')=?
          AND json_extract(reg.data,'$.enabled')=1`,
       )
       .get(round.threadId, grant.binding.instanceId, grant.instanceVersion, grant.binding.family);
