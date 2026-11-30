@@ -5137,6 +5137,16 @@
                       ],
                       "additionalProperties": false
                     },
+                    "permissionChange": {
+                      "enum": [
+                        "now",
+                        "nextTool",
+                        "nextTurn",
+                        "restart",
+                        "unknown"
+                      ],
+                      "type": "string"
+                    },
                     "variables": {
                       "type": "array",
                       "items": {
