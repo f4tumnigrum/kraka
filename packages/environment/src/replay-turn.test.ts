@@ -28,6 +28,7 @@ import type {
   CapabilityDeclaration,
 } from "./adapter-contract";
 import { runReplayTurn } from "./replay-turn";
+import { settled } from "../../../tools/fixtures/settled";
 
 const request = v.parse(ReplayRunRequestSchema, {
   kind: "replay.run",
@@ -278,7 +279,7 @@ test("foreign envelopes, attempts, roots and contradictory evidence cannot compl
     p.openGate.resolve();
     p.first.resolve();
     p.write.resolve();
-    await expect(p.run()).rejects.toThrow();
+    expect(await settled(p.run())).toThrow();
     expect(p.messages.filter((m) => m.kind === "accepted")).toHaveLength(1);
     expect(p.messages.some((m) => m.kind === "round.ended")).toBe(false);
     expect(p.closed).toEqual(["shutdown"]);
@@ -295,7 +296,7 @@ test("cancellation releases a blocked reader and a late-opened handle exactly on
     }
     p.controller.abort();
     p.openGate.resolve();
-    await expect(done).rejects.toThrow();
+    expect(await settled(done)).toThrow();
     expect(p.closed).toEqual(["shutdown"]);
     expect(p.messages.map((m) => m.kind)).toEqual(lateOpen ? [] : ["accepted"]);
   }

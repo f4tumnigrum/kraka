@@ -41,6 +41,7 @@ import { git, readClaim, seedGit } from "../fixtures/isolated-start";
 import { withState, within } from "../fixtures/replay-process";
 import { Journal } from "../fixtures/route-network";
 import type { BrowserFiles, FixtureCredentials } from "../fixtures/workspace-files-browser";
+import { settled } from "../fixtures/settled";
 
 /** Every wait names what it waits for and outlasts a slow runner's process start. */
 const observationMs = 30_000;
@@ -677,10 +678,12 @@ test(
         expect(v.safeParse(method.schema.entries.payload.entries.path, escaping).success).toBe(
           false,
         );
-      await expect(files.read(f.isolated, escaping)).rejects.toThrow();
-      await expect(
-        files.save(f.isolated, escaping, "changed", { ...base, path: escaping }, escapeId),
-      ).rejects.toThrow();
+      expect(await settled(files.read(f.isolated, escaping))).toThrow();
+      expect(
+        await settled(
+          files.save(f.isolated, escaping, "changed", { ...base, path: escaping }, escapeId),
+        ),
+      ).toThrow();
       refused.push(escapeId);
       await reconnect();
 

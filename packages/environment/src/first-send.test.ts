@@ -17,6 +17,7 @@ import { openWriter, confirmWriter } from "./writer";
 import { openStore, readReceipt, readThread, readRound, readMessage } from "./first-send-store";
 import { acceptFirstInput, registerProject } from "./first-send";
 import { removeFixtureState } from "../../../tools/fixtures/replay-process";
+import { settled } from "../../../tools/fixtures/settled";
 
 async function withWriter(run: (f: Awaited<ReturnType<typeof create>>) => Promise<void>) {
   const dir = mkdtempSync(join(tmpdir(), "kraka-first-"));
@@ -165,7 +166,7 @@ test(
       expect(await confirmWriter(realpathSync.native(f.dir), performance.now() + 100)).toBeNull();
       f.store.db.run("UPDATE header SET data=?", [JSON.stringify({ format: 99, ledger: [] })]);
       f.stop();
-      await expect(create(f.dir)).rejects.toThrow("futureFormat");
+      expect(await settled(create(f.dir))).toThrow("futureFormat");
     }),
 );
 test(

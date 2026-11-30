@@ -97,7 +97,7 @@ export function codeOnly(source: string) {
   return out.join("");
 }
 
-function closing(code: string, open: number) {
+export function closing(code: string, open: number) {
   let depth = 0;
   for (let i = open; i < code.length; i++) {
     const c = code[i];
@@ -237,36 +237,40 @@ export async function startsProcess(
   return null;
 }
 
-export async function findUntimed(root: string) {
+// Every test file held to the process-test rules, with the reason it is held to them.
+export async function processTestFiles(root: string) {
   const files = Array.from(
     new Bun.Glob("{packages,tools}/**/*.test.{ts,tsx}").scanSync({ cwd: root }),
   )
     .filter((file) => !file.split(/[\\/]/).includes("node_modules"))
     .sort();
   const seen = new Map<string, { marked: boolean; imports: string[] }>();
-  const violations: { file: string; line: number; name: string; because: string }[] = [];
-  let checked = 0;
+  const checked: { file: string; path: string; because: string }[] = [];
   for (const file of files) {
     const path = join(root, file);
     const live = /\.live\.test\.tsx?$/.test(file);
     const spawner = live ? null : await startsProcess(path, undefined, seen);
     if (!live && !spawner) continue;
-    checked++;
-    const because = live
-      ? "it is a live suite"
-      : spawner === resolve(path)
-        ? "it starts a process"
-        : `it imports ${relative(root, spawner ?? "").replaceAll("\\", "/")}, which starts a process`;
-    for (const call of findCalls(await Bun.file(path).text()))
-      if (!call.timed)
-        violations.push({
-          file: file.replaceAll("\\", "/"),
-          line: call.line,
-          name: call.name,
-          because,
-        });
+    checked.push({
+      file: file.replaceAll("\\", "/"),
+      path,
+      because: live
+        ? "it is a live suite"
+        : spawner === resolve(path)
+          ? "it starts a process"
+          : `it imports ${relative(root, spawner ?? "").replaceAll("\\", "/")}, which starts a process`,
+    });
   }
-  return { files: files.length, checked, violations };
+  return { files: files.length, checked };
+}
+
+export async function findUntimed(root: string) {
+  const { files, checked } = await processTestFiles(root);
+  const violations: { file: string; line: number; name: string; because: string }[] = [];
+  for (const { file, path, because } of checked)
+    for (const call of findCalls(await Bun.file(path).text()))
+      if (!call.timed) violations.push({ file, line: call.line, name: call.name, because });
+  return { files, checked: checked.length, violations };
 }
 
 if (import.meta.main) {

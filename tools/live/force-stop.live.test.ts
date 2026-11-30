@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import type { ThreadId } from "@kraka/protocol";
 import { accepted } from "../fixtures/first-send";
 import { runForceCase, type ForceCase } from "../fixtures/force-stop";
+import { settled } from "../fixtures/settled";
 
 type Client = ForceCase["client"];
 type Started = Awaited<ReturnType<ForceCase["start"]>>;
@@ -201,9 +202,9 @@ test(
       const r = await s.start("interrupt");
       const stop = await unconfirmedStop(s, r, "stop-r");
       // The writer commits the command and drops the connection in place of the reply.
-      await expect(
-        s.client.send("round.forceStop", target(r, "stop-r"), "force-r"),
-      ).rejects.toThrow();
+      expect(
+        await settled(s.client.send("round.forceStop", target(r, "stop-r"), "force-r")),
+      ).toThrow();
       await s.exit(r.turn.handle);
       const again = await s.connect();
       const first = (await again.send("round.forceStop", target(r, "stop-r"), "force-r")).receipt;

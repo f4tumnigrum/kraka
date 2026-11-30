@@ -52,6 +52,7 @@ import {
   type RollbackEvent,
 } from "./checkpoints";
 import { removeFixtureState } from "../../../tools/fixtures/replay-process";
+import { settled } from "../../../tools/fixtures/settled";
 const key = {
   id: v.parse(CaptureIdSchema, "first capture"),
   attemptId: v.parse(AttemptIdSchema, "first attempt"),
@@ -569,58 +570,60 @@ test("read-tree seeds the linked checkout's private index from an unrelated work
     };
     let seeded = false;
     const stop = Error("inspected sealed index");
-    await expect(
-      captureBoundary({
-        captureKey: state,
-        boundary: "before",
-        directoryBinding: binding,
-        scratch,
-        seal: null,
-        layout: "compact",
-        source: null,
-        recover: false,
-        lease: {
-          key: leaseKey,
-          path: linked,
-          acquiredAt: performance.now(),
-          revalidate: () => "current",
-          installObjects: async () => {
-            throw Error("unexpected publication");
+    expect(
+      await settled(
+        captureBoundary({
+          captureKey: state,
+          boundary: "before",
+          directoryBinding: binding,
+          scratch,
+          seal: null,
+          layout: "compact",
+          source: null,
+          recover: false,
+          lease: {
+            key: leaseKey,
+            path: linked,
+            acquiredAt: performance.now(),
+            revalidate: () => "current",
+            installObjects: async () => {
+              throw Error("unexpected publication");
+            },
+            git: async (args, env = {}, input, timeout) => {
+              const seed = args.includes("read-tree");
+              const cwd = seed ? outside : linked;
+              const run = (argv: string[]) =>
+                Bun.spawnSync(gitCommand(".", argv), {
+                  cwd,
+                  env: gitEnvironment(env),
+                  stdin: input ?? "ignore",
+                  timeout: timeout ?? 5000,
+                });
+              if (seed) {
+                expect(args).toContain("--git-dir=" + gitDir);
+                expect(args).toContain("--work-tree=" + workTree);
+                expect(run(["read-tree", "HEAD"]).exitCode).not.toBe(0);
+              }
+              const p = run(args);
+              if (seed && p.exitCode === 0) {
+                const tree = run([...gitCheckoutArgs({ gitDir, workTree }), "write-tree"]);
+                expect(tree.exitCode).toBe(0);
+                expect(tree.stdout.toString().trim()).toBe(headTree);
+                seeded = true;
+              }
+              return p;
+            },
           },
-          git: async (args, env = {}, input, timeout) => {
-            const seed = args.includes("read-tree");
-            const cwd = seed ? outside : linked;
-            const run = (argv: string[]) =>
-              Bun.spawnSync(gitCommand(".", argv), {
-                cwd,
-                env: gitEnvironment(env),
-                stdin: input ?? "ignore",
-                timeout: timeout ?? 5000,
-              });
-            if (seed) {
-              expect(args).toContain("--git-dir=" + gitDir);
-              expect(args).toContain("--work-tree=" + workTree);
-              expect(run(["read-tree", "HEAD"]).exitCode).not.toBe(0);
-            }
-            const p = run(args);
-            if (seed && p.exitCode === 0) {
-              const tree = run([...gitCheckoutArgs({ gitDir, workTree }), "write-tree"]);
-              expect(tree.exitCode).toBe(0);
-              expect(tree.stdout.toString().trim()).toBe(headTree);
-              seeded = true;
-            }
-            return p;
+          bindSource: () => {},
+          remember: (seal) => {
+            expect(seal.tree).toBe(headTree);
           },
-        },
-        bindSource: () => {},
-        remember: (seal) => {
-          expect(seal.tree).toBe(headTree);
-        },
-        hook: (stage) => {
-          if (stage === "sealed") throw stop;
-        },
-      }),
-    ).rejects.toThrow(stop.message);
+          hook: (stage) => {
+            if (stage === "sealed") throw stop;
+          },
+        }),
+      ),
+    ).toThrow(stop.message);
     expect(seeded).toBe(true);
     expect(readFileSync(realIndex)).toEqual(original);
   } finally {

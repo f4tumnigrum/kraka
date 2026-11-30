@@ -23,6 +23,7 @@ import { openLocalInputs } from "../../packages/client-runtime/hosts/sqlite";
 import type { OutboxConnection } from "../../packages/client-runtime/src/outbox";
 import { id, toolScenario, type ToolScenario } from "../fixtures/executor-tools-scenario";
 import { removeFixtureState } from "../fixtures/replay-process";
+import { settled } from "../fixtures/settled";
 
 const png = Uint8Array.from(
   Buffer.from(
@@ -556,12 +557,14 @@ test(
         expect(
           await phone.client.downloadAttachment({ threadId: parent.threadId, source }),
         ).toEqual(replaced);
-        await expect(
-          phone.client.downloadAttachment({
-            threadId: parent.threadId,
-            source: { ...source, path: "assets/source.bin" },
-          }),
-        ).rejects.toThrow("notFound");
+        expect(
+          await settled(
+            phone.client.downloadAttachment({
+              threadId: parent.threadId,
+              source: { ...source, path: "assets/source.bin" },
+            }),
+          ),
+        ).toThrow("notFound");
         await phone.client
           .rpc("input.send", {
             threadId: parent.threadId,

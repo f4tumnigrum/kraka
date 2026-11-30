@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { boundedCase } from "./fixtures/case-stages";
 import { Journal } from "./fixtures/route-network";
+import { rejection, settled } from "./fixtures/settled";
 
 const limits = { budgetMs: 2000, unwindMs: 2000 };
 test("a case that finishes returns its value", async () => {
@@ -13,12 +14,14 @@ test("a case that finishes returns its value", async () => {
 }, 30000);
 test("a case that fails keeps its own error", async () => {
   const failure = Error("expected 1 to be 2");
-  await expect(
-    boundedCase("sample case", limits, async (stage) => {
-      stage("compare");
-      throw failure;
-    }),
-  ).rejects.toBe(failure);
+  expect(
+    await rejection(
+      boundedCase("sample case", limits, async (stage) => {
+        stage("compare");
+        throw failure;
+      }),
+    ),
+  ).toBe(failure);
 }, 30000);
 test("a case over budget is cancelled, unwinds and names the open step", async () => {
   let closed = false;
@@ -39,7 +42,7 @@ test("a case over budget is cancelled, unwinds and names the open step", async (
     },
     () => "Route events: [].",
   );
-  await expect(outcome).rejects.toThrow(
+  expect(await settled(outcome)).toThrow(
     /^sample case did not finish within 40 ms\. Stages in order, the last one still open: start the daemon=\d+ms, wait for the receipt=\d+ms\. Route events: \[\]\. After cancelling, the case body stopped with: Error: daemon exited\.$/,
   );
   expect(closed).toBe(true);
@@ -49,7 +52,7 @@ test("a case that ignores cancellation is reported as still running", async () =
     stage("never settles");
     return new Promise<void>(() => {});
   });
-  await expect(outcome).rejects.toThrow(/the case body was still running 30 ms later\.$/);
+  expect(await settled(outcome)).toThrow(/the case body was still running 30 ms later\.$/);
 }, 30000);
 test("a route observation that runs out names what it awaited and what arrived", async () => {
   const events = new Journal<object>();
@@ -57,9 +60,9 @@ test("a route observation that runs out names what it awaited and what arrived",
   events.push({ kind: "sender" });
   const start = events.items.length;
   events.push({ kind: "receipt", receipt: { kind: "accepted", commandId: "other" } });
-  await expect(
-    events.until(() => false, start, 30, "the receipt for forge.account"),
-  ).rejects.toThrow(
+  expect(
+    await settled(events.until(() => false, start, 30, "the receipt for forge.account")),
+  ).toThrow(
     'Route observation deadline exceeded after 30 ms waiting for the receipt for forge.account. Observed 1 items since the wait began; the last ones: ["receipt:accepted"]',
   );
   expect(await events.until((e) => "kind" in e && e.kind === "sender")).toEqual({ kind: "sender" });
