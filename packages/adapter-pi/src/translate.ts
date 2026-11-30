@@ -1,6 +1,12 @@
 import type { AdapterEventPayload, AdapterSessionBinding, RoundEnd } from "@kraka/environment";
-import type { AttemptId, NativeItemId, NativeRootTurnId } from "@kraka/protocol";
-import type { PiNativeFrame, PiPromptDisposition, UiRequest } from "./native";
+import type {
+  AttemptId,
+  ContextOperationObservation,
+  MessageId,
+  NativeItemId,
+  NativeRootTurnId,
+} from "@kraka/protocol";
+import type { PiCompaction, PiNativeFrame, PiPromptDisposition, UiRequest } from "./native";
 
 type Root = { id: NativeRootTurnId; attemptId: AttemptId; session: AdapterSessionBinding<"pi"> };
 type Settled = Extract<PiNativeFrame["event"], { type: "agent_settled" }>;
@@ -56,6 +62,16 @@ export type Prompt = {
   queue: "unseen" | "present" | "removed" | "picked" | "ambiguous";
   beganAt: number | null;
 };
+/** One accepted `steer` or `follow_up`. Its read is reported only while it is the single queued entry. */
+export type PiSteer = {
+  messageId: MessageId;
+  text: string;
+  queue: "unseen" | "present" | "removed" | "ambiguous";
+  /** Pi's reply to the command has arrived. */
+  accepted: boolean;
+};
+/** A started `edit` or `write`. The end frame names only the call, so its arguments wait here. */
+export type PiFileTool = { tool: "edit" | "write"; path: string; existed: boolean | null };
 export type PiState = {
   binding: AdapterSessionBinding<"pi">;
   prompt: Prompt | null;
@@ -64,7 +80,70 @@ export type PiState = {
   messagePosition: number | null;
   approvalTitle: string;
   displayId: (message: number, block: number) => NativeItemId;
+  steers?: readonly PiSteer[];
+  fileTools?: Readonly<Record<string, PiFileTool>>;
 };
+/** Evidence about one manual compact command. The reply is matched by command ID, the event by its manual reason. */
+export type PiCompactEvidence = {
+  reply: PiCompaction | "rejected" | null;
+  event: PiCompaction | "aborted" | null;
+  /** The compaction entries written on the active branch after the frozen leaf. Null until the tree was read. */
+  stored: readonly PiCompaction[] | null;
+};
+const sameSummary = (a: PiCompaction, b: PiCompaction) =>
+  a.summary === b.summary && a.firstKeptEntryId === b.firstKeptEntryId;
+/**
+ * Joins the reply and the manual end event of one compact command, in either arrival order.
+ * The reply proves the command. An event alone, or evidence that disagrees, needs exactly one
+ * stored summary entry with the same result. A stored entry alone proves nothing: an automatic
+ * compaction writes the same kind of entry. Null means nothing is proved yet.
+ */
+export function joinPiCompaction(
+  evidence: PiCompactEvidence,
+  at: number,
+): Extract<ContextOperationObservation, { action: "compact" }>["state"] | null {
+  const { reply, event, stored } = evidence;
+  if (reply === "rejected")
+    return { kind: "failed", failedAt: at, reason: event === "aborted" ? "aborted" : "rejected" };
+  const completed = (result: PiCompaction) =>
+    ({
+      kind: "completed",
+      completedAt: at,
+      summary: result.summary,
+      firstKeptEntryId: result.firstKeptEntryId,
+    }) as const;
+  const written = (result: PiCompaction) =>
+    stored?.filter((entry) => sameSummary(entry, result)).length === 1;
+  if (reply) {
+    if (event === "aborted" || (event && !sameSummary(reply, event)))
+      return written(reply) ? completed(reply) : null;
+    return stored === null || written(reply) ? completed(reply) : null;
+  }
+  if (event === "aborted")
+    return stored?.length === 0 ? { kind: "failed", failedAt: at, reason: "aborted" } : null;
+  return event && written(event) ? completed(event) : null;
+}
+function messageText(
+  content: string | readonly { type: string; text?: string | undefined }[] | undefined,
+) {
+  if (typeof content === "string") return content;
+  const [only] = content ?? [];
+  return content?.length === 1 && only?.type === "text" ? (only.text ?? null) : null;
+}
+const toolArguments = (raw: unknown) =>
+  typeof raw === "object" && raw !== null && "path" in raw && typeof raw.path === "string"
+    ? raw.path
+    : null;
+function resultPatch(raw: unknown) {
+  if (typeof raw !== "object" || raw === null || !("details" in raw)) return null;
+  const details = raw.details;
+  return typeof details === "object" &&
+    details !== null &&
+    "diff" in details &&
+    typeof details.diff === "string"
+    ? details.diff
+    : null;
+}
 export function piRequest(
   req: UiRequest,
   attemptId: AttemptId,
@@ -186,6 +265,38 @@ export function translatePiFrame(
             ? "Pi reported tool progress."
             : "Pi reported a tool result.",
     });
+    // Only the built-in edit and write name the file they changed. Shell output proves nothing.
+    const started = previous.fileTools?.[event.toolCallId];
+    const path = toolArguments(event.args);
+    if (
+      event.type === "tool_execution_start" &&
+      path !== null &&
+      (event.toolName === "edit" || event.toolName === "write")
+    )
+      state.fileTools = {
+        ...previous.fileTools,
+        [event.toolCallId]: { tool: event.toolName, path, existed: frame.fileExisted ?? null },
+      };
+    else if (event.type === "tool_execution_end" && started) {
+      const { [event.toolCallId]: _ended, ...rest } = previous.fileTools ?? {};
+      state.fileTools = rest;
+      const change =
+        started.tool === "edit" || started.existed === true
+          ? "modified"
+          : started.existed === false
+            ? "created"
+            : null;
+      if (root && change && event.isError === false)
+        events.push({
+          kind: "fileChanged",
+          itemId: event.toolCallId,
+          attemptId: root.attemptId,
+          path: started.path,
+          change,
+          destination: null,
+          patch: resultPatch(event.result),
+        });
+    }
   } else if (event.type === "extension_ui_request") {
     if (root) events.push(piRequest(event, root.attemptId, state.approvalTitle));
     else
@@ -199,6 +310,36 @@ export function translatePiFrame(
   } else if (root && prompt) {
     const attemptId = root.attemptId;
     if (event.type === "auto_retry_start") state.lastAssistantReason = null;
+    const steers = previous.steers ?? [];
+    if (steers.length && event.type === "queue_update") {
+      const queued = [...event.steering, ...event.followUp];
+      const [only] = steers;
+      state.steers =
+        steers.length === 1 && only
+          ? [
+              {
+                ...only,
+                queue:
+                  queued.length === 1 && queued[0] === only.text && only.queue !== "removed"
+                    ? only.queue === "ambiguous"
+                      ? "ambiguous"
+                      : "present"
+                    : !queued.length && only.queue === "present"
+                      ? "removed"
+                      : "ambiguous",
+              },
+            ]
+          : steers.map((s) => ({ ...s, queue: "ambiguous" }));
+    }
+    if (steers.length && event.type === "message_start" && event.message.role === "user") {
+      const text = messageText(event.message.content);
+      const [only] = steers;
+      // A read is reported for the one entry that left the queue and then appeared as this message.
+      if (steers.length === 1 && only?.accepted && only.queue === "removed" && text === only.text) {
+        events.push({ kind: "steerRead", attemptId, messageId: only.messageId });
+        state.steers = [];
+      } else state.steers = steers.filter((s) => s.text !== text);
+    }
     if (event.type === "message_start" && event.message.role === "assistant") {
       state.messagePosition = position;
       state.lastAssistantReason = null;
@@ -223,6 +364,33 @@ export function translatePiFrame(
     }
     if (event.type === "message_end" && event.message.role === "assistant") {
       state.lastAssistantReason = event.message.stopReason ?? null;
+      const used = event.message.usage;
+      const total =
+        used?.totalTokens ??
+        (used ? used.input + used.output + (used.cacheRead ?? 0) + (used.cacheWrite ?? 0) : 0);
+      // A step that failed before any token was counted has no usage to publish.
+      if (used && total > 0) {
+        // A zero total is what Pi prints for a model without a price. It is not a free step.
+        const cost = used.cost && used.cost.total > 0 ? used.cost.total : null;
+        events.push({
+          kind: "usageUpdated",
+          sourceId: state.displayId(state.messagePosition ?? position, 0),
+          attemptId,
+          scope: "step",
+          // Pi counts reasoning tokens inside the output. It reports no separate figure.
+          counters: {
+            uncachedInput: used.input,
+            cacheRead: used.cacheRead ?? null,
+            cacheWrite: used.cacheWrite ?? null,
+            output: used.output,
+            reasoning: null,
+            total,
+          },
+          cost,
+          currency: cost === null ? null : "USD",
+          priceSource: cost === null ? "unknown" : "estimated",
+        });
+      }
       const content = event.message.content;
       if (Array.isArray(content))
         content.forEach((b, i) => {
@@ -254,6 +422,8 @@ export function translatePiFrame(
       state.prompt = null;
       state.lastAssistantReason = null;
       state.messagePosition = null;
+      state.steers = [];
+      state.fileTools = {};
     }
   }
   return { events, state };

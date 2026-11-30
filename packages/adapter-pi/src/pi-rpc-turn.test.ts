@@ -42,9 +42,12 @@ afterAll(async () => {
 type Fixture = Awaited<ReturnType<typeof piFixture>>;
 type Opened = Awaited<ReturnType<Fixture["open"]>>;
 async function next(opened: Opened) {
-  const ev = await opened.events.next();
-  if (ev.done) throw Error("Pi stream ended early");
-  return ev.value;
+  for (;;) {
+    const ev = await opened.events.next();
+    if (ev.done) throw Error("Pi stream ended early");
+    // The input receipt is read from the tree while the round runs. These cases follow the round.
+    if (ev.value.payload.kind !== "deliveryReceived") return ev.value;
+  }
 }
 function reply(id: string): Extract<AdapterCommand, { kind: "deliverAnswer" }> {
   const attemptId = v.parse(AttemptIdSchema, crypto.randomUUID()),

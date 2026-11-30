@@ -36,7 +36,18 @@ export async function buildPiPeer(dir: string) {
   return exe;
 }
 const signalSchema = v.looseObject({ event: v.string(), pid: v.number(), epoch: v.number() });
-export async function piFixture(exe: string, hold?: string) {
+/** What the peer does at a held step once released: drop, repeat, cancel, or report an automatic run. */
+export type PiPeerStep = {
+  drop?: boolean;
+  times?: number;
+  cancelled?: boolean;
+  automatic?: boolean;
+};
+export async function piFixture(
+  exe: string,
+  hold?: string | readonly string[],
+  options: { commandTimeout?: number; secondModel?: boolean } = {},
+) {
   const dir = await realpath(await mkdtemp(join(tmpdir(), "kraka-pi-test-")));
   const cwd = join(dir, "project"),
     accountDirectory = join(dir, "account"),
@@ -44,24 +55,44 @@ export async function piFixture(exe: string, hold?: string) {
     ledger = join(dir, "ledger");
   await Promise.all([cwd, accountDirectory, sessionDirectory].map((p) => mkdir(p)));
   const signals = new Journal<v.InferOutput<typeof signalSchema>>();
-  const release = Promise.withResolvers<void>();
+  // Each held event has a queue of gates: one release lets one occurrence through.
+  const gates = new Map<string, ReturnType<typeof Promise.withResolvers<PiPeerStep>>[]>();
+  const held = new Set(typeof hold === "string" ? [hold] : (hold ?? []));
+  let open = false;
+  const gate = (event: string, index: number) => {
+    const queue = gates.get(event) ?? [];
+    gates.set(event, queue);
+    while (queue.length <= index) queue.push(Promise.withResolvers<PiPeerStep>());
+    const found = queue[index];
+    if (!found) throw Error("Missing fixture gate");
+    return found;
+  };
+  const seen = new Map<string, number>(),
+    released = new Map<string, number>();
   const srv = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     async fetch(req) {
       const msg = v.parse(signalSchema, await req.json());
+      const index = seen.get(msg.event) ?? 0;
+      seen.set(msg.event, index + 1);
       signals.push(msg);
-      if (msg.event === hold) await release.promise;
-      return new Response(null, { status: 204 });
+      if (!held.has(msg.event) || open) return new Response(null, { status: 204 });
+      return Response.json(await gate(msg.event, index).promise);
     },
   });
   const launch: PiLaunch = {
     executable: exe,
     cwd,
-    env: { KRAKA_PI_CONTROL: srv.url.href, KRAKA_PI_LEDGER: ledger },
+    env: {
+      KRAKA_PI_CONTROL: srv.url.href,
+      KRAKA_PI_LEDGER: ledger,
+      ...(options.secondModel && { KRAKA_PI_SECOND_MODEL: "1" }),
+    },
     accountDirectory,
     sessionDirectory,
     toolPolicy: "builtin",
+    ...(options.commandTimeout !== undefined && { commandTimeout: options.commandTimeout }),
   };
   const permission = { selected: "ask", ceiling: "edits" } as const;
   const instance = {
@@ -91,9 +122,25 @@ export async function piFixture(exe: string, hold?: string) {
     adapter,
     permit,
     rows,
-    release: () => release.resolve(),
+    /** Lets the next held occurrence of an event through. Without a name, the first held event. */
+    release(event?: string, step: PiPeerStep = {}) {
+      const name = event ?? [...held][0];
+      if (!name) return;
+      const index = released.get(name) ?? 0;
+      released.set(name, index + 1);
+      gate(name, index).resolve(step);
+    },
+    signals,
+    cwd,
+    sessionDirectory,
     instance,
-    async open(resume: NativeSessionId | null = null) {
+    async open(
+      resume: NativeSessionId | null = null,
+      model: { id: string; options: Record<string, string> } = {
+        id: "sample-provider/sample-chat",
+        options: {},
+      },
+    ) {
       const attemptId = v.parse(AttemptIdSchema, crypto.randomUUID());
       const opened = await adapter.open({
         instance,
@@ -103,7 +150,7 @@ export async function piFixture(exe: string, hold?: string) {
           workingDirectory: cwd,
           additionalDirectories: [],
           environment: {},
-          model: { id: "sample-provider/sample-chat", options: {} },
+          model,
           permission,
         },
       });
@@ -130,10 +177,11 @@ export async function piFixture(exe: string, hold?: string) {
         },
       };
     },
-    wait: (event: string, epoch: number) =>
-      signals.until((s) => s.event === event && s.epoch === epoch, 0, 8000),
+    wait: (event: string, epoch: number, since = 0) =>
+      signals.until((s) => s.event === event && s.epoch === epoch, since, 8000),
     async close() {
-      release.resolve();
+      open = true;
+      for (const queue of gates.values()) for (const waiting of queue) waiting.resolve({});
       try {
         await Promise.all(Array.from(sessions, (s) => adapter.close(s, "shutdown")));
       } finally {

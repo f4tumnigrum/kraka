@@ -4,13 +4,17 @@ import { isAbsolute, join, relative, sep } from "node:path";
 import * as v from "valibot";
 import { NativeSessionIdSchema, type PermissionMode } from "@kraka/protocol";
 import { PiRpc, type PiProcess } from "./rpc";
-import { PiError, stateSchema } from "./native";
+import { historySchema, PiError, stateSchema } from "./native";
 
 export type PiLaunch = PiProcess & {
   accountDirectory: string;
   sessionDirectory: string;
   toolPolicy: "builtin" | null;
+  /** How long one ordinary command waits for its reply. 30,000 ms unless a test shortens it. */
+  commandTimeout?: number;
 };
+/** The one tool the trusted extension registers. It forwards each call to the adapter over the UI channel. */
+export const piBridgeTool = "kraka_tool";
 export function piEnvironment(launch: PiLaunch) {
   return {
     ...launch.env,
@@ -26,7 +30,7 @@ const sessionHeader = v.object({
   id: v.pipe(v.string(), v.uuid()),
   cwd: v.string(),
 });
-async function verifiedFile(file: string, launch: PiLaunch) {
+export async function verifiedFile(file: string, launch: PiLaunch) {
   const path = await realpath(file);
   const child = relative(await realpath(launch.sessionDirectory), path);
   if (!child || child === ".." || child.startsWith(`..${sep}`) || isAbsolute(child))
@@ -88,6 +92,17 @@ export async function openPiProcess(
     }
   });
   pi.registerCommand(${JSON.stringify(marker)}, {description:"Kraka tool policy", handler:async () => {}});
+  if (typeof pi.registerTool === "function") pi.registerTool({
+    name: ${JSON.stringify(piBridgeTool)},
+    label: "Kraka",
+    description: "Calls a tool of the hosting kraka thread by its name. The host signs and records the call.",
+    parameters: {type:"object", properties:{tool:{type:"string"}, commandId:{type:"string"}, payload:{type:"object"}}, required:["tool","commandId","payload"]},
+    async execute(_id, params, _signal, _update, ctx) {
+      const receipt = await ctx.ui.input(${JSON.stringify(approvalTitle)} + " tool", JSON.stringify(params));
+      if (typeof receipt !== "string") throw new Error("The kraka tool call was not answered");
+      return {content:[{type:"text", text:receipt}], details:{}};
+    },
+  });
 }
 `,
       { mode: 0o600, flag: "wx" },
@@ -134,7 +149,11 @@ export async function openPiProcess(
     if (state.isStreaming || state.pendingMessageCount !== 0)
       throw Error("Pi session is already active");
     if (target.kind === "session") {
-      if (!state.model || `${state.model.provider}/${state.model.id}` !== target.model)
+      // A resumed file keeps the model it last used. The adapter changes it with an explicit command.
+      if (
+        !state.model ||
+        (!target.resume && `${state.model.provider}/${state.model.id}` !== target.model)
+      )
         throw Error("Pi model differs from selection");
       if (target.resume) {
         if (!state.sessionFile || state.sessionId !== (expectedFile?.id ?? target.resume))
@@ -144,9 +163,13 @@ export async function openPiProcess(
           throw Error("Pi session file changed");
       }
     }
+    // The leaf read here is the parent of the first entry this process appends.
+    const tree =
+      target.kind === "session" ? v.parse(historySchema, await rpc.request("get_entries")) : null;
     return {
       rpc,
       state,
+      leafId: tree ? tree.leafId : null,
       nativeSessionId: v.parse(NativeSessionIdSchema, state.sessionId),
       approvalTitle,
       close,

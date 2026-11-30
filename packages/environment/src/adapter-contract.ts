@@ -161,6 +161,15 @@ export type OpenSessionInput<F extends AdapterFamily> = {
 };
 /** Text has already been expanded. References identify its sources and must not be expanded a second time. */
 export type AdapterInput = Pick<Message, "id" | "text" | "attachments" | "references">;
+/** One claimed attachment as frozen for a delivery: where its bytes are on this machine and what they were. */
+export type AdapterAttachment = {
+  reference: Message["attachments"][number];
+  path: string;
+  mediaType: string;
+  byteLength: number;
+  /** The digest recorded at upload. An adapter sends nothing whose bytes no longer match it. */
+  digest: string;
+};
 export type AdapterJsonValue =
   | null
   | boolean
@@ -310,6 +319,7 @@ export type AdapterCommand =
       deliveryId: DeliveryId;
       attemptId: AttemptId;
       input: AdapterInput;
+      carriers?: readonly AdapterAttachment[];
     }
   | {
       kind: "deliverAnswer";
@@ -337,6 +347,7 @@ export type AdapterCommand =
       attemptId: AttemptId;
       mode: SteeringMode;
       input: AdapterInput;
+      carriers?: readonly AdapterAttachment[];
     }
   | {
       kind: "inspect";
@@ -358,6 +369,13 @@ export type AdapterCommand =
       deliveryId: DeliveryId;
       action: "fork" | "rollback" | "clear" | "readHistory";
       target: NativeRootTurnId | null;
+      /** The thread a clear settles. An adapter that reports the operation itself needs it. */
+      threadId?: import("@kraka/protocol").ThreadId;
+      /**
+       * A fork of a history without native turn IDs. `entry` is the stored input receipt of the
+       * target round and `next` that of the round after it, or null when the target is the last.
+       */
+      receipts?: { entry: NativeItemId; next: NativeItemId | null };
     }
   | {
       kind: "rewind";
@@ -366,6 +384,8 @@ export type AdapterCommand =
       roots: readonly NativeRootTurnId[];
       keep: number;
       inspectOnly: boolean;
+      /** The stored input receipt of each root, in the same order. Null where none was recorded. */
+      receipts?: readonly (NativeItemId | null)[];
     };
 
 export type InspectionResult =
@@ -373,7 +393,12 @@ export type InspectionResult =
   | { kind: "definitelyAbsent" }
   | { kind: "unknown" };
 export type InvocationResult =
-  | { kind: "rewind"; outcome: "succeeded" | "failed" | "unknown" }
+  | {
+      kind: "rewind";
+      outcome: "succeeded" | "failed" | "unknown";
+      /** Set when the rewind is a new native session that left the original one untouched. */
+      nativeSessionId?: NativeSessionId;
+    }
   | { kind: "written"; deliveryId: DeliveryId }
   | { kind: "forceStop"; action: ForceAction }
   | { kind: "inspection"; result: InspectionResult }

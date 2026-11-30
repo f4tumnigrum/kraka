@@ -212,6 +212,32 @@ export class PiRpc {
       if (!timedOut || !accepted) this.pending.delete(id);
     }
   }
+  /**
+   * Sends a command whose reply may outlive the caller's deadline. The observer hears the one
+   * matching reply whenever it arrives, or the loss of the connection. A repeated reply is dropped.
+   */
+  track(
+    command: string,
+    params: object,
+    settle: (
+      outcome: { kind: "ok"; data: unknown; position: number } | { kind: "rejected" | "lost" },
+    ) => void,
+  ) {
+    const id = `pi-${this.epoch}-${++this.sequence}`;
+    this.pending.set(id, {
+      command,
+      resolve: (data, position) => settle({ kind: "ok", data, position }),
+      reject: (error) =>
+        settle({
+          kind:
+            error instanceof PiError && error.reason === "operationRejected" ? "rejected" : "lost",
+        }),
+    });
+    void this.write({ ...params, type: command, id }).catch(() => {
+      if (this.pending.delete(id)) settle({ kind: "lost" });
+    });
+    return id;
+  }
   close() {
     this.closing ??= this.shutdown();
     return this.closing;
