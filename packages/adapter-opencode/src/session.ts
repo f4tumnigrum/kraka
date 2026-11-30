@@ -1047,6 +1047,7 @@ export class OpenCodeSessionHandle {
     }
     if (status !== 204) return denied("operationRejected", "OpenCode refused the answer");
     // The 204 belongs to this call: the service took this decision for this request.
+    this.requests.delete(c.requestId);
     this.emit(
       this.envelope(JSON.stringify([this.identity, "answer", c.deliveryId]), {
         kind: "deliveryReceived",

@@ -369,6 +369,7 @@ async function sessionRoute(
         return refused("Unknown revert boundary", 400);
       session.revert = input;
       count("revert.stage", sessionID);
+      count("revert.stage.files=" + input.files, sessionID);
       save();
       return data(view(session));
     }
