@@ -1,4 +1,5 @@
 import { controlledTurn } from "./codex-controlled";
+import { advertisedActions } from "./codex-session-peer";
 import { existsSync, appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -50,6 +51,9 @@ if (
         .filter((r) => r.direction === direction && typeof r.frame.method === "string")
         .map((r) => r.frame.method),
     );
+    const optional = advertisedActions(process.env.PEER_HISTORY_DIRECTORY);
+    for (const method of direction === "toExecutor" ? optional.requests : optional.notices)
+      methods.add(method);
     if (direction === "toExecutor") {
       methods.add("thread/read");
       if (

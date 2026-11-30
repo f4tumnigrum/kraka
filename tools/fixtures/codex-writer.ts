@@ -96,6 +96,14 @@ const writer = await startWriter(state, null, {
       });
       await done.promise;
     };
+    store.services.context.bindingCommitHeld = async (deliveryId) => {
+      if (!existsSync(join(state, "hold-binding-commit"))) return;
+      const token = crypto.randomUUID(),
+        done = Promise.withResolvers<void>();
+      replies.set(token, done);
+      process.send?.({ kind: "bindingCommitHeld", deliveryId, token });
+      await done.promise;
+    };
     store.services.rollbacks.pathWrite = (id, path) => {
       appendFileSync(join(state, "rollback-writes"), JSON.stringify({ id, path }) + "\n");
       if (existsSync(join(state, "fail-rollback"))) throw Error("Injected I/O failure");
