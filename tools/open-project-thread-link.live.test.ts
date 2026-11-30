@@ -18,6 +18,7 @@ import {
   ProjectIdSchema,
   SyncCursorSchema,
   isTerminalRoundPhase,
+  type ProjectId,
 } from "@kraka/protocol";
 import {
   formatThreadCompanionLink,
@@ -119,7 +120,15 @@ type NativeCase = {
   host: LinkHost;
   /** A short private directory per desktop profile, so its socket path fits the platform limit. */
   runtimeDir(name: string): Promise<string>;
-  launch(profile: string, first: LinkDesktopInput["first"]): Promise<LinkDesktop>;
+  /**
+   * Pair a new desktop profile on one project, optionally with a view of a second one, and
+   * launch it. No profile has a right at the environment.
+   */
+  launch(
+    profile: string,
+    first: LinkDesktopInput["first"],
+    access: { pairedOn: ProjectId; alsoViews?: ProjectId },
+  ): Promise<LinkDesktop>;
 };
 /** One case: its own installation, state, clones, profiles and device registrations. */
 async function nativeCase(run: (f: NativeCase) => Promise<void>) {
@@ -145,11 +154,12 @@ async function nativeCase(run: (f: NativeCase) => Promise<void>) {
         }
         return made;
       },
-      async launch(profile, first) {
+      async launch(profile, first, access) {
         const profileDir = join(dir, profile);
         // Each profile is its own device, paired through the product's pairing exchange.
-        const registered = await host.pairProfile(profileDir);
-        await host.grantEnvironmentView(registered.principal.id, host.identity.id);
+        const registered = await host.pairProfileOn(profileDir, access.pairedOn);
+        if (access.alsoViews)
+          await host.grantProjectView(registered.principal.id, access.alsoViews);
         const desktop = await launchLinkDesktop(
           {
             installPrefix: host.prefix,
@@ -206,12 +216,15 @@ describe.skipIf(selected !== "native")("native", () => {
         enabled: true,
       });
 
-      const desktop = await f.launch("desktop-profile", {
-        environmentId: E,
-        threadId: host.initial.threadId,
-      });
+      // The desktop is paired on project B alone: it reads B and B's thread, and nothing of A.
+      const work = await host.threadInB();
+      const desktop = await f.launch(
+        "desktop-profile",
+        { environmentId: E, threadId: work.threadId },
+        { pairedOn: host.projectB.id },
+      );
       await desktop.until({ kind: "openEndpoint", state: "listening" });
-      expect((await desktop.installed(host.initial.threadId)).environmentId).toBe(E);
+      expect((await desktop.installed(work.threadId)).environmentId).toBe(E);
 
       const hostEndpoint = desktopOpenEndpoint({
         KRAKA_DESKTOP_RUNTIME_DIR: await f.runtimeDir("desktop-profile"),
@@ -259,10 +272,18 @@ describe.skipIf(selected !== "native")("native", () => {
         const processes = await desktop.processes();
         expect(processes).toMatchObject({ starts: 1, browsers: 1, windows: 1 });
         expect(processes.pid).toBe(desktop.runtime.pid);
-        // An unregistered directory and a second ID for A's directory never reach B's request.
+        // A directory nobody registered is refused as unregistered.
         const outside = await kraka(host, relayDir, f.dir, ["."]);
         expect(outside.record).toMatchObject({ kind: "refused", reason: "unregistered" });
         expect(outside.exitCode).toBe(1);
+        // A is registered, but this desktop has no view of it. The answer is the same one, so
+        // the command cannot tell a hidden project from a directory without a project.
+        const hidden = await kraka(host, relayDir, dirname(A), ["A"]);
+        expect({ ...hidden.record, requestId: null }).toEqual({
+          ...outside.record,
+          requestId: null,
+        });
+        expect(hidden.exitCode).toBe(1);
         expect(await desktop.projectOpens()).toEqual([event]);
         console.info(
           JSON.stringify({
@@ -307,16 +328,18 @@ describe.skipIf(selected !== "native")("native", () => {
       };
 
       // First launch: the link is the initial URL argument of a new process.
-      const initial = await f.launch("initial-profile", { link });
+      const initial = await f.launch("initial-profile", { link }, { pairedOn: host.projectB.id });
       const first = await resolved(initial, "initial");
       expect(await initial.processes()).toMatchObject({ starts: 1, browsers: 1, windows: 1 });
       await initial.quit();
 
       // Second launch: the host already runs on another thread when the link arrives.
-      const running = await f.launch("running-profile", {
-        environmentId: E,
-        threadId: host.initial.threadId,
-      });
+      // It is paired on A, where its own thread lives, and may also view B, where the link leads.
+      const running = await f.launch(
+        "running-profile",
+        { environmentId: E, threadId: host.initial.threadId },
+        { pairedOn: host.projectA.id, alsoViews: host.projectB.id },
+      );
       await running.installed(host.initial.threadId);
       const before = await running.processes();
       const delivery = await running.deliver(link);
@@ -559,7 +582,8 @@ async function phoneCase(run: (f: PhoneCase) => Promise<void>) {
     const E = host.identity.id,
       T = host.initial.threadId;
     const profileDir = join(dir, "desktop-profile");
-    await host.pairProfile(profileDir);
+    // The desktop is its own device, paired on project A alone.
+    await host.pairProfileOn(profileDir, host.projectA.id);
     const runtimeDir = await physicalTemp("kl-");
     stops.push(() => removeFixtureState(runtimeDir));
     const desktop = await launchLinkDesktop(
@@ -633,6 +657,18 @@ async function phoneCase(run: (f: PhoneCase) => Promise<void>) {
     });
   });
 }
+const listPage = v.object({
+  rows: v.array(
+    v.looseObject({
+      link: v.string(),
+      summary: v.looseObject({
+        threadId: v.string(),
+        version: v.string(),
+        lifecycle: v.looseObject({ archivedAt: v.nullable(v.number()) }),
+      }),
+    }),
+  ),
+});
 const historyPage = v.object({
   kind: v.literal("historyPage"),
   complete: v.boolean(),
@@ -664,12 +700,18 @@ describe.skipIf(selected === "native")(routed ? "routed" : "loopback rehearsal",
       const primed = await phoneHead(phone, { message: known, archived: true });
       // The archived list supplies the link. The direct reader and the history reader confirm
       // the thread, the known message and the older anchor before another device opens it.
-      const listed = (await host.archivedList(T, host.projectId)).find(
-        (row) => row.summary.threadId === T,
-      );
+      const archivedRow = async () =>
+        v
+          .parse(
+            listPage,
+            await f.threads("list", "--scope", "archived", "--project", host.projectId),
+          )
+          .rows.find((row) => row.summary.threadId === T);
+      const listed = await archivedRow();
       const link = formatThreadLink({ environmentId: E, threadId: T });
       expect(listed?.link).toBe(link);
       expect(listed?.summary.lifecycle.archivedAt).not.toBeNull();
+      expect(listed?.summary.version).toBe(archived.summary.version);
       const direct = v.parse(
         v.object({ thread: v.looseObject({ id: v.string() }) }),
         await f.threads("open", link),
@@ -749,9 +791,7 @@ describe.skipIf(selected === "native")(routed ? "routed" : "loopback rehearsal",
         expect.arrayContaining(messageIds(history.rows)),
       );
       // Still archived, at the version the archive committed: no open restored or changed it.
-      const relisted = (await host.archivedList(T, host.projectId)).find(
-        (row) => row.summary.threadId === T,
-      );
+      const relisted = await archivedRow();
       expect(relisted?.summary.version).toBe(listed?.summary.version);
       const afterSecond = await cli.at(
         (record) => record.head.through === viaCompanion.head.through,
