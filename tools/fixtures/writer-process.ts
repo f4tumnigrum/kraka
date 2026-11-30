@@ -27,6 +27,7 @@ export type Fault =
   | "resume"
   | "recovery"
   | "settings"
+  | "project-settings"
   | "workspace-files"
   | "worktree-lifecycle";
 export function launchWriter(

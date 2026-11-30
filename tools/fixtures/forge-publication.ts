@@ -393,15 +393,14 @@ export type PublicationScenario = Awaited<ReturnType<typeof open>>;
 export const settled = (progress: ForgeProgress) =>
   Object.values(progress.steps).every((step) => step.kind === "done" || step.kind === "skipped");
 /** A fresh state directory, project, bare remote and HTTPS peer for one case. */
-export async function publicationScenario(run: (f: PublicationScenario) => Promise<void>) {
+export async function publicationScenario(
+  run: (f: PublicationScenario) => Promise<void>,
+  writerScript = join(import.meta.dir, "forge-publication-writer.ts"),
+) {
   await withState(async (peerRoot) => {
     const github = await startPeer(peerRoot);
     try {
-      await toolScenario(
-        async (tool) => run(await open(tool, github)),
-        "",
-        join(import.meta.dir, "forge-publication-writer.ts"),
-      );
+      await toolScenario(async (tool) => run(await open(tool, github)), "", writerScript);
     } finally {
       await github.close();
     }

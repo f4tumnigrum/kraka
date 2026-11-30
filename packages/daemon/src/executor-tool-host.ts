@@ -55,6 +55,9 @@ type Installed = {
   listBranches: (
     request: Extract<SignedRequest, { method: "git.listBranches" }>,
   ) => Promise<CommandReceipt>;
+  resolveInstances: (
+    request: Extract<SignedRequest, { method: "thread.launchChildren" }>,
+  ) => Promise<void>;
 };
 export type PreviewToolExecution = {
   receipt: CommandReceipt;
@@ -273,7 +276,11 @@ export class ExecutorToolHost {
     const handleChild = delegatedWork({
       store: this.store,
       access: this.access,
-      executors: this.executors,
+      executors: {
+        defaultFor: (project) => this.executors.registry.defaultFor(project),
+        choose: (instance, principal, cwd, model) =>
+          this.executors.select(this.executors.current(instance, principal, cwd), model),
+      },
       stops: this.stops,
       owner,
       parent: thread,
@@ -306,6 +313,24 @@ export class ExecutorToolHost {
           )
           .immediate(),
       listBranches: (request) => this.listBranches(grant, owner, request),
+      // The launch itself is one transaction and reads only instances already resolved for the
+      // project directory. Another thread's checkout may have been the last one resolved.
+      resolveInstances: async (request) => {
+        if (!this.access.ceiling(owner, { kind: "thread", threadId: thread.id }, "thread.send"))
+          return;
+        const chosen = new Set(
+          request.payload.items
+            .filter((item) => item.projectId === thread.projectId)
+            .map(
+              (item) =>
+                item.instanceId ??
+                this.executors.registry.defaultFor(item.projectId) ??
+                selection.reg.instanceId,
+            ),
+        );
+        for (const instance of chosen)
+          await this.executors.lookup(instance, owner, thread.projectId).catch(() => null);
+      },
     };
     this.installed.set(grant.keyId, installed);
     const revoke = () => {
@@ -360,8 +385,11 @@ export class ExecutorToolHost {
     if (!entry || !this.store.services.executorTools.isCurrent(grant)) return false;
     if (request.method === "attachment.download") return entry.canRead();
     if (request.method.startsWith("attachment.")) return entry.canSend();
+    if (request.method === "thread.moveCheckout")
+      return entry.can(grant.principal.threadId, "workspace.change") && entry.canRead();
     if (
       request.method === "thread.inspectCheckout" ||
+      request.method === "thread.readCheckoutMove" ||
       request.method === "git.listBranches" ||
       request.method === "thread.readChild" ||
       request.method === "todo.readAnswer"
@@ -385,6 +413,11 @@ export class ExecutorToolHost {
     }
     if (request.method === "git.listBranches") return installed.listBranches(request);
     if (
+      request.method === "thread.launchChildren" &&
+      !readReceipt(this.store.db, grant.principal.id, request.commandId)
+    )
+      await installed.resolveInstances(request);
+    if (
       request.method === "thread.readChild" &&
       request.payload.waitMs &&
       !readReceipt(this.store.db, grant.principal.id, request.commandId)
@@ -402,6 +435,12 @@ export class ExecutorToolHost {
       const undo = this.store.sync.subscribe(check);
       const timer = setTimeout(wait.resolve, request.payload.waitMs);
       try {
+        this.store.services.delegation.observer?.({
+          kind: "waitRegistered",
+          parentThreadId: grant.principal.threadId,
+          taskId: request.payload.taskId,
+          commandId: request.commandId,
+        });
         check();
         await wait.promise;
       } finally {
@@ -427,6 +466,9 @@ export class ExecutorToolHost {
             this.prepare(managed);
           else this.schedule(item.threadId, item.childCommandId);
         }
+      // The operation is durable. Its target is prepared and committed outside this request.
+      if (result.result.kind === "workspaceMove" && result.result.move.status.kind === "preparing")
+        await this.store.services.workspaceMoves.driver?.accepted(result.result.move.operationId);
     }
     return result;
   }

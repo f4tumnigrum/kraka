@@ -111,6 +111,27 @@ export const WorktreeSelectionSchema = v.strictObject({
   baseRef: name,
   commit: GitObjectIdSchema,
 });
+/** The checkout a new claim is started from. The generation is the one the client last verified. */
+export const WorktreeSourceSchema = v.strictObject({
+  worktreeId: WorktreeIdSchema,
+  generation: WorktreeGenerationSchema,
+});
+export type WorktreeSource = v.InferOutput<typeof WorktreeSourceSchema>;
+const fromCheckout = {
+  projectId: ProjectIdSchema,
+  worktreeId: WorktreeIdSchema,
+  /** Null leaves the name to the branch naming setting read with the claim. */
+  branch: v.nullable(name),
+  /** Null starts from the project HEAD. Either choice resolves to one commit at first acceptance. */
+  baseRef: v.nullable(name),
+  source: WorktreeSourceSchema,
+};
+/** Names the source checkout whose settings the next thread.start for this worktree ID reads. */
+export const WorktreePrepareFromCheckoutSchema = v.strictObject(fromCheckout);
+export const WorktreeSourceSelectionSchema = v.strictObject({
+  kind: v.literal("worktreeSourceSelected"),
+  ...fromCheckout,
+});
 export const WorktreeCleanSchema = v.strictObject({
   projectId: ProjectIdSchema,
   threadId: ThreadIdSchema,

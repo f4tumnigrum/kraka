@@ -740,6 +740,15 @@ export async function dispatchExecutor(
           if (update) emit(update);
           break;
         }
+        case "planChanged":
+          // One attempt reports one plan. Each report replaces the whole list.
+          store.services.search.commitPlan({
+            threadId: initial.threadId,
+            planId: attemptId,
+            roundId,
+            items: p.items,
+          });
+          break;
         case "contentDelta":
           if (
             p.role === "assistant" &&

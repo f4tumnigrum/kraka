@@ -7,11 +7,14 @@ import { claudeHistoryCommand, runClaudeHistoryWorker } from "@kraka/adapter-cla
 import { accessCli } from "../access";
 import {
   threadListCli,
+  threadsFindCli,
   threadsHistoryCli,
   threadsListCli,
+  threadsLocateCli,
   threadsOpenCli,
   threadsRelatedCli,
   threadsRestoreCli,
+  threadsSearchCli,
 } from "@kraka/cli-client";
 import { run as daemon } from "./daemon";
 import { run as identity } from "./identity";
@@ -43,11 +46,14 @@ const commands: [string, (args: string[]) => Promise<unknown>][] = [
   ["terminal open", terminal("open")],
   ["terminal resize", terminal("resize")],
   ["terminal write", terminal("write")],
+  ["threads find", threadsFindCli],
   ["threads history", threadsHistoryCli],
   ["threads list", threadsListCli],
+  ["threads locate", threadsLocateCli],
   ["threads open", threadsOpenCli],
   ["threads related", threadsRelatedCli],
   ["threads restore", threadsRestoreCli],
+  ["threads search", threadsSearchCli],
   ["thread follow", follow],
   ["thread list", threadListCli],
 ];

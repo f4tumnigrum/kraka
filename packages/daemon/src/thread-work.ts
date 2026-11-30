@@ -1,5 +1,7 @@
 import { AccountQuota, type QuotaOptions } from "./account-quota";
 import { ExecutorToolHost } from "./executor-tool-host";
+import { checkoutMoveDriver, type MoveBarrier } from "./checkout-moves";
+import { stopOwnedChildren } from "./child-authority";
 import { PreviewHostManager } from "./preview-host";
 import { DevelopmentPortDiscovery } from "./port-discovery";
 import { executorPreviewTool } from "./signed-requests/preview";
@@ -83,6 +85,7 @@ export type WriterLifecycle = {
   accessHost?: Awaited<ReturnType<typeof openAccessHost>>;
   queueChanged?: (threadId: ThreadId) => void;
   preparation?: PreparationHook;
+  checkoutMove?: MoveBarrier;
   observeFrame?: (epoch: string, wire: import("@kraka/protocol").WireMessage) => void;
   inspectPage?: (
     page: import("@kraka/protocol").SubscriptionPage,
@@ -135,6 +138,21 @@ export function threadWork<H extends object>(
     lifecycle?.previewRoutes,
   );
   const portDiscovery = new DevelopmentPortDiscovery(transaction);
+  // Stopping a parent also stops the delegated work it still owns and may still act on.
+  stops.recorded = (stop) => {
+    try {
+      stopOwnedChildren({
+        store: transaction,
+        access: authHost.store,
+        stops,
+        parent: stop.threadId,
+        environmentId: transaction.writer.environmentId,
+      });
+    } catch (error) {
+      // The parent's own stop stands even when its children cannot be read.
+      console.error("Could not stop the delegated children of", stop.threadId, error);
+    }
+  };
   const toolHost = new ExecutorToolHost(
     transaction,
     authHost.store,
@@ -147,6 +165,17 @@ export function threadWork<H extends object>(
     portDiscovery,
   );
   transaction.services.rollbacks.runtime = rollbackRuntime(transaction, executors, actor, authHost);
+  transaction.services.workspaceMoves.driver = checkoutMoveDriver({
+    store: transaction,
+    executors,
+    // The foreground owner is registered after this writer is built, so it is read when needed.
+    owner: () => actor.id,
+    stops,
+    prepare: (claim) => resume(claim),
+    schedule,
+    accepting: () => accepting,
+    barrier: lifecycle?.checkoutMove,
+  });
   const gitStatusCache = new GitStatusCache(Date.now, lifecycle?.gitProcess);
   const turns = new Map<string, Promise<void>>();
   const controller = new AbortController();

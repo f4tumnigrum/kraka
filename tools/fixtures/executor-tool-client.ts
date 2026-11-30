@@ -30,6 +30,8 @@ const message = v.variant("action", [
     name: v.string(),
     payload: v.unknown(),
     id: CommandIdSchema,
+    /** Send on a new connection of the same grant, as a client does after a lost reply. */
+    fresh: v.optional(v.boolean()),
   }),
   v.object({ action: v.literal("close") }),
 ]);
@@ -37,6 +39,8 @@ const sessions = new Map<
   string,
   {
     client: Awaited<ReturnType<typeof connectCommands>>;
+    reconnect: () => ReturnType<typeof connectCommands>;
+    extra: Awaited<ReturnType<typeof connectCommands>>[];
     target: v.InferOutput<typeof WorkspaceTargetSchema> | undefined;
     methods: Map<string, SignedRequest["method"]>;
   }
@@ -53,15 +57,23 @@ process.on("message", async (raw) => {
       )
         throw Error("Invalid private tool configuration");
       const key = createPrivateKey(settings.privateKey);
-      const client = await connectCommands(settings, settings.signer, async (bytes) =>
-        sign("sha256", Buffer.from(bytes), { key, dsaEncoding: "ieee-p1363" }).toString(
-          "base64url",
-        ),
-      );
+      const reconnect = () =>
+        connectCommands(settings, settings.signer, async (bytes) =>
+          sign("sha256", Buffer.from(bytes), { key, dsaEncoding: "ieee-p1363" }).toString(
+            "base64url",
+          ),
+        );
+      const client = await reconnect();
       const methods = new Map<string, SignedRequest["method"]>();
       for (const [name, method] of Object.entries(EXECUTOR_TOOL_METHODS))
         if (msg.tools.some((t) => t.name === name)) methods.set(name, method.method);
-      sessions.set(msg.attempt, { client, methods, target: settings.checkoutTarget });
+      sessions.set(msg.attempt, {
+        client,
+        reconnect,
+        extra: [],
+        methods,
+        target: settings.checkoutTarget,
+      });
       process.send?.({ event: "installed", attempt: msg.attempt });
     } else if (msg.action === "call") {
       const session = sessions.get(msg.attempt);
@@ -72,7 +84,12 @@ process.on("message", async (raw) => {
         msg.name === "listBranches" && Bun.deepEquals(msg.payload, {})
           ? { target: session.target }
           : msg.payload;
-      const { receipt } = await session.client.send(method, payload, msg.id);
+      let client = session.client;
+      if (msg.fresh) {
+        client = await session.reconnect();
+        session.extra.push(client);
+      }
+      const { receipt } = await client.send(method, payload, msg.id);
       process.send?.({
         event: "completed",
         id: msg.id,
@@ -81,7 +98,8 @@ process.on("message", async (raw) => {
         receipt,
       });
     } else {
-      for (const session of sessions.values()) session.client.close();
+      for (const session of sessions.values())
+        for (const client of [session.client, ...session.extra]) client.close();
       process.disconnect?.();
     }
   } catch (e) {

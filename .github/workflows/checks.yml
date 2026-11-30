@@ -63,7 +63,7 @@ jobs:
           set -euo pipefail
           bun test tools/browser-https.live.test.ts 2>&1 | tee "$RUNNER_TEMP/browser-native.log"
           for group in 1 2 3 4; do grep -F "(pass) native $group. " "$RUNNER_TEMP/browser-native.log"; done
-      - name: Verify three native development preview cases
+      - name: Verify the native development preview cases
         shell: bash
         run: |
           set -euo pipefail
@@ -74,6 +74,7 @@ jobs:
           NO_COLOR=1 bun tools/preview-fixture.ts run --case-set native --dir "$RUNNER_TEMP/$run_id" 2>&1 | tee "$RUNNER_TEMP/preview-native.log"
           grep -F "(pass) 1. Navigation and dimensions (native)" "$RUNNER_TEMP/preview-native.log"
           grep -F "(pass) 2. TCP without HTTP (native, S-WORK-033)" "$RUNNER_TEMP/preview-native.log"
+          grep -F "(pass) 2b. TCP that never answers (native, S-WORK-033)" "$RUNNER_TEMP/preview-native.log"
           grep -F "(pass) 3. Read-only viewer (native, S-WORK-035)" "$RUNNER_TEMP/preview-native.log"
           if grep -F "(pass) 4. " "$RUNNER_TEMP/preview-native.log"; then exit 1; fi
       - uses: actions/upload-artifact@v4
@@ -81,6 +82,28 @@ jobs:
         with:
           name: development-preview-native-${{ matrix.os }}
           path: ${{ runner.temp }}/preview-native.log
+          if-no-files-found: error
+      - name: Verify five preview action cases
+        shell: bash
+        run: |
+          set -euo pipefail
+          export KRAKA_PREVIEW_ACTIONS_DIR="$RUNNER_TEMP/kraka-preview-actions-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          if [[ "$RUNNER_OS" == Linux ]]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; fi
+          trap 'bun tools/preview-fixture.ts clean --dir "$KRAKA_PREVIEW_ACTIONS_DIR"' EXIT
+          NO_COLOR=1 bun test tools/preview-actions.live.test.ts 2>&1 | tee "$RUNNER_TEMP/preview-actions.log"
+          grep -F "(pass) 1. Observe and act" "$RUNNER_TEMP/preview-actions.log"
+          grep -F "(pass) 2. Wait for the page" "$RUNNER_TEMP/preview-actions.log"
+          grep -F "(pass) 3. Owner takes the tab (S-WORK-032)" "$RUNNER_TEMP/preview-actions.log"
+          grep -F "(pass) 4. Read-only viewer (S-WORK-035)" "$RUNNER_TEMP/preview-actions.log"
+          grep -F "(pass) 5. Host exits during a wait" "$RUNNER_TEMP/preview-actions.log"
+          if grep -F "(skip) " "$RUNNER_TEMP/preview-actions.log"; then exit 1; fi
+          # The observed host and browser builds are archived with the case outcomes.
+          grep -F "Preview actions fixture " "$RUNNER_TEMP/preview-actions.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preview-actions-${{ matrix.os }}
+          path: ${{ runner.temp }}/preview-actions.log
           if-no-files-found: error
       - run: bun run format:check
       - run: bun run lint
@@ -445,7 +468,7 @@ jobs:
           trap 'bun tools/preview-fixture.ts clean --dir "$dir"' EXIT
           NO_COLOR=1 bun tools/preview-fixture.ts run --case-set routed --dir "$dir" 2>&1 | tee "$RUNNER_TEMP/preview-routed.log"
           grep -F "(pass) 4. Phone-local open (routed, S-WORK-031)" "$RUNNER_TEMP/preview-routed.log"
-          if grep -E "\(pass\) [123]\. " "$RUNNER_TEMP/preview-routed.log"; then exit 1; fi
+          if grep -E "\(pass\) [123]b?\. " "$RUNNER_TEMP/preview-routed.log"; then exit 1; fi
           evidence="$(grep -F "Phone-local evidence " "$RUNNER_TEMP/preview-routed.log")"
           grep -F '"environmentMarker":"environment-service"' <<< "$evidence"
           grep -F '"decoyMarker":"phone-decoy"' <<< "$evidence"
@@ -499,6 +522,8 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
+          # The restored cache on windows-11-arm sometimes lacks bun.exe, so that runner downloads it.
+          no-cache: ${{ matrix.runner == 'windows-11-arm' }}
       - run: bun --version
       - run: bun install --frozen-lockfile
       - run: bun tools/package-release.ts ${{ matrix.args }} --out .build/release
@@ -537,6 +562,8 @@ jobs:
         if: ${{ !matrix.alpine }}
         with:
           bun-version: 1.4.5
+          # The restored cache on windows-11-arm sometimes lacks bun.exe, so that runner downloads it.
+          no-cache: ${{ matrix.runner == 'windows-11-arm' }}
       - if: ${{ !matrix.alpine }}
         run: bun install --frozen-lockfile
       - name: Launch on host

@@ -1,6 +1,7 @@
 export { accountUsage } from "./account-usage";
 export { captures } from "./captures";
 export { attachments } from "./attachments";
+export { checkoutMoves } from "./checkout-moves";
 export { children } from "./children";
 export { context } from "./context";
 export { diff } from "./diff";
@@ -16,6 +17,7 @@ export { rollbacks } from "./rollbacks";
 export { stops } from "./stops";
 export { terminalInput } from "./terminal-input";
 export { terminals } from "./terminals";
+export { threadSearch } from "./thread-search";
 export { transitions } from "./transitions";
 export { workflows } from "./workflows";
 export { worktreeLifecycle } from "./worktree-lifecycle";

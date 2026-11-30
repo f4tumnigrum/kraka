@@ -5,9 +5,11 @@ import { compact } from "./context-operations";
 import { rollback } from "./rollback";
 import { session } from "./session";
 import { fork, relationships } from "./session-fork";
+import { checkoutMove } from "./checkout-moves";
 import { checkpoint } from "./checkpoint";
 import { editQueue, input, queueDecision } from "./inputs";
 import { lifecycle, rename, roundControl } from "./threads";
+import { threadSearch } from "./thread-search";
 import { git, subscription } from "./subscriptions";
 import { branches } from "./branches";
 import { todo } from "./todos";
@@ -20,6 +22,7 @@ import { forgePublication } from "./forge-publications";
 import { forgePulls } from "./forge-pulls";
 import { settings } from "./settings";
 import { preview } from "./preview";
+import { previewActions } from "./preview-actions";
 import { upgrade } from "./upgrade";
 import { projects } from "./projects";
 import { readWorkflows, stopWorkflow } from "./workflows";
@@ -113,12 +116,15 @@ const routes = new Map<
   route("project.scratch", projects),
   route("port.observe", preview),
   route("preview.ackFrame", preview),
+  route("preview.act", previewActions),
   route("preview.list", preview),
   route("preview.navigate", preview),
   route("preview.open", preview),
+  route("preview.read", previewActions),
   route("preview.releaseControl", preview),
   route("preview.resize", preview),
   route("preview.takeControl", preview),
+  route("preview.wait", previewActions),
   route("preview.watch", preview),
   route("round.forceStop", forceStop),
   route("round.forceStopStatus", forceStop),
@@ -146,8 +152,10 @@ const routes = new Map<
   route("thread.compact", compact),
   route("thread.delete", deletion),
   route("thread.fork", fork),
+  route("thread.locateHit", threadSearch),
   route("thread.markRead", subscription),
   route("thread.previewSession", session),
+  route("thread.readCheckoutMove", checkoutMove),
   route("thread.readEarlierSettled", subscription),
   route("thread.readPage", subscription),
   route("thread.readHistory", subscription),
@@ -156,6 +164,7 @@ const routes = new Map<
   route("thread.readRelationships", relationships),
   route("thread.readSessionTransition", session),
   route("thread.rename", rename),
+  route("thread.search", threadSearch),
   route("thread.start", executor),
   route("thread.stopWorkflow", stopWorkflow),
   route("thread.switchSession", session),
@@ -174,6 +183,7 @@ const routes = new Map<
   route("worktree.clean", worktree),
   route("worktree.inspect", worktree),
   route("worktree.prepare", worktree),
+  route("worktree.prepareFromCheckout", worktree),
   route("worktree.retrySetup", worktree),
 ]);
 export function dispatch(req: Request, c: RequestContext) {

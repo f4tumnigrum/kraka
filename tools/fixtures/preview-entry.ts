@@ -6,6 +6,8 @@ import { runCommand } from "../../packages/daemon/src/commands/registry";
 import { terminalObserver } from "../../packages/daemon/src/terminal-supervisor";
 import { nativeEvent } from "./executor-tool-family";
 import { previewFamilyEvents } from "./preview-family";
+import { installPreviewHostControls, previewHostOrders } from "./preview-actions-control";
+import { previewActionsPage } from "./preview-actions-page";
 
 const pipe = process.env.KRAKA_FIXTURE_PIPE;
 const [verb, ...rest] = process.argv.slice(2);
@@ -54,8 +56,17 @@ if (verb === "--fixture-listener") {
         });
         return new Response(null, { status: 204 });
       }
+      if (url.pathname === "/event") {
+        // The actions page reports each of its DOM events here, in the order they happened.
+        link.send({ kind: "dom", marker, detail: await request.json() });
+        return new Response(null, { status: 204 });
+      }
       const instance = crypto.randomUUID();
       link.send({ kind: "request", marker, path: url.pathname + url.search, instance, cookie });
+      if (url.pathname === "/actions")
+        return new Response(previewActionsPage(marker, color), {
+          headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+        });
       const prime = url.searchParams.get("cookie");
       const facts = JSON.stringify({ path: url.pathname + url.search, instance });
       return new Response(
@@ -88,16 +99,35 @@ addEventListener("resize",report);report();
 } else if (verb === "--fixture-executor") {
   // The fixture family runs this as the attempt's executor process.
   const link = coordinator();
+  // A TCP listener that never returns HTTP. Its two behaviours are chosen by the request, so
+  // what the browser reports does not depend on when a close or a reset reaches it:
+  // - any path: read the whole request head, answer with bytes that are not HTTP, then close;
+  // - a path under /silent: read the whole request head, then neither answer nor close.
+  // A connection that sends no request, such as the browser's spare one, is left alone.
+  const notHttp = new Uint8Array([0x00, 0x01, 0x02, 0x6b, 0x72, 0x0a]);
   let accepted = 0;
-  const server = Bun.listen({
+  let held = 0;
+  const server = Bun.listen<{ head: string; settled: boolean }>({
     hostname: "127.0.0.1",
     port: 0,
     socket: {
       open(socket) {
-        link.send({ kind: "accepted", attempt: rest[0], count: ++accepted });
-        socket.end();
+        socket.data = { head: "", settled: false };
       },
-      data() {},
+      data(socket, chunk) {
+        const state = socket.data;
+        if (state.settled) return;
+        state.head += Buffer.from(chunk).toString("latin1");
+        if (!state.head.includes("\r\n\r\n")) return;
+        state.settled = true;
+        const path = state.head.split(" ", 2)[1] ?? "";
+        if (path.startsWith("/silent")) {
+          link.send({ kind: "held", attempt: rest[0], count: ++held, path });
+          return;
+        }
+        link.send({ kind: "accepted", attempt: rest[0], count: ++accepted, path });
+        socket.end(notHttp);
+      },
     },
   });
   link.send({
@@ -126,7 +156,9 @@ addEventListener("resize",report);report();
       };
       link.send({ kind: "family", event, attempt, tools });
     };
+    const hostOrder = installPreviewHostControls((event) => link.send(event));
     const order = v.variant("op", [
+      ...previewHostOrders,
       v.object({ op: v.literal("stop") }),
       v.object({ op: v.literal("startup"), terminalId: v.string(), command: v.string() }),
       v.object({ op: v.literal("finish"), attempt: AttemptIdSchema, text: v.string() }),
@@ -140,7 +172,8 @@ addEventListener("resize",report);report();
         const terminal = terminals.get(message.terminalId);
         if (!terminal) throw Error("No fixture terminal");
         terminal.write(message.command + "\r");
-      } else nativeEvent(message.attempt, "finish", message.text);
+      } else if (message.op === "finish") nativeEvent(message.attempt, "finish", message.text);
+      else hostOrder(message);
     });
     // Shutdown must not wait for the coordinator to hang up.
     link.socket.unref();
