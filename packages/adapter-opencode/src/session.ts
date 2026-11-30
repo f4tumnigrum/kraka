@@ -329,6 +329,7 @@ export class OpenCodeSessionHandle {
       },
     });
     this.learn(merged.rows);
+    this.promote(merged.rows);
     for (const write of this.writes.values())
       if (!write.committed) {
         const found = await this.findReceipt(write.prompt);
@@ -810,6 +811,7 @@ export class OpenCodeSessionHandle {
         return ok({ kind: "history", rows: v.parse(v.array(json), raw), next: null });
       const rows = this.decoded(raw);
       const execution = this.executions(rows).get(target);
+      let recovered = false;
       // The caller names the delivery and root it recorded for this attempt. Its native user item
       // is derived from that delivery, so later history can attach this attempt's facts again.
       const itemId = deliveryId && v.parse(NativeItemIdSchema, "msg_" + hex(deliveryId));
@@ -826,6 +828,7 @@ export class OpenCodeSessionHandle {
         this.root = target;
         this.learn(rows);
         this.promote(rows);
+        recovered = true;
       }
       // An execution with no persisted end is still running, or its outcome is not known here.
       if (!execution?.end) return ok({ kind: "history", rows: [], next: null });
@@ -847,7 +850,31 @@ export class OpenCodeSessionHandle {
         },
       });
       this.root = target;
+      // A binding recovered after a restart publishes the persisted final bodies, then the end.
+      const bodies: Event[] = [];
+      if (recovered && itemId)
+        for (const row of rows) {
+          if (row.type !== "assistant" || row.parentID !== itemId) continue;
+          for (const part of row.parts ?? []) {
+            const role =
+              part.type === "text" ? "assistant" : part.type === "reasoning" ? "reasoning" : null;
+            if (!role || part.final === false) continue;
+            const key = contentKey(row.id, part.ordinal, role);
+            this.finals.set(key, part.text);
+            bodies.push(
+              this.envelope(JSON.stringify([this.identity, "history", key]), {
+                kind: "contentDelta",
+                attemptId: this.attemptId,
+                itemId: v.parse(NativeItemIdSchema, key),
+                role,
+                text: "",
+                finalText: part.text,
+              }),
+            );
+          }
+        }
       this.pending.unshift(
+        ...bodies,
         this.envelope(JSON.stringify([this.identity, "history-end", target]), {
           kind: "roundEnded",
           attemptId: this.attemptId,

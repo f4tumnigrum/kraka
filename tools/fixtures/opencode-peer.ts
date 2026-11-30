@@ -78,6 +78,12 @@ let models: { id: string; variants: { id: string }[] }[] = [
 let limits: unknown = null,
   integrations: unknown[] = [],
   credentials: unknown[] = [];
+// A service that the environment starts cannot be reached before its probe, so it is seeded here.
+const seed = process.env.PEER_SEED ? JSON.parse(process.env.PEER_SEED) : null;
+if (seed?.models) models = seed.models;
+if (seed?.credentials) credentials = seed.credentials;
+if (seed?.integrations) integrations = seed.integrations;
+if (seed && "limits" in seed) limits = seed.limits;
 const service = crypto.randomUUID();
 const pending = new Set<AbortController>();
 async function note(details: object) {

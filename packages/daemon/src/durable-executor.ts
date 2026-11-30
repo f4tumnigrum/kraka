@@ -1,5 +1,5 @@
 import { recordSessionCost } from "./session-cost";
-import { PermissionModeSchema } from "@kraka/protocol";
+import { MessageSchema, PermissionModeSchema } from "@kraka/protocol";
 import * as v from "valibot";
 
 import type { ExecutorToolHost } from "./executor-tool-host";
@@ -117,7 +117,47 @@ export async function reconcileExecutor(
     if (result.kind !== "ok" || result.value.kind !== "history" || !result.value.rows.length)
       return false;
     const iterator = opened.value.events()[Symbol.asyncIterator]();
-    const event = await iterator.next();
+    let event = await iterator.next();
+    // A recovered binding may publish persisted final bodies ahead of the end it read.
+    const content = turnContent(store, initial, s.reg.instanceId);
+    while (
+      !event.done &&
+      event.value.payload.kind === "contentDelta" &&
+      event.value.payload.finalText !== null &&
+      event.value.payload.attemptId === initial.attempt.attemptId &&
+      matchesAdapterEvent(opened.value, event.value) &&
+      isCurrent()
+    ) {
+      const body = event.value.payload,
+        final = body.finalText;
+      if (body.role === "assistant" && final !== null) {
+        // What this round stored before the restart is the same body or the start of it.
+        const earlier = store.db
+          .query<{ data: string }, [string]>(
+            "SELECT data FROM messages WHERE json_extract(data,'$.roundId')=? AND json_extract(data,'$.author.kind')='executor'",
+          )
+          .all(initial.id)
+          .map((row) => v.parse(MessageSchema, JSON.parse(row.data)))
+          .find((message) => final.startsWith(message.text));
+        if (!earlier) content(body.itemId, body.text, final);
+        else if (earlier.text !== final) {
+          const message = v.parse(MessageSchema, {
+            ...earlier,
+            text: final,
+            version: String(BigInt(earlier.version) + 1n),
+          });
+          store.db.transaction(() => {
+            store.db.run("INSERT OR REPLACE INTO messages VALUES(?,?)", [
+              message.id,
+              JSON.stringify(message),
+            ]);
+            store.sync.record([{ objectType: "message", value: message }]);
+          })();
+          store.sync.notify();
+        }
+      }
+      event = await iterator.next();
+    }
     if (event.done || !matchesAdapterEvent(opened.value, event.value) || !isCurrent()) return false;
     const p = event.value.payload;
     if (

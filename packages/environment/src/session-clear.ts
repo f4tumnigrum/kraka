@@ -188,6 +188,7 @@ async function performClear(
         publish(unknown());
         return;
       }
+      await store.services.context.bindingCommitHeld?.(operation.deliveryId);
       const bindings = new SessionBindings(store, channel.context, () => save(store, next.value));
       if (
         !(await bindings.replace(prior, {

@@ -36,7 +36,7 @@ export const peerNote = v.object({
   database: v.optional(v.string()),
 });
 export type PeerNote = v.InferOutput<typeof peerNote>;
-type Hold = { match: (note: PeerNote) => boolean; gate: Promise<void> };
+type Hold = { match: (note: PeerNote) => boolean; gate: Promise<void>; open: () => void };
 /** The control endpoint a peer reports to. A held note keeps its native request unanswered. */
 export function peerControl() {
   const journal = new Journal<PeerNote>();
@@ -53,13 +53,20 @@ export function peerControl() {
       return new Response("ok");
     },
   });
+  /** Releases every held native request. Nothing is held afterwards. */
+  const release = () => {
+    draining = true;
+    for (const hold of holds) hold.open();
+    holds.clear();
+  };
   return {
     journal,
     url: server.url.href,
+    release,
     /** Holds every later note the predicate accepts until the returned function runs. */
     hold(match: (note: PeerNote) => boolean) {
       const gate = Promise.withResolvers<void>();
-      const hold = { match, gate: gate.promise };
+      const hold = { match, gate: gate.promise, open: gate.resolve };
       const since = journal.items.length;
       holds.add(hold);
       return {
@@ -71,17 +78,27 @@ export function peerControl() {
       };
     },
     async close() {
-      draining = true;
-      for (const hold of holds) hold.match = () => false;
+      release();
       await server.stop(true);
     },
   };
 }
 const peerPath = join(import.meta.dir, "opencode-peer.ts");
 type Fields = Record<string, unknown>;
+type PeerClient = ReturnType<typeof connectPeer>;
+const clients = new Map<string, PeerClient>();
+/** One client per running peer, so native event IDs stay unique for that peer's lifetime. */
+export function peerClient(url: string): PeerClient {
+  const known = clients.get(url);
+  if (known) return known;
+  const created = connectPeer(url);
+  clients.set(url, created);
+  return created;
+}
+// Event IDs are unique across every peer of this process, including one restarted on its address.
+let seq = 0;
 /** Emits native frames and sets native state on one running peer. */
-export function peerClient(url: string) {
-  let seq = 0;
+function connectPeer(url: string) {
   const emitted = new Map<string, object>();
   const control = async (suffix: string, body?: unknown) => {
     const response = await fetch(
