@@ -1,6 +1,6 @@
 import { recordSessionCost } from "./session-cost";
 import { workflowStopEndpoint } from "./workflow-stops";
-import { PermissionModeSchema } from "@kraka/protocol";
+import { MessageSchema, PermissionModeSchema } from "@kraka/protocol";
 import * as v from "valibot";
 
 import type { ExecutorToolHost } from "./executor-tool-host";
@@ -29,6 +29,7 @@ import {
   advanceQueue,
   type FirstSendStore,
   type AdapterAttachment,
+  type ExecutorSession,
   type FrozenDelivery,
   type RoundReport,
   type ThreadSessionBinding,
@@ -74,6 +75,11 @@ export async function reconcileExecutor(
   s: ExecutorSelection,
   isCurrent: () => boolean,
   stops: OrdinaryStops,
+  /**
+   * Offered the resumed session when history holds no end for the root. Returning true takes the
+   * session over: it stays open and the caller continues the same attempt on it.
+   */
+  reattach?: (session: ExecutorSession) => boolean,
 ) {
   const phase = initial.attempt.phase,
     prior = savedBinding(store, initial.threadId);
@@ -97,6 +103,7 @@ export async function reconcileExecutor(
     initial.attempt.attemptId,
   );
   if (opened.kind !== "ok") return false;
+  let kept = false;
   try {
     const original = frozenInput(store, initial.attempt.deliveryId)?.target;
     if (
@@ -115,10 +122,54 @@ export async function reconcileExecutor(
         target: root.id,
       },
     );
-    if (result.kind !== "ok" || result.value.kind !== "history" || !result.value.rows.length)
+    if (result.kind !== "ok" || result.value.kind !== "history") return false;
+    if (!result.value.rows.length) {
+      // The execution has no recorded end. It may still be running on a service that outlived us.
+      if (isCurrent() && reattach?.(opened.value)) kept = true;
       return false;
+    }
     const iterator = opened.value.events()[Symbol.asyncIterator]();
-    const event = await iterator.next();
+    let event = await iterator.next();
+    // A recovered binding may publish persisted final bodies ahead of the end it read.
+    const content = turnContent(store, initial, s.reg.instanceId);
+    while (
+      !event.done &&
+      event.value.payload.kind === "contentDelta" &&
+      event.value.payload.finalText !== null &&
+      event.value.payload.attemptId === initial.attempt.attemptId &&
+      matchesAdapterEvent(opened.value, event.value) &&
+      isCurrent()
+    ) {
+      const body = event.value.payload,
+        final = body.finalText;
+      if (body.role === "assistant" && final !== null) {
+        // What this round stored before the restart is the same body or the start of it.
+        const earlier = store.db
+          .query<{ data: string }, [string]>(
+            "SELECT data FROM messages WHERE json_extract(data,'$.roundId')=? AND json_extract(data,'$.author.kind')='executor'",
+          )
+          .all(initial.id)
+          .map((row) => v.parse(MessageSchema, JSON.parse(row.data)))
+          .find((message) => final.startsWith(message.text));
+        if (!earlier) content(body.itemId, body.text, final);
+        else if (earlier.text !== final) {
+          const message = v.parse(MessageSchema, {
+            ...earlier,
+            text: final,
+            version: String(BigInt(earlier.version) + 1n),
+          });
+          store.db.transaction(() => {
+            store.db.run("INSERT OR REPLACE INTO messages VALUES(?,?)", [
+              message.id,
+              JSON.stringify(message),
+            ]);
+            store.sync.record([{ objectType: "message", value: message }]);
+          })();
+          store.sync.notify();
+        }
+      }
+      event = await iterator.next();
+    }
     if (event.done || !matchesAdapterEvent(opened.value, event.value) || !isCurrent()) return false;
     const p = event.value.payload;
     if (
@@ -144,7 +195,7 @@ export async function reconcileExecutor(
     stops.ended(initial.attempt.attemptId);
     return evidence.kind === "ok";
   } finally {
-    await opened.value.close("finished");
+    if (!kept) await opened.value.close("finished");
   }
 }
 export async function dispatchExecutor(
@@ -161,11 +212,24 @@ export async function dispatchExecutor(
   quota?: import("./account-quota").AccountQuota,
   usageCommitted?: (thread: Round["threadId"], round: Round["id"]) => void,
   toolHost?: ExecutorToolHost,
+  /**
+   * A session resumed on the service that still runs this attempt's root. The same attempt and
+   * delivery continue on it: nothing is claimed and no input is written again.
+   */
+  resumed?: ExecutorSession,
 ) {
   const thread = readThread(store.db, initial.threadId),
     message = readMessage(store.db, initial.messageId);
   if (!thread || !message) throw Error("Missing committed executor input");
-  if (initial.attempt.phase.kind !== "filed" || initial.attempt.phase.gate !== "eligible") return;
+  const entry = initial.attempt.phase;
+  const seenRoot =
+    entry.kind === "unobserved" && entry.seen.kind === "root" ? entry.seen.root : null;
+  const original = resumed ? frozenInput(store, initial.attempt.deliveryId)?.target : undefined;
+  if (resumed ? !seenRoot || !original : entry.kind !== "filed" || entry.gate !== "eligible") {
+    await resumed?.close("restart");
+    return;
+  }
+  if (resumed) prepared = { opened: { kind: "ok", value: resumed }, installed: true };
   const { reg, snapshot } = selection;
   const { attemptId, deliveryId } = initial.attempt,
     roundId = initial.id,
@@ -175,7 +239,8 @@ export async function dispatchExecutor(
   let binding: ThreadSessionBinding | null = null;
   function report(event: RoundReport) {
     if (!binding) throw Error("Unbound executor delivery");
-    const result = recordInputEvidence(store, binding, event);
+    // Evidence of a continued attempt is recorded against the delivery as it was frozen.
+    const result = recordInputEvidence(store, original ?? binding, event);
     if (result.kind === "rejected") throw Error(result.reason);
   }
   const failed = (reason: string, message: string | null, resetAt: number | null = null) => {
@@ -265,7 +330,7 @@ export async function dispatchExecutor(
         : "submitTextInput";
     const capability = snapshot.matrix[wanted].kind === "native" ? wanted : "submitTextInput";
     const carriers =
-      capability === "submitTextInput"
+      capability === "submitTextInput" || resumed
         ? []
         : attachmentCarriers(store, thread.id, message.attachments);
     if (!carriers) return failed("invalidState", "Attachment is no longer available");
@@ -293,19 +358,24 @@ export async function dispatchExecutor(
       nativeSessionId: sessionId,
       context: selection.probe.bindingContext,
     };
-    const claim = store.db.transaction(() => {
-      if (!Bun.deepEquals(savedBinding(store, thread.id), previous))
-        return { kind: "rejected" } as const;
-      const claim = claimNext(store, thread.id, delivery, selection.probe.declaration.input);
-      if (
-        claim.kind === "ok" &&
-        !prepared?.installed &&
-        !replaceBinding(store, previous, nextBinding, legacy?.epoch)
-      )
-        throw Error("executor binding changed");
-      return claim;
-    })();
-    if (claim.kind === "rejected") return;
+    const claim = resumed
+      ? null
+      : store.db.transaction(() => {
+          if (!Bun.deepEquals(savedBinding(store, thread.id), previous))
+            return { kind: "rejected" } as const;
+          const claim = claimNext(store, thread.id, delivery, selection.probe.declaration.input);
+          if (
+            claim.kind === "ok" &&
+            !prepared?.installed &&
+            !replaceBinding(store, previous, nextBinding, legacy?.epoch)
+          )
+            throw Error("executor binding changed");
+          return claim;
+        })();
+    if (claim?.kind === "rejected") return;
+    // A continued attempt is working again before anything is installed for it. Its tool grant
+    // and its requests are valid only for an attempt whose root is being observed.
+    if (resumed && seenRoot) report({ kind: "rootStarted", ...ticket, root: seenRoot });
     revokeTools = await toolHost?.install(session, binding, initial, selection);
     if (reg.family === "acp" || reg.family === "opencode") {
       const current = readRound(store.db, roundId);
@@ -362,14 +432,14 @@ export async function dispatchExecutor(
       () => isCurrent() && !signal.aborted,
     );
     if (workflowStops) store.services.workflows.live.set(attemptId, workflowStops);
-    await store.captures.before(initial);
+    if (!resumed) await store.captures.before(initial);
     signal.throwIfAborted();
     if (!isCurrent() || store.directory(thread) !== cwd)
       return failed("invalidState", "Directory changed before delivery");
     const childSession = store.services.childTransfers.byRound(initial.id);
     const events = session.events()[Symbol.asyncIterator]();
     const activeBinding = binding;
-    const nextEvent = async () => {
+    const read = async () => {
       let next = await events.next();
       while (!next.done && next.value.payload.kind === "sessionObservation") {
         recordAdapterActivity(store.sync, activeBinding, roundId, next.value, null);
@@ -377,46 +447,74 @@ export async function dispatchExecutor(
       }
       return next;
     };
+    let primed: ReturnType<typeof read> | null = null;
+    const nextEvent = () => {
+      const pending = primed ?? read();
+      primed = null;
+      return pending;
+    };
     const first = nextEvent();
     void first.catch(() => {});
-    const written = await session.invoke(
-      { capabilityVersion: snapshot.version, support },
-      {
-        kind: "deliverInput",
-        capability,
-        ...ticket,
-        input: claim.value.input,
-        ...(carriers.length && { carriers }),
-      },
-    );
-    if (written.kind === "rejected")
-      return failed(written.reason, written.message, written.resetAt);
-    if (
-      written.value.kind === "service" &&
-      Bun.deepEquals(written.value.result, { disposition: "handled" })
-    ) {
-      report({ kind: "handled", ...ticket, at: Date.now() });
-      return;
-    }
-    if (written.value.kind !== "written" || written.value.deliveryId !== deliveryId)
-      throw new Error("Unmatched delivery");
-    report({ kind: "written", ...ticket, at: Date.now() });
-    const pendingRoot = session.view.pendingRoot?.();
-    const stopSupport = snapshot.matrix.stopRound;
-    if (pendingRoot && stopSupport.kind === "native")
-      stops.endpoints.set(attemptId, {
-        root: pendingRoot,
-        interrupt: async (id) =>
-          (
-            await session.invoke(
-              { capabilityVersion: snapshot.version, support: stopSupport },
-              { kind: "stop", capability: "stopRound", deliveryId: id, attemptId },
-            )
-          ).kind === "ok",
-        inspect: async () => {},
-      });
     let root: import("@kraka/protocol").NativeRootTurnId | null = null;
-    let next = await first;
+    let next: Awaited<ReturnType<typeof read>>;
+    if (!claim) {
+      if (!seenRoot) throw Error("Missing observed root");
+      // The root this attempt had already started is observed again, on the resumed session.
+      primed = first;
+      next = {
+        done: false,
+        value: {
+          ...instance,
+          sessionId,
+          epoch: session.epoch,
+          eventId: JSON.stringify(["reattached", attemptId, session.epoch]),
+          payload: {
+            kind: "roundStarted",
+            attemptId,
+            nativeRootTurnId: seenRoot.id,
+            at: seenRoot.beganAt,
+          },
+        },
+      };
+    } else {
+      const written = await session.invoke(
+        { capabilityVersion: snapshot.version, support },
+        {
+          kind: "deliverInput",
+          capability,
+          ...ticket,
+          input: claim.value.input,
+          ...(carriers.length && { carriers }),
+        },
+      );
+      if (written.kind === "rejected")
+        return failed(written.reason, written.message, written.resetAt);
+      if (
+        written.value.kind === "service" &&
+        Bun.deepEquals(written.value.result, { disposition: "handled" })
+      ) {
+        report({ kind: "handled", ...ticket, at: Date.now() });
+        return;
+      }
+      if (written.value.kind !== "written" || written.value.deliveryId !== deliveryId)
+        throw new Error("Unmatched delivery");
+      report({ kind: "written", ...ticket, at: Date.now() });
+      const pendingRoot = session.view.pendingRoot?.();
+      const stopSupport = snapshot.matrix.stopRound;
+      if (pendingRoot && stopSupport.kind === "native")
+        stops.endpoints.set(attemptId, {
+          root: pendingRoot,
+          interrupt: async (id) =>
+            (
+              await session.invoke(
+                { capabilityVersion: snapshot.version, support: stopSupport },
+                { kind: "stop", capability: "stopRound", deliveryId: id, attemptId },
+              )
+            ).kind === "ok",
+          inspect: async () => {},
+        });
+      next = await first;
+    }
     while (!next.done) {
       const event = next.value,
         p = event.payload;
@@ -749,7 +847,7 @@ export async function dispatchExecutor(
       store.services.context.detach(endpoint);
       store.services.context.live.delete(thread.id);
     }
-    todos.close();
+    todos.close(signal.aborted);
     signal.removeEventListener("abort", release);
     await (closing ?? session.close("finished"));
   }

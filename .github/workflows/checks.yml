@@ -276,6 +276,27 @@ jobs:
           path: ${{ runner.temp }}/pi-rpc-turn.xml
           if-no-files-found: error
 
+      - name: Verify four OpenCode history recovery cases
+        shell: python
+        run: |
+          import os, pathlib, xml.etree.ElementTree as ET
+          root = ET.parse(pathlib.Path(os.environ["RUNNER_TEMP"]) / "opencode-history-recovery.xml")
+          cases = root.findall(".//testcase")
+          expected = ["1. Recover the attached service (J-2.4, J-6.5)",
+                      "2. Recover an owned service",
+                      "3. History can promote an old observation",
+                      "4. Recover a compact result and clear (S-THREAD-029)"]
+          assert sorted(c.get("name") for c in cases) == expected
+          assert all(c.find(tag) is None for c in cases for tag in ("skipped", "failure", "error"))
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: opencode-history-recovery-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/opencode-history-recovery.xml
+            ${{ runner.temp }}/opencode-history-recovery.log
+          if-no-files-found: error
+
       - name: Test the rest of the workspace
         shell: bash
         run: |

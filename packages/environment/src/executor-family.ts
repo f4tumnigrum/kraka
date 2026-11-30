@@ -40,6 +40,11 @@ type SessionView = {
   childIdentity?(): import("./process-owner").ChildIdentity | null;
   pendingRoot?(): import("@kraka/protocol").NativeRootTurnId | null;
   requestOpen?(id: NativeRequestId): boolean;
+  /**
+   * Identity of an external service that keeps running, with its waiting requests, across a
+   * restart of this environment. Null or absent when requests end with this process.
+   */
+  service?(): string | null;
   update?(payload: AdapterEventPayload, target: Target): ExecutorTurnUpdate | null;
   interrupted?(): { reason: string; message: string };
 };
@@ -117,6 +122,7 @@ export function bindExecutorAdapter<F extends AdapterFamily, H extends object>(
               adapter,
               { ...declaration, family: instance.family },
               info.requestOpen,
+              info.service,
             ),
         },
       };
