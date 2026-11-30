@@ -234,8 +234,14 @@ test("2. The current executor can stop its workflow", async () => {
     // The same command reads back its first receipt.
     expect(await call(target(t, ids.first), stopId)).toEqual(receipt);
     f.control.command(session, "stopped", { taskId: ids.first.id });
-    const stopped = await f.workflows(0, t.threadId, t.attemptId, (a) =>
-      coordinator(a, ids.first.id).members.some((m) => m.state === "stopped"),
+    // The stop's own receipt and the run's notification are committed in either order.
+    const stopped = await f.workflows(
+      0,
+      t.threadId,
+      t.attemptId,
+      (a) =>
+        coordinator(a, ids.first.id).members.some((m) => m.state === "stopped") &&
+        coordinator(a, ids.first.id).stop?.delivery.kind === "accepted",
     );
     expect(coordinator(stopped, ids.first.id)).toMatchObject({
       state: "stopped",
@@ -364,6 +370,11 @@ test("3. SDK history and context changes", async () => {
     expect((await part("dialogue")).progress.dialogue).toMatchObject({ kind: "succeeded" });
     expect((await part("files")).progress.files).toEqual({ kind: "notRequested" });
     // One CLI start named the entry the conversation was cut back to.
+    await f.control.where(
+      "boot",
+      session,
+      (boot) => !!boot && typeof boot === "object" && "resumeAt" in boot && boot.resumeAt !== null,
+    );
     expect(
       f.control
         .details("boot", session)
