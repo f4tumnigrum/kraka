@@ -154,6 +154,7 @@ async function performClear(
         capability: "clearSession",
         action: "clear",
         target: null,
+        threadId: operation.threadId,
         deliveryId: operation.deliveryId,
       }).then((r) =>
         r?.kind === "contextOperation" && r.result.state.kind !== "accepted" ? r.result : observed,
@@ -187,6 +188,7 @@ async function performClear(
         publish(unknown());
         return;
       }
+      await store.services.context.bindingCommitHeld?.(operation.deliveryId);
       const bindings = new SessionBindings(store, channel.context, () => save(store, next.value));
       if (
         !(await bindings.replace(prior, {

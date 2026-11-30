@@ -1,10 +1,11 @@
 import { parseArgs } from "node:util";
 import { resolve } from "node:path";
-import { terminalClient, detachTerminal } from "@kraka/cli-client";
+import { terminalClient, detachTerminal, requestTerminal } from "@kraka/cli-client";
 import { readInstancePublication } from "@kraka/environment";
 import { EnvironmentIdSchema } from "@kraka/protocol";
 import * as v from "valibot";
-export const run = (kind: "open" | "list" | "attach" | "detach") => async (args: string[]) => {
+type Kind = "open" | "list" | "attach" | "detach" | "control" | "write" | "resize";
+export const run = (kind: Kind) => async (args: string[]) => {
   const { values } = parseArgs({
     args,
     allowPositionals: false,
@@ -18,12 +19,35 @@ export const run = (kind: "open" | "list" | "attach" | "detach") => async (args:
       cols: { type: "string" },
       rows: { type: "string" },
       "command-id": { type: "string" },
+      lease: { type: "string" },
+      bytes: { type: "string" },
+      text: { type: "string" },
       json: { type: "boolean" },
     },
   });
   if (kind === "detach") {
     await detachTerminal(values.subscription ?? "");
     console.log(JSON.stringify({ kind: "detached", subscriptionId: values.subscription }));
+    return;
+  }
+  if (kind === "control" || kind === "write" || kind === "resize") {
+    // The attach process owns the viewer, so it signs these on its connection.
+    const commandId = values["command-id"];
+    const receipt = await requestTerminal(
+      values.subscription ?? "",
+      kind === "control"
+        ? { kind, commandId }
+        : kind === "write"
+          ? {
+              kind,
+              commandId,
+              lease: values.lease ?? "",
+              bytes: values.bytes ?? Buffer.from(values.text ?? "").toString("base64"),
+            }
+          : { kind, commandId, cols: Number(values.cols), rows: Number(values.rows) },
+    );
+    console.log(JSON.stringify(receipt));
+    if (receipt.kind !== "accepted") process.exitCode = 1;
     return;
   }
   const path = values["state-dir"] ?? process.env.KRAKA_STATE_DIR;

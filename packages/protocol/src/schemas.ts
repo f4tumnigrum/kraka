@@ -22,6 +22,7 @@ import { RouteDiagnosticSchema } from "./route-diagnostics";
 import { contextOperationSchemas } from "./context-operations";
 import { timelineSchemas } from "./timeline";
 import { toolActivitySchemas } from "./tool-activity";
+import { workflowSchemas } from "./workflows";
 import {
   AppSourceSchema,
   AppActionSchema,
@@ -180,6 +181,7 @@ import {
   BranchViewSchema,
 } from "./git-branches";
 import { forgeSchemas } from "./forge";
+import { forgePullSchemas } from "./forge-pulls";
 import {
   ReleaseVersionSchema,
   UpgradeViewSchema,
@@ -209,6 +211,7 @@ export const protocolSchemas = {
   ...contextOperationSchemas,
   ...timelineSchemas,
   ...toolActivitySchemas,
+  ...workflowSchemas,
   RouteDiagnostic: RouteDiagnosticSchema,
   RoundEndTimeEvidence: RoundEndTimeEvidenceSchema,
   PrivateSecretRequest: PrivateSecretRequestSchema,
@@ -269,6 +272,7 @@ export const protocolSchemas = {
   UpgradeRequest: UpgradeRequestSchema,
   UpgradeView: UpgradeViewSchema,
   ...forgeSchemas,
+  ...forgePullSchemas,
   ...checkpointSchemas,
   ...terminalSchemas,
   ...forgeIssueSchemas,

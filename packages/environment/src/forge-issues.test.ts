@@ -107,7 +107,14 @@ async function open(dir: string, repositories: PeerRepository[]) {
         return { kind: "repositoryChanged", repository: bound };
       return {
         kind: "completed",
-        value: await read({ accountId: "10", repository: bound, request }),
+        value: await read({
+          accountId: "10",
+          login: "owner",
+          repository: bound,
+          remote: { name: "origin", host: bound.host, owner: "kraka", repository: "issues" },
+          push: null,
+          request,
+        }),
       };
     },
   };

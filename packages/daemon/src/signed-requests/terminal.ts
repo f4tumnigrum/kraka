@@ -1,6 +1,7 @@
 import type { CommandReceipt, FlowPeer, SubscriptionId, PermissionItem } from "@kraka/protocol";
 import { terminalSupervisor, sameTerminal, addressOf } from "../terminal-supervisor";
 import { TerminalViewer } from "../terminal-viewer";
+import { recheckTerminalControl, terminalInputs } from "../terminal-input";
 import type { Handler, RequestContext } from "./context";
 type TerminalMethod =
   | "terminal.open"
@@ -18,6 +19,7 @@ export function recheckTerminals(peer: FlowPeer, allows: RequestContext["allows"
   for (const { viewer } of connections.get(peer)?.values() ?? [])
     if (!allows(viewer.open.threadId, "thread.view") || !allows(viewer.open.threadId, "term.view"))
       viewer.end("authorizationRevoked");
+  recheckTerminalControl(peer, allows);
 }
 export const terminal: Handler<TerminalMethod> = (m, c) => {
   const { threadId } = m.payload,
@@ -102,9 +104,11 @@ export const terminal: Handler<TerminalMethod> = (m, c) => {
       c.gitStatus.has(subscriptionId)
     )
       return reject("invalidState");
+    const inputs = terminalInputs(c.store);
     const view = new TerminalViewer(open, session, sup.log, c.peer, c.wake, () => {
       sup.listeners.delete(listen);
       views.delete(subscriptionId);
+      inputs.detached(open);
       sup.emit({ kind: "viewerDetached", address: addressOf(open) });
     });
     const listen: Parameters<typeof sup.listeners.add>[0] = (e) => {
@@ -120,6 +124,11 @@ export const terminal: Handler<TerminalMethod> = (m, c) => {
     c.peer.control(bound);
     c.peer.control({ kind: "terminal.state", session, subscriptionId });
     view.snapshot();
+    inputs.attached(
+      { peer: c.peer, wake: c.wake, environmentSessionId: c.session.environmentSessionId },
+      open,
+      commandId,
+    );
     return;
   }
   if (!owned || !sameTerminal(owned.viewer.open, m.payload)) return reject("invalidState");

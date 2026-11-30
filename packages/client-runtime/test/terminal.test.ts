@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import * as v from "valibot";
 import {
+  CommandIdSchema,
   TerminalGapSchema,
   TerminalAddressSchema,
   TerminalOffsetSchema,
@@ -8,7 +9,7 @@ import {
   ContentTransferIdSchema,
   SubscriptionIdSchema,
 } from "@kraka/protocol";
-import { advanceTerminalCursor } from "../src";
+import { advanceTerminalCursor, readTerminalInput } from "../src";
 const addr = v.parse(TerminalAddressSchema, {
   terminalId: "terminal",
   threadId: "thread",
@@ -117,4 +118,51 @@ test("detach releases only its viewer", () => {
     kind: "ok",
     value: { next: "7" },
   });
+});
+
+test("an input receipt settles its own command and leaves the installed cursor where output put it", () => {
+  const commandId = v.parse(CommandIdSchema, "write");
+  const cursor = { ...viewer, next: pos("12") };
+  const write = { ...addr, commandId };
+  const receipt = (outcome: "accepted" | "confirmed" | "unknown", at = addr, id = commandId) => ({
+    kind: "accepted" as const,
+    commandId,
+    result: {
+      kind: "terminalInput" as const,
+      receipt: { ...at, commandId: id, outcome },
+    },
+  });
+  expect(readTerminalInput(write, receipt("confirmed"))).toEqual({
+    kind: "settled",
+    outcome: "confirmed",
+  });
+  expect(readTerminalInput(write, receipt("unknown"))).toEqual({
+    kind: "settled",
+    outcome: "unknown",
+  });
+  expect(
+    readTerminalInput(
+      write,
+      receipt("confirmed", { ...addr, generation: v.parse(TerminalGenerationSchema, "2") }),
+    ),
+  ).toEqual({ kind: "mismatched" });
+  expect(
+    readTerminalInput(write, receipt("confirmed", addr, v.parse(CommandIdSchema, "other"))),
+  ).toEqual({ kind: "mismatched" });
+  expect(
+    readTerminalInput(write, { kind: "rejected", commandId, failure: { kind: "invalidState" } }),
+  ).toMatchObject({ kind: "rejected", receipt: { failure: { kind: "invalidState" } } });
+  expect(cursor.next).toBe(pos("12"));
+  const echo = {
+    ...viewer,
+    kind: "terminal.output" as const,
+    from: pos("12"),
+    to: pos("15"),
+    content: bytes,
+  };
+  expect(advanceTerminalCursor(cursor, echo, 3n)).toMatchObject({
+    kind: "ok",
+    value: { next: "15" },
+  });
+  expect(advanceTerminalCursor({ ...cursor, next: pos("15") }, echo, 3n).kind).toBe("duplicate");
 });
