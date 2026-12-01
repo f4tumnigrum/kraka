@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join, posix, resolve } from "node:path";
 import { importSpecifiers } from "./check-boundaries";
+import { codeOnly } from "./check-test-timeouts";
 import { repositoryRoot } from "../fixtures/shared/repository";
 
 // How a package lays out its src/ directory. A package that is not listed here is not checked.
@@ -15,6 +16,16 @@ export type PackageLayout = {
   domains: readonly string[];
   /** "perDomain": each domain directory has an index.ts that lists its public names. */
   barrels: "perDomain" | "none";
+  /**
+   * How the root entry src/index.ts is written, when it is not what `barrels` implies.
+   * By default a "perDomain" package has only `export * from "./<domain>"` there, and a "none"
+   * package only named exports (`export { a } from "./x"`, `export type { T } from "./x"`).
+   * - "modules": the top level of src/ is one file per domain, and each such file is already
+   *   that domain's public list. The entry may `export *` from a root file or a listed domain,
+   *   and may name exports where a file holds more than it wants public.
+   * - "program": the entry is a main program, not a list of exports, and is not judged.
+   */
+  entry?: "modules" | "program";
 };
 
 export const packageLayouts: readonly PackageLayout[] = [
@@ -26,6 +37,8 @@ export const packageLayouts: readonly PackageLayout[] = [
     domains: ["host", "connection", "executor", "work", "preview", "terminal"],
     // The package exports five names, so its domains have no index files.
     barrels: "none",
+    // src/index.ts is the command line of the kraka executable.
+    entry: "program",
   },
   {
     package: "environment",
@@ -125,6 +138,9 @@ export const packageLayouts: readonly PackageLayout[] = [
     ],
     domains: ["requests", "wire"],
     barrels: "none",
+    // One schema file per domain at the top level: the entry re-exports each whole, and names
+    // the exports of instance-login, which holds three names that stay private.
+    entry: "modules",
   },
 ];
 
@@ -139,6 +155,39 @@ export const registryDirectories: readonly string[] = [
 ];
 
 const indexFile = /(?:^|\/)index\.tsx?$/;
+
+// An export of names from another file: `export * from`, `export * as n from`,
+// `export { a, b } from`, each optionally `export type`. Matched on code with string contents
+// blanked, so the specifier is read back from the source by position.
+const exportFrom =
+  /\bexport\s+(?:type\s+)?(\*(?:\s+as\s+\w+)?|\{[^}]*\})\s*from\s*(["'])( *)\2\s*;?/g;
+
+/**
+ * Reads an entry file as a list of exports. `other` is the line of the first thing in the
+ * file that is not an export from another file (an import, a declaration, a statement), or
+ * null when there is none.
+ */
+export function entryExports(source: string): {
+  exports: { star: boolean; specifier: string; line: number }[];
+  other: number | null;
+} {
+  const code = codeOnly(source);
+  const exports: { star: boolean; specifier: string; line: number }[] = [];
+  let rest = code;
+  for (const match of code.matchAll(exportFrom)) {
+    const start = match.index ?? 0;
+    const end = start + match[0].length;
+    const close = code.lastIndexOf(match[2] ?? '"', end - 1);
+    exports.push({
+      star: (match[1] ?? "").startsWith("*"),
+      specifier: source.slice(close - (match[3]?.length ?? 0), close),
+      line: source.slice(0, start).split("\n").length,
+    });
+    rest = rest.slice(0, start) + " ".repeat(end - start) + rest.slice(end);
+  }
+  const leftover = rest.search(/\S/);
+  return { exports, other: leftover === -1 ? null : source.slice(0, leftover).split("\n").length };
+}
 
 /**
  * Checks one package. `files` maps each file of the package, as a path from the package
@@ -173,6 +222,54 @@ export function findLayoutViolations(
     for (const domain of layout.domains)
       if (!(`src/${domain}/index.ts` in files))
         violations.push(`${at}/src/${domain}/ has no index.ts.`);
+
+  // An entry file is a list of exports and nothing else, so that what a package makes public is
+  // read off one file per level. Where names are listed, `export *` would hide them again.
+  const listsNames = (path: string, what: string) => {
+    const source = files[path];
+    if (source === undefined) return;
+    const { exports, other } = entryExports(source);
+    if (other !== null)
+      violations.push(
+        `${at}/${path}:${other} is not an export from another file. ${what} holds only export statements.`,
+      );
+    for (const item of exports)
+      if (item.star)
+        violations.push(
+          `${at}/${path}:${item.line} uses export * from ${item.specifier}. ${what} lists each exported name.`,
+        );
+  };
+  const style = layout.entry ?? (layout.barrels === "perDomain" ? "domains" : "named");
+  const root = files["src/index.ts"];
+  if (style === "named")
+    listsNames("src/index.ts", "The root entry of a package without domain indexes");
+  else if (root !== undefined && style !== "program") {
+    const { exports, other } = entryExports(root);
+    if (other !== null)
+      violations.push(
+        `${at}/src/index.ts:${other} is not an export from another file. The root entry holds only export statements.`,
+      );
+    const wholes = new Set([
+      ...layout.domains.map((domain) => `./${domain}`),
+      ...(style === "modules"
+        ? layout.rootFiles.map((file) => `./${file.replace(/\.tsx?$/, "")}`)
+        : []),
+    ]);
+    for (const item of exports) {
+      if (item.star && !wholes.has(item.specifier))
+        violations.push(
+          style === "domains"
+            ? `${at}/src/index.ts:${item.line} uses export * from ${item.specifier}, which is not a listed domain.`
+            : `${at}/src/index.ts:${item.line} uses export * from ${item.specifier}, which is neither a listed root file nor a listed domain.`,
+        );
+      if (!item.star && style === "domains")
+        violations.push(
+          `${at}/src/index.ts:${item.line} names exports from ${item.specifier}. The root entry of a package with domain indexes has only export * from "./<domain>"; list the name in the domain's index.ts.`,
+        );
+    }
+  }
+  if (layout.barrels === "perDomain")
+    for (const domain of layout.domains) listsNames(`src/${domain}/index.ts`, "A domain index");
 
   // Inside a package, code imports the module file. Index files are for other packages, and
   // going through one from inside is how import cycles start. The package root index is the one

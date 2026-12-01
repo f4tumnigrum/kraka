@@ -7,6 +7,7 @@ import {
   checkLayouts,
   type DirectoryLayout,
   directoryLayouts,
+  entryExports,
   findDirectoryViolations,
   type PackageLayout,
   packageLayouts,
@@ -37,6 +38,10 @@ const layout: PackageLayout = {
   domains: ["store", "thread"],
   barrels: "perDomain",
 };
+
+// The root entry of a package without domain indexes: every name, from its module file.
+const namedRoot =
+  'export { openStore } from "./store/store";\nexport { queue } from "./thread/queue";\n';
 
 // A package that follows every rule. Each failing case below changes one thing in it.
 const sound: Record<string, string> = {
@@ -84,7 +89,11 @@ test("src/ holds only the listed root files", async () => {
 });
 
 test("a directory under src/ is a listed domain or a registry directory", async () => {
-  const root = await sample({ ...sound, "src/misc/helper.ts": "export const helper = 1;\n" });
+  const root = await sample({
+    ...sound,
+    "src/index.ts": namedRoot,
+    "src/misc/helper.ts": "export const helper = 1;\n",
+  });
   expect(await checkLayouts(root, [{ ...layout, barrels: "none" }])).toEqual([
     "packages/sample/src/misc/ is neither a listed domain nor a registry directory.",
   ]);
@@ -98,14 +107,11 @@ test("a directory under src/ is a listed domain or a registry directory", async 
 
 test("with barrels per domain, each domain directory has an index.ts", async () => {
   const { "src/thread/index.ts": _dropped, ...withoutIndex } = sound;
-  const root = await sample({
-    ...withoutIndex,
-    "src/index.ts": 'export * from "./store";\nexport { queue } from "./thread/queue";\n',
-  });
-  expect(await checkLayouts(root, [layout])).toEqual([
+  expect(await checkLayouts(await sample(withoutIndex), [layout])).toEqual([
     "packages/sample/src/thread/ has no index.ts.",
   ]);
-  expect(await checkLayouts(root, [{ ...layout, barrels: "none" }])).toEqual([]);
+  const flat = await sample({ ...withoutIndex, "src/index.ts": namedRoot });
+  expect(await checkLayouts(flat, [{ ...layout, barrels: "none" }])).toEqual([]);
 });
 
 test("a file inside the package does not import one of its index files", async () => {
@@ -159,6 +165,7 @@ test("the root index imports domain indexes, and nothing else may", async () => 
       'export * from "./store";\nexport * from "./thread";\nexport * from "./commands";\n',
   });
   expect(await checkLayouts(root, [layout])).toEqual([
+    "packages/sample/src/index.ts:3 uses export * from ./commands, which is not a listed domain.",
     "packages/sample/src/index.ts:3 imports ./commands, which is packages/sample/src/commands/index.ts. Import the module file itself; an index file is for other packages.",
   ]);
 });
@@ -223,5 +230,122 @@ describe("directories outside the packages", () => {
     } finally {
       await rm(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe("entry files list exports and nothing else", () => {
+  const flat: PackageLayout = { ...layout, barrels: "none" };
+  const flatFiles: Record<string, string> = { ...sound, "src/index.ts": namedRoot };
+  const violations = async (files: Record<string, string>, entry: PackageLayout) =>
+    (await checkLayouts(await sample(files), [entry])).map((violation) =>
+      violation.split(" ").slice(0, 5).join(" "),
+    );
+
+  test("entry statements are read with their kind, specifier and line", () => {
+    expect(
+      entryExports(
+        [
+          '// export * from "./commented";',
+          'export * from "./store";',
+          "export type {",
+          "  Thread,",
+          '} from "./thread/thread";',
+          'export * as wire from "./wire";',
+          "",
+        ].join("\n"),
+      ),
+    ).toEqual({
+      exports: [
+        { star: true, specifier: "./store", line: 2 },
+        { star: false, specifier: "./thread/thread", line: 3 },
+        { star: true, specifier: "./wire", line: 6 },
+      ],
+      other: null,
+    });
+    expect(entryExports('export { a } from "./a";\nimport "./setup";\n').other).toBe(2);
+    expect(entryExports("export const version = 1;\n").other).toBe(1);
+  });
+
+  test("without domain indexes, the root entry names every export", async () => {
+    expect(await violations(flatFiles, flat)).toEqual([]);
+    expect(
+      await violations(
+        { ...flatFiles, "src/index.ts": `${namedRoot}export * from "./thread/queue";\n` },
+        flat,
+      ),
+    ).toEqual(["packages/sample/src/index.ts:3 uses export * from"]);
+  });
+
+  test("with domain indexes, the root entry has only export * from a listed domain", async () => {
+    expect(await violations(sound, layout)).toEqual([]);
+    expect(
+      await violations(
+        {
+          ...sound,
+          "src/index.ts": 'export * from "./store";\nexport { queue } from "./thread/queue";\n',
+        },
+        layout,
+      ),
+    ).toEqual(["packages/sample/src/index.ts:2 names exports from ./thread/queue."]);
+    expect(
+      await violations(
+        { ...sound, "src/index.ts": 'export * from "./store";\nexport * from "./thread/queue";\n' },
+        layout,
+      ),
+    ).toEqual(["packages/sample/src/index.ts:2 uses export * from"]);
+  });
+
+  test("a domain index names every export", async () => {
+    expect(await violations(sound, layout)).toEqual([]);
+    expect(
+      await violations({ ...sound, "src/thread/index.ts": 'export * from "./queue";\n' }, layout),
+    ).toEqual(["packages/sample/src/thread/index.ts:1 uses export * from"]);
+  });
+
+  test("an entry file holds no statement but exports from other files", async () => {
+    for (const [files, entry, path] of [
+      [flatFiles, flat, "src/index.ts"],
+      [sound, layout, "src/index.ts"],
+      [sound, layout, "src/store/index.ts"],
+    ] as const) {
+      const text = files[path] ?? "";
+      expect(await violations(files, entry)).toEqual([]);
+      for (const extra of ['import "./setup";\n', "export const version = 1;\n", "start();\n"])
+        expect(await violations({ ...files, [path]: text + extra }, entry)).toEqual([
+          `packages/sample/${path}:${text.split("\n").length} is not an export`,
+        ]);
+    }
+  });
+
+  test("a root entry marked as a program is not judged, and only the mark exempts it", async () => {
+    const program = {
+      ...flatFiles,
+      "src/index.ts": 'import { run } from "./commands/registry";\nawait run;\n',
+    };
+    expect(await violations(program, { ...flat, entry: "program" })).toEqual([]);
+    expect(await violations(program, flat)).toEqual([
+      "packages/sample/src/index.ts:1 is not an export",
+    ]);
+  });
+
+  test("with one file per domain at the top level, the root entry may export a root file or a domain whole", async () => {
+    const modules: PackageLayout = {
+      ...flat,
+      rootFiles: [...flat.rootFiles, "access.ts"],
+      entry: "modules",
+    };
+    const files = {
+      ...flatFiles,
+      "src/access.ts": "export const access = 1;\n",
+      "src/index.ts":
+        'export * from "./access";\nexport * from "./store";\nexport { queue } from "./thread/queue";\n',
+    };
+    expect(await violations(files, modules)).toEqual([]);
+    expect(
+      await violations(
+        { ...files, "src/index.ts": `${files["src/index.ts"]}export * from "./thread/queue";\n` },
+        modules,
+      ),
+    ).toEqual(["packages/sample/src/index.ts:4 uses export * from"]);
   });
 });
