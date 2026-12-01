@@ -1,3 +1,17 @@
+// Live cases 4 when KRAKA_BROWSER_CASES=native; required groups [
+//   "native 1.",
+//   "native 2.",
+//   "native 3.",
+//   "native 4."
+// ]
+// Live cases 6 when KRAKA_BROWSER_CASES=routed; required groups [
+//   "routed 1.",
+//   "routed 2.",
+//   "routed 3.",
+//   "routed 4.",
+//   "routed 5.",
+//   "routed 6."
+// ]
 import { expect, test } from "bun:test";
 import {
   launchBrowserProfile,

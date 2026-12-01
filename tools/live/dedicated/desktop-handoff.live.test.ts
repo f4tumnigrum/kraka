@@ -1,3 +1,12 @@
+// Live cases 1 when KRAKA_DESKTOP_CASES=native; skips allowed; exact names [
+//   "installed desktop launches, rejects foreign windows, and preserves the foreground owner (routing delegated)"
+// ]
+// Live cases 4 when KRAKA_DESKTOP_CASES=routed; skips allowed; required groups [
+//   "routed installed desktop handoff > handoff 1.",
+//   "routed installed desktop handoff > handoff 2.",
+//   "routed installed desktop handoff > handoff 3.",
+//   "routed installed desktop handoff > handoff 4."
+// ]
 import type { ThreadCache } from "@kraka/client-runtime";
 import type { InstalledThread } from "@kraka/client-runtime/native-thread";
 import { beforeAll, afterAll, describe, test, expect } from "bun:test";

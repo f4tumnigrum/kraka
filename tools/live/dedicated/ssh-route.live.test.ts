@@ -1,3 +1,11 @@
+// Live cases 6; exact names [
+//   "Save, return and close (S-CONN-001)",
+//   "Wrong SSH host key",
+//   "Wrong environment (S-CONN-003)",
+//   "Connection and authorization refusals",
+//   "Phone returns (J-3.2, S-CLIENT-018)",
+//   "Ordinary browser (S-CLIENT-039)"
+// ]
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createHash, X509Certificate } from "node:crypto";
 import { cp, mkdir } from "node:fs/promises";

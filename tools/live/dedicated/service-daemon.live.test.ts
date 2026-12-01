@@ -1,3 +1,9 @@
+// Live cases 4; exact names [
+//   "Desktop's last window",
+//   "Desktop quit with two owners",
+//   "Broken registration",
+//   "Competing launch"
+// ]
 import { readFile, writeFile, rm } from "node:fs/promises";
 import { beforeAll, beforeEach, afterEach, afterAll, describe, test, expect } from "bun:test";
 import { dirname, join } from "node:path";

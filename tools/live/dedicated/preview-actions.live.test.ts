@@ -1,4 +1,10 @@
-// Live cases 5; required groups ["1.", "2.", "3.", "4.", "5."]
+// Live cases 5; exact names [
+//   "1. Observe and act",
+//   "2. Wait for the page",
+//   "3. Owner takes the tab (S-WORK-032)",
+//   "4. Read-only viewer (S-WORK-035)",
+//   "5. Host exits during a wait"
+// ]
 import { afterAll, expect, test } from "bun:test";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
