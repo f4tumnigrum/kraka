@@ -22,7 +22,7 @@ import {
   type ThreadPullLink,
 } from "@kraka/protocol";
 import * as v from "valibot";
-import type { FirstSendStore } from "../store/first-send-store";
+import type { FirstSendStore } from "../store/store";
 import { decodeJournalRow } from "./journal-row";
 import { visibleThreadRows, type AuthorizedScope } from "./thread-pass";
 import {

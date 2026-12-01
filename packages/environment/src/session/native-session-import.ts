@@ -38,7 +38,7 @@ import type {
   SessionSetup,
 } from "../executor/adapter-contract";
 import { checkCommand, recordCommand, reject, type LocalActor } from "../store/command-receipts";
-import { readProject, readThread, type FirstSendStore } from "../store/first-send-store";
+import { readProject, readThread, type FirstSendStore } from "../store/store";
 import { physicalDirectory } from "../project/project-directory";
 import { SessionBindings } from "./session-binding";
 import { readImportedSessionSource, saveImportedSessionSource } from "./session-source";

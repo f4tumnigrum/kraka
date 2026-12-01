@@ -15,7 +15,7 @@ import {
   type ThreadId,
 } from "@kraka/protocol";
 import { checkCommand, recordCommand, type LocalActor } from "../store/command-receipts";
-import { readThread, type FirstSendStore } from "../store/first-send-store";
+import { readThread, type FirstSendStore } from "../store/store";
 import {
   countReservedMarkerText,
   hasReservedMarkerText,

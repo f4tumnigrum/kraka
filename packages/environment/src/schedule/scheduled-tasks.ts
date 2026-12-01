@@ -42,7 +42,7 @@ import {
   readReceipt,
   readRound,
   readThread,
-} from "../store/first-send-store";
+} from "../store/store";
 import { applyInputCommand } from "../thread/input-command";
 import {
   dueAfter,

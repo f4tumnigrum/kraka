@@ -29,7 +29,7 @@ import {
 import { removeFixtureState } from "../../../../tools/fixtures/replay-process";
 import type { LocalActor } from "../store/command-receipts";
 import { acceptFirstInput, registerProject } from "../thread/first-send";
-import { openStore, readReceipt, readThread } from "../store/first-send-store";
+import { openStore, readReceipt, readThread } from "../store/store";
 import { sameForgeRepository } from "./forge";
 import type { GitHubAccounts } from "./forge-account";
 import { guardIssueWrite, issueWriteEligibility } from "./forge-issue-links";

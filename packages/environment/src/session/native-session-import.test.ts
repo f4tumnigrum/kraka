@@ -15,7 +15,7 @@ import {
 import type { NativeDiscoveredMessage, NativeDiscoveryPage } from "../executor/adapter-contract";
 import type { LocalActor } from "../store/command-receipts";
 import { registerProject } from "../thread/first-send";
-import { openStore, type FirstSendStore } from "../store/first-send-store";
+import { openStore, type FirstSendStore } from "../store/store";
 import {
   NativeSessionImports,
   nativeSourceKey,

@@ -12,7 +12,7 @@ import {
   type RequestMethodDefinition,
   type RequestResult,
 } from "@kraka/protocol";
-import { type FirstSendStore, readReceipt } from "./first-send-store";
+import { type FirstSendStore, readReceipt } from "./store";
 export type LocalActor = {
   id: PrincipalId;
   executor?: ExecutorPrincipal;

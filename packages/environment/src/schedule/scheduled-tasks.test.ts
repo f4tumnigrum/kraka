@@ -23,7 +23,7 @@ import {
 import { expect, test } from "bun:test";
 import * as v from "valibot";
 import { acceptFirstInput, registerProject } from "../thread/first-send";
-import { openStore, readMessage, readRound, readThread } from "../store/first-send-store";
+import { openStore, readMessage, readRound, readThread } from "../store/store";
 import { inputHistory, recoverQueues } from "../thread/input-store";
 import { dispatchDue, runNow, type ScheduleExecutorDriver } from "./scheduled-tasks";
 import { openWriter } from "../store/writer";

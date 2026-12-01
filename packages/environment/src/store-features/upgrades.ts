@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import type { FirstSendStore } from "../store/first-send-store";
+import type { FirstSendStore } from "../store/store";
 import { UpgradeCoordinator } from "../host/upgrade-coordinator";
 import type { WithServices } from "./types";
 

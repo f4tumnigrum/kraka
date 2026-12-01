@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { readReceipt } from "../store/first-send-store";
+import { readReceipt } from "../store/store";
 import type { TerminalInputJournal } from "./terminal-input";
 import type { TerminalLogStore } from "./terminal-store";
 

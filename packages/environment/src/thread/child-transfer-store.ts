@@ -12,7 +12,7 @@ import {
 } from "@kraka/protocol";
 import type { ChildResultTransferStore } from "../executor/executor-records";
 import { prepareChildResultTransfer, transitionChildResultReturn } from "./child-results";
-import { readMessage, readRound, type FirstSendStore } from "../store/first-send-store";
+import { readMessage, readRound, type FirstSendStore } from "../store/store";
 
 type TransferId = ChildResultTransfer["id"];
 type TaskId = DelegatedChildRecord["taskId"];

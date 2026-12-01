@@ -38,7 +38,7 @@ import {
   type UploadedAttachment,
 } from "@kraka/protocol";
 import type { LocalActor } from "../store/command-receipts";
-import type { FirstSendStore } from "../store/first-send-store";
+import type { FirstSendStore } from "../store/store";
 
 const storedUploadSchema = v.strictObject({
   id: AttachmentIdSchema,

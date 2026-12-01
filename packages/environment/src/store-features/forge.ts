@@ -1,4 +1,4 @@
-import { readProject } from "../store/first-send-store";
+import { readProject } from "../store/store";
 import { GitHubAccounts, readGitHubConfig } from "../forge/forge-account";
 import type { WithServices } from "./types";
 

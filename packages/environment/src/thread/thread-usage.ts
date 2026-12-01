@@ -8,7 +8,7 @@ import {
 } from "@kraka/protocol";
 import { matchesAdapterEvent, type AdapterEventEnvelope } from "../executor/adapter-contract";
 import type { ThreadSessionBinding } from "../executor/executor-records";
-import type { FirstSendStore } from "../store/first-send-store";
+import type { FirstSendStore } from "../store/store";
 import { settingsSnapshot } from "../settings/setting-store";
 import { readSetting } from "../settings/settings";
 

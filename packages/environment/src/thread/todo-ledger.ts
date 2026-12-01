@@ -20,7 +20,7 @@ import {
   type SecretTarget,
   type AdapterFamily,
 } from "@kraka/protocol";
-import { readRound, readMessage, readThread, type FirstSendStore } from "../store/first-send-store";
+import { readRound, readMessage, readThread, type FirstSendStore } from "../store/store";
 import { frozenInput, nextVersion } from "./input-store";
 import { transitionTodo, type TodoEvent, type AnswerEvent } from "./todo";
 import type { ApprovalAuthority } from "../executor/adapter-contract";

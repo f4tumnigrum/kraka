@@ -11,7 +11,7 @@ import {
   type WorktreeId,
 } from "@kraka/protocol";
 import { recordCommand, reject, type FirstSendContext } from "../store/command-receipts";
-import { readRound, readThread } from "../store/first-send-store";
+import { readRound, readThread } from "../store/store";
 import { advanceQueue, threadRounds } from "./input-store";
 import {
   readManaged,

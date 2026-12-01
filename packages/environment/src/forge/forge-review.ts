@@ -34,7 +34,7 @@ import {
   type ThreadId,
 } from "@kraka/protocol";
 import { checkCommand, recordCommand, reject, type LocalActor } from "../store/command-receipts";
-import { readReceipt, readThread, type FirstSendStore } from "../store/first-send-store";
+import { readReceipt, readThread, type FirstSendStore } from "../store/store";
 import {
   compareForgeFile,
   readStoredForgeMark,

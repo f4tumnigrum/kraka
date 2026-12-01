@@ -30,7 +30,7 @@ import {
   type SettingOverlay,
   type SettingRow,
 } from "@kraka/protocol";
-import { type FirstSendStore, readProject, readThread } from "../store/first-send-store";
+import { type FirstSendStore, readProject, readThread } from "../store/store";
 import { type FirstSendContext, recordCommand, reject } from "../store/command-receipts";
 import { physicalDirectory } from "../project/project-directory";
 import { readManaged, registeredRoot } from "../worktree/worktree-storage";

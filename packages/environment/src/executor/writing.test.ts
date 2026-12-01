@@ -32,7 +32,7 @@ import type { AdapterCallResult, InstanceServiceResult } from "./adapter-contrac
 import type { LocalActor } from "../store/command-receipts";
 import type { FrozenDelivery } from "./executor-records";
 import { registerProject, renameThread } from "../thread/first-send";
-import { openStore, readThread, type FirstSendStore } from "../store/first-send-store";
+import { openStore, readThread, type FirstSendStore } from "../store/store";
 import { SessionBindings } from "../session/session-binding";
 import { HandoffDeliveries } from "../session/session-delivery";
 import { settingCommand } from "../settings/setting-store";

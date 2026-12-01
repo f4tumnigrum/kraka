@@ -8,7 +8,7 @@ import {
   type Thread,
   type ThreadId,
 } from "@kraka/protocol";
-import { readRound, readThread, type FirstSendStore } from "../store/first-send-store";
+import { readRound, readThread, type FirstSendStore } from "../store/store";
 import { physicalDirectory } from "../project/project-directory";
 import { frozenInput } from "../thread/input-store";
 import { savedBinding } from "../executor/executor-bindings";

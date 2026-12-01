@@ -13,7 +13,7 @@ import {
   recordCommand,
   reject,
 } from "../store/command-receipts";
-import type { FirstSendStore } from "../store/first-send-store";
+import type { FirstSendStore } from "../store/store";
 import { transitionContextOperation } from "./context-operations";
 import { SessionBindings } from "./session-binding";
 import { invokeTransition, type TransitionChannel } from "./session-transition";

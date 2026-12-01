@@ -23,7 +23,7 @@ import {
   type ThreadIssueTarget,
 } from "@kraka/protocol";
 import { checkCommand, recordCommand, reject, type LocalActor } from "../store/command-receipts";
-import { readProject, readThread, type FirstSendStore } from "../store/first-send-store";
+import { readProject, readThread, type FirstSendStore } from "../store/store";
 import { sameForgeRepository } from "./forge";
 import type { GitHubAccountRead, GitHubAccounts, GitHubResponse } from "./forge-account";
 import {

@@ -18,7 +18,7 @@ import {
 } from "@kraka/protocol";
 import { recordCommand, type FirstSendContext, type LocalActor } from "../store/command-receipts";
 import { savedBinding, type ExecutorBinding } from "../executor/executor-bindings";
-import { readRound, type FirstSendStore } from "../store/first-send-store";
+import { readRound, type FirstSendStore } from "../store/store";
 import { frozenInput, recordInputEvidence } from "./input-store";
 import type { ChildIdentity, ForceAction, ForceDisposition } from "../executor/process-owner";
 

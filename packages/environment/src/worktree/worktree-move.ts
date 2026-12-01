@@ -23,7 +23,7 @@ import {
 } from "@kraka/protocol";
 import { recordCommand, type FirstSendContext, type LocalActor } from "../store/command-receipts";
 import { ExecutorBindingSchema, replaceBinding, savedBinding } from "../executor/executor-bindings";
-import { readProject, readThread, type FirstSendStore } from "../store/first-send-store";
+import { readProject, readThread, type FirstSendStore } from "../store/store";
 import { nextVersion, threadRounds } from "../thread/input-store";
 import { writableDirectory } from "./isolated-start";
 import { settingsSnapshot } from "../settings/setting-store";

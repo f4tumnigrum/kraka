@@ -33,7 +33,7 @@ import { replaceBinding, savedBinding } from "../executor/executor-bindings";
 import { WriterExecutorRegistry } from "../executor/executor-registry";
 import { invokeExecutorTool } from "../executor/executor-tools";
 import { acceptFirstInput, registerProject } from "../thread/first-send";
-import { openStore, readThread } from "../store/first-send-store";
+import { openStore, readThread } from "../store/store";
 import { physicalDirectory } from "../project/project-directory";
 import { commitMove, moveExecutorCheckout, moveProgress, unsettledMoves } from "./worktree-move";
 import { applyWorktreeEvent } from "./worktree-prepare";

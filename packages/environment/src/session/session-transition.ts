@@ -16,7 +16,7 @@ import {
   type SessionTransitionRead,
   type ThreadId,
 } from "@kraka/protocol";
-import { type FirstSendStore } from "../store/first-send-store";
+import { type FirstSendStore } from "../store/store";
 import { checkCommand, type LocalActor, recordCommand, reject } from "../store/command-receipts";
 import { SessionBindings } from "./session-binding";
 import { freezeTextHandoff } from "./session-delivery";

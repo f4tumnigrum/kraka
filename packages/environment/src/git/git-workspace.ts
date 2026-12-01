@@ -1,6 +1,6 @@
 import type { WorkspaceTargetSchema, GitStatus } from "@kraka/protocol";
 import type * as v from "valibot";
-import { readProject, readThread, type FirstSendStore } from "../store/first-send-store";
+import { readProject, readThread, type FirstSendStore } from "../store/store";
 import type { GitGranularity } from "./git-status";
 import type { GitStatusCache } from "./git-status";
 import type { ResolvedDiffDirectory } from "../checkpoint/local-diff";

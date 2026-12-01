@@ -40,7 +40,7 @@ import type {
 } from "./adapter-contract";
 import { checkCommand, commandIntent, reject, type LocalActor } from "../store/command-receipts";
 import type { ModelCatalog } from "./executor-records";
-import { type FirstSendStore, readProject, readThread } from "../store/first-send-store";
+import { type FirstSendStore, readProject, readThread } from "../store/store";
 import { settingsSnapshot } from "../settings/setting-store";
 import { readSetting } from "../settings/settings";
 

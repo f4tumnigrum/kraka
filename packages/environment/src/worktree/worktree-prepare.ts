@@ -8,7 +8,7 @@ import {
   type CommandReceipt,
 } from "@kraka/protocol";
 import { advanceQueue, nextVersion } from "../thread/input-store";
-import { readRound, readThread, type FirstSendStore } from "../store/first-send-store";
+import { readRound, readThread, type FirstSendStore } from "../store/store";
 import {
   type FirstSendContext,
   checkCommand,

@@ -20,7 +20,7 @@ import {
   type PermissionItem,
 } from "@kraka/protocol";
 import { REQUEST_METHODS, type RequestResult } from "@kraka/protocol";
-import { readThread, readRound, readMessage, type FirstSendStore } from "../store/first-send-store";
+import { readThread, readRound, readMessage, type FirstSendStore } from "../store/store";
 import { recordCommand, reject, type LocalActor } from "../store/command-receipts";
 import { beginRollback, transitionRollback, type RollbackEvent } from "./checkpoints";
 import {

@@ -23,8 +23,8 @@ import {
 } from "@kraka/protocol";
 import type { DirectoryLease } from "../checkpoint/directory-lease";
 import { gitAlternateDirectory, gitPath } from "./git-process";
-import type { FirstSendStore } from "../store/first-send-store";
-import { readProject, readThread } from "../store/first-send-store";
+import type { FirstSendStore } from "../store/store";
+import { readProject, readThread } from "../store/store";
 import { checkCommand, recordCommand, type LocalActor } from "../store/command-receipts";
 import type { FrozenPublication, ForgeLookupDriver } from "../forge/forge";
 import { parseForgeRemote } from "../forge/forge-account";

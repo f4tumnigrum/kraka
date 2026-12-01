@@ -20,7 +20,7 @@ import { clearThreadSession } from "./session-clear";
 import { previewSessionTransition } from "./session-preview";
 import { readSessionTransition, switchThreadSession } from "./session-transition";
 import { forkAtRound, readForkRelationships, reservedForkRound } from "./session-fork";
-import { readThread, readRound } from "../store/first-send-store";
+import { readThread, readRound } from "../store/store";
 import { fileInputRound, loadQueue } from "../thread/input-store";
 import { HandoffDeliveries } from "./session-delivery";
 const openEvidence = v.object({

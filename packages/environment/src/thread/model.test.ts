@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { readRound } from "../store/first-send-store";
+import { readRound } from "../store/store";
 import { expect, test } from "bun:test";
 import * as v from "valibot";
 import {

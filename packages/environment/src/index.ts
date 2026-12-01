@@ -43,7 +43,7 @@ export * from "./executor/executor-registry";
 export { invokeExecutorTool, type ExecutorToolGrant } from "./executor/executor-tools";
 export { InstanceLogins } from "./executor/instance-login";
 export * from "./thread/first-send";
-export * from "./store/first-send-store";
+export * from "./store/store";
 export * from "./thread/force-stop";
 export * from "./forge/forge";
 export { GitHubAccounts, readGitHubConfig, githubConfigFile } from "./forge/forge-account";

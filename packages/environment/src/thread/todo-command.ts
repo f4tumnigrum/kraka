@@ -25,7 +25,7 @@ import {
   type Round,
   type AuthorizationTarget,
 } from "@kraka/protocol";
-import { type FirstSendStore, readReceipt, readThread } from "../store/first-send-store";
+import { type FirstSendStore, readReceipt, readThread } from "../store/store";
 import { commandIntent, checkCommand, type LocalActor } from "../store/command-receipts";
 import { advanceQueue, fileInputRound, loadQueue } from "./input-store";
 import { transitionTodo } from "./todo";

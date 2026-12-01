@@ -19,7 +19,7 @@ import {
   reject,
   type FirstSendContext,
 } from "../store/command-receipts";
-import { readThread, type FirstSendStore } from "../store/first-send-store";
+import { readThread, type FirstSendStore } from "../store/store";
 import { exists, gitRead, managedView, matches, observe, pinned } from "./worktree-git";
 import { applyWorktreeEvent } from "./worktree-prepare";
 import {

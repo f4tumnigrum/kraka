@@ -8,7 +8,7 @@ import {
   type PermissionMode,
   type ThreadId,
 } from "@kraka/protocol";
-import { readRound, readThread, type FirstSendStore } from "../store/first-send-store";
+import { readRound, readThread, type FirstSendStore } from "../store/store";
 
 type TaskId = DelegatedChildRecord["taskId"];
 export type LaunchMode = "topLevel" | "delegate";

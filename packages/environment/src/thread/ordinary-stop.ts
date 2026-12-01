@@ -11,7 +11,7 @@ import {
   DeliveryIdSchema,
 } from "@kraka/protocol";
 import { recordCommand, type FirstSendContext } from "../store/command-receipts";
-import { readRound, type FirstSendStore } from "../store/first-send-store";
+import { readRound, type FirstSendStore } from "../store/store";
 import { threadRounds, frozenInput } from "./input-store";
 type StopRequest = Extract<SignedRequest, { method: "round.stop" | "round.readStop" }>;
 export type StopCommand = {

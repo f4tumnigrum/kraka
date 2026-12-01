@@ -6,7 +6,7 @@ import {
   NativeSessionIdSchema,
   type ThreadId,
 } from "@kraka/protocol";
-import { type FirstSendStore } from "../store/first-send-store";
+import { type FirstSendStore } from "../store/store";
 const verifiedSource = v.strictObject({
   family: AdapterFamilySchema,
   instanceId: ExecutorInstanceIdSchema,

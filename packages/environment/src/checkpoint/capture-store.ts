@@ -43,7 +43,7 @@ import {
 import { DirectoryWriters, type LeaseKey } from "./directory-lease";
 import { physicalDirectory } from "../project/project-directory";
 import { removalHeld, removeTree } from "../store/remove-tree";
-import { readThread, readRound, type FirstSendStore } from "../store/first-send-store";
+import { readThread, readRound, type FirstSendStore } from "../store/store";
 import { advanceQueue } from "../thread/input-store";
 import { transitionRound } from "../thread/round";
 import {

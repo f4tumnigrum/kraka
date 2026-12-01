@@ -22,7 +22,7 @@ import { blobId, pullPeer, scriptedObjects } from "../../../../tools/fixtures/fo
 import { reviewAccounts, reviewPeer } from "../../../../tools/fixtures/forge-review-peer";
 import { removeFixtureState } from "../../../../tools/fixtures/replay-process";
 import { acceptFirstInput, registerProject } from "../thread/first-send";
-import { openStore } from "../store/first-send-store";
+import { openStore } from "../store/store";
 import { ForgeReviews } from "./forge-review";
 import { patchLines } from "./forge-review-github";
 import { openWriter } from "../store/writer";

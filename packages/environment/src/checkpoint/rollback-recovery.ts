@@ -1,5 +1,5 @@
 import type { CommandId } from "@kraka/protocol";
-import type { FirstSendStore } from "../store/first-send-store";
+import type { FirstSendStore } from "../store/store";
 import type { RollbackOperation, RollbackOperationStore } from "./rollback-store";
 import { exclusiveCheckout } from "./rollback-target";
 import { parseRestorePlan, restoreWorkspace, RestoreFailure } from "./rollback-files";

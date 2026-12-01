@@ -1,5 +1,5 @@
 import * as registry from "./registry";
-import type { FirstSendStore } from "../store/first-send-store";
+import type { FirstSendStore } from "../store/store";
 import type { StoreFeature } from "./types";
 const features = Object.values(registry);
 

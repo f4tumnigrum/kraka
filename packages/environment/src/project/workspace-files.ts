@@ -37,7 +37,7 @@ import {
   type WorkspaceWriteResult,
 } from "@kraka/protocol";
 import { checkCommand, recordCommand, type LocalActor } from "../store/command-receipts";
-import type { FirstSendStore } from "../store/first-send-store";
+import type { FirstSendStore } from "../store/store";
 import { resolveWorkspaceTarget } from "../git/git-workspace";
 
 type Payload<M extends SignedRequest["method"]> = Extract<SignedRequest, { method: M }>["payload"];

@@ -14,7 +14,7 @@ import {
 } from "@kraka/protocol";
 import { removeFixtureState } from "../../../../tools/fixtures/replay-process";
 import { registerProject } from "../thread/first-send";
-import { openStore } from "../store/first-send-store";
+import { openStore } from "../store/store";
 import { openWriter } from "../store/writer";
 
 const id = () => v.parse(CommandIdSchema, crypto.randomUUID());

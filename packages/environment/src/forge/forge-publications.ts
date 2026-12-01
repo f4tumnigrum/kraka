@@ -17,7 +17,7 @@ import {
 } from "@kraka/protocol";
 import { readPublicationPreflight, type CheckoutLease } from "../git/branch-operations";
 import { checkCommand, recordCommand, type LocalActor } from "../store/command-receipts";
-import { readThread, type FirstSendStore } from "../store/first-send-store";
+import { readThread, type FirstSendStore } from "../store/store";
 import { readManaged, saveManaged } from "../worktree/worktree-storage";
 import {
   advancePublication,

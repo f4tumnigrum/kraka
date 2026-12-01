@@ -35,7 +35,7 @@ import {
   type ThreadPullLink,
 } from "@kraka/protocol";
 import { checkCommand, recordCommand, type LocalActor } from "../store/command-receipts";
-import { readThread, type FirstSendStore } from "../store/first-send-store";
+import { readThread, type FirstSendStore } from "../store/store";
 import { sameForgeRepository } from "./forge";
 import { forgeUnavailableView, type GitHubAccountContext } from "./forge-account";
 import { startForgeWatch } from "./forge-history";

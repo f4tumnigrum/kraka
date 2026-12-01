@@ -16,7 +16,7 @@ import {
   type RollbackProgress,
 } from "@kraka/protocol";
 import { openWriter } from "../store/writer";
-import { openStore, readThread, readRound } from "../store/first-send-store";
+import { openStore, readThread, readRound } from "../store/store";
 import { acceptFirstInput, registerProject } from "../thread/first-send";
 import { beginRollback } from "./checkpoints";
 import type { RollbackOperation } from "./rollback-store";

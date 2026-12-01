@@ -22,7 +22,7 @@ import * as v from "valibot";
 import { consumeFreshContext } from "../session/session-clear";
 import type { AdapterSessionBinding, DeliveryGuarantee } from "../executor/adapter-contract";
 import type { FrozenDelivery } from "../executor/executor-records";
-import { type FirstSendStore, readRound } from "../store/first-send-store";
+import { type FirstSendStore, readRound } from "../store/store";
 import {
   type EditableQueue,
   firstPending,

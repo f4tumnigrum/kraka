@@ -12,7 +12,7 @@ import {
 } from "@kraka/protocol";
 import * as v from "valibot";
 import { type LocalActor, recordCommand } from "../store/command-receipts";
-import { type FirstSendStore, readMessage, readRound, readThread } from "../store/first-send-store";
+import { type FirstSendStore, readMessage, readRound, readThread } from "../store/store";
 import { reservedForkRound } from "../session/session-fork";
 import { fileInputRound, advanceQueue, loadQueue, nextVersion, persistQueue } from "./input-store";
 import {

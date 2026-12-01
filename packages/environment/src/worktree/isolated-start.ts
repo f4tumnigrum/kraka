@@ -14,7 +14,7 @@ import {
   type SignedRequest,
 } from "@kraka/protocol";
 import { settingsSnapshot } from "../settings/setting-store";
-import { readProject } from "../store/first-send-store";
+import { readProject } from "../store/store";
 import { recordCommand, reject, type FirstSendContext } from "../store/command-receipts";
 import { REQUEST_METHODS } from "@kraka/protocol";
 import {

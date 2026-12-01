@@ -5,7 +5,7 @@ import type {
   SessionTransitionPreview,
 } from "@kraka/protocol";
 import { comparePositions } from "@kraka/protocol";
-import type { FirstSendStore } from "../store/first-send-store";
+import type { FirstSendStore } from "../store/store";
 import { orderRows, visibleThreadRows } from "../thread/thread-pass";
 import type { LocalActor } from "../store/command-receipts";
 type Source = NonNullable<SessionTransitionPreview["source"]>;

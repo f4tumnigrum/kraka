@@ -8,8 +8,8 @@ import {
   type SignedRequest,
   type NativeSessionId,
 } from "@kraka/protocol";
-import type { FirstSendStore } from "../store/first-send-store";
-import { readThread } from "../store/first-send-store";
+import type { FirstSendStore } from "../store/store";
+import { readThread } from "../store/store";
 import type { ThreadSessionBinding } from "../executor/executor-records";
 import type { LocalActor } from "../store/command-receipts";
 import { historyAt, selectHandoff } from "./session-history";

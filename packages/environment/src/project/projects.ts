@@ -33,7 +33,7 @@ import {
   type FirstSendContext,
   type LocalActor,
 } from "../store/command-receipts";
-import { readProject, type FirstSendStore } from "../store/first-send-store";
+import { readProject, type FirstSendStore } from "../store/store";
 import { gitEnvironment, runGit, revParseLines } from "../git/git-process";
 import { nextVersion } from "../thread/input-store";
 import { privateHooks } from "../git/private-git";

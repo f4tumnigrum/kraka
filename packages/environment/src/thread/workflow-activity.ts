@@ -20,7 +20,7 @@ import {
 } from "@kraka/protocol";
 import type { AdapterCallResult, AdapterEventPayload } from "../executor/adapter-contract";
 import { recordCommand, type FirstSendContext } from "../store/command-receipts";
-import type { FirstSendStore } from "../store/first-send-store";
+import type { FirstSendStore } from "../store/store";
 
 export const workflowStopDeliveryMs = 15000;
 export type ChildObservation = Extract<AdapterEventPayload, { kind: "childChanged" }>;

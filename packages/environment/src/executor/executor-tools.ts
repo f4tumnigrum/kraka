@@ -26,7 +26,7 @@ import {
   type Thread,
   type ThreadId,
 } from "@kraka/protocol";
-import { readReceipt, readRound, readThread, type FirstSendStore } from "../store/first-send-store";
+import { readReceipt, readRound, readThread, type FirstSendStore } from "../store/store";
 import { savedBinding } from "./executor-bindings";
 import { applyInputCommand } from "../thread/input-command";
 import { acceptTodoReply } from "../thread/todo-command";

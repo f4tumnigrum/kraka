@@ -6,7 +6,7 @@ import {
   type ExecutorInstanceId,
   type NativeItemId,
 } from "@kraka/protocol";
-import type { FirstSendStore } from "../store/first-send-store";
+import type { FirstSendStore } from "../store/store";
 export function turnContent(store: FirstSendStore, round: Round, instanceId: ExecutorInstanceId) {
   const items = new Map<NativeItemId, Message>();
   const append = (item: NativeItemId, text: string, final: string | null) => {

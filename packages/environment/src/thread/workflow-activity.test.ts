@@ -15,7 +15,7 @@ import {
 import { removeFixtureState } from "../../../../tools/fixtures/replay-process";
 import type { AdapterCallResult } from "../executor/adapter-contract";
 import type { LocalActor } from "../store/command-receipts";
-import { openStore } from "../store/first-send-store";
+import { openStore } from "../store/store";
 import type { ChildObservation, WorkflowStopEndpoint } from "./workflow-activity";
 import { openWriter } from "../store/writer";
 

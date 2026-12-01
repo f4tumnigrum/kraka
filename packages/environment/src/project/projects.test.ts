@@ -25,7 +25,7 @@ import {
   type RequestResult,
 } from "@kraka/protocol";
 import { openWriter } from "../store/writer";
-import { openStore, readRound, readThread } from "../store/first-send-store";
+import { openStore, readRound, readThread } from "../store/store";
 import { acceptFirstInput, registerProject } from "../thread/first-send";
 import { classifyStarterFiles, cloneProgress, type ProjectCreationPoint } from "./projects";
 import { releaseScratch, restoreScratch } from "./project-registration";

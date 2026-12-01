@@ -14,13 +14,7 @@ import {
   ExecutorInstanceIdSchema,
 } from "@kraka/protocol";
 import { openWriter, confirmWriter } from "../store/writer";
-import {
-  openStore,
-  readReceipt,
-  readThread,
-  readRound,
-  readMessage,
-} from "../store/first-send-store";
+import { openStore, readReceipt, readThread, readRound, readMessage } from "../store/store";
 import { acceptFirstInput, registerProject } from "./first-send";
 import { removeFixtureState } from "../../../../tools/fixtures/replay-process";
 import { settled } from "../../../../tools/fixtures/settled";

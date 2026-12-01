@@ -10,7 +10,7 @@ import {
   type ThreadId,
   type Round,
 } from "@kraka/protocol";
-import type { FirstSendStore } from "../store/first-send-store";
+import type { FirstSendStore } from "../store/store";
 import { frozenInput } from "../thread/input-store";
 const schema = v.object({
   family: AdapterFamilySchema,

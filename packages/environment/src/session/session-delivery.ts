@@ -14,13 +14,13 @@ import {
   type SessionTransitionPreview,
 } from "@kraka/protocol";
 import { loadPreview } from "./session-preview";
-import type { FirstSendStore } from "../store/first-send-store";
+import type { FirstSendStore } from "../store/store";
 import type {
   ThreadSessionBinding,
   FrozenDelivery,
   DeliveryStore,
 } from "../executor/executor-records";
-import { readMessage } from "../store/first-send-store";
+import { readMessage } from "../store/store";
 
 const frozenSchema = v.strictObject({
   attemptId: AttemptIdSchema,

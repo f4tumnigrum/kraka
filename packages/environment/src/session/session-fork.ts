@@ -10,7 +10,7 @@ import {
   type WorkRelationship,
 } from "@kraka/protocol";
 import { type FirstSendContext, recordCommand, reject } from "../store/command-receipts";
-import { type FirstSendStore, readProject, readRound, readThread } from "../store/first-send-store";
+import { type FirstSendStore, readProject, readRound, readThread } from "../store/store";
 
 export function pendingFork(store: FirstSendStore, threadId: ThreadId) {
   const row = store.db
