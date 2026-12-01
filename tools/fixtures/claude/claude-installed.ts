@@ -28,7 +28,7 @@ import {
 import { beginApplication, commandId, connectDevice, type Client } from "../common/paired-project";
 import { claudePeerControl } from "../shared/claude-peer-control";
 import { connectReplica } from "../common/thread-resume";
-import { accepted } from "../common/first-send";
+import { accepted } from "../common/writer-fixture";
 import { git } from "../shared/seed-git";
 import { Journal } from "../shared/journal";
 import { removeFixtureState } from "../shared/replay-process";

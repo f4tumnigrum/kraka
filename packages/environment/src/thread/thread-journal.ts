@@ -1,6 +1,6 @@
 import { ContextOperationSchema, canonicalJson, type ContextOperation } from "@kraka/protocol";
 import { decodeJournalRow, encodeJournalRow } from "./journal-row";
-import { markStartupDetail } from "../checkpoint/capture-timing";
+import { markStartupDetail } from "../store/writer-startup-timing";
 import { ListIndex } from "./list-index";
 import type { ListScope } from "./list-pass";
 import type { TodoRequest, Round, SyncPosition } from "@kraka/protocol";

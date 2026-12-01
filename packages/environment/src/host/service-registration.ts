@@ -170,4 +170,3 @@ export function serviceManager(input: {
     },
   };
 }
-export type ServiceManagerPort = ReturnType<typeof serviceManager>;

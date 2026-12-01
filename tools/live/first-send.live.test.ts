@@ -13,13 +13,13 @@ import {
   readRound,
 } from "@kraka/environment";
 import {
-  startFirstSendFixture,
+  startWriterFixture,
   configureLocalOwner,
   launchWriter,
   accepted,
   waitFile,
   productRoot,
-} from "../fixtures/common/first-send";
+} from "../fixtures/common/writer-fixture";
 import { withState } from "../fixtures/shared/replay-process";
 import { validateNamed } from "../protocol/reference-client";
 import document from "../../docs/generated/protocol/protocol.schema.json";
@@ -43,7 +43,7 @@ test(
         const result = Bun.spawnSync(["git", "-C", checkout, ...args]);
         expect(result.exitCode).toBe(0);
       }
-      const f = await startFirstSendFixture(options);
+      const f = await startWriterFixture(options);
       try {
         expect(f.project).toMatchObject({
           environmentId: f.instance.environmentId,
@@ -95,10 +95,10 @@ test(
   () =>
     withState(async (dir) => {
       const options = opts(dir),
-        f = await startFirstSendFixture({ ...options, point: "peer" });
+        f = await startWriterFixture({ ...options, point: "peer" });
       try {
         const cli = Bun.spawn(
-          [process.execPath, join(productRoot, "tools/fixtures/common/first-send-client.ts")],
+          [process.execPath, join(productRoot, "tools/fixtures/common/local-owner-client.ts")],
           {
             stdin: Buffer.from(
               JSON.stringify({
@@ -171,7 +171,7 @@ test("3 S-STATE-004 / S-WORK-006 before-commit rollback and lost committed reply
   for (const point of ["beforeCommit", "afterCommit"] as const)
     await withState(async (dir) => {
       const options = opts(dir),
-        f = await startFirstSendFixture({ ...options, point });
+        f = await startWriterFixture({ ...options, point });
       const id = "business-key";
       let original: ReturnType<typeof f.receipt>;
       try {
@@ -187,7 +187,7 @@ test("3 S-STATE-004 / S-WORK-006 before-commit rollback and lost committed reply
       } finally {
         await f.close();
       }
-      const again = await startFirstSendFixture(options);
+      const again = await startWriterFixture(options);
       try {
         expect(again.instance.environmentId).toBe(f.instance.environmentId);
         expect(again.instance.instanceId).not.toBe(f.instance.instanceId);
@@ -272,7 +272,7 @@ test("4 competing launchers follow the lock holder and an ambiguous write stays 
   });
   await withState(async (dir) => {
     const options = opts(dir),
-      f = await startFirstSendFixture({ ...options, point: "externalWrite" });
+      f = await startWriterFixture({ ...options, point: "externalWrite" });
     let ids: ReturnType<typeof accepted<"threadStarted">>;
     try {
       ids = accepted((await f.send("ambiguous")).receipt, "threadStarted");
@@ -282,7 +282,7 @@ test("4 competing launchers follow the lock holder and an ambiguous write stays 
     } finally {
       await f.close();
     }
-    const next = await startFirstSendFixture(options);
+    const next = await startWriterFixture(options);
     try {
       expect(accepted((await next.send("ambiguous")).receipt, "threadStarted")).toEqual(ids);
       const db = openReceiptReader(options.stateDir);

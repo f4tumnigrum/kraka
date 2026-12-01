@@ -35,7 +35,6 @@ type Options = {
   /** The opaque account the last probe verified, for discovery pages and catalog checks. */
   account?: string | null;
 };
-export type OpenCodeAdapterFactory = typeof createOpenCodeAdapter;
 const reject = (reason: AdapterRejectedReason, message: string | null = null) =>
   ({ kind: "rejected", reason, message }) as const;
 type Rule = { action: string; resource: string; effect: string };

@@ -1,8 +1,8 @@
 // Live cases 2; required groups ["1.", "2."]
 import { expect, test } from "bun:test";
 import { inputHistory, readInstancePublication, readThread } from "@kraka/environment";
-import { accepted } from "../fixtures/common/first-send";
-import { connectFirstSend } from "../fixtures/common/first-send-client";
+import { accepted } from "../fixtures/common/writer-fixture";
+import { connectLocalOwner } from "../fixtures/common/local-owner-client";
 import { within } from "../fixtures/shared/replay-process";
 import { withSessionDaemon } from "../fixtures/session/session-transition-daemon";
 import { input, rid, tid } from "@kraka/environment/testing";
@@ -19,7 +19,7 @@ test(
       const state = f.store.writer.stateDirectory;
       const publication = await readInstancePublication(state);
       if (!publication) throw Error("Missing writer publication");
-      const owner = await connectFirstSend(state, publication);
+      const owner = await connectLocalOwner(state, publication);
       try {
         const filed = accepted(
           (await owner.send("input.send", { threadId: child, content: input })).receipt,

@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { publishMarker, withPublishMarker } from "@kraka/environment";
-import { accepted } from "../fixtures/common/first-send";
+import { accepted } from "../fixtures/common/writer-fixture";
 import {
   command,
   forgeHost,

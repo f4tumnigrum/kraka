@@ -19,7 +19,7 @@ import {
 } from "@kraka/environment";
 import { SqliteThreadCache } from "@kraka/cli-client";
 import { scopeKey } from "@kraka/client-runtime";
-import { accepted, configureLocalOwner, startFirstSendFixture } from "../common/first-send";
+import { accepted, configureLocalOwner, startWriterFixture } from "../common/writer-fixture";
 import { git as fixtureGit, seedGit } from "../shared/seed-git";
 import { commandId, startPairedProject } from "../common/paired-project";
 import { sampleRequest } from "../replay/replay-launch";
@@ -157,10 +157,10 @@ export async function lifecycleHost(
   const state = join(pair.stateDir, "host");
   const events = new Journal<Event>();
   const cache = new SqliteThreadCache(join(pair.stateDir, "views.sqlite"), pair.owner.principal.id);
-  let writer: Awaited<ReturnType<typeof startFirstSendFixture>> | undefined;
+  let writer: Awaited<ReturnType<typeof startWriterFixture>> | undefined;
   let session: Awaited<ReturnType<typeof connectReplica>> | undefined;
   async function launch() {
-    writer = await startFirstSendFixture({
+    writer = await startWriterFixture({
       stateDir: state,
       projectDirectory: repo.path,
       adapter: "replay",

@@ -5,7 +5,7 @@ import { sameForgeRepository } from "@kraka/environment";
 import { ghVersion, startForgeFixture } from "../fixtures/shared/forge";
 import { forgeForeground } from "../fixtures/forge/forge-foreground";
 import { commandId, type Client } from "../fixtures/common/paired-project";
-import { accepted } from "../fixtures/common/first-send";
+import { accepted } from "../fixtures/common/writer-fixture";
 import { withState } from "../fixtures/shared/replay-process";
 import { boundedCase, type Stage } from "../fixtures/forge/case-stages";
 import { itemLabel } from "../fixtures/shared/journal";

@@ -1,4 +1,4 @@
-import { markStartupDetail } from "../checkpoint/capture-timing";
+import { markStartupDetail } from "../store/writer-startup-timing";
 import { TodoLedger, todoTables } from "../thread/todo-ledger";
 import type { WithServices } from "./types";
 type Services = { todos: TodoLedger };

@@ -21,8 +21,8 @@ import {
   accepted,
   configureLocalOwner,
   productRoot,
-  startFirstSendFixture,
-} from "../common/first-send";
+  startWriterFixture,
+} from "../common/writer-fixture";
 import { startForgeFixture } from "../shared/forge";
 import { pullPeer, type FileScript, type PeerObjects } from "../shared/forge-pull-peer";
 import { reviewPeer } from "../shared/forge-review-peer";
@@ -201,7 +201,7 @@ async function open(dir: string, entry = "tools/fixtures/worktree/local-diff-bro
     });
     if (!built.success) throw Error(built.logs.join("\n"));
     const completed = new Journal<{ roundId: string; threadId: string }>();
-    const daemon = await startFirstSendFixture({
+    const daemon = await startWriterFixture({
       stateDir: state,
       projectDirectory: project.path,
       adapter: "replay",

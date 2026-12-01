@@ -12,7 +12,7 @@ import {
 import { openDeviceCredentials } from "@kraka/cli-client";
 import { SqliteThreadCache } from "@kraka/cli-client";
 import { connectDevice, commandId } from "../common/paired-project";
-import { accepted } from "../common/first-send";
+import { accepted } from "../common/writer-fixture";
 import { connectReplica } from "../common/thread-resume";
 import {
   disposableRelease,

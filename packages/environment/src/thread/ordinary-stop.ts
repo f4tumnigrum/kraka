@@ -10,7 +10,7 @@ import {
   type DeliveryId,
   DeliveryIdSchema,
 } from "@kraka/protocol";
-import { recordCommand, type FirstSendContext } from "../store/command-receipts";
+import { recordCommand, type CommandContext } from "../store/command-receipts";
 import { readRound, type EnvironmentStore } from "../store/store";
 import { threadRounds, frozenInput } from "./input-store";
 type StopRequest = Extract<SignedRequest, { method: "round.stop" | "round.readStop" }>;
@@ -145,11 +145,7 @@ export class OrdinaryStops {
     };
     this.timers.set(key, this.time.after(ms, check));
   }
-  command(
-    ctx: FirstSendContext,
-    cmd: StopCommand,
-    origin: StopOrigin = "principal",
-  ): CommandReceipt {
+  command(ctx: CommandContext, cmd: StopCommand, origin: StopOrigin = "principal"): CommandReceipt {
     const { threadId } = cmd.payload,
       target = { kind: "thread" as const, threadId };
     const reject = (kind: "invalidState" | "notFound" | "unsupported" | "idConflict") => ({

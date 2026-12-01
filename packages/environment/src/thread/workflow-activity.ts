@@ -19,7 +19,7 @@ import {
   type WorkflowTarget,
 } from "@kraka/protocol";
 import type { AdapterCallResult, AdapterEventPayload } from "../executor/adapter-contract";
-import { recordCommand, type FirstSendContext } from "../store/command-receipts";
+import { recordCommand, type CommandContext } from "../store/command-receipts";
 import type { EnvironmentStore } from "../store/store";
 
 export const workflowStopDeliveryMs = 15000;
@@ -263,7 +263,7 @@ export class WorkflowActivities {
   }
 
   /** Authorization is settled before the coordinator is looked up. One run receives at most one native stop. */
-  stop(context: FirstSendContext, target: WorkflowTarget): CommandReceipt {
+  stop(context: CommandContext, target: WorkflowTarget): CommandReceipt {
     const { actor, commandId } = context,
       address = { kind: "thread" as const, threadId: target.threadId };
     const refuse = (

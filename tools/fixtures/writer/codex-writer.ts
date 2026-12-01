@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { startWriter } from "@kraka/daemon/testing";
 import { CredentialBindingSchema, ExecutorInstanceIdSchema } from "@kraka/protocol";
 import * as v from "valibot";
-import { fixtureActor } from "../common/first-send-client";
+import { fixtureActor } from "../common/local-owner-client";
 import {
   WriterExecutorRegistry,
   markStartupDetail,

@@ -124,7 +124,7 @@ function ownEmptyDirectory(path: string) {
   if (made?.realPath !== path) throw Error("Replaced scratch directory");
   return made;
 }
-/** Runs in the first-send transaction. The directory name is the new thread's ID, so no other thread can receive it. */
+/** Runs in the transaction that starts the thread. The directory name is the new thread's ID, so no other thread can receive it. */
 export function allocateScratch(
   db: Database,
   writer: Writer,

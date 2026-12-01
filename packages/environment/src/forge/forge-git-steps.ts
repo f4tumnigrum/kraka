@@ -8,7 +8,8 @@ import {
   type ForgeRepository,
   type GitObjectId,
 } from "@kraka/protocol";
-import { readPublicationPreflight, type CheckoutLease } from "../git/branch-operations";
+import type { CheckoutLease } from "../git/branch-operations";
+import { readPublicationPreflight } from "./forge-publication-preflight";
 import {
   FrozenPublicationSchema,
   sameForgeRepository,

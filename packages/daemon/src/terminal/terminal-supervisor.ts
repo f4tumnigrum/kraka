@@ -5,7 +5,7 @@ import {
   recordCommand,
   writerStart,
   type EnvironmentStore,
-  type FirstSendContext,
+  type CommandContext,
 } from "@kraka/environment";
 import {
   REQUEST_METHODS,
@@ -67,7 +67,7 @@ class TerminalSupervisor {
     return thread && this.store.directory(thread);
   }
   async open(
-    ctx: FirstSendContext,
+    ctx: CommandContext,
     payload: Extract<SignedRequest, { method: "terminal.open" }>["payload"],
   ): Promise<CommandReceipt> {
     let created = false;
@@ -238,7 +238,7 @@ class TerminalSupervisor {
       });
     }
   }
-  async close(ctx: FirstSendContext, a: TerminalAddress): Promise<CommandReceipt> {
+  async close(ctx: CommandContext, a: TerminalAddress): Promise<CommandReceipt> {
     const live = this.shells.get(a.terminalId);
     const receipt = recordCommand(
       ctx,

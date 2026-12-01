@@ -17,7 +17,7 @@ import {
   failure,
   type PeerCall,
 } from "../fixtures/executor/account-usage-case";
-import { accepted } from "../fixtures/common/first-send";
+import { accepted } from "../fixtures/common/writer-fixture";
 import { removeFixtureState } from "../fixtures/shared/replay-process";
 let dir: string, binaries: Awaited<ReturnType<typeof usageBinaries>>;
 beforeAll(async () => {

@@ -5,10 +5,10 @@ import { test, expect } from "bun:test";
 import assert from "node:assert/strict";
 import { dirname, join } from "node:path";
 import { mkdirSync, readdirSync, writeFileSync, readFileSync, symlinkSync } from "node:fs";
-import { accepted } from "../fixtures/common/first-send";
+import { accepted } from "../fixtures/common/writer-fixture";
 import { within } from "../fixtures/shared/replay-process";
 import { git, seedGit } from "../fixtures/shared/seed-git";
-import { finishedCapture } from "../fixtures/common/first-send-client";
+import { finishedCapture } from "../fixtures/common/local-owner-client";
 import {
   address,
   comparison,

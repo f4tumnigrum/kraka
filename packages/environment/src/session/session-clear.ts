@@ -8,7 +8,7 @@ import {
   type ThreadId,
 } from "@kraka/protocol";
 import {
-  type FirstSendContext,
+  type CommandContext,
   checkCommand,
   recordCommand,
   reject,
@@ -33,7 +33,7 @@ export function consumeFreshContext(store: EnvironmentStore, thread: ThreadId) {
   return !!store.db.run("DELETE FROM session_fresh_context WHERE thread=?", [thread]).changes;
 }
 export function clearThreadSession(
-  ctx: FirstSendContext,
+  ctx: CommandContext,
   threadId: ThreadId,
   target: ClearTarget | null,
   start: (job: Promise<void>) => void,

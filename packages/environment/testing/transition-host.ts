@@ -16,9 +16,9 @@ import {
   type EnvironmentStore,
   type TransitionHost,
   type TransitionChannel,
-  type PreviewInput,
   type TransitionFacts,
 } from "../src/index";
+import type { PreviewInput } from "../src/session/session-preview";
 import { original, tid, rid, input } from "./transition-store";
 export type PeerCall = (instance: string, call: object) => Promise<unknown>;
 export const stateSchema = v.object({

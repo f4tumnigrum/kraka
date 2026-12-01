@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { settingsHost } from "../fixtures/executor/settings-host";
 import { withState } from "../fixtures/shared/replay-process";
-import { accepted } from "../fixtures/common/first-send";
+import { accepted } from "../fixtures/common/writer-fixture";
 import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";

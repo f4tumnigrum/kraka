@@ -1,5 +1,5 @@
 import { revParseLines } from "../git/git-process";
-import { measureGit } from "../checkpoint/capture-timing";
+import { measureGit } from "../git/git-timing";
 import { dirname, join, resolve } from "node:path";
 import { lstatSync, readFileSync } from "node:fs";
 import * as v from "valibot";

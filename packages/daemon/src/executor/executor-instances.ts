@@ -7,7 +7,7 @@ import {
   recordCommand,
   visibleRegistration,
   WriterExecutorRegistry,
-  type FirstSendContext,
+  type CommandContext,
   type EnvironmentStore,
   type ExecutorRegistration,
   type SessionSetup,
@@ -66,7 +66,7 @@ export class ExecutorInstances {
     this.login.recover();
   }
   configure(
-    ctx: FirstSendContext,
+    ctx: CommandContext,
     payload: Extract<SignedRequest, { method: "executor.configure" }>["payload"],
   ) {
     const receipt = this.registry.configure(
@@ -364,7 +364,7 @@ export class ExecutorInstances {
     return entry;
   }
   async refresh(
-    ctx: FirstSendContext,
+    ctx: CommandContext,
     payload: Extract<SignedRequest, { method: "executor.refresh" }>["payload"],
     owner = ctx.actor.id,
   ) {

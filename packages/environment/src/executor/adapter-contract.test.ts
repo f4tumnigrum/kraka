@@ -5,12 +5,13 @@ import {
   ExecutorInstanceSnapshotSchema,
   ExecutorInstanceIdSchema,
   NativeSessionIdSchema,
-} from "@kraka/protocol";
-import * as v from "valibot";
-import {
   ADAPTER_FAMILIES,
   CAPABILITY_GROUPS,
   CAPABILITY_IDS,
+  type CapabilitySupport,
+} from "@kraka/protocol";
+import * as v from "valibot";
+import {
   parseCapabilityMatrix,
   validateSessionFamily,
   matchesAdapterEvent,
@@ -19,7 +20,6 @@ import {
   type AdapterInstance,
   type ActionPermit,
   type InstanceServiceCommand,
-  type CapabilitySupport,
 } from "./adapter-contract";
 
 describe("executor adapter contract", () => {

@@ -19,7 +19,7 @@ export type LocalActor = {
   environmentId: EnvironmentId;
   allows: (permission: PermissionItem, target: AuthorizationTarget) => boolean;
 };
-export type FirstSendContext = {
+export type CommandContext = {
   actor: LocalActor;
   commandId: CommandId;
   transaction: EnvironmentStore;
@@ -44,7 +44,7 @@ export function commandIntent(
   });
 }
 export function checkCommand(
-  context: FirstSendContext,
+  context: CommandContext,
   operation: RequestMethodDefinition,
   payload: unknown,
   target: AuthorizationTarget,
@@ -82,7 +82,7 @@ export function checkCommand(
   };
 }
 export function recordCommand(
-  context: FirstSendContext,
+  context: CommandContext,
   operation: RequestMethodDefinition,
   payload: unknown,
   target: AuthorizationTarget,

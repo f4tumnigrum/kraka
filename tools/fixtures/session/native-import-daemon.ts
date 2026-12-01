@@ -30,7 +30,7 @@ import { SqliteThreadCache } from "@kraka/cli-client";
 import { startWriter } from "@kraka/daemon/testing";
 import { claudePeerControl } from "../shared/claude-peer-control";
 import { buildPeer } from "../codex/codex-turn";
-import { accepted, configureLocalOwner, productRoot } from "../common/first-send";
+import { accepted, configureLocalOwner, productRoot } from "../common/writer-fixture";
 import { acpHistoryControl, seedNativeHistory } from "./native-history";
 import { historyPeerFamily, type FixtureHistoryCall } from "./native-import-family";
 import { launchPeer } from "./session-transition-daemon";

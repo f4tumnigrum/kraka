@@ -26,7 +26,7 @@ import {
 } from "../../fixtures/common/installed";
 import { installArtifact } from "../../release/package-release";
 import { buildPeer } from "../../fixtures/codex/codex-turn";
-import { accepted } from "../../fixtures/common/first-send";
+import { accepted } from "../../fixtures/common/writer-fixture";
 import { removeFixtureState } from "../../fixtures/shared/replay-process";
 let dir: string, opener: string, peer: string, artifact: Awaited<ReturnType<typeof hostRelease>>;
 // A refresh probes the executor: it runs the peer for its version, starts its app server and

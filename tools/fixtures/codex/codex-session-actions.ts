@@ -5,7 +5,7 @@ import * as v from "valibot";
 import type { ContextOperation, Round, ThreadId, TodoRequest } from "@kraka/protocol";
 import { SqliteThreadCache } from "@kraka/cli-client";
 import { peerLedger } from "./codex-turn";
-import { accepted } from "../common/first-send";
+import { accepted } from "../common/writer-fixture";
 import { Journal } from "../shared/journal";
 import type { PatchHost } from "../worktree/round-patch";
 import { connectReplica } from "../common/thread-resume";

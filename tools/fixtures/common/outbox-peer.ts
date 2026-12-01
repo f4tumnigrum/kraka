@@ -11,7 +11,7 @@ import {
 } from "@kraka/protocol";
 import { startWriter } from "@kraka/daemon/testing";
 import type { openAccessHost } from "@kraka/daemon/testing";
-import { accepted, configureLocalOwner } from "./first-send";
+import { accepted, configureLocalOwner } from "./writer-fixture";
 import { fixture } from "../replay/replay-launch";
 import { seedRound, todoFor, thread, round, choices, native } from "../thread/todo";
 

@@ -10,7 +10,7 @@ export const fixtureSigner = {
 } as const;
 export const fixtureActor = "first-send-local-owner";
 
-export function connectFirstSend(
+export function connectLocalOwner(
   stateDir: string,
   instance: InstancePublication,
   onUpdate?: (event: ExecutorTurnUpdate) => void,
@@ -23,7 +23,7 @@ export function connectFirstSend(
   );
 }
 export async function finishedCapture(
-  client: Awaited<ReturnType<typeof connectFirstSend>>,
+  client: Awaited<ReturnType<typeof connectLocalOwner>>,
   target: { threadId: string; roundId: string; attemptId: string },
 ) {
   const match = (r: import("@kraka/protocol").Round) =>
@@ -46,7 +46,7 @@ if (import.meta.main) {
     }),
     await Bun.stdin.json(),
   );
-  const client = await connectFirstSend(options.stateDir, options.instance);
+  const client = await connectLocalOwner(options.stateDir, options.instance);
   try {
     console.log(JSON.stringify(await client.send(options.method, options.payload, options.id)));
   } finally {

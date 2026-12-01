@@ -17,7 +17,8 @@ import {
 } from "@kraka/protocol";
 import { openWriter } from "../store/writer";
 import { openStore, readThread, readRound } from "../store/store";
-import { acceptFirstInput, registerProject } from "../thread/first-send";
+import { acceptFirstInput } from "../thread/thread-commands";
+import { registerProject } from "../project/project-register-command";
 import { beginRollback } from "./checkpoints";
 import type { RollbackOperation } from "./rollback-store";
 async function fixture(run: (f: Awaited<ReturnType<typeof setup>>) => void) {

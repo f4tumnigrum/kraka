@@ -3,8 +3,8 @@ import { join } from "node:path";
 import * as v from "valibot";
 import { Journal } from "../shared/journal";
 import type { ExecutorTurnUpdate } from "@kraka/protocol";
-import { configureLocalOwner, launchWriter, accepted, productRoot } from "../common/first-send";
-import { connectFirstSend, fixtureActor } from "../common/first-send-client";
+import { configureLocalOwner, launchWriter, accepted, productRoot } from "../common/writer-fixture";
+import { connectLocalOwner, fixtureActor } from "../common/local-owner-client";
 import { refreshExecutor } from "../common/refresh-executor";
 import { fixture, sampleRequest } from "../replay/replay-launch";
 import { dispatchObservationMs } from "../common/observation";
@@ -114,7 +114,7 @@ export async function codexFixture(
     const { publication: instance } = await launch.ready();
     const events = new Journal<ExecutorTurnUpdate>();
     const updates = events.items;
-    const client = await connectFirstSend(stateDir, instance, (e) => {
+    const client = await connectLocalOwner(stateDir, instance, (e) => {
       events.push(e);
       onUpdate?.(e);
     });
@@ -174,7 +174,7 @@ export async function codexFixture(
         });
       const refresh = () =>
         refreshExecutor({ projectId: project.id, instanceId }, () =>
-          connectFirstSend(stateDir, instance),
+          connectLocalOwner(stateDir, instance),
         );
       const payload = { projectId: project.id, worktreeId: null, content: sampleRequest.input };
       let closing: Promise<void> | undefined;

@@ -7,7 +7,7 @@ import { decodeFrame, ThreadIdSchema, type SyncCursor } from "@kraka/protocol";
 import { SqliteThreadCache } from "@kraka/cli-client";
 import { cachedHistory, installHistoryPage, scopeKey } from "@kraka/client-runtime";
 import { utf8 } from "@kraka/protocol/utf8";
-import { accepted, productRoot } from "../fixtures/common/first-send";
+import { accepted, productRoot } from "../fixtures/common/writer-fixture";
 import { codexFixture } from "../fixtures/codex/codex-turn";
 import { connectReplica, threadFixture, turnRows } from "../fixtures/common/thread-resume";
 import { startPairedProject, commandId } from "../fixtures/common/paired-project";

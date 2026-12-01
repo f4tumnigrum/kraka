@@ -9,7 +9,7 @@ import {
 } from "@kraka/protocol";
 import { SqliteThreadCache } from "@kraka/cli-client";
 import { startPairedProject, commandId, type Client } from "../common/paired-project";
-import { accepted, startFirstSendFixture, configureLocalOwner } from "../common/first-send";
+import { accepted, startWriterFixture, configureLocalOwner } from "../common/writer-fixture";
 import { connectReplica } from "../common/thread-resume";
 import { seedGit } from "../shared/seed-git";
 import { Journal } from "../shared/journal";
@@ -80,7 +80,7 @@ export async function settingsHost(dir: string, name: string, devices?: Devices)
       "settings.change",
     ]);
     const launch = () =>
-      startFirstSendFixture({
+      startWriterFixture({
         stateDir: state,
         projectDirectory: repo.path,
         adapter: "replay",

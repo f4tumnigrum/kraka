@@ -10,7 +10,7 @@ import {
   type SignedRequest,
   type WorktreeId,
 } from "@kraka/protocol";
-import { recordCommand, reject, type FirstSendContext } from "../store/command-receipts";
+import { recordCommand, reject, type CommandContext } from "../store/command-receipts";
 import { readRound, readThread } from "../store/store";
 import { advanceQueue, threadRounds } from "./input-store";
 import {
@@ -32,7 +32,7 @@ export type ThreadDeletion = {
   cleanup: WorktreeId | null;
 };
 /** Deletion commits with the cancelled rounds and the released binding. Messages, rounds and the claim stay readable. */
-export function deleteThread(ctx: FirstSendContext, p: Delete): ThreadDeletion {
+export function deleteThread(ctx: CommandContext, p: Delete): ThreadDeletion {
   const { transaction: store, commandId } = ctx,
     { db } = store,
     { threadId } = p;

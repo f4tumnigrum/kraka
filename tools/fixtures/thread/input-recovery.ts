@@ -4,8 +4,8 @@ import { join } from "node:path";
 import type { AttemptId, DeliveryId } from "@kraka/protocol";
 import { entrySchema, type PeerEntry, type PeerCommand } from "./input-peer-control";
 import * as v from "valibot";
-import { accepted, productRoot, startFirstSendFixture } from "../common/first-send";
-import { connectFirstSend } from "../common/first-send-client";
+import { accepted, productRoot, startWriterFixture } from "../common/writer-fixture";
+import { connectLocalOwner } from "../common/local-owner-client";
 import { terminate, within, withState } from "../shared/replay-process";
 
 export function withInputPeer(
@@ -83,7 +83,7 @@ async function setup(dir: string, holds: string[]) {
     writeFileSync(join(stateDir, "peer.url"), origin);
     async function startRecoveredWriter() {
       const recovered = Promise.withResolvers<string>();
-      const next = await startFirstSendFixture({
+      const next = await startWriterFixture({
         ...options,
         ipc(raw) {
           const notice = v.safeParse(
@@ -128,7 +128,7 @@ async function setup(dir: string, holds: string[]) {
         control({ kind: "late", attemptId, source }),
       async reconnect() {
         client.close();
-        client = await connectFirstSend(stateDir, writer.instance);
+        client = await connectLocalOwner(stateDir, writer.instance);
       },
       async restart() {
         client.close();

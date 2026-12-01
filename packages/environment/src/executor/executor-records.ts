@@ -1,6 +1,5 @@
 import type {
   AttemptId,
-  AppNote,
   AppNoteRead,
   AttachmentReference,
   CommandId,
@@ -160,10 +159,4 @@ export interface ChildResultTransferStore {
     returnedAt: number,
     expectedVersion: ChildResultTransfer["version"],
   ): Promise<"returned" | "unchanged" | "conflict">;
-}
-
-/** An empty edit writes a versioned tombstone. A failed read is frozen and reported with this same delivery. */
-export interface AppNoteStore {
-  replace(note: AppNote, expectedVersion: ObjectVersion | null): Promise<"saved" | "conflict">;
-  read(threadId: ThreadId, deliveryId: DeliveryId): Promise<AppNoteRead>;
 }

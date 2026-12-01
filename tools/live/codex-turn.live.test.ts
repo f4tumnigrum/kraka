@@ -3,12 +3,12 @@ import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { openReceiptReader, readRound } from "@kraka/environment";
-import { finishedCapture } from "../fixtures/common/first-send-client";
-import { accepted } from "../fixtures/common/first-send";
+import { finishedCapture } from "../fixtures/common/local-owner-client";
+import { accepted } from "../fixtures/common/writer-fixture";
 import { codexFixture, buildPeer, peerSignals, type Profile } from "../fixtures/codex/codex-turn";
 import { within, withState } from "../fixtures/shared/replay-process";
 import { fixture } from "../fixtures/replay/replay-launch";
-import { productRoot } from "../fixtures/common/first-send";
+import { productRoot } from "../fixtures/common/writer-fixture";
 export async function startCodexPeer({
   recording,
   profile,

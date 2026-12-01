@@ -22,7 +22,7 @@ import { codexFamily } from "@kraka/adapter-codex";
 import type { AdvertisedActions } from "./codex-session-peer";
 import { buildPeer, peerLedger } from "./codex-turn";
 import { fixture } from "../replay/replay-launch";
-import { productRoot } from "../common/first-send";
+import { productRoot } from "../common/writer-fixture";
 import { Journal } from "../shared/journal";
 
 const observation = v.looseObject({ event: v.string(), session: v.string(), root: v.string() });

@@ -15,6 +15,7 @@ import {
   type SessionTransitionPreview,
   type SessionTransitionRead,
   type ThreadId,
+  type AdapterFamily,
 } from "@kraka/protocol";
 import { type EnvironmentStore } from "../store/store";
 import { checkCommand, type LocalActor, recordCommand, reject } from "../store/command-receipts";
@@ -28,7 +29,6 @@ import {
   type PreviewInput,
 } from "./session-preview";
 import {
-  type AdapterFamily,
   type AdapterSession,
   type ProviderAdapter,
   type CapabilityDeclaration,

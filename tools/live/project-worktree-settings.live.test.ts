@@ -20,8 +20,8 @@ import {
 } from "@kraka/client-runtime";
 import { sendFirstTask } from "@kraka/cli-client";
 import { SqliteSettingsStorage } from "@kraka/cli-client";
-import { accepted } from "../fixtures/common/first-send";
-import { fixtureSigner } from "../fixtures/common/first-send-client";
+import { accepted } from "../fixtures/common/writer-fixture";
+import { fixtureSigner } from "../fixtures/common/local-owner-client";
 import { peer } from "../fixtures/worktree/isolated-start";
 import { commandId } from "../fixtures/common/paired-project";
 import {

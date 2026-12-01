@@ -34,7 +34,7 @@ import {
   startInstalled,
   ownerPrompt,
 } from "../common/installed";
-import { accepted } from "../common/first-send";
+import { accepted } from "../common/writer-fixture";
 import { Journal } from "../shared/journal";
 import { within, terminate } from "../shared/replay-process";
 import { sampleRequest } from "../replay/replay-launch";

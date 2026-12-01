@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { withSessionDaemon } from "../fixtures/session/session-transition-daemon";
 import { original, tid, rid, input } from "@kraka/environment/testing";
 import { proposal } from "@kraka/environment/testing";
-import { accepted } from "../fixtures/common/first-send";
+import { accepted } from "../fixtures/common/writer-fixture";
 import {
   SessionBindings,
   HandoffDeliveries,

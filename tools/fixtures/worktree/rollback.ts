@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { CommandId, RollbackProgress } from "@kraka/protocol";
-import { accepted } from "../common/first-send";
+import { accepted } from "../common/writer-fixture";
 import { git } from "../shared/seed-git";
 import { address, finished, type PatchHost } from "./round-patch";
 import { commandId } from "../common/paired-project";

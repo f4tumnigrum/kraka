@@ -242,15 +242,6 @@ export interface ThreadCache {
 export function emptyThreadCache(): ThreadCache {
   return { format: 1, accepted: {}, rows: {}, scopes: {}, history: {}, returns: {}, summaries: {} };
 }
-export function cacheNamespace(principal: string, head: SyncCursor) {
-  return JSON.stringify([
-    principal,
-    head.environmentId,
-    head.databaseGeneration,
-    head.visibilityGeneration,
-    head.shapeVersion,
-  ]);
-}
 export function scopeKey(head: SyncCursor) {
   return canonicalJson(head.scope);
 }

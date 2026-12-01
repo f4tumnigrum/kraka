@@ -28,7 +28,8 @@ import {
 } from "../../../../tools/fixtures/shared/forge-issue-peer";
 import { removeFixtureState } from "../../../../tools/fixtures/shared/replay-process";
 import type { LocalActor } from "../store/command-receipts";
-import { acceptFirstInput, registerProject } from "../thread/first-send";
+import { acceptFirstInput } from "../thread/thread-commands";
+import { registerProject } from "../project/project-register-command";
 import { openStore, readReceipt, readThread } from "../store/store";
 import { sameForgeRepository } from "./forge";
 import type { GitHubAccounts } from "./forge-account";

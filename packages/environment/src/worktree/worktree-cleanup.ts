@@ -17,7 +17,7 @@ import {
   checkCommand,
   recordCommand,
   reject,
-  type FirstSendContext,
+  type CommandContext,
 } from "../store/command-receipts";
 import { readThread, type EnvironmentStore } from "../store/store";
 import { exists, gitRead, managedView, matches, observe, pinned } from "./worktree-git";
@@ -524,7 +524,7 @@ function owns(store: EnvironmentStore, m: Managed, p: Pick<Clean, "projectId" | 
   );
 }
 /** The receipt reports removal as absent with its previous HEAD, or the first protection that retained the checkout. */
-export async function cleanWorktree(ctx: FirstSendContext, p: Clean): Promise<CommandReceipt> {
+export async function cleanWorktree(ctx: CommandContext, p: Clean): Promise<CommandReceipt> {
   const { db } = ctx.transaction,
     method = REQUEST_METHODS.cleanWorktree,
     target = { kind: "project" as const, projectId: p.projectId };
@@ -561,7 +561,7 @@ export async function cleanWorktree(ctx: FirstSendContext, p: Clean): Promise<Co
   });
 }
 /** A stopped, replaced or mismatched attempt is left alone and the request is refused. */
-export async function cancelPreparation(ctx: FirstSendContext, p: Cancel): Promise<CommandReceipt> {
+export async function cancelPreparation(ctx: CommandContext, p: Cancel): Promise<CommandReceipt> {
   const { db } = ctx.transaction,
     method = REQUEST_METHODS.cancelWorktreeSetup,
     target = { kind: "project" as const, projectId: p.projectId };
@@ -586,7 +586,7 @@ export async function cancelPreparation(ctx: FirstSendContext, p: Cancel): Promi
   });
 }
 /** Reads are not recorded. A path resolves only when it is the registered directory of a claim in this project. */
-export function inspectWorktree(ctx: FirstSendContext, p: Inspect): CommandReceipt {
+export function inspectWorktree(ctx: CommandContext, p: Inspect): CommandReceipt {
   const { actor, transaction, commandId } = ctx,
     target = { kind: "project" as const, projectId: p.projectId };
   if (

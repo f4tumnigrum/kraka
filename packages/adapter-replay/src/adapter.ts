@@ -38,7 +38,6 @@ type Session = AdapterSession<"replay", ReplaySessionHandle>;
 type Instance = AdapterInstance<"replay">;
 type ReplayAdapter = ProviderAdapter<"replay", ReplaySessionHandle>;
 type ProvideTools = Extract<AdapterCommand, { capability: "provideTools" }>["request"];
-export type ReplayAdapterFactory = (recording?: ReplayRecording) => ReplayAdapter;
 const denied = (reason: "unsupported" | "invalidState" | "alreadyClosed") =>
   ({ kind: "rejected", reason, message: null }) as const;
 const ok = <T>(value: T) => ({ kind: "ok", value }) as const;

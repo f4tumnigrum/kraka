@@ -6,8 +6,8 @@ import { Readable } from "node:stream";
 import * as v from "valibot";
 import { InstancePublicationSchema, readInstancePublication } from "@kraka/environment";
 import type { ExecutorTurnUpdate } from "@kraka/protocol";
-import { accepted, configureLocalOwner, productRoot } from "../common/first-send";
-import { connectFirstSend, fixtureActor } from "../common/first-send-client";
+import { accepted, configureLocalOwner, productRoot } from "../common/writer-fixture";
+import { connectLocalOwner, fixtureActor } from "../common/local-owner-client";
 import { commandId, startPairedProject } from "../common/paired-project";
 import { connectReplica } from "../common/thread-resume";
 import { Journal } from "../shared/journal";
@@ -214,7 +214,7 @@ export async function usageCase(bins: Awaited<ReturnType<typeof usageBinaries>>)
     if (pub.pid !== writer.pid || !Bun.deepEquals(pub, await readInstancePublication(state)))
       throw Error("Unconfirmed case endpoint");
     const events = new Journal<ExecutorTurnUpdate>(),
-      admin = await connectFirstSend(state, pub, (e) => events.push(e));
+      admin = await connectLocalOwner(state, pub, (e) => events.push(e));
     cleanup.push(admin.close);
     const cwd = await realpath(seedGit(directory, "project").path);
     const project = accepted(

@@ -19,7 +19,7 @@ import {
 import { SqliteThreadCache } from "@kraka/cli-client";
 import { startWriter } from "@kraka/daemon/testing";
 import { acpProfiles, type AcpProfile } from "./acp-profiles";
-import { accepted, configureLocalOwner } from "../common/first-send";
+import { accepted, configureLocalOwner } from "../common/writer-fixture";
 import { startPairedProject } from "../common/paired-project";
 import { removeFixtureState } from "../shared/replay-process";
 import { Journal } from "../shared/journal";

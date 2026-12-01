@@ -17,14 +17,17 @@ import {
   type SynchronizedObjectSchema,
 } from "@kraka/protocol";
 import * as v from "valibot";
-export const inputReadMethods = [
+export const localOwnerReadMethods = [
   REQUEST_METHODS.readHistoryPage,
   REQUEST_METHODS.openThreadSubscription,
   REQUEST_METHODS.closeSubscription,
   REQUEST_METHODS.acknowledgeSavedPage,
   REQUEST_METHODS.acknowledgeInstalledSnapshot,
 ] as const;
-type ReadRequest = Extract<SignedRequest, { method: (typeof inputReadMethods)[number]["method"] }>;
+type ReadRequest = Extract<
+  SignedRequest,
+  { method: (typeof localOwnerReadMethods)[number]["method"] }
+>;
 type Socket = { send(message: string): unknown };
 type Subscription = {
   threadId: ThreadId;
@@ -34,7 +37,7 @@ type Subscription = {
   cursor: SyncCursor | null;
   pageSaved: boolean;
 };
-export function inputReads(store: EnvironmentStore, actor: LocalActor) {
+export function localOwnerReads(store: EnvironmentStore, actor: LocalActor) {
   const clients = new Map<Socket, Map<string, Subscription>>();
   function snapshot(threadId: ThreadId, minor: number) {
     const history = inputHistory(store, threadId);

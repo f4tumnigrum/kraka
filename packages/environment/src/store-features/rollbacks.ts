@@ -1,5 +1,5 @@
 import { RollbackOperationStore, rollbackTables } from "../checkpoint/rollback-store";
-import { publicationTables } from "../checkpoint/rollback-publications";
+import { publicationTables } from "../forge/forge-publication-store";
 import type { WithServices } from "./types";
 export const rollbacks: WithServices<{ rollbacks: RollbackOperationStore }> = {
   schema: {

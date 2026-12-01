@@ -37,7 +37,7 @@ type Permit<C extends AdapterCommand> = Pick<
 type SessionView = {
   processId?(): number | null;
   /** The still-open native child of this session. Absent when the provider cannot end one child safely. */
-  childIdentity?(): import("./process-owner").ChildIdentity | null;
+  childIdentity?(): import("./executor-child").ChildIdentity | null;
   pendingRoot?(): import("@kraka/protocol").NativeRootTurnId | null;
   /** How this session will carry one claimed attachment. Absent when the family sends the stored path. */
   attachmentCarrier?(

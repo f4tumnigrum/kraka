@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { mkdtemp, rm, realpath, writeFile } from "node:fs/promises";
 import { captureManifest } from "../fixtures/terminal/terminal-manifest";
 import { git, terminalBuild, terminalSite, verifyGone } from "../fixtures/terminal/terminal-live";
-import { accepted } from "../fixtures/common/first-send";
+import { accepted } from "../fixtures/common/writer-fixture";
 import { Journal } from "../fixtures/shared/journal";
 import type { TerminalSession } from "@kraka/protocol";
 import type { TerminalUpdate } from "@kraka/client-runtime";

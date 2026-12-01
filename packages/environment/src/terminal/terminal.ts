@@ -162,38 +162,6 @@ export type LiveTerminal = {
   pty: Bun.Terminal;
 };
 
-export interface TerminalLogSegment {
-  address: TerminalAddress;
-  segment: string;
-  from: TerminalOffset;
-  to: TerminalOffset;
-  newlineCount: number;
-  digest: string;
-}
-export interface TerminalLogIndexEntry {
-  segment: string;
-  offset: TerminalOffset;
-  fileByteOffset: number;
-  cumulativeLines: number;
-  safeReplayFrom: TerminalOffset;
-  parserState: "text" | "escape" | "csi" | "osc" | "dcs" | "oscEscape" | "dcsEscape";
-}
-/** At reopen, load the tail page and follow earlier pages only as far as the retained safe boundary. */
-export interface TerminalLogIndex {
-  address: TerminalAddress;
-  head: TerminalOffset;
-  retainedFrom: TerminalOffset;
-  tailPage: string | null;
-}
-export interface TerminalLogIndexPage {
-  address: TerminalAddress;
-  previousPage: string | null;
-  from: TerminalOffset;
-  to: TerminalOffset;
-  segments: readonly TerminalLogSegment[];
-  entries: readonly TerminalLogIndexEntry[];
-}
-
 /** Evaluate after resolving effective object rights. A read-only viewer cannot reuse another session's grant. */
 export function acceptsTerminalInput(
   session: TerminalSession,

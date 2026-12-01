@@ -6,7 +6,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import dropScenario from "../../fixtures/scenarios/dropping-an-unknown-input-keeps-its-late-receipt.json";
 import heldScenario from "../../fixtures/scenarios/human-queue-waits-for-release-after-restart.json";
-import { accepted } from "../fixtures/common/first-send";
+import { accepted } from "../fixtures/common/writer-fixture";
 import { withInputPeer } from "../fixtures/thread/input-recovery";
 import { settled } from "../fixtures/shared/settled";
 

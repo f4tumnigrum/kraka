@@ -1,4 +1,4 @@
-import { markStartupDetail } from "../checkpoint/capture-timing";
+import { markStartupDetail } from "../store/writer-startup-timing";
 import { DiffCleanup, diffCleanupTables } from "../checkpoint/diff-cleanup";
 import { writerGitPaths } from "../git/private-git";
 import type { WithServices } from "./types";

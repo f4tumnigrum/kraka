@@ -1,12 +1,6 @@
 export type { AcpConnection } from "./acp";
 export type { AcpFrame } from "./acp";
-export type { AcpLaunchSpec } from "./acp";
 export type { AcpTransport } from "./acp";
-export { AcpSessionHandle, createAcpAdapter, initializeAcp, rpcResult } from "./adapter";
-export type { AcpAdapterFactory } from "./adapter";
-export { planManualCompact } from "./compact";
 export { createAcpTransport } from "./transport";
-export { translateAcpFrame } from "./translate";
-export { AcpDuplex } from "./rpc";
 export { acpFamily } from "./family";
 export { acpToolRelayCommand, runAcpToolRelay } from "./tools-relay";

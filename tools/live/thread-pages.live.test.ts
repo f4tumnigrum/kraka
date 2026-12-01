@@ -16,9 +16,9 @@ import {
   type ThreadPageQuery,
 } from "@kraka/protocol";
 import { threadFixture } from "../fixtures/common/thread-resume";
-import { accepted } from "../fixtures/common/first-send";
+import { accepted } from "../fixtures/common/writer-fixture";
 import type { connectReplica } from "../fixtures/common/thread-resume";
-import type { startFirstSendFixture } from "../fixtures/common/first-send";
+import type { startWriterFixture } from "../fixtures/common/writer-fixture";
 import type { startPairedProject } from "../fixtures/common/paired-project";
 import { commandId } from "../fixtures/common/paired-project";
 import { message as seedMessage, round as seedRound } from "../fixtures/thread/todo";
@@ -34,7 +34,7 @@ import {
 import { removeFixtureState } from "../fixtures/shared/replay-process";
 
 type Fixture = {
-  f: Awaited<ReturnType<typeof startFirstSendFixture>>;
+  f: Awaited<ReturnType<typeof startWriterFixture>>;
   pairing: Awaited<ReturnType<typeof startPairedProject>>;
   threadId: ThreadId;
   connect(

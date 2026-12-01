@@ -12,7 +12,9 @@ import {
   type CapabilityId,
   type NativeSessionId,
 } from "@kraka/protocol";
-import { createPiAdapter, probePi, type PiLaunch } from "../src/index";
+import { createPiAdapter } from "../src/adapter";
+import { probePi } from "../src/discovery";
+import type { PiLaunch } from "../src/launch";
 import { Journal } from "../../../tools/fixtures/shared/journal";
 import { removeFixtureState } from "../../../tools/fixtures/shared/replay-process";
 export async function buildPiPeer(dir: string) {

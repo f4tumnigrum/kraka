@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { chromium } from "playwright";
 import * as v from "valibot";
 import { PREVIEW_LIMITS, PreviewNavigationIdSchema, type PortObservation } from "@kraka/protocol";
-import { accepted } from "../../fixtures/common/first-send";
+import { accepted } from "../../fixtures/common/writer-fixture";
 import {
   nativeBrowserSkipReason,
   routedEnabled,

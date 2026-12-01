@@ -15,7 +15,8 @@ import {
   type ThreadId,
   type ThreadPullLink,
 } from "@kraka/protocol";
-import { readPublicationPreflight, type CheckoutLease } from "../git/branch-operations";
+import type { CheckoutLease } from "../git/branch-operations";
+import { readPublicationPreflight } from "./forge-publication-preflight";
 import { checkCommand, recordCommand, type LocalActor } from "../store/command-receipts";
 import { readThread, type EnvironmentStore } from "../store/store";
 import { readManaged, saveManaged } from "../worktree/worktree-storage";

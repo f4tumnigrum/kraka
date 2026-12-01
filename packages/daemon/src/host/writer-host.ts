@@ -1,6 +1,6 @@
 import { openAccessHost } from "../connection/access";
 import { attachFlow, type SocketApplication } from "../connection/flow-socket";
-import { inputReads, inputReadMethods } from "../connection/input-reads";
+import { localOwnerReads, localOwnerReadMethods } from "../connection/local-owner-reads";
 import { createPublicKey, randomBytes, verify } from "node:crypto";
 import { openWriterServices } from "../writer-features/lifecycle";
 import { readFileSync } from "node:fs";
@@ -56,7 +56,7 @@ const methods = v.variant("method", [
   REQUEST_METHODS.prepareWorktree.schema,
   REQUEST_METHODS.prepareWorktreeFromCheckout.schema,
   REQUEST_METHODS.retryWorktreeSetup.schema,
-  ...inputReadMethods.map((m) => m.schema),
+  ...localOwnerReadMethods.map((m) => m.schema),
   ...inputMethods.map((m) => m.schema),
 ]);
 export const localOwnerSchema = v.strictObject({
@@ -129,7 +129,7 @@ async function openDurableWriter<H extends object>(
     if (authHost.identity.id !== lock.lease.environmentId)
       throw Error("Access identity conflicts with durable writer");
     mark("access");
-    const reads = inputReads(transaction, actor);
+    const reads = localOwnerReads(transaction, actor);
 
     const sockets = new Set<Bun.ServerWebSocket<Session>>();
     const work = threadWork(

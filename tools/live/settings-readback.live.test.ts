@@ -26,7 +26,7 @@ import {
 import { sendFirstTask } from "@kraka/cli-client";
 import { SqliteSettingsStorage } from "@kraka/cli-client";
 import { openReceiptReader, readReceipt } from "@kraka/environment";
-import { accepted } from "../fixtures/common/first-send";
+import { accepted } from "../fixtures/common/writer-fixture";
 import { readClaim } from "../fixtures/worktree/isolated-start";
 import { seedGit } from "../fixtures/shared/seed-git";
 import { commandId } from "../fixtures/common/paired-project";

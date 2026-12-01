@@ -21,9 +21,6 @@ import { acpDeclaration, clientCapabilities, negotiate } from "./negotiation";
 import { discoverAcpHistory } from "./history";
 import { AcpToolBridge } from "./tools-bridge";
 export { AcpSessionHandle } from "./session";
-export type AcpAdapterFactory = (
-  transport: AcpTransport<AcpConnection>,
-) => ProviderAdapter<"acp", AcpSessionHandle>;
 type Instance = AdapterInstance<"acp">;
 type Session = AdapterSession<"acp", AcpSessionHandle>;
 type Options = {

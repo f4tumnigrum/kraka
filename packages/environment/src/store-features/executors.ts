@@ -1,4 +1,4 @@
-import { markStartupDetail } from "../checkpoint/capture-timing";
+import { markStartupDetail } from "../store/writer-startup-timing";
 import { executorTables } from "../executor/executor-registry";
 import type { StoreFeature } from "./types";
 export const executors = {

@@ -20,7 +20,7 @@ import {
   type ThreadPullLink,
 } from "@kraka/protocol";
 import { SearchProgress, formatSearchLocator } from "@kraka/client-runtime";
-import { accepted } from "../fixtures/common/first-send";
+import { accepted } from "../fixtures/common/writer-fixture";
 import { command, publicationScenario, settled } from "../fixtures/forge/forge-publication";
 import { hostRelease } from "../fixtures/common/installed";
 import { removeFixtureState } from "../fixtures/shared/replay-process";

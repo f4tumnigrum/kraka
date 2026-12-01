@@ -16,7 +16,7 @@ import * as v from "valibot";
 import type { RouteDial } from "@kraka/client-runtime";
 import { SqliteThreadCache } from "@kraka/cli-client";
 import { buildPeer, peerLedger } from "../codex/codex-turn";
-import { accepted, productRoot } from "../common/first-send";
+import { accepted, productRoot } from "../common/writer-fixture";
 import { commandId, type Client } from "../common/paired-project";
 import { within } from "../shared/replay-process";
 import { fixture } from "../replay/replay-launch";

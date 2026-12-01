@@ -14,7 +14,7 @@ import {
   type WritingTask,
 } from "@kraka/protocol";
 import { SqliteThreadCache } from "@kraka/cli-client";
-import { accepted, configureLocalOwner } from "../common/first-send";
+import { accepted, configureLocalOwner } from "../common/writer-fixture";
 import { git, seedGit } from "../shared/seed-git";
 import { commandId, startPairedProject } from "../common/paired-project";
 import { terminate, within, withState } from "../shared/replay-process";

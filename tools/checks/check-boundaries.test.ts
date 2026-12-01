@@ -352,6 +352,27 @@ describe("relative imports across packages", () => {
     ]);
   });
 
+  test("a package that declares no root entry cannot be imported by its bare name", () => {
+    const desktop: WorkspacePackage = {
+      name: "@kraka/desktop",
+      exports: { "./testing": "./testing/index.ts" },
+      kraka: { kind: "application", runtime: ["electron-main"], role: "desktop" },
+    };
+    expect(
+      findCrossPackageImports(
+        {
+          "tools/case.test.ts":
+            'import { bridge } from "@kraka/desktop/testing";\nimport { main } from "@kraka/desktop";\n',
+        },
+        [...packages, desktop],
+        (path) => files.has(path),
+        [],
+      ).violations,
+    ).toEqual([
+      'tools/case.test.ts:2 imports @kraka/desktop, but @kraka/desktop declares no "." export.',
+    ]);
+  });
+
   test("imports inside one package and of shared data outside every package pass", () => {
     expect(
       check({
@@ -445,7 +466,7 @@ describe("relative imports across packages", () => {
     const present = new Set([
       "tools/fixtures/shared/journal.ts",
       "tools/fixtures/shared/settled.ts",
-      "tools/fixtures/common/first-send.ts",
+      "tools/fixtures/common/writer-fixture.ts",
       "packages/environment/testing/store.ts",
     ]);
     const scan = (sources: Record<string, string>) =>
@@ -471,10 +492,10 @@ describe("relative imports across packages", () => {
       expect(
         scan({
           "packages/environment/src/case.test.ts":
-            'import { accepted } from "../../../tools/fixtures/common/first-send";\n',
+            'import { accepted } from "../../../tools/fixtures/common/writer-fixture";\n',
         }),
       ).toEqual([
-        "packages/environment/src/case.test.ts:1 imports ../../../tools/fixtures/common/first-send",
+        "packages/environment/src/case.test.ts:1 imports ../../../tools/fixtures/common/writer-fixture",
       ]);
     });
 
@@ -516,9 +537,9 @@ describe("relative imports across packages", () => {
       expect(
         scan({
           "tools/fixtures/shared/journal.ts":
-            'import { settled } from "./settled";\nimport type { Fault } from "../common/first-send";\nimport { accepted } from "../common/first-send";\n',
+            'import { settled } from "./settled";\nimport type { Fault } from "../common/writer-fixture";\nimport { accepted } from "../common/writer-fixture";\n',
         }),
-      ).toEqual(["tools/fixtures/shared/journal.ts:3 imports ../common/first-send"]);
+      ).toEqual(["tools/fixtures/shared/journal.ts:3 imports ../common/writer-fixture"]);
     });
 
     test("a package's test files import only the packages their package depends on", () => {

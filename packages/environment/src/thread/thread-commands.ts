@@ -10,45 +10,22 @@ import {
   MessageIdSchema,
   RoundSchema,
   type CommandId,
-  type EnvironmentId,
   type SignedRequest,
   REQUEST_METHODS,
   type ThreadId,
 } from "@kraka/protocol";
 import { type EnvironmentStore, readProject, readThread } from "../store/store";
-import { physicalDirectory } from "../project/project-directory";
-import { allocateScratch, installProject } from "../project/project-registration";
+import { allocateScratch } from "../project/project-registration";
 
 import {
   recordCommand,
   reject,
-  type FirstSendContext,
+  type CommandContext,
   type LocalActor,
 } from "../store/command-receipts";
 import { acceptIsolatedStart } from "../worktree/isolated-start";
 import { selection } from "../worktree/worktree-storage";
 type Start = Extract<SignedRequest, { method: "thread.start" }>["payload"];
-export function registerProject(
-  context: FirstSendContext & { environmentId: EnvironmentId; realPath: string },
-) {
-  const { transaction, environmentId, commandId } = context;
-  if (environmentId !== transaction.writer.environmentId) return reject(commandId, "notFound");
-  const physical = physicalDirectory(context.realPath);
-  const realPath = physical?.realPath ?? context.realPath;
-  return recordCommand(
-    context,
-    REQUEST_METHODS.registerProject,
-    { realPath },
-    { kind: "environment", environmentId },
-    () => {
-      if (!physical) return reject(commandId, "notFound");
-      const installed = installProject(transaction.db, environmentId, physical);
-      return installed
-        ? { kind: "projectRegistered", project: installed.project }
-        : reject(commandId, "invalidState");
-    },
-  );
-}
 export function acceptFirstInput({
   verifiedActor,
   commandId,
@@ -215,7 +192,7 @@ export function acceptFirstInput({
     worktreeId === null ? [] : ["workspace.change"],
   );
 }
-export function renameThread(context: FirstSendContext & { threadId: ThreadId; title: string }) {
+export function renameThread(context: CommandContext & { threadId: ThreadId; title: string }) {
   const { threadId, title, transaction, commandId } = context;
   return recordCommand(
     context,
@@ -241,7 +218,7 @@ export function renameThread(context: FirstSendContext & { threadId: ThreadId; t
 }
 
 export function applyThreadChange(
-  context: FirstSendContext,
+  context: CommandContext,
   payload: Extract<SignedRequest, { method: "thread.changeLifecycle" }>["payload"],
   visibility: string,
 ) {

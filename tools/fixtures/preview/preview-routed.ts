@@ -2,7 +2,7 @@ import { expect } from "bun:test";
 import type { BrowserContext } from "playwright";
 import * as v from "valibot";
 import { PreviewNavigationIdSchema } from "@kraka/protocol";
-import { accepted } from "../common/first-send";
+import { accepted } from "../common/writer-fixture";
 import { observationOf, type PreviewCase } from "../../live/dedicated/preview-fixture";
 
 /**

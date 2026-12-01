@@ -117,4 +117,3 @@ export function workspaceFiles(port: WorkspaceFilePort) {
       ),
   };
 }
-export type WorkspaceFileClient = ReturnType<typeof workspaceFiles>;
