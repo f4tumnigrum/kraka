@@ -1,4 +1,8 @@
-// Live cases 3; required groups ["1.", "2.", "3."]
+// Live cases 3; exact names [
+//   "1. Steer and switch policy (J-2.4, S-EXEC-006)",
+//   "2. Fork and rewind at a known boundary (S-THREAD-033, S-EXEC-003)",
+//   "3. Compact and clear on distinct deliveries (S-THREAD-029)"
+// ]
 // Live junit codex-session-actions.xml
 import { expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";

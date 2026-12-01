@@ -1,4 +1,9 @@
-// Live cases 4; required groups ["1.", "2.", "3.", "4."]
+// Live cases 4; exact names [
+//   "1. Policy, permission and late completion (J-1.5)",
+//   "2. Unavailable rollback (S-EXEC-003)",
+//   "3. Manual compact absent",
+//   "4. Authentication failure (S-EXEC-027)"
+// ]
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { join } from "node:path";
 import { mkdtemp, rm } from "node:fs/promises";

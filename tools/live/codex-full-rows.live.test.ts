@@ -1,4 +1,8 @@
-// Live cases 3; required groups ["1.", "2.", "3."]
+// Live cases 3; exact names [
+//   "1. A tool call and an uploaded image reach Codex through the daemon (CAP-EXEC-021)",
+//   "2. A newly chosen model opens the next turn, and its reasoning, plan and child work are kept",
+//   "3. A plan Codex updates during a round is read back and found by its text (S-STATE-053)"
+// ]
 // Live junit codex-full-rows.xml
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";

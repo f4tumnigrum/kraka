@@ -1,4 +1,8 @@
-// Live cases 3; required groups ["1.", "2.", "3."]
+// Live cases 3; exact names [
+//   "1. Model settings and imported branch (J-2.4, J-6.5)",
+//   "2. Reopening a file cannot revive its approval (S-EXEC-024)",
+//   "3. Manual compact and a fresh file (S-THREAD-029)"
+// ]
 // Live junit pi-session-actions.xml
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";

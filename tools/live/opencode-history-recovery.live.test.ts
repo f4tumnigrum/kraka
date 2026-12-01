@@ -1,4 +1,9 @@
-// Live cases 4; required groups ["1.", "2.", "3.", "4."]
+// Live cases 4; exact names [
+//   "1. Recover the attached service (J-2.4, J-6.5)",
+//   "2. Recover an owned service",
+//   "3. History can promote an old observation",
+//   "4. Recover a compact result and clear (S-THREAD-029)"
+// ]
 // Live junit opencode-history-recovery.xml
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
