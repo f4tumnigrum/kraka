@@ -28,6 +28,27 @@ function emit(h: Handle, event: AdapterEventPayload) {
   h.events.push(event);
   h.wait.resolve();
 }
+type RoundEnded = Extract<AdapterEventPayload, { kind: "roundEnded" }>;
+/**
+ * The end of an attempt's round as this stand-in observed it. The clock is read once: the
+ * environment refuses an end whose end time and observation time differ, and the dispatch that
+ * reported it then fails. Two readings differ whenever a millisecond passes between them.
+ */
+function roundEnded(attempt: AttemptId, outcome: RoundEnded["outcome"]): RoundEnded {
+  const at = Date.now();
+  return {
+    kind: "roundEnded",
+    nativeRootTurnId: v.parse(NativeRootTurnIdSchema, attempt),
+    attemptId: attempt,
+    endedAt: at,
+    endTimeEvidence: {
+      source: "environmentObserved",
+      executorEndedAt: null,
+      environmentObservedAt: at,
+    },
+    outcome,
+  };
+}
 export function nativeEvent(
   attempt: AttemptId,
   action: "question" | "approval" | "finish" | "activity",
@@ -54,18 +75,7 @@ export function nativeEvent(
       text,
       finalText: text,
     });
-    emit(h, {
-      kind: "roundEnded",
-      nativeRootTurnId: v.parse(NativeRootTurnIdSchema, attempt),
-      attemptId: attempt,
-      endedAt: Date.now(),
-      endTimeEvidence: {
-        source: "environmentObserved",
-        executorEndedAt: null,
-        environmentObservedAt: Date.now(),
-      },
-      outcome: { reason: "completed", nativeReason: null },
-    });
+    emit(h, roundEnded(attempt, { reason: "completed", nativeReason: null }));
   } else {
     const requestId = v.parse(NativeRequestIdSchema, crypto.randomUUID());
     if (action === "approval")
@@ -151,18 +161,7 @@ export async function toolFamily(publish: (data: object) => void): Promise<Execu
               }
               if (cmd.kind === "stop") {
                 publish({ event: "stop", attempt: h.attempt });
-                emit(h, {
-                  kind: "roundEnded",
-                  nativeRootTurnId: v.parse(NativeRootTurnIdSchema, h.attempt),
-                  attemptId: h.attempt,
-                  endedAt: Date.now(),
-                  endTimeEvidence: {
-                    source: "environmentObserved",
-                    executorEndedAt: null,
-                    environmentObservedAt: Date.now(),
-                  },
-                  outcome: { reason: "stopped", nativeReason: "stopped" },
-                });
+                emit(h, roundEnded(h.attempt, { reason: "stopped", nativeReason: "stopped" }));
                 return { kind: "ok", value: { kind: "written", deliveryId: cmd.deliveryId } };
               }
               if (cmd.kind === "deliverAnswer") {
