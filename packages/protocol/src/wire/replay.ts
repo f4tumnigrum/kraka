@@ -66,3 +66,8 @@ export const ReplayTurnUpdateSchema = v.variant("kind", [
   }),
 ]);
 export type ReplayTurnUpdate = v.InferOutput<typeof ReplayTurnUpdateSchema>;
+
+export const replaySchemas = {
+  ReplayRunRequest: ReplayRunRequestSchema,
+  ReplayTurnUpdate: ReplayTurnUpdateSchema,
+} as const;

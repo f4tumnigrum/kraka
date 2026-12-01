@@ -73,7 +73,7 @@ import { CommandReceiptSchema } from "../requests/request-results";
 import { InboundSettingWriteSchema } from "../requests/settings-requests";
 import { P256SignatureSchema } from "../access";
 import { EnvironmentIdentitySchema } from "../routes";
-import { TRANSPORT_LIMITS, TransportLimitsSchema } from "./transport-limits";
+import { TRANSPORT_LIMITS } from "./transport-limits";
 
 const safeCounter = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 const pageIndex = v.pipe(v.number(), v.safeInteger(), v.minValue(0), v.maxValue(65_535));
@@ -462,24 +462,10 @@ export function readBinaryContent(
 }
 
 export const TransportSchema = {
-  TransportLimits: TransportLimitsSchema,
   ServerHello: ServerHelloSchema,
-  ConnectionChallenge: ConnectionChallengeSchema,
-  ClientAuthentication: ClientAuthenticationSchema,
-  SessionAuthorized: SessionAuthorizedSchema,
-  SessionConfiguration: SessionConfigurationSchema,
-  SessionRejected: SessionRejectedSchema,
-  PairingRequest: PairingRequestSchema,
-  PairingPending: PairingPendingSchema,
-  PairingChallenge: PairingChallengeSchema,
-  PairingExchange: PairingExchangeSchema,
-  DevicePairingResult: DevicePairingResultSchema,
-  SignedRequest: SignedRequestSchema,
-  CommandReceipt: CommandReceiptSchema,
   ControlMessage: ControlMessageSchema,
   SynchronizedObject: SynchronizedObjectSchema,
   ObjectReplacement: ObjectReplacementSchema,
-  ObjectKey: ObjectKeySchema,
   ObjectChange: ObjectChangeSchema,
   SubscriptionPage: SubscriptionPageSchema,
   HistoryPage: HistoryPageSchema,
@@ -487,6 +473,4 @@ export const TransportSchema = {
   DataMessage: DataMessageSchema,
   FlowWindow: FlowWindowSchema,
   TransportFrameHeader: TransportFrameHeaderSchema,
-  ProtocolVersion: ProtocolVersionSchema,
-  ProtocolFeatureSet: ProtocolFeatureSetSchema,
 };

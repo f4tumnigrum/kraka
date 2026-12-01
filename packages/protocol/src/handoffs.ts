@@ -63,7 +63,6 @@ export type HandoffContext = v.InferOutput<typeof HandoffContextSchema>;
 export type TextReturnResult = v.InferOutput<typeof TextReturnResultSchema>;
 export type TextReturnedEvent = v.InferOutput<typeof TextReturnedEventSchema>;
 export const handoffSchemas = {
-  ContextTransferId: ContextTransferIdSchema,
   HandoffSource: HandoffSourceSchema,
   MissingHistorySource: MissingHistorySourceSchema,
   HistoryCoverage: HistoryCoverageSchema,

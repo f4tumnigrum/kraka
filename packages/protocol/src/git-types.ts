@@ -10,3 +10,5 @@ export const WorkspaceRelativePathSchema = v.pipe(
   // biome-ignore lint/suspicious/noControlCharactersInRegex: Git pathnames cannot contain NUL.
   v.regex(/^(?![A-Za-z]:)(?![/\\])(?![\s\S]*(?:^|[/\\])\.\.(?:[/\\]|$))[^\x00]+$/),
 );
+
+export const gitTypeSchemas = { GitObjectId: GitObjectIdSchema } as const;

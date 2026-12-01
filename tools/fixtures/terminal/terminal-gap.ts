@@ -19,7 +19,7 @@ import {
 import { TerminalLogStore } from "@kraka/environment";
 import { terminalSchema } from "@kraka/environment/testing";
 import { TerminalViewer } from "@kraka/daemon/testing";
-import { utf8 } from "@kraka/daemon/testing";
+import { utf8 } from "@kraka/protocol/utf8";
 import fixture from "../../../fixtures/scenarios/a-lagging-terminal-viewer-gets-an-exact-byte-gap.json";
 import { parseScenario } from "../replay/scenario";
 export function exactGap() {

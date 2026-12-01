@@ -256,3 +256,12 @@ export const ExecutorInstanceSnapshotSchema = v.strictObject({
   permission: InstancePermissionSchema,
 });
 export type ExecutorInstanceSnapshot = v.InferOutput<typeof ExecutorInstanceSnapshotSchema>;
+
+export const executorCapabilitySchemas = {
+  AdapterFamily: AdapterFamilySchema,
+  CapabilitySupport: CapabilitySupportSchema,
+  CapabilityMatrix: CapabilityMatrixSchema,
+  InstancePermission: InstancePermissionSchema,
+  ExecutorCapabilities: ExecutorCapabilitiesSchema,
+  ExecutorInstanceSnapshot: ExecutorInstanceSnapshotSchema,
+} as const;

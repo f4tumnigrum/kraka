@@ -88,3 +88,12 @@ export type ThreadSummary = v.InferOutput<typeof ThreadSummarySchema>;
 
 export type EarlierSettledPage = v.InferOutput<typeof EarlierSettledPageSchema>;
 export type EarlierSettledRequest = v.InferOutput<typeof EarlierSettledRequestSchema>;
+
+export const threadListSchemas = {
+  ThreadLifecycle: ThreadLifecycleSchema,
+  ThreadChange: ThreadChangeSchema,
+  ThreadSummary: ThreadSummarySchema,
+  ListCounts: ListCountsSchema,
+  EarlierSettledRequest: EarlierSettledRequestSchema,
+  EarlierSettledPage: EarlierSettledPageSchema,
+} as const;

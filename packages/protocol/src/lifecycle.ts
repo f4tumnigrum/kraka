@@ -193,3 +193,17 @@ export type AnswerArrival = v.InferOutput<typeof AnswerArrivalSchema>;
 export type TodoAnswer = v.InferOutput<typeof TodoAnswerSchema>;
 export type AnswerAttempt = v.InferOutput<typeof AnswerAttemptSchema>;
 export type TodoState = v.InferOutput<typeof TodoStateSchema>;
+
+export const lifecycleSchemas = {
+  ReceiptProof: ReceiptProofSchema,
+  NativeRoot: NativeRootSchema,
+  RoundEndTimeEvidence: RoundEndTimeEvidenceSchema,
+  RoundPhase: RoundPhaseSchema,
+  RoundAttempt: RoundAttemptSchema,
+  TodoRoute: TodoRouteSchema,
+  AnswerProof: AnswerProofSchema,
+  AnswerArrival: AnswerArrivalSchema,
+  TodoAnswer: TodoAnswerSchema,
+  AnswerAttempt: AnswerAttemptSchema,
+  TodoState: TodoStateSchema,
+} as const;

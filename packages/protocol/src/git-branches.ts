@@ -54,3 +54,13 @@ export const BranchOperationRefusalSchema = v.strictObject({
     "observationFailed",
   ]),
 });
+
+export const gitBranchSchemas = {
+  BranchCreate: BranchCreateSchema,
+  BranchCheckout: BranchCheckoutSchema,
+  BranchPullFastForward: BranchPullFastForwardSchema,
+  BranchList: BranchListSchema,
+  BranchView: BranchViewSchema,
+  BranchLocations: BranchLocationsSchema,
+  BranchOperationRefusal: BranchOperationRefusalSchema,
+} as const;

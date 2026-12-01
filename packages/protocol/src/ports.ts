@@ -160,9 +160,6 @@ export type PortObservation = v.InferOutput<typeof PortObservationSchema>;
 export type PortUrlProbeResult = v.InferOutput<typeof PortUrlProbeResultSchema>;
 
 export const portSchemas = {
-  PortServiceId: PortServiceIdSchema,
-  PortTicketId: PortTicketIdSchema,
-  PortMappingId: PortMappingIdSchema,
   PortNumber: PortNumberSchema,
   PortService: PortServiceSchema,
   PortOwnership: PortOwnershipSchema,

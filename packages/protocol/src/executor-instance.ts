@@ -184,3 +184,5 @@ export const ExecutorTurnUpdateSchema = v.variant("kind", [
   }),
 ]);
 export type ExecutorTurnUpdate = v.InferOutput<typeof ExecutorTurnUpdateSchema>;
+
+export const executorInstanceSchemas = { ExecutorTurnUpdate: ExecutorTurnUpdateSchema } as const;

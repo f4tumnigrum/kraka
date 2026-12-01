@@ -126,3 +126,13 @@ export type SessionRejected = v.InferOutput<typeof SessionRejectedSchema>;
 export const SETTING_GENERATION_MINOR = 2;
 
 export const ATTACHMENT_TRANSFERS_MINOR = 3;
+
+export const handshakeSchemas = {
+  ConnectionChallenge: ConnectionChallengeSchema,
+  ProtocolVersion: ProtocolVersionSchema,
+  ProtocolFeatureSet: ProtocolFeatureSetSchema,
+  ClientAuthentication: ClientAuthenticationSchema,
+  SessionAuthorized: SessionAuthorizedSchema,
+  SessionConfiguration: SessionConfigurationSchema,
+  SessionRejected: SessionRejectedSchema,
+} as const;

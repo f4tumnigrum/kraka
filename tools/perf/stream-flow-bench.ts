@@ -9,6 +9,7 @@ import {
   SignedRequestSchema,
   SubscriptionIdSchema,
 } from "@kraka/protocol";
+import { utf8 } from "@kraka/protocol/utf8";
 import { withState, within } from "../fixtures/shared/replay-process";
 import { fixtureSession } from "../fixtures/shared/flow-session";
 import { perfSourcePath } from "./perf-sources";
@@ -191,10 +192,10 @@ export async function transfer(root: string, direction: Direction, total: number
     const client: FlowPeer = new protocol.FlowPeer(
       epoch,
       {
-        utf8: daemon.utf8,
+        utf8,
         now: () => performance.now(),
         write(data) {
-          up.submit(protocol.wireBytes(data, daemon.utf8), () => {
+          up.submit(protocol.wireBytes(data, utf8), () => {
             if (!stopping) socket.send(data);
           });
           return 1;
@@ -216,7 +217,7 @@ export async function transfer(root: string, direction: Direction, total: number
     socket.onmessage = (event) => {
       const data: WireMessage =
         typeof event.data === "string" ? event.data : new Uint8Array(event.data);
-      down.submit(protocol.wireBytes(data, daemon.utf8), () => {
+      down.submit(protocol.wireBytes(data, utf8), () => {
         try {
           client.input(data);
           client.pump();
@@ -242,7 +243,7 @@ export async function transfer(root: string, direction: Direction, total: number
           transferId,
           length: total,
           read: generated,
-          utf8: daemon.utf8,
+          utf8,
         }),
       );
       started = performance.now();

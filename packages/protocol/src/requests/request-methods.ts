@@ -79,13 +79,17 @@ export const EXECUTOR_TOOL_METHODS = {
   "forge.history": REQUEST_METHODS.readForgeHistory,
 } as const;
 
-export const requestSchemas = Object.fromEntries(
-  Object.values(REQUEST_METHODS).map(({ method, schema }) => [method, schema]),
-);
-
 export const SignedRequestSchema = v.variant(
   "method",
   Object.values(REQUEST_METHODS).map((definition) => definition.schema),
 );
+
+/** Each method's request under the method's name, and the union of them all. */
+export const requestSchemas = {
+  SignedRequest: SignedRequestSchema,
+  ...Object.fromEntries(
+    Object.values(REQUEST_METHODS).map(({ method, schema }) => [method, schema]),
+  ),
+};
 
 export type SignedRequest = v.InferOutput<typeof SignedRequestSchema>;

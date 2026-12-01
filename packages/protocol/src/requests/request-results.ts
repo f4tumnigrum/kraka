@@ -127,3 +127,5 @@ export const CommandReceiptSchema = v.variant("kind", [
 ]);
 
 export type CommandReceipt = v.InferOutput<typeof CommandReceiptSchema>;
+
+export const requestResultSchemas = { CommandReceipt: CommandReceiptSchema } as const;

@@ -36,3 +36,5 @@ export const RouteDiagnosticSchema = v.strictObject({
   ]),
 });
 export type RouteDiagnostic = v.InferOutput<typeof RouteDiagnosticSchema>;
+
+export const routeDiagnosticSchemas = { RouteDiagnostic: RouteDiagnosticSchema } as const;

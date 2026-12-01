@@ -105,3 +105,8 @@ export const UsageReadSchema = v.strictObject({
     }),
   ),
 });
+
+export const accountUsageSchemas = {
+  AccountQuotaSnapshot: AccountQuotaSnapshotSchema,
+  UsageBucket: UsageBucketSchema,
+} as const;

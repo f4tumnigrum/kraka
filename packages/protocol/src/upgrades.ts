@@ -55,3 +55,10 @@ export type ActiveReleasePointer = v.InferOutput<typeof ActiveReleasePointerSche
 export function releaseDirectory(release: ActiveReleasePointer): string {
   return ["releases", release.version].join("/");
 }
+
+export const upgradeSchemas = {
+  ReleaseVersion: ReleaseVersionSchema,
+  UpgradeRequest: UpgradeRequestSchema,
+  EnvironmentDescription: EnvironmentDescriptionSchema,
+  UpgradeView: UpgradeViewSchema,
+} as const;
