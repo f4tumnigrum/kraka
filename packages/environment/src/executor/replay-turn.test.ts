@@ -28,7 +28,7 @@ import type {
   CapabilityDeclaration,
 } from "./adapter-contract";
 import { runReplayTurn } from "./replay-turn";
-import { settled } from "../../../../tools/fixtures/settled";
+import { settled } from "../../../../tools/fixtures/shared/settled";
 
 const request = v.parse(ReplayRunRequestSchema, {
   kind: "replay.run",

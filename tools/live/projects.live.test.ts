@@ -29,18 +29,19 @@ import {
   saveManaged,
   transitionWorktree,
 } from "@kraka/environment";
-import { nativeBrowserSkipReason } from "../fixtures/browser-selection";
-import { accepted } from "../fixtures/first-send";
-import { finishedCapture } from "../fixtures/first-send-client";
-import { git, idle, peer, readClaim } from "../fixtures/isolated-start";
+import { nativeBrowserSkipReason } from "../fixtures/shared/browser-selection";
+import { accepted } from "../fixtures/common/first-send";
+import { finishedCapture } from "../fixtures/common/first-send-client";
+import { idle, peer, readClaim } from "../fixtures/worktree/isolated-start";
+import { git } from "../fixtures/shared/seed-git";
 import {
   blob,
   seedRemote,
   seedRepository,
   startProjectsCase,
   type ProjectsCase,
-} from "../fixtures/projects-live";
-import { withState } from "../fixtures/replay-process";
+} from "../fixtures/project/projects-live";
+import { withState } from "../fixtures/shared/replay-process";
 
 const skip = await nativeBrowserSkipReason();
 if (skip && process.env.CI === "true") throw Error(skip);

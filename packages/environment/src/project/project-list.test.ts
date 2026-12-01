@@ -12,7 +12,7 @@ import {
   type PermissionItem,
   type ProjectId,
 } from "@kraka/protocol";
-import { removeFixtureState } from "../../../../tools/fixtures/replay-process";
+import { removeFixtureState } from "../../../../tools/fixtures/shared/replay-process";
 import { registerProject } from "../thread/first-send";
 import { openStore } from "../store/store";
 import { openWriter } from "../store/writer";

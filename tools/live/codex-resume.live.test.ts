@@ -1,10 +1,11 @@
 // Live cases 4; required groups ["1.", "2.", "3.", "4."]
 // Live shell bash
-import { finishedCapture } from "../fixtures/first-send-client";
+import { finishedCapture } from "../fixtures/common/first-send-client";
 import { test, expect } from "bun:test";
 import { readRound, openReceiptReader } from "@kraka/environment";
-import { runCodexCase as run } from "../fixtures/codex-resume";
-import { accepted } from "../fixtures/first-send";
+import { runCodexCase as run } from "../fixtures/codex/codex-resume";
+import { accepted } from "../fixtures/common/first-send";
+import { dispatchObservationMs } from "../fixtures/common/observation";
 const decide = (choiceKey: string) => ({
   kind: "approval",
   choiceKey,
@@ -315,9 +316,15 @@ test(
       s.action(linked.handle, "finish");
       await s.event("root-ended", since);
       const input = accepted((await s.input(first.threadId, "steer")).receipt, "inputScheduled"),
-        running = await s.events.untilDispatch((e) => e.event === "turn" && e.text === "steer");
-      await s.updates.untilDispatch(
+        running = await s.events.until(
+          (e) => e.event === "turn" && e.text === "steer",
+          0,
+          dispatchObservationMs,
+        );
+      await s.updates.until(
         (e) => e.kind === "round.started" && e.attemptId === input.attemptId,
+        0,
+        dispatchObservationMs,
       );
       for (const [mode, text] of [
         ["queueNext", "resume"],
@@ -349,7 +356,11 @@ test(
       ).toMatchObject([{ state: "pending", submission: "submitted" }]);
       expect(s.events.items.some((e) => e.text === "resume")).toBe(false);
       s.action(running.handle, "finish");
-      const queued = await s.events.untilDispatch((e) => e.event === "turn" && e.text === "resume");
+      const queued = await s.events.until(
+        (e) => e.event === "turn" && e.text === "resume",
+        0,
+        dispatchObservationMs,
+      );
       expect(queued).toMatchObject({ session: linked.session });
       s.action(queued.handle, "finish");
       expect(s.events.items.filter((e) => e.event === "turn" && e.text === "blue")).toHaveLength(1);

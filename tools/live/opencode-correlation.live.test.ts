@@ -4,8 +4,9 @@ import { beforeAll, afterAll, test, expect } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { hostRelease, disposableRelease } from "../fixtures/installed";
-import { openOpenCodeFixture } from "../fixtures/opencode-live";
+import { hostRelease, disposableRelease } from "../fixtures/common/installed";
+import { openOpenCodeFixture } from "../fixtures/opencode/opencode-live";
+import { openCodePeerEntry } from "@kraka/adapter-opencode/testing";
 
 type Fixture = Awaited<ReturnType<typeof openOpenCodeFixture>>;
 let root: string, peer: string, archive: Awaited<ReturnType<typeof hostRelease>>;
@@ -15,14 +16,7 @@ beforeAll(async () => {
   archive = await hostRelease(root);
   peer = join(root, process.platform === "win32" ? "opencode-peer.exe" : "opencode-peer");
   const child = Bun.spawn(
-    [
-      process.execPath,
-      "build",
-      "--compile",
-      join(import.meta.dir, "../fixtures/opencode-peer.ts"),
-      "--outfile",
-      peer,
-    ],
+    [process.execPath, "build", "--compile", openCodePeerEntry, "--outfile", peer],
     { stdout: "ignore", stderr: "pipe" },
   );
   const [code, error] = await Promise.all([child.exited, new Response(child.stderr).text()]);

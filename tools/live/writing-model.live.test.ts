@@ -1,14 +1,14 @@
 // Live cases 4; required groups ["1.", "2.", "3.", "4."]
 import { expect, test } from "bun:test";
 import { WRITING_TASKS, type WritingTarget, type WritingTask } from "@kraka/protocol";
-import { accepted } from "../fixtures/first-send";
-import { commandId } from "../fixtures/paired-project";
+import { accepted } from "../fixtures/common/first-send";
+import { commandId } from "../fixtures/common/paired-project";
 import {
   writingCase,
   writingCatalogs,
   writingRoutes,
   type WritingFixture,
-} from "../fixtures/writing-model";
+} from "../fixtures/executor/writing-model";
 
 // One registry for the four purpose routes. Every case selects its models from it.
 async function selectRoutes(f: WritingFixture) {

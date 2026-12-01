@@ -1,9 +1,10 @@
 // Live cases 5; required groups ["1.", "2.", "3.", "4.", "5."]
 // Live junit live.xml
 import { test, expect } from "bun:test";
-import { loginCase } from "../fixtures/instance-login";
-import { accepted } from "../fixtures/first-send";
-import { sampleRequest, within } from "../fixtures/replay-process";
+import { loginCase } from "../fixtures/executor/instance-login";
+import { accepted } from "../fixtures/common/first-send";
+import { within } from "../fixtures/shared/replay-process";
+import { sampleRequest } from "../fixtures/replay/replay-launch";
 
 test("1. Configuration and login (J-1.2, J-1.3)", async () => {
   await loginCase(async (f) => {

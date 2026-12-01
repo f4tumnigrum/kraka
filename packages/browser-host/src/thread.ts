@@ -32,7 +32,8 @@ import {
   type ThreadCacheStore,
   type ThreadInstallation,
 } from "@kraka/client-runtime";
-import type { BrowserSessionInput, BrowserSocketFactory } from "./index";
+import type { BrowserSessionInput } from "./platform";
+import type { BrowserSocketFactory } from "./control-socket";
 import { openSession } from "./session";
 import { state, readBrowserCatalog, createBrowserPlatform } from "./storage";
 

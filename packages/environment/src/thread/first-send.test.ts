@@ -16,8 +16,8 @@ import {
 import { openWriter, confirmWriter } from "../store/writer";
 import { openStore, readReceipt, readThread, readRound, readMessage } from "../store/store";
 import { acceptFirstInput, registerProject } from "./first-send";
-import { removeFixtureState } from "../../../../tools/fixtures/replay-process";
-import { settled } from "../../../../tools/fixtures/settled";
+import { removeFixtureState } from "../../../../tools/fixtures/shared/replay-process";
+import { settled } from "../../../../tools/fixtures/shared/settled";
 
 async function withWriter(run: (f: Awaited<ReturnType<typeof create>>) => Promise<void>) {
   const dir = mkdtempSync(join(tmpdir(), "kraka-first-"));

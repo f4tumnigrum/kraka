@@ -12,14 +12,14 @@ import {
   type PermissionMode,
 } from "@kraka/protocol";
 import { readManaged, readRound, readThread } from "@kraka/environment";
-import { accepted } from "../fixtures/first-send";
+import { accepted } from "../fixtures/common/first-send";
 import {
   fixtureGit,
   id,
   toolScenario,
   type ToolScenario,
-} from "../fixtures/executor-tools-scenario";
-import { sealObservationMs } from "../fixtures/observation";
+} from "../fixtures/executor/executor-tools-scenario";
+import { sealObservationMs } from "../fixtures/common/observation";
 
 type Parent = Awaited<ReturnType<typeof startParent>>;
 type Receipt = v.InferOutput<typeof ChildReceiptSchema>;

@@ -7,10 +7,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SessionBindings } from "@kraka/environment";
 import type { ThreadId } from "@kraka/protocol";
-import { command } from "../fixtures/native-import-daemon";
-import { buildPiPeer } from "../fixtures/pi-rpc";
-import { openPiSessions, piModels, type PiSessions } from "../fixtures/pi-session-daemon";
-import { removeFixtureState } from "../fixtures/replay-process";
+import { command } from "../fixtures/session/native-import-daemon";
+import { buildPiPeer } from "@kraka/adapter-pi/testing";
+import { openPiSessions, piModels, type PiSessions } from "../fixtures/pi/pi-session-daemon";
+import { removeFixtureState } from "../fixtures/shared/replay-process";
 
 let dir: string, peer: string;
 beforeAll(async () => {

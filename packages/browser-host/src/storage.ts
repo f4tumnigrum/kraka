@@ -28,7 +28,7 @@ import {
   type BrowserPlatform,
   type BrowserCredentials,
   type BrowserKeyRecord,
-} from "./index";
+} from "./platform";
 
 const records = "records";
 export const catalogKey = "routeCatalog";

@@ -16,7 +16,12 @@ import {
   type SignedRequest,
 } from "@kraka/protocol";
 import { openLocalInputs } from "../hosts/sqlite";
-import { InputOutbox, inputScopeKey, type OutboxConnection, type OrdinaryReceipt } from "../src";
+import {
+  InputOutbox,
+  inputScopeKey,
+  type OutboxConnection,
+  type OrdinaryReceipt,
+} from "../src/outbox";
 
 const scope = {
   principalId: v.parse(PrincipalIdSchema, "person"),

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import * as v from "valibot";
 import type { ExecutorRegistration } from "@kraka/environment";
 import { StoredRegistrationSchema } from "@kraka/protocol";
-import { removeFixtureState } from "../../../../tools/fixtures/replay-process";
+import { removeFixtureState } from "../../../../tools/fixtures/shared/replay-process";
 import * as families from "./registry";
 
 let dir: string;

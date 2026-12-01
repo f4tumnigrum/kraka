@@ -11,7 +11,7 @@ import type { AcpTransport, AcpConnection } from "./acp";
 import { AcpDuplex } from "./rpc";
 import { translateAcpFrame } from "./translate";
 import { decodeAcpLines } from "./transport";
-import { settled } from "../../../tools/fixtures/settled";
+import { settled } from "../../../tools/fixtures/shared/settled";
 
 test("Two directions may use the same RPC ID", async () => {
   let input!: ReadableStreamDefaultController<unknown>;

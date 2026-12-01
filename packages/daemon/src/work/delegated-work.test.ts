@@ -38,7 +38,7 @@ import {
 import { stopOwnedChildren } from "./child-authority";
 import { delegatedWork } from "./delegated-work";
 import { childReturnLanes, children as childReturns } from "../writer-features/children";
-import { removeFixtureState } from "../../../../tools/fixtures/replay-process";
+import { removeFixtureState } from "../../../../tools/fixtures/shared/replay-process";
 
 const cmd = () => v.parse(CommandIdSchema, crypto.randomUUID());
 const instance = (id: string) => v.parse(ExecutorInstanceIdSchema, id);

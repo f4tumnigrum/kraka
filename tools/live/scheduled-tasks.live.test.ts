@@ -1,13 +1,13 @@
 // Live cases 6; required groups ["1.", "2.", "3.", "4.", "5.", "6."]
 import { expect, test } from "bun:test";
-import { accepted } from "../fixtures/first-send";
-import { commandId } from "../fixtures/paired-project";
+import { accepted } from "../fixtures/common/first-send";
+import { commandId } from "../fixtures/common/paired-project";
 import {
   taskInstance,
   taskModel,
   taskPrompt,
   withScheduledTasks,
-} from "../fixtures/scheduled-tasks";
+} from "../fixtures/executor/scheduled-tasks";
 
 const limit = 180_000;
 const U = Date.UTC(2026, 0, 5, 14, 0);

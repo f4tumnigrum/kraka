@@ -39,7 +39,7 @@ jobs:
         id: native
         shell: bash
         run: |
-          bun -e 'import {hostTarget,targetLabel} from "./tools/package-release"; console.log("target="+targetLabel(hostTarget()))' >> "$GITHUB_OUTPUT"
+          bun -e 'import {hostTarget,targetLabel} from "./tools/release/package-release"; console.log("target="+targetLabel(hostTarget()))' >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
           name: kraka-${{ steps.native.outputs.target }}
@@ -64,7 +64,7 @@ jobs:
           NO_COLOR: "1"
         run: |
           set -euo pipefail
-          bun test tools/browser-https.live.test.ts 2>&1 | tee "$RUNNER_TEMP/browser-native.log"
+          bun test tools/live/dedicated/browser-https.live.test.ts 2>&1 | tee "$RUNNER_TEMP/browser-native.log"
           for group in 1 2 3 4; do grep -F "(pass) native $group. " "$RUNNER_TEMP/browser-native.log"; done
       - name: Verify the native development preview cases
         shell: bash
@@ -73,8 +73,8 @@ jobs:
           run_id="kraka-preview-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           # The environment browser keeps its sandbox, which this runner image otherwise denies.
           if [[ "$RUNNER_OS" == Linux ]]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; fi
-          trap 'bun tools/preview-fixture.ts clean --dir "$RUNNER_TEMP/$run_id"' EXIT
-          NO_COLOR=1 bun tools/preview-fixture.ts run --case-set native --dir "$RUNNER_TEMP/$run_id" 2>&1 | tee "$RUNNER_TEMP/preview-native.log"
+          trap 'bun tools/live/dedicated/preview-fixture.ts clean --dir "$RUNNER_TEMP/$run_id"' EXIT
+          NO_COLOR=1 bun tools/live/dedicated/preview-fixture.ts run --case-set native --dir "$RUNNER_TEMP/$run_id" 2>&1 | tee "$RUNNER_TEMP/preview-native.log"
           grep -F "(pass) 1. Navigation and dimensions (native)" "$RUNNER_TEMP/preview-native.log"
           grep -F "(pass) 2. TCP without HTTP (native, S-WORK-033)" "$RUNNER_TEMP/preview-native.log"
           grep -F "(pass) 2b. TCP that never answers (native, S-WORK-033)" "$RUNNER_TEMP/preview-native.log"
@@ -92,8 +92,8 @@ jobs:
           set -euo pipefail
           export KRAKA_PREVIEW_ACTIONS_DIR="$RUNNER_TEMP/kraka-preview-actions-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           if [[ "$RUNNER_OS" == Linux ]]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; fi
-          trap 'bun tools/preview-fixture.ts clean --dir "$KRAKA_PREVIEW_ACTIONS_DIR"' EXIT
-          NO_COLOR=1 bun test tools/preview-actions.live.test.ts 2>&1 | tee "$RUNNER_TEMP/preview-actions.log"
+          trap 'bun tools/live/dedicated/preview-fixture.ts clean --dir "$KRAKA_PREVIEW_ACTIONS_DIR"' EXIT
+          NO_COLOR=1 bun test tools/live/dedicated/preview-actions.live.test.ts 2>&1 | tee "$RUNNER_TEMP/preview-actions.log"
           grep -F "(pass) 1. Observe and act" "$RUNNER_TEMP/preview-actions.log"
           grep -F "(pass) 2. Wait for the page" "$RUNNER_TEMP/preview-actions.log"
           grep -F "(pass) 3. Owner takes the tab (S-WORK-032)" "$RUNNER_TEMP/preview-actions.log"
@@ -138,7 +138,7 @@ jobs:
           path: ${{ runner.temp }}/terminal-fixture.json
       - name: Freeze the native terminal fixture before running its cases
         shell: bash
-        run: bun tools/fixtures/terminal-manifest.ts "$RUNNER_TEMP/terminal-fixture.json"
+        run: bun tools/fixtures/terminal/terminal-manifest.ts "$RUNNER_TEMP/terminal-fixture.json"
       - name: Save the native terminal fixture versions for reruns
         if: steps.terminal-manifest.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
@@ -436,10 +436,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          compose=(docker compose -p "kraka-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" -f tools/fixtures/browser-network.compose.yml)
+          compose=(docker compose -p "kraka-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" -f tools/fixtures/browser/browser-network.compose.yml)
           trap '"${compose[@]}" down --volumes --remove-orphans' EXIT
           "${compose[@]}" up -d --build --wait
-          "${compose[@]}" exec -T -e KRAKA_BROWSER_CASES=routed -e NO_COLOR=1 desktop bun test tools/browser-https.live.test.ts 2>&1 | tee "$RUNNER_TEMP/browser-routed.log"
+          "${compose[@]}" exec -T -e KRAKA_BROWSER_CASES=routed -e NO_COLOR=1 desktop bun test tools/live/dedicated/browser-https.live.test.ts 2>&1 | tee "$RUNNER_TEMP/browser-routed.log"
           for group in 1 2 3 4 5 6; do grep -F "(pass) routed $group. " "$RUNNER_TEMP/browser-routed.log"; done
       - uses: actions/upload-artifact@v4
         if: always()
@@ -471,8 +471,8 @@ jobs:
           set -euo pipefail
           export RUN_ID="kraka-preview-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           dir="$RUNNER_TEMP/$RUN_ID"
-          trap 'bun tools/preview-fixture.ts clean --dir "$dir"' EXIT
-          NO_COLOR=1 bun tools/preview-fixture.ts run --case-set routed --dir "$dir" 2>&1 | tee "$RUNNER_TEMP/preview-routed.log"
+          trap 'bun tools/live/dedicated/preview-fixture.ts clean --dir "$dir"' EXIT
+          NO_COLOR=1 bun tools/live/dedicated/preview-fixture.ts run --case-set routed --dir "$dir" 2>&1 | tee "$RUNNER_TEMP/preview-routed.log"
           grep -F "(pass) 4. Phone-local open (routed, S-WORK-031)" "$RUNNER_TEMP/preview-routed.log"
           if grep -E "\(pass\) [123]b?\. " "$RUNNER_TEMP/preview-routed.log"; then exit 1; fi
           evidence="$(grep -F "Phone-local evidence " "$RUNNER_TEMP/preview-routed.log")"
@@ -533,7 +533,7 @@ jobs:
           no-cache: ${{ matrix.runner == 'windows-11-arm' }}
       - run: bun --version
       - run: bun install --frozen-lockfile
-      - run: bun tools/package-release.ts ${{ matrix.args }} --out .build/release
+      - run: bun tools/release/package-release.ts ${{ matrix.args }} --out .build/release
       - uses: actions/upload-artifact@v4
         with:
           name: kraka-${{ matrix.target }}
@@ -580,7 +580,7 @@ jobs:
         run: |
           set -euo pipefail
           archive=(.build/release/*.tar.gz)
-          NO_COLOR=1 KRAKA_TEST_ARCHIVE="${archive[0]}" bun test tools/installed-kraka.live.test.ts 2>&1 | tee .build/installed.log
+          NO_COLOR=1 KRAKA_TEST_ARCHIVE="${archive[0]}" bun test tools/live/dedicated/installed-kraka.live.test.ts 2>&1 | tee .build/installed.log
       - name: Launch on musl
         if: matrix.alpine
         run: |
@@ -590,7 +590,7 @@ jobs:
             bun --version
             bun install --frozen-lockfile
             set -- .build/release/*.tar.gz
-            NO_COLOR=1 KRAKA_TEST_ARCHIVE="$1" bun test tools/installed-kraka.live.test.ts > .build/installed.log 2>&1 || { cat .build/installed.log; exit 1; }
+            NO_COLOR=1 KRAKA_TEST_ARCHIVE="$1" bun test tools/live/dedicated/installed-kraka.live.test.ts > .build/installed.log 2>&1 || { cat .build/installed.log; exit 1; }
             cat .build/installed.log'
       - name: Require all three installed cases
         shell: bash
@@ -628,7 +628,7 @@ jobs:
           name: kraka-${{ matrix.target }}
           path: .build/release
       - name: Download and verify pinned Electron
-        run: bun tools/fixtures/ci-electron.ts
+        run: bun tools/fixtures/desktop/ci-electron.ts
       - run: bun run --filter @kraka/desktop build
       - name: Verify installed window, IPC and CLI identity
         shell: bash
@@ -639,7 +639,7 @@ jobs:
           set -euo pipefail
           archive=(.build/release/*.tar.gz)
           export KRAKA_TEST_ARCHIVE="${archive[0]}"
-          run=(bun test tools/desktop-handoff.live.test.ts)
+          run=(bun test tools/live/dedicated/desktop-handoff.live.test.ts)
           if [[ "$RUNNER_OS" == "Linux" ]]; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
             run=(xvfb-run -a "${run[@]}")
@@ -657,7 +657,7 @@ jobs:
           set -euo pipefail
           archive=(.build/release/*.tar.gz)
           export KRAKA_TEST_ARCHIVE="${archive[0]}"
-          run=(bun test tools/open-project-thread-link.live.test.ts)
+          run=(bun test tools/live/dedicated/open-project-thread-link.live.test.ts)
           if [[ "$RUNNER_OS" == "Linux" ]]; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
             run=(xvfb-run -a "${run[@]}")
@@ -694,18 +694,18 @@ jobs:
         shell: bash
         run: |
           run_id="kraka-handoff-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          docker compose -p "$run_id" -f tools/fixtures/browser-network.compose.yml build --build-arg KRAKA_INSTALL_DESKTOP=1 router
+          docker compose -p "$run_id" -f tools/fixtures/browser/browser-network.compose.yml build --build-arg KRAKA_INSTALL_DESKTOP=1 router
       - name: Verify four handoff cases on the private route
         shell: bash
         run: |
           set -euo pipefail
           run_id="kraka-handoff-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          compose=(docker compose -p "$run_id" -f tools/fixtures/browser-network.compose.yml -f tools/fixtures/desktop-network.compose.yml)
+          compose=(docker compose -p "$run_id" -f tools/fixtures/browser/browser-network.compose.yml -f tools/fixtures/desktop/desktop-network.compose.yml)
           trap '"${compose[@]}" down --volumes --remove-orphans' EXIT
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           "${compose[@]}" up -d --wait
           "${compose[@]}" exec -T desktop chown pwuser /fixture/leaf.key /fixture/mobile.sock /fixture/cdp.sock
-          "${compose[@]}" exec -T -u pwuser -e HOME=/home/pwuser -e KRAKA_DESKTOP_CASES=routed -e NO_COLOR=1 desktop xvfb-run -a bun test tools/desktop-handoff.live.test.ts 2>&1 | tee "$RUNNER_TEMP/desktop-handoff.log"
+          "${compose[@]}" exec -T -u pwuser -e HOME=/home/pwuser -e KRAKA_DESKTOP_CASES=routed -e NO_COLOR=1 desktop xvfb-run -a bun test tools/live/dedicated/desktop-handoff.live.test.ts 2>&1 | tee "$RUNNER_TEMP/desktop-handoff.log"
           for group in 1 2 3 4; do grep -F "(pass) routed installed desktop handoff > handoff $group." "$RUNNER_TEMP/desktop-handoff.log"; done
       - name: Verify three thread link cases on the private route
         if: ${{ !cancelled() }}
@@ -714,12 +714,12 @@ jobs:
           set -euo pipefail
           # The image of the build step, with new containers, volumes and browser profiles.
           run_id="kraka-handoff-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          compose=(docker compose -p "$run_id" -f tools/fixtures/browser-network.compose.yml -f tools/fixtures/desktop-network.compose.yml)
+          compose=(docker compose -p "$run_id" -f tools/fixtures/browser/browser-network.compose.yml -f tools/fixtures/desktop/desktop-network.compose.yml)
           trap '"${compose[@]}" down --volumes --remove-orphans' EXIT
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           "${compose[@]}" up -d --wait
           "${compose[@]}" exec -T desktop chown pwuser /fixture/leaf.key /fixture/mobile.sock /fixture/cdp.sock
-          "${compose[@]}" exec -T -u pwuser -e HOME=/home/pwuser -e KRAKA_LINK_CASES=routed -e NO_COLOR=1 desktop xvfb-run -a bun test tools/open-project-thread-link.live.test.ts 2>&1 | tee "$RUNNER_TEMP/thread-link-routed.log"
+          "${compose[@]}" exec -T -u pwuser -e HOME=/home/pwuser -e KRAKA_LINK_CASES=routed -e NO_COLOR=1 desktop xvfb-run -a bun test tools/live/dedicated/open-project-thread-link.live.test.ts 2>&1 | tee "$RUNNER_TEMP/thread-link-routed.log"
           grep -F "(pass) routed > 3. Archived history on the phone (routed, J-3.3)" "$RUNNER_TEMP/thread-link-routed.log"
           grep -F "(pass) routed > 4. Follow-up (routed, J-3.5)" "$RUNNER_TEMP/thread-link-routed.log"
           grep -F "(pass) routed > 5. Wrong identity (routed)" "$RUNNER_TEMP/thread-link-routed.log"
@@ -753,7 +753,7 @@ jobs:
           name: kraka-linux-x64-glibc
           path: .build/release
       - name: Download and verify pinned Electron
-        run: bun tools/fixtures/ci-electron.ts
+        run: bun tools/fixtures/desktop/ci-electron.ts
       - run: bun run --filter @kraka/desktop build
       - name: Install the Chromium build for Playwright 1.56.1
         shell: bash
@@ -777,8 +777,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          bun tools/ssh-fixture.ts up --dir "$CASE_DIR" | tee .build/ssh-manifest.json
-          bun tools/ssh-fixture.ts check --dir "$CASE_DIR"
+          bun tools/live/dedicated/ssh-fixture.ts up --dir "$CASE_DIR" | tee .build/ssh-manifest.json
+          bun tools/live/dedicated/ssh-fixture.ts check --dir "$CASE_DIR"
       - name: Verify the six SSH route cases
         shell: bash
         env:
@@ -788,7 +788,7 @@ jobs:
           archive=(.build/release/*.tar.gz)
           export KRAKA_TEST_ARCHIVE="${archive[0]}"
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          xvfb-run -a bun test tools/ssh-route.live.test.ts --reporter=junit --reporter-outfile=.build/ssh-route.xml 2>&1 | tee .build/ssh-route.log
+          xvfb-run -a bun test tools/live/dedicated/ssh-route.live.test.ts --reporter=junit --reporter-outfile=.build/ssh-route.xml 2>&1 | tee .build/ssh-route.log
           grep -F '"desktop":{"kind":"electron"' .build/ssh-route.log
           python - <<'PY'
           from collections import Counter
@@ -808,7 +808,7 @@ jobs:
       - name: Release the SSH fixture
         if: always() && env.CASE_DIR != ''
         shell: bash
-        run: bun tools/ssh-fixture.ts down --dir "$CASE_DIR"
+        run: bun tools/live/dedicated/ssh-fixture.ts down --dir "$CASE_DIR"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -834,7 +834,7 @@ jobs:
         with:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
-      - run: bun tools/fixtures/ci-electron.ts
+      - run: bun tools/fixtures/desktop/ci-electron.ts
       - run: bun run --filter @kraka/desktop build
       - name: Prepare the disposable native manager
         shell: bash
@@ -852,16 +852,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          bun tools/service-fixture.ts up --dir "$CASE_DIR" | tee .build/service-manifest.json
-          bun tools/service-fixture.ts check --dir "$CASE_DIR"
+          bun tools/live/dedicated/service-fixture.ts up --dir "$CASE_DIR" | tee .build/service-manifest.json
+          bun tools/live/dedicated/service-fixture.ts check --dir "$CASE_DIR"
       - name: Verify Windows service controls and graceful writer exits
         if: runner.os == 'Windows'
-        run: bun tools/fixtures/service-control-callback.ts
+        run: bun tools/fixtures/service/service-control-callback.ts
       - name: Verify the four native service cases
         shell: bash
         run: |
           set -euo pipefail
-          run=(bun test tools/service-daemon.live.test.ts --reporter=junit --reporter-outfile=.build/service.xml)
+          run=(bun test tools/live/dedicated/service-daemon.live.test.ts --reporter=junit --reporter-outfile=.build/service.xml)
           if [[ "$RUNNER_OS" == Linux ]]; then run=(xvfb-run -a "${run[@]}"); fi
           "${run[@]}"
           python - <<'PY'
@@ -876,13 +876,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          bun tools/service-fixture.ts up --dir "$CASE_DIR" | tee .build/upgrade-service-manifest.json
-          bun tools/service-fixture.ts check --dir "$CASE_DIR"
+          bun tools/live/dedicated/service-fixture.ts up --dir "$CASE_DIR" | tee .build/upgrade-service-manifest.json
+          bun tools/live/dedicated/service-fixture.ts check --dir "$CASE_DIR"
       - name: Verify the six native upgrade recovery cases
         shell: bash
         run: |
           set -euo pipefail
-          bun test tools/upgrade-recovery.live.test.ts --reporter=junit --reporter-outfile=.build/upgrade-recovery.xml
+          bun test tools/live/dedicated/upgrade-recovery.live.test.ts --reporter=junit --reporter-outfile=.build/upgrade-recovery.xml
           python - <<'PY'
           from collections import Counter
           import xml.etree.ElementTree as ET
@@ -901,7 +901,7 @@ jobs:
       - name: Release the disposable service
         if: always() && env.CASE_DIR != ''
         shell: bash
-        run: bun tools/service-fixture.ts down --dir "$CASE_DIR"
+        run: bun tools/live/dedicated/service-fixture.ts down --dir "$CASE_DIR"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

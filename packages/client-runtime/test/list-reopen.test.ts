@@ -9,9 +9,9 @@ import {
   type ControlMessage,
   type SignedRequest,
 } from "@kraka/protocol";
-import { fixtureSession } from "../../../tools/fixtures/flow-session";
-import { ThreadReplica, emptyThreadCache } from "../src";
-import { scopeKey, type ThreadCache } from "../src/thread-pass";
+import { fixtureSession } from "../../../tools/fixtures/shared/flow-session";
+import { ThreadReplica } from "../src/thread-replica";
+import { scopeKey, type ThreadCache, emptyThreadCache } from "../src/thread-pass";
 
 const utf8 = {
   encode: (s: string) => new TextEncoder().encode(s),

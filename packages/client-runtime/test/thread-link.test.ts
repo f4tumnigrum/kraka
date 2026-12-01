@@ -16,15 +16,10 @@ import {
   type RouteCatalogRead,
 } from "@kraka/protocol";
 import * as v from "valibot";
-import {
-  InputOutbox,
-  selectRoute,
-  type OutboxConnection,
-  type RouteEvent,
-  type SessionSnapshot,
-  type SocketEvent,
-  type TransactionalState,
-} from "../src";
+import { InputOutbox, type OutboxConnection, type TransactionalState } from "../src/outbox";
+import { selectRoute, type RouteEvent } from "../src/routes";
+import type { SessionSnapshot } from "../src/session";
+import type { SocketEvent } from "../src/route-attempt";
 import {
   formatThreadCompanionLink,
   formatThreadLink,

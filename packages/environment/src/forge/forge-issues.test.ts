@@ -25,8 +25,8 @@ import {
   issuePeer,
   type PeerIssue,
   type PeerRepository,
-} from "../../../../tools/fixtures/forge-issue-peer";
-import { removeFixtureState } from "../../../../tools/fixtures/replay-process";
+} from "../../../../tools/fixtures/shared/forge-issue-peer";
+import { removeFixtureState } from "../../../../tools/fixtures/shared/replay-process";
 import type { LocalActor } from "../store/command-receipts";
 import { acceptFirstInput, registerProject } from "../thread/first-send";
 import { openStore, readReceipt, readThread } from "../store/store";

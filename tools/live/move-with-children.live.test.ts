@@ -4,11 +4,11 @@ import { join } from "node:path";
 import * as v from "valibot";
 import { DelegatedChildRecordSchema } from "@kraka/protocol";
 import { readRound, readThread } from "@kraka/environment";
-import { accepted } from "../fixtures/first-send";
-import { id, toolScenario } from "../fixtures/executor-tools-scenario";
-import { sealObservationMs } from "../fixtures/observation";
+import { accepted } from "../fixtures/common/first-send";
+import { id, toolScenario } from "../fixtures/executor/executor-tools-scenario";
+import { sealObservationMs } from "../fixtures/common/observation";
 
-const writer = join(import.meta.dir, "../fixtures/worktree-move-writer.ts");
+const writer = join(import.meta.dir, "../fixtures/worktree/worktree-move-writer.ts");
 
 test(
   "1. Moving a parent's checkout leaves its delegated child running (S-THREAD-038)",

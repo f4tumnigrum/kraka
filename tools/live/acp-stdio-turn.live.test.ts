@@ -12,18 +12,18 @@ import {
 } from "@kraka/protocol";
 import { openDeviceCredentials } from "@kraka/cli-client";
 import { SqliteThreadCache } from "@kraka/cli-client";
-import { acpControl } from "../fixtures/acp-control";
+import { acpControl } from "../fixtures/acp/acp-control";
 import {
   hostRelease,
   disposableRelease,
   startInstalled,
   pairingRecord,
   runIdentity,
-} from "../fixtures/installed";
+} from "../fixtures/common/installed";
 import { browserSocketFactory } from "@kraka/browser-host/testing";
-import { connectDevice, commandId } from "../fixtures/paired-project";
-import { connectReplica } from "../fixtures/thread-resume";
-import { accepted } from "../fixtures/first-send";
+import { connectDevice, commandId } from "../fixtures/common/paired-project";
+import { connectReplica } from "../fixtures/common/thread-resume";
+import { accepted } from "../fixtures/common/first-send";
 let root: string, executable: string, artifact: Awaited<ReturnType<typeof hostRelease>>;
 beforeAll(async () => {
   expect(Bun.version).toBe("1.4.5");
@@ -35,7 +35,7 @@ beforeAll(async () => {
       process.execPath,
       "build",
       "--compile",
-      join(import.meta.dir, "../fixtures/acp-peer.ts"),
+      join(import.meta.dir, "../fixtures/acp/acp-peer.ts"),
       "--outfile",
       executable,
     ],

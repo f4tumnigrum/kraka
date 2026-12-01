@@ -9,8 +9,8 @@ import {
   issueScenario,
   repository,
   type IssueScenario,
-} from "../fixtures/forge-issue-live";
-import type { PeerIssue, PeerRepository } from "../fixtures/forge-issue-peer";
+} from "../fixtures/forge/forge-issue-live";
+import type { PeerIssue, PeerRepository } from "../fixtures/shared/forge-issue-peer";
 
 const row = (number: number, title: string, extra: Partial<PeerIssue> = {}): PeerIssue => ({
   number,

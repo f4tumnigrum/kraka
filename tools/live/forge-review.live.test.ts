@@ -17,14 +17,14 @@ import {
   pullScenario,
   repository,
   type PullScenario,
-} from "../fixtures/forge-pull-live";
-import type { ReviewPage } from "../fixtures/forge-review-browser";
-import { git } from "../fixtures/isolated-start";
+} from "../fixtures/forge/forge-pull-live";
+import type { ReviewPage } from "../fixtures/forge/forge-review-browser";
+import { git } from "../fixtures/shared/seed-git";
 
 const pull = { repository, number: 7 };
 const at = "2026-01-02T03:04:05Z";
 const accountId = String(forgeAccount.id);
-const entry = "tools/fixtures/forge-review-browser.ts";
+const entry = "tools/fixtures/forge/forge-review-browser.ts";
 const source = "line one\nline two\nline three\n";
 type Device = PullScenario["first"];
 

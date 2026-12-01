@@ -11,8 +11,8 @@ import {
   type SyncCursor,
 } from "@kraka/protocol";
 import { scopeKey, cachedHistory, installHistoryPage } from "@kraka/client-runtime";
-import { threadFixture, turnRows } from "../fixtures/thread-resume";
-import { parseScenario } from "../fixtures/scenario";
+import { threadFixture, turnRows } from "../fixtures/common/thread-resume";
+import { parseScenario } from "../fixtures/replay/scenario";
 const scenario = parseScenario(
   await Bun.file(
     join(import.meta.dir, "../../fixtures/scenarios/reconnect-only-replaces-changed-objects.json"),
@@ -23,7 +23,9 @@ const input = scenario.inputs
   .find((r) => r.method === "input.send");
 if (input?.method !== "input.send") throw Error("Fixture has no input");
 const payload = input.payload;
-type Connection = Awaited<ReturnType<typeof import("../fixtures/thread-resume").connectReplica>>;
+type Connection = Awaited<
+  ReturnType<typeof import("../fixtures/common/thread-resume").connectReplica>
+>;
 function visible(c: Connection) {
   const cache = c.cache.read();
   return Object.values(cache.rows).flatMap((r) => r.row ?? []);

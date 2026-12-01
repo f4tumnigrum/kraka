@@ -18,12 +18,12 @@ import {
 } from "@kraka/protocol";
 import { readThread } from "@kraka/environment";
 import { ThreadReplica } from "@kraka/client-runtime";
-import { accepted } from "../fixtures/first-send";
+import { accepted } from "../fixtures/common/first-send";
 import { openLocalInputs } from "@kraka/client-runtime/sqlite";
 import type { OutboxConnection } from "@kraka/client-runtime";
-import { id, toolScenario, type ToolScenario } from "../fixtures/executor-tools-scenario";
-import { removeFixtureState } from "../fixtures/replay-process";
-import { settled } from "../fixtures/settled";
+import { id, toolScenario, type ToolScenario } from "../fixtures/executor/executor-tools-scenario";
+import { removeFixtureState } from "../fixtures/shared/replay-process";
+import { settled } from "../fixtures/shared/settled";
 
 const png = Uint8Array.from(
   Buffer.from(

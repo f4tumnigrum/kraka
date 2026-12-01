@@ -2,17 +2,12 @@
 import { expect, test } from "bun:test";
 import { cp, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import {
-  fixture,
-  launch,
-  sampleRequest,
-  terminate,
-  within,
-  withState,
-} from "../fixtures/replay-process";
-import { readReplayFromReference, validateNamed } from "../reference-client";
+import { terminate, within, withState } from "../fixtures/shared/replay-process";
+import { fixture, launch, sampleRequest } from "../fixtures/replay/replay-launch";
+import { readReplayFromReference, validateNamed } from "../protocol/reference-client";
+import { repositoryRoot } from "../fixtures/shared/repository";
 
-const root = resolve(import.meta.dir, "../..");
+const root = repositoryRoot;
 const schemaFile = "docs/generated/protocol/protocol.schema.json";
 const kinds = [
   "accepted",
@@ -52,7 +47,7 @@ async function run(cwd: string, ...args: string[]) {
 async function checkCurrentReader(url: string) {
   const { stdout, stderr, code } = await run(
     root,
-    "tools/reference-client.ts",
+    "tools/protocol/reference-client.ts",
     "--url",
     url,
     "--schema",
@@ -209,7 +204,7 @@ async function checkStaleReference(dir: string) {
   const protocol = "node_modules/@kraka/protocol";
   for (const [source, destination] of [
     ["package.json", "package.json"],
-    ["tools/protocol-reference.ts", "tools/protocol-reference.ts"],
+    ["tools/protocol/protocol-reference.ts", "tools/protocol/protocol-reference.ts"],
     ["docs/generated/protocol", "docs/generated/protocol"],
     ["packages/protocol/src", `${protocol}/src`],
     ["packages/protocol/package.json", `${protocol}/package.json`],

@@ -20,14 +20,17 @@ import {
 } from "@kraka/client-runtime";
 import { sendFirstTask } from "@kraka/cli-client";
 import { SqliteSettingsStorage } from "@kraka/cli-client";
-import { accepted } from "../fixtures/first-send";
-import { fixtureSigner } from "../fixtures/first-send-client";
-import { peer } from "../fixtures/isolated-start";
-import { commandId } from "../fixtures/paired-project";
-import { projectSettingsHost, type ProjectSettingsHost } from "../fixtures/project-settings";
-import { withState } from "../fixtures/replay-process";
-import { git } from "../fixtures/worktree-lifecycle";
-import { settled } from "../fixtures/settled";
+import { accepted } from "../fixtures/common/first-send";
+import { fixtureSigner } from "../fixtures/common/first-send-client";
+import { peer } from "../fixtures/worktree/isolated-start";
+import { commandId } from "../fixtures/common/paired-project";
+import {
+  projectSettingsHost,
+  type ProjectSettingsHost,
+} from "../fixtures/project/project-settings";
+import { withState } from "../fixtures/shared/replay-process";
+import { git } from "../fixtures/worktree/worktree-lifecycle";
+import { settled } from "../fixtures/shared/settled";
 
 const deadline = 180000;
 let versionsPrinted = false;

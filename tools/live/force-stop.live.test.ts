@@ -1,9 +1,10 @@
 // Live cases 4; required groups ["1.", "2.", "3.", "4."]
 import { expect, test } from "bun:test";
 import type { ThreadId } from "@kraka/protocol";
-import { accepted } from "../fixtures/first-send";
-import { runForceCase, type ForceCase } from "../fixtures/force-stop";
-import { settled } from "../fixtures/settled";
+import { accepted } from "../fixtures/common/first-send";
+import { runForceCase, type ForceCase } from "../fixtures/executor/force-stop";
+import { settled } from "../fixtures/shared/settled";
+import { dispatchObservationMs } from "../fixtures/common/observation";
 
 type Client = ForceCase["client"];
 type Started = Awaited<ReturnType<ForceCase["start"]>>;
@@ -57,7 +58,11 @@ const target = (round: Started, stopCommandId: string) => ({
   stopCommandId,
 });
 const ended = (s: ForceCase, round: { attemptId: string }) =>
-  s.updates.untilDispatch((e) => e.kind === "round.ended" && e.attemptId === round.attemptId);
+  s.updates.until(
+    (e) => e.kind === "round.ended" && e.attemptId === round.attemptId,
+    0,
+    dispatchObservationMs,
+  );
 
 test(
   "1. S-STATE-016 the real stop deadline leaves the round running, its stop unconfirmed and nothing forced",
@@ -105,8 +110,10 @@ test(
       const b = accepted((await s.input(a.threadId, "interrupt")).receipt, "inputScheduled");
       const turn = await s.event("turn", since);
       expect(turn.instance).not.toBe(a.turn.instance);
-      await s.updates.untilDispatch(
+      await s.updates.until(
         (e) => e.kind === "round.started" && e.attemptId === b.attemptId,
+        0,
+        dispatchObservationMs,
       );
 
       const refused = (await s.client.send("round.forceStop", target(a, "stop-a"), "force-a"))

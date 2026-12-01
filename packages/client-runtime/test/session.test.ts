@@ -8,12 +8,8 @@ import {
   migrateRouteCatalog,
   RouteSchema,
 } from "@kraka/protocol";
-import {
-  selectBrowserRoute,
-  completeLocalPairing,
-  planIdentityPin,
-  unavailableOnlineRead,
-} from "../src";
+import { selectBrowserRoute, unavailableOnlineRead } from "../src/session";
+import { completeLocalPairing, planIdentityPin } from "../src/registration";
 
 const identity = v.parse(EnvironmentIdentitySchema, {
   id: "env",

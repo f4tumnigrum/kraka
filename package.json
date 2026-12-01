@@ -15,14 +15,14 @@
     "lint": "biome lint . --diagnostic-level=error && bun run check:boundaries && bun run check:test-timeouts && bun run check:settled-assertions && bun run check:layout",
     "typecheck": "bun check && bun check --project packages/client-runtime/tsconfig.json && bun check --project packages/browser-host/tsconfig.json",
     "test": "bun test",
-    "build": "bun tools/prepare-package-output.ts && bun run --filter '*' build",
-    "protocol:reference": "bun tools/protocol-reference.ts",
-    "protocol:reference:check": "bun tools/protocol-reference.ts --check",
-    "check:boundaries": "bun tools/check-boundaries.ts",
-    "check:test-timeouts": "bun tools/check-test-timeouts.ts",
-    "check:settled-assertions": "bun tools/check-settled-assertions.ts",
-    "check:layout": "bun tools/check-layout.ts",
-    "perf": "bun tools/perf.ts"
+    "build": "bun tools/release/prepare-package-output.ts && bun run --filter '*' build",
+    "protocol:reference": "bun tools/protocol/protocol-reference.ts",
+    "protocol:reference:check": "bun tools/protocol/protocol-reference.ts --check",
+    "check:boundaries": "bun tools/checks/check-boundaries.ts",
+    "check:test-timeouts": "bun tools/checks/check-test-timeouts.ts",
+    "check:settled-assertions": "bun tools/checks/check-settled-assertions.ts",
+    "check:layout": "bun tools/checks/check-layout.ts",
+    "perf": "bun tools/perf/perf.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",

@@ -19,9 +19,9 @@ import {
   accepted,
   waitFile,
   productRoot,
-} from "../fixtures/first-send";
-import { withState } from "../fixtures/replay-process";
-import { validateNamed } from "../reference-client";
+} from "../fixtures/common/first-send";
+import { withState } from "../fixtures/shared/replay-process";
+import { validateNamed } from "../protocol/reference-client";
 import document from "../../docs/generated/protocol/protocol.schema.json";
 
 const opts = (dir: string) => ({
@@ -98,7 +98,7 @@ test(
         f = await startFirstSendFixture({ ...options, point: "peer" });
       try {
         const cli = Bun.spawn(
-          [process.execPath, join(productRoot, "tools/fixtures/first-send-client.ts")],
+          [process.execPath, join(productRoot, "tools/fixtures/common/first-send-client.ts")],
           {
             stdin: Buffer.from(
               JSON.stringify({
