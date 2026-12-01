@@ -1,6 +1,6 @@
 // Names that tests and fixtures outside this package use to start part of the daemon in their
-// own process. This file only re-exports, one name per line. It holds twenty names and takes no
-// more: a fixture that needs another piece of the daemon belongs in this directory instead.
+// own process. This file only re-exports, one name per line. It holds at most twenty names: a
+// fixture that needs another piece of the daemon belongs in this directory instead.
 export { hostEditorFile } from "../src/host/host-editor";
 export { startWriter } from "../src/host/writer-host";
 export { openAccessHost } from "../src/connection/access";
