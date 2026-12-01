@@ -109,7 +109,7 @@ function tunnels(ports: number[], resolve = async () => profile as typeof profil
       if (port === undefined) throw Error("No fixture port left");
       return port;
     },
-    spawn(args) {
+    launch(args) {
       const listeners: Array<(line: string) => void> = [];
       const exited = Promise.withResolvers<void>();
       const child = {

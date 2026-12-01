@@ -181,7 +181,7 @@ export async function claudeCliVersion(
     stdout: "pipe",
     stderr: trace ? "pipe" : "ignore",
   });
-  trace?.spawn(child.pid);
+  trace?.spawned(child.pid);
   const errors = (async () => {
     if (trace && child.stderr)
       for await (const chunk of child.stderr) trace.stderr(child.pid, chunk);

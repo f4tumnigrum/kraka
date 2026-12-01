@@ -412,7 +412,10 @@ export const packageLayouts: readonly PackageLayout[] = [
   },
 ];
 
-/** Directories that wire the domains together. They are allowed in any listed package. */
+/**
+ * Directories that wire the domains together. They are allowed in any listed package. A file
+ * here is named after what it registers, so the file-name rule below leaves these out.
+ */
 export const registryDirectories: readonly string[] = [
   "signed-requests",
   "writer-features",
@@ -713,12 +716,102 @@ export async function checkDirectories(
   return violations;
 }
 
+// File names. Inside one package a file name is used once, so that the name alone, in an editor
+// tab, a search result or a stack trace, says which file is meant, and a new file that would
+// shadow an old one gets a name with its domain in front instead.
+//
+// The rule, in full:
+//   - In one package, outside its registry directories, no two files have the same name.
+//   - A file of a registry directory is named after what it registers, so it may have the name
+//     of a domain file (store-features/forge.ts registers what forge/forge.ts does), and two
+//     registry directories may each have a file of one name (signed-requests/forge.ts and
+//     writer-features/forge.ts are the request side and the writer side of the same thing).
+//   - Different packages may use the same name: every adapter has its adapter.ts.
+//   - A name is the whole file name, so x.ts and x.test.ts are two names. index.ts is not
+//     counted: it is the same file in every directory on purpose.
+//   - Only code is held to it (.ts, .tsx, .js and the like), wherever in the package it is:
+//     src/, testing/, test/ and hosts/ are one package.
+
+export type NameScope = {
+  /** The directory the rule holds in, from the repository root: "packages/daemon", "tools". */
+  directory: string;
+  /** The registry directories in it, as paths from it. */
+  registries: readonly string[];
+};
+
+export const nameScopes: readonly NameScope[] = [
+  ...packageLayouts.map((layout) => ({
+    directory: `packages/${layout.package}`,
+    registries: registryDirectories.map((name) => `src/${name}`),
+  })),
+  // tools/ is held to the rule as one package. It registers nothing: the scenarios under
+  // fixtures/writer/writer-scenarios/ carry names of their own.
+  { directory: "tools", registries: [] },
+];
+
+const codeFile = /\.[cm]?[jt]sx?$/;
+
+/** `paths` are the files of the scope, each as a path from the scope's directory. */
+export function findNameViolations(scope: NameScope, paths: readonly string[]): string[] {
+  const named = new Map<string, string[]>();
+  for (const path of [...paths].sort()) {
+    const name = posix.basename(path);
+    if (!codeFile.test(name) || /^index\.tsx?$/.test(name)) continue;
+    if (scope.registries.some((registry) => path.startsWith(`${registry}/`))) continue;
+    named.set(name, [...(named.get(name) ?? []), path]);
+  }
+  const violations: string[] = [];
+  for (const [name, same] of named) {
+    if (same.length < 2) continue;
+    const listed = same.map((path) => `${scope.directory}/${path}`);
+    violations.push(
+      `${listed.slice(0, -1).join(", ")} and ${listed.at(-1)} have the same file name. Inside ${scope.directory} a file name is used once, outside the registry directories. Give the one that was added later a name with its domain in front: <domain>-${name}.`,
+    );
+  }
+  return violations;
+}
+
+async function codePaths(directory: string, prefix = ""): Promise<string[]> {
+  const paths: string[] = [];
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const path = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) {
+      if (entry.name !== "node_modules")
+        paths.push(...(await codePaths(join(directory, entry.name), path)));
+    } else if (entry.isFile()) paths.push(path);
+  }
+  return paths;
+}
+
+export async function checkNames(
+  rootDirectory: string,
+  scopes: readonly NameScope[] = nameScopes,
+): Promise<string[]> {
+  const violations: string[] = [];
+  for (const scope of scopes) {
+    let paths: string[];
+    try {
+      paths = await codePaths(join(rootDirectory, scope.directory));
+    } catch (error) {
+      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+      violations.push(`${scope.directory} is listed in nameScopes but is not a directory.`);
+      continue;
+    }
+    violations.push(...findNameViolations(scope, paths));
+  }
+  return violations;
+}
+
 if (import.meta.main) {
   const root = resolve(process.argv[2] ?? repositoryRoot);
-  const violations = [...(await checkLayouts(root)), ...(await checkDirectories(root))];
+  const violations = [
+    ...(await checkLayouts(root)),
+    ...(await checkDirectories(root)),
+    ...(await checkNames(root)),
+  ];
   for (const violation of violations) console.error(violation);
   if (violations.length > 0) process.exit(1);
   console.log(
-    `Source layout verified in ${packageLayouts.length} listed packages and ${directoryLayouts.length} listed directories`,
+    `Source layout verified in ${packageLayouts.length} listed packages and ${directoryLayouts.length} listed directories; file names are used once in each of ${nameScopes.length} packages`,
   );
 }
