@@ -1,6 +1,6 @@
 // An owner that dies at a chosen point of one clone, leaving the operation for the next writer to settle.
 import * as v from "valibot";
-import { openStore, openWriter } from "@kraka/environment";
+import { openStore, openWriter } from "../src/index";
 import { CommandIdSchema, HostInstanceIdSchema, PrincipalIdSchema } from "@kraka/protocol";
 
 const options = v.parse(

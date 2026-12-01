@@ -21,7 +21,7 @@ import type {
   FamilyProbe,
   SessionSetup,
 } from "@kraka/environment";
-import { opencodeFamily } from "@kraka/adapter-opencode";
+import { opencodeFamily } from "../src/index";
 import {
   removeFixtureState,
   terminate,

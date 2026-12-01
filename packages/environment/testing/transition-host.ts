@@ -18,7 +18,7 @@ import {
   type TransitionChannel,
   type PreviewInput,
   type TransitionFacts,
-} from "@kraka/environment";
+} from "../src/index";
 import { original, tid, rid, input } from "./transition-store";
 export type PeerCall = (instance: string, call: object) => Promise<unknown>;
 export const stateSchema = v.object({

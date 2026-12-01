@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { createReplayAdapter } from "@kraka/adapter-replay";
+import { createReplayAdapter } from "../src/index";
 import {
   bindExecutorAdapter,
   type AdapterCommand,
