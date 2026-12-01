@@ -208,8 +208,6 @@ const sharedFixtures =
   "Step 4 removes it: shared test support moves to tools/fixtures/shared and gets an import path of its own.";
 const crossPackageTest =
   "Step 4 removes it: this test spans two packages and moves to tools/integration.";
-const serviceStandIn =
-  "Removed when the service stand-in moves into packages/daemon/testing. It loads the daemon's own index.ts, which the layout check forbids from inside the package.";
 
 // The list may only shrink. An entry that no import uses any more fails the check.
 export const crossPackageExceptions: readonly CrossPackageException[] = [
@@ -242,17 +240,6 @@ export const crossPackageExceptions: readonly CrossPackageException[] = [
     from: "packages/client-runtime",
     target: "packages/cli-client/src/routes.ts",
     removal: crossPackageTest,
-  },
-  { from: "tools", target: "packages/daemon/src/service/host.ts", removal: serviceStandIn },
-  {
-    from: "tools",
-    target: "packages/daemon/src/service/windows-dispatch.ts",
-    removal: serviceStandIn,
-  },
-  {
-    from: "tools",
-    target: "packages/daemon/src/terminal/terminal-supervisor.ts",
-    removal: serviceStandIn,
   },
 ];
 

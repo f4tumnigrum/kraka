@@ -3,7 +3,7 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as v from "valibot";
 import { writerStart } from "@kraka/environment";
-import { terminalObserver } from "../../packages/daemon/src/terminal/terminal-supervisor";
+import { terminalObserver } from "../src/terminal/terminal-supervisor";
 
 // The command a fixture terminal holds: print the marker, then wait on its input. The printed
 // line differs from the typed command, so the shell's echo cannot stand in for it.
@@ -97,5 +97,5 @@ if (
   const { runShutdownFixture } = await import("./service-shutdown");
   await runShutdownFixture(directory);
 } else {
-  await import("@kraka/daemon");
+  await import("../src/index");
 }

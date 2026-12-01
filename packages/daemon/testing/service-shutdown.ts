@@ -1,10 +1,7 @@
 import { linkSymbols } from "bun:ffi";
 import { watch, type FSWatcher } from "node:fs";
-import { serviceSpec } from "../../packages/daemon/src/service/host";
-import {
-  dispatchWindowsService,
-  serviceControlHandler,
-} from "../../packages/daemon/src/service/windows-dispatch";
+import { serviceSpec } from "../src/service/host";
+import { dispatchWindowsService, serviceControlHandler } from "../src/service/windows-dispatch";
 
 // ControlService cannot send SERVICE_CONTROL_SHUTDOWN. Only the fixture executable
 // can deliver it to the registered native callback without shutting down the VM.

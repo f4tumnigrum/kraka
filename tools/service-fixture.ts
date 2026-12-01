@@ -6,6 +6,7 @@ import * as v from "valibot";
 import { nativeService } from "@kraka/daemon/testing";
 import { type ServiceSpec, nativeCommand } from "@kraka/daemon/testing";
 import { daemonVersion } from "@kraka/daemon/build";
+import { standInEntries } from "@kraka/daemon/testing";
 import { buildArtifact, hostTarget, installArtifact } from "./package-release";
 import { installDesktop } from "./fixtures/installed-desktop";
 import { removeFixtureState } from "./fixtures/replay-process";
@@ -150,7 +151,7 @@ async function up(dir: string) {
   await writeFile(join(root, "reservation"), id, { flag: "wx", mode: 0o600 });
   try {
     if (process.platform === "win32") windowsFixture("prepare", root, id);
-    const entrypoint = join(import.meta.dir, "fixtures/service-entry.ts");
+    const entrypoint = standInEntries.service;
     const previousArtifact = await buildArtifact(
       { ...hostTarget(), version: daemonVersion, outputDirectory: root },
       entrypoint,
