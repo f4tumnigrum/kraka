@@ -16,6 +16,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./build": "./build.ts",
     "./testing": "./testing/index.ts"
   },
   "scripts": {

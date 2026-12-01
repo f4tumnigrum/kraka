@@ -5,7 +5,7 @@ import { parseArgs } from "node:util";
 import * as v from "valibot";
 import { nativeService } from "@kraka/daemon/testing";
 import { type ServiceSpec, nativeCommand } from "@kraka/daemon/testing";
-import daemonPackage from "../packages/daemon/package.json";
+import { daemonVersion } from "@kraka/daemon/build";
 import { buildArtifact, hostTarget, installArtifact } from "./package-release";
 import { installDesktop } from "./fixtures/installed-desktop";
 import { removeFixtureState } from "./fixtures/replay-process";
@@ -152,7 +152,7 @@ async function up(dir: string) {
     if (process.platform === "win32") windowsFixture("prepare", root, id);
     const entrypoint = join(import.meta.dir, "fixtures/service-entry.ts");
     const previousArtifact = await buildArtifact(
-      { ...hostTarget(), version: daemonPackage.version, outputDirectory: root },
+      { ...hostTarget(), version: daemonVersion, outputDirectory: root },
       entrypoint,
       "A",
     );

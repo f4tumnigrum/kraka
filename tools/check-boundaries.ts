@@ -208,8 +208,6 @@ const sharedFixtures =
   "Step 4 removes it: shared test support moves to tools/fixtures/shared and gets an import path of its own.";
 const crossPackageTest =
   "Step 4 removes it: this test spans two packages and moves to tools/integration.";
-const daemonBuild =
-  "Removed when the daemon's build function and version get an entry: @kraka/daemon/testing is full at twenty names.";
 const serviceStandIn =
   "Removed when the service stand-in moves into packages/daemon/testing. It loads the daemon's own index.ts, which the layout check forbids from inside the package.";
 
@@ -245,8 +243,6 @@ export const crossPackageExceptions: readonly CrossPackageException[] = [
     target: "packages/cli-client/src/routes.ts",
     removal: crossPackageTest,
   },
-  { from: "tools", target: "packages/daemon/build.ts", removal: daemonBuild },
-  { from: "tools", target: "packages/daemon/package.json", removal: daemonBuild },
   { from: "tools", target: "packages/daemon/src/service/host.ts", removal: serviceStandIn },
   {
     from: "tools",
