@@ -1,113 +1,59 @@
 import { openAccessHost } from "../connection/access";
 import { attachFlow, type SocketApplication } from "../connection/flow-socket";
-import { localOwnerReads, localOwnerReadMethods } from "../connection/local-owner-reads";
-import { createPublicKey, randomBytes, verify } from "node:crypto";
-import { openWriterServices } from "../writer-features/lifecycle";
+import { localOwnerReads } from "../connection/local-owner-reads";
+import {
+  localOwnerSchema,
+  localOwnerSocket,
+  type CommandSession,
+} from "../connection/local-owner-socket";
+import { createPublicKey } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  selectWorktreeBase,
-  selectWorktreeSource,
-  retryPreparation,
-  readManaged,
-  applyInputCommand,
-  inputMethods,
-  openStore,
-  openWriter,
-  ownDaemonDescendants,
   measureWriterStartup,
   markStartupDetail,
   type WriterStartupMark,
-  readReceipt,
-  readRound,
-  registerProject,
-  settingCommand,
-  renameThread,
 } from "@kraka/environment";
-import {
-  checkBusinessUpgrade,
-  InboundSettingWriteSchema,
-  settingReceiptForVersion,
-  SETTING_GENERATION_MINOR,
-  type CommandReceipt,
-  canonicalJson,
-  HostInstanceIdSchema,
-  type PermissionItem,
-  PermissionItemSchema,
-  PrincipalIdSchema,
-  REQUEST_METHODS,
-  RequestSignerSchema,
-} from "@kraka/protocol";
+import { checkBusinessUpgrade, type PermissionItem } from "@kraka/protocol";
 import * as v from "valibot";
-import { threadWork, type ReplayWriter, type WriterLifecycle } from "../work/thread-work";
+import { threadWork, type ReplayWriter } from "../work/thread-work";
+import type { WriterSetup } from "../work/writer-setup";
+import { openWriterBase } from "./writer-base";
 
-const methods = v.variant("method", [
-  REQUEST_METHODS.stopRound.schema,
-  REQUEST_METHODS.readStop.schema,
-  REQUEST_METHODS.forceStopRound.schema,
-  REQUEST_METHODS.readForceStop.schema,
-  REQUEST_METHODS.configureExecutor.schema,
-  REQUEST_METHODS.refreshExecutor.schema,
-  REQUEST_METHODS.registerProject.schema,
-  REQUEST_METHODS.readSetting.schema,
-  InboundSettingWriteSchema,
-  REQUEST_METHODS.startThread.schema,
-  REQUEST_METHODS.renameThread.schema,
-  REQUEST_METHODS.prepareWorktree.schema,
-  REQUEST_METHODS.prepareWorktreeFromCheckout.schema,
-  REQUEST_METHODS.retryWorktreeSetup.schema,
-  ...localOwnerReadMethods.map((m) => m.schema),
-  ...inputMethods.map((m) => m.schema),
-]);
-export const localOwnerSchema = v.strictObject({
-  principalId: PrincipalIdSchema,
-  signer: RequestSignerSchema.options[0],
-  publicKey: v.string(),
-  permissions: v.array(PermissionItemSchema),
-});
-type Commands = { connectionId: string; challengeId: string; challenge: string; sequence: number };
-type Session = Commands | { app: SocketApplication; flow: ReturnType<typeof attachFlow> | null };
+type Session =
+  | CommandSession
+  | { app: SocketApplication; flow: ReturnType<typeof attachFlow> | null };
 export function startWriter<H extends object>(
   stateDir: string,
   replay: ReplayWriter<H>,
-  lifecycle?: WriterLifecycle,
+  setup?: WriterSetup,
 ) {
-  return measureWriterStartup((mark) => openDurableWriter(stateDir, replay, lifecycle, mark));
+  return measureWriterStartup((mark) => openDurableWriter(stateDir, replay, setup, mark));
 }
 async function openDurableWriter<H extends object>(
   stateDir: string,
   replay: ReplayWriter<H>,
-  lifecycle: WriterLifecycle | undefined,
+  setup: WriterSetup | undefined,
   mark: WriterStartupMark,
 ) {
-  const lock = await openWriter(
-    stateDir,
-    v.parse(HostInstanceIdSchema, crypto.randomUUID()),
-    performance.now() + 10000,
-  );
-  mark("writerLock");
-  if (lock.kind !== "writer") return lock;
+  const base = await openWriterBase(stateDir, {
+    mark,
+    setup: () => setup,
+    ...(replay?.recovery ? { recovery: replay.recovery } : {}),
+  });
+  if (base.kind !== "writer") return base;
+  const { lock, store: transaction } = base;
+  const { executors, stops, portDiscovery } = base.services;
+  const probe = base.setup.probe;
   const cleanup = new AsyncDisposableStack();
-  cleanup.defer(lock.close);
   let ownedAccess: Awaited<ReturnType<typeof openAccessHost>> | undefined;
+  // Deferred first, closed last. A writer closes its listener and sockets, then its work, then
+  // the features, then the access host it opened itself, then the store, then the lock.
+  cleanup.defer(base.releaseLock);
+  cleanup.defer(base.closeStore);
+  cleanup.defer(() => ownedAccess?.close());
+  cleanup.defer(base.closeFeatures);
   try {
-    await ownDaemonDescendants();
-    lifecycle?.locked?.();
-    const transaction = openStore(lock.lease, replay?.recovery);
-    mark("databaseAndQueues");
-    cleanup.defer(() => transaction.db.close(true));
-    cleanup.defer(() => ownedAccess?.close());
-    if (lifecycle?.capture) transaction.captures.hook = lifecycle.capture;
-    lifecycle?.opened?.(transaction);
-    markStartupDetail("owner.openedHook");
-    const opened = openWriterServices(
-      transaction,
-      lifecycle?.loginClock,
-      lifecycle?.families,
-      lifecycle?.stopClock,
-    );
-    cleanup.defer(opened.close);
-    const { executors, stops } = opened;
     const owner = v.parse(
       localOwnerSchema,
       JSON.parse(readFileSync(join(lock.lease.stateDirectory, "local-owner.json"), "utf8")),
@@ -124,8 +70,8 @@ async function openDurableWriter<H extends object>(
     };
     markStartupDetail("owner.key");
     mark("owner");
-    const authHost = lifecycle?.accessHost ?? (await openAccessHost(stateDir));
-    if (!lifecycle?.accessHost) ownedAccess = authHost;
+    const authHost = setup?.options?.accessHost ?? (await openAccessHost(stateDir));
+    if (!setup?.options?.accessHost) ownedAccess = authHost;
     if (authHost.identity.id !== lock.lease.environmentId)
       throw Error("Access identity conflicts with durable writer");
     mark("access");
@@ -136,16 +82,25 @@ async function openDurableWriter<H extends object>(
       transaction,
       authHost,
       actor,
-      executors,
+      { executors, stops, portDiscovery },
       replay,
-      {
-        ...lifecycle,
-        queueChanged: reads.changed,
-      },
-      stops,
+      base.setup,
+      reads.changed,
     );
-    const { openThread, startThread, schedule, resume, sendInput, steerInput, steers, recipients } =
-      work;
+    const { openThread } = work;
+    const commands = localOwnerSocket({
+      store: transaction,
+      owner,
+      key,
+      instanceId: lock.lease.instanceId,
+      services: work.services,
+      startThread: work.startUncapped,
+      executors,
+      recipients: work.recipients,
+      reads,
+      probe,
+      accepting: () => work.accepting,
+    });
     let stopping: Promise<void> | undefined;
     const stopWork = () => (stopping ??= work.close());
     cleanup.defer(stopWork);
@@ -157,7 +112,7 @@ async function openDurableWriter<H extends object>(
         if (!work.accepting || url.hostname !== "127.0.0.1")
           return new Response(null, { status: 403 });
         const origin = req.headers.get("Origin");
-        const fixture = lifecycle?.browserFixture;
+        const fixture = probe.browserFixture;
         if (url.pathname === "/ws") {
           const admission = checkBusinessUpgrade(
             url.pathname + url.search,
@@ -168,7 +123,7 @@ async function openDurableWriter<H extends object>(
           if (admission.kind === "reject") return new Response(null, { status: admission.status });
           const app = await openThread(admission.nonce);
           if (!app) return new Response(null, { status: 403 });
-          const observe = lifecycle?.observeFrame;
+          const observe = probe.observeFrame;
           if (observe)
             app.write = (wire, send) => {
               const result = send(wire);
@@ -196,14 +151,7 @@ async function openDurableWriter<H extends object>(
         if (
           url.pathname === "/commands" &&
           !url.search &&
-          server.upgrade(req, {
-            data: {
-              connectionId: crypto.randomUUID(),
-              challengeId: crypto.randomUUID(),
-              challenge: randomBytes(32).toString("base64url"),
-              sequence: 0,
-            },
-          })
+          server.upgrade(req, { data: commands.begin() })
         )
           return;
         return new Response(null, { status: 404 });
@@ -212,18 +160,8 @@ async function openDurableWriter<H extends object>(
         data: {} as Session,
         open(ws) {
           sockets.add(ws);
-          if ("app" in ws.data) {
-            ws.data.flow = attachFlow(ws.data.app, ws);
-            return;
-          }
-          const { sequence, ...challenge } = ws.data;
-          ws.send(
-            JSON.stringify({
-              ...challenge,
-              instanceId: lock.lease.instanceId,
-              environmentId: actor.environmentId,
-            }),
-          );
+          if ("app" in ws.data) ws.data.flow = attachFlow(ws.data.app, ws);
+          else commands.opened(ws, ws.data);
         },
         async message(ws, frame) {
           try {
@@ -231,169 +169,7 @@ async function openDurableWriter<H extends object>(
               if (!work.accepting) throw Error("Writer closed");
               ws.data.flow?.peer.input(frame);
               ws.data.flow?.wake();
-              return;
-            }
-            if (!work.accepting || typeof frame !== "string") {
-              ws.close(1008);
-              return;
-            }
-            const req = v.parse(methods, JSON.parse(frame));
-            const { signature, ...body } = req;
-            const session = ws.data;
-            if (
-              req.environmentId !== actor.environmentId ||
-              req.protocolVersion.major !== 1 ||
-              req.protocolVersion.minor >
-                (req.method === "settings.read" || req.method === "settings.write"
-                  ? SETTING_GENERATION_MINOR
-                  : 1) ||
-              req.connectionId !== session.connectionId ||
-              req.challengeId !== session.challengeId ||
-              req.challenge !== session.challenge ||
-              req.sequence !== session.sequence + 1 ||
-              !Bun.deepEquals(req.signer, owner.signer) ||
-              !verify(
-                "sha256",
-                Buffer.from(canonicalJson(body)),
-                { key, dsaEncoding: "ieee-p1363" },
-                Buffer.from(signature, "base64url"),
-              )
-            ) {
-              ws.close(1008);
-              return;
-            }
-            session.sequence = req.sequence;
-            const context = { actor, commandId: req.commandId, transaction };
-            if (
-              req.method === "thread.readHistory" ||
-              req.method === "subscription.openThread" ||
-              req.method === "subscription.pageSaved" ||
-              req.method === "subscription.installed" ||
-              req.method === "subscription.close"
-            ) {
-              reads.request(ws, req);
-              return;
-            }
-            if (req.method === "settings.read" || req.method === "settings.write") {
-              ws.send(
-                JSON.stringify(
-                  settingReceiptForVersion(
-                    settingCommand(context, req.method, req.payload),
-                    req.protocolVersion.minor,
-                  ),
-                ),
-              );
-              return;
-            }
-            const priorRetry =
-              req.method === "worktree.retrySetup" &&
-              actor.allows("workspace.change") &&
-              readReceipt(transaction.db, actor.id, req.commandId);
-            let receipt: CommandReceipt;
-            switch (req.method) {
-              case "round.stop":
-              case "round.readStop":
-                receipt = stops.command(context, req);
-                break;
-              case "round.forceStop":
-              case "round.forceStopStatus":
-                receipt = transaction.services.forceStops.command(context, req);
-                break;
-              case "worktree.prepare":
-                receipt = selectWorktreeBase(context, req.payload);
-                break;
-              case "worktree.prepareFromCheckout":
-                receipt = selectWorktreeSource(context, req.payload);
-                break;
-              case "worktree.retrySetup":
-                receipt = retryPreparation(context, req.payload);
-                break;
-              case "input.steer":
-                receipt = steerInput(actor, req);
-                break;
-              case "input.send":
-                receipt = await sendInput(actor, req);
-                break;
-              case "executor.configure":
-                receipt = executors.configure(context, req.payload);
-                break;
-              case "executor.refresh": {
-                const work = executors.refresh(context, req.payload);
-                executors.active.add(work);
-                try {
-                  receipt = await work;
-                } finally {
-                  executors.active.delete(work);
-                }
-                break;
-              }
-              case "project.register":
-                receipt = registerProject({
-                  ...context,
-                  environmentId: req.environmentId,
-                  ...req.payload,
-                });
-                break;
-              case "thread.rename":
-                receipt = renameThread({ ...context, ...req.payload });
-                break;
-              case "thread.start": {
-                receipt = await startThread(actor, req);
-                break;
-              }
-              default:
-                receipt = applyInputCommand({
-                  actor,
-                  transaction,
-                  command: req,
-                  supportsSteer: (id) => steers.has(id),
-                });
-            }
-            if (lifecycle?.committed?.(req, receipt) === "disconnect") ws.close(1011);
-            else ws.send(JSON.stringify(receipt));
-            if (receipt.kind === "accepted") {
-              const result = receipt.result;
-              if (
-                (result.kind === "threadStarted" || result.kind === "inputScheduled") &&
-                !(req.method === "input.steer" && req.payload.mode === "insertCurrent")
-              ) {
-                const threadId =
-                  result.kind === "threadStarted"
-                    ? result.threadId
-                    : "threadId" in req.payload
-                      ? req.payload.threadId
-                      : null;
-                if (
-                  threadId &&
-                  executors.forThread(threadId) &&
-                  readRound(transaction.db, result.roundId)?.attempt.phase.kind === "filed"
-                )
-                  recipients.set(result.roundId, ws);
-              }
-              if (result.kind === "threadStarted") {
-                const worktreeId = req.method === "thread.start" && req.payload.worktreeId;
-                const managed = worktreeId && readManaged(transaction.db, worktreeId);
-                if (
-                  managed &&
-                  (managed.claim.phase.kind === "building" ||
-                    managed.claim.phase.kind === "preparing")
-                )
-                  void resume(managed);
-                else schedule(result.threadId, req.commandId);
-              } else if (
-                req.method === "worktree.retrySetup" &&
-                !priorRetry &&
-                result.kind === "worktreeStatus"
-              ) {
-                const m = readManaged(transaction.db, req.payload.worktreeId);
-                if (m) void resume(m, true);
-              } else if (
-                req.method.startsWith("input.") &&
-                req.method !== "input.steer" &&
-                "threadId" in req.payload
-              )
-                schedule(req.payload.threadId, req.commandId);
-            }
+            } else await commands.message(ws, ws.data, frame);
           } catch {
             ws.close(1007);
           }
@@ -406,8 +182,7 @@ async function openDurableWriter<H extends object>(
         },
         close(ws) {
           if ("app" in ws.data) ws.data.flow?.dispose();
-          for (const [roundId, socket] of recipients) if (socket === ws) recipients.delete(roundId);
-          reads.close(ws);
+          commands.closed(ws);
           sockets.delete(ws);
         },
       },
@@ -430,6 +205,8 @@ async function openDurableWriter<H extends object>(
       instance,
       quotaCounts: () => work.accountQuota.refreshes.counts(),
       openThread,
+      /** What this writer gives every source of requests. An identity port in front of it needs it. */
+      services: work.services,
       recovered: work.recovered,
       close: () => (closing ??= cleanup.disposeAsync()),
     };

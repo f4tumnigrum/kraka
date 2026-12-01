@@ -36,7 +36,7 @@ const [stateDir, root, point] = process.argv.slice(2);
 if (!stateDir || !root || !point) throw new Error("Expected state and product roots");
 const recording = parseReplayRecording(readFileSync(join(root, fixture), "utf8"));
 const adapter = createReplayAdapter(recording);
-const setup = (scenarios.get(point) ?? faults)({
+const chosen = (scenarios.get(point) ?? faults)({
   state: stateDir,
   root,
   point,
@@ -49,12 +49,15 @@ const writer = await startWriter(
     adapter,
     expectedText: recording.expectedText,
     modelId: recording.modelId,
-    ...(setup.recovery && { recovery: setup.recovery }),
+    ...(chosen.recovery && { recovery: chosen.recovery }),
   },
   {
-    ...setup.lifecycle,
-    gitProcess(directory, granularity) {
-      process.send?.({ event: "gitProcess", directory, granularity });
+    ...chosen.setup,
+    probe: {
+      ...chosen.setup.probe,
+      gitProcess(directory, granularity) {
+        process.send?.({ event: "gitProcess", directory, granularity });
+      },
     },
   },
 );

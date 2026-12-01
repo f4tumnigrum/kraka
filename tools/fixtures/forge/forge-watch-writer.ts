@@ -25,59 +25,61 @@ let heldPath: string | null = null;
 let page = Promise.withResolvers<void>();
 const family = await toolFamily(publish);
 const writer = await startWriter(dir, null, {
-  families: [family],
-  opened(opened) {
-    store = opened;
-    const { publications, pullEdits, forgeWatch } = opened.services;
-    publications.clock = () => now;
-    pullEdits.clock = () => now;
-    forgeWatch.clock = () => now;
-    publications.observer = (signal) =>
-      publish({
-        event: "forge",
-        id: signal.operation,
-        text: signal.step,
-        kind: signal.kind,
-        ...(signal.attemptId ? { attempt: signal.attemptId } : {}),
-      });
-    publications.stalled = (operation, step, reason) =>
-      publish({ event: "forgeStalled", id: operation, text: step, reason });
-    publications.hold = async (point) => {
-      if (!armed.has(point.step)) return;
-      publish({
-        event: "forgeHeld",
-        id: point.operation,
-        attempt: point.attemptId,
-        text: point.step,
-        kind: point.outcome,
-      });
-      await barrier.promise;
-    };
-    forgeWatch.baseline = (view) =>
-      publish({ event: "watchBaseline", id: view.watch.generation, at: view.startedAt });
-    forgeWatch.decided = (decision) =>
-      publish({
-        event: "watchDecision",
-        id: decision.watch.generation,
-        kind: decision.kind,
-        ...(decision.until === undefined ? {} : { at: decision.until }),
-        ...(decision.reason === undefined ? {} : { reason: decision.reason }),
-      });
-    forgeWatch.page = async (read) => {
-      if (heldPath === null || !read.path.includes(heldPath)) return;
-      publish({ event: "watchPage", text: read.path, at: read.rows });
-      await page.promise;
-    };
-    forgeWatch.committed = (commit) =>
-      publish({
-        event: "watchCommitted",
-        id: commit.watch.generation,
-        kind: commit.kind,
-        ...(commit.kind === "committed" && commit.wake
-          ? { messageId: commit.wake.messageId, text: commit.wake.place }
-          : {}),
-        ...(commit.kind === "committed" && commit.ended ? { reason: commit.ended } : {}),
-      });
+  options: { families: [family] },
+  probe: {
+    opened(opened) {
+      store = opened;
+      const { publications, pullEdits, forgeWatch } = opened.services;
+      publications.clock = () => now;
+      pullEdits.clock = () => now;
+      forgeWatch.clock = () => now;
+      publications.observer = (signal) =>
+        publish({
+          event: "forge",
+          id: signal.operation,
+          text: signal.step,
+          kind: signal.kind,
+          ...(signal.attemptId ? { attempt: signal.attemptId } : {}),
+        });
+      publications.stalled = (operation, step, reason) =>
+        publish({ event: "forgeStalled", id: operation, text: step, reason });
+      publications.hold = async (point) => {
+        if (!armed.has(point.step)) return;
+        publish({
+          event: "forgeHeld",
+          id: point.operation,
+          attempt: point.attemptId,
+          text: point.step,
+          kind: point.outcome,
+        });
+        await barrier.promise;
+      };
+      forgeWatch.baseline = (view) =>
+        publish({ event: "watchBaseline", id: view.watch.generation, at: view.startedAt });
+      forgeWatch.decided = (decision) =>
+        publish({
+          event: "watchDecision",
+          id: decision.watch.generation,
+          kind: decision.kind,
+          ...(decision.until === undefined ? {} : { at: decision.until }),
+          ...(decision.reason === undefined ? {} : { reason: decision.reason }),
+        });
+      forgeWatch.page = async (read) => {
+        if (heldPath === null || !read.path.includes(heldPath)) return;
+        publish({ event: "watchPage", text: read.path, at: read.rows });
+        await page.promise;
+      };
+      forgeWatch.committed = (commit) =>
+        publish({
+          event: "watchCommitted",
+          id: commit.watch.generation,
+          kind: commit.kind,
+          ...(commit.kind === "committed" && commit.wake
+            ? { messageId: commit.wake.messageId, text: commit.wake.place }
+            : {}),
+          ...(commit.kind === "committed" && commit.ended ? { reason: commit.ended } : {}),
+        });
+    },
   },
 });
 if (writer.kind !== "ready") throw Error("Expected owned writer");

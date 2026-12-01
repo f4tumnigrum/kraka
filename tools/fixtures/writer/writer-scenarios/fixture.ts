@@ -1,5 +1,5 @@
 import type { createReplayAdapter, parseReplayRecording } from "@kraka/adapter-replay";
-import type { WriterLifecycle } from "@kraka/daemon/testing";
+import type { WriterSetup } from "@kraka/daemon/testing";
 import type { RecoveryScope } from "@kraka/environment";
 export type Scenario = (options: {
   state: string;
@@ -7,4 +7,4 @@ export type Scenario = (options: {
   point: string;
   adapter: ReturnType<typeof createReplayAdapter>;
   recording: ReturnType<typeof parseReplayRecording>;
-}) => { lifecycle: WriterLifecycle; recovery?: RecoveryScope };
+}) => { setup: WriterSetup; recovery?: RecoveryScope };

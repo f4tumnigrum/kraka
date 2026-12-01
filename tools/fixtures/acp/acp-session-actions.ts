@@ -112,32 +112,34 @@ export async function openAcpSessionActions(peer: string) {
       for (const cache of caches) cache.close();
     });
     const writer = await startWriter(stateDir, null, {
-      opened(s) {
-        store = s;
-        const actor: LocalActor = {
-          environmentId: s.writer.environmentId,
-          id: pairing.owner.principal.id,
-          allows: () => true,
-        };
-        projectId = accepted(
-          registerProject({
-            transaction: s,
-            actor,
-            commandId: command("register-project"),
-            environmentId: actor.environmentId,
-            realPath: directory,
-          }),
-          "projectRegistered",
-        ).project.id;
-        for (const profile of ["profile-a", "profile-b"] as const)
-          s.db.run("INSERT OR IGNORE INTO executor_registrations VALUES(?,?)", [
-            acpInstances[profile],
-            JSON.stringify(registration(profile)),
-          ]);
-        s.services.context.bindingCommitHeld = async (deliveryId) => {
-          commits.push({ deliveryId });
-          await gate;
-        };
+      probe: {
+        opened(s) {
+          store = s;
+          const actor: LocalActor = {
+            environmentId: s.writer.environmentId,
+            id: pairing.owner.principal.id,
+            allows: () => true,
+          };
+          projectId = accepted(
+            registerProject({
+              transaction: s,
+              actor,
+              commandId: command("register-project"),
+              environmentId: actor.environmentId,
+              realPath: directory,
+            }),
+            "projectRegistered",
+          ).project.id;
+          for (const profile of ["profile-a", "profile-b"] as const)
+            s.db.run("INSERT OR IGNORE INTO executor_registrations VALUES(?,?)", [
+              acpInstances[profile],
+              JSON.stringify(registration(profile)),
+            ]);
+          s.services.context.bindingCommitHeld = async (deliveryId) => {
+            commits.push({ deliveryId });
+            await gate;
+          };
+        },
       },
     });
     if (writer.kind !== "ready") throw Error("Missing writer");

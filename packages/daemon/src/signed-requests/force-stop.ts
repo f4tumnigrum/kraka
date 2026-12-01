@@ -1,5 +1,5 @@
-import type { Handler } from "./context";
-export const forceStop: Handler<"round.forceStop" | "round.forceStopStatus"> = (
+import type { SourceHandler } from "./context";
+export const forceStop: SourceHandler<"round.forceStop" | "round.forceStopStatus"> = (
   m,
   { principal, store },
 ) =>

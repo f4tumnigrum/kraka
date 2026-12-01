@@ -6,7 +6,12 @@ import {
   type ScheduledTask,
   type SubscriptionId,
 } from "@kraka/protocol";
-import type { Handler } from "./context";
+import type { FeatureOffer, Handler } from "./context";
+
+export const scheduleOffer = {
+  feature: "scheduledTasks",
+  minor: 0,
+} as const satisfies FeatureOffer;
 
 const watchers = new WeakMap<FlowPeer, Map<SubscriptionId, () => void>>();
 /**

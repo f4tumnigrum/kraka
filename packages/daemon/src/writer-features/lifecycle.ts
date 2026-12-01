@@ -1,6 +1,7 @@
 import * as registry from "./registry";
 import type { EnvironmentStore } from "@kraka/environment";
 import type { RecoveryContext } from "./types";
+import type { WriterSetup } from "../work/writer-setup";
 
 const features = Object.values(registry);
 type Feature = (typeof features)[number];
@@ -9,21 +10,9 @@ type Parts = Opened["services"];
 type Keys<T> = T extends object ? keyof T : never;
 type Services = { readonly [K in Keys<Parts>]: Extract<Parts, Record<K, unknown>>[K] };
 
-export function openWriterServices(
-  store: EnvironmentStore,
-  clock?: import("../executor/instance-login").LoginClock,
-  families?: readonly import("@kraka/environment").ExecutorFamily[],
-  stopClock?: import("@kraka/environment").StopClock,
-) {
+export function openWriterServices(store: EnvironmentStore, setup?: WriterSetup) {
   const opened: Opened[] = [];
-  for (const feature of features)
-    if ("open" in feature) {
-      // Each feature takes the leading arguments it needs.
-      const open: (
-        ...args: [EnvironmentStore, typeof clock, typeof families, typeof stopClock]
-      ) => Opened = feature.open;
-      opened.push(open(store, clock, families, stopClock));
-    }
+  for (const feature of features) if ("open" in feature) opened.push(feature.open(store, setup));
   const services: Services = Object.assign({}, ...opened.map((part) => part.services));
   return {
     ...services,

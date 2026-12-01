@@ -27,26 +27,30 @@ function publishTimeouts() {
 }
 let dropped = false;
 const writer = await startWriter(state, null, {
-  stopClock: {
-    now: Date.now,
-    monotonic: () => performance.now() * scale,
-    after(ms, fn) {
-      const timer = setTimeout(() => {
-        fn();
-        publishTimeouts();
-      }, ms / scale);
-      timer.unref();
-      return () => clearTimeout(timer);
+  options: { ...(mode === "shared" ? { families: [sharedChildFamily] } : {}) },
+  clocks: {
+    stop: {
+      now: Date.now,
+      monotonic: () => performance.now() * scale,
+      after(ms, fn) {
+        const timer = setTimeout(() => {
+          fn();
+          publishTimeouts();
+        }, ms / scale);
+        timer.unref();
+        return () => clearTimeout(timer);
+      },
     },
   },
-  ...(mode === "shared" ? { families: [sharedChildFamily] } : {}),
-  opened(opened) {
-    store = opened;
-  },
-  committed(request) {
-    if (mode !== "lost-reply" || dropped || request.method !== "round.forceStop") return;
-    dropped = true;
-    return "disconnect";
+  probe: {
+    opened(opened) {
+      store = opened;
+    },
+    committed(request) {
+      if (mode !== "lost-reply" || dropped || request.method !== "round.forceStop") return;
+      dropped = true;
+      return "disconnect";
+    },
   },
 });
 if (writer.kind !== "ready") throw Error("Expected owned writer");

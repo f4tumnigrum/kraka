@@ -76,27 +76,29 @@ export const faults: Scenario = ({ state, root, point, adapter }) => {
     }) as typeof invoke;
   }
   return {
-    lifecycle: {
-      preparation(point, managed) {
-        barrier(point, JSON.stringify(managed));
-      },
-      locked() {
-        barrier("locked");
-      },
-      opened(store) {
-        store.beforeCommit = (method) => {
-          if (method === "thread.start") barrier("beforeCommit");
-        };
-      },
-      committed(req) {
-        if (req.method === "thread.start") barrier("afterCommit");
-      },
-      update(event) {
-        if (point === "peer" && event.kind === "round.started") {
-          const path = join(state, `started-${event.roundId}`);
-          writeFileSync(path + ".tmp", JSON.stringify(event));
-          renameSync(path + ".tmp", path);
-        }
+    setup: {
+      probe: {
+        preparation(point, managed) {
+          barrier(point, JSON.stringify(managed));
+        },
+        locked() {
+          barrier("locked");
+        },
+        opened(store) {
+          store.beforeCommit = (method) => {
+            if (method === "thread.start") barrier("beforeCommit");
+          };
+        },
+        committed(req) {
+          if (req.method === "thread.start") barrier("afterCommit");
+        },
+        update(event) {
+          if (point === "peer" && event.kind === "round.started") {
+            const path = join(state, `started-${event.roundId}`);
+            writeFileSync(path + ".tmp", JSON.stringify(event));
+            renameSync(path + ".tmp", path);
+          }
+        },
       },
     },
   };

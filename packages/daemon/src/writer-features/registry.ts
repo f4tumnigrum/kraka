@@ -12,6 +12,7 @@ export { forge } from "./forge";
 export { forgePublications } from "./forge-publications";
 export { forgeWatch } from "./forge-watch";
 export { inputs } from "./inputs";
+export { portDiscovery } from "./port-discovery";
 export { projects } from "./projects";
 export { publicationScratch } from "./publication-scratch";
 export { rollbacks } from "./rollbacks";

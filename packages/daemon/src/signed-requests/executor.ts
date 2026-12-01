@@ -1,8 +1,16 @@
-import type { Handler } from "./context";
+import { attachmentOffer } from "./attachments";
+import { plain, type RouteTraits, type SourceHandler } from "./context";
 import { readProject, type LocalActor } from "@kraka/environment";
 import { REQUEST_METHODS, type CommandReceipt } from "@kraka/protocol";
 
-export const executor: Handler<
+/** A login receipt can carry the interaction of a live flow. It is rechecked before every send. */
+export const loginTraits = { ...plain, recheck: "beforeEverySend" } as const;
+export const startTraits = {
+  ...plain,
+  needs: { offer: attachmentOffer, when: (m) => m.payload.content.attachments.length > 0 },
+} as const satisfies RouteTraits<"thread.start">;
+
+export const executor: SourceHandler<
   | "executor.startLogin"
   | "executor.readLogin"
   | "executor.cancelLogin"
@@ -13,7 +21,7 @@ export const executor: Handler<
   const { loginSession, store, host, executors } = c;
   const actor: LocalActor = {
     ...c.principal,
-    allows: (permission, target) => {
+    allows: c.scopedTo((permission, target) => {
       if (!loginSession.active()) return false;
       if (target.kind === "project") {
         if (readProject(store.db, target.projectId)?.environmentId !== host.identity.id)
@@ -21,7 +29,7 @@ export const executor: Handler<
         host.store.provisionProject(target.projectId);
       }
       return !!host.store.ceiling(c.principal.id, target, permission);
-    },
+    }),
   };
   const ctx = { actor, commandId: req.commandId, transaction: store };
   const target =
@@ -40,34 +48,26 @@ export const executor: Handler<
   const execute = async (): Promise<CommandReceipt> => {
     if (req.method === "thread.start") return c.startThread(actor, req);
     if (req.method === "executor.configure") return executors.configure(ctx, req.payload);
-    if (req.method === "executor.refresh")
-      return executors.refresh(ctx, req.payload, loginSession.owner);
+    if (req.method === "executor.refresh") return executors.refresh(ctx, req.payload, c.owner);
     return executors.login.command(ctx, loginSession, req);
   };
   void executors.track(execute()).then(
     (receipt) => {
       if (!c.active()) return;
-      if (receipt.kind === "accepted" && allowed()) {
-        const result = receipt.result;
-        c.disclose(
-          receipt,
-          () =>
-            allowed() &&
-            (result.kind !== "instanceLogin" ||
-              !result.interaction ||
-              store.services.logins.read(
-                result.flowId,
-                result.instanceId,
-                loginSession.id,
-                executors.clock.now(),
-              )?.phase === result.phase),
+      c.settle(receipt, allowed, () => {
+        const result = receipt.kind === "accepted" ? receipt.result : null;
+        return (
+          allowed() &&
+          (result?.kind !== "instanceLogin" ||
+            !result.interaction ||
+            store.services.logins.read(
+              result.flowId,
+              result.instanceId,
+              loginSession.id,
+              executors.clock.now(),
+            )?.phase === result.phase)
         );
-      } else
-        c.peer.control(
-          receipt.kind === "accepted"
-            ? { kind: "rejected", commandId: req.commandId, failure: { kind: "notFound" } }
-            : receipt,
-        );
+      });
       c.wake();
     },
     () => c.failed(req.commandId),

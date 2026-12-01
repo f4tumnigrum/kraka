@@ -43,91 +43,93 @@ export async function outboxPeer(
     dir,
     { adapter, modelId: recording.modelId, expectedText: recording.expectedText },
     {
-      opened(s) {
-        store = s;
-        if (mode === "approval") {
-          seedRound(s);
-          projectId = thread.projectId;
-          threadId = thread.id;
-          const todo = todoFor("approval");
-          s.todos.open(todo, {
-            ...native,
-            attemptId: round.attempt.attemptId,
-            approval: { permission: "term.input", choices },
-            async send(a) {
-              decisions++;
-              return a.deliveryId;
-            },
-          });
-        } else {
-          const actor = {
-            id: v.parse(PrincipalIdSchema, "fixture"),
-            environmentId: host.identity.id,
-            allows: () => true,
-          };
-          const project = accepted(
-            registerProject({
-              actor,
-              commandId: v.parse(CommandIdSchema, crypto.randomUUID()),
+      probe: {
+        opened(s) {
+          store = s;
+          if (mode === "approval") {
+            seedRound(s);
+            projectId = thread.projectId;
+            threadId = thread.id;
+            const todo = todoFor("approval");
+            s.todos.open(todo, {
+              ...native,
+              attemptId: round.attempt.attemptId,
+              approval: { permission: "term.input", choices },
+              async send(a) {
+                decisions++;
+                return a.deliveryId;
+              },
+            });
+          } else {
+            const actor = {
+              id: v.parse(PrincipalIdSchema, "fixture"),
               environmentId: host.identity.id,
-              transaction: s,
-              realPath: realpathSync.native(dir),
-            }),
-            "projectRegistered",
-          ).project;
-          projectId = project.id;
-          if (!project.root) throw Error("Missing registered root");
-          const row = v.parse(ThreadSchema, {
-            ...thread,
-            projectId,
-            directory: {
-              kind: "projectRoot",
-              directoryId: project.root.directoryId,
-              generation: project.root.generation,
-            },
+              allows: () => true,
+            };
+            const project = accepted(
+              registerProject({
+                actor,
+                commandId: v.parse(CommandIdSchema, crypto.randomUUID()),
+                environmentId: host.identity.id,
+                transaction: s,
+                realPath: realpathSync.native(dir),
+              }),
+              "projectRegistered",
+            ).project;
+            projectId = project.id;
+            if (!project.root) throw Error("Missing registered root");
+            const row = v.parse(ThreadSchema, {
+              ...thread,
+              projectId,
+              directory: {
+                kind: "projectRoot",
+                directoryId: project.root.directoryId,
+                generation: project.root.generation,
+              },
+            });
+            threadId = row.id;
+            s.db.transaction(() => {
+              s.db.run("INSERT INTO threads VALUES(?,?)", [row.id, JSON.stringify(row)]);
+              s.sync.record([{ objectType: "thread", value: row }]);
+            })();
+          }
+          host.store.provisionProject(projectId);
+          host.store.provisionThread(threadId, projectId);
+        },
+        threadCommand(m) {
+          commands.push(m.commandId);
+          return mode === "reject"
+            ? { kind: "rejected", commandId: m.commandId, failure: { kind: "invalidState" } }
+            : null;
+        },
+        beforeInputReceipt(request, receipt, deliver) {
+          if (receipt.kind !== "accepted" || receipt.result.kind !== "inputScheduled")
+            return deliver();
+          const row = store.db
+            .query<{ position: number }, [string]>("SELECT position FROM receipts WHERE command=?")
+            .get(request.commandId);
+          if (!row) throw Error("Input receipt was not committed");
+          emit({
+            event: "commandCommitted",
+            commandId: request.commandId,
+            messageId: receipt.result.messageId,
+            position: row.position,
+            dropped: cut,
+            epoch: request.connectionId,
           });
-          threadId = row.id;
-          s.db.transaction(() => {
-            s.db.run("INSERT INTO threads VALUES(?,?)", [row.id, JSON.stringify(row)]);
-            s.sync.record([{ objectType: "thread", value: row }]);
-          })();
-        }
-        host.store.provisionProject(projectId);
-        host.store.provisionThread(threadId, projectId);
-      },
-      threadCommand(m) {
-        commands.push(m.commandId);
-        return mode === "reject"
-          ? { kind: "rejected", commandId: m.commandId, failure: { kind: "invalidState" } }
-          : null;
-      },
-      beforeInputReceipt(request, receipt, deliver) {
-        if (receipt.kind !== "accepted" || receipt.result.kind !== "inputScheduled")
-          return deliver();
-        const row = store.db
-          .query<{ position: number }, [string]>("SELECT position FROM receipts WHERE command=?")
-          .get(request.commandId);
-        if (!row) throw Error("Input receipt was not committed");
-        emit({
-          event: "commandCommitted",
-          commandId: request.commandId,
-          messageId: receipt.result.messageId,
-          position: row.position,
-          dropped: cut,
-          epoch: request.connectionId,
-        });
-        if (cut) {
-          cut = false;
-          return;
-        }
-        if (mode === "send") {
-          releaseReceipt = deliver;
-          return;
-        }
-        deliver();
-      },
-      update(m) {
-        if (m.kind === "round.started") emit({ event: "started", ...m });
+          if (cut) {
+            cut = false;
+            return;
+          }
+          if (mode === "send") {
+            releaseReceipt = deliver;
+            return;
+          }
+          deliver();
+        },
+        update(m) {
+          if (m.kind === "round.started") emit({ event: "started", ...m });
+        },
       },
     },
   );

@@ -118,39 +118,41 @@ async function setup(dir: string) {
     clean.push(async () => cache.close());
     async function open() {
       const w = await startWriter(stateDir, null, {
-        families: [peerFamily(call)],
-        opened(s) {
-          store = s;
-          const actor: LocalActor = {
-            environmentId: s.writer.environmentId,
-            id: pairing.owner.principal.id,
-            allows: () => true,
-          };
-          seedTransition(s, dir, actor);
-          for (const peer of states.values())
-            s.db.run("INSERT OR IGNORE INTO executor_registrations VALUES(?,?)", [
-              peer.instance,
-              JSON.stringify({
-                family: "codex",
-                instanceId: peer.instance,
-                version: String(peer.revision),
-                displayName: peer.instance,
-                enabled: true,
-                driver: {
-                  endpoint: null,
-                  executable: null,
-                  configurationRoot: null,
-                  historyRoot: null,
-                  variables: {},
-                },
-                credential: null,
-                model: { id: peer.model, options: {} },
-                permission: { ceiling: "ask", selected: "ask" },
-              }),
+        options: { families: [peerFamily(call)] },
+        probe: {
+          opened(s) {
+            store = s;
+            const actor: LocalActor = {
+              environmentId: s.writer.environmentId,
+              id: pairing.owner.principal.id,
+              allows: () => true,
+            };
+            seedTransition(s, dir, actor);
+            for (const peer of states.values())
+              s.db.run("INSERT OR IGNORE INTO executor_registrations VALUES(?,?)", [
+                peer.instance,
+                JSON.stringify({
+                  family: "codex",
+                  instanceId: peer.instance,
+                  version: String(peer.revision),
+                  displayName: peer.instance,
+                  enabled: true,
+                  driver: {
+                    endpoint: null,
+                    executable: null,
+                    configurationRoot: null,
+                    historyRoot: null,
+                    variables: {},
+                  },
+                  credential: null,
+                  model: { id: peer.model, options: {} },
+                  permission: { ceiling: "ask", selected: "ask" },
+                }),
+              ]);
+            s.db.run("INSERT OR IGNORE INTO round_executors VALUES('round-R','alpha','1',?)", [
+              JSON.stringify({ id: "model-alpha", options: {} }),
             ]);
-          s.db.run("INSERT OR IGNORE INTO round_executors VALUES('round-R','alpha','1',?)", [
-            JSON.stringify({ id: "model-alpha", options: {} }),
-          ]);
+          },
         },
       });
       if (w.kind !== "ready") throw Error("Missing writer");

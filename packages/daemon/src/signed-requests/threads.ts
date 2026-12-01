@@ -1,20 +1,22 @@
 import { applyThreadChange, renameThread } from "@kraka/environment";
-import type { Handler } from "./context";
+import { plain, whileVisibilityHolds, type Handler, type SourceHandler } from "./context";
+
+/** The receipt carries the thread's summary as the reader sees it. */
+export const lifecycleTraits = { ...plain, returned: whileVisibilityHolds } as const;
 export const lifecycle: Handler<"thread.changeLifecycle"> = (m, { principal, store, visibility }) =>
   applyThreadChange(
     { actor: principal, commandId: m.commandId, transaction: store },
     m.payload,
     visibility(),
   );
-export const rename: Handler<"thread.rename"> = (m, { principal, allows, store }) =>
+export const rename: SourceHandler<"thread.rename"> = (m, { principal, allows, scopedTo, store }) =>
   renameThread({
-    actor: { ...principal, allows: () => allows(m.payload.threadId, "thread.send") },
+    actor: { ...principal, allows: scopedTo(() => allows(m.payload.threadId, "thread.send")) },
     commandId: m.commandId,
     transaction: store,
     ...m.payload,
   });
-export const roundControl: Handler<"round.stop" | "round.readStop" | "input.steer"> = (
+export const roundControl: SourceHandler<"round.stop" | "round.readStop" | "input.steer"> = (
   m,
   { principal, stopCommand, steerCommand },
-) =>
-  (m.method === "input.steer" ? steerCommand?.(principal, m) : stopCommand?.(principal, m)) ?? null;
+) => (m.method === "input.steer" ? steerCommand(principal, m) : stopCommand(principal, m));

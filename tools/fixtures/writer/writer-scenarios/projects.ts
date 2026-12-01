@@ -11,7 +11,7 @@ import type { Scenario } from "./fixture";
  */
 export const projects: Scenario = (options) => {
   const { state, adapter } = options;
-  const base = faults({ ...options, point: "peer" }).lifecycle;
+  const base = faults({ ...options, point: "peer" }).setup.probe ?? {};
   const peer = adapter.invoke;
   let store: EnvironmentStore | undefined;
   adapter.invoke = (async (...args: Parameters<typeof peer>) => {
@@ -35,45 +35,47 @@ export const projects: Scenario = (options) => {
     return peer(...args);
   }) as typeof peer;
   return {
-    lifecycle: {
-      ...base,
-      opened(opened) {
-        base.opened?.(opened);
-        store = opened;
-        const service = opened.services.projects;
-        const relay = join(state, "clone-options.json");
-        if (existsSync(relay))
-          service.cloneOptions = v.parse(
-            v.array(v.string()),
-            JSON.parse(readFileSync(relay, "utf8")),
-          );
-        service.hook = (point, creation) =>
-          process.send?.({ event: "projectCreation", point, creation });
-      },
-      preparation(point, managed) {
-        process.send?.({
-          event: "preparation",
-          point,
-          worktreeId: managed.claim.worktreeId,
-          phase: managed.claim.phase.kind,
-          generation: managed.claim.generation,
-        });
-      },
-      update(event) {
-        base.update?.(event);
-        if (event.kind === "round.ended")
-          process.send?.({ event: "roundEnded", roundId: event.roundId });
-      },
-      browserFixture(path: string) {
-        if (path === "/s53")
-          return new Response('<!doctype html><script src="/s53-client.js"></script>', {
-            headers: { "Content-Type": "text/html" },
+    setup: {
+      probe: {
+        ...base,
+        opened(opened) {
+          base.opened?.(opened);
+          store = opened;
+          const service = opened.services.projects;
+          const relay = join(state, "clone-options.json");
+          if (existsSync(relay))
+            service.cloneOptions = v.parse(
+              v.array(v.string()),
+              JSON.parse(readFileSync(relay, "utf8")),
+            );
+          service.hook = (point, creation) =>
+            process.send?.({ event: "projectCreation", point, creation });
+        },
+        preparation(point, managed) {
+          process.send?.({
+            event: "preparation",
+            point,
+            worktreeId: managed.claim.worktreeId,
+            phase: managed.claim.phase.kind,
+            generation: managed.claim.generation,
           });
-        if (path === "/s53-client.js")
-          return new Response(Bun.file(join(state, "s53-client.js")), {
-            headers: { "Content-Type": "application/javascript" },
-          });
-        return null;
+        },
+        update(event) {
+          base.update?.(event);
+          if (event.kind === "round.ended")
+            process.send?.({ event: "roundEnded", roundId: event.roundId });
+        },
+        browserFixture(path: string) {
+          if (path === "/s53")
+            return new Response('<!doctype html><script src="/s53-client.js"></script>', {
+              headers: { "Content-Type": "text/html" },
+            });
+          if (path === "/s53-client.js")
+            return new Response(Bun.file(join(state, "s53-client.js")), {
+              headers: { "Content-Type": "application/javascript" },
+            });
+          return null;
+        },
       },
     },
   };

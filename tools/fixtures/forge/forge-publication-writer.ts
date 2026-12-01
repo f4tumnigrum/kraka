@@ -21,41 +21,43 @@ const armed = new Set<string>();
 const barrier = Promise.withResolvers<void>();
 const family = await toolFamily(publish);
 const writer = await startWriter(dir, null, {
-  families: [family],
-  opened(opened) {
-    store = opened;
-    const { publications, pullEdits } = opened.services;
-    publications.clock = () => now;
-    pullEdits.clock = () => now;
-    publications.observer = (signal) =>
-      publish({
-        event: "forge",
-        id: signal.operation,
-        text: signal.step,
-        kind: signal.kind,
-        ...(signal.attemptId ? { attempt: signal.attemptId } : {}),
-      });
-    publications.stalled = (operation, step, reason) =>
-      publish({ event: "forgeStalled", id: operation, text: step, reason });
-    publications.hold = async (point) => {
-      if (!armed.has(point.step)) return;
-      publish({
-        event: "forgeHeld",
-        id: point.operation,
-        attempt: point.attemptId,
-        text: point.step,
-        kind: point.outcome,
-      });
-      await barrier.promise;
-    };
-    pullEdits.hold = async (point) => {
-      publish({
-        event: "forgeEditResult",
-        id: point.commandId,
-        attempt: point.attemptId,
-        kind: point.outcome,
-      });
-    };
+  options: { families: [family] },
+  probe: {
+    opened(opened) {
+      store = opened;
+      const { publications, pullEdits } = opened.services;
+      publications.clock = () => now;
+      pullEdits.clock = () => now;
+      publications.observer = (signal) =>
+        publish({
+          event: "forge",
+          id: signal.operation,
+          text: signal.step,
+          kind: signal.kind,
+          ...(signal.attemptId ? { attempt: signal.attemptId } : {}),
+        });
+      publications.stalled = (operation, step, reason) =>
+        publish({ event: "forgeStalled", id: operation, text: step, reason });
+      publications.hold = async (point) => {
+        if (!armed.has(point.step)) return;
+        publish({
+          event: "forgeHeld",
+          id: point.operation,
+          attempt: point.attemptId,
+          text: point.step,
+          kind: point.outcome,
+        });
+        await barrier.promise;
+      };
+      pullEdits.hold = async (point) => {
+        publish({
+          event: "forgeEditResult",
+          id: point.commandId,
+          attempt: point.attemptId,
+          kind: point.outcome,
+        });
+      };
+    },
   },
 });
 if (writer.kind !== "ready") throw Error("Expected owned writer");

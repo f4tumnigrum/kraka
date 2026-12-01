@@ -1,5 +1,8 @@
 import { readThreadUsage } from "@kraka/environment";
-import type { Handler } from "./context";
+import { plain, type Handler } from "./context";
+
+/** A quota snapshot belongs to one account source. It is rechecked before every send. */
+export const quotaTraits = { ...plain, recheck: "beforeEverySend" } as const;
 
 export const threadUsage: Handler<"thread.readUsage"> = (request, { store, allows, disclose }) => {
   const {
@@ -22,8 +25,6 @@ export const accountQuota: Handler<"executor.readQuota" | "executor.refreshQuota
       commandId: m.commandId,
       failure: { kind: "missingPermission", target, permission: "thread.view" },
     };
-  if (!service)
-    return { kind: "rejected", commandId: m.commandId, failure: { kind: "unsupported" } };
   const resolve = () => (allowed() ? service.target(id) : null);
   const signal = c.quotaSignal();
   const execute = async () => {

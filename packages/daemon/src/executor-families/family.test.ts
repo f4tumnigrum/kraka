@@ -6,6 +6,7 @@ import * as v from "valibot";
 import { createReplayAdapter } from "@kraka/adapter-replay";
 import {
   bindExecutorAdapter,
+  OrdinaryStops,
   openStore,
   openWriter,
   registerProject,
@@ -39,6 +40,7 @@ import {
 } from "@kraka/protocol";
 import { codex, pi } from "./registry";
 import { ExecutorInstances } from "../executor/executor-instances";
+import { DevelopmentPortDiscovery } from "../preview/port-discovery";
 import { openAccessHost } from "../connection/access";
 import { threadWork } from "../work/thread-work";
 
@@ -241,7 +243,17 @@ async function exerciseFamily(steer?: ReturnType<typeof steerProbe>) {
   const open = () => {
     const store = openStore(lock.lease);
     const instances = new ExecutorInstances(store, [family]);
-    const work = threadWork(store, host, actor, instances, null);
+    const work = threadWork(
+      store,
+      host,
+      actor,
+      {
+        executors: instances,
+        stops: new OrdinaryStops(store),
+        portDiscovery: new DevelopmentPortDiscovery(store),
+      },
+      null,
+    );
     return {
       store,
       instances,

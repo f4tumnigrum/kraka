@@ -2,10 +2,9 @@ import { executorPublicKey, type ExecutorToolHost } from "../executor/executor-t
 import type { ExecutorToolGrant } from "@kraka/environment";
 import { recheckTerminals } from "../signed-requests/terminal";
 import { closePreviewRequests, recheckPreviews } from "../signed-requests/preview";
-import { PreviewHostManager } from "../preview/preview-host";
-import { DevelopmentPortDiscovery } from "../preview/port-discovery";
-import { dispatch } from "../signed-requests/registry";
+import { dispatch, forToolHost, offers, traitsOf } from "../signed-requests/registry";
 import { watchSettings } from "../signed-requests/settings";
+import type { WriterServices } from "../signed-requests/context";
 import { createPublicKey, randomBytes, verify } from "node:crypto";
 import * as v from "valibot";
 import {
@@ -19,11 +18,7 @@ import {
   ServerHelloSchema,
   SessionAuthorizedSchema,
   TRANSPORT_LIMITS,
-  TOOL_ACTIVITY_DETAIL_MINOR,
   RequestUploads,
-  SETTING_GENERATION_MINOR,
-  ATTACHMENT_TRANSFERS_MINOR,
-  type SubscriptionPage,
   type SessionAuthorized,
   type SignedRequest,
   type InboundSettingWrite,
@@ -47,62 +42,29 @@ import {
 import { ThreadSubscriptions } from "./thread-subscriptions";
 import { AttachmentTransfers } from "./attachment-transfers";
 import { GitStatusSubscriptions } from "./git-status-subscriptions";
-import type { openAccessHost } from "./access";
 import type { SocketApplication } from "./flow-socket";
 
-export type FixtureThreadCommand = (
-  request: SignedRequest,
-  store: EnvironmentStore,
-) => CommandReceipt | null;
-export type SettingIngress =
-  | Extract<SignedRequest, { method: "settings.read" }>
-  | InboundSettingWrite;
-export type FixtureSettingReply = (
-  req: SettingIngress,
-  execute: () => CommandReceipt,
-) => CommandReceipt;
-type Access = Awaited<ReturnType<typeof openAccessHost>>;
 type WorkspaceTarget = v.InferOutput<typeof WorkspaceTargetSchema>;
+/** What this connection implements itself. Everything else it offers comes from the registry. */
+const transportFeatures = [
+  "strictSchemas",
+  "signedRequests",
+  "objectReplacementSync",
+  "perStreamFlowControl",
+  "binaryContentChunks",
+] as const;
+/** What only the connection layer takes from the writer. Handlers never see these. */
+export type ConnectionTools = {
+  toolHost: ExecutorToolHost;
+  gitStatusCache: GitStatusCache;
+};
 export async function threadConnection(
-  store: EnvironmentStore,
-  host: Access,
+  services: WriterServices,
+  { toolHost, gitStatusCache }: ConnectionTools,
   nonce: string,
-  schedule: (threadId: ThreadId, commandId: CommandId) => void,
-  sendInput: (
-    actor: LocalActor,
-    command: Extract<SignedRequest, { method: "input.send" }>,
-  ) => Promise<CommandReceipt>,
-  gitStatusCache: GitStatusCache,
-  executors: import("../executor/executor-instances").ExecutorInstances,
-  startThread: import("../signed-requests/context").RequestContext["startThread"],
-  toolHost: ExecutorToolHost,
-  previewHosts: PreviewHostManager,
-  portDiscovery: DevelopmentPortDiscovery,
-  fixtureCommand?: FixtureThreadCommand,
-  inspectPage?: (page: SubscriptionPage) => SubscriptionPage,
-  beforeTodo?: (id: CommandId, proceed: () => void) => void,
-  stopCommand?: (
-    actor: LocalActor,
-    command: import("@kraka/environment").StopCommand,
-  ) => CommandReceipt,
-  steerCommand?: (
-    actor: LocalActor,
-    command: Extract<SignedRequest, { method: "input.steer" }>,
-  ) => CommandReceipt,
-  settingReply?: FixtureSettingReply,
   reportPermissions = false,
-  beforeInputReceipt?: (
-    request: SignedRequest,
-    receipt: CommandReceipt,
-    deliver: () => void,
-  ) => void,
-  accountQuota?: import("../executor/account-quota").AccountQuota,
-  upgradeEnvironment?: (
-    actor: LocalActor,
-    request: Extract<SignedRequest, { method: "environment.upgrade" }>,
-  ) => Promise<CommandReceipt>,
-  accepting: () => boolean = () => true,
 ): Promise<SocketApplication | null> {
+  const { store, host, accepting } = services;
   if (host.identity.id !== store.writer.environmentId) return null;
   const epoch = v.parse(ConnectionIdSchema, crypto.randomUUID());
   const fields = {
@@ -111,29 +73,8 @@ export async function threadConnection(
     challengeId: crypto.randomUUID(),
     challenge: randomBytes(32).toString("base64url"),
     clientNonce: nonce,
-    protocolVersion: {
-      major: 1,
-      minor: Math.max(
-        TOOL_ACTIVITY_DETAIL_MINOR,
-        SETTING_GENERATION_MINOR,
-        ATTACHMENT_TRANSFERS_MINOR,
-      ),
-    },
-    features: [
-      "strictSchemas",
-      "signedRequests",
-      "objectReplacementSync",
-      "perStreamFlowControl",
-      "binaryContentChunks",
-      "timelineItems",
-      "directoryDiff",
-      "attachmentTransfers",
-      "forgeConflictHistory",
-      "privateSecretSubmission",
-      "queueEditing",
-      "scheduledTasks",
-      "startFromCheckout",
-    ],
+    protocolVersion: { major: 1, minor: Math.max(0, ...offers.map((offer) => offer.minor)) },
+    features: [...transportFeatures, ...offers.flatMap((offer) => offer.feature ?? [])],
     identity: host.identity,
   };
   const hello = v.parse(ServerHelloSchema, {
@@ -361,7 +302,7 @@ export async function threadConnection(
               directoryDiff: m.features.includes("directoryDiff"),
               protocolMinor: m.protocolVersion.minor,
             },
-            inspectPage,
+            services.probe.inspectPage,
           );
           gitStatus = new GitStatusSubscriptions(
             peer,
@@ -373,19 +314,11 @@ export async function threadConnection(
             (id) => subs?.has(id) ?? false,
           );
         } else {
-          const attachmentBearingRequest =
-            m.method === "attachment.upload" ||
-            m.method === "attachment.status" ||
-            m.method === "attachment.release" ||
-            m.method === "attachment.download" ||
-            ((m.method === "input.send" || m.method === "thread.start") &&
-              m.payload.content.attachments.length > 0) ||
-            (m.method === "todo.answer" &&
-              m.payload.answers.some((answer) => answer.attachments?.length));
+          const traits = traitsOf(m);
           if (
-            attachmentBearingRequest &&
-            (!session?.features.includes("attachmentTransfers") ||
-              m.protocolVersion.minor < ATTACHMENT_TRANSFERS_MINOR)
+            traits.needs &&
+            (!session?.features.includes(traits.needs.feature) ||
+              m.protocolVersion.minor < traits.needs.minor)
           ) {
             peer.control({
               kind: "rejected",
@@ -395,7 +328,7 @@ export async function threadConnection(
             return;
           }
           if (session && executor && toolHost && toolGrant === executor) {
-            if (m.method === "todo.submitSecret" || m.method === "settings.write") {
+            if (!forToolHost(m)) {
               peer.control({
                 kind: "rejected",
                 commandId: m.commandId,
@@ -407,40 +340,11 @@ export async function threadConnection(
               .call(executor, m)
               .then((result) => {
                 if (!session) return;
-                let disclosed = result;
-                if (
-                  m.method === "attachment.upload" &&
-                  result.kind === "accepted" &&
-                  result.result.kind === "contentTransferOpened"
-                ) {
-                  const status = store.services.attachments.status(m.payload.attachmentId);
-                  const streamId =
-                    status?.kind === "uploading"
-                      ? attachmentTransfers.openUpload({
-                          attachmentId: m.payload.attachmentId,
-                          transferId: m.payload.transferId,
-                          allowed: () => toolHost.canDisclose(executor, m),
-                          totalBytes: m.payload.byteLength,
-                          offsetBytes: status.offsetBytes,
-                        })
-                      : null;
-                  disclosed = streamId
-                    ? {
-                        ...result,
-                        result: {
-                          ...result.result,
-                          streamId,
-                          ...(status?.kind === "uploading"
-                            ? { offsetBytes: status.offsetBytes }
-                            : {}),
-                        },
-                      }
-                    : {
-                        kind: "rejected",
-                        commandId: m.commandId,
-                        failure: { kind: "invalidState" },
-                      };
-                }
+                const disclosed = traits.toolReceipt(result, {
+                  store,
+                  attachmentTransfers,
+                  allowed: () => toolHost.canDisclose(executor, m),
+                });
                 if (disclosed.kind === "accepted" && !toolHost.canDisclose(executor, m)) {
                   peer.control({
                     kind: "rejected",
@@ -475,7 +379,7 @@ export async function threadConnection(
             environmentId: host.identity.id,
             allows: (permission, target) => allowsTarget(target, permission),
           };
-          if (!accepting() && m.method !== "environment.upgrade") {
+          if (!accepting() && traits.whileNotAccepting === "refused") {
             sendLogicalRequest(peer, {
               kind: "rejected",
               commandId: m.commandId,
@@ -489,20 +393,27 @@ export async function threadConnection(
             disclosures.set(m.commandId, {
               stream,
               allowed,
-              sensitive:
-                receipt.kind === "accepted" &&
-                (receipt.result.kind === "instanceLogin" ||
-                  receipt.result.kind === "accountQuota" ||
-                  receipt.result.kind === "terminalList" ||
-                  receipt.result.kind === "terminalSession"),
+              sensitive: receipt.kind === "accepted" && traits.recheck === "beforeEverySend",
             });
           };
           const result = dispatch(m, {
-            store,
-            host,
-            executors,
+            ...services,
+            // A device's permissions are what the access store says about each target.
+            scopedTo: (check) => check,
+            owner: device.principal.ownerId,
+            has: (feature) => !!session?.features.includes(feature),
+            answer: (receipt) => peer.control(receipt),
+            answerLarge: (receipt) => void sendLogicalRequest(peer, receipt),
+            settle(receipt, allowed, held = allowed) {
+              if (receipt.kind === "accepted" && allowed()) disclose(receipt, held);
+              else
+                peer.control(
+                  receipt.kind === "accepted"
+                    ? { kind: "rejected", commandId: m.commandId, failure: { kind: "notFound" } }
+                    : receipt,
+                );
+            },
             attachmentTransfers,
-            startThread,
             loginSession: {
               id: session.environmentSessionId,
               owner: device.principal.ownerId,
@@ -510,7 +421,6 @@ export async function threadConnection(
               active: () => session !== null && !!usable(m.signer),
             },
             principal,
-            accountQuota,
             quotaViews,
             quotaSignal() {
               quotaSession ??= new AbortController();
@@ -535,39 +445,16 @@ export async function threadConnection(
                 wake();
               }
             },
-            schedule,
-            sendInput,
-            stopCommand,
-            steerCommand,
-            settingReply,
             watch,
-            fixtureCommand,
-            previewHosts,
-            portDiscovery,
-            beforeTodo,
-            beforeInputReceipt,
-            ...(upgradeEnvironment ? { upgradeEnvironment } : {}),
-            accepting,
+            projectRegistered() {},
           });
           if (result === undefined) return;
-          if (result?.kind === "accepted") {
-            if (
-              result.result.kind === "earlierSettled" ||
-              result.result.kind === "threadChanged" ||
-              result.result.kind === "threadPage"
-            ) {
-              const scope = visibility();
-              disclose(result, () => scope === visibility());
-              wake();
-              return;
-            }
-            if (result.result.kind === "gitStatus") {
-              disclose(
-                result,
-                () => m.method === "git.readStatus" && allowsWorkspace(m.payload.target),
-              );
-              return;
-            }
+          const held =
+            result?.kind === "accepted" ? traits.returned({ visibility, allowsWorkspace }) : null;
+          if (result && held) {
+            disclose(result, held);
+            wake();
+            return;
           }
           peer.control(
             result ?? {

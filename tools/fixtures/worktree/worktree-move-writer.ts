@@ -15,16 +15,18 @@ const armed = new Map<string, ReturnType<typeof Promise.withResolvers<void>>>();
 const held = new Map<string, ReturnType<typeof Promise.withResolvers<void>>>();
 const family = await toolFamily(publish);
 const writer = await startWriter(dir, null, {
-  families: [family],
-  checkoutMove(point, operationId) {
-    const key = point + ":" + operationId,
-      hold = armed.get(key);
-    if (hold) {
-      armed.delete(key);
-      held.set(key, hold);
-    }
-    publish({ event: "move", point, commandId: operationId, kind: hold ? "held" : "passed" });
-    return hold?.promise;
+  options: { families: [family] },
+  probe: {
+    checkoutMove(point, operationId) {
+      const key = point + ":" + operationId,
+        hold = armed.get(key);
+      if (hold) {
+        armed.delete(key);
+        held.set(key, hold);
+      }
+      publish({ event: "move", point, commandId: operationId, kind: hold ? "held" : "passed" });
+      return hold?.promise;
+    },
   },
 });
 if (writer.kind !== "ready") throw Error("Expected owned writer");

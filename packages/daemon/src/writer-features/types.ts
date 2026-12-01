@@ -12,7 +12,11 @@ export interface RecoveryContext {
   replayModel: string | null;
 }
 export interface WriterFeature {
-  open?(store: EnvironmentStore): { services: object; close?: () => Promise<void> };
+  /** Builds this feature's services on an open store. Each feature reads what it needs of the setup. */
+  open?(
+    store: EnvironmentStore,
+    setup?: import("../work/writer-setup").WriterSetup,
+  ): { services: object; close?: () => Promise<void> };
   register?(context: RecoveryContext): void | (() => void);
   draining?(store: EnvironmentStore): Iterable<Promise<unknown>>;
 }

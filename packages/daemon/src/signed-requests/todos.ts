@@ -1,12 +1,27 @@
 import { acceptTodoReply } from "@kraka/environment";
 import { sendLogicalRequest } from "@kraka/protocol";
-import type { Handler } from "./context";
+import { attachmentOffer } from "./attachments";
+import { plain, type FeatureOffer, type Handler, type RouteTraits } from "./context";
+
+export const secretOffer = {
+  feature: "privateSecretSubmission",
+  minor: 0,
+} as const satisfies FeatureOffer;
+export const answerTraits = {
+  ...plain,
+  needs: {
+    offer: attachmentOffer,
+    when: (m) => m.payload.answers.some((answer) => answer.attachments?.length),
+  },
+} as const satisfies RouteTraits<"todo.answer">;
+/** A secret comes from a device through the confidential ingress, never over a tool channel. */
+export const secretTraits = {
+  ...plain,
+  executorChannel: "refused",
+} as const satisfies RouteTraits<"todo.submitSecret">;
 export const todo: Handler<
   "todo.answer" | "todo.decide" | "todo.readAnswer" | "todo.readSecretReceipt" | "todo.submitSecret"
-> = (
-  m,
-  { host, store, principal, deviceId, peer, allows, disclosures, schedule, wake, beforeTodo },
-) => {
+> = (m, { host, store, principal, deviceId, peer, allows, disclosures, schedule, wake, probe }) => {
   const proceed = () => {
     const result = host.store.db
       .transaction(() =>
@@ -46,7 +61,7 @@ export const todo: Handler<
     }
     wake();
   };
-  if (beforeTodo && (m.method === "todo.answer" || m.method === "todo.decide"))
-    beforeTodo(m.commandId, proceed);
+  if (m.method === "todo.answer" || m.method === "todo.decide")
+    probe.beforeTodo(m.commandId, proceed);
   else proceed();
 };

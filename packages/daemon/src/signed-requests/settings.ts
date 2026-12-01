@@ -1,8 +1,10 @@
 import {
   canonicalJson,
-  sendLogicalControl,
+  SETTING_GENERATION_MINOR,
   settingReceiptForVersion,
   type CommandReceipt,
+  type InboundSettingWrite,
+  type SignedRequest,
 } from "@kraka/protocol";
 import {
   readProject,
@@ -11,8 +13,22 @@ import {
   type EnvironmentStore,
   type LocalActor,
 } from "@kraka/environment";
-import type { Handler } from "./context";
-export function watchSettings(store: EnvironmentStore) {
+import type { SettingIngress } from "../work/writer-probe";
+import {
+  plain,
+  type Offer,
+  type RouteTraits,
+  type SettingWatch,
+  type SourceHandler,
+} from "./context";
+
+export const settingsOffer = { minor: SETTING_GENERATION_MINOR } as const satisfies Offer;
+/** A write is authenticated before its payload is parsed, so it is not a plain signed request. */
+export const writeTraits = {
+  ...plain,
+  executorChannel: "refused",
+} as const satisfies RouteTraits<"settings.write">;
+export function watchSettings(store: EnvironmentStore): SettingWatch {
   let watching: string | null = null,
     stopWatching: (() => void) | undefined;
   return {
@@ -34,20 +50,20 @@ export function watchSettings(store: EnvironmentStore) {
     },
   };
 }
-export const settings: Handler<"settings.read" | "settings.write"> = (
+export const settings: SourceHandler<"settings.read" | "settings.write"> = (
   m,
-  { principal, store, host, watch, settingReply, peer },
+  { principal, store, host, watch, probe, scopedTo, answerLarge },
 ) => {
   const local: LocalActor = {
     id: principal.id,
     environmentId: host.identity.id,
-    allows(permission, target) {
+    allows: scopedTo((permission, target) => {
       if (target.kind === "project") {
         if (!readProject(store.db, target.projectId)) return false;
         host.store.provisionProject(target.projectId);
       }
       return !!host.store.ceiling(principal.id, target, permission);
-    },
+    }),
   };
   const execute = () =>
     settingCommand(
@@ -55,7 +71,7 @@ export const settings: Handler<"settings.read" | "settings.write"> = (
       m.method,
       m.payload,
     );
-  const receipt = settingReply ? settingReply(m, execute) : execute();
+  const receipt = probe.settingReply(m, execute);
   watch.update(receipt);
-  sendLogicalControl(peer, settingReceiptForVersion(receipt, m.protocolVersion.minor));
+  answerLarge(settingReceiptForVersion(receipt, m.protocolVersion.minor));
 };

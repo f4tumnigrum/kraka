@@ -25,8 +25,10 @@ test("a dispatch that fails before the input is claimed ends that round as not d
           expectedText: recording.expectedText,
         },
         {
-          async beforeDispatch() {
-            if (failures-- > 0) throw Error("injected dispatch failure");
+          probe: {
+            async beforeDispatch() {
+              if (failures-- > 0) throw Error("injected dispatch failure");
+            },
           },
         },
       );

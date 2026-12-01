@@ -21,10 +21,12 @@ let store: EnvironmentStore | undefined;
 let search: ReturnType<typeof serveSearchControls> | undefined;
 const family = await toolFamily(publish);
 const writer = await startWriter(dir, null, {
-  families: [family],
-  opened(opened) {
-    store = opened;
-    search = serveSearchControls(opened);
+  options: { families: [family] },
+  probe: {
+    opened(opened) {
+      store = opened;
+      search = serveSearchControls(opened);
+    },
   },
 });
 if (writer.kind !== "ready") throw Error("Expected owned writer");

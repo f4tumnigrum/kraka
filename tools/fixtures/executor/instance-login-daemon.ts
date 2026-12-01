@@ -7,14 +7,14 @@ import {
   PrincipalIdSchema,
   CredentialBindingSchema,
 } from "@kraka/protocol";
-import type { LoginClock } from "@kraka/daemon/testing";
+import type { WriterSetup } from "@kraka/daemon/testing";
 const [state, project, owner, initial] = process.argv.slice(2);
 if (!state || !project || !owner || !initial || !process.send)
   throw Error("Expected private fixture IPC");
 const send = (message: object) => process.send?.(message);
 let now = v.parse(v.pipe(v.number(), v.safeInteger()), Number(initial));
 const due = new Map<symbol, { at: number; run: () => Promise<void> }>();
-const clock: LoginClock = {
+const clock: NonNullable<WriterSetup["clocks"]>["login"] = {
   now: () => now,
   at(at, run) {
     const id = Symbol();
@@ -29,31 +29,33 @@ const clock: LoginClock = {
 };
 let projectId: string | undefined;
 const writer = await startWriter(state, null, {
-  loginClock: clock,
-  opened(store) {
-    const registry = new WriterExecutorRegistry(store);
-    for (const id of ["A", "B"])
-      registry.storeSecret(
-        v.parse(ExecutorInstanceIdSchema, id),
-        v.parse(CredentialBindingSchema, {
-          ownerId: owner,
-          namespace: id,
-          key: "profile",
-          version: "1",
-        }),
-        "fixture-secret-" + id,
-      );
-    const environmentId = store.writer.environmentId;
-    const r = registerProject({
-      environmentId,
-      transaction: store,
-      realPath: project,
-      commandId: v.parse(CommandIdSchema, crypto.randomUUID()),
-      actor: { environmentId, id: v.parse(PrincipalIdSchema, owner), allows: () => true },
-    });
-    if (r.kind !== "accepted" || r.result.kind !== "projectRegistered")
-      throw Error("Project registration failed");
-    projectId = r.result.project.id;
+  clocks: { login: clock },
+  probe: {
+    opened(store) {
+      const registry = new WriterExecutorRegistry(store);
+      for (const id of ["A", "B"])
+        registry.storeSecret(
+          v.parse(ExecutorInstanceIdSchema, id),
+          v.parse(CredentialBindingSchema, {
+            ownerId: owner,
+            namespace: id,
+            key: "profile",
+            version: "1",
+          }),
+          "fixture-secret-" + id,
+        );
+      const environmentId = store.writer.environmentId;
+      const r = registerProject({
+        environmentId,
+        transaction: store,
+        realPath: project,
+        commandId: v.parse(CommandIdSchema, crypto.randomUUID()),
+        actor: { environmentId, id: v.parse(PrincipalIdSchema, owner), allows: () => true },
+      });
+      if (r.kind !== "accepted" || r.result.kind !== "projectRegistered")
+        throw Error("Project registration failed");
+      projectId = r.result.project.id;
+    },
   },
 });
 if (writer.kind !== "ready") throw Error("Expected owned daemon");
