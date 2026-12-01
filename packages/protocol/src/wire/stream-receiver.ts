@@ -1,4 +1,4 @@
-import type { ConnectionId, ContentTransferId } from "./ids";
+import type { ConnectionId, ContentTransferId } from "../ids";
 import type { FlowWindow, TransportFrame } from "./transport";
 import { TRANSPORT_LIMITS as limits } from "./transport-limits";
 

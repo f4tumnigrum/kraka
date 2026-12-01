@@ -1,4 +1,4 @@
-import { hasMethodPermissions } from "./requests";
+import { hasMethodPermissions } from "./requests/define";
 import { describe, expect, test } from "bun:test";
 import * as v from "valibot";
 import {
@@ -10,7 +10,9 @@ import {
   withinPrincipalCeiling,
 } from "./access";
 import { ThreadIdSchema } from "./ids";
-import { PairingRequestSchema, REQUEST_METHODS, type RequestMethodDefinition } from "./requests";
+import { PairingRequestSchema } from "./device-pairing";
+import type { RequestMethodDefinition } from "./requests/define";
+import { REQUEST_METHODS } from "./requests/request-methods";
 
 describe("protocol authorization shapes", () => {
   test("pairs a new device with all nine default permissions", () => {

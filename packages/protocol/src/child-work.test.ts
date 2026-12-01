@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import * as v from "valibot";
-import { ChildLaunchSchema, ChildStatusSchema, DelegatedChildRecordSchema } from "./index";
+import { ChildLaunchSchema, ChildStatusSchema, DelegatedChildRecordSchema } from "./executor-tools";
 
 test("child launch can freeze executor, model and requested mode while old callers keep defaults", () => {
   const original = {

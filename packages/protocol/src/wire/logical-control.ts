@@ -1,10 +1,7 @@
-import {
-  readPrivateSecretRequest,
-  type PrivateSecretRequest,
-  type SessionAuthorized,
-} from "./requests";
+import type { SessionAuthorized } from "../handshake";
+import { type PrivateSecretRequest, readPrivateSecretRequest } from "../requests/todo-requests";
 import * as v from "valibot";
-import { ContentTransferIdSchema, SubscriptionIdSchema } from "./ids";
+import { ContentTransferIdSchema, SubscriptionIdSchema } from "../ids";
 import { binarySource } from "./stream-codec";
 import { ControlMessageSchema, type ControlMessage, type TransportFrame } from "./transport";
 import { TRANSPORT_LIMITS } from "./transport-limits";

@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import { EnvironmentIdSchema, RouteIdSchema } from "./ids";
-import { ProtocolVersionSchema } from "./requests";
+import { ProtocolVersionSchema } from "./handshake";
 import { SessionRejectionReasonSchema } from "./access";
 
 /** Host-observed, sanitized details. A generic browser error remains noResponse without an inferred trust diagnosis. */

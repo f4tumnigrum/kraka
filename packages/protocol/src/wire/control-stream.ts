@@ -1,6 +1,6 @@
 import { FlowPeer, type FlowPort } from "./flow-peer";
 import { OversizedControlFrame, type WireMessage } from "./stream-codec";
-import type { ConnectionId } from "./ids";
+import type { ConnectionId } from "../ids";
 import { ControlContentReceiver, sendLogicalContent } from "./logical-control";
 import type { ControlMessage } from "./transport";
 

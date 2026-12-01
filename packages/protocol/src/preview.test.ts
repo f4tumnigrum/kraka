@@ -1,16 +1,17 @@
 import { expect, test } from "bun:test";
 import * as v from "valibot";
+import { DESKTOP_IPC } from "./desktop-ipc";
 import {
-  BrowserProfileSchema,
-  BrowserProfilesSchema,
-  DESKTOP_IPC,
   DesktopPortMappingSchema,
   PortAuthorizationTicketSchema,
   PortObservationSchema,
   PortServiceSchema,
   PortUrlProbeResultSchema,
-  CommandReceiptSchema,
-  EXECUTOR_TOOL_METHODS,
+  matchesPortService,
+} from "./ports";
+import {
+  BrowserProfileSchema,
+  BrowserProfilesSchema,
   PREVIEW_LIMITS,
   PreviewActSchema,
   PreviewActionResultSchema,
@@ -18,14 +19,14 @@ import {
   PreviewElementReferenceSchema,
   PreviewObservationSchema,
   PreviewReadSchema,
-  REQUEST_METHODS,
-  hasMethodPermissions,
-  previewActionElements,
   PreviewTabSnapshotSchema,
   PreviewWaitSchema,
   isCurrentPreviewElement,
-  matchesPortService,
-} from "./index";
+  previewActionElements,
+} from "./preview";
+import { hasMethodPermissions } from "./requests/define";
+import { EXECUTOR_TOOL_METHODS, REQUEST_METHODS } from "./requests/request-methods";
+import { CommandReceiptSchema } from "./requests/request-results";
 
 const generation = "d244f6ea-aff7-4b14-9129-59858bf19c1a";
 const address = {

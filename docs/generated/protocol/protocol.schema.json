@@ -4356,6 +4356,550 @@
                   "type": "object",
                   "properties": {
                     "kind": {
+                      "const": "grantsListed"
+                    },
+                    "grants": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/PermissionGrant"
+                      }
+                    },
+                    "next": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "grants",
+                    "next"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "accessChangesListed"
+                    },
+                    "changes": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/AccessChange"
+                      }
+                    },
+                    "next": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "changes",
+                    "next"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "accessChanged"
+                    },
+                    "grantId": {
+                      "$ref": "#/$defs/AccessGrantId"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "grantId"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "sessionsListed"
+                    },
+                    "sessions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "sessionId": {
+                            "$ref": "#/$defs/EnvironmentSessionId"
+                          },
+                          "connectionId": {
+                            "$ref": "#/$defs/ConnectionId"
+                          },
+                          "principal": {
+                            "$ref": "#/$defs/ActivePrincipal"
+                          },
+                          "signer": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "const": "device"
+                                  },
+                                  "deviceId": {
+                                    "$ref": "#/$defs/DeviceId"
+                                  },
+                                  "keyId": {
+                                    "$ref": "#/$defs/DeviceKeyId"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "deviceId",
+                                  "keyId"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "const": "executor"
+                                  },
+                                  "principalId": {
+                                    "$ref": "#/$defs/PrincipalId"
+                                  },
+                                  "keyId": {
+                                    "$ref": "#/$defs/ExecutorKeyId"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "principalId",
+                                  "keyId"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "authorizedAt": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "sessionId",
+                          "connectionId",
+                          "principal",
+                          "signer",
+                          "authorizedAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "sessions"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "appCallback"
+                    },
+                    "result": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "completed"
+                            },
+                            "contentJson": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "contentJson"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "enum": [
+                                "sessionStopped",
+                                "toolNotCallable",
+                                "resourceUnavailable",
+                                "confirmationRequired",
+                                "unknown"
+                              ],
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "result"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "appConfirmed"
+                    },
+                    "confirmation": {
+                      "$ref": "#/$defs/AppConfirmation"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "confirmation"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "appNoteChanged"
+                    },
+                    "note": {
+                      "$ref": "#/$defs/AppNote"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "note"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "attachmentStatus"
+                    },
+                    "status": {
+                      "$ref": "#/$defs/AttachmentUploadStatus"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "status"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "attachmentUploaded"
+                    },
+                    "attachment": {
+                      "$ref": "#/$defs/UploadedAttachment"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "attachment"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "attachmentReleased"
+                    },
+                    "attachmentId": {
+                      "$ref": "#/$defs/AttachmentId"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "attachmentId"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "contentTransferOpened"
+                    },
+                    "transferId": {
+                      "$ref": "#/$defs/ContentTransferId"
+                    },
+                    "streamId": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    },
+                    "offsetBytes": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "transferId",
+                    "streamId"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "attachmentDownloadOpened"
+                    },
+                    "transferId": {
+                      "$ref": "#/$defs/ContentTransferId"
+                    },
+                    "streamId": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    },
+                    "byteLength": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 20000000
+                    },
+                    "digest": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "transferId",
+                    "streamId",
+                    "byteLength",
+                    "digest"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "checkpointDiff"
+                    },
+                    "diff": {
+                      "$ref": "#/$defs/DiffResult"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "diff"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "rollbackPreview"
+                    },
+                    "rewind": {
+                      "enum": [
+                        "verified",
+                        "unsupported",
+                        "unknown"
+                      ],
+                      "type": "string"
+                    },
+                    "restoreFiles": {
+                      "type": "boolean"
+                    },
+                    "maySubmit": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "rewind",
+                    "restoreFiles",
+                    "maySubmit"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "checkpointRollback"
+                    },
+                    "progress": {
+                      "$ref": "#/$defs/RollbackProgress"
+                    },
+                    "draft": {
+                      "type": "object",
+                      "properties": {
+                        "text": {
+                          "type": "string"
+                        },
+                        "references": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/MessageReference"
+                          }
+                        },
+                        "attachments": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/AttachmentReference"
+                          }
+                        }
+                      },
+                      "required": [
+                        "text",
+                        "references",
+                        "attachments"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "progress"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "invitesListed"
+                    },
+                    "invites": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/UnusedInvite"
+                      }
+                    },
+                    "next": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "invites",
+                    "next"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "applicationsListed"
+                    },
+                    "applications": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/PairingPending"
+                      }
+                    },
+                    "next": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "applications",
+                    "next"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "inviteCancelled"
+                    },
+                    "inviteId": {
+                      "$ref": "#/$defs/PairingInviteId"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "inviteId"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "pairingInvited"
+                    },
+                    "inviteId": {
+                      "$ref": "#/$defs/PairingInviteId"
+                    },
+                    "expiresAt": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "inviteId",
+                    "expiresAt"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
                       "const": "accountQuota"
                     },
                     "snapshot": {
@@ -4369,425 +4913,10 @@
                   "additionalProperties": false
                 },
                 {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "threadUsage"
-                    },
-                    "threadId": {
-                      "$ref": "#/$defs/ThreadId"
-                    },
-                    "buckets": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/$defs/UsageBucket"
-                      }
-                    },
-                    "limits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "roundId": {
-                            "$ref": "#/$defs/RoundId"
-                          },
-                          "failure": {
-                            "const": "usageLimit"
-                          },
-                          "resetAt": {
-                            "anyOf": [
-                              {
-                                "type": "integer",
-                                "minimum": 0,
-                                "maximum": 9007199254740991
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "autoResume": {
-                            "type": "boolean"
-                          },
-                          "recovery": {
-                            "const": "waitingForManualRetry"
-                          }
-                        },
-                        "required": [
-                          "roundId",
-                          "failure",
-                          "resetAt",
-                          "autoResume",
-                          "recovery"
-                        ],
-                        "additionalProperties": false
-                      }
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "threadId",
-                    "buckets",
-                    "limits"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "sessionTransitionPreview"
-                    },
-                    "preview": {
-                      "$ref": "#/$defs/SessionTransitionPreview"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "preview"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "sessionSwitchAccepted"
-                    },
-                    "threadId": {
-                      "$ref": "#/$defs/ThreadId"
-                    },
-                    "operationId": {
-                      "$ref": "#/$defs/CommandId"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "threadId",
-                    "operationId"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "sessionTransition"
-                    },
-                    "transition": {
-                      "$ref": "#/$defs/SessionTransitionRead"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "transition"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "threadForked"
-                    },
-                    "fork": {
-                      "$ref": "#/$defs/ForkTransfer"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "fork"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "threadRelationships"
-                    },
-                    "relationships": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/$defs/WorkRelationship"
-                      }
-                    },
-                    "fork": {
-                      "anyOf": [
-                        {
-                          "$ref": "#/$defs/ForkTransfer"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "relationships",
-                    "fork"
-                  ],
-                  "additionalProperties": false
-                },
-                {
                   "$ref": "#/$defs/NativeSessionsListed"
                 },
                 {
                   "$ref": "#/$defs/NativeSessionImported"
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "stopResult"
-                    },
-                    "stopCommandId": {
-                      "$ref": "#/$defs/CommandId"
-                    },
-                    "threadId": {
-                      "$ref": "#/$defs/ThreadId"
-                    },
-                    "roundId": {
-                      "$ref": "#/$defs/RoundId"
-                    },
-                    "attemptId": {
-                      "$ref": "#/$defs/AttemptId"
-                    },
-                    "instanceId": {
-                      "$ref": "#/$defs/ExecutorInstanceId"
-                    },
-                    "epoch": {
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 9007199254740991
-                    },
-                    "sessionId": {
-                      "$ref": "#/$defs/NativeSessionId"
-                    },
-                    "rootId": {
-                      "$ref": "#/$defs/NativeRootTurnId"
-                    },
-                    "requestedAt": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 9007199254740991
-                    },
-                    "dispatchedAt": {
-                      "anyOf": [
-                        {
-                          "type": "integer",
-                          "minimum": 0,
-                          "maximum": 9007199254740991
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "reachedAt": {
-                      "anyOf": [
-                        {
-                          "type": "integer",
-                          "minimum": 0,
-                          "maximum": 9007199254740991
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "timedOutAt": {
-                      "anyOf": [
-                        {
-                          "type": "integer",
-                          "minimum": 0,
-                          "maximum": 9007199254740991
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "disposition": {
-                      "enum": [
-                        "pending",
-                        "unconfirmed",
-                        "stopped",
-                        "alreadyEnded"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "stopCommandId",
-                    "threadId",
-                    "roundId",
-                    "attemptId",
-                    "instanceId",
-                    "epoch",
-                    "sessionId",
-                    "rootId",
-                    "requestedAt",
-                    "dispatchedAt",
-                    "reachedAt",
-                    "timedOutAt",
-                    "disposition"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "forceStop"
-                    },
-                    "forceCommandId": {
-                      "$ref": "#/$defs/CommandId"
-                    },
-                    "stopCommandId": {
-                      "$ref": "#/$defs/CommandId"
-                    },
-                    "threadId": {
-                      "$ref": "#/$defs/ThreadId"
-                    },
-                    "roundId": {
-                      "$ref": "#/$defs/RoundId"
-                    },
-                    "attemptId": {
-                      "$ref": "#/$defs/AttemptId"
-                    },
-                    "instanceId": {
-                      "$ref": "#/$defs/ExecutorInstanceId"
-                    },
-                    "epoch": {
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 9007199254740991
-                    },
-                    "sessionId": {
-                      "$ref": "#/$defs/NativeSessionId"
-                    },
-                    "rootId": {
-                      "$ref": "#/$defs/NativeRootTurnId"
-                    },
-                    "requestedAt": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 9007199254740991
-                    },
-                    "dispatchedAt": {
-                      "anyOf": [
-                        {
-                          "type": "integer",
-                          "minimum": 0,
-                          "maximum": 9007199254740991
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "outcome": {
-                      "anyOf": [
-                        {
-                          "oneOf": [
-                            {
-                              "type": "object",
-                              "properties": {
-                                "kind": {
-                                  "const": "releasing"
-                                }
-                              },
-                              "required": [
-                                "kind"
-                              ],
-                              "additionalProperties": false
-                            },
-                            {
-                              "type": "object",
-                              "properties": {
-                                "kind": {
-                                  "const": "released"
-                                },
-                                "releasedAt": {
-                                  "type": "integer",
-                                  "minimum": 0,
-                                  "maximum": 9007199254740991
-                                }
-                              },
-                              "required": [
-                                "kind",
-                                "releasedAt"
-                              ],
-                              "additionalProperties": false
-                            },
-                            {
-                              "type": "object",
-                              "properties": {
-                                "kind": {
-                                  "const": "killed"
-                                },
-                                "exitedAt": {
-                                  "type": "integer",
-                                  "minimum": 0,
-                                  "maximum": 9007199254740991
-                                }
-                              },
-                              "required": [
-                                "kind",
-                                "exitedAt"
-                              ],
-                              "additionalProperties": false
-                            },
-                            {
-                              "type": "object",
-                              "properties": {
-                                "kind": {
-                                  "const": "shared"
-                                },
-                                "sharedWithThreadIds": {
-                                  "type": "array",
-                                  "items": {
-                                    "$ref": "#/$defs/ThreadId"
-                                  }
-                                }
-                              },
-                              "required": [
-                                "kind",
-                                "sharedWithThreadIds"
-                              ],
-                              "additionalProperties": false
-                            }
-                          ]
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "forceCommandId",
-                    "stopCommandId",
-                    "threadId",
-                    "roundId",
-                    "attemptId",
-                    "instanceId",
-                    "epoch",
-                    "sessionId",
-                    "rootId",
-                    "requestedAt",
-                    "dispatchedAt",
-                    "outcome"
-                  ],
-                  "additionalProperties": false,
-                  "description": "Progress of one force operation on the native process, kept apart from the round phase. The outcome is null until the process owner answers. Only a confirmed exit after the targeted action reads killed. A shared process keeps running and lists the other threads the reader may view."
-                },
-                {
-                  "$ref": "#/$defs/ToolActivityReadResult"
                 },
                 {
                   "type": "object",
@@ -5353,732 +5482,6 @@
                   "additionalProperties": false
                 },
                 {
-                  "$ref": "#/$defs/ContextOperationReceipt"
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "projectRegistered"
-                    },
-                    "project": {
-                      "$ref": "#/$defs/Project"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "project"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "projectCreation"
-                    },
-                    "creation": {
-                      "$ref": "#/$defs/ProjectCreation"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "creation"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "projectList"
-                    },
-                    "projects": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/$defs/Project"
-                      }
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "projects"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "threadRenamed"
-                    },
-                    "threadId": {
-                      "$ref": "#/$defs/ThreadId"
-                    },
-                    "version": {
-                      "$ref": "#/$defs/ObjectVersion"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "threadId",
-                    "version"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "$ref": "#/$defs/TextReturnResult"
-                },
-                {
-                  "$ref": "#/$defs/WritingResult"
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "grantsListed"
-                    },
-                    "grants": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/$defs/PermissionGrant"
-                      }
-                    },
-                    "next": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "grants",
-                    "next"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "accessChangesListed"
-                    },
-                    "changes": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/$defs/AccessChange"
-                      }
-                    },
-                    "next": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "changes",
-                    "next"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "invitesListed"
-                    },
-                    "invites": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/$defs/UnusedInvite"
-                      }
-                    },
-                    "next": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "invites",
-                    "next"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "applicationsListed"
-                    },
-                    "applications": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/$defs/PairingPending"
-                      }
-                    },
-                    "next": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "applications",
-                    "next"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "inviteCancelled"
-                    },
-                    "inviteId": {
-                      "$ref": "#/$defs/PairingInviteId"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "inviteId"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "earlierSettled"
-                    },
-                    "page": {
-                      "$ref": "#/$defs/EarlierSettledPage"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "page"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "threadPage"
-                    },
-                    "page": {
-                      "$ref": "#/$defs/ThreadPage"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "page"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "threadSearch"
-                    },
-                    "page": {
-                      "$ref": "#/$defs/SearchPage"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "page"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "threadHitLocated"
-                    },
-                    "location": {
-                      "$ref": "#/$defs/SearchLocation"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "location"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "threadChanged"
-                    },
-                    "summary": {
-                      "$ref": "#/$defs/ThreadSummary"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "summary"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "queueUpdated"
-                    },
-                    "update": {
-                      "$ref": "#/$defs/QueueUpdate"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "update"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "gitStatus"
-                    },
-                    "snapshot": {
-                      "$ref": "#/$defs/GitStatus"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "snapshot"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "branchCreated"
-                    },
-                    "branch": {
-                      "$ref": "#/$defs/BranchView"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "branch"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "branchCheckedOut"
-                    },
-                    "branch": {
-                      "$ref": "#/$defs/BranchView"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "branch"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "fastForwardPulled"
-                    },
-                    "previousTip": {
-                      "anyOf": [
-                        {
-                          "$ref": "#/$defs/GitObjectId"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "branch": {
-                      "$ref": "#/$defs/BranchView"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "previousTip",
-                    "branch"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "branchesListed"
-                    },
-                    "locations": {
-                      "$ref": "#/$defs/BranchLocations"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "locations"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "directoryListed"
-                    },
-                    "directory": {
-                      "$ref": "#/$defs/WorkspaceDirectory"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "directory"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "fileRead"
-                    },
-                    "file": {
-                      "$ref": "#/$defs/WorkspaceFileRead"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "file"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "fileWritten"
-                    },
-                    "write": {
-                      "$ref": "#/$defs/WorkspaceWriteResult"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "write"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "workspaceMatches"
-                    },
-                    "search": {
-                      "$ref": "#/$defs/WorkspaceSearchResult"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "search"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "editorLaunch"
-                    },
-                    "launch": {
-                      "$ref": "#/$defs/WorkspaceEditorLaunch"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "launch"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "secretReceipt"
-                    },
-                    "receipt": {
-                      "$ref": "#/$defs/SecretReceipt"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "receipt"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "checkoutObserved"
-                    },
-                    "checkout": {
-                      "$ref": "#/$defs/CheckoutResult"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "checkout"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "workspaceMove"
-                    },
-                    "move": {
-                      "$ref": "#/$defs/WorkspaceMove"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "move"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "childrenAccepted"
-                    },
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/$defs/ChildReceipt"
-                      }
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "items"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "childStatus"
-                    },
-                    "child": {
-                      "$ref": "#/$defs/ChildStatus"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "child"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "childResultTransfer"
-                    },
-                    "transfer": {
-                      "$ref": "#/$defs/ChildResultTransfer"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "transfer"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "workflowStop"
-                    },
-                    "workflow": {
-                      "$ref": "#/$defs/WorkflowActivity"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "workflow"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "workflowActivity"
-                    },
-                    "threadId": {
-                      "$ref": "#/$defs/ThreadId"
-                    },
-                    "attemptId": {
-                      "$ref": "#/$defs/AttemptId"
-                    },
-                    "revision": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 9007199254740991
-                    },
-                    "workflows": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/$defs/WorkflowActivity"
-                      }
-                    },
-                    "nativeTasks": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/$defs/NativeTaskActivity"
-                      }
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "threadId",
-                    "attemptId",
-                    "revision",
-                    "workflows",
-                    "nativeTasks"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "appCallback"
-                    },
-                    "result": {
-                      "oneOf": [
-                        {
-                          "type": "object",
-                          "properties": {
-                            "kind": {
-                              "const": "completed"
-                            },
-                            "contentJson": {
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "kind",
-                            "contentJson"
-                          ],
-                          "additionalProperties": false
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "kind": {
-                              "enum": [
-                                "sessionStopped",
-                                "toolNotCallable",
-                                "resourceUnavailable",
-                                "confirmationRequired",
-                                "unknown"
-                              ],
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "kind"
-                          ],
-                          "additionalProperties": false
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "result"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "appConfirmed"
-                    },
-                    "confirmation": {
-                      "$ref": "#/$defs/AppConfirmation"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "confirmation"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "appNoteChanged"
-                    },
-                    "note": {
-                      "$ref": "#/$defs/AppNote"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "note"
-                  ],
-                  "additionalProperties": false
-                },
-                {
                   "type": "object",
                   "properties": {
                     "kind": {
@@ -6091,22 +5494,6 @@
                   "required": [
                     "kind",
                     "account"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "repositorySource"
-                    },
-                    "source": {
-                      "$ref": "#/$defs/RepositorySource"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "source"
                   ],
                   "additionalProperties": false
                 },
@@ -6453,19 +5840,15 @@
                   "type": "object",
                   "properties": {
                     "kind": {
-                      "const": "scheduledTask"
+                      "const": "gitStatus"
                     },
-                    "task": {
-                      "$ref": "#/$defs/ScheduledTask"
-                    },
-                    "position": {
-                      "$ref": "#/$defs/SyncPosition"
+                    "snapshot": {
+                      "$ref": "#/$defs/GitStatus"
                     }
                   },
                   "required": [
                     "kind",
-                    "task",
-                    "position"
+                    "snapshot"
                   ],
                   "additionalProperties": false
                 },
@@ -6473,40 +5856,58 @@
                   "type": "object",
                   "properties": {
                     "kind": {
-                      "const": "scheduledTaskPage"
+                      "const": "branchCreated"
                     },
-                    "subscriptionId": {
+                    "branch": {
+                      "$ref": "#/$defs/BranchView"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "branch"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "branchCheckedOut"
+                    },
+                    "branch": {
+                      "$ref": "#/$defs/BranchView"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "branch"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "fastForwardPulled"
+                    },
+                    "previousTip": {
                       "anyOf": [
                         {
-                          "$ref": "#/$defs/SubscriptionId"
+                          "$ref": "#/$defs/GitObjectId"
                         },
                         {
                           "type": "null"
                         }
                       ]
                     },
-                    "position": {
-                      "$ref": "#/$defs/SyncPosition"
-                    },
-                    "tasks": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/$defs/ScheduledTask"
-                      }
-                    },
-                    "triggers": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/$defs/ScheduledTrigger"
-                      }
+                    "branch": {
+                      "$ref": "#/$defs/BranchView"
                     }
                   },
                   "required": [
                     "kind",
-                    "subscriptionId",
-                    "position",
-                    "tasks",
-                    "triggers"
+                    "previousTip",
+                    "branch"
                   ],
                   "additionalProperties": false
                 },
@@ -6514,23 +5915,15 @@
                   "type": "object",
                   "properties": {
                     "kind": {
-                      "const": "scheduledTrigger"
+                      "const": "branchesListed"
                     },
-                    "trigger": {
-                      "$ref": "#/$defs/ScheduledTrigger"
-                    },
-                    "task": {
-                      "$ref": "#/$defs/ScheduledTask"
-                    },
-                    "position": {
-                      "$ref": "#/$defs/SyncPosition"
+                    "locations": {
+                      "$ref": "#/$defs/BranchLocations"
                     }
                   },
                   "required": [
                     "kind",
-                    "trigger",
-                    "task",
-                    "position"
+                    "locations"
                   ],
                   "additionalProperties": false
                 },
@@ -6538,15 +5931,15 @@
                   "type": "object",
                   "properties": {
                     "kind": {
-                      "const": "checkpointDiff"
+                      "const": "queueUpdated"
                     },
-                    "diff": {
-                      "$ref": "#/$defs/DiffResult"
+                    "update": {
+                      "$ref": "#/$defs/QueueUpdate"
                     }
                   },
                   "required": [
                     "kind",
-                    "diff"
+                    "update"
                   ],
                   "additionalProperties": false
                 },
@@ -6554,137 +5947,27 @@
                   "type": "object",
                   "properties": {
                     "kind": {
-                      "const": "rollbackPreview"
+                      "const": "inputScheduled"
                     },
-                    "rewind": {
-                      "enum": [
-                        "verified",
-                        "unsupported",
-                        "unknown"
-                      ],
-                      "type": "string"
+                    "messageId": {
+                      "$ref": "#/$defs/MessageId"
                     },
-                    "restoreFiles": {
-                      "type": "boolean"
+                    "roundId": {
+                      "$ref": "#/$defs/RoundId"
                     },
-                    "maySubmit": {
-                      "type": "boolean"
+                    "attemptId": {
+                      "$ref": "#/$defs/AttemptId"
+                    },
+                    "deliveryId": {
+                      "$ref": "#/$defs/DeliveryId"
                     }
                   },
                   "required": [
                     "kind",
-                    "rewind",
-                    "restoreFiles",
-                    "maySubmit"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "checkpointRollback"
-                    },
-                    "progress": {
-                      "$ref": "#/$defs/RollbackProgress"
-                    },
-                    "draft": {
-                      "type": "object",
-                      "properties": {
-                        "text": {
-                          "type": "string"
-                        },
-                        "references": {
-                          "type": "array",
-                          "items": {
-                            "$ref": "#/$defs/MessageReference"
-                          }
-                        },
-                        "attachments": {
-                          "type": "array",
-                          "items": {
-                            "$ref": "#/$defs/AttachmentReference"
-                          }
-                        }
-                      },
-                      "required": [
-                        "text",
-                        "references",
-                        "attachments"
-                      ],
-                      "additionalProperties": false
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "progress"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "terminalControl"
-                    },
-                    "control": {
-                      "$ref": "#/$defs/TerminalControl"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "control"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "terminalList"
-                    },
-                    "sessions": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/$defs/TerminalSession"
-                      }
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "sessions"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "terminalSession"
-                    },
-                    "session": {
-                      "$ref": "#/$defs/TerminalSession"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "session"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "terminalInput"
-                    },
-                    "receipt": {
-                      "$ref": "#/$defs/TerminalInputReceipt"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "receipt"
+                    "messageId",
+                    "roundId",
+                    "attemptId",
+                    "deliveryId"
                   ],
                   "additionalProperties": false
                 },
@@ -6833,40 +6116,15 @@
                   "type": "object",
                   "properties": {
                     "kind": {
-                      "const": "worktreeBaseSelected"
+                      "const": "projectRegistered"
                     },
-                    "projectId": {
-                      "$ref": "#/$defs/ProjectId"
-                    },
-                    "worktreeId": {
-                      "$ref": "#/$defs/WorktreeId"
-                    },
-                    "branch": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "baseRef": {
-                      "type": "string",
-                      "minLength": 1
-                    },
-                    "commit": {
-                      "$ref": "#/$defs/GitObjectId"
+                    "project": {
+                      "$ref": "#/$defs/Project"
                     }
                   },
                   "required": [
                     "kind",
-                    "projectId",
-                    "worktreeId",
-                    "branch",
-                    "baseRef",
-                    "commit"
+                    "project"
                   ],
                   "additionalProperties": false
                 },
@@ -6874,59 +6132,49 @@
                   "type": "object",
                   "properties": {
                     "kind": {
-                      "const": "worktreeSourceSelected"
+                      "const": "projectCreation"
                     },
-                    "projectId": {
-                      "$ref": "#/$defs/ProjectId"
-                    },
-                    "worktreeId": {
-                      "$ref": "#/$defs/WorktreeId"
-                    },
-                    "branch": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "baseRef": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "source": {
-                      "type": "object",
-                      "properties": {
-                        "worktreeId": {
-                          "$ref": "#/$defs/WorktreeId"
-                        },
-                        "generation": {
-                          "$ref": "#/$defs/WorktreeGeneration"
-                        }
-                      },
-                      "required": [
-                        "worktreeId",
-                        "generation"
-                      ],
-                      "additionalProperties": false
+                    "creation": {
+                      "$ref": "#/$defs/ProjectCreation"
                     }
                   },
                   "required": [
                     "kind",
-                    "projectId",
-                    "worktreeId",
-                    "branch",
-                    "baseRef",
+                    "creation"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "projectList"
+                    },
+                    "projects": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/Project"
+                      }
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "projects"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "repositorySource"
+                    },
+                    "source": {
+                      "$ref": "#/$defs/RepositorySource"
+                    }
+                  },
+                  "required": [
+                    "kind",
                     "source"
                   ],
                   "additionalProperties": false
@@ -6935,18 +6183,858 @@
                   "type": "object",
                   "properties": {
                     "kind": {
-                      "const": "worktreeStatus"
+                      "const": "stopResult"
                     },
-                    "view": {
-                      "$ref": "#/$defs/WorktreeView"
+                    "stopCommandId": {
+                      "$ref": "#/$defs/CommandId"
                     },
-                    "detail": {
-                      "$ref": "#/$defs/WorktreeDetail"
+                    "threadId": {
+                      "$ref": "#/$defs/ThreadId"
+                    },
+                    "roundId": {
+                      "$ref": "#/$defs/RoundId"
+                    },
+                    "attemptId": {
+                      "$ref": "#/$defs/AttemptId"
+                    },
+                    "instanceId": {
+                      "$ref": "#/$defs/ExecutorInstanceId"
+                    },
+                    "epoch": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    },
+                    "sessionId": {
+                      "$ref": "#/$defs/NativeSessionId"
+                    },
+                    "rootId": {
+                      "$ref": "#/$defs/NativeRootTurnId"
+                    },
+                    "requestedAt": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "dispatchedAt": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reachedAt": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "timedOutAt": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "disposition": {
+                      "enum": [
+                        "pending",
+                        "unconfirmed",
+                        "stopped",
+                        "alreadyEnded"
+                      ],
+                      "type": "string"
                     }
                   },
                   "required": [
                     "kind",
-                    "view"
+                    "stopCommandId",
+                    "threadId",
+                    "roundId",
+                    "attemptId",
+                    "instanceId",
+                    "epoch",
+                    "sessionId",
+                    "rootId",
+                    "requestedAt",
+                    "dispatchedAt",
+                    "reachedAt",
+                    "timedOutAt",
+                    "disposition"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "forceStop"
+                    },
+                    "forceCommandId": {
+                      "$ref": "#/$defs/CommandId"
+                    },
+                    "stopCommandId": {
+                      "$ref": "#/$defs/CommandId"
+                    },
+                    "threadId": {
+                      "$ref": "#/$defs/ThreadId"
+                    },
+                    "roundId": {
+                      "$ref": "#/$defs/RoundId"
+                    },
+                    "attemptId": {
+                      "$ref": "#/$defs/AttemptId"
+                    },
+                    "instanceId": {
+                      "$ref": "#/$defs/ExecutorInstanceId"
+                    },
+                    "epoch": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    },
+                    "sessionId": {
+                      "$ref": "#/$defs/NativeSessionId"
+                    },
+                    "rootId": {
+                      "$ref": "#/$defs/NativeRootTurnId"
+                    },
+                    "requestedAt": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "dispatchedAt": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "outcome": {
+                      "anyOf": [
+                        {
+                          "oneOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "const": "releasing"
+                                }
+                              },
+                              "required": [
+                                "kind"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "const": "released"
+                                },
+                                "releasedAt": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "releasedAt"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "const": "killed"
+                                },
+                                "exitedAt": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "exitedAt"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "const": "shared"
+                                },
+                                "sharedWithThreadIds": {
+                                  "type": "array",
+                                  "items": {
+                                    "$ref": "#/$defs/ThreadId"
+                                  }
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "sharedWithThreadIds"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "forceCommandId",
+                    "stopCommandId",
+                    "threadId",
+                    "roundId",
+                    "attemptId",
+                    "instanceId",
+                    "epoch",
+                    "sessionId",
+                    "rootId",
+                    "requestedAt",
+                    "dispatchedAt",
+                    "outcome"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Progress of one force operation on the native process, kept apart from the round phase. The outcome is null until the process owner answers. Only a confirmed exit after the targeted action reads killed. A shared process keeps running and lists the other threads the reader may view."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "scheduledTask"
+                    },
+                    "task": {
+                      "$ref": "#/$defs/ScheduledTask"
+                    },
+                    "position": {
+                      "$ref": "#/$defs/SyncPosition"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "task",
+                    "position"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "scheduledTaskPage"
+                    },
+                    "subscriptionId": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/SubscriptionId"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "position": {
+                      "$ref": "#/$defs/SyncPosition"
+                    },
+                    "tasks": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/ScheduledTask"
+                      }
+                    },
+                    "triggers": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/ScheduledTrigger"
+                      }
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "subscriptionId",
+                    "position",
+                    "tasks",
+                    "triggers"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "scheduledTrigger"
+                    },
+                    "trigger": {
+                      "$ref": "#/$defs/ScheduledTrigger"
+                    },
+                    "task": {
+                      "$ref": "#/$defs/ScheduledTask"
+                    },
+                    "position": {
+                      "$ref": "#/$defs/SyncPosition"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "trigger",
+                    "task",
+                    "position"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "settingRead"
+                    },
+                    "readback": {
+                      "$ref": "#/$defs/SettingReadback"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "readback"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "$ref": "#/$defs/SettingSaved"
+                },
+                {
+                  "$ref": "#/$defs/ToolActivityReadResult"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "subscriptionOpened"
+                    },
+                    "permissions": {
+                      "$ref": "#/$defs/PermissionSet"
+                    },
+                    "subscriptionId": {
+                      "$ref": "#/$defs/SubscriptionId"
+                    },
+                    "streamId": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "subscriptionId",
+                    "streamId"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "terminalControl"
+                    },
+                    "control": {
+                      "$ref": "#/$defs/TerminalControl"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "control"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "terminalList"
+                    },
+                    "sessions": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/TerminalSession"
+                      }
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "sessions"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "terminalSession"
+                    },
+                    "session": {
+                      "$ref": "#/$defs/TerminalSession"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "session"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "terminalInput"
+                    },
+                    "receipt": {
+                      "$ref": "#/$defs/TerminalInputReceipt"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "receipt"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "threadUsage"
+                    },
+                    "threadId": {
+                      "$ref": "#/$defs/ThreadId"
+                    },
+                    "buckets": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/UsageBucket"
+                      }
+                    },
+                    "limits": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "roundId": {
+                            "$ref": "#/$defs/RoundId"
+                          },
+                          "failure": {
+                            "const": "usageLimit"
+                          },
+                          "resetAt": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "autoResume": {
+                            "type": "boolean"
+                          },
+                          "recovery": {
+                            "const": "waitingForManualRetry"
+                          }
+                        },
+                        "required": [
+                          "roundId",
+                          "failure",
+                          "resetAt",
+                          "autoResume",
+                          "recovery"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "threadId",
+                    "buckets",
+                    "limits"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "sessionTransitionPreview"
+                    },
+                    "preview": {
+                      "$ref": "#/$defs/SessionTransitionPreview"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "preview"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "sessionSwitchAccepted"
+                    },
+                    "threadId": {
+                      "$ref": "#/$defs/ThreadId"
+                    },
+                    "operationId": {
+                      "$ref": "#/$defs/CommandId"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "threadId",
+                    "operationId"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "sessionTransition"
+                    },
+                    "transition": {
+                      "$ref": "#/$defs/SessionTransitionRead"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "transition"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "threadForked"
+                    },
+                    "fork": {
+                      "$ref": "#/$defs/ForkTransfer"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "fork"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "threadRelationships"
+                    },
+                    "relationships": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/WorkRelationship"
+                      }
+                    },
+                    "fork": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/ForkTransfer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "relationships",
+                    "fork"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "$ref": "#/$defs/ContextOperationReceipt"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "threadRenamed"
+                    },
+                    "threadId": {
+                      "$ref": "#/$defs/ThreadId"
+                    },
+                    "version": {
+                      "$ref": "#/$defs/ObjectVersion"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "threadId",
+                    "version"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "$ref": "#/$defs/TextReturnResult"
+                },
+                {
+                  "$ref": "#/$defs/WritingResult"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "earlierSettled"
+                    },
+                    "page": {
+                      "$ref": "#/$defs/EarlierSettledPage"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "page"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "threadPage"
+                    },
+                    "page": {
+                      "$ref": "#/$defs/ThreadPage"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "page"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "threadSearch"
+                    },
+                    "page": {
+                      "$ref": "#/$defs/SearchPage"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "page"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "threadHitLocated"
+                    },
+                    "location": {
+                      "$ref": "#/$defs/SearchLocation"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "location"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "threadChanged"
+                    },
+                    "summary": {
+                      "$ref": "#/$defs/ThreadSummary"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "summary"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "checkoutObserved"
+                    },
+                    "checkout": {
+                      "$ref": "#/$defs/CheckoutResult"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "checkout"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "workspaceMove"
+                    },
+                    "move": {
+                      "$ref": "#/$defs/WorkspaceMove"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "move"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "childrenAccepted"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/ChildReceipt"
+                      }
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "items"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "childStatus"
+                    },
+                    "child": {
+                      "$ref": "#/$defs/ChildStatus"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "child"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "childResultTransfer"
+                    },
+                    "transfer": {
+                      "$ref": "#/$defs/ChildResultTransfer"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "transfer"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "workflowStop"
+                    },
+                    "workflow": {
+                      "$ref": "#/$defs/WorkflowActivity"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "workflow"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "workflowActivity"
+                    },
+                    "threadId": {
+                      "$ref": "#/$defs/ThreadId"
+                    },
+                    "attemptId": {
+                      "$ref": "#/$defs/AttemptId"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "workflows": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/WorkflowActivity"
+                      }
+                    },
+                    "nativeTasks": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/NativeTaskActivity"
+                      }
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "threadId",
+                    "attemptId",
+                    "revision",
+                    "workflows",
+                    "nativeTasks"
                   ],
                   "additionalProperties": false
                 },
@@ -7019,48 +7107,6 @@
                   "additionalProperties": false
                 },
                 {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "worktreeRetained"
-                    },
-                    "view": {
-                      "$ref": "#/$defs/WorktreeView"
-                    },
-                    "reason": {
-                      "$ref": "#/$defs/WorktreeRetained"
-                    },
-                    "detail": {
-                      "$ref": "#/$defs/WorktreeDetail"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "view",
-                    "reason"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "settingRead"
-                    },
-                    "readback": {
-                      "$ref": "#/$defs/SettingReadback"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "readback"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "$ref": "#/$defs/SettingSaved"
-                },
-                {
                   "$ref": "#/$defs/AttentionHistory"
                 },
                 {
@@ -7118,27 +7164,17 @@
                   "type": "object",
                   "properties": {
                     "kind": {
-                      "const": "inputScheduled"
+                      "const": "historyReadStarted"
                     },
-                    "messageId": {
-                      "$ref": "#/$defs/MessageId"
-                    },
-                    "roundId": {
-                      "$ref": "#/$defs/RoundId"
-                    },
-                    "attemptId": {
-                      "$ref": "#/$defs/AttemptId"
-                    },
-                    "deliveryId": {
-                      "$ref": "#/$defs/DeliveryId"
+                    "streamId": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
                     }
                   },
                   "required": [
                     "kind",
-                    "messageId",
-                    "roundId",
-                    "attemptId",
-                    "deliveryId"
+                    "streamId"
                   ],
                   "additionalProperties": false
                 },
@@ -7146,17 +7182,15 @@
                   "type": "object",
                   "properties": {
                     "kind": {
-                      "const": "actionAccepted"
+                      "const": "secretReceipt"
                     },
-                    "supportedFields": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
+                    "receipt": {
+                      "$ref": "#/$defs/SecretReceipt"
                     }
                   },
                   "required": [
-                    "kind"
+                    "kind",
+                    "receipt"
                   ],
                   "additionalProperties": false
                 },
@@ -7429,15 +7463,15 @@
                   "type": "object",
                   "properties": {
                     "kind": {
-                      "const": "attachmentStatus"
+                      "const": "directoryListed"
                     },
-                    "status": {
-                      "$ref": "#/$defs/AttachmentUploadStatus"
+                    "directory": {
+                      "$ref": "#/$defs/WorkspaceDirectory"
                     }
                   },
                   "required": [
                     "kind",
-                    "status"
+                    "directory"
                   ],
                   "additionalProperties": false
                 },
@@ -7445,15 +7479,15 @@
                   "type": "object",
                   "properties": {
                     "kind": {
-                      "const": "attachmentUploaded"
+                      "const": "fileRead"
                     },
-                    "attachment": {
-                      "$ref": "#/$defs/UploadedAttachment"
+                    "file": {
+                      "$ref": "#/$defs/WorkspaceFileRead"
                     }
                   },
                   "required": [
                     "kind",
-                    "attachment"
+                    "file"
                   ],
                   "additionalProperties": false
                 },
@@ -7461,15 +7495,15 @@
                   "type": "object",
                   "properties": {
                     "kind": {
-                      "const": "attachmentReleased"
+                      "const": "fileWritten"
                     },
-                    "attachmentId": {
-                      "$ref": "#/$defs/AttachmentId"
+                    "write": {
+                      "$ref": "#/$defs/WorkspaceWriteResult"
                     }
                   },
                   "required": [
                     "kind",
-                    "attachmentId"
+                    "write"
                   ],
                   "additionalProperties": false
                 },
@@ -7477,15 +7511,15 @@
                   "type": "object",
                   "properties": {
                     "kind": {
-                      "const": "accessChanged"
+                      "const": "workspaceMatches"
                     },
-                    "grantId": {
-                      "$ref": "#/$defs/AccessGrantId"
+                    "search": {
+                      "$ref": "#/$defs/WorkspaceSearchResult"
                     }
                   },
                   "required": [
                     "kind",
-                    "grantId"
+                    "search"
                   ],
                   "additionalProperties": false
                 },
@@ -7493,21 +7527,15 @@
                   "type": "object",
                   "properties": {
                     "kind": {
-                      "const": "pairingInvited"
+                      "const": "editorLaunch"
                     },
-                    "inviteId": {
-                      "$ref": "#/$defs/PairingInviteId"
-                    },
-                    "expiresAt": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 9007199254740991
+                    "launch": {
+                      "$ref": "#/$defs/WorkspaceEditorLaunch"
                     }
                   },
                   "required": [
                     "kind",
-                    "inviteId",
-                    "expiresAt"
+                    "launch"
                   ],
                   "additionalProperties": false
                 },
@@ -7515,189 +7543,161 @@
                   "type": "object",
                   "properties": {
                     "kind": {
-                      "const": "sessionsListed"
+                      "const": "worktreeBaseSelected"
                     },
-                    "sessions": {
+                    "projectId": {
+                      "$ref": "#/$defs/ProjectId"
+                    },
+                    "worktreeId": {
+                      "$ref": "#/$defs/WorktreeId"
+                    },
+                    "branch": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "baseRef": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "commit": {
+                      "$ref": "#/$defs/GitObjectId"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "projectId",
+                    "worktreeId",
+                    "branch",
+                    "baseRef",
+                    "commit"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "worktreeSourceSelected"
+                    },
+                    "projectId": {
+                      "$ref": "#/$defs/ProjectId"
+                    },
+                    "worktreeId": {
+                      "$ref": "#/$defs/WorktreeId"
+                    },
+                    "branch": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "baseRef": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "source": {
+                      "type": "object",
+                      "properties": {
+                        "worktreeId": {
+                          "$ref": "#/$defs/WorktreeId"
+                        },
+                        "generation": {
+                          "$ref": "#/$defs/WorktreeGeneration"
+                        }
+                      },
+                      "required": [
+                        "worktreeId",
+                        "generation"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "projectId",
+                    "worktreeId",
+                    "branch",
+                    "baseRef",
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "worktreeStatus"
+                    },
+                    "view": {
+                      "$ref": "#/$defs/WorktreeView"
+                    },
+                    "detail": {
+                      "$ref": "#/$defs/WorktreeDetail"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "view"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "worktreeRetained"
+                    },
+                    "view": {
+                      "$ref": "#/$defs/WorktreeView"
+                    },
+                    "reason": {
+                      "$ref": "#/$defs/WorktreeRetained"
+                    },
+                    "detail": {
+                      "$ref": "#/$defs/WorktreeDetail"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "view",
+                    "reason"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "actionAccepted"
+                    },
+                    "supportedFields": {
                       "type": "array",
                       "items": {
-                        "type": "object",
-                        "properties": {
-                          "sessionId": {
-                            "$ref": "#/$defs/EnvironmentSessionId"
-                          },
-                          "connectionId": {
-                            "$ref": "#/$defs/ConnectionId"
-                          },
-                          "principal": {
-                            "$ref": "#/$defs/ActivePrincipal"
-                          },
-                          "signer": {
-                            "oneOf": [
-                              {
-                                "type": "object",
-                                "properties": {
-                                  "kind": {
-                                    "const": "device"
-                                  },
-                                  "deviceId": {
-                                    "$ref": "#/$defs/DeviceId"
-                                  },
-                                  "keyId": {
-                                    "$ref": "#/$defs/DeviceKeyId"
-                                  }
-                                },
-                                "required": [
-                                  "kind",
-                                  "deviceId",
-                                  "keyId"
-                                ],
-                                "additionalProperties": false
-                              },
-                              {
-                                "type": "object",
-                                "properties": {
-                                  "kind": {
-                                    "const": "executor"
-                                  },
-                                  "principalId": {
-                                    "$ref": "#/$defs/PrincipalId"
-                                  },
-                                  "keyId": {
-                                    "$ref": "#/$defs/ExecutorKeyId"
-                                  }
-                                },
-                                "required": [
-                                  "kind",
-                                  "principalId",
-                                  "keyId"
-                                ],
-                                "additionalProperties": false
-                              }
-                            ]
-                          },
-                          "authorizedAt": {
-                            "type": "integer",
-                            "minimum": 0,
-                            "maximum": 9007199254740991
-                          }
-                        },
-                        "required": [
-                          "sessionId",
-                          "connectionId",
-                          "principal",
-                          "signer",
-                          "authorizedAt"
-                        ],
-                        "additionalProperties": false
+                        "type": "string"
                       }
                     }
                   },
                   "required": [
-                    "kind",
-                    "sessions"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "subscriptionOpened"
-                    },
-                    "permissions": {
-                      "$ref": "#/$defs/PermissionSet"
-                    },
-                    "subscriptionId": {
-                      "$ref": "#/$defs/SubscriptionId"
-                    },
-                    "streamId": {
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 2147483647
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "subscriptionId",
-                    "streamId"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "contentTransferOpened"
-                    },
-                    "transferId": {
-                      "$ref": "#/$defs/ContentTransferId"
-                    },
-                    "streamId": {
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 2147483647
-                    },
-                    "offsetBytes": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 9007199254740991
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "transferId",
-                    "streamId"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "attachmentDownloadOpened"
-                    },
-                    "transferId": {
-                      "$ref": "#/$defs/ContentTransferId"
-                    },
-                    "streamId": {
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 2147483647
-                    },
-                    "byteLength": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 20000000
-                    },
-                    "digest": {
-                      "type": "string",
-                      "pattern": "^[a-f0-9]{64}$"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "transferId",
-                    "streamId",
-                    "byteLength",
-                    "digest"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "historyReadStarted"
-                    },
-                    "streamId": {
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 2147483647
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "streamId"
+                    "kind"
                   ],
                   "additionalProperties": false
                 }
@@ -38443,58 +38443,34 @@
           "$ref": "#/$defs/access.listChanges"
         },
         {
-          "$ref": "#/$defs/device.pairing.listInvites"
+          "$ref": "#/$defs/access.grant"
         },
         {
-          "$ref": "#/$defs/device.pairing.listApplications"
+          "$ref": "#/$defs/access.revoke"
         },
         {
-          "$ref": "#/$defs/device.pairing.cancel"
+          "$ref": "#/$defs/access.listSessions"
         },
         {
-          "$ref": "#/$defs/thread.readEarlierSettled"
+          "$ref": "#/$defs/app.callback"
         },
         {
-          "$ref": "#/$defs/thread.readPage"
+          "$ref": "#/$defs/app.confirm"
         },
         {
-          "$ref": "#/$defs/thread.search"
+          "$ref": "#/$defs/app.updateNote"
         },
         {
-          "$ref": "#/$defs/thread.locateHit"
+          "$ref": "#/$defs/attachment.upload"
         },
         {
-          "$ref": "#/$defs/thread.changeLifecycle"
+          "$ref": "#/$defs/attachment.status"
         },
         {
-          "$ref": "#/$defs/thread.previewSession"
+          "$ref": "#/$defs/attachment.release"
         },
         {
-          "$ref": "#/$defs/thread.switchSession"
-        },
-        {
-          "$ref": "#/$defs/thread.readSessionTransition"
-        },
-        {
-          "$ref": "#/$defs/thread.fork"
-        },
-        {
-          "$ref": "#/$defs/thread.readRelationships"
-        },
-        {
-          "$ref": "#/$defs/thread.compact"
-        },
-        {
-          "$ref": "#/$defs/thread.clear"
-        },
-        {
-          "$ref": "#/$defs/input.editQueued"
-        },
-        {
-          "$ref": "#/$defs/input.cancelQueued"
-        },
-        {
-          "$ref": "#/$defs/input.reorderQueue"
+          "$ref": "#/$defs/attachment.download"
         },
         {
           "$ref": "#/$defs/checkpoint.previewRollback"
@@ -38509,112 +38485,64 @@
           "$ref": "#/$defs/checkpoint.retryFiles"
         },
         {
-          "$ref": "#/$defs/git.readStatus"
+          "$ref": "#/$defs/checkpoint.diff"
         },
         {
-          "$ref": "#/$defs/git.subscribeStatus"
+          "$ref": "#/$defs/checkpoint.rollbackDialogue"
         },
         {
-          "$ref": "#/$defs/git.listBranches"
+          "$ref": "#/$defs/checkpoint.restoreFiles"
         },
         {
-          "$ref": "#/$defs/git.createBranch"
+          "$ref": "#/$defs/checkpoint.rollback"
         },
         {
-          "$ref": "#/$defs/git.checkoutBranch"
+          "$ref": "#/$defs/device.pairing.listInvites"
         },
         {
-          "$ref": "#/$defs/git.pullFastForward"
+          "$ref": "#/$defs/device.pairing.listApplications"
         },
         {
-          "$ref": "#/$defs/workspace.list"
+          "$ref": "#/$defs/device.pairing.cancel"
         },
         {
-          "$ref": "#/$defs/workspace.readFile"
+          "$ref": "#/$defs/device.pairing.invite"
         },
         {
-          "$ref": "#/$defs/workspace.writeFile"
+          "$ref": "#/$defs/device.pairing.approve"
         },
         {
-          "$ref": "#/$defs/workspace.search"
+          "$ref": "#/$defs/device.revoke"
         },
         {
-          "$ref": "#/$defs/host.listDirectory"
+          "$ref": "#/$defs/executor.readQuota"
         },
         {
-          "$ref": "#/$defs/workspace.openEditor"
+          "$ref": "#/$defs/executor.refreshQuota"
         },
         {
-          "$ref": "#/$defs/todo.readSecretReceipt"
+          "$ref": "#/$defs/executor.startLogin"
         },
         {
-          "$ref": "#/$defs/thread.inspectCheckout"
+          "$ref": "#/$defs/executor.readLogin"
         },
         {
-          "$ref": "#/$defs/thread.moveCheckout"
+          "$ref": "#/$defs/executor.cancelLogin"
         },
         {
-          "$ref": "#/$defs/thread.readCheckoutMove"
+          "$ref": "#/$defs/executor.configure"
         },
         {
-          "$ref": "#/$defs/thread.launchChildren"
+          "$ref": "#/$defs/executor.refresh"
         },
         {
-          "$ref": "#/$defs/thread.readChild"
+          "$ref": "#/$defs/executor.listNativeSessions"
         },
         {
-          "$ref": "#/$defs/thread.cancelChild"
-        },
-        {
-          "$ref": "#/$defs/thread.stopWorkflow"
-        },
-        {
-          "$ref": "#/$defs/thread.readWorkflows"
-        },
-        {
-          "$ref": "#/$defs/app.callback"
-        },
-        {
-          "$ref": "#/$defs/app.confirm"
-        },
-        {
-          "$ref": "#/$defs/app.updateNote"
-        },
-        {
-          "$ref": "#/$defs/environment.upgrade"
-        },
-        {
-          "$ref": "#/$defs/schedule.create"
-        },
-        {
-          "$ref": "#/$defs/schedule.edit"
-        },
-        {
-          "$ref": "#/$defs/schedule.list"
-        },
-        {
-          "$ref": "#/$defs/schedule.subscribe"
-        },
-        {
-          "$ref": "#/$defs/schedule.readTrigger"
-        },
-        {
-          "$ref": "#/$defs/schedule.pause"
-        },
-        {
-          "$ref": "#/$defs/schedule.resume"
-        },
-        {
-          "$ref": "#/$defs/schedule.runNow"
-        },
-        {
-          "$ref": "#/$defs/schedule.delete"
+          "$ref": "#/$defs/executor.importNativeSession"
         },
         {
           "$ref": "#/$defs/forge.account"
-        },
-        {
-          "$ref": "#/$defs/project.repositorySource"
         },
         {
           "$ref": "#/$defs/forge.issues.search"
@@ -38701,19 +38629,46 @@
           "$ref": "#/$defs/forge.checkoutPull"
         },
         {
-          "$ref": "#/$defs/checkpoint.diff"
+          "$ref": "#/$defs/git.readStatus"
         },
         {
-          "$ref": "#/$defs/checkpoint.rollbackDialogue"
+          "$ref": "#/$defs/git.subscribeStatus"
         },
         {
-          "$ref": "#/$defs/checkpoint.restoreFiles"
+          "$ref": "#/$defs/git.listBranches"
         },
         {
-          "$ref": "#/$defs/checkpoint.rollback"
+          "$ref": "#/$defs/git.createBranch"
         },
         {
-          "$ref": "#/$defs/terminal.list"
+          "$ref": "#/$defs/git.checkoutBranch"
+        },
+        {
+          "$ref": "#/$defs/git.pullFastForward"
+        },
+        {
+          "$ref": "#/$defs/input.editQueued"
+        },
+        {
+          "$ref": "#/$defs/input.cancelQueued"
+        },
+        {
+          "$ref": "#/$defs/input.reorderQueue"
+        },
+        {
+          "$ref": "#/$defs/input.send"
+        },
+        {
+          "$ref": "#/$defs/input.steer"
+        },
+        {
+          "$ref": "#/$defs/input.releaseQueue"
+        },
+        {
+          "$ref": "#/$defs/input.resendUnknown"
+        },
+        {
+          "$ref": "#/$defs/input.dropUnknown"
         },
         {
           "$ref": "#/$defs/port.observe"
@@ -38752,85 +38707,7 @@
           "$ref": "#/$defs/preview.wait"
         },
         {
-          "$ref": "#/$defs/terminal.open"
-        },
-        {
-          "$ref": "#/$defs/terminal.attach"
-        },
-        {
-          "$ref": "#/$defs/terminal.control"
-        },
-        {
-          "$ref": "#/$defs/terminal.write"
-        },
-        {
-          "$ref": "#/$defs/terminal.resize"
-        },
-        {
-          "$ref": "#/$defs/terminal.ack"
-        },
-        {
-          "$ref": "#/$defs/terminal.detach"
-        },
-        {
-          "$ref": "#/$defs/terminal.close"
-        },
-        {
-          "$ref": "#/$defs/worktree.prepare"
-        },
-        {
-          "$ref": "#/$defs/worktree.prepareFromCheckout"
-        },
-        {
-          "$ref": "#/$defs/worktree.retrySetup"
-        },
-        {
-          "$ref": "#/$defs/worktree.clean"
-        },
-        {
-          "$ref": "#/$defs/worktree.cancelSetup"
-        },
-        {
-          "$ref": "#/$defs/worktree.inspect"
-        },
-        {
-          "$ref": "#/$defs/settings.read"
-        },
-        {
-          "$ref": "#/$defs/settings.write"
-        },
-        {
-          "$ref": "#/$defs/attention.read"
-        },
-        {
-          "$ref": "#/$defs/executor.readQuota"
-        },
-        {
-          "$ref": "#/$defs/executor.refreshQuota"
-        },
-        {
-          "$ref": "#/$defs/thread.readUsage"
-        },
-        {
-          "$ref": "#/$defs/executor.startLogin"
-        },
-        {
-          "$ref": "#/$defs/executor.readLogin"
-        },
-        {
-          "$ref": "#/$defs/executor.cancelLogin"
-        },
-        {
-          "$ref": "#/$defs/executor.configure"
-        },
-        {
-          "$ref": "#/$defs/executor.refresh"
-        },
-        {
-          "$ref": "#/$defs/executor.listNativeSessions"
-        },
-        {
-          "$ref": "#/$defs/executor.importNativeSession"
+          "$ref": "#/$defs/project.repositorySource"
         },
         {
           "$ref": "#/$defs/project.register"
@@ -38857,27 +38734,6 @@
           "$ref": "#/$defs/project.scratch"
         },
         {
-          "$ref": "#/$defs/writing.generate"
-        },
-        {
-          "$ref": "#/$defs/thread.delete"
-        },
-        {
-          "$ref": "#/$defs/thread.rename"
-        },
-        {
-          "$ref": "#/$defs/thread.start"
-        },
-        {
-          "$ref": "#/$defs/input.send"
-        },
-        {
-          "$ref": "#/$defs/input.steer"
-        },
-        {
-          "$ref": "#/$defs/input.releaseQueue"
-        },
-        {
           "$ref": "#/$defs/round.readStop"
         },
         {
@@ -38890,49 +38746,46 @@
           "$ref": "#/$defs/round.forceStopStatus"
         },
         {
-          "$ref": "#/$defs/input.resendUnknown"
+          "$ref": "#/$defs/schedule.create"
         },
         {
-          "$ref": "#/$defs/input.dropUnknown"
+          "$ref": "#/$defs/schedule.edit"
         },
         {
-          "$ref": "#/$defs/todo.readAnswer"
+          "$ref": "#/$defs/schedule.list"
         },
         {
-          "$ref": "#/$defs/todo.answer"
+          "$ref": "#/$defs/schedule.subscribe"
         },
         {
-          "$ref": "#/$defs/todo.decide"
+          "$ref": "#/$defs/schedule.readTrigger"
         },
         {
-          "$ref": "#/$defs/access.grant"
+          "$ref": "#/$defs/schedule.pause"
         },
         {
-          "$ref": "#/$defs/access.revoke"
+          "$ref": "#/$defs/schedule.resume"
         },
         {
-          "$ref": "#/$defs/access.listSessions"
+          "$ref": "#/$defs/schedule.runNow"
         },
         {
-          "$ref": "#/$defs/device.pairing.invite"
+          "$ref": "#/$defs/schedule.delete"
         },
         {
-          "$ref": "#/$defs/device.pairing.approve"
+          "$ref": "#/$defs/environment.upgrade"
         },
         {
-          "$ref": "#/$defs/device.revoke"
+          "$ref": "#/$defs/settings.read"
+        },
+        {
+          "$ref": "#/$defs/settings.write"
         },
         {
           "$ref": "#/$defs/subscription.openThread"
         },
         {
           "$ref": "#/$defs/subscription.openList"
-        },
-        {
-          "$ref": "#/$defs/thread.markRead"
-        },
-        {
-          "$ref": "#/$defs/thread.readHistory"
         },
         {
           "$ref": "#/$defs/tool.readActivity"
@@ -38953,16 +38806,163 @@
           "$ref": "#/$defs/subscription.gap"
         },
         {
-          "$ref": "#/$defs/attachment.upload"
+          "$ref": "#/$defs/terminal.list"
         },
         {
-          "$ref": "#/$defs/attachment.status"
+          "$ref": "#/$defs/terminal.open"
         },
         {
-          "$ref": "#/$defs/attachment.release"
+          "$ref": "#/$defs/terminal.attach"
         },
         {
-          "$ref": "#/$defs/attachment.download"
+          "$ref": "#/$defs/terminal.control"
+        },
+        {
+          "$ref": "#/$defs/terminal.write"
+        },
+        {
+          "$ref": "#/$defs/terminal.resize"
+        },
+        {
+          "$ref": "#/$defs/terminal.ack"
+        },
+        {
+          "$ref": "#/$defs/terminal.detach"
+        },
+        {
+          "$ref": "#/$defs/terminal.close"
+        },
+        {
+          "$ref": "#/$defs/thread.readEarlierSettled"
+        },
+        {
+          "$ref": "#/$defs/thread.readPage"
+        },
+        {
+          "$ref": "#/$defs/thread.search"
+        },
+        {
+          "$ref": "#/$defs/thread.locateHit"
+        },
+        {
+          "$ref": "#/$defs/thread.changeLifecycle"
+        },
+        {
+          "$ref": "#/$defs/thread.previewSession"
+        },
+        {
+          "$ref": "#/$defs/thread.switchSession"
+        },
+        {
+          "$ref": "#/$defs/thread.readSessionTransition"
+        },
+        {
+          "$ref": "#/$defs/thread.fork"
+        },
+        {
+          "$ref": "#/$defs/thread.readRelationships"
+        },
+        {
+          "$ref": "#/$defs/thread.compact"
+        },
+        {
+          "$ref": "#/$defs/thread.clear"
+        },
+        {
+          "$ref": "#/$defs/thread.inspectCheckout"
+        },
+        {
+          "$ref": "#/$defs/thread.moveCheckout"
+        },
+        {
+          "$ref": "#/$defs/thread.readCheckoutMove"
+        },
+        {
+          "$ref": "#/$defs/thread.launchChildren"
+        },
+        {
+          "$ref": "#/$defs/thread.readChild"
+        },
+        {
+          "$ref": "#/$defs/thread.cancelChild"
+        },
+        {
+          "$ref": "#/$defs/thread.stopWorkflow"
+        },
+        {
+          "$ref": "#/$defs/thread.readWorkflows"
+        },
+        {
+          "$ref": "#/$defs/attention.read"
+        },
+        {
+          "$ref": "#/$defs/thread.readUsage"
+        },
+        {
+          "$ref": "#/$defs/writing.generate"
+        },
+        {
+          "$ref": "#/$defs/thread.delete"
+        },
+        {
+          "$ref": "#/$defs/thread.rename"
+        },
+        {
+          "$ref": "#/$defs/thread.start"
+        },
+        {
+          "$ref": "#/$defs/thread.markRead"
+        },
+        {
+          "$ref": "#/$defs/thread.readHistory"
+        },
+        {
+          "$ref": "#/$defs/todo.readSecretReceipt"
+        },
+        {
+          "$ref": "#/$defs/todo.readAnswer"
+        },
+        {
+          "$ref": "#/$defs/todo.answer"
+        },
+        {
+          "$ref": "#/$defs/todo.decide"
+        },
+        {
+          "$ref": "#/$defs/workspace.list"
+        },
+        {
+          "$ref": "#/$defs/workspace.readFile"
+        },
+        {
+          "$ref": "#/$defs/workspace.writeFile"
+        },
+        {
+          "$ref": "#/$defs/workspace.search"
+        },
+        {
+          "$ref": "#/$defs/host.listDirectory"
+        },
+        {
+          "$ref": "#/$defs/workspace.openEditor"
+        },
+        {
+          "$ref": "#/$defs/worktree.prepare"
+        },
+        {
+          "$ref": "#/$defs/worktree.prepareFromCheckout"
+        },
+        {
+          "$ref": "#/$defs/worktree.retrySetup"
+        },
+        {
+          "$ref": "#/$defs/worktree.clean"
+        },
+        {
+          "$ref": "#/$defs/worktree.cancelSetup"
+        },
+        {
+          "$ref": "#/$defs/worktree.inspect"
         }
       ]
     },

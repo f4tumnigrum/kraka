@@ -1,34 +1,34 @@
-import { QuotaSourceSchema } from "./account-usage";
-import { AppNoteReadSchema } from "./executor-tools";
-import { TextReturnedEventSchema } from "./handoffs";
-import { ContextOperationChangeSchema } from "./context-operations";
-import { ToolActivityDetailFrameSchema } from "./tool-activity";
+import { QuotaSourceSchema } from "../account-usage";
+import { AppNoteReadSchema } from "../executor-tools";
+import { TextReturnedEventSchema } from "../handoffs";
+import { ContextOperationChangeSchema } from "../context-operations";
+import { ToolActivityDetailFrameSchema } from "../tool-activity";
 import {
   ExecutorSessionObservationSchema,
   ToolActivityHistoryItemSchema,
   TimelineItemSchema,
-} from "./timeline";
-import { ChildResultTransferSchema } from "./executor-tools";
-import { ThreadSummarySchema, ListCountsSchema } from "./thread-list";
-import { GitStatusSchema } from "./workspace";
-import { ForgeProgressSchema, ForgeHistorySchema } from "./forge";
-import { RollbackProgressSchema } from "./checkpoints";
+} from "../timeline";
+import { ChildResultTransferSchema } from "../executor-tools";
+import { ThreadSummarySchema, ListCountsSchema } from "../thread-list";
+import { GitStatusSchema } from "../workspace";
+import { ForgeProgressSchema, ForgeHistorySchema } from "../forge";
+import { RollbackProgressSchema } from "../checkpoints";
 import {
   TerminalSnapshotSchema,
   TerminalOutputSchema,
   TerminalGapSchema,
   TerminalSessionSchema,
-} from "./terminal";
-import { WorktreeViewSchema } from "./worktrees";
+} from "../terminal";
+import { WorktreeViewSchema } from "../worktrees";
 import {
   PreviewFrameSchema,
   PreviewStateNotificationSchema,
   PortObservationsNotificationSchema,
-} from "./preview";
+} from "../preview";
 import * as v from "valibot";
-import { ScheduledTasksChangedSchema } from "./scheduled-tasks";
+import { ScheduledTasksChangedSchema } from "../scheduled-tasks";
 import { ListValueChangeSchema } from "./list-wire";
-import { AttentionFactsSchema } from "./attention";
+import { AttentionFactsSchema } from "../attention";
 import {
   ConnectionChallengeIdSchema,
   ConnectionIdSchema,
@@ -40,7 +40,7 @@ import {
   SyncPassIdSchema,
   ThreadIdSchema,
   TodoRequestIdSchema,
-} from "./ids";
+} from "../ids";
 import {
   CheckpointCaptureSchema,
   ObjectKeySchema,
@@ -51,26 +51,28 @@ import {
   ThreadSchema,
   TodoRequestSchema,
   WorktreeSchema,
-} from "./objects";
+} from "../objects";
 import {
-  ClientAuthenticationSchema,
-  CommandReceiptSchema,
-  ConnectionChallengeSchema,
   DevicePairingResultSchema,
   PairingChallengeSchema,
   PairingExchangeSchema,
   PairingPendingSchema,
   PairingRequestSchema,
+} from "../device-pairing";
+import {
+  ClientAuthenticationSchema,
+  ConnectionChallengeSchema,
   ProtocolFeatureSetSchema,
   ProtocolVersionSchema,
   SessionAuthorizedSchema,
   SessionConfigurationSchema,
   SessionRejectedSchema,
-  SignedRequestSchema,
-  InboundSettingWriteSchema,
-} from "./requests";
-import { P256SignatureSchema } from "./access";
-import { EnvironmentIdentitySchema } from "./routes";
+} from "../handshake";
+import { SignedRequestSchema } from "../requests/request-methods";
+import { CommandReceiptSchema } from "../requests/request-results";
+import { InboundSettingWriteSchema } from "../requests/settings-requests";
+import { P256SignatureSchema } from "../access";
+import { EnvironmentIdentitySchema } from "../routes";
 import { TRANSPORT_LIMITS, TransportLimitsSchema } from "./transport-limits";
 
 const safeCounter = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
