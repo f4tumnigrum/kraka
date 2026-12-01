@@ -2,7 +2,7 @@
 // Live shell bash
 import { expect, test } from "bun:test";
 import { runCodexCase } from "../fixtures/codex/codex-resume";
-import { accepted } from "../fixtures/common/first-send";
+import { accepted } from "../fixtures/common/writer-fixture";
 
 test(
   "1. a Codex thread continues on its native session after the instance is reconfigured",

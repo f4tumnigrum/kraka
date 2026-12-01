@@ -10,9 +10,10 @@ import {
   GitObjectIdSchema,
 } from "@kraka/protocol";
 import { removeFixtureState } from "../../../../tools/fixtures/shared/replay-process";
-import { readPublicationPreflight, type CheckoutLease } from "./branch-operations";
+import type { CheckoutLease } from "../git/branch-operations";
 import type { DirectoryLease } from "../checkpoint/directory-lease";
-import type { FrozenPublication } from "../forge/forge";
+import type { FrozenPublication } from "./forge";
+import { readPublicationPreflight } from "./forge-publication-preflight";
 
 const repository = v.parse(ForgeRepositorySchema, {
   platform: "github",

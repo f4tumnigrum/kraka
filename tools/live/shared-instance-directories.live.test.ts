@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { readRound, readThread } from "@kraka/environment";
 import type { RequestResult } from "@kraka/protocol";
-import { accepted } from "../fixtures/common/first-send";
+import { accepted } from "../fixtures/common/writer-fixture";
 import { toolScenario, type ToolScenario } from "../fixtures/executor/executor-tools-scenario";
 import { sealObservationMs } from "../fixtures/common/observation";
 

@@ -10,7 +10,6 @@ import type {
 } from "@kraka/protocol";
 import { canonicalHttpOrigin } from "@kraka/protocol";
 import { sameEnvironmentIdentity } from "./session";
-export type { DeviceRegistration, PendingRegistration, RegisteredDevice } from "@kraka/protocol";
 export type CredentialDiscovery =
   | { kind: "available"; registration: DeviceRegistration }
   | { kind: "notRegistered" | "storageUnavailable" | "corruptRecord" }

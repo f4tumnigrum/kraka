@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { connectFirstSend } from "../fixtures/common/first-send-client";
+import { connectLocalOwner } from "../fixtures/common/local-owner-client";
 import { withInputPeer } from "../fixtures/thread/input-recovery";
 
 test(
@@ -15,7 +15,7 @@ test(
         await f.seen("beforeWrite", a.deliveryId);
         await f.hold("claim");
         await f.restart();
-        const other = await connectFirstSend(f.stateDir, f.writer.instance);
+        const other = await connectLocalOwner(f.stateDir, f.writer.instance);
         try {
           const target = { threadId: a.threadId, attemptId: a.attemptId };
           const choices = await Promise.all([

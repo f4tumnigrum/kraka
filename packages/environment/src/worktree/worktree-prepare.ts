@@ -10,7 +10,7 @@ import {
 import { advanceQueue, nextVersion } from "../thread/input-store";
 import { readRound, readThread, type EnvironmentStore } from "../store/store";
 import {
-  type FirstSendContext,
+  type CommandContext,
   checkCommand,
   recordCommand,
   reject,
@@ -384,7 +384,7 @@ export async function prepareClaim({
   }
 }
 export function retryPreparation(
-  ctx: FirstSendContext,
+  ctx: CommandContext,
   p: Extract<SignedRequest, { method: "worktree.retrySetup" }>["payload"],
 ) {
   return recordCommand(
@@ -418,7 +418,7 @@ export function retryPreparation(
   );
 }
 export async function restoreForInput(
-  ctx: FirstSendContext,
+  ctx: CommandContext,
   p: Extract<SignedRequest, { method: "input.send" }>["payload"],
   prepare: (m: Managed) => Promise<void>,
   send: () => CommandReceipt,

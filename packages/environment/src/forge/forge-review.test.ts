@@ -25,7 +25,8 @@ import {
 } from "../../../../tools/fixtures/shared/forge-pull-peer";
 import { reviewAccounts, reviewPeer } from "../../../../tools/fixtures/shared/forge-review-peer";
 import { removeFixtureState } from "../../../../tools/fixtures/shared/replay-process";
-import { acceptFirstInput, registerProject } from "../thread/first-send";
+import { acceptFirstInput } from "../thread/thread-commands";
+import { registerProject } from "../project/project-register-command";
 import { openStore } from "../store/store";
 import { ForgeReviews } from "./forge-review";
 import { patchLines } from "./forge-review-github";

@@ -1,6 +1,6 @@
 // Live cases 5; required groups ["1.", "2.", "3.", "4.", "5."]
 import { expect, test } from "bun:test";
-import { accepted } from "../fixtures/common/first-send";
+import { accepted } from "../fixtures/common/writer-fixture";
 import { command, forgeHost } from "../fixtures/forge/forge-publication";
 import { pullOf, watchScenario, type WatchScenario } from "../fixtures/forge/forge-watch";
 

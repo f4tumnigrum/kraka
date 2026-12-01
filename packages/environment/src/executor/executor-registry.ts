@@ -17,7 +17,7 @@ import type {
   ExecutorRegistry,
   InstanceProbe,
 } from "./executor-records";
-import { recordCommand, type FirstSendContext } from "../store/command-receipts";
+import { recordCommand, type CommandContext } from "../store/command-receipts";
 import type { EnvironmentStore } from "../store/store";
 
 export const executorTables = `CREATE TABLE IF NOT EXISTS executor_registrations(id TEXT PRIMARY KEY, data TEXT NOT NULL);
@@ -81,7 +81,7 @@ export class WriterExecutorRegistry implements ExecutorRegistry {
     return this.replace(reg, expected);
   }
   configure(
-    ctx: FirstSendContext,
+    ctx: CommandContext,
     payload: Extract<SignedRequest, { method: "executor.configure" }>["payload"],
     supports: (registration: typeof payload.registration) => boolean,
   ): CommandReceipt {

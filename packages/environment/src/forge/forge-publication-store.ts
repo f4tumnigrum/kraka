@@ -22,6 +22,13 @@ import { PublicationBookSchema, type PublicationBook } from "./forge";
 import { ForgeRateLimitSchema, PullVerificationScheduleSchema } from "./forge-recovery";
 import type { PullVerificationSchedule } from "./forge-recovery";
 
+/** Created by the rollback feature, which reads the books and the step history for a round's effects. */
+export const publicationTables = `
+CREATE TABLE IF NOT EXISTS publication_books (operation TEXT PRIMARY KEY, book TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS publication_step_history (environment TEXT NOT NULL, thread TEXT NOT NULL, round TEXT NOT NULL, operation TEXT NOT NULL, attempt TEXT NOT NULL, step TEXT NOT NULL, proof TEXT NOT NULL, PRIMARY KEY(operation,attempt,step));
+CREATE INDEX IF NOT EXISTS publication_round ON publication_step_history(environment,thread,round);
+CREATE TABLE IF NOT EXISTS publication_repository_readers (principal TEXT NOT NULL,project TEXT NOT NULL,repository TEXT NOT NULL,PRIMARY KEY(principal,project,repository));
+`;
 /** The book and its step history live in the tables the rollback reader already uses. */
 export const forgePublicationTables = `
 CREATE TABLE IF NOT EXISTS publication_state (operation TEXT PRIMARY KEY, thread TEXT NOT NULL, project TEXT NOT NULL, round TEXT NOT NULL, repository TEXT NOT NULL, target TEXT NOT NULL, account TEXT, revision INTEGER NOT NULL, unfinished INTEGER NOT NULL, changed TEXT NOT NULL, known_creation TEXT);

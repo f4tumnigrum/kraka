@@ -25,7 +25,7 @@ import {
   type ScheduledTaskView,
 } from "@kraka/client-runtime";
 import { SqliteThreadCache } from "@kraka/cli-client";
-import { accepted, productRoot, startFirstSendFixture, waitFile } from "../common/first-send";
+import { accepted, productRoot, startWriterFixture, waitFile } from "../common/writer-fixture";
 import { observation } from "../common/observation";
 import { commandId, startPairedProject, type Client } from "../common/paired-project";
 import { terminate, within, withState } from "../shared/replay-process";
@@ -160,7 +160,7 @@ async function startPeer(dir: string) {
 async function setup(dir: string, startAt: number, zone: string) {
   const peer = await startPeer(dir);
   let pair: Awaited<ReturnType<typeof startPairedProject>> | undefined;
-  type Daemon = Awaited<ReturnType<typeof startFirstSendFixture>>;
+  type Daemon = Awaited<ReturnType<typeof startWriterFixture>>;
   type Replica = Awaited<ReturnType<typeof connectReplica>>;
   let daemon: Daemon | undefined;
   const caches: SqliteThreadCache[] = [];
@@ -209,7 +209,7 @@ async function setup(dir: string, startAt: number, zone: string) {
       if (daemon) throw Error("The daemon is already running");
       writeFileSync(clockFile(host), JSON.stringify({ wall: clock, zone, holdDispatch }));
       const since = scans.items.length;
-      const next = await startFirstSendFixture({
+      const next = await startWriterFixture({
         stateDir: host,
         projectDirectory: join(dir, "project"),
         adapter: "replay",

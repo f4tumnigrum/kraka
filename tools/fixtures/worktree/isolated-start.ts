@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
-import { accepted, productRoot, startFirstSendFixture, type Fault } from "../common/first-send";
-import { fixtureSigner } from "../common/first-send-client";
+import { accepted, productRoot, startWriterFixture, type Fault } from "../common/writer-fixture";
+import { fixtureSigner } from "../common/local-owner-client";
 import { seedGit } from "../shared/seed-git";
 import { readManaged, openReceiptReader, hashId, confirmWriter } from "@kraka/environment";
 import * as v from "valibot";
@@ -14,20 +14,20 @@ export async function isolatedFixture(dir: string, point: Fault = "peer", root =
       root,
       adapter: "replay" as const,
     };
-  const f = await startFirstSendFixture({ ...opts, point });
+  const f = await startWriterFixture({ ...opts, point });
   return {
     repo,
     opts,
     f,
     async restart() {
-      const next = await startFirstSendFixture({ ...opts, point: "peer" });
+      const next = await startWriterFixture({ ...opts, point: "peer" });
       for (const line of next.stderrTail().split("\n"))
         if (line.startsWith("Writer startup timing ")) console.error(line);
       return next;
     },
   };
 }
-export type Fixture = Awaited<ReturnType<typeof startFirstSendFixture>>;
+export type Fixture = Awaited<ReturnType<typeof startWriterFixture>>;
 export function readClaim(state: string, id: string) {
   const db = openReceiptReader(state);
   try {
@@ -78,7 +78,7 @@ export async function cli(
 ) {
   const state = f.instance.stateDirectory;
   const child = Bun.spawn(
-    [process.execPath, join(productRoot, "packages/cli-client/src/first-send.ts")],
+    [process.execPath, join(productRoot, "packages/cli-client/src/command-client.ts")],
     {
       cwd: productRoot,
       stdin: "pipe",

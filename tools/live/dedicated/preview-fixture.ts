@@ -11,7 +11,7 @@ import {
   type PortObservation,
   type PreviewTabSnapshot,
 } from "@kraka/protocol";
-import { accepted } from "../../fixtures/common/first-send";
+import { accepted } from "../../fixtures/common/writer-fixture";
 import {
   previewBuild,
   startPreviewSite,

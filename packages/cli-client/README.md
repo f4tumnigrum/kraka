@@ -2,7 +2,7 @@ A library running in Bun that owns command-line client commands through the clie
 
 ## Start a task
 
-Run `bun packages/cli-client/src/first-send.ts` with a JSON document on standard input. Supply the verified local writer's `instance`, device `signer`, `privateKeyPath`, device-local SQLite `journal` path, and a stable draft `key`. The `input` has the registered `projectId`, message `content`, and one of these checkout choices.
+Run `bun packages/cli-client/src/command-client.ts` with a JSON document on standard input. Supply the verified local writer's `instance`, device `signer`, `privateKeyPath`, device-local SQLite `journal` path, and a stable draft `key`. The `input` has the registered `projectId`, message `content`, and one of these checkout choices.
 
 ```json
 {"kind":"shared"}

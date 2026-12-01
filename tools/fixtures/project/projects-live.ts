@@ -20,8 +20,8 @@ import {
   accepted,
   configureLocalOwner,
   productRoot,
-  startFirstSendFixture,
-} from "../common/first-send";
+  startWriterFixture,
+} from "../common/writer-fixture";
 import { git } from "../shared/seed-git";
 import type { FixtureCredentials } from "../worktree/local-diff-browser";
 import { within } from "../shared/replay-process";
@@ -206,7 +206,7 @@ export async function startProjectsCase(dir: string) {
   writeFileSync(join(state, "clone-options.json"), JSON.stringify(relay.options));
   const events = new Journal<ProjectsEvent>();
   const start = () =>
-    startFirstSendFixture({
+    startWriterFixture({
       stateDir: state,
       projectDirectory: join(root, "home"),
       adapter: "replay",

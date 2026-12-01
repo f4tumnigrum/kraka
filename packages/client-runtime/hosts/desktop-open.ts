@@ -113,7 +113,7 @@ export function readDesktopOpenMessage(
   });
 }
 
-export type DesktopOpenOutcome =
+type DesktopOpenOutcome =
   | { kind: "result"; result: DesktopOpenResult }
   /** No host listens for this user. Nothing was delivered. */
   | { kind: "hostUnavailable" }

@@ -581,26 +581,6 @@ export function permitsDevelopmentServiceUrl(service: PortService, rawUrl: strin
   }
 }
 
-export async function openPreview(
-  input: Parameters<typeof beginPreview>[0] & {
-    recheckService: () => Promise<PortService | null>;
-  },
-) {
-  const started = beginPreview(input);
-  if (started.kind !== "opened") return started;
-  const service = input.service;
-  if (service) {
-    const current = await input.recheckService();
-    if (!input.previews.serviceIsCurrent(service, current)) {
-      await input.previews.close(started.snapshot.address);
-      return { kind: "unavailable" as const, reason: "serviceChanged" as const };
-    }
-  }
-  const result = await started.load(input.recheckService);
-  const snapshot = input.previews.read(started.snapshot.address);
-  return snapshot ? { kind: "opened" as const, snapshot } : result;
-}
-
 export async function navigatePreview({
   previews,
   address,

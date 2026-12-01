@@ -1,4 +1,4 @@
-import { markStartupDetail } from "../checkpoint/capture-timing";
+import { markStartupDetail } from "../store/writer-startup-timing";
 import { settingTables } from "../settings/setting-store";
 import type { StoreFeature } from "./types";
 export const settings = {

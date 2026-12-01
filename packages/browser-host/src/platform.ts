@@ -5,6 +5,7 @@ import type {
   DeviceKeyId,
   PairingChallenge,
   DevicePairingResult,
+  PendingRegistration,
 } from "@kraka/protocol";
 import type {
   DeviceCredentialProvider,
@@ -12,7 +13,6 @@ import type {
   RandomSource,
   MonotonicClock,
   SessionHandle,
-  PendingRegistration,
   IdentityPinStore,
 } from "@kraka/client-runtime";
 import { openSession } from "./session";

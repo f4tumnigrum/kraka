@@ -11,8 +11,8 @@ import {
 import { openReceiptReader, readManaged, readThread } from "@kraka/environment";
 import type { SettingsPeer } from "@kraka/client-runtime";
 import { SqliteThreadCache } from "@kraka/cli-client";
-import { accepted, configureLocalOwner, startFirstSendFixture } from "../common/first-send";
-import { connectFirstSend } from "../common/first-send-client";
+import { accepted, configureLocalOwner, startWriterFixture } from "../common/writer-fixture";
+import { connectLocalOwner } from "../common/local-owner-client";
 import { seedGit } from "../shared/seed-git";
 import { commandId, startPairedProject } from "../common/paired-project";
 import { sampleRequest } from "../replay/replay-launch";
@@ -137,7 +137,7 @@ export async function projectSettingsHost(dir: string, options: { modules?: bool
       "thread.view",
       "settings.change",
     ]);
-    const writer = await startFirstSendFixture({
+    const writer = await startWriterFixture({
       stateDir: state,
       projectDirectory: repo.path,
       adapter: "replay",
@@ -248,7 +248,7 @@ export async function projectSettingsHost(dir: string, options: { modules?: bool
       async reconnectCli() {
         cli.close();
         cliOpen = false;
-        cli = await connectFirstSend(state, writer.instance);
+        cli = await connectLocalOwner(state, writer.instance);
         cliOpen = true;
         return cli;
       },

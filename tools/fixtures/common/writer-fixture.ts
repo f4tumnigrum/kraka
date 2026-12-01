@@ -7,7 +7,7 @@ import {
   type RequestResult,
 } from "@kraka/protocol";
 import * as v from "valibot";
-import { connectFirstSend, fixtureActor } from "./first-send-client";
+import { connectLocalOwner, fixtureActor } from "./local-owner-client";
 import { sampleRequest } from "../replay/replay-launch";
 import { configureLocalOwner } from "./local-owner";
 import { launchWriter, productRoot, type Fault } from "../writer/writer-process";
@@ -22,7 +22,7 @@ export function accepted<K extends RequestResult["kind"]>(
     throw new Error(`Expected ${kind}, got ${JSON.stringify(receipt)}`);
   return receipt.result as Extract<RequestResult, { kind: K }>;
 }
-export async function startFirstSendFixture({
+export async function startWriterFixture({
   stateDir,
   projectDirectory,
   adapter,
@@ -55,7 +55,7 @@ export async function startFirstSendFixture({
     const { kind, publication: instance } = await launcher.ready();
     if (kind !== "ready") throw new Error("Expected owned writer");
     onStage?.("connecting to the writer and registering the project");
-    const client = await connectFirstSend(stateDir, instance);
+    const client = await connectLocalOwner(stateDir, instance);
     try {
       const { receipt } = await client.send("project.register", {
         realPath: realpathSync.native(projectDirectory),

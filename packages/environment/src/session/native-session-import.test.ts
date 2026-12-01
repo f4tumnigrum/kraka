@@ -14,7 +14,7 @@ import {
 } from "@kraka/protocol";
 import type { NativeDiscoveredMessage, NativeDiscoveryPage } from "../executor/adapter-contract";
 import type { LocalActor } from "../store/command-receipts";
-import { registerProject } from "../thread/first-send";
+import { registerProject } from "../project/project-register-command";
 import { openStore, type EnvironmentStore } from "../store/store";
 import {
   NativeSessionImports,

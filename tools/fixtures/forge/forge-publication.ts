@@ -20,7 +20,7 @@ import {
   readThreadPullLinks,
 } from "@kraka/environment";
 import { fixtureGit, toolScenario, type ToolScenario } from "../executor/executor-tools-scenario";
-import { accepted } from "../common/first-send";
+import { accepted } from "../common/writer-fixture";
 import { startForgeFixture, type FixtureAccount } from "../shared/forge";
 import { withState } from "../shared/replay-process";
 import { Journal } from "../shared/journal";

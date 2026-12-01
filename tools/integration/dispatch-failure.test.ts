@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { createReplayAdapter, parseReplayRecording } from "@kraka/adapter-replay";
 import { startWriter } from "@kraka/daemon/testing";
-import { accepted, configureLocalOwner, productRoot } from "../fixtures/common/first-send";
-import { connectFirstSend } from "../fixtures/common/first-send-client";
+import { accepted, configureLocalOwner, productRoot } from "../fixtures/common/writer-fixture";
+import { connectLocalOwner } from "../fixtures/common/local-owner-client";
 import { withState } from "../fixtures/shared/replay-process";
 import { fixture, sampleRequest } from "../fixtures/replay/replay-launch";
 
@@ -32,7 +32,7 @@ test("a dispatch that fails before the input is claimed ends that round as not d
       );
       if (writer.kind !== "ready") throw Error("Missing writer");
       try {
-        const client = await connectFirstSend(state, writer.instance);
+        const client = await connectLocalOwner(state, writer.instance);
         try {
           const project = accepted(
             (await client.send("project.register", { realPath: dir })).receipt,

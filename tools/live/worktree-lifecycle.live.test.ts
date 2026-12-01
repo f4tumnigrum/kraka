@@ -20,7 +20,7 @@ import {
   saveManaged,
   transitionWorktree,
 } from "@kraka/environment";
-import { accepted } from "../fixtures/common/first-send";
+import { accepted } from "../fixtures/common/writer-fixture";
 import { peer } from "../fixtures/worktree/isolated-start";
 import { withState } from "../fixtures/shared/replay-process";
 import { git, lifecycleHost, type LifecycleHost } from "../fixtures/worktree/worktree-lifecycle";

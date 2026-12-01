@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import type { ChildIdentity, ForceAction } from "./process-owner";
+import type { ChildIdentity, ForceAction } from "./executor-child";
 import type {
   LoginFlow,
   LoginResult,
@@ -36,21 +36,6 @@ import {
   type CapabilityId,
   type CapabilitySupport,
   type CapabilityMatrix,
-} from "@kraka/protocol";
-export {
-  ADAPTER_FAMILIES,
-  CAPABILITY_IDS,
-  CAPABILITY_LABELS,
-  AdapterFamilySchema,
-  CapabilityIdSchema,
-  CapabilitySupportSchema,
-  CapabilityMatrixSchema,
-  CAPABILITY_GROUPS,
-  type AdapterFamily,
-  type CapabilityId,
-  type CapabilitySupport,
-  type CapabilityMatrix,
-  type CapabilityGroup,
 } from "@kraka/protocol";
 
 export function parseCapabilityMatrix(value: unknown): AdapterCallResult<CapabilityMatrix> {
@@ -605,10 +590,6 @@ export type NormalizedEvents<F extends AdapterFamily = AdapterFamily> = {
   state: AdapterNormalizerState<F>;
 };
 export type CloseReason = "finished" | "restart" | "shutdown";
-export type CapabilityCommand<C extends AdapterCapability = AdapterCapability> = Extract<
-  AdapterCommand,
-  { capability: C }
->;
 export type AdapterSession<F extends AdapterFamily, Handle extends object> = {
   family: F;
   instanceId: ExecutorInstanceId;

@@ -1,4 +1,4 @@
-import { markStartupDetail } from "../checkpoint/capture-timing";
+import { markStartupDetail } from "../store/writer-startup-timing";
 import { RoundCaptures } from "../checkpoint/capture-store";
 import { openCaptureStorage } from "../checkpoint/capture-storage";
 import type { WithServices } from "./types";

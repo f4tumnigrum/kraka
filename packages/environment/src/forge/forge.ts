@@ -74,7 +74,6 @@ export interface ForgeDriver extends ForgeLookupDriver {
   ): Promise<ForgeHistory>;
   readFile(file: ForgeFileKey): Promise<ForgeFileValue | { kind: "noAnswer" }>;
 }
-export type GitHubDriverFactory = (credentials: GitHubTokenSource) => ForgeDriver;
 
 export function sameForgeRepository(a: ForgeRepository, b: ForgeRepository): boolean {
   return a.platform === b.platform && a.host === b.host && a.id === b.id;

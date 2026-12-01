@@ -1,5 +1,5 @@
 // Live cases 6; required groups []
-import { finishedCapture } from "../fixtures/common/first-send-client";
+import { finishedCapture } from "../fixtures/common/local-owner-client";
 import { test, expect } from "bun:test";
 import { Database } from "bun:sqlite";
 import { CommandIdSchema, GitObjectIdSchema } from "@kraka/protocol";
@@ -10,8 +10,8 @@ import {
   accepted,
   waitFile,
   productRoot,
-  startFirstSendFixture,
-} from "../fixtures/common/first-send";
+  startWriterFixture,
+} from "../fixtures/common/writer-fixture";
 import { codexFixture } from "../fixtures/codex/codex-turn";
 import { withState } from "../fixtures/shared/replay-process";
 import {
@@ -455,7 +455,7 @@ test(
       );
       if (build.exitCode !== 0) throw Error(build.stderr.toString());
       const stateDir = join(dir, "state");
-      const writer = await startFirstSendFixture({
+      const writer = await startWriterFixture({
         stateDir,
         projectDirectory: repo.path,
         adapter: "replay",

@@ -7,7 +7,7 @@ import {
   type DelegatedChildRecord,
 } from "@kraka/protocol";
 import { readThread, readRound } from "@kraka/environment";
-import { accepted } from "../fixtures/common/first-send";
+import { accepted } from "../fixtures/common/writer-fixture";
 import {
   fixtureGit,
   id,

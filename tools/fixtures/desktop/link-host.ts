@@ -14,7 +14,7 @@ import * as v from "valibot";
 import { openDeviceCredentials, SqliteThreadCache } from "@kraka/cli-client";
 import { observeNativeThread, type InstalledThread } from "@kraka/client-runtime/native-thread";
 import { buildPeer } from "../codex/codex-turn";
-import { accepted, productRoot } from "../common/first-send";
+import { accepted, productRoot } from "../common/writer-fixture";
 import { handoffHost, type Site } from "./handoff-host";
 import { hostRelease, installedDirectory } from "../common/installed";
 import { approve, beginApplication, commandId, invite } from "../common/paired-project";

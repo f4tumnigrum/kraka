@@ -22,7 +22,8 @@ import {
 } from "@kraka/protocol";
 import { expect, test } from "bun:test";
 import * as v from "valibot";
-import { acceptFirstInput, registerProject } from "../thread/first-send";
+import { acceptFirstInput } from "../thread/thread-commands";
+import { registerProject } from "../project/project-register-command";
 import { openStore, readMessage, readRound, readThread } from "../store/store";
 import { inputHistory, recoverQueues } from "../thread/input-store";
 import { dispatchDue, runNow, type ScheduleExecutorDriver } from "./scheduled-tasks";

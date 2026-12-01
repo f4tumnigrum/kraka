@@ -20,7 +20,7 @@ import { executorPublicKey } from "@kraka/daemon/testing";
 import { connectReplica } from "../common/thread-resume";
 import { connectGitClient } from "@kraka/cli-client";
 import { startPairedProject } from "../common/paired-project";
-import { accepted } from "../common/first-send";
+import { accepted } from "../common/writer-fixture";
 import { seedGit, git } from "../shared/seed-git";
 import { dispatchObservationMs } from "../common/observation";
 import { Journal } from "../shared/journal";

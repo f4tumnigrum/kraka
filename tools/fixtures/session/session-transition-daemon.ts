@@ -10,9 +10,9 @@ import {
 import { startWriter } from "@kraka/daemon/testing";
 import { SqliteThreadCache } from "@kraka/cli-client";
 import { startPairedProject } from "../common/paired-project";
-import { connectFirstSend } from "../common/first-send-client";
+import { connectLocalOwner } from "../common/local-owner-client";
 import { connectReplica } from "../common/thread-resume";
-import { configureLocalOwner, accepted } from "../common/first-send";
+import { configureLocalOwner, accepted } from "../common/writer-fixture";
 import { within, withState } from "../shared/replay-process";
 import { peerFamily } from "./transition-family";
 import { stateSchema, proposal, type PeerState } from "@kraka/environment/testing";
@@ -163,7 +163,7 @@ async function setup(dir: string) {
           { minor: 2 },
         );
         const refresh = async (instance: string) => {
-          const client = await connectFirstSend(stateDir, w.instance);
+          const client = await connectLocalOwner(stateDir, w.instance);
           try {
             accepted(
               (
@@ -249,7 +249,7 @@ async function setup(dir: string) {
         let connection: Awaited<ReturnType<typeof connectReplica>> | undefined;
         try {
           const pub = await within(publication.promise, 10000, "crash writer ready");
-          const owner = await connectFirstSend(stateDir, pub);
+          const owner = await connectLocalOwner(stateDir, pub);
           try {
             for (const instance of states.keys())
               accepted(

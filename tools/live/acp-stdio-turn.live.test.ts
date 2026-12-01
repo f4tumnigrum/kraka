@@ -28,7 +28,7 @@ import {
 import { browserSocketFactory } from "@kraka/browser-host/testing";
 import { connectDevice, commandId } from "../fixtures/common/paired-project";
 import { connectReplica } from "../fixtures/common/thread-resume";
-import { accepted } from "../fixtures/common/first-send";
+import { accepted } from "../fixtures/common/writer-fixture";
 let root: string, executable: string, artifact: Awaited<ReturnType<typeof hostRelease>>;
 beforeAll(async () => {
   expect(Bun.version).toBe("1.4.5");

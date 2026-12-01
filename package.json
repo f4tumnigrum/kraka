@@ -12,7 +12,7 @@
   ],
   "scripts": {
     "format:check": "biome format .",
-    "lint": "biome lint . --diagnostic-level=error && bun run check:boundaries && bun run check:test-timeouts && bun run check:settled-assertions && bun run check:layout && bun run check:live-suites",
+    "lint": "biome lint . --diagnostic-level=error && bun run check:boundaries && bun run check:test-timeouts && bun run check:settled-assertions && bun run check:layout && bun run check:live-suites && bun run check:export-users",
     "typecheck": "bun check && bun check --project packages/client-runtime/tsconfig.json && bun check --project packages/browser-host/tsconfig.json",
     "test": "bun test",
     "build": "bun tools/release/prepare-package-output.ts && bun run --filter '*' build",
@@ -23,6 +23,7 @@
     "check:settled-assertions": "bun tools/checks/check-settled-assertions.ts",
     "check:layout": "bun tools/checks/check-layout.ts",
     "check:live-suites": "bun tools/checks/check-live-suites.ts",
+    "check:export-users": "bun tools/checks/check-export-users.ts",
     "perf": "bun tools/perf/perf.ts"
   },
   "devDependencies": {

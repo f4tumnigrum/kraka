@@ -47,7 +47,6 @@ const nativeSchema = v.strictObject({
   roots: v.array(NativeRootTurnIdSchema),
   keep: v.number(),
 });
-export type RollbackNative = v.InferOutput<typeof nativeSchema>;
 const operationSchema = v.strictObject({
   actor: PrincipalIdSchema,
   device: DeviceIdSchema,

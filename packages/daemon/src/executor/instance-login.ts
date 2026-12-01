@@ -3,7 +3,7 @@ import {
   checkCommand,
   recordCommand,
   visibleRegistration,
-  type FirstSendContext,
+  type CommandContext,
   type EnvironmentStore,
   type LoginFlow,
   type ExecutorDriver,
@@ -352,7 +352,7 @@ export class LoginController {
     }
   }
   async command(
-    ctx: FirstSendContext,
+    ctx: CommandContext,
     session: LoginSession,
     req: LoginRequest,
   ): Promise<CommandReceipt> {

@@ -1,5 +1,4 @@
-import type { EnvironmentId, RouteCatalog, RouteId } from "@kraka/protocol";
-import type { DesktopBridge } from "./desktop";
+import type { EnvironmentId, RouteCatalog, RouteId, DesktopBridge } from "@kraka/protocol";
 
 type SavedRoute = RouteCatalog["environments"][number]["routes"][number];
 type Selection = { environmentId: EnvironmentId; routeId: RouteId };

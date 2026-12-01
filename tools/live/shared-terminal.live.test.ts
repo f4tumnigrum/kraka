@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { PermissionItem, TerminalGrid, TerminalSession } from "@kraka/protocol";
 import { connectGitClient } from "@kraka/cli-client";
 import type { TerminalUpdate } from "@kraka/client-runtime";
-import { accepted } from "../fixtures/common/first-send";
+import { accepted } from "../fixtures/common/writer-fixture";
 import { removeFixtureState } from "../fixtures/shared/replay-process";
 import { Journal } from "../fixtures/shared/journal";
 import {

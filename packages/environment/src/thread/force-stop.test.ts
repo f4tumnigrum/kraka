@@ -22,7 +22,7 @@ import { openStore, readRound, type EnvironmentStore } from "../store/store";
 import { ForceStops, type ForceReservation, type ProcessOwner } from "./force-stop";
 import { recordInputEvidence } from "./input-store";
 import { OrdinaryStops } from "./ordinary-stop";
-import { OwnedChild, type ChildBinding } from "../executor/process-owner";
+import { OwnedChild, type ChildBinding } from "../executor/executor-child";
 
 const instanceId = v.parse(ExecutorInstanceIdSchema, "instance");
 function fakeChild(pid: number) {

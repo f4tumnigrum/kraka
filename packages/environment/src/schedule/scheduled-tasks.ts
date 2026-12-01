@@ -34,8 +34,8 @@ import {
   WorktreeIdSchema,
 } from "@kraka/protocol";
 import * as v from "valibot";
-import { type FirstSendContext, type LocalActor, recordCommand } from "../store/command-receipts";
-import { acceptFirstInput } from "../thread/first-send";
+import { type CommandContext, type LocalActor, recordCommand } from "../store/command-receipts";
+import { acceptFirstInput } from "../thread/thread-commands";
 import {
   type EnvironmentStore,
   readProject,
@@ -464,7 +464,7 @@ export class ScheduledTasks {
    * moves, so the same command repeated after that still returns its first receipt.
    */
   private command(
-    context: FirstSendContext,
+    context: CommandContext,
     operation: Parameters<typeof recordCommand>[1],
     payload: unknown,
     task: ScheduledTask,
@@ -507,7 +507,7 @@ export class ScheduledTasks {
     return this.driver.choose(task.projectId, selection, task.creator)?.resolved ?? null;
   }
 
-  create(context: FirstSendContext, payload: Create): CommandReceipt {
+  create(context: CommandContext, payload: Create): CommandReceipt {
     const { actor, commandId } = context;
     let created = false;
     const receipt = recordCommand(
@@ -567,7 +567,7 @@ export class ScheduledTasks {
 
   /** Reads the task for a management command, or answers without a receipt when it cannot apply. */
   private manage<P extends { taskId: ScheduledTaskId }>(
-    context: FirstSendContext,
+    context: CommandContext,
     operation: (typeof REQUEST_METHODS)[
       | "editSchedule"
       | "pauseSchedule"
@@ -644,7 +644,7 @@ export class ScheduledTasks {
       },
     };
   }
-  edit(context: FirstSendContext, payload: Edit) {
+  edit(context: CommandContext, payload: Edit) {
     return this.manage(context, REQUEST_METHODS.editSchedule, payload, (stored, now) => {
       const moved = this.reschedule(stored, now, payload, context.actor);
       if ("kind" in moved) return moved;
@@ -662,13 +662,13 @@ export class ScheduledTasks {
       return { rule: moved.rule, task: { ...task, resolved } };
     });
   }
-  pause(context: FirstSendContext, payload: Versioned) {
+  pause(context: CommandContext, payload: Versioned) {
     return this.manage(context, REQUEST_METHODS.pauseSchedule, payload, ({ task, rule }) => ({
       rule,
       task: { ...task, enabled: false, nextDueAt: null },
     }));
   }
-  resume(context: FirstSendContext, payload: Resume) {
+  resume(context: CommandContext, payload: Resume) {
     return this.manage(context, REQUEST_METHODS.resumeSchedule, payload, (stored, now) => {
       const moved = this.reschedule(stored, now, payload, context.actor);
       if ("kind" in moved) return moved;
@@ -680,7 +680,7 @@ export class ScheduledTasks {
       return { rule, task: { ...task, enabled: true, nextDueAt: due } };
     });
   }
-  remove(context: FirstSendContext, payload: Versioned) {
+  remove(context: CommandContext, payload: Versioned) {
     return this.manage(context, REQUEST_METHODS.deleteSchedule, payload, ({ task, rule }) => ({
       rule,
       task: { ...task, state: "deleted", nextDueAt: null },

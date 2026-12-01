@@ -12,7 +12,7 @@ import {
   type PermissionMode,
 } from "@kraka/protocol";
 import { readManaged, readRound, readThread } from "@kraka/environment";
-import { accepted } from "../fixtures/common/first-send";
+import { accepted } from "../fixtures/common/writer-fixture";
 import {
   fixtureGit,
   id,

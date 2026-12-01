@@ -15,7 +15,7 @@ import {
 } from "@kraka/protocol";
 import { settingsSnapshot } from "../settings/setting-store";
 import { readProject } from "../store/store";
-import { recordCommand, reject, type FirstSendContext } from "../store/command-receipts";
+import { recordCommand, reject, type CommandContext } from "../store/command-receipts";
 import { REQUEST_METHODS } from "@kraka/protocol";
 import {
   commonDirectory,
@@ -57,7 +57,7 @@ export function writableDirectory(path: string) {
     return null;
   }
 }
-export function selectWorktreeBase(ctx: FirstSendContext, payload: Prepare) {
+export function selectWorktreeBase(ctx: CommandContext, payload: Prepare) {
   return recordCommand(
     ctx,
     REQUEST_METHODS.prepareWorktree,
@@ -144,7 +144,7 @@ function newWorkAddress(project: Project, source: WorktreeSource | null) {
   };
 }
 /** Record the source checkout for the next thread.start of this worktree ID. Nothing is claimed yet. */
-export function selectWorktreeSource(ctx: FirstSendContext, payload: PrepareFromCheckout) {
+export function selectWorktreeSource(ctx: CommandContext, payload: PrepareFromCheckout) {
   return recordCommand(
     ctx,
     REQUEST_METHODS.prepareWorktreeFromCheckout,
@@ -212,7 +212,7 @@ export function acceptIsolatedStart({
   worktreeId,
   selectedOrigin,
   transaction,
-}: FirstSendContext & {
+}: CommandContext & {
   project: Project;
   threadId: ThreadId;
   roundId: RoundId;

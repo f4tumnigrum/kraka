@@ -18,8 +18,11 @@ import {
 import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import * as v from "valibot";
-import { ActiveReleasePointerSchema, releaseDirectory } from "@kraka/environment";
-import { ReleaseVersionSchema } from "@kraka/protocol";
+import {
+  ReleaseVersionSchema,
+  ActiveReleasePointerSchema,
+  releaseDirectory,
+} from "@kraka/protocol";
 import { compileDaemon, daemonVersion } from "@kraka/daemon/build";
 import { repositoryRoot } from "../fixtures/shared/repository";
 

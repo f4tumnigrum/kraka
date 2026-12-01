@@ -1,5 +1,5 @@
-import { connectSavedRoute, type DesktopBridge } from "@kraka/client-runtime";
-import type { EnvironmentId, RouteId } from "@kraka/protocol";
+import { connectSavedRoute } from "@kraka/client-runtime";
+import type { EnvironmentId, RouteId, DesktopBridge } from "@kraka/protocol";
 import { readBrowserCatalog } from "./storage";
 
 /**

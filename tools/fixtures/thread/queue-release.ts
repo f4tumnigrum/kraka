@@ -13,7 +13,7 @@ import type { RouteDial } from "@kraka/client-runtime";
 import { openDeviceCredentials } from "@kraka/cli-client";
 import { SqliteThreadCache } from "@kraka/cli-client";
 import { utf8 } from "@kraka/protocol/utf8";
-import { accepted } from "../common/first-send";
+import { accepted } from "../common/writer-fixture";
 import {
   disposableRelease,
   type hostRelease,

@@ -24,10 +24,10 @@ import { openAccessHost } from "@kraka/daemon/testing";
 import { openReceiptReader } from "@kraka/environment";
 import {
   accepted,
-  startFirstSendFixture,
+  startWriterFixture,
   launchWriter,
   productRoot,
-} from "../fixtures/common/first-send";
+} from "../fixtures/common/writer-fixture";
 import { cli, idle, readClaim } from "../fixtures/worktree/isolated-start";
 import { git, seedGit } from "../fixtures/shared/seed-git";
 import { cliObserver } from "../fixtures/worktree/local-diff-cli";
@@ -106,7 +106,7 @@ async function prepare(dir: string, repo = seedGit(dir)) {
   if (!build.success) throw Error(build.logs.join("\n"));
   const completed = new Journal<Ended>();
   const probes = new Journal<{ directory: string; granularity: string }>();
-  const daemon = await startFirstSendFixture({
+  const daemon = await startWriterFixture({
     stateDir: state,
     projectDirectory: repo.path,
     adapter: "replay",

@@ -4,7 +4,7 @@ import type { TodoLedger } from "../thread/todo-ledger";
 import type { DiffCleanup } from "../checkpoint/diff-cleanup";
 import type { writerGitPaths } from "../git/private-git";
 import { schema, createServices, initializers } from "../store-features/composition";
-import { markStartupDetail } from "../checkpoint/capture-timing";
+import { markStartupDetail } from "./writer-startup-timing";
 import { WriterRecovery } from "./writer-recovery";
 import { ThreadJournal } from "../thread/thread-journal";
 import { Database } from "bun:sqlite";

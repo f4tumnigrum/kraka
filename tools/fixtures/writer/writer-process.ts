@@ -41,7 +41,7 @@ export function launchWriter(
       : point === "codex"
         ? [join(root, "tools/fixtures/writer/codex-writer.ts"), stateDir]
         : point
-          ? [join(root, "tools/fixtures/writer/first-send-writer.ts"), stateDir, root, point]
+          ? [join(root, "tools/fixtures/writer/replay-writer.ts"), stateDir, root, point]
           : [join(root, entry), "start", "--state-dir", stateDir, "--recording", recording];
   const existingState = existsSync(join(stateDir, "environment.sqlite"));
   const started = performance.now();

@@ -18,7 +18,7 @@ import {
 } from "@kraka/protocol";
 import { readThread } from "@kraka/environment";
 import { ThreadReplica } from "@kraka/client-runtime";
-import { accepted } from "../fixtures/common/first-send";
+import { accepted } from "../fixtures/common/writer-fixture";
 import { openLocalInputs } from "@kraka/client-runtime/sqlite";
 import type { OutboxConnection } from "@kraka/client-runtime";
 import { id, toolScenario, type ToolScenario } from "../fixtures/executor/executor-tools-scenario";

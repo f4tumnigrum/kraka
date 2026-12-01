@@ -14,8 +14,8 @@ import { SqliteThreadCache } from "@kraka/cli-client";
 import { startPairedProject } from "../common/paired-project";
 import { connectReplica } from "../common/thread-resume";
 import { codexFixture } from "./codex-turn";
-import { connectFirstSend } from "../common/first-send-client";
-import { accepted, launchWriter, productRoot } from "../common/first-send";
+import { connectLocalOwner } from "../common/local-owner-client";
+import { accepted, launchWriter, productRoot } from "../common/writer-fixture";
 import { dispatchObservationMs } from "../common/observation";
 import { Journal } from "../shared/journal";
 import { within, withState } from "../shared/replay-process";
@@ -274,7 +274,7 @@ async function setup(
       clean.push(next.stop);
       const { publication: instance } = await next.ready();
       endpoint = instance.endpoint;
-      client = await connectFirstSend(state, instance, (e) => updates.push(e));
+      client = await connectLocalOwner(state, instance, (e) => updates.push(e));
       clean.push(client.close);
       return next.started;
     }

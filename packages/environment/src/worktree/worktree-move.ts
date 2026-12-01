@@ -21,7 +21,7 @@ import {
   type WorkspaceMoveRequest,
   type WorkspaceMoveStatus,
 } from "@kraka/protocol";
-import { recordCommand, type FirstSendContext, type LocalActor } from "../store/command-receipts";
+import { recordCommand, type CommandContext, type LocalActor } from "../store/command-receipts";
 import { ExecutorBindingSchema, replaceBinding, savedBinding } from "../executor/executor-bindings";
 import { readProject, readThread, type EnvironmentStore } from "../store/store";
 import { nextVersion, threadRounds } from "../thread/input-store";
@@ -117,7 +117,7 @@ export function moveExecutorCheckout({
   source,
   worktreeId,
   branch,
-}: FirstSendContext & WorkspaceMoveRequest): CommandReceipt {
+}: CommandContext & WorkspaceMoveRequest): CommandReceipt {
   const { db, writer } = transaction,
     operation = REQUEST_METHODS.moveCheckout,
     target = { kind: "thread" as const, threadId },

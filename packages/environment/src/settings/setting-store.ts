@@ -31,7 +31,7 @@ import {
   type SettingRow,
 } from "@kraka/protocol";
 import { type EnvironmentStore, readProject, readThread } from "../store/store";
-import { type FirstSendContext, recordCommand, reject } from "../store/command-receipts";
+import { type CommandContext, recordCommand, reject } from "../store/command-receipts";
 import { physicalDirectory } from "../project/project-directory";
 import { readManaged, registeredRoot } from "../worktree/worktree-storage";
 import { applySettingWrite, readSetting, type SettingsSnapshot } from "./settings";
@@ -273,7 +273,7 @@ export function watchSettingFile(store: EnvironmentStore, checkout: Checkout) {
 }
 
 export function settingCommand(
-  ctx: FirstSendContext,
+  ctx: CommandContext,
   method: "settings.read" | "settings.write",
   payload: unknown,
 ): CommandReceipt {

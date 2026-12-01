@@ -31,7 +31,8 @@ import {
 import type { AdapterCallResult, InstanceServiceResult } from "./adapter-contract";
 import type { LocalActor } from "../store/command-receipts";
 import type { FrozenDelivery } from "./executor-records";
-import { registerProject, renameThread } from "../thread/first-send";
+import { renameThread } from "../thread/thread-commands";
+import { registerProject } from "../project/project-register-command";
 import { openStore, readThread, type EnvironmentStore } from "../store/store";
 import { SessionBindings } from "../session/session-binding";
 import { HandoffDeliveries } from "../session/session-delivery";

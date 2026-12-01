@@ -8,7 +8,7 @@ import { beforeAll, afterAll, expect, test } from "bun:test";
 import { mkdtemp, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { accepted } from "../fixtures/common/first-send";
+import { accepted } from "../fixtures/common/writer-fixture";
 import { hostRelease } from "../fixtures/common/installed";
 import { buildPiPeer } from "@kraka/adapter-pi/testing";
 import { withInstalledPi } from "../fixtures/pi/pi-installed";

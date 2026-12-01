@@ -22,7 +22,7 @@ import {
   type RequestResult,
   type WorkspaceTarget,
 } from "@kraka/protocol";
-import { registerProject } from "../thread/first-send";
+import { registerProject } from "./project-register-command";
 import { openStore } from "../store/store";
 import {
   locateInRoot,

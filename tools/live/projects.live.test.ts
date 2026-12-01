@@ -30,8 +30,8 @@ import {
   transitionWorktree,
 } from "@kraka/environment";
 import { nativeBrowserSkipReason } from "../fixtures/shared/browser-selection";
-import { accepted } from "../fixtures/common/first-send";
-import { finishedCapture } from "../fixtures/common/first-send-client";
+import { accepted } from "../fixtures/common/writer-fixture";
+import { finishedCapture } from "../fixtures/common/local-owner-client";
 import { idle, peer, readClaim } from "../fixtures/worktree/isolated-start";
 import { git } from "../fixtures/shared/seed-git";
 import {

@@ -955,5 +955,3 @@ export function createCodexAdapter(
     },
   };
 }
-
-export type CodexAdapterFactory = typeof createCodexAdapter;

@@ -8,8 +8,8 @@ import {
 } from "@kraka/environment";
 import type { ExecutorTurnUpdate, ThreadId } from "@kraka/protocol";
 import { buildPeer } from "../codex/codex-turn";
-import { accepted, configureLocalOwner, productRoot } from "../common/first-send";
-import { connectFirstSend } from "../common/first-send-client";
+import { accepted, configureLocalOwner, productRoot } from "../common/writer-fixture";
+import { connectLocalOwner } from "../common/local-owner-client";
 import { refreshExecutor } from "../common/refresh-executor";
 import { captureStderr, terminate, within, withState } from "../shared/replay-process";
 import { fixture } from "../replay/replay-launch";
@@ -156,7 +156,7 @@ async function setup(dir: string, rate: number, mode: Mode) {
     clean.push(writer.stop);
     const instance = await writer.ready();
     const connect = async () => {
-      const client = await connectFirstSend(state, instance, (e) => updates.push(e));
+      const client = await connectLocalOwner(state, instance, (e) => updates.push(e));
       clean.push(() => client.close());
       return client;
     };
@@ -202,7 +202,7 @@ async function setup(dir: string, rate: number, mode: Mode) {
     accepted(
       (
         await refreshExecutor({ projectId: project.id, instanceId }, () =>
-          connectFirstSend(state, instance),
+          connectLocalOwner(state, instance),
         )
       ).receipt,
       "executorRefreshed",

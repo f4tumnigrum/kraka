@@ -21,8 +21,8 @@ import {
   accepted,
   configureLocalOwner,
   productRoot,
-  startFirstSendFixture,
-} from "../common/first-send";
+  startWriterFixture,
+} from "../common/writer-fixture";
 import { startForgeFixture } from "../shared/forge";
 import { issuePeer, type PeerRepository } from "../shared/forge-issue-peer";
 import { git, seedGit } from "../shared/seed-git";
@@ -133,7 +133,7 @@ async function open(dir: string, repositories: PeerRepository[], single: boolean
     });
     if (!built.success) throw Error(built.logs.join("\n"));
     const completed = new Journal<{ roundId: string; threadId: string }>();
-    const daemon = await startFirstSendFixture({
+    const daemon = await startWriterFixture({
       stateDir: state,
       projectDirectory: a.path,
       adapter: "replay",

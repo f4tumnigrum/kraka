@@ -10,7 +10,7 @@ import { certificate } from "../fixtures/shared/browser-cert";
 import { currentFootprint, noChildren } from "./measure-replay";
 import { within, withState, terminate } from "../fixtures/shared/replay-process";
 import { connectDevice, commandId } from "../fixtures/common/paired-project";
-import { startFirstSendFixture, accepted } from "../fixtures/common/first-send";
+import { startWriterFixture, accepted } from "../fixtures/common/writer-fixture";
 import { entry } from "../fixtures/replay/replay-launch";
 
 export function tlsDial(ca: string, starts: Map<string, number>): RouteDial {
@@ -195,7 +195,7 @@ async function rename(base: ReportBase, root: string, nextBlock: () => Promise<v
   await withState(async (dir) => {
     const tls = await certificate(dir),
       state = join(dir, "writer");
-    const seed = await startFirstSendFixture({
+    const seed = await startWriterFixture({
       stateDir: state,
       projectDirectory: join(dir, "project"),
       root,

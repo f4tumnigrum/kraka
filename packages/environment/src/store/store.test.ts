@@ -13,9 +13,10 @@ import {
   NativeSessionIdSchema,
   ExecutorInstanceIdSchema,
 } from "@kraka/protocol";
-import { openWriter, confirmWriter } from "../store/writer";
-import { openStore, readReceipt, readThread, readRound, readMessage } from "../store/store";
-import { acceptFirstInput, registerProject } from "./first-send";
+import { openWriter, confirmWriter } from "./writer";
+import { openStore, readReceipt, readThread, readRound, readMessage } from "./store";
+import { acceptFirstInput } from "../thread/thread-commands";
+import { registerProject } from "../project/project-register-command";
 import { removeFixtureState } from "../../../../tools/fixtures/shared/replay-process";
 import { settled } from "../../../../tools/fixtures/shared/settled";
 

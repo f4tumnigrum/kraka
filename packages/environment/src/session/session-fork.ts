@@ -9,7 +9,7 @@ import {
   type ThreadId,
   type WorkRelationship,
 } from "@kraka/protocol";
-import { type FirstSendContext, recordCommand, reject } from "../store/command-receipts";
+import { type CommandContext, recordCommand, reject } from "../store/command-receipts";
 import { type EnvironmentStore, readProject, readRound, readThread } from "../store/store";
 
 export function pendingFork(store: EnvironmentStore, threadId: ThreadId) {
@@ -23,7 +23,7 @@ export function reservedForkRound(store: EnvironmentStore, threadId: ThreadId) {
   return saved && !readRound(store.db, saved.firstRoundId) ? saved.firstRoundId : null;
 }
 export function forkAtRound(
-  ctx: FirstSendContext,
+  ctx: CommandContext,
   payload: Extract<SignedRequest, { method: "thread.fork" }>["payload"],
 ) {
   const { transaction: store, actor, commandId } = ctx;
@@ -87,7 +87,7 @@ export function forkAtRound(
     ["thread.view"],
   );
 }
-export function readForkRelationships(ctx: FirstSendContext, threadId: ThreadId) {
+export function readForkRelationships(ctx: CommandContext, threadId: ThreadId) {
   const canRead = (id: ThreadId) =>
     ctx.actor.environmentId === ctx.transaction.writer.environmentId &&
     ctx.actor.allows("thread.view", { kind: "thread", threadId: id });

@@ -10,7 +10,7 @@ import { test, expect } from "bun:test";
 import { readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { patchCase, finished } from "../fixtures/worktree/round-patch";
-import { accepted } from "../fixtures/common/first-send";
+import { accepted } from "../fixtures/common/writer-fixture";
 import { git } from "../fixtures/shared/seed-git";
 import { twoTurns, readPart, resume, settled, ledger } from "../fixtures/worktree/rollback";
 import { readThread, openReceiptReader } from "@kraka/environment";

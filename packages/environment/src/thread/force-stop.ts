@@ -16,11 +16,11 @@ import {
   type StopResult,
   type ThreadId,
 } from "@kraka/protocol";
-import { recordCommand, type FirstSendContext, type LocalActor } from "../store/command-receipts";
+import { recordCommand, type CommandContext, type LocalActor } from "../store/command-receipts";
 import { savedBinding, type ExecutorBinding } from "../executor/executor-bindings";
 import { readRound, type EnvironmentStore } from "../store/store";
 import { frozenInput, recordInputEvidence } from "./input-store";
-import type { ChildIdentity, ForceAction, ForceDisposition } from "../executor/process-owner";
+import type { ChildIdentity, ForceAction, ForceDisposition } from "../executor/executor-child";
 
 type ForceRequest = Extract<SignedRequest, { method: "round.forceStop" | "round.forceStopStatus" }>;
 export type ForceStopCommand = {
@@ -212,7 +212,7 @@ export class ForceStops {
     this.active.set(dispatchId, work);
     void work.catch(() => {}).finally(() => this.active.delete(dispatchId));
   }
-  command(ctx: FirstSendContext, cmd: ForceStopCommand): CommandReceipt {
+  command(ctx: CommandContext, cmd: ForceStopCommand): CommandReceipt {
     const { threadId } = cmd.payload,
       target = { kind: "thread" as const, threadId };
     const reject = (

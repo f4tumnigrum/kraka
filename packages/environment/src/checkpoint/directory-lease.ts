@@ -1,9 +1,5 @@
-import {
-  observeCaptureGit,
-  recordWorkerGit,
-  recordCaptureWait,
-  type GitStep,
-} from "./capture-timing";
+import { observeCaptureGit, recordCaptureWait } from "./capture-timing";
+import { recordWorkerGit, type GitStep } from "../git/git-timing";
 import { privateHooks } from "../git/private-git";
 import { Database } from "bun:sqlite";
 import { mkdirSync, writeFileSync } from "node:fs";

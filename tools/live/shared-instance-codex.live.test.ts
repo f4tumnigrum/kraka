@@ -1,7 +1,7 @@
 // Live cases 1; required groups ["1."]
 // Live shell bash
 import { expect, test } from "bun:test";
-import { accepted } from "../fixtures/common/first-send";
+import { accepted } from "../fixtures/common/writer-fixture";
 import { patchCase } from "../fixtures/worktree/round-patch";
 import { dispatchObservationMs } from "../fixtures/common/observation";
 

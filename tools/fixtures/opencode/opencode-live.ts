@@ -11,7 +11,7 @@ import { openDeviceCredentials } from "@kraka/cli-client";
 import { SqliteThreadCache } from "@kraka/cli-client";
 import { browserSocketFactory } from "@kraka/browser-host/testing";
 import { connectReplica } from "../common/thread-resume";
-import { accepted } from "../common/first-send";
+import { accepted } from "../common/writer-fixture";
 import { connectDevice, commandId } from "../common/paired-project";
 import { Journal } from "../shared/journal";
 import { startInstalled, pairingRecord, runIdentity, disposableRelease } from "../common/installed";

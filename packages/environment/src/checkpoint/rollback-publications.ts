@@ -11,12 +11,6 @@ import {
 import { PublicationBookSchema, sameForgeRepository } from "../forge/forge";
 import type { LocalActor } from "../store/command-receipts";
 
-export const publicationTables = `
-CREATE TABLE IF NOT EXISTS publication_books (operation TEXT PRIMARY KEY, book TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS publication_step_history (environment TEXT NOT NULL, thread TEXT NOT NULL, round TEXT NOT NULL, operation TEXT NOT NULL, attempt TEXT NOT NULL, step TEXT NOT NULL, proof TEXT NOT NULL, PRIMARY KEY(operation,attempt,step));
-CREATE INDEX IF NOT EXISTS publication_round ON publication_step_history(environment,thread,round);
-CREATE TABLE IF NOT EXISTS publication_repository_readers (principal TEXT NOT NULL,project TEXT NOT NULL,repository TEXT NOT NULL,PRIMARY KEY(principal,project,repository));
-`;
 type Effect = NonNullable<RollbackProgress["externalEffects"]>[number];
 export function publicationEffects(
   db: Database,

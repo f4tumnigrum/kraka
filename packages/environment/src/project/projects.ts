@@ -30,7 +30,7 @@ import {
 import {
   recordCommand,
   reject,
-  type FirstSendContext,
+  type CommandContext,
   type LocalActor,
 } from "../store/command-receipts";
 import { readProject, type EnvironmentStore } from "../store/store";
@@ -244,7 +244,7 @@ export class ProjectCreations {
   }
   /** Sync operations commit their only record inside the command's receipt transaction. */
   private record(
-    ctx: FirstSendContext,
+    ctx: CommandContext,
     operation: ProjectCreation["operation"],
     state: ProjectCreationState,
     clone: Row["clone"] = null,
@@ -265,7 +265,7 @@ export class ProjectCreations {
   }
 
   /** The environment's single Scratch project. Starting a thread in it allocates that thread's own directory. */
-  scratch(ctx: FirstSendContext) {
+  scratch(ctx: CommandContext) {
     return recordCommand(ctx, REQUEST_METHODS.openScratchProject, {}, this.target, () => ({
       kind: "projectRegistered",
       project: scratchProject(this.store.db, this.store.writer),
@@ -290,7 +290,7 @@ export class ProjectCreations {
   }
 
   /** Runs `git init` only where no repository contains the root. An existing repository is left as it is. */
-  initialize(ctx: FirstSendContext, p: Payload<"project.initialize">) {
+  initialize(ctx: CommandContext, p: Payload<"project.initialize">) {
     return recordCommand(ctx, REQUEST_METHODS.initializeProject, p, this.target, () => {
       const { db, writer } = this.store;
       if (this.load(ctx.commandId)) return reject(ctx.commandId, "idConflict");
@@ -327,7 +327,7 @@ export class ProjectCreations {
   }
 
   /** Creates `<parent>/<name>` with the starter files and registers it, or refuses before writing anything. */
-  create(ctx: FirstSendContext, p: Payload<"project.create">) {
+  create(ctx: CommandContext, p: Payload<"project.create">) {
     return recordCommand(ctx, REQUEST_METHODS.createProject, p, this.target, () => {
       if (this.load(ctx.commandId)) return reject(ctx.commandId, "idConflict");
       const fail = (
@@ -412,7 +412,7 @@ export class ProjectCreations {
       );
     return reusable ? ("leftover" as const) : ("occupied" as const);
   }
-  clone(ctx: FirstSendContext, p: Payload<"project.clone">) {
+  clone(ctx: CommandContext, p: Payload<"project.clone">) {
     const receipt = recordCommand(ctx, REQUEST_METHODS.cloneProject, p, this.target, () => {
       if (this.load(ctx.commandId)) return reject(ctx.commandId, "idConflict");
       const fail = (reason: ProjectCreationFailure) =>
@@ -695,7 +695,7 @@ export class ProjectCreations {
     if (registered) this.hook?.("registered", row.creation);
   }
 
-  cancel(ctx: FirstSendContext, p: Payload<"project.cancelCreation">) {
+  cancel(ctx: CommandContext, p: Payload<"project.cancelCreation">) {
     const accepted: { row?: Row } = {};
     const receipt = recordCommand(
       ctx,

@@ -36,7 +36,7 @@ import { browserAssets } from "@kraka/daemon/testing";
 import { executorPublicKey } from "@kraka/daemon/testing";
 import { PREVIEW_BROWSER_SHUTDOWN_MS } from "@kraka/daemon/testing";
 import { standInEntries } from "@kraka/daemon/testing";
-import { accepted } from "../common/first-send";
+import { accepted } from "../common/writer-fixture";
 import {
   installedDirectory,
   ownerPrompt,

@@ -28,10 +28,6 @@ import { claudeHistoryUnscoped, discoverClaudeHistory } from "./history";
 import { claudeAuthentication, claudeModels, claudeQuota } from "./instance-services";
 import sdk from "../node_modules/@anthropic-ai/claude-agent-sdk/package.json";
 export { ClaudeCodeSessionHandle } from "./session";
-export type ClaudeCodeAdapterFactory = () => ProviderAdapter<
-  "claude-code",
-  ClaudeCodeSessionHandle
->;
 type Instance = AdapterInstance<"claude-code">;
 type Session = AdapterSession<"claude-code", ClaudeCodeSessionHandle>;
 export type ClaudeLaunch = {

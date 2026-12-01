@@ -63,7 +63,7 @@ export interface LinkLauncher {
 /** Platform-specific ports only. Connection supervision and message handling live elsewhere. */
 export interface ClientPlatformCapabilities {
   target: ClientRuntimeTarget;
-  desktop?: import("./desktop").DesktopBridge;
+  desktop?: import("@kraka/protocol").DesktopBridge;
   state: LocalStateStore;
   deviceSettings: DeviceSettingsStore;
   credentials: DeviceCredentialProvider;

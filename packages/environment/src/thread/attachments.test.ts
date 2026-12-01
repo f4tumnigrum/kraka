@@ -14,7 +14,8 @@ import {
 } from "@kraka/protocol";
 import { openWriter } from "../store/writer";
 import { openStore, readMessage, readReceipt, readThread } from "../store/store";
-import { acceptFirstInput, registerProject } from "./first-send";
+import { acceptFirstInput } from "./thread-commands";
+import { registerProject } from "../project/project-register-command";
 import { applyInputCommand } from "./input-command";
 import { ownerForUpload } from "./attachments";
 import { removeFixtureState } from "../../../../tools/fixtures/shared/replay-process";

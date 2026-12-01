@@ -15,7 +15,7 @@ import {
   commandId,
   type Client,
 } from "../common/paired-project";
-import { accepted, productRoot } from "../common/first-send";
+import { accepted, productRoot } from "../common/writer-fixture";
 import { terminate, within } from "../shared/replay-process";
 import type { Stage } from "./case-stages";
 import { standInEntries } from "@kraka/daemon/testing";

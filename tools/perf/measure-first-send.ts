@@ -21,8 +21,8 @@ import {
   PrincipalIdSchema,
 } from "@kraka/protocol";
 import * as v from "valibot";
-import { accepted, startFirstSendFixture, waitFile } from "../fixtures/common/first-send";
-import { connectFirstSend, fixtureActor } from "../fixtures/common/first-send-client";
+import { accepted, startWriterFixture, waitFile } from "../fixtures/common/writer-fixture";
+import { connectLocalOwner, fixtureActor } from "../fixtures/common/local-owner-client";
 import { withState } from "../fixtures/shared/replay-process";
 import { fixture } from "../fixtures/replay/replay-launch";
 import { currentFootprint, noChildren } from "./measure-replay";
@@ -31,7 +31,7 @@ import { buildPeer, codexFixture } from "../fixtures/codex/codex-turn";
 import type { Unit } from "./perf-catalog";
 import { perfSourcePresent } from "./perf-sources";
 
-type Fixture = Awaited<ReturnType<typeof startFirstSendFixture>>;
+type Fixture = Awaited<ReturnType<typeof startWriterFixture>>;
 const options = (dir: string, root: string) => ({
   stateDir: join(dir, "state"),
   projectDirectory: join(dir, "project"),
@@ -186,7 +186,7 @@ async function restart(base: ReportBase, root: string, nextBlock: () => Promise<
   for (const size of [20, 1000])
     await withState(async (dir) => {
       const opts = options(dir, root),
-        seed = await startFirstSendFixture(opts);
+        seed = await startWriterFixture(opts);
       try {
         for (let i = 0; i < size; i++) {
           accepted((await seed.send()).receipt, "threadStarted");
@@ -199,7 +199,7 @@ async function restart(base: ReportBase, root: string, nextBlock: () => Promise<
       const series = size === 20 ? "small" : "large",
         times: number[] = [];
       for (let i = 0; i < 10; i++) {
-        const f = await startFirstSendFixture(opts);
+        const f = await startWriterFixture(opts);
         const elapsed = performance.now() - f.started;
         try {
           const db = openReceiptReader(opts.stateDir);
@@ -233,7 +233,7 @@ async function restart(base: ReportBase, root: string, nextBlock: () => Promise<
   for (let i = 0; i < 5; i++) {
     await withState(async (dir) => {
       const opts = options(dir, root),
-        f = await startFirstSendFixture({ ...opts, point: "externalWrite" });
+        f = await startWriterFixture({ ...opts, point: "externalWrite" });
       let ids: ReturnType<typeof accepted<"threadStarted">>;
       try {
         ids = accepted((await f.send()).receipt, "threadStarted");
@@ -242,7 +242,7 @@ async function restart(base: ReportBase, root: string, nextBlock: () => Promise<
       } finally {
         await f.close();
       }
-      const next = await startFirstSendFixture(opts);
+      const next = await startWriterFixture(opts);
       try {
         const db = openReceiptReader(opts.stateDir);
         try {
@@ -353,13 +353,13 @@ async function rename(base: ReportBase, root: string, nextBlock: () => Promise<v
   base.actual = counts;
   await withState(async (dir) => {
     const opts = options(dir, root),
-      f = await startFirstSendFixture(opts);
+      f = await startWriterFixture(opts);
     const clients = [f.client],
       seen = new Map<string, { title: string; receipt: CommandReceipt }>();
     let number = 0;
     try {
       const { threadId } = accepted((await f.send()).receipt, "threadStarted");
-      for (let i = 1; i < 8; i++) clients.push(await connectFirstSend(opts.stateDir, f.instance));
+      for (let i = 1; i < 8; i++) clients.push(await connectLocalOwner(opts.stateDir, f.instance));
       async function series(
         client: typeof f.client,
         tag: "single" | "eight",
@@ -479,7 +479,7 @@ async function growth(base: ReportBase, root: string, nextBlock: () => Promise<v
           )
           .join("\n") + "\n";
       writeFileSync(recording, content);
-      const f = await startFirstSendFixture({ ...opts, recording });
+      const f = await startWriterFixture({ ...opts, recording });
       const dbFile = join(opts.stateDir, "environment.sqlite"),
         db = new Database(dbFile, { strict: true });
       let threadId = "",

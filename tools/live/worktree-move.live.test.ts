@@ -13,7 +13,7 @@ import {
   type WorkspaceMove,
 } from "@kraka/protocol";
 import { hashId, readManaged, readRound, readThread, savedBinding } from "@kraka/environment";
-import { accepted } from "../fixtures/common/first-send";
+import { accepted } from "../fixtures/common/writer-fixture";
 import {
   fixtureGit as git,
   id,

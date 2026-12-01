@@ -15,11 +15,6 @@ export function editRolledBackPrompt(
     return null;
   return outbox.saveDraft(scope, draft.text, draft);
 }
-export function fileRestoreMessage(progress: import("@kraka/protocol").RollbackProgress) {
-  return progress.files.kind === "failed" && progress.files.reason === "sharedWorkspace"
-    ? "File restore requires an isolated checkout. Release the other writer, then retry files."
-    : null;
-}
 export function rollbackEffectsLabel(progress: import("@kraka/protocol").RollbackProgress) {
   return progress.externalEffects === undefined
     ? "external effects not recorded"

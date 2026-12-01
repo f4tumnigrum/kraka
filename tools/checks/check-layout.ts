@@ -193,7 +193,6 @@ export const packageLayouts: readonly PackageLayout[] = [
       "platform.ts",
       "saved-route.ts",
       "session.ts",
-      "settings.ts",
       "storage.ts",
       "terminal.ts",
       "thread-list.ts",
@@ -205,8 +204,8 @@ export const packageLayouts: readonly PackageLayout[] = [
   {
     package: "cli-client",
     rootFiles: [
+      "command-client.ts",
       "desktop-open.ts",
-      "first-send.ts",
       "git-client.ts",
       "identity.ts",
       "index.ts",
@@ -231,7 +230,6 @@ export const packageLayouts: readonly PackageLayout[] = [
     rootFiles: [
       "attention.ts",
       "capture-range.ts",
-      "desktop.ts",
       "git-observations.ts",
       "index.ts",
       "list-connection.ts",
@@ -281,11 +279,11 @@ export const packageLayouts: readonly PackageLayout[] = [
   {
     package: "desktop",
     // preload.js, thread.html and thread.js are the window's side of the application. build.ts
-    // bundles the first and copies the other two.
+    // bundles the first and copies the other two. There is no src/index.ts: the package is the
+    // Electron main program (main.ts), and what tests need of it leaves through ./testing.
     rootFiles: [
       "bridge.test.ts",
       "bridge.ts",
-      "index.ts",
       "instance.ts",
       "main.ts",
       "open-receiver.test.ts",

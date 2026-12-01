@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { type CheckpointCapture, type Round, type CaptureId, type ThreadId } from "@kraka/protocol";
 import { openReceiptReader } from "@kraka/environment";
 import { CaptureBarriers, runCodexCase } from "../codex/codex-resume";
-import { accepted, productRoot } from "../common/first-send";
+import { accepted, productRoot } from "../common/writer-fixture";
 import { git } from "../shared/seed-git";
 import { dispatchObservationMs } from "../common/observation";
 export type PatchHost = Parameters<Parameters<typeof runCodexCase>[1]>[0];

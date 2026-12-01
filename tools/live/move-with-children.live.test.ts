@@ -4,7 +4,7 @@ import { join } from "node:path";
 import * as v from "valibot";
 import { DelegatedChildRecordSchema } from "@kraka/protocol";
 import { readRound, readThread } from "@kraka/environment";
-import { accepted } from "../fixtures/common/first-send";
+import { accepted } from "../fixtures/common/writer-fixture";
 import { id, toolScenario } from "../fixtures/executor/executor-tools-scenario";
 import { sealObservationMs } from "../fixtures/common/observation";
 

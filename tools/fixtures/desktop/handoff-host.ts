@@ -26,7 +26,7 @@ import {
   approve,
 } from "../common/paired-project";
 import { buildPeer } from "../codex/codex-turn";
-import { accepted, productRoot } from "../common/first-send";
+import { accepted, productRoot } from "../common/writer-fixture";
 import { dispatchObservationMs } from "../common/observation";
 import { Journal } from "../shared/journal";
 import { captureStderr, terminate } from "../shared/replay-process";

@@ -7,7 +7,7 @@
 // ]
 import { test, expect } from "bun:test";
 import { loginCase } from "../fixtures/executor/instance-login";
-import { accepted } from "../fixtures/common/first-send";
+import { accepted } from "../fixtures/common/writer-fixture";
 import { within } from "../fixtures/shared/replay-process";
 import { sampleRequest } from "../fixtures/replay/replay-launch";
 

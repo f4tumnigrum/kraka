@@ -12,7 +12,6 @@
     "role": "desktop"
   },
   "exports": {
-    ".": "./src/index.ts",
     "./testing": "./testing/index.ts"
   },
   "scripts": {

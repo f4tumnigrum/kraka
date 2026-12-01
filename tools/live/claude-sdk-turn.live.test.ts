@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { installArtifact } from "../release/package-release";
 import { hostRelease } from "../fixtures/common/installed";
 import { installedClaude } from "../fixtures/claude/claude-installed";
-import { accepted } from "../fixtures/common/first-send";
+import { accepted } from "../fixtures/common/writer-fixture";
 import { git } from "../fixtures/shared/seed-git";
 import { removeFixtureState } from "../fixtures/shared/replay-process";
 import { dispatchObservationMs } from "../fixtures/common/observation";

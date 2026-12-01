@@ -218,4 +218,3 @@ export function createPiAdapter(
     },
   };
 }
-export type PiAdapterFactory = typeof createPiAdapter;

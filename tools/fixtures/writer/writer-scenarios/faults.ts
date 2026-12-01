@@ -56,7 +56,7 @@ export const faults: Scenario = ({ state, root, point, adapter }) => {
         const peer = Bun.spawnSync(
           [
             process.execPath,
-            join(root, "tools/fixtures/writer/first-send-peer.ts"),
+            join(root, "tools/fixtures/writer/replay-peer.ts"),
             join(state, `peer-${command.deliveryId}`),
             root,
           ],

@@ -26,7 +26,7 @@ import {
 } from "@kraka/protocol";
 import { verifyP256 } from "@kraka/protocol/web-crypto";
 import { startPairedProject, type Client } from "./paired-project";
-import { startFirstSendFixture, productRoot } from "./first-send";
+import { startWriterFixture, productRoot } from "./writer-fixture";
 import { within, withState } from "../shared/replay-process";
 import type { SearchControl } from "./thread-search-controls";
 
@@ -356,7 +356,7 @@ async function setup(
   const stateDir = join(pairing.stateDir, "host");
   const pending = new Map<string, ReturnType<typeof Promise.withResolvers<unknown>>>();
   const launch = () =>
-    startFirstSendFixture({
+    startWriterFixture({
       stateDir,
       projectDirectory: join(dir, "work"),
       adapter: "replay",

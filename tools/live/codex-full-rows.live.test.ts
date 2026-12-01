@@ -9,7 +9,7 @@ import * as v from "valibot";
 import { AttachmentIdSchema, EXECUTOR_TOOL_METHODS } from "@kraka/protocol";
 import { fullActions } from "../fixtures/codex/codex-adapter-site";
 import { sessionDevice, shareInstance } from "../fixtures/codex/codex-session-actions";
-import { accepted } from "../fixtures/common/first-send";
+import { accepted } from "../fixtures/common/writer-fixture";
 import { patchCase } from "../fixtures/worktree/round-patch";
 
 const text = (value: string) => ({ text: value, attachments: [], references: [] });

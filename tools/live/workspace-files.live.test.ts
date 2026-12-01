@@ -35,8 +35,8 @@ import {
   accepted,
   configureLocalOwner,
   productRoot,
-  startFirstSendFixture,
-} from "../fixtures/common/first-send";
+  startWriterFixture,
+} from "../fixtures/common/writer-fixture";
 import { readClaim } from "../fixtures/worktree/isolated-start";
 import { git, seedGit } from "../fixtures/shared/seed-git";
 import { withState, within } from "../fixtures/shared/replay-process";
@@ -133,7 +133,7 @@ async function prepare(dir: string) {
       naming: "s58-client.js",
     });
     if (!build.success) throw Error(build.logs.join("\n"));
-    const daemon = await startFirstSendFixture({
+    const daemon = await startWriterFixture({
       stateDir: state,
       projectDirectory: repo.path,
       adapter: "replay",

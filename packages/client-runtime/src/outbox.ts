@@ -43,7 +43,6 @@ const scopeSchema = v.strictObject({
 export type InputScope = v.InferOutput<typeof scopeSchema>;
 const uuid = v.pipe(v.string(), v.uuid(), v.regex(/-4[0-9a-f]{3}-[89ab]/i));
 const draft = v.strictObject({ revision: uuid, content: InputContentSchema });
-export type Draft = v.InferOutput<typeof draft>;
 const editBase = {
   environmentId: EnvironmentIdSchema,
   threadId: ThreadIdSchema,

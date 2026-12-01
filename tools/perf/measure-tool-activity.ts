@@ -1,7 +1,7 @@
 import { openReceiptReader } from "@kraka/environment";
 import { decodeFrame, type SyncCursor } from "@kraka/protocol";
 import { utf8 } from "@kraka/protocol/utf8";
-import { accepted } from "../fixtures/common/first-send";
+import { accepted } from "../fixtures/common/writer-fixture";
 import { threadFixture } from "../fixtures/common/thread-resume";
 import { expand, installedTool, toolFact } from "../fixtures/thread/tool-activity";
 import type { ReportBase } from "./perf";
