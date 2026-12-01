@@ -18,6 +18,7 @@ import { forgePullSchemas } from "./forge-pulls";
 import { forgeReviewSchemas } from "./forge-review";
 import { forgeWatchSchemas } from "./forge-watch";
 import { gitBranchSchemas } from "./git-branches";
+import { gitTypeSchemas } from "./git-types";
 import { handoffSchemas } from "./handoffs";
 import { handshakeSchemas } from "./handshake";
 import { idSchemas } from "./ids";
@@ -101,6 +102,7 @@ export const protocolSchemas: SchemaTable = {
     forgeReviewSchemas,
     forgeWatchSchemas,
     gitBranchSchemas,
+    gitTypeSchemas,
     handoffSchemas,
     handshakeSchemas,
     idSchemas,

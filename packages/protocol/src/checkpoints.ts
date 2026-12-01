@@ -238,7 +238,6 @@ export const RollbackProgressSchema = v.union([
 ]);
 export type RollbackProgress = v.InferOutput<typeof RollbackProgressSchema>;
 export const checkpointSchemas = {
-  GitObjectId: GitObjectIdSchema,
   FileOwnership: FileOwnershipSchema,
   FileChange: FileChangeSchema,
   ChangeSummary: ChangeSummarySchema,
