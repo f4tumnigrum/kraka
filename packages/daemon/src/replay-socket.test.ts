@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { createReplayAdapter, parseReplayRecording } from "@kraka/adapter-replay";
 import type { CloseReason } from "@kraka/environment";
 import sample from "../../../fixtures/executors/codex/basic-turn.jsonl" with { type: "text" };
-import { listenReplay } from "./index";
+import { listenReplay } from "./commands/replay";
 
 test("a second socket message cancels the accepted run while its native start is pending", async () => {
   const recording = parseReplayRecording(sample);
