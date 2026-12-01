@@ -304,7 +304,7 @@ describe("relative imports across packages", () => {
           'import { peer } from "../../../tools/fixtures/peer";\nimport { open } from "../../environment/src";\n',
       }).violations,
     ).toEqual([
-      "packages/daemon/src/case.test.ts:1 imports ../../../tools/fixtures/peer by relative path. tools/fixtures/peer.ts belongs to tools/, which a package may not reach into.",
+      "packages/daemon/src/case.test.ts:1 imports ../../../tools/fixtures/peer by relative path. tools/fixtures/peer.ts belongs to tools/, and a package's test files may reach only tools/fixtures/shared/ there.",
       "packages/daemon/src/case.test.ts:2 imports ../../environment/src by relative path. packages/environment/src/index.ts belongs to packages/environment; import it by package name, through an entry its package.json declares.",
     ]);
   });
@@ -418,6 +418,134 @@ describe("relative imports across packages", () => {
     ).toEqual({ violations: [], unused: [] });
   });
 
+  describe("shared fixtures and the packages a test may import", () => {
+    const manifests: WorkspacePackage[] = [
+      {
+        name: "@kraka/protocol",
+        kraka: { kind: "library", runtime: ["neutral"], role: "protocol" },
+      },
+      {
+        name: "@kraka/environment",
+        exports: { ".": "./src/index.ts", "./testing": "./testing/index.ts" },
+        dependencies: { "@kraka/protocol": "workspace:*" },
+        kraka: { kind: "library", runtime: ["bun"], role: "environment" },
+      },
+      {
+        name: "@kraka/adapter-pi",
+        dependencies: { "@kraka/protocol": "workspace:*", "@kraka/environment": "workspace:*" },
+        kraka: { kind: "library", runtime: ["bun"], role: "executor-adapter", executor: "Pi" },
+      },
+      {
+        name: "@kraka/cli-client",
+        dependencies: { "@kraka/protocol": "workspace:*" },
+        kraka: { kind: "library", runtime: ["bun"], role: "cli-client" },
+      },
+    ];
+    const present = new Set([
+      "tools/fixtures/shared/journal.ts",
+      "tools/fixtures/shared/settled.ts",
+      "tools/fixtures/common/first-send.ts",
+      "packages/environment/testing/store.ts",
+    ]);
+    const scan = (sources: Record<string, string>) =>
+      findCrossPackageImports(sources, manifests, (path) => present.has(path), []).violations.map(
+        (violation) => violation.split(" ").slice(0, 3).join(" "),
+      );
+
+    test("a package's test files may import tools/fixtures/shared, its other files may not", () => {
+      const line = 'import { settled } from "../../../tools/fixtures/shared/settled";\n';
+      expect(
+        scan({
+          "packages/environment/src/case.test.ts": line,
+          "packages/environment/test/case.ts": line,
+          "packages/environment/testing/store.ts": line,
+        }),
+      ).toEqual([]);
+      expect(scan({ "packages/environment/src/store.ts": line })).toEqual([
+        "packages/environment/src/store.ts:1 imports ../../../tools/fixtures/shared/settled",
+      ]);
+    });
+
+    test("a package's test files may not import a fixture outside shared/", () => {
+      expect(
+        scan({
+          "packages/environment/src/case.test.ts":
+            'import { accepted } from "../../../tools/fixtures/common/first-send";\n',
+        }),
+      ).toEqual([
+        "packages/environment/src/case.test.ts:1 imports ../../../tools/fixtures/common/first-send",
+      ]);
+    });
+
+    test("a shared fixture loads no workspace package at run time but the protocol", () => {
+      expect(
+        scan({
+          "tools/fixtures/shared/journal.ts": [
+            'import * as v from "valibot";',
+            'import { chromium } from "playwright";',
+            'import { ThreadSchema } from "@kraka/protocol";',
+            'import type { EnvironmentStore } from "@kraka/environment";',
+            'import { type AdapterSession, type LocalActor } from "@kraka/environment";',
+            'export type { PeerCall } from "@kraka/environment/testing";',
+            'type Store = typeof import("@kraka/environment");',
+            "",
+          ].join("\n"),
+        }),
+      ).toEqual([]);
+      expect(
+        scan({
+          "tools/fixtures/shared/journal.ts": [
+            'import { CAPTURE_BOUNDARY_TIMEOUT_MS } from "@kraka/environment";',
+            'import { openStore, type EnvironmentStore } from "@kraka/environment";',
+            'import store, { type LocalActor } from "@kraka/environment";',
+            'export { openWriter } from "@kraka/environment";',
+            'const late = await import("@kraka/environment");',
+            'import "@kraka/environment";',
+            "",
+          ].join("\n"),
+        }),
+      ).toEqual(
+        [1, 2, 3, 4, 5, 6].map(
+          (n) => `tools/fixtures/shared/journal.ts:${n} imports @kraka/environment`,
+        ),
+      );
+    });
+
+    test("a shared fixture imports only files of shared/ at run time", () => {
+      expect(
+        scan({
+          "tools/fixtures/shared/journal.ts":
+            'import { settled } from "./settled";\nimport type { Fault } from "../common/first-send";\nimport { accepted } from "../common/first-send";\n',
+        }),
+      ).toEqual(["tools/fixtures/shared/journal.ts:3 imports ../common/first-send"]);
+    });
+
+    test("a package's test files import only the packages their package depends on", () => {
+      const lines =
+        'import { openStore } from "@kraka/environment";\nimport { connectCommands } from "@kraka/cli-client";\nimport type { Thread } from "@kraka/protocol";\n';
+      for (const file of [
+        "packages/adapter-pi/src/case.test.ts",
+        "packages/adapter-pi/test/case.ts",
+        "packages/adapter-pi/testing/site.ts",
+      ])
+        expect(scan({ [file]: lines })).toEqual([`${file}:2 imports @kraka/cli-client,`]);
+      // A package's own name and a type-only import are judged the same way.
+      expect(
+        scan({
+          "packages/environment/src/case.test.ts":
+            'import { openStore } from "@kraka/environment";\nimport type { Site } from "@kraka/adapter-pi";\n',
+        }),
+      ).toEqual(["packages/environment/src/case.test.ts:2 imports @kraka/adapter-pi,"]);
+      // Source files answer to the role rules, and tools/ may import any package.
+      expect(
+        scan({
+          "packages/adapter-pi/src/adapter.ts": lines,
+          "tools/integration/case.test.ts": lines,
+        }),
+      ).toEqual([]);
+    });
+  });
+
   test("an exception that no import uses is reported, so the list can only shrink", () => {
     const exception: CrossPackageException = {
       from: "tools",
@@ -436,5 +564,7 @@ describe("relative imports across packages", () => {
     expect(unused).toEqual([]);
     expect(violations).toEqual([]);
     expect(crossPackageExceptions.every((entry) => /\S/.test(entry.removal))).toBe(true);
+    // Step 4 emptied the list. A new entry has to be argued for here as well.
+    expect(crossPackageExceptions).toEqual([]);
   });
 });

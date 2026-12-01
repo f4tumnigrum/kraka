@@ -192,7 +192,10 @@ export function findBoundaryViolations(
 }
 
 // Packages import each other by package name only. A relative import may not leave the package
-// it is written in, and tools/ counts as one package. Directories outside every package
+// it is written in, and tools/ counts as one package. One door is open: a package's test files
+// may import tools/fixtures/shared by relative path, and a file there may load no workspace
+// package at run time but @kraka/protocol, so that no package's tests load another package
+// through it. A package's test files may import only the packages their package depends on. Directories outside every package
 // (fixtures/, docs/) hold shared data that has no package name, so they stay reachable.
 
 export type CrossPackageException = {
@@ -204,44 +207,23 @@ export type CrossPackageException = {
   removal: string;
 };
 
-const sharedFixtures =
-  "Step 4 removes it: shared test support moves to tools/fixtures/shared and gets an import path of its own.";
-const crossPackageTest =
-  "Step 4 removes it: this test spans two packages and moves to tools/integration.";
+// The list is empty and should stay so. An entry that no import uses fails the check, and an
+// entry must say what removes it.
+export const crossPackageExceptions: readonly CrossPackageException[] = [];
 
-// The list may only shrink. An entry that no import uses any more fails the check.
-export const crossPackageExceptions: readonly CrossPackageException[] = [
-  { from: "packages", target: "tools/fixtures/browser-cert.ts", removal: sharedFixtures },
-  { from: "packages", target: "tools/fixtures/browser-selection.ts", removal: sharedFixtures },
-  { from: "packages", target: "tools/fixtures/browser.ts", removal: sharedFixtures },
-  { from: "packages", target: "tools/fixtures/claude-adapter-site.ts", removal: sharedFixtures },
-  { from: "packages", target: "tools/fixtures/claude-decision.ts", removal: sharedFixtures },
-  { from: "packages", target: "tools/fixtures/claude-peer-control.ts", removal: sharedFixtures },
-  { from: "packages", target: "tools/fixtures/claude-workflow-peer.ts", removal: sharedFixtures },
-  { from: "packages", target: "tools/fixtures/codex-adapter-site.ts", removal: sharedFixtures },
-  { from: "packages", target: "tools/fixtures/executor-tool-family.ts", removal: sharedFixtures },
-  { from: "packages", target: "tools/fixtures/flow-session.ts", removal: sharedFixtures },
-  { from: "packages", target: "tools/fixtures/forge-issue-peer.ts", removal: sharedFixtures },
-  { from: "packages", target: "tools/fixtures/forge-pull-peer.ts", removal: sharedFixtures },
-  { from: "packages", target: "tools/fixtures/forge-review-peer.ts", removal: sharedFixtures },
-  { from: "packages", target: "tools/fixtures/forge.ts", removal: sharedFixtures },
-  { from: "packages", target: "tools/fixtures/journal.ts", removal: sharedFixtures },
-  { from: "packages", target: "tools/fixtures/opencode-adapter-site.ts", removal: sharedFixtures },
-  { from: "packages", target: "tools/fixtures/pi-rpc.ts", removal: sharedFixtures },
-  { from: "packages", target: "tools/fixtures/preview-actions-page.ts", removal: sharedFixtures },
-  { from: "packages", target: "tools/fixtures/quota-clock.ts", removal: sharedFixtures },
-  { from: "packages", target: "tools/fixtures/replay-process.ts", removal: sharedFixtures },
-  { from: "packages", target: "tools/fixtures/seed-git.ts", removal: sharedFixtures },
-  { from: "packages", target: "tools/fixtures/settled.ts", removal: sharedFixtures },
-  { from: "packages", target: "tools/fixtures/transition-host.ts", removal: sharedFixtures },
-  { from: "packages", target: "tools/fixtures/transition-store.ts", removal: sharedFixtures },
-  { from: "packages", target: "tools/fixtures/upload-pack-relay.ts", removal: sharedFixtures },
-  {
-    from: "packages/client-runtime",
-    target: "packages/cli-client/src/routes.ts",
-    removal: crossPackageTest,
-  },
-];
+/** Test support that packages may import by relative path. */
+export const sharedFixtures = "tools/fixtures/shared/";
+
+/**
+ * A test file of a package: a `*.test.ts`, or anything under the package's test/ or testing/
+ * directory. These may import tools/fixtures/shared, and may import only the workspace
+ * packages their own package depends on.
+ */
+export function isPackageTestFile(path: string): boolean {
+  const parts = path.split("/");
+  if (parts[0] !== "packages" || parts.length < 4) return false;
+  return parts[2] === "test" || parts[2] === "testing" || /\.test\.tsx?$/.test(path);
+}
 
 /** The package a path belongs to: "packages/<name>", "tools", or null for shared data. */
 export function owningPackage(path: string): string | null {
@@ -255,11 +237,34 @@ export function owningPackage(path: string): string | null {
 // not count. Covers import, export … from, import() and typeof import("…").
 const importing = /(?:\bfrom\s*|\bimport\s*\(?\s*)(["'])( +)\1/g;
 
-export function importSpecifiers(source: string): { specifier: string; line: number }[] {
-  return Array.from(codeOnly(source).matchAll(importing), (match) => {
+// Whether the statement that ends at a specifier is type-only by its syntax: `import type …`,
+// `export type …`, a named list whose every element says `type`, or `typeof import("…")`.
+// What a bundler would drop is not asked; the author has to write the keyword.
+function typeOnlyBySyntax(before: string): boolean {
+  if (/\btypeof\s+import\s*\(\s*$/.test(before)) return true;
+  const clause = /\b(?:import|export)\b((?:(?!\b(?:import|export)\b)[^;])*?)\bfrom\s*$/.exec(
+    before,
+  )?.[1];
+  if (clause === undefined) return false;
+  if (/^\s*type\s+[\w{*]/.test(clause)) return true;
+  const names = /^\s*\{([^}]*)\}\s*$/.exec(clause)?.[1];
+  if (names === undefined) return false;
+  const elements = names.split(",").filter((element) => /\S/.test(element));
+  return elements.length > 0 && elements.every((element) => /^\s*type\s/.test(element));
+}
+
+export function importSpecifiers(
+  source: string,
+): { specifier: string; line: number; typeOnly: boolean }[] {
+  const code = codeOnly(source);
+  return Array.from(code.matchAll(importing), (match) => {
     const end = (match.index ?? 0) + match[0].length - 1;
     const start = end - (match[2]?.length ?? 0);
-    return { specifier: source.slice(start, end), line: source.slice(0, start).split("\n").length };
+    return {
+      specifier: source.slice(start, end),
+      line: source.slice(0, start).split("\n").length,
+      typeOnly: typeOnlyBySyntax(code.slice(0, start - 1)),
+    };
   });
 }
 
@@ -281,9 +286,16 @@ export function findCrossPackageImports(
   const violations: string[] = [];
   const used = new Set<CrossPackageException>();
   const manifests = new Map(packages.map((manifest) => [manifest.name, manifest]));
+  // A package directory is named after its package: packages/daemon holds @kraka/daemon.
+  const dependenciesOf = (owner: string): Set<string> | undefined => {
+    const manifest = manifests.get(`@kraka/${owner.slice("packages/".length)}`);
+    return manifest && new Set([manifest.name, ...workspaceDependencies(manifest)]);
+  };
   for (const [file, source] of Object.entries(sources)) {
     const owner = owningPackage(file);
-    for (const { specifier, line } of importSpecifiers(source)) {
+    const shared = file.startsWith(sharedFixtures);
+    const allowed = owner && isPackageTestFile(file) ? dependenciesOf(owner) : undefined;
+    for (const { specifier, line, typeOnly } of importSpecifiers(source)) {
       if (specifier.startsWith("@")) {
         const [scope, name, ...rest] = specifier.split("/");
         const manifest = manifests.get(`${scope}/${name}`);
@@ -291,6 +303,14 @@ export function findCrossPackageImports(
         if (manifest && !declaredSubpaths(manifest).has(subpath))
           violations.push(
             `${file}:${line} imports ${specifier}, but ${manifest.name} declares no "${subpath}" export.`,
+          );
+        if (manifest && shared && !typeOnly && manifest.name !== "@kraka/protocol")
+          violations.push(
+            `${file}:${line} imports ${specifier} at run time. A file under ${sharedFixtures} may load no workspace package but @kraka/protocol; write \`import type\` when only types are needed.`,
+          );
+        if (manifest && allowed && !allowed.has(manifest.name))
+          violations.push(
+            `${file}:${line} imports ${specifier}, which its package does not depend on. A test that needs it spans packages and belongs in tools/integration.`,
           );
         continue;
       }
@@ -300,7 +320,21 @@ export function findCrossPackageImports(
         [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`].find((path) => exists(path)) ??
         base;
       const targetOwner = owningPackage(target);
-      if (targetOwner === null || targetOwner === owner) continue;
+      if (targetOwner === null) continue;
+      if (targetOwner === owner) {
+        if (shared && !typeOnly && !target.startsWith(sharedFixtures))
+          violations.push(
+            `${file}:${line} imports ${specifier} at run time. A file under ${sharedFixtures} may import only files of that directory.`,
+          );
+        continue;
+      }
+      if (targetOwner === "tools" && target.startsWith(sharedFixtures)) {
+        if (!isPackageTestFile(file))
+          violations.push(
+            `${file}:${line} imports ${specifier} by relative path. Only a package's test files may import ${sharedFixtures}.`,
+          );
+        continue;
+      }
       const exception = exceptions.find(
         (entry) =>
           entry.target === target &&
@@ -312,7 +346,7 @@ export function findCrossPackageImports(
       }
       violations.push(
         targetOwner === "tools"
-          ? `${file}:${line} imports ${specifier} by relative path. ${target} belongs to tools/, which a package may not reach into.`
+          ? `${file}:${line} imports ${specifier} by relative path. ${target} belongs to tools/, and a package's test files may reach only ${sharedFixtures} there.`
           : `${file}:${line} imports ${specifier} by relative path. ${target} belongs to ${targetOwner}; import it by package name, through an entry its package.json declares.`,
       );
     }
