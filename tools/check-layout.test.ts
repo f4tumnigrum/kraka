@@ -47,7 +47,18 @@ const sound: Record<string, string> = {
 
 test("every listed package of this repository passes", async () => {
   expect(packageLayouts.map((entry) => entry.package)).toEqual([
+    "adapter-acp",
+    "adapter-antigravity",
+    "adapter-claude-code",
+    "adapter-codex",
+    "adapter-opencode",
+    "adapter-pi",
+    "adapter-replay",
+    "browser-host",
+    "cli-client",
+    "client-runtime",
     "daemon",
+    "desktop",
     "environment",
     "protocol",
   ]);
