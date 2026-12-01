@@ -1,4 +1,4 @@
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, posix, relative, resolve } from "node:path";
 import { repositoryRoot } from "../fixtures/shared/repository";
 
 // A test that starts a process must not rely on Bun's default 5,000 ms case timeout.
@@ -190,10 +190,28 @@ export function findCalls(source: string): Call[] {
 // Import specifiers are read at the positions where real code imports them, so an import
 // that only appears inside a string or a comment does not count.
 const importing = /(?:\bfrom\s*|\bimport\s*\(?\s*)(["'])( +)\1/g;
+
+// Whether the statement that ends at a specifier is type-only by its syntax: `import type …`,
+// `export type …`, a named list whose every element says `type`, or `typeof import("…")`.
+// What a bundler would drop is not asked; the author has to write the keyword.
+export function typeOnlyBySyntax(before: string): boolean {
+  if (/\btypeof\s+import\s*\(\s*$/.test(before)) return true;
+  const clause = /\b(?:import|export)\b((?:(?!\b(?:import|export)\b)[^;])*?)\bfrom\s*$/.exec(
+    before,
+  )?.[1];
+  if (clause === undefined) return false;
+  if (/^\s*type\s+[\w{*]/.test(clause)) return true;
+  const names = /^\s*\{([^}]*)\}\s*$/.exec(clause)?.[1];
+  if (names === undefined) return false;
+  const elements = names.split(",").filter((element) => /\S/.test(element));
+  return elements.length > 0 && elements.every((element) => /^\s*type\s/.test(element));
+}
+
 function specifiers(source: string, code: string) {
   return Array.from(code.matchAll(importing), (match) => {
     const end = (match.index ?? 0) + match[0].length - 1;
-    return source.slice(end - (match[2]?.length ?? 0), end);
+    const start = end - (match[2]?.length ?? 0);
+    return { name: source.slice(start, end), typeOnly: typeOnlyBySyntax(code.slice(0, start - 1)) };
   });
 }
 async function existing(path: string) {
@@ -201,12 +219,36 @@ async function existing(path: string) {
     if (/\.[cm]?[jt]sx?$/.test(candidate) && (await Bun.file(candidate).exists())) return candidate;
   return null;
 }
-// Follows relative imports. Package imports such as "@kraka/environment" are not followed.
+
+/** Resolves a workspace import such as "@kraka/daemon/testing" to its entry file, or null. */
+export type WorkspaceResolver = (specifier: string) => string | null;
+
+/** Reads the `exports` of every package under packages/. A package without `exports` has src/index.ts. */
+export async function workspaceEntries(root: string): Promise<WorkspaceResolver> {
+  const entries = new Map<string, string>();
+  for (const manifestPath of new Bun.Glob("packages/*/package.json").scanSync({ cwd: root })) {
+    const directory = join(root, dirname(manifestPath));
+    const manifest = await Bun.file(join(root, manifestPath)).json();
+    if (typeof manifest.name !== "string") continue;
+    const declared: Record<string, unknown> =
+      typeof manifest.exports === "string"
+        ? { ".": manifest.exports }
+        : (manifest.exports ?? { ".": "./src/index.ts" });
+    for (const [subpath, target] of Object.entries(declared))
+      if (typeof target === "string")
+        entries.set(posix.join(manifest.name, subpath), resolve(directory, target));
+  }
+  return (specifier) => entries.get(specifier) ?? null;
+}
+
+// Follows relative imports, and imports of workspace packages through the entry file their
+// package.json declares. A type-only import of a package loads nothing and is not followed.
 // Returns the first reachable file that starts a process, or null.
 export async function startsProcess(
   file: string,
   read: (path: string) => Promise<string> = (path) => Bun.file(path).text(),
   known = new Map<string, { marked: boolean; imports: string[] }>(),
+  workspace: WorkspaceResolver = () => null,
 ): Promise<string | null> {
   const queue = [resolve(file)];
   const visited = new Set(queue);
@@ -217,13 +259,16 @@ export async function startsProcess(
       const code = codeOnly(source);
       const named = specifiers(source, code);
       const imports: string[] = [];
-      for (const specifier of named) {
-        if (!/^\.{1,2}\//.test(specifier)) continue;
-        const target = await existing(resolve(dirname(path), specifier));
+      for (const { name, typeOnly } of named) {
+        const target = /^\.{1,2}\//.test(name)
+          ? await existing(resolve(dirname(path), name))
+          : typeOnly
+            ? null
+            : workspace(name);
         if (target) imports.push(target);
       }
       entry = {
-        marked: processCall.test(code) || named.some((name) => processModules.has(name)),
+        marked: processCall.test(code) || named.some(({ name }) => processModules.has(name)),
         imports,
       };
       known.set(path, entry);
@@ -246,11 +291,12 @@ export async function processTestFiles(root: string) {
     .filter((file) => !file.split(/[\\/]/).includes("node_modules"))
     .sort();
   const seen = new Map<string, { marked: boolean; imports: string[] }>();
+  const workspace = await workspaceEntries(root);
   const checked: { file: string; path: string; because: string }[] = [];
   for (const file of files) {
     const path = join(root, file);
     const live = /\.live\.test\.tsx?$/.test(file);
-    const spawner = live ? null : await startsProcess(path, undefined, seen);
+    const spawner = live ? null : await startsProcess(path, undefined, seen, workspace);
     if (!live && !spawner) continue;
     checked.push({
       file: file.replaceAll("\\", "/"),

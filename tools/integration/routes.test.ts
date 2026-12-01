@@ -191,7 +191,7 @@ test("preferred route has 500 ms, four probes share a batch, only the first save
   expect(h.socket(0).closed).toEqual([4000]);
   expect(h.sockets).toHaveLength(4);
   h.client.close();
-});
+}, 5000);
 test("explicit refusal releases the next route immediately and silence expires at 2500 ms", () => {
   const h = fixtures(5);
   h.socket(0).emit({ kind: "closed", evidence: "connectionRefused" });
@@ -206,7 +206,7 @@ test("explicit refusal releases the next route immediately and silence expires a
   h.clock.advance(1);
   expect(h.sockets).toHaveLength(6);
   h.client.close();
-});
+}, 5000);
 test("each observed trust failure has only its public detail and suppresses automatic retries", async () => {
   for (const detail of [
     { stage: "tlsCertificate", reason: "expired" },
@@ -253,7 +253,7 @@ test("each observed trust failure has only its public detail and suppresses auto
   expect(h.client.status(route(0).id)).toMatchObject({ reason: "noResponse" });
   expect(h.events.filter((e) => e.kind === "diagnostic")).toEqual([]);
   h.client.close();
-});
+}, 5000);
 test("authorization and configuration have separate deadlines and only matching bindings can install", async () => {
   for (const phase of ["hello", "authorized", "wrong-session", "early-config"]) {
     const h = fixtures();
@@ -278,7 +278,7 @@ test("authorization and configuration have separate deadlines and only matching 
     }
     h.client.close();
   }
-});
+}, 5000);
 test("switch keeps the healthy sender until configuration, old callbacks can resolve only its sent IDs", async () => {
   const h = fixtures();
   await h.win(0);
@@ -309,7 +309,7 @@ test("switch keeps the healthy sender until configuration, old callbacks can res
   expect(h.events.filter((e) => e.kind === "control")).toHaveLength(0);
   expect(h.client.active?.epoch).toBe(3);
   h.client.close();
-});
+}, 5000);
 test("only current-epoch probe replies extend the 15 s deadline, foreground waits 3 s", async () => {
   for (const foreground of [false, true]) {
     const h = fixtures();
@@ -342,7 +342,7 @@ test("only current-epoch probe replies extend the 15 s deadline, foreground wait
     [4000, 8000],
     [150000, 300000],
   ]);
-});
+}, 5000);
 test("SQLite migration rolls back the original bytes and retries. Future or corrupt catalogs keep their bytes", async () => {
   const dir = await mkdtemp(join(tmpdir(), "kraka-directory-"));
   const file = join(dir, "routes.sqlite");
@@ -402,4 +402,4 @@ test("SQLite migration rolls back the original bytes and retries. Future or corr
     store.close();
     await rm(dir, { recursive: true, force: true });
   }
-});
+}, 5000);

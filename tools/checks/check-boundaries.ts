@@ -2,7 +2,7 @@ import { statSync } from "node:fs";
 import { readFile, readdir } from "node:fs/promises";
 import { dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import * as v from "valibot";
-import { codeOnly } from "./check-test-timeouts";
+import { codeOnly, typeOnlyBySyntax } from "./check-test-timeouts";
 import { repositoryRoot } from "../fixtures/shared/repository";
 
 const dependencyMapSchema = v.optional(v.record(v.string(), v.string()));
@@ -237,22 +237,6 @@ export function owningPackage(path: string): string | null {
 // Specifiers are read where real code imports them, so one inside a string or a comment does
 // not count. Covers import, export … from, import() and typeof import("…").
 const importing = /(?:\bfrom\s*|\bimport\s*\(?\s*)(["'])( +)\1/g;
-
-// Whether the statement that ends at a specifier is type-only by its syntax: `import type …`,
-// `export type …`, a named list whose every element says `type`, or `typeof import("…")`.
-// What a bundler would drop is not asked; the author has to write the keyword.
-function typeOnlyBySyntax(before: string): boolean {
-  if (/\btypeof\s+import\s*\(\s*$/.test(before)) return true;
-  const clause = /\b(?:import|export)\b((?:(?!\b(?:import|export)\b)[^;])*?)\bfrom\s*$/.exec(
-    before,
-  )?.[1];
-  if (clause === undefined) return false;
-  if (/^\s*type\s+[\w{*]/.test(clause)) return true;
-  const names = /^\s*\{([^}]*)\}\s*$/.exec(clause)?.[1];
-  if (names === undefined) return false;
-  const elements = names.split(",").filter((element) => /\S/.test(element));
-  return elements.length > 0 && elements.every((element) => /^\s*type\s/.test(element));
-}
 
 export function importSpecifiers(
   source: string,

@@ -2,7 +2,13 @@ import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { findCalls, findUntimed, startsProcess } from "./check-test-timeouts";
+import {
+  findCalls,
+  findUntimed,
+  processTestFiles,
+  startsProcess,
+  workspaceEntries,
+} from "./check-test-timeouts";
 
 const untimed = (source: string) =>
   findCalls(source)
@@ -85,6 +91,62 @@ test("a file starts a process when it or a relative import spawns one", async ()
       join(dir, "fixtures", "daemon.ts"),
     );
     expect(await startsProcess(join(dir, "pure.test.ts"))).toBeNull();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+test("a file starts a process when a workspace package it imports does, through the declared entry", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "kraka-timeout-check-"));
+  try {
+    const put = async (path: string, text: string) => {
+      await mkdir(join(dir, path, ".."), { recursive: true });
+      await writeFile(join(dir, path), text);
+    };
+    await put(
+      "packages/daemon/package.json",
+      JSON.stringify({
+        name: "@kraka/daemon",
+        exports: { ".": "./src/index.ts", "./testing": "./testing/index.ts" },
+      }),
+    );
+    await put("packages/daemon/src/index.ts", "export const version = 1;\n");
+    await put("packages/daemon/testing/index.ts", 'export { start } from "../src/writer";\n');
+    await put(
+      "packages/daemon/src/writer.ts",
+      'export const start = () => Bun.spawn(["kraka"]);\n',
+    );
+    // A package with no exports field has src/index.ts.
+    await put("packages/protocol/package.json", JSON.stringify({ name: "@kraka/protocol" }));
+    await put("packages/protocol/src/index.ts", 'import { start } from "@kraka/daemon/testing";\n');
+    await put("tools/root.test.ts", 'import { version } from "@kraka/daemon";\n');
+    await put("tools/testing.test.ts", 'import { start } from "@kraka/daemon/testing";\n');
+    await put("tools/through.test.ts", 'import * as protocol from "@kraka/protocol";\n');
+    await put(
+      "tools/types.test.ts",
+      'import type { Start } from "@kraka/daemon/testing";\nimport { type A } from "@kraka/protocol";\n',
+    );
+    await put("tools/undeclared.test.ts", 'import { start } from "@kraka/daemon/src/writer";\n');
+    const workspace = await workspaceEntries(dir);
+    expect(workspace("@kraka/daemon/testing")).toBe(join(dir, "packages/daemon/testing/index.ts"));
+    expect(workspace("@kraka/protocol")).toBe(join(dir, "packages/protocol/src/index.ts"));
+    expect(workspace("valibot")).toBeNull();
+    const spawner = (file: string) =>
+      startsProcess(join(dir, "tools", file), undefined, undefined, workspace);
+    const writer = join(dir, "packages/daemon/src/writer.ts");
+    expect(await spawner("root.test.ts")).toBeNull();
+    expect(await spawner("testing.test.ts")).toBe(writer);
+    expect(await spawner("through.test.ts")).toBe(writer);
+    // A type-only import loads nothing, and an undeclared deep path is not an entry.
+    expect(await spawner("types.test.ts")).toBeNull();
+    expect(await spawner("undeclared.test.ts")).toBeNull();
+    // Without a resolver, package names are not followed.
+    expect(await startsProcess(join(dir, "tools/testing.test.ts"))).toBeNull();
+    // The repository scan uses the resolver.
+    const { checked } = await processTestFiles(dir);
+    expect(checked.map((item) => item.file)).toEqual([
+      "tools/testing.test.ts",
+      "tools/through.test.ts",
+    ]);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
