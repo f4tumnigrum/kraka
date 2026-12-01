@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { checkLayouts, type PackageLayout, packageLayouts } from "./check-layout";
+import { repositoryRoot } from "../fixtures/shared/repository";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -51,7 +52,7 @@ test("every listed package of this repository passes", async () => {
     "environment",
     "protocol",
   ]);
-  expect(await checkLayouts(resolve(import.meta.dir, "../.."))).toEqual([]);
+  expect(await checkLayouts(repositoryRoot)).toEqual([]);
 });
 
 test("a package that follows every rule passes", async () => {

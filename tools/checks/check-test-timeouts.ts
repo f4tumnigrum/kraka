@@ -1,4 +1,5 @@
 import { dirname, join, relative, resolve } from "node:path";
+import { repositoryRoot } from "../fixtures/shared/repository";
 
 // A test that starts a process must not rely on Bun's default 5,000 ms case timeout.
 // This check finds every test and hook in such a file that states no timeout of its own.
@@ -274,7 +275,7 @@ export async function findUntimed(root: string) {
 }
 
 if (import.meta.main) {
-  const { files, checked, violations } = await findUntimed(resolve(import.meta.dir, "../.."));
+  const { files, checked, violations } = await findUntimed(repositoryRoot);
   for (const v of violations)
     console.error(
       `${v.file}:${v.line} ${v.name}() has no explicit timeout. The file is checked because ${v.because}.`,

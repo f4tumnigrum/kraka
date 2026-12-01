@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join, posix, resolve } from "node:path";
 import { importSpecifiers } from "./check-boundaries";
+import { repositoryRoot } from "../fixtures/shared/repository";
 
 // How a package lays out its src/ directory. A package that is not listed here is not checked.
 // Each reorganization step adds the entry of the package it has arranged.
@@ -249,9 +250,7 @@ export async function checkLayouts(
 }
 
 if (import.meta.main) {
-  const violations = await checkLayouts(
-    resolve(process.argv[2] ?? resolve(import.meta.dir, "../..")),
-  );
+  const violations = await checkLayouts(resolve(process.argv[2] ?? repositoryRoot));
   for (const violation of violations) console.error(violation);
   if (violations.length > 0) process.exit(1);
   console.log(`Source layout verified in ${packageLayouts.length} listed packages`);

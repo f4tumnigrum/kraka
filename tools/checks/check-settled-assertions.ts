@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { closing, codeOnly, processTestFiles } from "./check-test-timeouts";
+import { repositoryRoot } from "../fixtures/shared/repository";
 
 // In a test file that starts a process, `expect(promise).rejects` and `.resolves` are not allowed.
 // Bun settles them on a nested event loop inside the assertion, and on Windows that loop receives
@@ -32,9 +33,7 @@ export async function findUnsettledAssertions(root: string) {
 }
 
 if (import.meta.main) {
-  const { files, checked, violations } = await findUnsettledAssertions(
-    resolve(import.meta.dir, "../.."),
-  );
+  const { files, checked, violations } = await findUnsettledAssertions(repositoryRoot);
   for (const v of violations)
     console.error(
       `${v.file}:${v.line} expect(...).${v.kind} waits inside the assertion. The file is checked because ${v.because}.`,

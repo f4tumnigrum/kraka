@@ -40,6 +40,10 @@ export const perfSources = {
     "packages/daemon/src/connection/flow-socket.ts",
     "packages/daemon/src/flow-socket.ts",
   ],
+  releasePackager: ["tools/release/package-release.ts", "tools/package-release.ts"],
+  ownerProvisioner: ["tools/perf/provision-owner.ts", "tools/fixtures/provision-owner.ts"],
+  daemonManifest: ["packages/daemon/package.json"],
+  protocolEntry: ["packages/protocol/src/index.ts"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type PerfSource = keyof typeof perfSources;

@@ -20,8 +20,9 @@ import { referenceCompiler } from "../../protocol/reference-client";
 import { fixtureSession } from "../shared/flow-session";
 import { within, withState } from "../shared/replay-process";
 import { parseScenario } from "../replay/scenario";
+import { repositoryRoot } from "../shared/repository";
 
-const root = join(import.meta.dir, "../../..");
+const root = repositoryRoot;
 export const slow = parseScenario(
   await Bun.file(
     join(root, "fixtures/scenarios/a-slow-subscription-does-not-stall-its-neighbor.json"),

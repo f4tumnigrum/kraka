@@ -4,8 +4,9 @@ import { dirname, join, resolve } from "node:path";
 import { withState } from "../fixtures/shared/replay-process";
 import { parseSelection, runBudget, summarize, type ProbeReport } from "./perf";
 import { metricIds, type Metric } from "./perf-catalog";
+import { repositoryRoot } from "../fixtures/shared/repository";
 
-const product = resolve(import.meta.dir, "../..");
+const product = repositoryRoot;
 async function run(root: string, ...metrics: Metric[]) {
   const reports: ProbeReport[] = [];
   const exit = await runBudget({

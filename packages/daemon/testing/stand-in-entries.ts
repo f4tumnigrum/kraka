@@ -1,7 +1,8 @@
 import { join } from "node:path";
 
-// The stand-in main programs of this directory, by absolute path. A fixture build compiles one
-// in place of src/index.ts, and Bun.build names the path when the file is not there.
+// The main programs fixtures start, by absolute path: the stand-ins of this directory, which a
+// fixture build compiles in place of src/index.ts, and the daemon's own. Bun names the path when
+// a file is not there.
 export const standInEntries = {
   /** The product commands with the terminal observers reporting to a coordinator. */
   terminal: join(import.meta.dir, "terminal-entry.ts"),
@@ -11,4 +12,6 @@ export const standInEntries = {
   previewRegistry: join(import.meta.dir, "preview-registry.ts"),
   /** The daemon's own main program with the service and writer events written to its state directory. */
   service: join(import.meta.dir, "service-entry.ts"),
+  /** The daemon's own main program, src/index.ts. Fixtures run it as `bun <path> <command>`. */
+  daemon: join(import.meta.dir, "../src/index.ts"),
 } as const;

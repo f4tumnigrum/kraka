@@ -1,6 +1,7 @@
 import { readFile, readdir, realpath } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import * as v from "valibot";
+import { perfSourcePresent } from "./perf-sources";
 
 const edges = v.optional(v.record(v.string(), v.string()));
 const selector = v.optional(v.union([v.string(), v.array(v.string())]));
@@ -164,7 +165,7 @@ export async function productionClosure(
   if (!workspace) throw new Error("Daemon is missing from bun.lock");
   await visit(daemon, ["@kraka/daemon"], workspace, true);
   const browser = lock.workspaces["packages/browser-host"];
-  if (browser && (await Bun.file(join(root, "tools/release/package-release.ts")).exists()))
+  if (browser && (await perfSourcePresent(root, "releasePackager", "production closure")))
     await visit(join(root, "packages/browser-host"), ["@kraka/browser-host"], browser, true);
   result.packages.sort((a, b) => a.id.localeCompare(b.id));
   result.workspaces.sort();

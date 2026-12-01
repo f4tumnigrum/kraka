@@ -7,6 +7,7 @@ import type { SyncCursor, SubscriptionPage } from "@kraka/protocol";
 import { threadFixture, turnRows } from "../fixtures/common/thread-resume";
 import { within } from "../fixtures/shared/replay-process";
 import type { ReportBase } from "./perf";
+import { perfSourcePath } from "./perf-sources";
 
 export async function measureThreadResume(
   base: ReportBase,
@@ -126,7 +127,7 @@ export async function measureThreadResume(
     return { sendToReceive: 1250, receiptToReceive: 1250 };
   }
   const openInputs: typeof openLocalInputs = (
-    await import(pathToFileURL(join(root, "packages/client-runtime/hosts/sqlite.ts")).href)
+    await import(pathToFileURL(join(root, await perfSourcePath(root, "localInputs"))).href)
   ).openLocalInputs;
   base.expected = { cold: 10, short: 10, long: 10 };
   base.actual = { cold: 0, short: 0, long: 0 };

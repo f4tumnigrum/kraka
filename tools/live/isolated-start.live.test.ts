@@ -33,6 +33,7 @@ import {
   hashId,
   type Managed,
 } from "@kraka/environment";
+import { standInEntries } from "@kraka/daemon/testing";
 const isolated = { kind: "isolated" as const, selection: null };
 const marker = [
   process.execPath,
@@ -449,14 +450,7 @@ test(
       const repo = seedGit(dir);
       const executable = join(dir, process.platform === "win32" ? "kraka.exe" : "kraka");
       const build = Bun.spawnSync(
-        [
-          process.execPath,
-          "build",
-          "--compile",
-          join(productRoot, "packages/daemon/src/index.ts"),
-          "--outfile",
-          executable,
-        ],
+        [process.execPath, "build", "--compile", standInEntries.daemon, "--outfile", executable],
         { cwd: dir, timeout: 60000 },
       );
       if (build.exitCode !== 0) throw Error(build.stderr.toString());

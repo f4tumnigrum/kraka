@@ -21,6 +21,7 @@ import * as v from "valibot";
 import { ActiveReleasePointerSchema, releaseDirectory } from "@kraka/environment";
 import { ReleaseVersionSchema } from "@kraka/protocol";
 import { compileDaemon, daemonVersion } from "@kraka/daemon/build";
+import { repositoryRoot } from "../fixtures/shared/repository";
 
 const platform = {
   os: v.picklist(["darwin", "linux", "win32"]),
@@ -259,7 +260,7 @@ if (import.meta.main) {
     if (values.budgets) {
       const sizes = await inspectArchive(artifact);
       const closure: DependencyObservation = { packages: [], workspaces: [] };
-      await productionClosure(resolve(import.meta.dir, "../.."), closure, target);
+      await productionClosure(repositoryRoot, closure, target);
       const native = closure.packages.filter((p) => p.native).length;
       await writeFile(
         artifact.archive + ".budgets.json",

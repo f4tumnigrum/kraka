@@ -1,11 +1,15 @@
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import * as v from "valibot";
 import { ReplayRunRequestSchema } from "@kraka/protocol";
 import { terminate, within } from "../shared/replay-process";
+import { standInEntries } from "@kraka/daemon/testing";
+import { repositoryRoot } from "../shared/repository";
 
 export const fixture = "fixtures/executors/codex/basic-turn.jsonl";
-export const entry = "packages/daemon/src/index.ts";
+// The daemon's main program, from the root of a product tree. A perf run joins it to the tree it
+// measures, so it is kept relative; this repository's own copy is standInEntries.daemon.
+export const entry = relative(repositoryRoot, standInEntries.daemon).split(sep).join("/");
 export const sampleRequest = v.parse(ReplayRunRequestSchema, {
   kind: "replay.run",
   commandId: "run-1",

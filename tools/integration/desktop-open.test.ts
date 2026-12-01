@@ -18,6 +18,7 @@ import { desktopOpenReceiver, listenDesktopOpen, type ProjectOpened } from "@kra
 import { openRelay, submitOpenBytes } from "../fixtures/desktop/open-relay";
 import { removeFixtureState } from "../fixtures/shared/replay-process";
 import { settled } from "../fixtures/shared/settled";
+import { standInEntries } from "@kraka/daemon/testing";
 
 const environmentId = v.parse(EnvironmentIdSchema, "E"),
   projectB = v.parse(ProjectIdSchema, "project-b");
@@ -160,20 +161,12 @@ test("the kraka open command exits 0 only for a confirmed open and names its req
   const desktop = await host("cli");
   const relay = await openRelay(endpoint("cli-relay"), desktop.at);
   const run = async (runtime: string, args: string[], cwd: string) => {
-    const child = Bun.spawn(
-      [
-        process.execPath,
-        join(import.meta.dir, "../../packages/daemon/src/index.ts"),
-        "open",
-        ...args,
-      ],
-      {
-        cwd,
-        env: { ...process.env, KRAKA_DESKTOP_RUNTIME_DIR: join(root, runtime) },
-        stdout: "pipe",
-        stderr: "pipe",
-      },
-    );
+    const child = Bun.spawn([process.execPath, standInEntries.daemon, "open", ...args], {
+      cwd,
+      env: { ...process.env, KRAKA_DESKTOP_RUNTIME_DIR: join(root, runtime) },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
     const [stdout, stderr, exitCode] = await Promise.all([
       new Response(child.stdout).text(),
       new Response(child.stderr).text(),

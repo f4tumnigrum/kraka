@@ -3,6 +3,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import * as v from "valibot";
 import { codeOnly } from "./check-test-timeouts";
+import { repositoryRoot } from "../fixtures/shared/repository";
 
 const dependencyMapSchema = v.optional(v.record(v.string(), v.string()));
 const workspacePackageSchema = v.object({
@@ -489,7 +490,7 @@ export async function loadWorkspacePackages(
 }
 
 async function main(): Promise<void> {
-  const rootDirectory = resolve(process.argv[2] ?? resolve(import.meta.dir, "../.."));
+  const rootDirectory = resolve(process.argv[2] ?? repositoryRoot);
   const loadedPackages = await loadWorkspacePackages(rootDirectory);
   const packages = loadedPackages.map(({ manifest }) => manifest);
   const workspaceDirectories = new Map(

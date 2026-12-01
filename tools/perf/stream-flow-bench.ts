@@ -12,10 +12,11 @@ import {
 import { withState, within } from "../fixtures/shared/replay-process";
 import { fixtureSession } from "../fixtures/shared/flow-session";
 import { perfSourcePath } from "./perf-sources";
+import { repositoryRoot } from "../fixtures/shared/repository";
 
 type Direction = "upload" | "download";
 type Shape = "loopback" | "delay" | "bandwidth";
-const here = resolve(import.meta.dir, "../..");
+const here = repositoryRoot;
 const epoch = v.parse(ConnectionIdSchema, "transfer-epoch");
 const transferId = v.parse(ContentTransferIdSchema, "generated");
 const subId = v.parse(SubscriptionIdSchema, "transfer");
@@ -85,7 +86,9 @@ class Link {
 
 async function modules(root: string) {
   const load = (path: string) => import(pathToFileURL(join(root, path)).href);
-  const protocol: typeof import("@kraka/protocol") = await load("packages/protocol/src/index.ts");
+  const protocol: typeof import("@kraka/protocol") = await load(
+    await perfSourcePath(root, "protocolEntry"),
+  );
   const daemon: typeof import("@kraka/daemon/testing") = await load(
     await perfSourcePath(root, "flowSocket"),
   );

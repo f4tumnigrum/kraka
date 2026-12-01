@@ -7,8 +7,9 @@ import { CommandReceiptSchema } from "@kraka/protocol";
 import * as v from "valibot";
 import { terminate, within, withState } from "../fixtures/shared/replay-process";
 import { launch, fixture, sampleRequest } from "../fixtures/replay/replay-launch";
+import { repositoryRoot } from "../fixtures/shared/repository";
 
-const root = resolve(import.meta.dir, "../..");
+const root = repositoryRoot;
 async function live<T>(run: (url: string) => Promise<T>) {
   return withState(async (dir) => {
     const daemon = launch(root, dir);

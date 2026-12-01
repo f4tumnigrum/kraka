@@ -22,8 +22,9 @@ import { terminate, within, withState } from "../fixtures/shared/replay-process"
 import { entry } from "../fixtures/replay/replay-launch";
 import { transfer } from "../perf/stream-flow-bench";
 import { rejection } from "../fixtures/shared/settled";
+import { repositoryRoot } from "../fixtures/shared/repository";
 
-const root = join(import.meta.dir, "../..");
+const root = repositoryRoot;
 test("the business client distinguishes expired, unknown and revoked keys", () => {
   const f = fixtureSession("desktop", "handshake");
   for (const reason of ["keyExpired", "unknownKey", "revokedKey"] as const) {

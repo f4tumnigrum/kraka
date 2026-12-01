@@ -1,4 +1,4 @@
-import { ownerProvisioner, sampleOwnerPair } from "./measure-owner-launch";
+import { sampleOwnerPair } from "./measure-owner-launch";
 import { readdir } from "node:fs/promises";
 import { arch, cpus, hostname, platform, release, totalmem } from "node:os";
 import { join, resolve } from "node:path";
@@ -17,6 +17,7 @@ import {
 } from "./perf-catalog";
 import { type DependencyObservation, productionClosure } from "./perf-dependencies";
 import { perfSourcePresent } from "./perf-sources";
+import { repositoryRoot } from "../fixtures/shared/repository";
 
 type Role = "baseline" | "candidate";
 type Counts = Record<string, number>;
@@ -362,7 +363,7 @@ export function budgetWorkloads(metrics: readonly Metric[]): Workload[] {
 export async function prepareBudget(root: string, role: Role) {
   root = resolve(root);
   const platform = hostInfo();
-  const probe = resolve(import.meta.dir, "../..");
+  const probe = repositoryRoot;
   let productRevision: Revision | undefined,
     probeRevision: Revision | null = null,
     setupError: unknown;
@@ -407,7 +408,7 @@ export async function prepareBudget(root: string, role: Role) {
       if (
         variant === "installed" ||
         (metric === "P8" &&
-          (await Bun.file(join(root, "tools/release/package-release.ts")).exists()))
+          (await perfSourcePresent(root, "releasePackager", "P8 release archive")))
       ) {
         base.endpoint =
           metric === "P8" ? "release archive" : "installed foreground daemon and authenticated CLI";
@@ -416,7 +417,7 @@ export async function prepareBudget(root: string, role: Role) {
             metric === "P2"
               ? "Original installed daemon idle 60 s after signed access.listSessions acceptance"
               : "Ten installed fresh/reused pairs from native spawn through signed access.listSessions acceptance";
-        if (!(await Bun.file(join(root, "tools/release/package-release.ts")).exists())) {
+        if (!(await perfSourcePresent(root, "releasePackager", "P8 release archive"))) {
           if (role === "candidate" && durable) throw Error("Missing installed release packager");
           report = unavailable(base, "Source-only revision has no comparable release archive");
         } else {
@@ -500,13 +501,7 @@ export async function prepareBudget(root: string, role: Role) {
           !(await perfSourcePresent(root, "browserDaemon", "browserTLS"))
         ) {
           const diagnostic = Bun.spawnSync(
-            [
-              process.execPath,
-              join(root, "packages/daemon/src/index.ts"),
-              "daemon",
-              "--tls-cert",
-              "fixture",
-            ],
+            [process.execPath, join(root, entry), "daemon", "--tls-cert", "fixture"],
             { cwd: root },
           );
           if (diagnostic.exitCode === 0 || !diagnostic.stderr.toString().includes("tls-cert"))
@@ -543,7 +538,7 @@ export async function prepareBudget(root: string, role: Role) {
         base.actual = { launches: 0, accepted: 0, joined: 0 };
         if (
           role === "baseline" &&
-          !(await Bun.file(join(root, ownerProvisioner)).exists()) &&
+          !(await perfSourcePresent(root, "ownerProvisioner", "owner launch")) &&
           !(await commandSurface()).includes("access")
         )
           report = unavailable(
@@ -589,7 +584,7 @@ export async function prepareBudget(root: string, role: Role) {
         (metric === "P1" || metric === "P2") &&
         !(await perfSourcePresent(root, "codexInstances", "P1 and P2 Codex stdio profile"))
       ) {
-        const daemon = await Bun.file(join(root, "packages/daemon/src/index.ts")).text();
+        const daemon = await Bun.file(join(root, entry)).text();
         if (!daemon.includes("createReplayAdapter") || daemon.includes("createCodexAdapter"))
           throw new Error("Unrecognized daemon adapter selection");
         report = unavailable(
@@ -652,8 +647,8 @@ export async function prepareBudget(root: string, role: Role) {
           throw new Error("Missing required flow-controlled transfer endpoint");
         if (metric === "P8") {
           if (
-            !(await Bun.file(join(root, "packages/daemon/package.json")).exists()) ||
-            (await Bun.file(join(root, "tools/release/package-release.ts")).exists())
+            !(await perfSourcePresent(root, "daemonManifest", "P8 release archive")) ||
+            (await perfSourcePresent(root, "releasePackager", "P8 release archive"))
           )
             throw new Error("Cannot confirm absence of the daemon release packager");
         } else if (!stub) {

@@ -3,3 +3,4 @@
 // cannot take those. This file only re-exports, one name per line.
 export type { GitClientIdentity } from "../src/git-client";
 export { connectGitClient } from "../src/git-client";
+export { firstSendCommandEntry } from "./entries";

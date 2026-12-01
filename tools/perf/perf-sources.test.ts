@@ -11,6 +11,7 @@ import {
   type PerfSource,
 } from "./perf-sources";
 import { rejection } from "../fixtures/shared/settled";
+import { repositoryRoot } from "../fixtures/shared/repository";
 
 async function tree(...paths: string[]) {
   const root = await mkdtemp(join(tmpdir(), "kraka-perf-sources-"));
@@ -70,7 +71,7 @@ test("a probe that does not apply says why, once", async () => {
 });
 
 test("every source has a path in this repository, except the ones recorded as absent", async () => {
-  const root = resolve(import.meta.dir, "../..");
+  const root = repositoryRoot;
   const absent: PerfSource[] = [];
   for (const source of Object.keys(perfSources) as PerfSource[]) {
     expect(perfSources[source].length).toBeGreaterThan(0);

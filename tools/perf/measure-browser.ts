@@ -11,6 +11,7 @@ import { currentFootprint, noChildren } from "./measure-replay";
 import { within, withState, terminate } from "../fixtures/shared/replay-process";
 import { connectDevice, commandId } from "../fixtures/common/paired-project";
 import { startFirstSendFixture, accepted } from "../fixtures/common/first-send";
+import { entry } from "../fixtures/replay/replay-launch";
 
 export function tlsDial(ca: string, starts: Map<string, number>): RouteDial {
   return (url, receive) => {
@@ -34,7 +35,7 @@ async function launch(root: string, state: string, tls: Awaited<ReturnType<typeo
   const child = Bun.spawn(
     [
       process.execPath,
-      join(root, "packages/daemon/src/index.ts"),
+      join(root, entry),
       "daemon",
       "--state-dir",
       state,

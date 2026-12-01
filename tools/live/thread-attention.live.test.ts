@@ -16,12 +16,13 @@ import { choices, todoFor } from "../fixtures/thread/todo";
 import { browserProfiles, type AttentionFixture } from "../fixtures/browser/attention-browser";
 import { within } from "../fixtures/shared/replay-process";
 import { settled } from "../fixtures/shared/settled";
+import { standInEntries } from "@kraka/daemon/testing";
 
 async function cli(f: AttentionFixture): Promise<ListReading> {
   const child = Bun.spawn(
     [
       process.execPath,
-      join(import.meta.dir, "../../packages/daemon/src/index.ts"),
+      standInEntries.daemon,
       "thread",
       "list",
       "--json",

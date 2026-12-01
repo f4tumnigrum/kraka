@@ -11,6 +11,7 @@ import {
   type CrossPackageException,
   type WorkspacePackage,
 } from "./check-boundaries";
+import { repositoryRoot } from "../fixtures/shared/repository";
 
 const validPackages: WorkspacePackage[] = [
   {
@@ -558,7 +559,7 @@ describe("relative imports across packages", () => {
   });
 
   test("every listed exception is still used by an import in this repository", async () => {
-    const root = resolve(import.meta.dir, "../..");
+    const root = repositoryRoot;
     const manifests = (await loadWorkspacePackages(root)).map(({ manifest }) => manifest);
     const { violations, unused } = await scanCrossPackageImports(root, manifests);
     expect(unused).toEqual([]);

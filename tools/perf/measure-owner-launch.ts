@@ -5,20 +5,23 @@ import { openDeviceCredentials } from "@kraka/cli-client";
 import { connectDevice, commandId, type Client } from "../fixtures/common/paired-project";
 import { terminate, within } from "../fixtures/shared/replay-process";
 import { entry } from "../fixtures/replay/replay-launch";
+import { perfSourcePath } from "./perf-sources";
 
-export const ownerProvisioner = "tools/perf/provision-owner.ts";
 export async function sampleOwnerPair(
   root: string,
   dir: string,
   counts: Record<string, number>,
   observe: (series: "fresh" | "reused", elapsed: number, command: string) => void,
 ) {
-  const setup = Bun.spawnSync([process.execPath, join(root, ownerProvisioner), dir], {
-    cwd: root,
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: 10000,
-  });
+  const setup = Bun.spawnSync(
+    [process.execPath, join(root, await perfSourcePath(root, "ownerProvisioner")), dir],
+    {
+      cwd: root,
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: 10000,
+    },
+  );
   if (setup.exitCode !== 0 || setup.signalCode)
     throw Error(`Disposable owner setup failed: ${setup.stderr}`);
   const { identity, principal } = v.parse(

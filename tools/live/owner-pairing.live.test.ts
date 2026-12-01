@@ -32,6 +32,7 @@ import {
   beginApplication,
   type Client,
 } from "../fixtures/common/paired-project";
+import { standInEntries } from "@kraka/daemon/testing";
 export { startPairedProject } from "../fixtures/common/paired-project";
 function testProject(stateDir: string, requests: PermissionItem[][] = []) {
   const lifetime = new AbortController();
@@ -547,7 +548,7 @@ pairedDeviceCase(
     const child = Bun.spawn(
       [
         process.execPath,
-        "packages/daemon/src/index.ts",
+        standInEntries.daemon,
         "access",
         "grant-owner-upgrade",
         "--state-dir",

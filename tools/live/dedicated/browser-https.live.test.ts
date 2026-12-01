@@ -19,6 +19,7 @@ import {
 import { ProjectIdSchema } from "@kraka/protocol";
 import * as v from "valibot";
 import { settled } from "../../fixtures/shared/settled";
+import { standInEntries } from "@kraka/daemon/testing";
 
 export { startBrowserFixture } from "../../fixtures/browser/browser";
 const group = process.env.KRAKA_BROWSER_CASES ?? (routedEnabled ? "routed" : "native");
@@ -70,7 +71,7 @@ if (group === "native") {
     ] as const) {
       const child = Bun.spawnSync([
         process.execPath,
-        "packages/daemon/src/index.ts",
+        standInEntries.daemon,
         "daemon",
         "--state-dir",
         join(dir, "preflight"),
@@ -104,7 +105,7 @@ if (group === "native") {
     const app = Bun.spawn(
       [
         process.execPath,
-        "packages/daemon/src/index.ts",
+        standInEntries.daemon,
         "daemon",
         "--state-dir",
         join(dir, "release"),

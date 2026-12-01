@@ -6,6 +6,7 @@ import { seedGit } from "../shared/seed-git";
 import { readManaged, openReceiptReader, hashId, confirmWriter } from "@kraka/environment";
 import * as v from "valibot";
 import { CommandReceiptSchema, REQUEST_METHODS } from "@kraka/protocol";
+import { firstSendCommandEntry } from "@kraka/cli-client/testing";
 export async function isolatedFixture(dir: string, point: Fault = "peer", root = productRoot) {
   const repo = seedGit(dir),
     opts = {
@@ -77,10 +78,12 @@ export async function cli(
     | { kind: "isolated"; selection: { branch: string; baseRef: string } | null },
 ) {
   const state = f.instance.stateDirectory;
-  const child = Bun.spawn(
-    [process.execPath, join(productRoot, "packages/cli-client/src/first-send.ts")],
-    { cwd: productRoot, stdin: "pipe", stdout: "pipe", stderr: "pipe" },
-  );
+  const child = Bun.spawn([process.execPath, firstSendCommandEntry], {
+    cwd: productRoot,
+    stdin: "pipe",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
   try {
     child.stdin.write(
       JSON.stringify({

@@ -5,8 +5,9 @@ import { join, resolve } from "node:path";
 import { terminate, within, withState } from "../fixtures/shared/replay-process";
 import { fixture, launch, sampleRequest } from "../fixtures/replay/replay-launch";
 import { readReplayFromReference, validateNamed } from "../protocol/reference-client";
+import { repositoryRoot } from "../fixtures/shared/repository";
 
-const root = resolve(import.meta.dir, "../..");
+const root = repositoryRoot;
 const schemaFile = "docs/generated/protocol/protocol.schema.json";
 const kinds = [
   "accepted",

@@ -4,7 +4,8 @@ import { InstancePublicationSchema, readInstancePublication } from "@kraka/envir
 import * as v from "valibot";
 import { captureStderr, stopConnectedChild, terminate, within } from "../shared/replay-process";
 import { entry, fixture } from "../replay/replay-launch";
-export const productRoot = resolve(import.meta.dir, "../../..");
+import { repositoryRoot } from "../shared/repository";
+export const productRoot = repositoryRoot;
 export type Fault =
   | "locked"
   | "beforeCommit"

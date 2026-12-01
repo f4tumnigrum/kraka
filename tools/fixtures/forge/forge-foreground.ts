@@ -18,6 +18,7 @@ import {
 import { accepted, productRoot } from "../common/first-send";
 import { terminate, within } from "../shared/replay-process";
 import type { Stage } from "./case-stages";
+import { standInEntries } from "@kraka/daemon/testing";
 
 export async function forgeForeground(
   root: string,
@@ -54,14 +55,7 @@ export async function forgeForeground(
     stage?.("start the foreground daemon");
     await Bun.write(join(state, githubConfigFile), JSON.stringify(config));
     const child = Bun.spawn(
-      [
-        process.execPath,
-        join(productRoot, "packages/daemon/src/index.ts"),
-        "start",
-        "--state-dir",
-        state,
-        "--print-pairing",
-      ],
+      [process.execPath, standInEntries.daemon, "start", "--state-dir", state, "--print-pairing"],
       {
         cwd: root,
         stdin: "pipe",
