@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { mkdir } from "node:fs/promises";
 import * as v from "valibot";
+import { liveDeclaration, liveShortfall, passedTitles } from "./live-cases";
 
 const suiteShell = v.picklist(["bash", "default"]);
 const selectedShell = v.parse(v.optional(suiteShell), process.argv[2]);
@@ -27,12 +28,11 @@ for (const path of suites) {
     Array.from(source.matchAll(/^\/\/ Live env (\w+)=(.+)$/gm), ([, key, value]) => [key, value]),
   );
   if (shell === "bash") env.NO_COLOR = "1";
-  const declared = /^\/\/ Live cases (\d+); required groups (\[[^\n]*\])$/m.exec(source);
+  const declared = liveDeclaration(source);
   if (!declared) {
     failed("has no live case and group declaration");
     continue;
   }
-  const required = v.parse(v.array(v.string()), JSON.parse(declared[2] ?? ""));
   const junit = /^\/\/ Live junit ([\w.-]+\.xml)$/m.exec(source)?.[1];
   const reporter = junit
     ? ["--reporter=junit", "--reporter-outfile=" + join(logDirectory, junit)]
@@ -55,23 +55,14 @@ for (const path of suites) {
     failed("exited with " + code);
     continue;
   }
-  const passed = Bun.stripANSI(output)
-    .split(/\r?\n/)
-    .filter((line) => line.startsWith("(pass) "))
-    .map((line) => line.slice(7).split(" > ").at(-1) ?? "");
-  const missing = required.filter(
-    (group) => !passed.some((title) => title.startsWith(group + " ")),
-  );
-  if (passed.length !== Number(declared[1])) {
-    failed("expected " + declared[1] + " passing cases, saw " + passed.length);
-    continue;
-  }
-  if (missing.length) {
-    failed("is missing passing groups " + JSON.stringify(missing));
+  const passed = passedTitles(output);
+  const shortfall = liveShortfall(declared, passed);
+  if (shortfall) {
+    failed(shortfall);
     continue;
   }
   cases += passed.length;
-  groups += required.length;
+  groups += declared.groups.length;
 }
 if (failures.length) {
   console.error(
