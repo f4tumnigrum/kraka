@@ -4,7 +4,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { nativeItem } from "../../packages/adapter-opencode/testing/opencode-adapter-site";
+import { nativeItem } from "@kraka/adapter-opencode/testing";
 import {
   buildOpenCodePeer,
   models,

@@ -2,10 +2,7 @@ import * as v from "valibot";
 import { startWriter } from "@kraka/daemon/testing";
 import { worktreeWorkerCommand, runWorktreeWorker } from "@kraka/environment";
 import { AttemptIdSchema } from "@kraka/protocol";
-import {
-  toolFamily,
-  nativeEvent,
-} from "../../../packages/adapter-replay/testing/executor-tool-family";
+import { toolFamily, nativeEvent } from "@kraka/adapter-replay/testing";
 if (process.argv[2] === worktreeWorkerCommand) {
   await runWorktreeWorker(process.argv[3]);
   process.exit(0);

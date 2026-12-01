@@ -6,7 +6,7 @@ import {
   runWorktreeWorker,
   type EnvironmentStore,
 } from "@kraka/environment";
-import { toolFamily } from "../../../packages/adapter-replay/testing/executor-tool-family";
+import { toolFamily } from "@kraka/adapter-replay/testing";
 import { persist } from "./thread-seed";
 import { searchControl, serveSearchControls } from "../common/thread-search-controls";
 

@@ -19,7 +19,8 @@
     "./installed-release": "./hosts/installed-release.ts",
     "./sqlite": "./hosts/sqlite.ts",
     "./native-thread": "./hosts/native-thread.ts",
-    "./private-directory": "./hosts/private-directory.ts"
+    "./private-directory": "./hosts/private-directory.ts",
+    "./testing": "./testing/index.ts"
   },
   "scripts": {
     "build": "bun build src/index.ts --outfile ../../.build/packages/client-runtime.js"

@@ -4,7 +4,7 @@ import * as v from "valibot";
 import { AttemptIdSchema } from "@kraka/protocol";
 import { runCommand } from "../src/commands/registry";
 import { terminalObserver } from "../src/terminal/terminal-supervisor";
-import { nativeEvent } from "../../adapter-replay/testing/executor-tool-family";
+import { nativeEvent } from "@kraka/adapter-replay/testing";
 import { previewFamilyEvents } from "./preview-family";
 import { installPreviewHostControls, previewHostOrders } from "./preview-actions-control";
 import { previewActionsPage } from "../../../tools/fixtures/shared/preview-actions-page";

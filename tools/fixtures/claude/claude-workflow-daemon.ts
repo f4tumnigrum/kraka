@@ -16,19 +16,13 @@ import {
 import { claudePeerControl } from "../shared/claude-peer-control";
 import { importHarness } from "../session/native-import-daemon";
 import { removeFixtureState, within } from "../shared/replay-process";
+import { claudeCliPeerEntry } from "@kraka/adapter-claude-code/testing";
 
 /** Compiles the CLI peer once for a run. The path is absolute and ends in .exe on Windows. */
 export async function buildClaudePeer(root: string) {
   const executable = join(root, process.platform === "win32" ? "claude-peer.exe" : "claude-peer");
   const build = Bun.spawn(
-    [
-      process.execPath,
-      "build",
-      "--compile",
-      join(import.meta.dir, "../../../packages/adapter-claude-code/testing/claude-cli-peer.ts"),
-      "--outfile",
-      executable,
-    ],
+    [process.execPath, "build", "--compile", claudeCliPeerEntry, "--outfile", executable],
     { stdout: "ignore", stderr: "pipe" },
   );
   const [code, errors] = await Promise.all([build.exited, new Response(build.stderr).text()]);

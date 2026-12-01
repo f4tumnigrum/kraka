@@ -2,10 +2,7 @@ import * as v from "valibot";
 import { startWriter } from "@kraka/daemon/testing";
 import { worktreeWorkerCommand, runWorktreeWorker } from "@kraka/environment";
 import { AttemptIdSchema } from "@kraka/protocol";
-import {
-  toolFamily,
-  nativeEvent,
-} from "../../../packages/adapter-replay/testing/executor-tool-family";
+import { toolFamily, nativeEvent } from "@kraka/adapter-replay/testing";
 
 // The writer of the executor tools scenario with one more control: while a gate is armed, every
 // thread stops at the point just before its dispatch and reports that it has arrived there.

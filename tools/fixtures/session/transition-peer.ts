@@ -1,7 +1,7 @@
 import * as v from "valibot";
 import { appendFileSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { peerState } from "../../../packages/environment/testing/transition-host";
+import { peerState } from "@kraka/environment/testing";
 const [dir, instance] = process.argv.slice(2);
 if (!dir || !instance || !process.send) throw Error("Missing peer arguments");
 const state = peerState(instance),

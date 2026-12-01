@@ -24,8 +24,8 @@ import {
   type FamilyProbe,
   type ProviderAdapter,
 } from "@kraka/environment";
-import { stateSchema, type PeerCall } from "../../../packages/environment/testing/transition-host";
-import { tid } from "../../../packages/environment/testing/transition-store";
+import { stateSchema, type PeerCall } from "@kraka/environment/testing";
+import { tid } from "@kraka/environment/testing";
 export function peerFamily(call: PeerCall): ExecutorFamily {
   return {
     family: "codex",

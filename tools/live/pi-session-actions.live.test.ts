@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { SessionBindings } from "@kraka/environment";
 import type { ThreadId } from "@kraka/protocol";
 import { command } from "../fixtures/session/native-import-daemon";
-import { buildPiPeer } from "../../packages/adapter-pi/testing/pi-rpc";
+import { buildPiPeer } from "@kraka/adapter-pi/testing";
 import { openPiSessions, piModels, type PiSessions } from "../fixtures/pi/pi-session-daemon";
 import { removeFixtureState } from "../fixtures/shared/replay-process";
 

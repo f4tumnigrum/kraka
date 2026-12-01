@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { accepted } from "../fixtures/common/first-send";
 import { hostRelease } from "../fixtures/common/installed";
-import { buildPiPeer } from "../../packages/adapter-pi/testing/pi-rpc";
+import { buildPiPeer } from "@kraka/adapter-pi/testing";
 import { withInstalledPi } from "../fixtures/pi/pi-installed";
 import { removeFixtureState } from "../fixtures/shared/replay-process";
 let dir: string, peer: string, archive: Awaited<ReturnType<typeof hostRelease>>;

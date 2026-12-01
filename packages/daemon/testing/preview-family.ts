@@ -1,5 +1,5 @@
 import type { ExecutorDriver, ExecutorFamily, FamilyProbe } from "@kraka/environment";
-import { toolFamily } from "../../adapter-replay/testing/executor-tool-family";
+import { toolFamily } from "@kraka/adapter-replay/testing";
 
 /** The fixture entry points this at its coordinator connection once it has one. */
 export const previewFamilyEvents: { publish?: (event: object) => void } = {};

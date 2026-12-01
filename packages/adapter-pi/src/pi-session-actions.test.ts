@@ -28,7 +28,7 @@ import {
   type AdapterEventPayload,
 } from "@kraka/environment";
 import { buildPiPeer, piBranches, piFixture, seedPiBranches } from "../testing/pi-rpc";
-import { original, tid, withTransitionStore } from "../../environment/testing/transition-store";
+import { original, tid, withTransitionStore } from "@kraka/environment/testing";
 import { selectHistoryBoundary } from "./history-boundary";
 import { joinPiCompaction } from "./translate";
 

@@ -12,6 +12,7 @@ import { accepted } from "../fixtures/common/first-send";
 import { git } from "../fixtures/shared/seed-git";
 import { removeFixtureState } from "../fixtures/shared/replay-process";
 import { dispatchObservationMs } from "../fixtures/common/observation";
+import { claudeCliPeerEntry } from "@kraka/adapter-claude-code/testing";
 
 let root: string, peer: string, binary: string;
 beforeAll(async () => {
@@ -20,14 +21,7 @@ beforeAll(async () => {
   binary = await installArtifact(await hostRelease(join(root, "release")), join(root, "prefix"));
   peer = join(root, process.platform === "win32" ? "peer.exe" : "peer");
   const child = Bun.spawn(
-    [
-      process.execPath,
-      "build",
-      "--compile",
-      join(import.meta.dir, "../../packages/adapter-claude-code/testing/claude-cli-peer.ts"),
-      "--outfile",
-      peer,
-    ],
+    [process.execPath, "build", "--compile", claudeCliPeerEntry, "--outfile", peer],
     { stdout: "ignore", stderr: "pipe" },
   );
   const [code, errors] = await Promise.all([child.exited, new Response(child.stderr).text()]);

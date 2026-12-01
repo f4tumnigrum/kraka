@@ -5,7 +5,7 @@ import {
   runWorktreeWorker,
   type EnvironmentStore,
 } from "@kraka/environment";
-import { toolFamily } from "../../../packages/adapter-replay/testing/executor-tool-family";
+import { toolFamily } from "@kraka/adapter-replay/testing";
 
 if (process.argv[2] === worktreeWorkerCommand) {
   await runWorktreeWorker(process.argv[3]);

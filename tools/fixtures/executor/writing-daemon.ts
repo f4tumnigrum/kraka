@@ -16,7 +16,7 @@ import {
   WritingTaskSchema,
 } from "@kraka/protocol";
 import { startWriter } from "@kraka/daemon/testing";
-import { nativeEvent } from "../../../packages/adapter-replay/testing/executor-tool-family";
+import { nativeEvent } from "@kraka/adapter-replay/testing";
 import { writingFamily } from "./writing-family";
 
 // A real writer with one change: its executor family is the fixture that serves text from the local peer.

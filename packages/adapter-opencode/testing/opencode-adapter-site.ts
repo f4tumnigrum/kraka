@@ -28,6 +28,7 @@ import {
   within,
 } from "../../../tools/fixtures/shared/replay-process";
 import { Journal } from "../../../tools/fixtures/shared/journal";
+import { openCodePeerEntry } from "./peer-entry";
 
 export const peerNote = v.object({
   kind: v.string(),
@@ -87,7 +88,7 @@ export function peerControl() {
     },
   };
 }
-const peerPath = join(import.meta.dir, "opencode-peer.ts");
+const peerPath = openCodePeerEntry;
 type Fields = Record<string, unknown>;
 type PeerClient = ReturnType<typeof connectPeer>;
 const clients = new Map<string, PeerClient>();

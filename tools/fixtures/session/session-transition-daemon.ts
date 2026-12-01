@@ -15,16 +15,8 @@ import { connectReplica } from "../common/thread-resume";
 import { configureLocalOwner, accepted } from "../common/first-send";
 import { within, withState } from "../shared/replay-process";
 import { peerFamily } from "./transition-family";
-import {
-  stateSchema,
-  proposal,
-  type PeerState,
-} from "../../../packages/environment/testing/transition-host";
-import {
-  seedTransition,
-  command,
-  tid,
-} from "../../../packages/environment/testing/transition-store";
+import { stateSchema, proposal, type PeerState } from "@kraka/environment/testing";
+import { seedTransition, command, tid } from "@kraka/environment/testing";
 
 export async function launchPeer(dir: string, name: string) {
   const ready = Promise.withResolvers<void>(),

@@ -7,7 +7,7 @@ import type {
   InstanceServiceResult,
 } from "@kraka/environment";
 import { ModelCatalogSchema } from "@kraka/protocol";
-import { toolFamily } from "../../../packages/adapter-replay/testing/executor-tool-family";
+import { toolFamily } from "@kraka/adapter-replay/testing";
 
 const reply = v.variant("kind", [
   v.object({ kind: v.literal("text"), text: v.string() }),

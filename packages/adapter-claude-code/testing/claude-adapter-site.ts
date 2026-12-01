@@ -18,19 +18,13 @@ import type { AdapterAttachment, AdapterEventPayload } from "@kraka/environment"
 import { createClaudeCodeAdapter } from "@kraka/adapter-claude-code";
 import { claudePeerControl } from "../../../tools/fixtures/shared/claude-peer-control";
 import { Journal } from "../../../tools/fixtures/shared/journal";
+import { claudeCliPeerEntry } from "./peer-entry";
 
 /** Compiles the CLI peer into a directory and returns its absolute path. */
 export async function buildClaudeAdapterPeer(dir: string) {
   const executable = join(dir, process.platform === "win32" ? "peer.exe" : "peer");
   const child = Bun.spawn(
-    [
-      process.execPath,
-      "build",
-      "--compile",
-      resolve(import.meta.dir, "claude-cli-peer.ts"),
-      "--outfile",
-      executable,
-    ],
+    [process.execPath, "build", "--compile", claudeCliPeerEntry, "--outfile", executable],
     { stdout: "ignore", stderr: "pipe" },
   );
   const [code, error] = await Promise.all([child.exited, new Response(child.stderr).text()]);

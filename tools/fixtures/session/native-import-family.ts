@@ -24,7 +24,7 @@ import {
   type ProviderAdapter,
   type SessionInvocationResult,
 } from "@kraka/environment";
-import { stateSchema, type PeerCall } from "../../../packages/environment/testing/transition-host";
+import { stateSchema, type PeerCall } from "@kraka/environment/testing";
 
 const seedSchema = v.object({
   sessions: v.array(

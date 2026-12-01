@@ -13,22 +13,16 @@ import type { AdapterEventPayload } from "@kraka/environment";
 import { claudeDecisionStore } from "../fixtures/claude/claude-decision";
 import { claudePeerControl } from "../fixtures/shared/claude-peer-control";
 import { Journal } from "../fixtures/shared/journal";
-import { createClaudeCodeAdapter } from "../../packages/adapter-claude-code/src/adapter";
+import { createClaudeCodeAdapter } from "@kraka/adapter-claude-code";
 import { removeFixtureState } from "../fixtures/shared/replay-process";
+import { claudeCliPeerEntry } from "@kraka/adapter-claude-code/testing";
 
 let dir: string, executable: string;
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), "kraka-claude-sdk-"));
   executable = join(dir, process.platform === "win32" ? "peer.exe" : "peer");
   const child = Bun.spawn(
-    [
-      process.execPath,
-      "build",
-      "--compile",
-      resolve(import.meta.dir, "../../packages/adapter-claude-code/testing/claude-cli-peer.ts"),
-      "--outfile",
-      executable,
-    ],
+    [process.execPath, "build", "--compile", claudeCliPeerEntry, "--outfile", executable],
     { stdout: "ignore", stderr: "pipe" },
   );
   const [code, error] = await Promise.all([child.exited, new Response(child.stderr).text()]);

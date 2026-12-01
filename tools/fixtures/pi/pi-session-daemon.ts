@@ -5,7 +5,7 @@ import { join } from "node:path";
 import * as v from "valibot";
 import type { ThreadId } from "@kraka/protocol";
 import { importHarness } from "../session/native-import-daemon";
-import { piControl, seedPiBranches } from "../../../packages/adapter-pi/testing/pi-rpc";
+import { piControl, seedPiBranches } from "@kraka/adapter-pi/testing";
 import { removeFixtureState } from "../shared/replay-process";
 
 const ledgerRow = v.looseObject({

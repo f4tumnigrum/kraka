@@ -14,9 +14,10 @@ import {
   DeviceKeyIdSchema,
   TRANSPORT_LIMITS,
 } from "@kraka/protocol";
-import { selectRoute, type RouteEvent, type SocketEvent } from "../../packages/client-runtime/src";
-import { retryDelay, type RouteClock } from "../../packages/client-runtime/src/route-timers";
-import { DeviceRouteDirectory } from "../../packages/cli-client/src/routes";
+import { selectRoute, type RouteEvent, type SocketEvent } from "@kraka/client-runtime";
+import type { RouteClock } from "@kraka/client-runtime";
+import { retryDelay } from "@kraka/client-runtime/testing";
+import { DeviceRouteDirectory } from "@kraka/cli-client";
 
 class Clock implements RouteClock {
   now = 0;

@@ -14,11 +14,9 @@ import {
   type TodoRequest,
 } from "@kraka/protocol";
 import { importHarness } from "../session/native-import-daemon";
-import {
-  peerClient,
-  peerControl,
-} from "../../../packages/adapter-opencode/testing/opencode-adapter-site";
+import { peerClient, peerControl } from "@kraka/adapter-opencode/testing";
 import { removeFixtureState, terminate, within } from "../shared/replay-process";
+import { openCodePeerEntry } from "@kraka/adapter-opencode/testing";
 
 /** Compiles the first-party peer once. The path is absolute and ends in .exe on Windows. */
 export async function buildOpenCodePeer(root: string) {
@@ -27,14 +25,7 @@ export async function buildOpenCodePeer(root: string) {
     process.platform === "win32" ? "opencode-peer.exe" : "opencode-peer",
   );
   const build = Bun.spawn(
-    [
-      process.execPath,
-      "build",
-      "--compile",
-      join(import.meta.dir, "../../../packages/adapter-opencode/testing/opencode-peer.ts"),
-      "--outfile",
-      executable,
-    ],
+    [process.execPath, "build", "--compile", openCodePeerEntry, "--outfile", executable],
     { stdout: "ignore", stderr: "pipe" },
   );
   const [code, errors] = await Promise.all([build.exited, new Response(build.stderr).text()]);

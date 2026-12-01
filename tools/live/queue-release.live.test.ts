@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { accepted } from "../fixtures/common/first-send";
 import { hostRelease } from "../fixtures/common/installed";
-import { buildPiPeer } from "../../packages/adapter-pi/testing/pi-rpc";
+import { buildPiPeer } from "@kraka/adapter-pi/testing";
 import { commandId } from "../fixtures/common/paired-project";
 import { withQueueDaemon } from "../fixtures/thread/queue-release";
 import { removeFixtureState } from "../fixtures/shared/replay-process";

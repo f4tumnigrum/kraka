@@ -34,20 +34,21 @@ import { accepted, configureLocalOwner, productRoot } from "../common/first-send
 import { acpHistoryControl, seedNativeHistory } from "./native-history";
 import { historyPeerFamily, type FixtureHistoryCall } from "./native-import-family";
 import { launchPeer } from "./session-transition-daemon";
-import { stateSchema, type PeerState } from "../../../packages/environment/testing/transition-host";
+import { stateSchema, type PeerState } from "@kraka/environment/testing";
 import { startPairedProject } from "../common/paired-project";
-import { buildPiPeer } from "../../../packages/adapter-pi/testing/pi-rpc";
+import { buildPiPeer } from "@kraka/adapter-pi/testing";
 import { removeFixtureState, within } from "../shared/replay-process";
 import { fixture as codexRecording } from "../replay/replay-launch";
 import { Journal } from "../shared/journal";
 import { connectReplica } from "../common/thread-resume";
+import { claudeCliPeerEntry } from "@kraka/adapter-claude-code/testing";
 
 export const command = (id: string) => v.parse(CommandIdSchema, id);
 async function compile(entry: string, directory: string, name: string) {
   mkdirSync(directory, { recursive: true });
   const executable = join(directory, process.platform === "win32" ? `${name}.exe` : name);
   const build = Bun.spawn(
-    [process.execPath, "build", "--compile", join(import.meta.dir, entry), "--outfile", executable],
+    [process.execPath, "build", "--compile", entry, "--outfile", executable],
     { stdout: "ignore", stderr: "pipe" },
   );
   const [code, errors] = await Promise.all([build.exited, new Response(build.stderr).text()]);
@@ -63,13 +64,9 @@ export async function buildNativePeers(root: string) {
   };
   const [codex, claude, pi, acp] = await Promise.all([
     buildPeer(prefix("codex")),
-    compile(
-      "../../../packages/adapter-claude-code/testing/claude-cli-peer.ts",
-      prefix("claude"),
-      "claude-peer",
-    ),
+    compile(claudeCliPeerEntry, prefix("claude"), "claude-peer"),
     buildPiPeer(prefix("pi")),
-    compile("../acp/acp-peer.ts", prefix("acp"), "acp-peer"),
+    compile(join(import.meta.dir, "../acp/acp-peer.ts"), prefix("acp"), "acp-peer"),
   ]);
   return { codex, claude, pi, acp };
 }

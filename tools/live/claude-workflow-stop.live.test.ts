@@ -13,7 +13,7 @@ import {
   type WorkflowActivityResult,
 } from "@kraka/protocol";
 import { buildClaudePeer, openClaudeWorkflow } from "../fixtures/claude/claude-workflow-daemon";
-import { claudeWorkflowIds as ids } from "../../packages/adapter-claude-code/testing/claude-workflow-peer";
+import { claudeWorkflowIds as ids } from "@kraka/adapter-claude-code/testing";
 import { removeFixtureState } from "../fixtures/shared/replay-process";
 
 let root: string, peer: string;
