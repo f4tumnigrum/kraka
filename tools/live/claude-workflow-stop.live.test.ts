@@ -1,5 +1,8 @@
-// Live cases 3; required groups ["1.", "2.", "3."]
-// Live junit claude-workflow-stop.xml
+// Live cases 3; exact names [
+//   "1. The owner stops one named run (S-THREAD-037)",
+//   "2. The current executor can stop its workflow",
+//   "3. SDK history and context changes"
+// ]
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";

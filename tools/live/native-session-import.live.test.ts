@@ -1,5 +1,10 @@
-// Live cases 5; required groups ["1.", "2.", "3.", "4.", "5."]
-// Live junit native-session-import.xml
+// Live cases 5; exact names [
+//   "1. Four history sources in the selected project (J-1.1)",
+//   "2. Two imports, one thread (J-6.3)",
+//   "3. Unsupported history",
+//   "4. Explicit handoff (J-6.5)",
+//   "5. Refused continuation (J-6.5)"
+// ]
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";

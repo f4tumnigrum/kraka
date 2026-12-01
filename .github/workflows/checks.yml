@@ -57,15 +57,14 @@ jobs:
           echo "KRAKA_BROWSER=chromium" >> "$GITHUB_ENV"
 
       # Native browser evidence
-      - name: Verify four native browser cases
+      - name: Verify the native browser cases
         shell: bash
         env:
           KRAKA_BROWSER_CASES: native
           NO_COLOR: "1"
         run: |
           set -euo pipefail
-          bun test tools/live/dedicated/browser-https.live.test.ts 2>&1 | tee "$RUNNER_TEMP/browser-native.log"
-          for group in 1 2 3 4; do grep -F "(pass) native $group. " "$RUNNER_TEMP/browser-native.log"; done
+          bun tools/live/run-live.ts suite tools/live/dedicated/browser-https.live.test.ts 2>&1 | tee "$RUNNER_TEMP/browser-native.log"
       - name: Verify the native development preview cases
         shell: bash
         run: |
@@ -75,31 +74,20 @@ jobs:
           if [[ "$RUNNER_OS" == Linux ]]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; fi
           trap 'bun tools/live/dedicated/preview-fixture.ts clean --dir "$RUNNER_TEMP/$run_id"' EXIT
           NO_COLOR=1 bun tools/live/dedicated/preview-fixture.ts run --case-set native --dir "$RUNNER_TEMP/$run_id" 2>&1 | tee "$RUNNER_TEMP/preview-native.log"
-          grep -F "(pass) 1. Navigation and dimensions (native)" "$RUNNER_TEMP/preview-native.log"
-          grep -F "(pass) 2. TCP without HTTP (native, S-WORK-033)" "$RUNNER_TEMP/preview-native.log"
-          grep -F "(pass) 2b. TCP that never answers (native, S-WORK-033)" "$RUNNER_TEMP/preview-native.log"
-          grep -F "(pass) 3. Read-only viewer (native, S-WORK-035)" "$RUNNER_TEMP/preview-native.log"
-          if grep -F "(pass) 4. " "$RUNNER_TEMP/preview-native.log"; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: development-preview-native-${{ matrix.os }}
           path: ${{ runner.temp }}/preview-native.log
           if-no-files-found: error
-      - name: Verify five preview action cases
+      - name: Verify the preview action cases
         shell: bash
         run: |
           set -euo pipefail
           export KRAKA_PREVIEW_ACTIONS_DIR="$RUNNER_TEMP/kraka-preview-actions-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           if [[ "$RUNNER_OS" == Linux ]]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; fi
           trap 'bun tools/live/dedicated/preview-fixture.ts clean --dir "$KRAKA_PREVIEW_ACTIONS_DIR"' EXIT
-          NO_COLOR=1 bun test tools/live/dedicated/preview-actions.live.test.ts 2>&1 | tee "$RUNNER_TEMP/preview-actions.log"
-          grep -F "(pass) 1. Observe and act" "$RUNNER_TEMP/preview-actions.log"
-          grep -F "(pass) 2. Wait for the page" "$RUNNER_TEMP/preview-actions.log"
-          grep -F "(pass) 3. Owner takes the tab (S-WORK-032)" "$RUNNER_TEMP/preview-actions.log"
-          grep -F "(pass) 4. Read-only viewer (S-WORK-035)" "$RUNNER_TEMP/preview-actions.log"
-          grep -F "(pass) 5. Host exits during a wait" "$RUNNER_TEMP/preview-actions.log"
-          if grep -F "(skip) " "$RUNNER_TEMP/preview-actions.log"; then exit 1; fi
+          NO_COLOR=1 bun tools/live/run-live.ts suite tools/live/dedicated/preview-actions.live.test.ts 2>&1 | tee "$RUNNER_TEMP/preview-actions.log"
           # The observed host and browser builds are archived with the case outcomes.
           grep -F "Preview actions fixture " "$RUNNER_TEMP/preview-actions.log"
       - uses: actions/upload-artifact@v4
@@ -111,25 +99,6 @@ jobs:
       - run: bun run format:check
       - run: bun run lint
       - run: bun run typecheck
-      - name: Verify installed ACP with JUnit
-        shell: bash
-        run: |
-          set -euo pipefail
-          bun test tools/live/acp-stdio-turn.live.test.ts --reporter=junit --reporter-outfile=live.xml
-          python - <<'PY'
-          from collections import Counter
-          from xml.etree import ElementTree
-          cases = ElementTree.parse("live.xml").findall(".//testcase")
-          expected = ["1. Policy, permission and late completion (J-1.5)", "2. Unavailable rollback (S-EXEC-003)", "3. Manual compact absent", "4. Authentication failure (S-EXEC-027)"]
-          assert Counter(case.get("name") for case in cases) == Counter(expected)
-          assert all(case.find(tag) is None for case in cases for tag in ("skipped", "failure", "error"))
-          PY
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: acp-stdio-${{ matrix.os }}
-          path: live.xml
-          if-no-files-found: error
       - name: Restore the terminal fixture versions for this run
         id: terminal-manifest
         uses: actions/cache/restore@v4
@@ -148,246 +117,21 @@ jobs:
       - name: Run ordinary live suites and verify their groups
         uses: ./.github/actions/live-suites
 
-      - name: Verify all five branch operation cases
-        shell: bash
-        run: |
-          set -euo pipefail
-          bun test tools/live/branch-operations.live.test.ts --reporter=junit --reporter-outfile=.build/branch-operations.xml
-          python - <<'PY'
-          from collections import Counter
-          import xml.etree.ElementTree as ET
-          cases = ET.parse('.build/branch-operations.xml').findall('.//testcase')
-          expected = [
-              '1. Shared branch receipts reach both thread views and the executor tool',
-              '2. An isolated checkout keeps its own branch location and files',
-              '3. A remote-only branch checks out with tracking and fast-forwards',
-              '4. A divergent pull refuses while preserving HEAD and file bytes',
-              '5. A dirty checkout refuses and keeps the original branch and bytes',
-          ]
-          assert Counter(case.get('name') for case in cases) == Counter(expected)
-          assert all(case.find(tag) is None for case in cases for tag in ('skipped', 'failure', 'error'))
-          PY
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: branch-operations-${{ matrix.os }}
-          path: .build/branch-operations.xml
-          if-no-files-found: error
-
-      - name: Verify three ACP session action cases
-        shell: python
-        run: |
-          import os, pathlib, xml.etree.ElementTree as ET
-          root = ET.parse(pathlib.Path(os.environ["RUNNER_TEMP"]) / "acp-session-actions.xml")
-          cases = root.findall(".//testcase")
-          expected = ["1. Two capability profiles (J-6.2, J-6.5)",
-                      "2. Rejection before native dispatch (S-EXEC-003, S-EXEC-027)",
-                      "3. Negotiated compact and ordinary clear"]
-          assert sorted(c.get("name") for c in cases) == expected
-          assert all(c.find(tag) is None for c in cases for tag in ("skipped", "failure", "error"))
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: acp-session-actions-${{ matrix.os }}
-          path: |
-            ${{ runner.temp }}/acp-session-actions.xml
-            ${{ runner.temp }}/acp-session-actions.log
-          if-no-files-found: error
-
-      - name: Verify five native session import cases
-        shell: python
-        run: |
-          import os, pathlib, xml.etree.ElementTree as ET
-          root = ET.parse(pathlib.Path(os.environ["RUNNER_TEMP"]) / "native-session-import.xml")
-          cases = root.findall(".//testcase")
-          expected = ["1. Four history sources in the selected project (J-1.1)",
-                      "2. Two imports, one thread (J-6.3)", "3. Unsupported history",
-                      "4. Explicit handoff (J-6.5)", "5. Refused continuation (J-6.5)"]
-          assert sorted(c.get("name") for c in cases) == expected
-          assert all(c.find(tag) is None for c in cases for tag in ("skipped", "failure", "error"))
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: native-session-import-${{ matrix.os }}
-          path: |
-            ${{ runner.temp }}/native-session-import.xml
-            ${{ runner.temp }}/native-session-import.log
-          if-no-files-found: error
-
-      - name: Verify three Codex session action cases
-        shell: python
-        run: |
-          import os, pathlib, xml.etree.ElementTree as ET
-          root = ET.parse(pathlib.Path(os.environ["RUNNER_TEMP"]) / "codex-session-actions.xml")
-          cases = root.findall(".//testcase")
-          expected = ["1. Steer and switch policy (J-2.4, S-EXEC-006)",
-                      "2. Fork and rewind at a known boundary (S-THREAD-033, S-EXEC-003)",
-                      "3. Compact and clear on distinct deliveries (S-THREAD-029)"]
-          assert sorted(c.get("name") for c in cases) == expected
-          assert all(c.find(tag) is None for c in cases for tag in ("skipped", "failure", "error"))
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: codex-session-actions-${{ matrix.os }}
-          path: |
-            ${{ runner.temp }}/codex-session-actions.xml
-            ${{ runner.temp }}/codex-session-actions.log
-          if-no-files-found: error
-
-      - name: Verify three Codex full-row cases
-        shell: python
-        run: |
-          import os, pathlib, xml.etree.ElementTree as ET
-          root = ET.parse(pathlib.Path(os.environ["RUNNER_TEMP"]) / "codex-full-rows.xml")
-          cases = root.findall(".//testcase")
-          expected = ["1. A tool call and an uploaded image reach Codex through the daemon (CAP-EXEC-021)",
-                      "2. A newly chosen model opens the next turn, and its reasoning, plan and child work are kept",
-                      "3. A plan Codex updates during a round is read back and found by its text (S-STATE-053)"]
-          assert sorted(c.get("name") for c in cases) == expected
-          assert all(c.find(tag) is None for c in cases for tag in ("skipped", "failure", "error"))
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: codex-full-rows-${{ matrix.os }}
-          path: |
-            ${{ runner.temp }}/codex-full-rows.xml
-            ${{ runner.temp }}/codex-full-rows.log
-          if-no-files-found: error
-
-      - name: Verify four Claude SDK cases
-        shell: python
-        run: |
-          import os, pathlib, xml.etree.ElementTree as ET
-          root = ET.parse(pathlib.Path(os.environ["RUNNER_TEMP"]) / "claude-sdk-turn.xml")
-          cases = root.findall(".//testcase")
-          expected = ["1. Command approval and selected policy", "2. File approval and diff",
-                      "3. Interrupt outcome", "4. Cached approval after restart"]
-          assert sorted(c.get("name") for c in cases) == expected
-          assert all(c.find(tag) is None for c in cases for tag in ("skipped", "failure", "error"))
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: claude-sdk-turn-${{ matrix.os }}
-          path: |
-            ${{ runner.temp }}/claude-sdk-turn.xml
-            ${{ runner.temp }}/claude-sdk-turn.log
-          if-no-files-found: error
-      - name: Verify three Claude workflow stop cases
-        shell: python
-        run: |
-          import os, pathlib, xml.etree.ElementTree as ET
-          root = ET.parse(pathlib.Path(os.environ["RUNNER_TEMP"]) / "claude-workflow-stop.xml")
-          cases = root.findall(".//testcase")
-          expected = ["1. The owner stops one named run (S-THREAD-037)",
-                      "2. The current executor can stop its workflow",
-                      "3. SDK history and context changes"]
-          assert sorted(c.get("name") for c in cases) == expected
-          assert all(c.find(tag) is None for c in cases for tag in ("skipped", "failure", "error"))
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: claude-workflow-stop-${{ matrix.os }}
-          path: |
-            ${{ runner.temp }}/claude-workflow-stop.xml
-            ${{ runner.temp }}/claude-workflow-stop.log
-          if-no-files-found: error
-      - name: Verify instance, quota, executor, and Claude live evidence
-        shell: bash
-        run: |
-          python - <<'PY'
-          import os, pathlib, xml.etree.ElementTree as ET
-          reports = {
-              'live.xml': ['1. Configuration and login (J-1.2, J-1.3)', '2. Cancelled flow and held verification', '3. Expiry', '4. Unknown login at model start (S-EXEC-008)', '5. Failed refresh after ready (S-EXEC-022)'],
-              'claude-sdk-turn.xml': ['1. Command approval and selected policy', '2. File approval and diff', '3. Interrupt outcome', '4. Cached approval after restart'],
-              'account-usage.xml': ['1. A full weekly window (S-AUTO-031)', '2. Failure after a dated success (S-AUTO-029)', '3. Failure on the first read (S-AUTO-030)', '4. Price one actual record (S-AUTO-026)', '5. A quota-limited turn (J-5.5)', '6. A late account observation'],
-              'opencode-correlation.xml': ['1. Receipt crosses an SSE event (J-1.5, S-STATE-007)', '2. A steer has one reader (S-STATE-028)', '3. Ambiguous activity gains one assignment', '4. The lease determines shutdown'],
-              'pi-rpc-turn.xml': ['1. Select the executable and policy', '2. The active RPC child exits', '3. A pipe can fail before exit is known', '4. An unassigned Pi item stays in history'],
-          }
-          for filename, expected in reports.items():
-              report = ET.parse(pathlib.Path(os.environ['RUNNER_TEMP']) / filename)
-              cases = report.findall('.//testcase')
-              assert sorted(c.get('name') for c in cases) == sorted(expected)
-              assert all(c.find(tag) is None for c in cases for tag in ('failure', 'skipped', 'error'))
-          PY
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: account-usage-${{ matrix.os }}
-          path: ${{ runner.temp }}/account-usage.xml
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: opencode-correlation-${{ matrix.os }}
-          path: ${{ runner.temp }}/opencode-correlation.xml
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: instance-login-${{ matrix.os }}
-          path: ${{ runner.temp }}/live.xml
-          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: browser-native-${{ matrix.os }}
           path: |
             ${{ runner.temp }}/browser-native.log
-            ${{ runner.temp }}/browser-outbox.log
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: pi-rpc-turn-${{ matrix.os }}
-          path: ${{ runner.temp }}/pi-rpc-turn.xml
-          if-no-files-found: error
-      - name: Verify three Pi session action cases
-        shell: python
-        run: |
-          import os, pathlib, xml.etree.ElementTree as ET
-          root = ET.parse(pathlib.Path(os.environ["RUNNER_TEMP"]) / "pi-session-actions.xml")
-          cases = root.findall(".//testcase")
-          expected = ["1. Model settings and imported branch (J-2.4, J-6.5)",
-                      "2. Reopening a file cannot revive its approval (S-EXEC-024)",
-                      "3. Manual compact and a fresh file (S-THREAD-029)"]
-          assert sorted(c.get("name") for c in cases) == expected
-          assert all(c.find(tag) is None for c in cases for tag in ("skipped", "failure", "error"))
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: pi-session-actions-${{ matrix.os }}
-          path: |
-            ${{ runner.temp }}/pi-session-actions.xml
-            ${{ runner.temp }}/pi-session-actions.log
-          if-no-files-found: error
-
-      - name: Verify four OpenCode history recovery cases
-        shell: python
-        run: |
-          import os, pathlib, xml.etree.ElementTree as ET
-          root = ET.parse(pathlib.Path(os.environ["RUNNER_TEMP"]) / "opencode-history-recovery.xml")
-          cases = root.findall(".//testcase")
-          expected = ["1. Recover the attached service (J-2.4, J-6.5)",
-                      "2. Recover an owned service",
-                      "3. History can promote an old observation",
-                      "4. Recover a compact result and clear (S-THREAD-029)"]
-          assert sorted(c.get("name") for c in cases) == expected
-          assert all(c.find(tag) is None for c in cases for tag in ("skipped", "failure", "error"))
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: opencode-history-recovery-${{ matrix.os }}
-          path: |
-            ${{ runner.temp }}/opencode-history-recovery.xml
-            ${{ runner.temp }}/opencode-history-recovery.log
-          if-no-files-found: error
+            ${{ runner.temp }}/live-suites/browser-outbox.log
 
       - name: Test the rest of the workspace
         shell: bash
         run: |
           set -euo pipefail
-          cp "$RUNNER_TEMP/stream-flow.log" "$RUNNER_TEMP/flow-tests.log"
-          NO_COLOR=1 bun test --path-ignore-patterns "**/live/*.live.test.ts" --path-ignore-patterns "**/browser-https.live.test.ts" 2>&1 | tee -a "$RUNNER_TEMP/flow-tests.log"
+          cp "$RUNNER_TEMP/live-suites/stream-flow.log" "$RUNNER_TEMP/flow-tests.log"
+          # Every live suite has run above or runs in a job of its own. This is everything else.
+          NO_COLOR=1 bun test --path-ignore-patterns "**/*.live.test.ts" 2>&1 | tee -a "$RUNNER_TEMP/flow-tests.log"
 
       - run: bun run build
       - run: bun run protocol:reference:check
@@ -414,9 +158,9 @@ jobs:
           name: macos-functional-logs
           path: |
             ${{ runner.temp }}/flow-tests.log
-            ${{ runner.temp }}/first-answer.log
-            ${{ runner.temp }}/codex-resume.log
-            ${{ runner.temp }}/thread-attention.log
+            ${{ runner.temp }}/live-suites/first-answer.log
+            ${{ runner.temp }}/live-suites/codex-resume.log
+            ${{ runner.temp }}/live-suites/thread-attention.log
           if-no-files-found: error
 
   routed:
@@ -432,15 +176,14 @@ jobs:
       - uses: docker/setup-compose-action@v1
         with:
           version: v2.32.4
-      - name: Verify six routed browser cases and path samples
+      - name: Verify the routed browser cases and path samples
         shell: bash
         run: |
           set -euo pipefail
           compose=(docker compose -p "kraka-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" -f tools/fixtures/browser/browser-network.compose.yml)
           trap '"${compose[@]}" down --volumes --remove-orphans' EXIT
           "${compose[@]}" up -d --build --wait
-          "${compose[@]}" exec -T -e KRAKA_BROWSER_CASES=routed -e NO_COLOR=1 desktop bun test tools/live/dedicated/browser-https.live.test.ts 2>&1 | tee "$RUNNER_TEMP/browser-routed.log"
-          for group in 1 2 3 4 5 6; do grep -F "(pass) routed $group. " "$RUNNER_TEMP/browser-routed.log"; done
+          "${compose[@]}" exec -T -e KRAKA_BROWSER_CASES=routed -e NO_COLOR=1 desktop bun tools/live/run-live.ts suite tools/live/dedicated/browser-https.live.test.ts 2>&1 | tee "$RUNNER_TEMP/browser-routed.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -473,8 +216,6 @@ jobs:
           dir="$RUNNER_TEMP/$RUN_ID"
           trap 'bun tools/live/dedicated/preview-fixture.ts clean --dir "$dir"' EXIT
           NO_COLOR=1 bun tools/live/dedicated/preview-fixture.ts run --case-set routed --dir "$dir" 2>&1 | tee "$RUNNER_TEMP/preview-routed.log"
-          grep -F "(pass) 4. Phone-local open (routed, S-WORK-031)" "$RUNNER_TEMP/preview-routed.log"
-          if grep -E "\(pass\) [123]b?\. " "$RUNNER_TEMP/preview-routed.log"; then exit 1; fi
           evidence="$(grep -F "Phone-local evidence " "$RUNNER_TEMP/preview-routed.log")"
           grep -F '"environmentMarker":"environment-service"' <<< "$evidence"
           grep -F '"decoyMarker":"phone-decoy"' <<< "$evidence"
@@ -580,7 +321,7 @@ jobs:
         run: |
           set -euo pipefail
           archive=(.build/release/*.tar.gz)
-          NO_COLOR=1 KRAKA_TEST_ARCHIVE="${archive[0]}" bun test tools/live/dedicated/installed-kraka.live.test.ts 2>&1 | tee .build/installed.log
+          NO_COLOR=1 KRAKA_TEST_ARCHIVE="${archive[0]}" bun tools/live/run-live.ts suite tools/live/dedicated/installed-kraka.live.test.ts 2>&1 | tee .build/installed.log
       - name: Launch on musl
         if: matrix.alpine
         run: |
@@ -590,12 +331,8 @@ jobs:
             bun --version
             bun install --frozen-lockfile
             set -- .build/release/*.tar.gz
-            NO_COLOR=1 KRAKA_TEST_ARCHIVE="$1" bun test tools/live/dedicated/installed-kraka.live.test.ts > .build/installed.log 2>&1 || { cat .build/installed.log; exit 1; }
+            NO_COLOR=1 KRAKA_TEST_ARCHIVE="$1" bun tools/live/run-live.ts suite tools/live/dedicated/installed-kraka.live.test.ts > .build/installed.log 2>&1 || { cat .build/installed.log; exit 1; }
             cat .build/installed.log'
-      - name: Require all three installed cases
-        shell: bash
-        run: |
-          for n in 1 2 3; do grep -F "(pass) $n. " .build/installed.log || exit 1; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -639,14 +376,13 @@ jobs:
           set -euo pipefail
           archive=(.build/release/*.tar.gz)
           export KRAKA_TEST_ARCHIVE="${archive[0]}"
-          run=(bun test tools/live/dedicated/desktop-handoff.live.test.ts)
+          run=(bun tools/live/run-live.ts suite tools/live/dedicated/desktop-handoff.live.test.ts)
           if [[ "$RUNNER_OS" == "Linux" ]]; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
             run=(xvfb-run -a "${run[@]}")
           fi
           "${run[@]}" 2>&1 | tee .build/desktop.log
-          grep -F '(pass) installed desktop launches' .build/desktop.log
-      - name: Verify two native project and thread link cases
+      - name: Verify the native project and thread link cases
         if: ${{ !cancelled() }}
         shell: bash
         env:
@@ -657,17 +393,14 @@ jobs:
           set -euo pipefail
           archive=(.build/release/*.tar.gz)
           export KRAKA_TEST_ARCHIVE="${archive[0]}"
-          run=(bun test tools/live/dedicated/open-project-thread-link.live.test.ts)
+          run=(bun tools/live/run-live.ts suite tools/live/dedicated/open-project-thread-link.live.test.ts)
           if [[ "$RUNNER_OS" == "Linux" ]]; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
             run=(xvfb-run -a "${run[@]}")
           fi
           "${run[@]}" 2>&1 | tee .build/thread-link-native.log
-          grep -F '(pass) native > 1. Directory and lost reply (native, J-1.1 registered-project route)' .build/thread-link-native.log
-          grep -F '(pass) native > 2. Desktop scheme delivery (native)' .build/thread-link-native.log
-          # Both cases must have driven the installed Electron host, and no other group may stand in.
+          # Both cases must have driven the installed Electron host.
           test "$(grep -cF '"desktop":{"kind":"electron"' .build/thread-link-native.log)" -eq 2
-          if grep -E '\(pass\) (routed|loopback rehearsal) > ' .build/thread-link-native.log; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -695,7 +428,7 @@ jobs:
         run: |
           run_id="kraka-handoff-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           docker compose -p "$run_id" -f tools/fixtures/browser/browser-network.compose.yml build --build-arg KRAKA_INSTALL_DESKTOP=1 router
-      - name: Verify four handoff cases on the private route
+      - name: Verify the handoff cases on the private route
         shell: bash
         run: |
           set -euo pipefail
@@ -705,9 +438,8 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           "${compose[@]}" up -d --wait
           "${compose[@]}" exec -T desktop chown pwuser /fixture/leaf.key /fixture/mobile.sock /fixture/cdp.sock
-          "${compose[@]}" exec -T -u pwuser -e HOME=/home/pwuser -e KRAKA_DESKTOP_CASES=routed -e NO_COLOR=1 desktop xvfb-run -a bun test tools/live/dedicated/desktop-handoff.live.test.ts 2>&1 | tee "$RUNNER_TEMP/desktop-handoff.log"
-          for group in 1 2 3 4; do grep -F "(pass) routed installed desktop handoff > handoff $group." "$RUNNER_TEMP/desktop-handoff.log"; done
-      - name: Verify three thread link cases on the private route
+          "${compose[@]}" exec -T -u pwuser -e HOME=/home/pwuser -e KRAKA_DESKTOP_CASES=routed -e NO_COLOR=1 desktop xvfb-run -a bun tools/live/run-live.ts suite tools/live/dedicated/desktop-handoff.live.test.ts 2>&1 | tee "$RUNNER_TEMP/desktop-handoff.log"
+      - name: Verify the thread link cases on the private route
         if: ${{ !cancelled() }}
         shell: bash
         run: |
@@ -719,14 +451,10 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           "${compose[@]}" up -d --wait
           "${compose[@]}" exec -T desktop chown pwuser /fixture/leaf.key /fixture/mobile.sock /fixture/cdp.sock
-          "${compose[@]}" exec -T -u pwuser -e HOME=/home/pwuser -e KRAKA_LINK_CASES=routed -e NO_COLOR=1 desktop xvfb-run -a bun test tools/live/dedicated/open-project-thread-link.live.test.ts 2>&1 | tee "$RUNNER_TEMP/thread-link-routed.log"
-          grep -F "(pass) routed > 3. Archived history on the phone (routed, J-3.3)" "$RUNNER_TEMP/thread-link-routed.log"
-          grep -F "(pass) routed > 4. Follow-up (routed, J-3.5)" "$RUNNER_TEMP/thread-link-routed.log"
-          grep -F "(pass) routed > 5. Wrong identity (routed)" "$RUNNER_TEMP/thread-link-routed.log"
+          "${compose[@]}" exec -T -u pwuser -e HOME=/home/pwuser -e KRAKA_LINK_CASES=routed -e NO_COLOR=1 desktop xvfb-run -a bun tools/live/run-live.ts suite tools/live/dedicated/open-project-thread-link.live.test.ts 2>&1 | tee "$RUNNER_TEMP/thread-link-routed.log"
           # Each case reports the phone's actual path through the router and the installed Electron host.
           test "$(grep -cF '"route":{' "$RUNNER_TEMP/thread-link-routed.log")" -eq 3
           test "$(grep -F '"route":{' "$RUNNER_TEMP/thread-link-routed.log" | grep -F '"gateway":"10.78.42.2"' | grep -cF '"desktop":{"kind":"electron"')" -eq 3
-          if grep -E "\(pass\) (native|loopback rehearsal) > " "$RUNNER_TEMP/thread-link-routed.log"; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -779,7 +507,7 @@ jobs:
           set -euo pipefail
           bun tools/live/dedicated/ssh-fixture.ts up --dir "$CASE_DIR" | tee .build/ssh-manifest.json
           bun tools/live/dedicated/ssh-fixture.ts check --dir "$CASE_DIR"
-      - name: Verify the six SSH route cases
+      - name: Verify the SSH route cases
         shell: bash
         env:
           NO_COLOR: "1"
@@ -788,23 +516,8 @@ jobs:
           archive=(.build/release/*.tar.gz)
           export KRAKA_TEST_ARCHIVE="${archive[0]}"
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          xvfb-run -a bun test tools/live/dedicated/ssh-route.live.test.ts --reporter=junit --reporter-outfile=.build/ssh-route.xml 2>&1 | tee .build/ssh-route.log
+          xvfb-run -a bun tools/live/run-live.ts suite tools/live/dedicated/ssh-route.live.test.ts --junit .build/ssh-route.xml 2>&1 | tee .build/ssh-route.log
           grep -F '"desktop":{"kind":"electron"' .build/ssh-route.log
-          python - <<'PY'
-          from collections import Counter
-          import xml.etree.ElementTree as ET
-          cases = ET.parse(".build/ssh-route.xml").findall(".//testcase")
-          expected = [
-              "Save, return and close (S-CONN-001)",
-              "Wrong SSH host key",
-              "Wrong environment (S-CONN-003)",
-              "Connection and authorization refusals",
-              "Phone returns (J-3.2, S-CLIENT-018)",
-              "Ordinary browser (S-CLIENT-039)",
-          ]
-          assert Counter(case.get("name") for case in cases) == Counter(expected)
-          assert all(case.find(tag) is None for case in cases for tag in ("skipped", "failure", "error"))
-          PY
       - name: Release the SSH fixture
         if: always() && env.CASE_DIR != ''
         shell: bash
@@ -857,47 +570,24 @@ jobs:
       - name: Verify Windows service controls and graceful writer exits
         if: runner.os == 'Windows'
         run: bun tools/fixtures/service/service-control-callback.ts
-      - name: Verify the four native service cases
+      - name: Verify the native service cases
         shell: bash
         run: |
           set -euo pipefail
-          run=(bun test tools/live/dedicated/service-daemon.live.test.ts --reporter=junit --reporter-outfile=.build/service.xml)
+          run=(bun tools/live/run-live.ts suite tools/live/dedicated/service-daemon.live.test.ts --junit .build/service.xml)
           if [[ "$RUNNER_OS" == Linux ]]; then run=(xvfb-run -a "${run[@]}"); fi
           "${run[@]}"
-          python - <<'PY'
-          from collections import Counter
-          import xml.etree.ElementTree as ET
-          cases = ET.parse(".build/service.xml").findall(".//testcase")
-          expected = ["Desktop's last window", "Desktop quit with two owners", "Broken registration", "Competing launch"]
-          assert Counter(c.get("name") for c in cases) == Counter(expected)
-          assert all(c.find(tag) is None for c in cases for tag in ("skipped","failure","error"))
-          PY
       - name: Prepare the signed A/B upgrade releases
         shell: bash
         run: |
           set -euo pipefail
           bun tools/live/dedicated/service-fixture.ts up --dir "$CASE_DIR" | tee .build/upgrade-service-manifest.json
           bun tools/live/dedicated/service-fixture.ts check --dir "$CASE_DIR"
-      - name: Verify the six native upgrade recovery cases
+      - name: Verify the native upgrade recovery cases
         shell: bash
         run: |
           set -euo pipefail
-          bun test tools/live/dedicated/upgrade-recovery.live.test.ts --reporter=junit --reporter-outfile=.build/upgrade-recovery.xml
-          python - <<'PY'
-          from collections import Counter
-          import xml.etree.ElementTree as ET
-          cases = ET.parse(".build/upgrade-recovery.xml").findall(".//testcase")
-          expected = [
-              "1. Before pointer change: backup is complete and the original command finishes",
-              "2. After pointer change: the target restarts and completes both migrations",
-              "3. Before step commit: SQLite rolls back rows and ledger, then applies once",
-              "4. Between migration commits: recovery resumes from the committed ledger prefix",
-              "5. After final format commit: target continues and older binary refuses future data",
-              "6. Definite target health failure restores only the matching verified backup",
-          ]
-          assert Counter(case.get("name") for case in cases) == Counter(expected)
-          assert all(case.find(tag) is None for case in cases for tag in ("skipped", "failure", "error"))
-          PY
+          bun tools/live/run-live.ts suite tools/live/dedicated/upgrade-recovery.live.test.ts
       - name: Release the disposable service
         if: always() && env.CASE_DIR != ''
         shell: bash

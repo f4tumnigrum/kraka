@@ -1,4 +1,12 @@
-// Live cases 4; required groups ["1.", "2.", "2b.", "3."]
+// Live cases 4 when KRAKA_PREVIEW_CASES=native; skips allowed; exact names [
+//   "1. Navigation and dimensions (native)",
+//   "2. TCP without HTTP (native, S-WORK-033)",
+//   "2b. TCP that never answers (native, S-WORK-033)",
+//   "3. Read-only viewer (native, S-WORK-035)"
+// ]
+// Live cases 1 when KRAKA_PREVIEW_CASES=routed; exact names [
+//   "4. Phone-local open (routed, S-WORK-031)"
+// ]
 import { afterAll, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";

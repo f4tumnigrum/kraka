@@ -1,4 +1,3 @@
-// Live junit terminal.xml
 // Live cases 4; required groups ["1.", "2.", "3.", "4."]
 import { expect, test, beforeAll, afterAll } from "bun:test";
 import { join } from "node:path";

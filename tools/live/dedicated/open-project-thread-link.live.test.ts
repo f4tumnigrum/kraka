@@ -1,3 +1,12 @@
+// Live cases 2 when KRAKA_LINK_CASES=native; skips allowed; exact names [
+//   "native > 1. Directory and lost reply (native, J-1.1 registered-project route)",
+//   "native > 2. Desktop scheme delivery (native)"
+// ]
+// Live cases 3 when KRAKA_LINK_CASES=routed; skips allowed; exact names [
+//   "routed > 3. Archived history on the phone (routed, J-3.3)",
+//   "routed > 4. Follow-up (routed, J-3.5)",
+//   "routed > 5. Wrong identity (routed)"
+// ]
 import { describe, expect, test } from "bun:test";
 import { createHash, X509Certificate } from "node:crypto";
 import { realpathSync } from "node:fs";

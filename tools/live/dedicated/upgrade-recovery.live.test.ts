@@ -1,4 +1,11 @@
-// Live cases 6; required groups ["1.", "2.", "3.", "4.", "5.", "6."]
+// Live cases 6; exact names [
+//   "1. Before pointer change: backup is complete and the original command finishes",
+//   "2. After pointer change: the target restarts and completes both migrations",
+//   "3. Before step commit: SQLite rolls back rows and ledger, then applies once",
+//   "4. Between migration commits: recovery resumes from the committed ledger prefix",
+//   "5. After final format commit: target continues and older binary refuses future data",
+//   "6. Definite target health failure restores only the matching verified backup"
+// ]
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { createServer, type Socket } from "node:net";
 import { Database } from "bun:sqlite";

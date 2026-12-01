@@ -1,5 +1,8 @@
-// Live cases 3; required groups ["1.", "2.", "3."]
-// Live junit acp-session-actions.xml
+// Live cases 3; exact names [
+//   "1. Two capability profiles (J-6.2, J-6.5)",
+//   "2. Rejection before native dispatch (S-EXEC-003, S-EXEC-027)",
+//   "3. Negotiated compact and ordinary clear"
+// ]
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";

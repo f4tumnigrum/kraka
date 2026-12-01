@@ -1,5 +1,9 @@
-// Live cases 4; required groups ["1.", "2.", "3.", "4."]
-// Live junit opencode-correlation.xml
+// Live cases 4; exact names [
+//   "1. Receipt crosses an SSE event (J-1.5, S-STATE-007)",
+//   "2. A steer has one reader (S-STATE-028)",
+//   "3. Ambiguous activity gains one assignment",
+//   "4. The lease determines shutdown"
+// ]
 import { beforeAll, afterAll, test, expect } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";

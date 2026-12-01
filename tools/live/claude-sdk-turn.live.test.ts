@@ -1,5 +1,9 @@
-// Live cases 4; required groups ["1.", "2.", "3.", "4."]
-// Live junit claude-sdk-turn.xml
+// Live cases 4; exact names [
+//   "1. Command approval and selected policy",
+//   "2. File approval and diff",
+//   "3. Interrupt outcome",
+//   "4. Cached approval after restart"
+// ]
 import { beforeAll, afterAll, test, expect } from "bun:test";
 import { join } from "node:path";
 import { realpathSync } from "node:fs";

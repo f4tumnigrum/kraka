@@ -1,5 +1,11 @@
-// Live cases 6; required groups ["1.", "2.", "3.", "4.", "5.", "6."]
-// Live junit account-usage.xml
+// Live cases 6; exact names [
+//   "1. A full weekly window (S-AUTO-031)",
+//   "2. Failure after a dated success (S-AUTO-029)",
+//   "3. Failure on the first read (S-AUTO-030)",
+//   "4. Price one actual record (S-AUTO-026)",
+//   "5. A quota-limited turn (J-5.5)",
+//   "6. A late account observation"
+// ]
 import { beforeAll, afterAll, test, expect } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";

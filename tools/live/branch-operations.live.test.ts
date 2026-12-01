@@ -1,4 +1,10 @@
-// Live cases 5; required groups ["1.", "2.", "3.", "4.", "5."]
+// Live cases 5; exact names [
+//   "1. Shared branch receipts reach both thread views and the executor tool",
+//   "2. An isolated checkout keeps its own branch location and files",
+//   "3. A remote-only branch checks out with tracking and fast-forwards",
+//   "4. A divergent pull refuses while preserving HEAD and file bytes",
+//   "5. A dirty checkout refuses and keeps the original branch and bytes"
+// ]
 import { expect, test } from "bun:test";
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";

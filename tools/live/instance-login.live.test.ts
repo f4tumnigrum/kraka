@@ -1,5 +1,10 @@
-// Live cases 5; required groups ["1.", "2.", "3.", "4.", "5."]
-// Live junit live.xml
+// Live cases 5; exact names [
+//   "1. Configuration and login (J-1.2, J-1.3)",
+//   "2. Cancelled flow and held verification",
+//   "3. Expiry",
+//   "4. Unknown login at model start (S-EXEC-008)",
+//   "5. Failed refresh after ready (S-EXEC-022)"
+// ]
 import { test, expect } from "bun:test";
 import { loginCase } from "../fixtures/executor/instance-login";
 import { accepted } from "../fixtures/common/first-send";
