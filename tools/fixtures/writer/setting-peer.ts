@@ -9,9 +9,12 @@ import {
   type CommandReceipt,
 } from "@kraka/protocol";
 import { settingCommand, type EnvironmentStore } from "@kraka/environment";
-import type { FixtureSettingReply } from "@kraka/daemon/testing";
+import type { WriterProbe } from "@kraka/daemon/testing";
 
-export function settingPeer(state: string, getStore: () => EnvironmentStore): FixtureSettingReply {
+export function settingPeer(
+  state: string,
+  getStore: () => EnvironmentStore,
+): WriterProbe["settingReply"] {
   return (req, execute) => {
     const mode = v.parse(
       v.picklist(["current", "legacy", "oldValue", "bare", "locked", "drop"]),

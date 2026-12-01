@@ -1,4 +1,4 @@
-import type { Handler, RequestContext } from "./context";
+import type { FeatureOffer, Handler, RequestContext } from "./context";
 import { resolveDiffDirectory } from "@kraka/environment";
 import {
   sendLogicalRequest,
@@ -53,6 +53,10 @@ async function readDiff(
         });
   return { kind: "accepted", commandId, result: { kind: "checkpointDiff", diff } };
 }
+export const directoryDiffOffer = {
+  feature: "directoryDiff",
+  minor: 0,
+} as const satisfies FeatureOffer;
 export const checkpoint: Handler<"checkpoint.diff"> = (m, context) => {
   const { store, visibility, allows, active, peer, disclose, wake, failed } = context;
   const scope = visibility();

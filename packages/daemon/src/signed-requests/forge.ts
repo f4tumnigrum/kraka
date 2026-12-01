@@ -1,7 +1,7 @@
 import type { CommandReceipt, SignedRequest } from "@kraka/protocol";
 import type { EnvironmentStore, LocalActor } from "@kraka/environment";
 import { ceilingOn } from "../connection/access-ceiling";
-import type { Handler } from "./context";
+import type { SourceHandler } from "./context";
 
 type ForgeRead = Extract<SignedRequest, { method: "forge.account" | "project.repositorySource" }>;
 function target(req: ForgeRead, environmentId: LocalActor["environmentId"]) {
@@ -9,7 +9,7 @@ function target(req: ForgeRead, environmentId: LocalActor["environmentId"]) {
     ? ({ kind: "environment", environmentId } as const)
     : ({ kind: "project", projectId: req.payload.projectId } as const);
 }
-export async function readForge(
+async function readForge(
   req: ForgeRead,
   store: EnvironmentStore,
   allowed: () => boolean,
@@ -29,24 +29,20 @@ export async function readForge(
     ? { kind: "accepted", commandId, result: { kind: "repositorySource", source } }
     : denied;
 }
-export function forgeReadOnControl(req: ForgeRead, store: EnvironmentStore, actor: LocalActor) {
-  return readForge(req, store, () => actor.allows("thread.view", target(req, actor.environmentId)));
-}
-export const forgeRead: Handler<ForgeRead["method"]> = (req, c) => {
+export const forgeRead: SourceHandler<ForgeRead["method"]> = (req, c) => {
   const object = target(req, c.host.identity.id);
-  const allowed = () =>
-    c.loginSession.active() &&
-    !!ceilingOn(c.host.store, c.store, c.principal.id, object, "thread.view");
+  const allows = c.scopedTo(
+    (permission, asked) =>
+      c.loginSession.active() &&
+      !!ceilingOn(c.host.store, c.store, c.principal.id, asked, permission),
+  );
+  const allowed = () => allows("thread.view", object);
   void readForge(req, c.store, allowed).then(
     (receipt) => {
       if (!c.active()) return;
-      if (receipt.kind === "accepted" && allowed()) c.disclose(receipt, allowed);
-      else
-        c.peer.control({
-          kind: "rejected",
-          commandId: req.commandId,
-          failure: { kind: "notFound" },
-        });
+      // A read that is refused is answered as not found, which is also what `settle` answers
+      // when the requester lost the right while the read was under way.
+      c.settle(receipt, allowed);
       c.wake();
     },
     () => c.failed(req.commandId),

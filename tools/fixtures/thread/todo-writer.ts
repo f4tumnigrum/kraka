@@ -47,66 +47,68 @@ if (mode === "peer") {
     acknowledge = () => {};
   let opened = Promise.resolve();
   const writer = await startWriter(dir, null, {
-    opened(s) {
-      store = s;
-      if (mode === "reopen") return;
-      seedRound(s);
-      const written = Promise.withResolvers<DeliveryId>();
-      void written.promise.catch(() => {});
-      const offered = Promise.withResolvers<void>();
-      opened = offered.promise;
-      let live: ReturnType<typeof s.todos.open> | undefined;
-      const peer = Bun.spawn([process.execPath, import.meta.filename, "peer", dir, kind], {
-        stdin: "ignore",
-        stdout: "ignore",
-        stderr: "inherit",
-        ipc(raw: unknown) {
-          const { event } = v.parse(v.object({ event: v.string() }), raw);
-          if (event === "offered") {
-            const request = v.parse(v.object({ todo: TodoRequestSchema }), raw).todo;
-            live = s.todos.open(request, {
-              ...native,
-              attemptId: round.attempt.attemptId,
-              ...(kind === "approval" ? { approval: { permission: "term.input", choices } } : {}),
-              async send(answer, content) {
-                peer.send({
-                  answer,
-                  content,
-                  requestId: route.requestId,
-                  sessionId: route.sessionId,
-                });
-                return written.promise;
-              },
-            });
-            offered.resolve();
-          } else {
-            const m = v.parse(delivery, raw);
-            if (event === "written") {
-              written.resolve(m.answer.deliveryId);
-              emit({ event, ...m });
-            } else if (event === "received") {
-              live?.evidence({
-                kind: "received",
-                attemptId: m.answer.attemptId,
-                deliveryId: m.answer.deliveryId,
-                proof: { requestId: m.requestId, sessionId: m.sessionId },
+    probe: {
+      opened(s) {
+        store = s;
+        if (mode === "reopen") return;
+        seedRound(s);
+        const written = Promise.withResolvers<DeliveryId>();
+        void written.promise.catch(() => {});
+        const offered = Promise.withResolvers<void>();
+        opened = offered.promise;
+        let live: ReturnType<typeof s.todos.open> | undefined;
+        const peer = Bun.spawn([process.execPath, import.meta.filename, "peer", dir, kind], {
+          stdin: "ignore",
+          stdout: "ignore",
+          stderr: "inherit",
+          ipc(raw: unknown) {
+            const { event } = v.parse(v.object({ event: v.string() }), raw);
+            if (event === "offered") {
+              const request = v.parse(v.object({ todo: TodoRequestSchema }), raw).todo;
+              live = s.todos.open(request, {
+                ...native,
+                attemptId: round.attempt.attemptId,
+                ...(kind === "approval" ? { approval: { permission: "term.input", choices } } : {}),
+                async send(answer, content) {
+                  peer.send({
+                    answer,
+                    content,
+                    requestId: route.requestId,
+                    sessionId: route.sessionId,
+                  });
+                  return written.promise;
+                },
               });
+              offered.resolve();
+            } else {
+              const m = v.parse(delivery, raw);
+              if (event === "written") {
+                written.resolve(m.answer.deliveryId);
+                emit({ event, ...m });
+              } else if (event === "received") {
+                live?.evidence({
+                  kind: "received",
+                  attemptId: m.answer.attemptId,
+                  deliveryId: m.answer.deliveryId,
+                  proof: { requestId: m.requestId, sessionId: m.sessionId },
+                });
+              }
             }
-          }
-        },
-      });
-      void peer.exited.then(() => {
-        written.reject(Error("Native callback closed"));
-        offered.reject(Error("Peer closed before offer"));
-        live?.close();
-        emit({ event: "joined" });
-      });
-      acknowledge = () => peer.send("ack");
-      stopPeer = () => terminate(peer);
-    },
-    beforeTodo(id, proceed) {
-      pending.push({ id, proceed });
-      emit({ event: "queued", id });
+          },
+        });
+        void peer.exited.then(() => {
+          written.reject(Error("Native callback closed"));
+          offered.reject(Error("Peer closed before offer"));
+          live?.close();
+          emit({ event: "joined" });
+        });
+        acknowledge = () => peer.send("ack");
+        stopPeer = () => terminate(peer);
+      },
+      beforeTodo(id, proceed) {
+        pending.push({ id, proceed });
+        emit({ event: "queued", id });
+      },
     },
   });
   if (writer.kind !== "ready") throw Error("Writer unavailable");

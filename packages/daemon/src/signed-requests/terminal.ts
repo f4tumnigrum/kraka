@@ -2,7 +2,10 @@ import type { CommandReceipt, FlowPeer, SubscriptionId, PermissionItem } from "@
 import { terminalSupervisor, sameTerminal, addressOf } from "../terminal/terminal-supervisor";
 import { TerminalViewer } from "../terminal/terminal-viewer";
 import { recheckTerminalControl, terminalInputs } from "../terminal/terminal-input";
-import type { Handler, RequestContext } from "./context";
+import { plain, type Handler, type RequestContext } from "./context";
+
+/** A receipt that carries terminal sessions is rechecked before every send. */
+export const sessionTraits = { ...plain, recheck: "beforeEverySend" } as const;
 type TerminalMethod =
   | "terminal.open"
   | "terminal.list"

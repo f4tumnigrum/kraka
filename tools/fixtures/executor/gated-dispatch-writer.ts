@@ -15,11 +15,13 @@ if (!dir || !process.send) throw Error("Expected private writer");
 const publish = process.send.bind(process);
 let gate: ReturnType<typeof Promise.withResolvers<void>> | null = null;
 const writer = await startWriter(dir, null, {
-  families: [await toolFamily(publish)],
-  async beforeDispatch(threadId) {
-    if (!gate) return;
-    publish({ event: "dispatchHeld", id: threadId });
-    await gate.promise;
+  options: { families: [await toolFamily(publish)] },
+  probe: {
+    async beforeDispatch(threadId) {
+      if (!gate) return;
+      publish({ event: "dispatchHeld", id: threadId });
+      await gate.promise;
+    },
   },
 });
 if (writer.kind !== "ready") throw Error("Expected owned writer");

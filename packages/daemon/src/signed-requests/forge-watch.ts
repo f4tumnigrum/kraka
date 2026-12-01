@@ -1,6 +1,11 @@
 import type { CommandReceipt, RequestResult, SignedRequest } from "@kraka/protocol";
 import type { EnvironmentStore, LocalActor, WatchRecord } from "@kraka/environment";
-import type { Handler } from "./context";
+import type { FeatureOffer, Handler } from "./context";
+
+export const forgeConflictOffer = {
+  feature: "forgeConflictHistory",
+  minor: 0,
+} as const satisfies FeatureOffer;
 
 export const forgeWatchMethods = [
   "forge.links",

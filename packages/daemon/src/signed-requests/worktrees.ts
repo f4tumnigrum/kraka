@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { CommandIdSchema, sendLogicalControl, type CommandReceipt } from "@kraka/protocol";
+import { CommandIdSchema, type CommandReceipt } from "@kraka/protocol";
 import {
   cancelPreparation,
   cancelWriter,
@@ -12,11 +12,16 @@ import {
   selectWorktreeBase,
   selectWorktreeSource,
 } from "@kraka/environment";
-import type { Handler, RequestContext } from "./context";
+import type { FeatureOffer, Handler, SourceContext, SourceHandler } from "./context";
+
+export const checkoutStartOffer = {
+  feature: "startFromCheckout",
+  minor: 0,
+} as const satisfies FeatureOffer;
 
 /** A status with its detail can exceed one control frame. */
-function reply(c: RequestContext, receipt: CommandReceipt) {
-  sendLogicalControl(c.peer, receipt);
+function reply(c: SourceContext, receipt: CommandReceipt) {
+  c.answerLarge(receipt);
   c.wake();
 }
 
@@ -27,7 +32,7 @@ type Method =
   | "worktree.clean"
   | "worktree.cancelSetup"
   | "worktree.inspect";
-export const worktree: Handler<Method> = (m, c) => {
+export const worktree: SourceHandler<Method> = (m, c) => {
   const context = { actor: c.principal, commandId: m.commandId, transaction: c.store };
   if (m.method === "worktree.inspect") return reply(c, inspectWorktree(context, m.payload));
   if (m.method === "worktree.prepare") return reply(c, selectWorktreeBase(context, m.payload));
@@ -35,7 +40,7 @@ export const worktree: Handler<Method> = (m, c) => {
     // A session that did not negotiate the request is answered like any other unsupported call.
     return reply(
       c,
-      c.session.features.includes("startFromCheckout")
+      c.has("startFromCheckout")
         ? selectWorktreeSource(context, m.payload)
         : { kind: "rejected", commandId: m.commandId, failure: { kind: "unsupported" } },
     );

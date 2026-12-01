@@ -10,15 +10,17 @@ process.on("message", (raw: unknown) => {
   pending.delete(reply.id);
 });
 const writer = await startWriter(state, null, {
-  families: [
-    peerFamily((peer, call) => {
-      const id = crypto.randomUUID(),
-        request = Promise.withResolvers<unknown>();
-      pending.set(id, request);
-      process.send?.({ id, peer, call });
-      return request.promise;
-    }),
-  ],
+  options: {
+    families: [
+      peerFamily((peer, call) => {
+        const id = crypto.randomUUID(),
+          request = Promise.withResolvers<unknown>();
+        pending.set(id, request);
+        process.send?.({ id, peer, call });
+        return request.promise;
+      }),
+    ],
+  },
 });
 if (writer.kind !== "ready") throw Error("Crash fixture did not acquire writer");
 process.send({ publication: writer.instance });

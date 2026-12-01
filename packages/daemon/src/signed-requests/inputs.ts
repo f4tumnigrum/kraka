@@ -1,56 +1,64 @@
 import { applyInputCommand } from "@kraka/environment";
-import { sendLogicalRequest } from "@kraka/protocol";
-import type { Handler } from "./context";
-export const editQueue: Handler<
+import { attachmentOffer } from "./attachments";
+import { plain, type FeatureOffer, type RouteTraits, type SourceHandler } from "./context";
+
+export const queueEditingOffer = {
+  feature: "queueEditing",
+  minor: 0,
+} as const satisfies FeatureOffer;
+export const sendTraits = {
+  ...plain,
+  needs: { offer: attachmentOffer, when: (m) => m.payload.content.attachments.length > 0 },
+} as const satisfies RouteTraits<"input.send">;
+export const editQueue: SourceHandler<
   "input.editQueued" | "input.cancelQueued" | "input.reorderQueue"
-> = (m, { session, principal, store, allows }) =>
-  session.features.includes("queueEditing")
+> = (m, { has, principal, store, allows, scopedTo }) =>
+  has("queueEditing")
     ? applyInputCommand({
-        actor: { ...principal, allows: (right) => allows(m.payload.threadId, right) },
+        actor: { ...principal, allows: scopedTo((right) => allows(m.payload.threadId, right)) },
         transaction: store,
         command: m,
       })
     : null;
 // A held or unknown head moves only on these numbered commands. The pump runs after each accepted
 // one: a release or a drop frees the next row, and a resend files a new attempt in the same place.
-export const queueDecision: Handler<
+export const queueDecision: SourceHandler<
   "input.releaseQueue" | "input.resendUnknown" | "input.dropUnknown"
 > = (m, { principal, store, schedule }) => {
   const receipt = applyInputCommand({ actor: principal, transaction: store, command: m });
   if (receipt.kind === "accepted") schedule(m.payload.threadId, m.commandId);
   return receipt;
 };
-export const input: Handler<"input.send"> = (
+export const input: SourceHandler<"input.send"> = (
   m,
   {
     allows,
+    scopedTo,
     principal,
-    fixtureCommand,
+    probe,
     store,
     sendInput,
     schedule,
     active,
-    peer,
+    answerLarge,
     wake,
-    beforeInputReceipt,
     failed,
   },
 ) => {
   const permitted = () => allows(m.payload.threadId, "thread.send");
-  const injected = permitted() ? fixtureCommand?.(m, store) : null;
+  const injected = permitted() ? probe.threadCommand(m, store) : null;
   if (injected) return injected;
-  void sendInput({ ...principal, allows: permitted }, m).then(
+  void sendInput({ ...principal, allows: scopedTo(permitted) }, m).then(
     (receipt) => {
       if (receipt.kind === "accepted") schedule(m.payload.threadId, m.commandId);
       const deliver = () => {
         if (active()) {
           // A worktree restore failure carries the whole view, which can outgrow one control frame.
-          sendLogicalRequest(peer, receipt);
+          answerLarge(receipt);
           wake();
         }
       };
-      if (beforeInputReceipt) beforeInputReceipt(m, receipt, deliver);
-      else deliver();
+      probe.beforeInputReceipt(m, receipt, deliver);
     },
     () => failed(m.commandId),
   );

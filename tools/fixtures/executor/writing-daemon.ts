@@ -26,20 +26,22 @@ const publish = process.send.bind(process);
 let store: EnvironmentStore | undefined;
 let projectId: string | undefined;
 const writer = await startWriter(state, null, {
-  families: [await writingFamily(publish)],
-  opened(opened) {
-    store = opened;
-    const environmentId = opened.writer.environmentId;
-    const registered = registerProject({
-      environmentId,
-      transaction: opened,
-      realPath: project,
-      commandId: v.parse(CommandIdSchema, crypto.randomUUID()),
-      actor: { environmentId, id: v.parse(PrincipalIdSchema, owner), allows: () => true },
-    });
-    if (registered.kind !== "accepted" || registered.result.kind !== "projectRegistered")
-      throw Error("Project registration failed");
-    projectId = registered.result.project.id;
+  options: { families: [await writingFamily(publish)] },
+  probe: {
+    opened(opened) {
+      store = opened;
+      const environmentId = opened.writer.environmentId;
+      const registered = registerProject({
+        environmentId,
+        transaction: opened,
+        realPath: project,
+        commandId: v.parse(CommandIdSchema, crypto.randomUUID()),
+        actor: { environmentId, id: v.parse(PrincipalIdSchema, owner), allows: () => true },
+      });
+      if (registered.kind !== "accepted" || registered.result.kind !== "projectRegistered")
+        throw Error("Project registration failed");
+      projectId = registered.result.project.id;
+    },
   },
 });
 if (writer.kind !== "ready") throw Error("Expected owned writer");

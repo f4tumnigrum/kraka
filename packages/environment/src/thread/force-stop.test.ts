@@ -213,6 +213,7 @@ async function open() {
       store.db.close(true);
       store = openStore(lock.lease);
       stops = new OrdinaryStops(store, clock);
+      stops.resumePending();
     },
     async close() {
       stops.close();

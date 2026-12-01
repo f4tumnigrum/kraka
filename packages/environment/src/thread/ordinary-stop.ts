@@ -52,8 +52,14 @@ export class OrdinaryStops {
   constructor(
     private store: EnvironmentStore,
     private time = clock,
-  ) {
-    for (const row of store.db
+  ) {}
+  /**
+   * Takes up the stops that were sent and had no answer when the last writer went down. Each
+   * gets what is left of its confirmation time, and one whose time has run out is settled on the
+   * next turn. A writer calls this once, when the work that a settled stop touches is in place.
+   */
+  resumePending() {
+    for (const row of this.store.db
       .query<{ data: string }, []>(
         "SELECT data FROM round_stops WHERE json_extract(data,'$.disposition')='pending'",
       )

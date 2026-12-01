@@ -5,30 +5,32 @@ import { join } from "node:path";
 export const workspaceFiles: Scenario = ({ state }) => {
   let openedStore: EnvironmentStore | undefined;
   return {
-    lifecycle: {
-      opened(store) {
-        openedStore = store;
-        store.services.workspaceFiles.observe = (event) =>
-          process.send?.({ event: "workspaceFile", record: event });
-      },
-      update(event) {
-        if (event.kind === "round.ended")
-          process.send?.({
-            event: "completed",
-            roundId: event.roundId,
-            threadId: openedStore && readRound(openedStore.db, event.roundId)?.threadId,
-          });
-      },
-      browserFixture(path: string) {
-        if (path === "/s58")
-          return new Response('<!doctype html><script src="/s58-client.js"></script>', {
-            headers: { "Content-Type": "text/html" },
-          });
-        if (path === "/s58-client.js")
-          return new Response(Bun.file(join(state, "s58-client.js")), {
-            headers: { "Content-Type": "application/javascript" },
-          });
-        return null;
+    setup: {
+      probe: {
+        opened(store) {
+          openedStore = store;
+          store.services.workspaceFiles.observe = (event) =>
+            process.send?.({ event: "workspaceFile", record: event });
+        },
+        update(event) {
+          if (event.kind === "round.ended")
+            process.send?.({
+              event: "completed",
+              roundId: event.roundId,
+              threadId: openedStore && readRound(openedStore.db, event.roundId)?.threadId,
+            });
+        },
+        browserFixture(path: string) {
+          if (path === "/s58")
+            return new Response('<!doctype html><script src="/s58-client.js"></script>', {
+              headers: { "Content-Type": "text/html" },
+            });
+          if (path === "/s58-client.js")
+            return new Response(Bun.file(join(state, "s58-client.js")), {
+              headers: { "Content-Type": "application/javascript" },
+            });
+          return null;
+        },
       },
     },
   };

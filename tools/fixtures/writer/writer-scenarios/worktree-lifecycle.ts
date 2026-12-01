@@ -9,7 +9,7 @@ const control = v.variant("op", [
 /** Reports every preparation point over IPC. The test can hold a claim or a dispatch without blocking the writer. */
 export const worktreeLifecycle: Scenario = (options) => {
   // The "peer" wrappers record each real delivery with its working directory and attempt.
-  const base = faults({ ...options, point: "peer" }).lifecycle;
+  const base = faults({ ...options, point: "peer" }).setup.probe ?? {};
   const holds = new Map<string, ReturnType<typeof Promise.withResolvers<void>>>();
   process.on("message", (raw) => {
     const message = v.safeParse(control, raw);
@@ -20,26 +20,28 @@ export const worktreeLifecycle: Scenario = (options) => {
     process.send?.({ event: "control", op, key });
   });
   return {
-    lifecycle: {
-      ...base,
-      preparation(point, managed) {
-        const worktreeId = managed.claim.worktreeId;
-        process.send?.({
-          event: "preparation",
-          point,
-          worktreeId,
-          phase: managed.claim.phase.kind,
-        });
-        if (point === "claimed") return holds.get(`claimed:${worktreeId}`)?.promise;
-      },
-      async beforeDispatch(threadId) {
-        process.send?.({ event: "dispatch", threadId });
-        await holds.get(`dispatch:${threadId}`)?.promise;
-      },
-      update(event) {
-        base.update?.(event);
-        if (event.kind === "round.started" || event.kind === "round.ended")
-          process.send?.({ event: event.kind, roundId: event.roundId });
+    setup: {
+      probe: {
+        ...base,
+        preparation(point, managed) {
+          const worktreeId = managed.claim.worktreeId;
+          process.send?.({
+            event: "preparation",
+            point,
+            worktreeId,
+            phase: managed.claim.phase.kind,
+          });
+          if (point === "claimed") return holds.get(`claimed:${worktreeId}`)?.promise;
+        },
+        async beforeDispatch(threadId) {
+          process.send?.({ event: "dispatch", threadId });
+          await holds.get(`dispatch:${threadId}`)?.promise;
+        },
+        update(event) {
+          base.update?.(event);
+          if (event.kind === "round.started" || event.kind === "round.ended")
+            process.send?.({ event: event.kind, roundId: event.roundId });
+        },
       },
     },
   };

@@ -1,15 +1,13 @@
 import { randomInt } from "node:crypto";
 import { createInterface } from "node:readline";
 import { clientDeviceFile, openDeviceCredentials } from "@kraka/cli-client";
-import { ownedDirectory } from "@kraka/client-runtime/private-directory";
 import {
   measureWriterStartup,
   type WriterStartupMark,
   createPairingInvite,
-  openStore,
-  openWriter,
-  ownDaemonDescendants,
   persistBootReport,
+  type DirectoryWriter,
+  type EnvironmentStore,
   readDatabaseHeader,
   registerProject,
   upgradeView,
@@ -17,7 +15,6 @@ import {
 import {
   CommandIdSchema,
   DEFAULT_DEVICE_PERMISSIONS,
-  HostInstanceIdSchema,
   PairingCompletedSchema,
   PairingInviteIdSchema,
   PrincipalIdSchema,
@@ -26,12 +23,12 @@ import {
   type PairingPending,
 } from "@kraka/protocol";
 import * as v from "valibot";
-import { forgeReadOnControl } from "../signed-requests/forge";
 import { openAccessHost } from "../connection/access";
 import { browserAssets, preflight } from "../connection/browser-listener";
-import { ExecutorInstances } from "../executor/executor-instances";
+import type { ExecutorInstances } from "../executor/executor-instances";
 import { threadWork } from "../work/thread-work";
 import { listenIdentity } from "../connection/identity";
+import { identityRequests } from "../connection/identity-source";
 import {
   finishUpgradeBoot,
   fixtureDispatchGate,
@@ -39,6 +36,7 @@ import {
   UpgradeRuntime,
 } from "./upgrade";
 import { requestStart } from "../service/host";
+import { openWriterBase } from "./writer-base";
 import daemonManifest from "../../package.json";
 
 declare const KRAKA_RELEASE_VERSION: string;
@@ -76,20 +74,7 @@ async function openForeground(
   installRoot: string | undefined,
   mark: WriterStartupMark,
 ) {
-  await ownDaemonDescendants();
-  const dir = await ownedDirectory(stateDir);
-  const lock = await openWriter(
-    dir,
-    v.parse(HostInstanceIdSchema, crypto.randomUUID()),
-    performance.now() + 10_000,
-  );
-  mark("writerLock");
-  if (lock.kind === "unconfirmed") throw Error(lock.reason);
-  if (lock.kind === "existingInstance") {
-    emit({ kind: lock.kind, publication: lock.instance });
-    return;
-  }
-  const cleanup: (() => void | Promise<void>)[] = [() => lock.close()];
+  const cleanup: (() => void | Promise<void>)[] = [];
   let closing: Promise<void> | undefined;
   function close() {
     closing ??= (async () => {
@@ -109,37 +94,78 @@ async function openForeground(
     })();
     return closing;
   }
-  let boot: Awaited<ReturnType<typeof prepareUpgradeBoot>> | null = null;
+  // Set by the upgrade check, which runs inside the shared start.
+  let boot = null as Awaited<ReturnType<typeof prepareUpgradeBoot>> | null;
   let upgradeRuntime: UpgradeRuntime | null = null;
   let executorsClosing: Promise<void> | null = null;
   const closeExecutors = (executors: ExecutorInstances) => (executorsClosing ??= executors.close());
+  async function checkUpgrade(lease: DirectoryWriter, dir: string) {
+    if (!installRoot) throw Error("Installed service is missing its installation root");
+    const binaryVersion =
+      typeof KRAKA_RELEASE_VERSION === "undefined" ? daemonManifest.version : KRAKA_RELEASE_VERSION;
+    boot = await prepareUpgradeBoot({
+      stateDirectory: dir,
+      installRoot,
+      writer: lease,
+      binaryVersion,
+      requestStart: ({ expectedVersion, restart }) =>
+        requestStart({
+          stateDirectory: dir,
+          expectedVersion,
+          ...(restart === undefined ? {} : { restart }),
+        }),
+    });
+    mark("upgradePreflight");
+  }
+  // A start that fails once the lock is held goes through `close`, as every later failure does.
+  let held = false;
+  const base = await openWriterBase(stateDir, {
+    mark,
+    setup: (dir) =>
+      mode === "service"
+        ? {
+            options: {
+              accepting: () => !upgradeRuntime?.isFrozen(),
+              upgradeEnvironment: (
+                actor: Parameters<UpgradeRuntime["accept"]>[0],
+                request: Parameters<UpgradeRuntime["accept"]>[1],
+              ) =>
+                upgradeRuntime?.accept(actor, request) ??
+                Promise.resolve(unavailableUpgrade(request)),
+            },
+            probe: fixtureDispatchGate(dir),
+          }
+        : undefined,
+    locked(lease, dir) {
+      held = true;
+      if (mode === "service") return checkUpgrade(lease, dir);
+    },
+    ...(mode === "service"
+      ? {
+          stored: (store: EnvironmentStore) =>
+            store.services.upgradeCoordinator.repairAcceptedReceipt(store.db),
+        }
+      : {}),
+  }).catch(async (error) => {
+    if (held) await close();
+    throw error;
+  });
+  if (base.kind === "unconfirmed") throw Error(base.reason);
+  if (base.kind === "existingInstance") {
+    emit({ kind: base.kind, publication: base.instance });
+    return;
+  }
+  const { lock, directory: dir, store } = base;
+  const { executors, stops, portDiscovery } = base.services;
+  // Pushed first, closed last. A foreground host closes its listener, then its work, then its
+  // access host, then its device credentials, then the executors, then the attachment store,
+  // then the store, then the lock. The executors keep their own entry because an upgrade closes
+  // them early through the same once-only call; `closeFeatures` then closes the attachment
+  // store and finds the executors already closed.
+  cleanup.push(base.releaseLock, base.closeStore, base.closeFeatures, () =>
+    closeExecutors(executors),
+  );
   try {
-    if (mode === "service") {
-      if (!installRoot) throw Error("Installed service is missing its installation root");
-      const binaryVersion =
-        typeof KRAKA_RELEASE_VERSION === "undefined"
-          ? daemonManifest.version
-          : KRAKA_RELEASE_VERSION;
-      boot = await prepareUpgradeBoot({
-        stateDirectory: dir,
-        installRoot,
-        writer: lock.lease,
-        binaryVersion,
-        requestStart: ({ expectedVersion, restart }) =>
-          requestStart({
-            stateDirectory: dir,
-            expectedVersion,
-            ...(restart === undefined ? {} : { restart }),
-          }),
-      });
-      mark("upgradePreflight");
-    }
-    const store = openStore(lock.lease);
-    mark("databaseAndQueues");
-    cleanup.push(() => store.db.close(true));
-    if (mode === "service") await store.services.upgradeCoordinator.repairAcceptedReceipt(store.db);
-    const executors = new ExecutorInstances(store);
-    cleanup.push(() => closeExecutors(executors));
     const local =
       mode === "service" || mode === "desktop"
         ? null
@@ -192,19 +218,6 @@ async function openForeground(
               throw Error("Cannot create pairing invitation");
             return { projectId, target, invite };
           })();
-    const workLifecycle =
-      mode === "service"
-        ? {
-            accepting: () => !upgradeRuntime?.isFrozen(),
-            upgradeEnvironment: (
-              actor: Parameters<UpgradeRuntime["accept"]>[0],
-              request: Parameters<UpgradeRuntime["accept"]>[1],
-            ) =>
-              upgradeRuntime?.accept(actor, request) ??
-              Promise.resolve(unavailableUpgrade(request)),
-            ...fixtureDispatchGate(dir),
-          }
-        : undefined;
     const work = threadWork(
       store,
       host,
@@ -216,9 +229,9 @@ async function openForeground(
           return owner.principal.id;
         },
       },
-      executors,
+      { executors, stops, portDiscovery },
       null,
-      workLifecycle,
+      base.setup,
     );
     let workClosing: Promise<void> | null = null;
     const closeWork = () => (workClosing ??= work.close());
@@ -258,39 +271,21 @@ async function openForeground(
           req,
         ),
       );
-    const access = host.port.request;
-    host.port.request = (device, r) => {
-      const actor = {
-        id: device.principal.id,
-        environmentId,
-        allows: (
-          right: Parameters<typeof host.store.ceiling>[2],
-          object: Parameters<typeof host.store.ceiling>[1],
-        ) => Boolean(host.store.ceiling(device.principal.id, object, right)),
-      };
-      const context = { actor, transaction: store, commandId: r.commandId };
-      if (upgradeRuntime?.isFrozen() && r.method !== "environment.upgrade")
-        return {
-          kind: "rejected",
-          commandId: r.commandId,
-          failure: { kind: "invalidState" },
-        };
-      if (r.method === "environment.upgrade" && upgradeRuntime)
-        return upgradeRuntime.accept(actor, r);
-      if (r.method === "thread.start") return work.startAndSchedule(actor, r);
-      if (r.method === "executor.configure") return executors.configure(context, r.payload);
-      if (r.method === "executor.refresh")
-        return executors.refresh(context, r.payload, device.principal.ownerId);
-      if (r.method === "forge.account" || r.method === "project.repositorySource")
-        return forgeReadOnControl(r, store, actor);
-      if (r.method === "project.register") {
-        const response = registerProject({ ...context, environmentId, ...r.payload });
-        if (response.kind === "accepted" && response.result.kind === "projectRegistered")
-          host.store.provisionProject(response.result.project.id);
-        return response;
-      }
-      return access(device, r);
-    };
+    // A device's control session reaches the registry for these seven. Anything else it asks
+    // is the access store's, and the three login methods come through `login` above.
+    host.port.request = identityRequests({
+      services: work.services,
+      methods: [
+        "environment.upgrade",
+        "thread.start",
+        "executor.configure",
+        "executor.refresh",
+        "forge.account",
+        "project.repositorySource",
+        "project.register",
+      ],
+      access: host.port.request,
+    });
     const applications = new Map<string, PairingPending>();
     host.port.pairingPending = (p) => {
       if (p.inviteId === pairing?.invite.inviteId) {

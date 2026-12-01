@@ -1,6 +1,6 @@
 import { registerProject } from "@kraka/environment";
 import type { CommandReceipt, SignedRequest } from "@kraka/protocol";
-import type { Handler } from "./context";
+import type { SourceHandler } from "./context";
 
 type Method =
   | "project.register"
@@ -20,7 +20,7 @@ const permissions = {
   "project.cancelCreation": "workspace.change",
   "project.scratch": "thread.send",
 } as const;
-export const projects: Handler<Method> = (req, context) => {
+export const projects: SourceHandler<Method> = (req, context) => {
   const service = context.store.services.projects;
   const { principal: actor, store } = context;
   const { commandId } = req;
@@ -70,16 +70,12 @@ export const projects: Handler<Method> = (req, context) => {
   }
   void execute(req).then(
     (result) => {
+      if (result.kind === "accepted" && result.result.kind === "projectRegistered")
+        context.projectRegistered(result.result.project.id);
       if (!context.active()) return;
       // A project list can outgrow one control frame, so every answer takes the logical path.
       const allowed = disclosure(result);
-      if (result.kind === "accepted" && allowed()) context.disclose(result, allowed);
-      else
-        context.peer.control(
-          result.kind === "accepted"
-            ? { kind: "rejected", commandId, failure: { kind: "notFound" } }
-            : result,
-        );
+      context.settle(result, allowed);
       context.wake();
     },
     () => context.failed(commandId),

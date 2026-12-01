@@ -50,82 +50,85 @@ if (process.send)
     else pending.resolve();
   });
 const writer = await startWriter(state, null, {
-  ...(process.send
-    ? {
-        async capture(stage, boundary, s) {
-          const token = crypto.randomUUID(),
-            done = Promise.withResolvers<void>();
-          replies.set(token, done);
-          process.send?.({
-            stage,
-            boundary,
-            id: s.key.id,
-            thread: s.key.threadId,
-            round: s.key.roundId,
-            token,
-          });
-          await done.promise;
-        },
-      }
-    : {}),
-  opened(store) {
-    publicationCalls = () =>
-      Number(
-        store.db.query<{ n: number }, []>("SELECT count(*) n FROM fixture_publication_calls").get()
-          ?.n,
-      );
-    store.db.exec("CREATE TABLE IF NOT EXISTS fixture_publication_calls(operation TEXT)");
-    for (const table of ["publication_books", "publication_step_history"]) {
-      for (const event of ["INSERT", "UPDATE", "DELETE"])
-        store.db.exec(
-          `CREATE TEMP TRIGGER audit_${table}_${event} AFTER ${event} ON main.${table} BEGIN INSERT INTO fixture_publication_calls VALUES('${event}'); END`,
+  probe: {
+    ...(process.send
+      ? {
+          async capture(stage, boundary, s) {
+            const token = crypto.randomUUID(),
+              done = Promise.withResolvers<void>();
+            replies.set(token, done);
+            process.send?.({
+              stage,
+              boundary,
+              id: s.key.id,
+              thread: s.key.threadId,
+              round: s.key.roundId,
+              token,
+            });
+            await done.promise;
+          },
+        }
+      : {}),
+    opened(store) {
+      publicationCalls = () =>
+        Number(
+          store.db
+            .query<{ n: number }, []>("SELECT count(*) n FROM fixture_publication_calls")
+            .get()?.n,
         );
-    }
-    store.services.rollbacks.dialogueCommitted = async (id, execution) => {
-      if (!existsSync(join(state, "hold-rollback"))) return;
-      const token = crypto.randomUUID(),
-        done = Promise.withResolvers<void>();
-      replies.set(token, done);
-      process.send?.({
-        stage: "dialogueCommitted",
-        boundary: "before",
-        thread: "",
-        round: String(execution),
-        id,
-        token,
-      });
-      await done.promise;
-    };
-    store.services.context.bindingCommitHeld = async (deliveryId) => {
-      if (!existsSync(join(state, "hold-binding-commit"))) return;
-      const token = crypto.randomUUID(),
-        done = Promise.withResolvers<void>();
-      replies.set(token, done);
-      process.send?.({ kind: "bindingCommitHeld", deliveryId, token });
-      await done.promise;
-    };
-    store.services.rollbacks.pathWrite = (id, path) => {
-      appendFileSync(join(state, "rollback-writes"), JSON.stringify({ id, path }) + "\n");
-      if (existsSync(join(state, "fail-rollback"))) throw Error("Injected I/O failure");
-    };
-    const registry = new WriterExecutorRegistry(store);
-    markStartupDetail("owner.fixtureRegistry");
-    store.db
-      .transaction(() => {
-        for (const key of ["marker", "replacement"])
-          registry.storeSecret(
-            v.parse(ExecutorInstanceIdSchema, "codex-test"),
-            v.parse(CredentialBindingSchema, {
-              ownerId: fixtureActor,
-              namespace: "codex-test",
-              key,
-              version: "1",
-            }),
-            "fake-private-marker",
+      store.db.exec("CREATE TABLE IF NOT EXISTS fixture_publication_calls(operation TEXT)");
+      for (const table of ["publication_books", "publication_step_history"]) {
+        for (const event of ["INSERT", "UPDATE", "DELETE"])
+          store.db.exec(
+            `CREATE TEMP TRIGGER audit_${table}_${event} AFTER ${event} ON main.${table} BEGIN INSERT INTO fixture_publication_calls VALUES('${event}'); END`,
           );
-      })
-      .immediate();
-    markStartupDetail("owner.fixtureSecrets");
+      }
+      store.services.rollbacks.dialogueCommitted = async (id, execution) => {
+        if (!existsSync(join(state, "hold-rollback"))) return;
+        const token = crypto.randomUUID(),
+          done = Promise.withResolvers<void>();
+        replies.set(token, done);
+        process.send?.({
+          stage: "dialogueCommitted",
+          boundary: "before",
+          thread: "",
+          round: String(execution),
+          id,
+          token,
+        });
+        await done.promise;
+      };
+      store.services.context.bindingCommitHeld = async (deliveryId) => {
+        if (!existsSync(join(state, "hold-binding-commit"))) return;
+        const token = crypto.randomUUID(),
+          done = Promise.withResolvers<void>();
+        replies.set(token, done);
+        process.send?.({ kind: "bindingCommitHeld", deliveryId, token });
+        await done.promise;
+      };
+      store.services.rollbacks.pathWrite = (id, path) => {
+        appendFileSync(join(state, "rollback-writes"), JSON.stringify({ id, path }) + "\n");
+        if (existsSync(join(state, "fail-rollback"))) throw Error("Injected I/O failure");
+      };
+      const registry = new WriterExecutorRegistry(store);
+      markStartupDetail("owner.fixtureRegistry");
+      store.db
+        .transaction(() => {
+          for (const key of ["marker", "replacement"])
+            registry.storeSecret(
+              v.parse(ExecutorInstanceIdSchema, "codex-test"),
+              v.parse(CredentialBindingSchema, {
+                ownerId: fixtureActor,
+                namespace: "codex-test",
+                key,
+                version: "1",
+              }),
+              "fake-private-marker",
+            );
+        })
+        .immediate();
+      markStartupDetail("owner.fixtureSecrets");
+    },
   },
 });
 if (writer.kind !== "ready") throw new Error("Expected owned writer");

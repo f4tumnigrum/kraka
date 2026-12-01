@@ -9,12 +9,65 @@ import {
   REQUEST_METHODS,
   WorkspaceRelativePathSchema,
   type AttachmentTarget,
+  type CommandReceipt,
   type SignedRequest,
   type RequestResult,
   type WorkspaceAssetSource,
 } from "@kraka/protocol";
 import { ownerForUpload, readThread } from "@kraka/environment";
-import type { Handler, RequestContext } from "./context";
+import {
+  plain,
+  type FeatureOffer,
+  type Handler,
+  type RequestContext,
+  type RouteTraits,
+  type ToolReceiptScope,
+} from "./context";
+
+export const attachmentOffer = {
+  feature: "attachmentTransfers",
+  minor: ATTACHMENT_TRANSFERS_MINOR,
+} as const satisfies FeatureOffer;
+/** The request names an attachment, so the session must have negotiated attachment transfers. */
+export const namesAttachment = { ...plain, needs: { offer: attachmentOffer } } as const;
+
+/**
+ * An executor's upload is accepted by the tool host, and the stream is this connection's to open.
+ * The receipt carries the connection's own stream number and the offset the store already holds.
+ */
+function openToolUpload(
+  request: Extract<SignedRequest, { method: "attachment.upload" }>,
+  receipt: CommandReceipt,
+  scope: ToolReceiptScope,
+): CommandReceipt {
+  if (receipt.kind !== "accepted" || receipt.result.kind !== "contentTransferOpened")
+    return receipt;
+  const status = scope.store.services.attachments.status(request.payload.attachmentId);
+  const streamId =
+    status?.kind === "uploading"
+      ? scope.attachmentTransfers.openUpload({
+          attachmentId: request.payload.attachmentId,
+          transferId: request.payload.transferId,
+          allowed: scope.allowed,
+          totalBytes: request.payload.byteLength,
+          offsetBytes: status.offsetBytes,
+        })
+      : null;
+  return streamId
+    ? {
+        ...receipt,
+        result: {
+          ...receipt.result,
+          streamId,
+          ...(status?.kind === "uploading" ? { offsetBytes: status.offsetBytes } : {}),
+        },
+      }
+    : { kind: "rejected", commandId: request.commandId, failure: { kind: "invalidState" } };
+}
+export const uploadTraits = {
+  ...namesAttachment,
+  toolReceipt: openToolUpload,
+} as const satisfies RouteTraits<"attachment.upload">;
 
 function digest(bytes: Uint8Array) {
   return createHash("sha256").update(bytes).digest("hex");
@@ -35,11 +88,6 @@ function upload(
   request: Extract<SignedRequest, { method: "attachment.upload" }>,
   context: RequestContext,
 ) {
-  if (
-    request.protocolVersion.minor < ATTACHMENT_TRANSFERS_MINOR ||
-    !context.session.features.includes("attachmentTransfers")
-  )
-    return rejected(request.commandId, "unsupported");
   if (!context.principal.allows("thread.send", request.payload.target)) {
     return {
       kind: "rejected" as const,
@@ -95,8 +143,6 @@ function status(
   request: Extract<SignedRequest, { method: "attachment.status" }>,
   context: RequestContext,
 ) {
-  if (!context.session.features.includes("attachmentTransfers"))
-    return rejected(request.commandId, "unsupported");
   if (!ownedRecord(context, request.payload.attachmentId))
     return rejected(request.commandId, "notFound");
   const value = context.store.services.attachments.status(request.payload.attachmentId);
@@ -109,8 +155,6 @@ function release(
   request: Extract<SignedRequest, { method: "attachment.release" }>,
   context: RequestContext,
 ) {
-  if (!context.session.features.includes("attachmentTransfers"))
-    return rejected(request.commandId, "unsupported");
   if (!ownedRecord(context, request.payload.attachmentId))
     return rejected(request.commandId, "notFound");
   const result = context.store.services.attachments.release(
@@ -191,8 +235,6 @@ function download(
   request: Extract<SignedRequest, { method: "attachment.download" }>,
   context: RequestContext,
 ) {
-  if (!context.session.features.includes("attachmentTransfers"))
-    return rejected(request.commandId, "unsupported");
   const { threadId } = request.payload;
   const target = { kind: "thread" as const, threadId };
   if (!context.allows(threadId, "thread.view")) {

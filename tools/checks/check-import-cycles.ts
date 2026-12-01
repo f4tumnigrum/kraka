@@ -181,13 +181,6 @@ export const knownCycles: readonly KnownCycle[] = [
   {
     package: "daemon",
     kind: "typeOnly",
-    through: ["connection/thread-connection.ts", "signed-requests/context.ts"],
-    reason:
-      "context.ts takes a type of thread-connection.ts, which imports the registry of every signed request, and every request imports context.ts. The daemon package is being rearranged on another line; after that merges, declare the context's types where the connection does not have to be imported.",
-  },
-  {
-    package: "daemon",
-    kind: "typeOnly",
     through: ["executor/executor-instances.ts", "executor/instance-login.ts"],
     reason:
       "instance-login.ts takes a type of executor-instances.ts, which imports it. The daemon package is being rearranged on another line; after that merges, move the type to the file that needs it.",

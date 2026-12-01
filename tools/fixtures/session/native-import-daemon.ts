@@ -117,35 +117,40 @@ export async function importHarness(
     });
     async function open() {
       const writer = await startWriter(stateDir, null, {
-        ...(families ? { families } : {}),
-        opened(s) {
-          store = s;
-          const actor: LocalActor = {
-            environmentId: s.writer.environmentId,
-            id: pairing.owner.principal.id,
-            allows: () => true,
-          };
-          const registered = registerProject({
-            transaction: s,
-            actor,
-            commandId: command("register-project"),
-            environmentId: actor.environmentId,
-            realPath: projectDirectory,
-          });
-          projectId = accepted(registered, "projectRegistered").project.id;
-          for (const registration of registrations(s)) {
-            const { instanceId } = v.parse(v.looseObject({ instanceId: v.string() }), registration);
-            s.db.run("INSERT OR IGNORE INTO executor_registrations VALUES(?,?)", [
-              instanceId,
-              JSON.stringify(registration),
-            ]);
-          }
-          s.services.nativeImportHooks.beforeSourceInsert = async (key, commandId) => {
-            arrivals.push({ key, commandId });
-            await gate;
-          };
-          s.services.nativeImportHooks.committed = (key, threadId, version) =>
-            commits.push({ key, threadId, version });
+        options: { ...(families ? { families } : {}) },
+        probe: {
+          opened(s) {
+            store = s;
+            const actor: LocalActor = {
+              environmentId: s.writer.environmentId,
+              id: pairing.owner.principal.id,
+              allows: () => true,
+            };
+            const registered = registerProject({
+              transaction: s,
+              actor,
+              commandId: command("register-project"),
+              environmentId: actor.environmentId,
+              realPath: projectDirectory,
+            });
+            projectId = accepted(registered, "projectRegistered").project.id;
+            for (const registration of registrations(s)) {
+              const { instanceId } = v.parse(
+                v.looseObject({ instanceId: v.string() }),
+                registration,
+              );
+              s.db.run("INSERT OR IGNORE INTO executor_registrations VALUES(?,?)", [
+                instanceId,
+                JSON.stringify(registration),
+              ]);
+            }
+            s.services.nativeImportHooks.beforeSourceInsert = async (key, commandId) => {
+              arrivals.push({ key, commandId });
+              await gate;
+            };
+            s.services.nativeImportHooks.committed = (key, threadId, version) =>
+              commits.push({ key, threadId, version });
+          },
         },
       });
       if (writer.kind !== "ready") throw Error("Missing writer");

@@ -1,22 +1,16 @@
-import { AccountQuota, type QuotaOptions } from "../executor/account-quota";
-import { ExecutorToolHost } from "../executor/executor-tool-host";
-import { checkoutMoveDriver, type MoveBarrier } from "./checkout-moves";
-import { stopOwnedChildren } from "./child-authority";
+import { AccountQuota } from "../executor/account-quota";
 import { PreviewHostManager } from "../preview/preview-host";
-import { DevelopmentPortDiscovery } from "../preview/port-discovery";
-import { executorPreviewTool } from "../signed-requests/preview";
+import type { DevelopmentPortDiscovery } from "../preview/port-discovery";
 import { ceilingOn } from "../connection/access-ceiling";
 import { prepareForkSession } from "../executor/fork-session";
-import { executorTransitions } from "../executor/session-transitions";
 import { registerRecovery, draining } from "../writer-features/lifecycle";
 import { openAccessHost } from "../connection/access";
-import {
-  threadConnection,
-  type FixtureThreadCommand,
-  type FixtureSettingReply,
-} from "../connection/thread-connection";
-import { rollbackRuntime } from "../executor/rollback-native";
-import { ExecutorInstances, type ExecutorSelection } from "../executor/executor-instances";
+import { threadConnection } from "../connection/thread-connection";
+import type { WriterServices } from "../signed-requests/context";
+import { wireDrivers } from "./writer-drivers";
+import { writerProbe } from "./writer-probe";
+import type { WriterSetup } from "./writer-setup";
+import type { ExecutorInstances, ExecutorSelection } from "../executor/executor-instances";
 import {
   dispatchExecutor,
   reconcileExecutor,
@@ -25,7 +19,7 @@ import {
 } from "../executor/durable-executor";
 import {
   acceptFirstInput,
-  OrdinaryStops,
+  type OrdinaryStops,
   savedBinding,
   pendingFork,
   recordCommand,
@@ -36,7 +30,6 @@ import {
   selectionSweepMs,
   type Managed,
   type LocalActor,
-  type PreparationHook,
   applyInputCommand,
   advanceQueue,
   type ExecutorSession,
@@ -55,11 +48,9 @@ import {
   InstancePermissionSchema,
   type PermissionMode,
   type CommandId,
-  CommandIdSchema,
   AttemptIdSchema,
   type CommandReceipt,
   REQUEST_METHODS,
-  type ReplayTurnUpdate,
   type Round,
   type RoundId,
   type ExecutorTurnUpdate,
@@ -79,58 +70,30 @@ export type ReplayWriter<H extends object> = {
   recovery?: RecoveryScope;
   confirmFencedAbsence?: (id: import("@kraka/protocol").DeliveryId) => Promise<boolean>;
 } | null;
-export type WriterLifecycle = {
-  previewRoutes?: import("../preview/private-preview-routes").PrivatePreviewRoutes;
-  quota?: QuotaOptions;
-  usageCommitted?: (thread: ThreadId, round: RoundId) => void;
-  loginClock?: import("../executor/instance-login").LoginClock;
-  stopClock?: import("@kraka/environment").StopClock;
-  families?: readonly import("@kraka/environment").ExecutorFamily[];
-  accessHost?: Awaited<ReturnType<typeof openAccessHost>>;
-  queueChanged?: (threadId: ThreadId) => void;
-  preparation?: PreparationHook;
-  checkoutMove?: MoveBarrier;
-  observeFrame?: (epoch: string, wire: import("@kraka/protocol").WireMessage) => void;
-  inspectPage?: (
-    page: import("@kraka/protocol").SubscriptionPage,
-  ) => import("@kraka/protocol").SubscriptionPage;
-  threadCommand?: FixtureThreadCommand;
-  beforeInputReceipt?: (
-    request: SignedRequest,
-    receipt: CommandReceipt,
-    deliver: () => void,
-  ) => void;
-  beforeTodo?: (id: CommandId, proceed: () => void) => void;
-  settingReply?: FixtureSettingReply;
-  beforeDispatch?: (thread: ThreadId) => Promise<void>;
-  locked?: () => void;
-  capture?: import("@kraka/environment").CaptureHook;
-  opened?: (store: EnvironmentStore) => void;
-  committed?: (request: SignedRequest, receipt: CommandReceipt) => void | "disconnect";
-  update?: (event: ReplayTurnUpdate) => void;
-  browserFixture?: (path: string) => Response | null;
-  gitProcess?: (directory: string, granularity: "branch" | "detailed") => void;
-  upgradeEnvironment?: (
-    actor: LocalActor,
-    request: Extract<SignedRequest, { method: "environment.upgrade" }>,
-  ) => Promise<CommandReceipt>;
-  accepting?: () => boolean;
-};
 export function threadWork<H extends object>(
   transaction: EnvironmentStore,
   authHost: Awaited<ReturnType<typeof openAccessHost>>,
   // A writer started for a local owner passes that owner's own permissions. The other writers
   // pass only the owner's identity, and every permission comes from the access store.
   actor: Pick<LocalActor, "id"> & Partial<Pick<LocalActor, "allows">>,
-  executors: ExecutorInstances,
+  // What the writer features built on this store. The work uses them and does not build them.
+  features: {
+    executors: ExecutorInstances;
+    stops: OrdinaryStops;
+    portDiscovery: DevelopmentPortDiscovery;
+  },
   replay: ReplayWriter<H>,
-  lifecycle?: WriterLifecycle,
-  stops = new OrdinaryStops(transaction),
+  setup?: WriterSetup,
+  // The durable writer's own read subscriptions follow the queue. No one else passes this.
+  queueChanged?: (threadId: ThreadId) => void,
 ) {
+  const { executors, stops, portDiscovery } = features;
+  stops.resumePending();
+  const probe = writerProbe(setup?.probe);
   const accountQuota = new AccountQuota(
     transaction,
     executors,
-    lifecycle?.quota,
+    setup?.clocks?.quota,
     transaction.services.accountUsage,
   );
   const previewHosts = new PreviewHostManager(
@@ -139,51 +102,24 @@ export function threadWork<H extends object>(
       transaction.services.developmentPreviews.registerHost(host, generation, runtime, profileId),
     (host, generation, profileId) =>
       transaction.services.developmentPreviews.removeHost(host, generation, profileId),
-    lifecycle?.previewRoutes,
+    setup?.options?.previewRoutes,
   );
-  const portDiscovery = new DevelopmentPortDiscovery(transaction);
-  // Stopping a parent also stops the delegated work it still owns and may still act on. That
-  // holds for a stop someone asked for (S-THREAD-038). A stop the environment issues to hand an
-  // attempt over leaves the thread working, so its children stay.
-  stops.recorded = (stop, origin) => {
-    if (origin !== "principal") return;
-    try {
-      stopOwnedChildren({
-        store: transaction,
-        access: authHost.store,
-        stops,
-        parent: stop.threadId,
-        environmentId: transaction.writer.environmentId,
-      });
-    } catch (error) {
-      // The parent's own stop stands even when its children cannot be read.
-      console.error("Could not stop the delegated children of", stop.threadId, error);
-    }
-  };
-  const toolHost = new ExecutorToolHost(
-    transaction,
-    authHost.store,
-    executors,
-    stops,
-    schedule,
-    (m) => resume(m),
-    (grant, request, allows) =>
-      executorPreviewTool(transaction, previewHosts, portDiscovery, grant, request, allows),
-    portDiscovery,
-  );
-  transaction.services.rollbacks.runtime = rollbackRuntime(transaction, executors, actor, authHost);
-  transaction.services.workspaceMoves.driver = checkoutMoveDriver({
+  const prepared = new Map<RoundId, PreparedSession>();
+  const toolHost = wireDrivers({
     store: transaction,
+    access: authHost,
+    actor,
     executors,
-    // The foreground owner is registered after this writer is built, so it is read when needed.
-    owner: () => actor.id,
     stops,
-    prepare: (claim) => resume(claim),
+    previewHosts,
+    portDiscovery,
     schedule,
+    resume: (claim) => resume(claim),
     accepting: () => accepting,
-    barrier: lifecycle?.checkoutMove,
+    prepared,
+    barrier: probe.checkoutMove,
   });
-  const gitStatusCache = new GitStatusCache(Date.now, lifecycle?.gitProcess);
+  const gitStatusCache = new GitStatusCache(Date.now, probe.gitProcess);
   const turns = new Map<string, Promise<void>>();
   const controller = new AbortController();
   transaction.captures.signal = controller.signal;
@@ -196,7 +132,7 @@ export function threadWork<H extends object>(
     const pending = preparing.get(id);
     if (pending) return pending;
     const run = Bun.sleep(0)
-      .then(() => prepareClaim({ claim: m, transaction, hook: lifecycle?.preparation, retry }))
+      .then(() => prepareClaim({ claim: m, transaction, hook: probe.preparation, retry }))
       .then(() => {
         if (accepting) schedule(m.claim.threadId, m.firstCommand);
       })
@@ -275,15 +211,6 @@ export function threadWork<H extends object>(
     recovering.set(threadId, work);
     return work;
   }
-  const prepared = new Map<RoundId, PreparedSession>();
-  transaction.services.transitionDriver.current ??= executorTransitions(
-    transaction,
-    executors,
-    (round, session, thread) => {
-      prepared.set(round, session);
-      schedule(thread, v.parse(CommandIdSchema, round));
-    },
-  );
   function discardPrepared(roundId: RoundId) {
     const session = prepared.get(roundId);
     prepared.delete(roundId);
@@ -295,7 +222,7 @@ export function threadWork<H extends object>(
   }
   transaction.onQueueChanged = (threadId) =>
     queueMicrotask(() => {
-      lifecycle?.queueChanged?.(threadId);
+      queueChanged?.(threadId);
       for (const [roundId, session] of prepared) {
         const round = readRound(transaction.db, roundId);
         if (
@@ -448,7 +375,7 @@ export function threadWork<H extends object>(
   function schedule(threadId: ThreadId, commandId: CommandId) {
     if (turns.has(threadId) || !accepting) return;
     const pump = async () => {
-      await lifecycle?.beforeDispatch?.(threadId);
+      await probe.beforeDispatch(threadId);
       await transaction.captures.waitForRecovery(threadId);
       const pendingInspections = inspections.get(threadId);
       inspections.delete(threadId);
@@ -505,9 +432,9 @@ export function threadWork<H extends object>(
             stops,
             steers,
             undefined,
-            lifecycle?.quota?.clock.now,
+            setup?.clocks?.quota?.clock.now,
             accountQuota,
-            lifecycle?.usageCommitted,
+            probe.usageCommitted,
             toolHost,
             live.session,
           );
@@ -607,9 +534,9 @@ export function threadWork<H extends object>(
             stops,
             steers,
             ready,
-            lifecycle?.quota?.clock.now,
+            setup?.clocks?.quota?.clock.now,
             accountQuota,
-            lifecycle?.usageCommitted,
+            probe.usageCommitted,
             toolHost,
           );
         } else if (pendingFork(transaction, threadId)?.state === "pending") return;
@@ -619,7 +546,7 @@ export function threadWork<H extends object>(
             round,
             commandId,
             replay,
-            (event) => lifecycle?.update?.(event),
+            (event) => probe.update(event),
             controller.signal,
             steers,
           );
@@ -674,17 +601,16 @@ export function threadWork<H extends object>(
       },
     );
   }
-  async function startAndSchedule(
+  /**
+   * Starts a thread and then prepares its worktree or asks for its dispatch. `modeCeiling` is the
+   * highest permission mode the requester may choose; without one, none applies.
+   */
+  async function startThenSchedule(
     principal: LocalActor,
     req: Extract<SignedRequest, { method: "thread.start" }>,
+    modeCeiling?: () => PermissionMode | null,
   ) {
-    const receipt = await startThread(principal, req, () =>
-      authHost.store.ceiling(
-        principal.id,
-        { kind: "project", projectId: req.payload.projectId },
-        "thread.send",
-      ),
-    );
+    const receipt = await startThread(principal, req, modeCeiling);
     if (receipt.kind === "accepted" && receipt.result.kind === "threadStarted") {
       const claim = req.payload.worktreeId && readManaged(transaction.db, req.payload.worktreeId);
       if (
@@ -696,31 +622,40 @@ export function threadWork<H extends object>(
     }
     return receipt;
   }
-  const openThread = (nonce: string, reportPermissions = false) =>
-    threadConnection(
-      transaction,
-      authHost,
-      nonce,
-      schedule,
-      sendInput,
-      gitStatusCache,
-      executors,
-      startAndSchedule,
-      toolHost,
-      previewHosts,
-      portDiscovery,
-      lifecycle?.threadCommand,
-      lifecycle?.inspectPage,
-      lifecycle?.beforeTodo,
-      (actor, cmd) => stops.command({ actor, transaction, commandId: cmd.commandId }, cmd),
-      (actor, cmd) => steerInput(actor, cmd),
-      lifecycle?.settingReply,
-      reportPermissions,
-      lifecycle?.beforeInputReceipt,
-      accountQuota,
-      lifecycle?.upgradeEnvironment,
-      lifecycle?.accepting,
+  /** A device's mode is capped by what the access store grants it on the project. */
+  const startAndSchedule = (
+    principal: LocalActor,
+    req: Extract<SignedRequest, { method: "thread.start" }>,
+  ) =>
+    startThenSchedule(principal, req, () =>
+      authHost.store.ceiling(
+        principal.id,
+        { kind: "project", projectId: req.payload.projectId },
+        "thread.send",
+      ),
     );
+  const services: WriterServices = {
+    store: transaction,
+    host: authHost,
+    executors,
+    accountQuota,
+    previewHosts,
+    portDiscovery,
+    schedule,
+    sendInput,
+    startThread: startAndSchedule,
+    stopCommand: (actor, cmd) =>
+      stops.command({ actor, transaction, commandId: cmd.commandId }, cmd),
+    steerCommand: (actor, cmd) => steerInput(actor, cmd),
+    ...(setup?.options?.upgradeEnvironment
+      ? { upgradeEnvironment: setup.options.upgradeEnvironment }
+      : {}),
+    accepting: setup?.options?.accepting ?? (() => true),
+    probe,
+  };
+  const connectionTools = { toolHost, gitStatusCache };
+  const openThread = (nonce: string, reportPermissions = false) =>
+    threadConnection(services, connectionTools, nonce, reportPermissions);
 
   async function startThread(
     actor: LocalActor,
@@ -809,14 +744,17 @@ export function threadWork<H extends object>(
   timer.unref();
   return {
     openThread,
+    services,
     accountQuota,
     startAndSchedule,
+    /** For the local owner, who is not in the access store: no ceiling applies to its mode. */
+    startUncapped: (
+      principal: LocalActor,
+      req: Extract<SignedRequest, { method: "thread.start" }>,
+    ) => startThenSchedule(principal, req),
     startThread,
     schedule,
-    resume,
-    sendInput,
     steerInput,
-    steers,
     recipients,
     recover,
     get accepting() {

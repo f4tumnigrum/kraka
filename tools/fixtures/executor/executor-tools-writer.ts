@@ -34,51 +34,53 @@ let refuseInputCommand: string | null = null;
 let store: EnvironmentStore;
 const family = await toolFamily(publish);
 const writer = await startWriter(dir, null, {
-  families: [family],
-  opened(s) {
-    store = s;
-    s.services.attachments.clock = () => fixtureNow;
-    s.services.attachments.observer = (event) => publish({ event: event.kind, ...event });
-    s.services.childTransfers.afterCommit = async (event) => {
-      publish({ event: event.kind, ...event });
-      if (event.kind === stop) await barrier.promise;
-    };
-    if (hold === "hold") s.services.childTransfers.beforeRecovery = () => recovery.promise;
-    s.services.delegation.observer = (event) => publish({ event: event.kind, ...event });
-  },
-  beforeInputReceipt(request, receipt, deliver) {
-    if (
-      request.method === "input.send" &&
-      receipt.kind === "accepted" &&
-      receipt.result.kind === "inputScheduled" &&
-      request.commandId === dropReceiptCommand
-    ) {
-      dropReceiptCommand = null;
-      const claims = request.payload.content.attachments.map((reference) => {
-        const attachment = store.services.attachments.record(reference.id);
-        return { reference, claim: attachment?.claim };
-      });
-      publish({
-        event: "claimCommitted",
-        commandId: request.commandId,
-        messageId: receipt.result.messageId,
-        references: request.payload.content.attachments,
-        claims,
-      });
-      return;
-    }
-    deliver();
-  },
-  threadCommand(request) {
-    if (request.method === "input.send" && request.commandId === refuseInputCommand) {
-      refuseInputCommand = null;
-      return {
-        kind: "rejected",
-        commandId: request.commandId,
-        failure: { kind: "invalidState" },
+  options: { families: [family] },
+  probe: {
+    opened(s) {
+      store = s;
+      s.services.attachments.clock = () => fixtureNow;
+      s.services.attachments.observer = (event) => publish({ event: event.kind, ...event });
+      s.services.childTransfers.afterCommit = async (event) => {
+        publish({ event: event.kind, ...event });
+        if (event.kind === stop) await barrier.promise;
       };
-    }
-    return null;
+      if (hold === "hold") s.services.childTransfers.beforeRecovery = () => recovery.promise;
+      s.services.delegation.observer = (event) => publish({ event: event.kind, ...event });
+    },
+    beforeInputReceipt(request, receipt, deliver) {
+      if (
+        request.method === "input.send" &&
+        receipt.kind === "accepted" &&
+        receipt.result.kind === "inputScheduled" &&
+        request.commandId === dropReceiptCommand
+      ) {
+        dropReceiptCommand = null;
+        const claims = request.payload.content.attachments.map((reference) => {
+          const attachment = store.services.attachments.record(reference.id);
+          return { reference, claim: attachment?.claim };
+        });
+        publish({
+          event: "claimCommitted",
+          commandId: request.commandId,
+          messageId: receipt.result.messageId,
+          references: request.payload.content.attachments,
+          claims,
+        });
+        return;
+      }
+      deliver();
+    },
+    threadCommand(request) {
+      if (request.method === "input.send" && request.commandId === refuseInputCommand) {
+        refuseInputCommand = null;
+        return {
+          kind: "rejected",
+          commandId: request.commandId,
+          failure: { kind: "invalidState" },
+        };
+      }
+      return null;
+    },
   },
 });
 if (writer.kind !== "ready") throw Error("Expected owned writer");

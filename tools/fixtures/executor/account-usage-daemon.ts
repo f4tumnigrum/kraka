@@ -18,23 +18,25 @@ if (!state) throw Error("Expected a case state directory");
 const clock = new CaseQuotaClock();
 const emit = (message: unknown) => console.log(JSON.stringify(message));
 const writer = await startWriter(state, null, {
-  quota: { clock, signal: emit },
-  usageCommitted: (thread, round) => emit({ kind: "usageCommitted", thread, round }),
-  opened(store) {
-    const registry = new WriterExecutorRegistry(store);
-    for (const id of ["A", "B"])
-      for (const version of ["1", "2"]) {
-        registry.storeSecret(
-          v.parse(ExecutorInstanceIdSchema, id),
-          v.parse(CredentialBindingSchema, {
-            ownerId: "first-send-local-owner",
-            namespace: id,
-            key: "synthetic",
-            version,
-          }),
-          version === "1" ? id : id + "-replacement",
-        );
-      }
+  clocks: { quota: { clock, signal: emit } },
+  probe: {
+    usageCommitted: (thread, round) => emit({ kind: "usageCommitted", thread, round }),
+    opened(store) {
+      const registry = new WriterExecutorRegistry(store);
+      for (const id of ["A", "B"])
+        for (const version of ["1", "2"]) {
+          registry.storeSecret(
+            v.parse(ExecutorInstanceIdSchema, id),
+            v.parse(CredentialBindingSchema, {
+              ownerId: "first-send-local-owner",
+              namespace: id,
+              key: "synthetic",
+              version,
+            }),
+            version === "1" ? id : id + "-replacement",
+          );
+        }
+    },
   },
 });
 if (writer.kind !== "ready") throw Error("Expected an owned writer");
