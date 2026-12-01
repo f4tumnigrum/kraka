@@ -8,7 +8,7 @@ import {
   NativeSessionIdSchema,
   RoundIdSchema,
 } from "../ids";
-import { InputContentSchema } from "../requests";
+import { InputContentSchema } from "../input-content";
 
 export const ReplayRunRequestSchema = v.strictObject({
   kind: v.literal("replay.run"),

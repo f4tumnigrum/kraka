@@ -6,7 +6,8 @@ import {
   WorkspaceAssetSourceSchema,
 } from "./attachments";
 import { AttachmentReferenceSchema } from "./objects";
-import { QuestionAnswerSchema, REQUEST_METHODS } from "./requests";
+import { REQUEST_METHODS } from "./requests/request-methods";
+import { QuestionAnswerSchema } from "./requests/todo-requests";
 
 const attachment = {
   id: "attachment-1",

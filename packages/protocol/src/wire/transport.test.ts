@@ -1,11 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import * as v from "valibot";
-import {
-  CommandReceiptSchema,
-  SessionAuthorizedSchema,
-  SessionConfigurationSchema,
-  SignedRequestSchema,
-} from "../requests";
+import { SessionAuthorizedSchema, SessionConfigurationSchema } from "../handshake";
+import { SignedRequestSchema } from "../requests/request-methods";
+import { CommandReceiptSchema } from "../requests/request-results";
 import {
   PrincipalIdSchema,
   DeviceKeyIdSchema,

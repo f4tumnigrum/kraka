@@ -53,22 +53,24 @@ import {
   WorktreeSchema,
 } from "../objects";
 import {
-  ClientAuthenticationSchema,
-  CommandReceiptSchema,
-  ConnectionChallengeSchema,
   DevicePairingResultSchema,
   PairingChallengeSchema,
   PairingExchangeSchema,
   PairingPendingSchema,
   PairingRequestSchema,
+} from "../device-pairing";
+import {
+  ClientAuthenticationSchema,
+  ConnectionChallengeSchema,
   ProtocolFeatureSetSchema,
   ProtocolVersionSchema,
   SessionAuthorizedSchema,
   SessionConfigurationSchema,
   SessionRejectedSchema,
-  SignedRequestSchema,
-  InboundSettingWriteSchema,
-} from "../requests";
+} from "../handshake";
+import { SignedRequestSchema } from "../requests/request-methods";
+import { CommandReceiptSchema } from "../requests/request-results";
+import { InboundSettingWriteSchema } from "../requests/settings-requests";
 import { P256SignatureSchema } from "../access";
 import { EnvironmentIdentitySchema } from "../routes";
 import { TRANSPORT_LIMITS, TransportLimitsSchema } from "./transport-limits";

@@ -147,7 +147,8 @@ import {
   WorkNodeIdSchema,
   WorktreeIdSchema,
 } from "./ids";
-import { requestSchemas, PrivateSecretRequestSchema } from "./requests";
+import { requestSchemas } from "./requests/request-methods";
+import { PrivateSecretRequestSchema } from "./requests/todo-requests";
 import { RouteSchemas } from "./routes";
 import { desktopOpenSchemas } from "./desktop-open";
 import { sshProfileSchemas } from "./ssh-profiles";
