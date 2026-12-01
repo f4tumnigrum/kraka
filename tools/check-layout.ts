@@ -16,7 +16,30 @@ export type PackageLayout = {
   barrels: "perDomain" | "none";
 };
 
-export const packageLayouts: readonly PackageLayout[] = [];
+export const packageLayouts: readonly PackageLayout[] = [
+  {
+    package: "environment",
+    rootFiles: ["index.ts"],
+    domains: [
+      "access",
+      "checkpoint",
+      "executor",
+      "forge",
+      "git",
+      "host",
+      "preview",
+      "project",
+      "schedule",
+      "session",
+      "settings",
+      "store",
+      "terminal",
+      "thread",
+      "worktree",
+    ],
+    barrels: "perDomain",
+  },
+];
 
 /** Directories that wire the domains together. They are allowed in any listed package. */
 export const registryDirectories: readonly string[] = [
