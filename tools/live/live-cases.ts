@@ -192,6 +192,12 @@ export function junitOutcomes(xml: string): LiveOutcome[] {
   return outcomes;
 }
 
+/** Whether two paths name one file, however each writes its separators and drive letter. */
+function sameFile(left: string, right: string) {
+  const [a, b] = [left, right].map((path) => resolve(path).replaceAll("\\", "/"));
+  return process.platform === "win32" ? a?.toLowerCase() === b?.toLowerCase() : a === b;
+}
+
 const fullTitle = (outcome: LiveOutcome) => [...outcome.path, outcome.name].join(" > ");
 /** The part of the case a declared title speaks about. */
 const titleFor = (declared: string, outcome: LiveOutcome) =>
@@ -259,45 +265,11 @@ export function runShortfalls(run: {
   }
   // One suite ran, so every case comes from it.
   const foreign = new Set(
-    outcomes.map((outcome) => outcome.file).filter((file) => resolve(file) !== resolve(run.suite)),
+    outcomes.map((outcome) => outcome.file).filter((file) => !sameFile(file, run.suite)),
   );
   if (foreign.size)
     return ["has cases of other files in its junit report " + JSON.stringify([...foreign])];
   return liveShortfalls(declaration, outcomes);
-}
-
-// What run-live compares today: the pass lines of `bun test`'s output with a single-line
-// `required groups` declaration.
-
-/** The declaration a suite states, or undefined when it states none. */
-export function liveDeclaration(source: string): { cases: number; groups: string[] } | undefined {
-  const declared = /^\/\/ Live cases (\d+); required groups (\[[^\n]*\])$/m.exec(source);
-  if (!declared) return;
-  return {
-    cases: Number(declared[1]),
-    groups: v.parse(v.array(v.string()), JSON.parse(declared[2] ?? "")),
-  };
-}
-
-/** The titles of the cases `bun test` reported as passed, without their describe blocks. */
-export function passedTitles(output: string): string[] {
-  return Bun.stripANSI(output)
-    .split(/\r?\n/)
-    .filter((line) => line.startsWith("(pass) "))
-    .map((line) => line.slice(7).split(" > ").at(-1) ?? "");
-}
-
-/** Why the passed cases fall short of the declaration, or undefined when they meet it. */
-export function liveShortfall(
-  declaration: { cases: number; groups: string[] },
-  passed: string[],
-): string | undefined {
-  if (passed.length !== declaration.cases)
-    return "expected " + declaration.cases + " passing cases, saw " + passed.length;
-  const missing = declaration.groups.filter(
-    (group) => !passed.some((title) => title.startsWith(group + " ")),
-  );
-  if (missing.length) return "is missing passing groups " + JSON.stringify(missing);
 }
 
 if (import.meta.main) {
