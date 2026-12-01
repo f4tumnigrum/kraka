@@ -87,7 +87,7 @@ export const forgeWatchWriter: ToolWriterScenario = ({ publish }) => {
           });
       },
     },
-    async perform(raw) {
+    perform(raw) {
       const msg = v.parse(control, raw);
       let result: unknown = true;
       switch (msg.action) {
@@ -106,13 +106,9 @@ export const forgeWatchWriter: ToolWriterScenario = ({ publish }) => {
           break;
         case "advanceClock":
           now += msg.by;
-          await runDue();
-          result = now;
-          break;
+          return runDue().then(() => now);
         case "poll":
-          await runDue();
-          result = now;
-          break;
+          return runDue().then(() => now);
         case "startPoll":
           void store?.services.forgeWatch.runDue();
           break;
@@ -125,8 +121,9 @@ export const forgeWatchWriter: ToolWriterScenario = ({ publish }) => {
           page = Promise.withResolvers<void>();
           break;
         case "verify":
-          await store?.services.publications.verifyPull(msg.operation, true);
-          break;
+          return Promise.resolve(store?.services.publications.verifyPull(msg.operation, true)).then(
+            () => true,
+          );
         case "finish":
           nativeEvent(msg.attempt, "finish", msg.text);
           break;

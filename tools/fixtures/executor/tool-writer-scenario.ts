@@ -19,6 +19,10 @@ export type ToolWriterScenario = (context: {
   /**
    * Performs one action the test asked for and returns what the acknowledgement carries. It
    * throws for a message it does not know. "close" never reaches it.
+   *
+   * An action that is done when this returns returns its result, not a promise of it: only then
+   * is it acknowledged before the events it set off. A test reads the log's length after an
+   * acknowledgement and waits for what comes after that.
    */
   perform(message: unknown): unknown;
   /** Lets go of everything the scenario holds. Runs before the writer closes. */
@@ -45,7 +49,11 @@ export function answerActions(
       if (close) {
         scenario.beforeClose?.();
         await writer.close();
-      } else result = await scenario.perform(message);
+      } else {
+        // Waited for only when the action itself waits. See `perform`.
+        const outcome = scenario.perform(message);
+        result = outcome instanceof Promise ? await outcome : outcome;
+      }
       channel.publish({ event: "ack", id, result });
       if (close) channel.disconnect();
     } catch (e) {

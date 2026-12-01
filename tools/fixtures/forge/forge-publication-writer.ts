@@ -52,23 +52,19 @@ export const forgePublicationWriter: ToolWriterScenario = ({ publish }) => {
         };
       },
     },
-    async perform(raw) {
+    perform(raw) {
       const msg = v.parse(control, raw);
-      let result: unknown = true;
       switch (msg.action) {
         case "holdResult":
           armed.add(msg.step);
-          break;
+          return true;
         case "release":
           barrier.resolve();
-          break;
+          return true;
         case "advanceClock":
           now += msg.by;
-          await store?.services.publications.runDue();
-          result = now;
-          break;
+          return Promise.resolve(store?.services.publications.runDue()).then(() => now);
       }
-      return result;
     },
     beforeClose: () => barrier.resolve(),
   };
