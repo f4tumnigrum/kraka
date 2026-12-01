@@ -30,7 +30,8 @@ import { removeFixtureState } from "../../../../tools/fixtures/shared/replay-pro
 import type { LocalActor } from "../store/command-receipts";
 import { acceptFirstInput } from "../thread/thread-commands";
 import { registerProject } from "../project/project-register-command";
-import { openStore, readReceipt, readThread } from "../store/store";
+import { readReceipt, readThread } from "../store/store";
+import { openStore } from "../store-features/composition";
 import { sameForgeRepository } from "./forge";
 import type { GitHubAccounts } from "./forge-account";
 import { guardIssueWrite, issueWriteEligibility } from "./forge-issue-links";

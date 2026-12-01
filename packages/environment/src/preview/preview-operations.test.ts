@@ -32,9 +32,8 @@ import {
   actOnPreview,
   readPreview,
   waitForPreview,
-  type PreviewHostEvent,
-  type PreviewOperation,
 } from "./preview-operations";
+import { type PreviewHostEvent, type PreviewOperation } from "./preview-host";
 
 const environmentId = v.parse(EnvironmentIdSchema, "environment");
 const threadId = v.parse(ThreadIdSchema, "thread");

@@ -4,7 +4,7 @@ import { isAbsolute, relative, sep } from "node:path";
 import { createInterface } from "node:readline";
 import * as v from "valibot";
 import type { NativeRootTurnId, NativeSessionId } from "@kraka/protocol";
-import { normalizedTokens } from "./account-usage";
+import { normalizedTokens } from "./native-numbers";
 
 const record = v.object({ type: v.string(), payload: v.record(v.string(), v.unknown()) });
 function counters(raw: unknown) {

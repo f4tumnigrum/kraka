@@ -1,8 +1,14 @@
 import { scratchTables } from "../project/project-registration";
 import { ProjectCreations, projectCreationTables } from "../project/projects";
-import type { WithServices } from "./types";
+import type { WithServices } from "../store/store";
 
-export const projects: WithServices<{ projects: ProjectCreations }> = {
+declare module "../store/store" {
+  interface StoreServices {
+    projects: ProjectCreations;
+  }
+}
+
+export const projects: WithServices<"projects"> = {
   schema: {
     order: 12,
     run(db) {

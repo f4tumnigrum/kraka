@@ -2,35 +2,24 @@ import type {
   AttemptId,
   AppNoteRead,
   AttachmentReference,
-  CommandId,
   DeliveryId,
   HandoffContext,
   DelegatedChildRecord,
   ChildResultTransfer,
   MessageId,
-  EnvironmentSessionId,
   ExecutorInstanceSnapshot,
   MessageReference,
   ObjectVersion,
-  PrincipalId,
   ThreadId,
 } from "@kraka/protocol";
+import type { AdapterSessionBinding, CapabilityDeclaration } from "./adapter-contract";
 import type {
   AdapterInstance,
-  AdapterSessionBinding,
   AdapterInput,
-  CapabilityDeclaration,
+  CredentialBinding,
   SessionSetup,
-  Readiness,
-} from "./adapter-contract";
+} from "./adapter-types";
 
-/** Only the environment resolves this reference to secret material. */
-export type CredentialBinding = {
-  ownerId: PrincipalId;
-  namespace: string;
-  key: string;
-  version: ObjectVersion;
-};
 export type ExecutorRegistration = AdapterInstance & {
   version: ObjectVersion;
   displayName: string;
@@ -69,40 +58,6 @@ export interface ExecutorRegistry {
   /** Derive the published view from this declaration and the matching registration, or discard a stale probe. */
   publish(probe: InstanceProbe): Promise<ExecutorInstanceSnapshot | null>;
 }
-
-export type LoginFlow = {
-  flowId: CommandId;
-  instanceId: AdapterInstance["instanceId"];
-  credential: CredentialBinding | null;
-  ownerSessionId: EnvironmentSessionId;
-  expiresAt: number;
-  configVersion: ObjectVersion;
-  expectedAccount: string;
-  interaction: import("@kraka/protocol").LoginInteraction["kind"];
-};
-export type LoginStatus =
-  | import("@kraka/protocol").LoginInteraction
-  | { kind: "verifying" }
-  | { kind: "authenticated"; account: string }
-  | { kind: "failed"; reason: string }
-  | { kind: "cancelled" | "expired" };
-/** Interaction details belong only to the initiating device session. A callback still requires account verification. */
-export type LoginResult = LoginFlow & { nativeLoginId: string; status: LoginStatus };
-export type AuthenticationResult = { status: Readiness; account: string | null };
-export type ModelOption =
-  | { kind: "enum"; values: readonly string[] }
-  | { kind: "boolean" | "number" | "string" };
-export type ModelCatalog = {
-  checkedAt: number;
-  models: readonly {
-    id: string;
-    displayName: string;
-    slug: string;
-    isDefault: boolean;
-    unavailableReason?: string | undefined;
-    options: Readonly<Record<string, ModelOption>>;
-  }[];
-};
 
 /** One current binding per thread. Preserve the previous binding in history in the same conditional write. */
 export type ThreadSessionBinding = AdapterSessionBinding & {

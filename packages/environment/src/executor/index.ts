@@ -2,13 +2,7 @@ export { AccountUsageStore } from "./account-usage";
 export type { AdapterCommand, InvocationResult } from "./adapter-commands";
 export { matchesAdapterEvent } from "./adapter-contract";
 export type {
-  ActionPermit,
-  AdapterAttachment,
   AdapterCallResult,
-  AdapterCapability,
-  AdapterInput,
-  AdapterInstance,
-  AdapterJsonValue,
   AdapterRejectedReason,
   AdapterSession,
   AdapterSessionBinding,
@@ -16,11 +10,8 @@ export type {
   CloseReason,
   OpenSessionInput,
   PayloadKind,
-  PermissionEffectiveAt,
   ProviderAdapter,
-  Readiness,
   SessionInvocationResult,
-  SessionSetup,
 } from "./adapter-contract";
 export type {
   AdapterEventEnvelope,
@@ -43,6 +34,23 @@ export type {
   NativeDiscoveryRequest,
   ServiceRequest,
 } from "./adapter-services";
+export type {
+  AuthenticationResult,
+  LoginFlow,
+  LoginResult,
+  ModelCatalog,
+} from "./adapter-services";
+export type { Readiness } from "./adapter-types";
+export type {
+  ActionPermit,
+  AdapterAttachment,
+  AdapterCapability,
+  AdapterInput,
+  AdapterInstance,
+  AdapterJsonValue,
+  PermissionEffectiveAt,
+  SessionSetup,
+} from "./adapter-types";
 export { latestFrozenSession, replaceBinding, savedBinding } from "./executor-bindings";
 export type { ExecutorBinding } from "./executor-bindings";
 export { OwnedChild } from "./executor-child";
@@ -56,12 +64,8 @@ export type {
   ProbeScope,
 } from "./executor-family";
 export type {
-  AuthenticationResult,
   ExecutorRegistration,
   FrozenDelivery,
-  LoginFlow,
-  LoginResult,
-  ModelCatalog,
   ThreadSessionBinding,
 } from "./executor-records";
 export { visibleRegistration, WriterExecutorRegistry } from "./executor-registry";

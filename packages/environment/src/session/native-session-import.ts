@@ -30,7 +30,8 @@ import {
   type SignedRequest,
   type ThreadId,
 } from "@kraka/protocol";
-import type { AdapterCallResult, SessionSetup } from "../executor/adapter-contract";
+import type { AdapterCallResult } from "../executor/adapter-contract";
+import type { SessionSetup } from "../executor/adapter-types";
 import type {
   NativeDiscoveredMessage,
   NativeDiscoveredSession,

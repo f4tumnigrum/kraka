@@ -1,7 +1,13 @@
 import { delegationTables, LocalDelegation } from "../thread/local-delegation";
-import type { WithServices } from "./types";
+import type { WithServices } from "../store/store";
 
-export const delegation: WithServices<{ delegation: LocalDelegation }> = {
+declare module "../store/store" {
+  interface StoreServices {
+    delegation: LocalDelegation;
+  }
+}
+
+export const delegation: WithServices<"delegation"> = {
   schema: {
     order: 36,
     run(db) {

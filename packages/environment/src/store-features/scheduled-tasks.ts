@@ -1,5 +1,11 @@
 import { ScheduledTasks, scheduledTaskTables } from "../schedule/scheduled-tasks";
-import type { StoreFeature } from "./types";
+import type { WithServices } from "../store/store";
+
+declare module "../store/store" {
+  interface StoreServices {
+    scheduledTasks: ScheduledTasks;
+  }
+}
 // The task, trigger and due-index tables are created by one hook of the store transaction.
 export const scheduledTasks = {
   schema: {
@@ -10,4 +16,4 @@ export const scheduledTasks = {
     },
   },
   services: { order: 46, create: (store) => ({ scheduledTasks: new ScheduledTasks(store) }) },
-} satisfies StoreFeature;
+} satisfies WithServices<"scheduledTasks">;

@@ -7,7 +7,7 @@ import type {
   NativeDiscoveryPage,
   NativeDiscoveryRequest,
 } from "@kraka/environment";
-import { unixSeconds } from "./account-usage";
+import { unixSeconds } from "./native-numbers";
 import { accountFingerprint, type CodexProbe } from "./discovery";
 import { NativeError, object } from "./native";
 import { CodexConnection, type Launch } from "./stdio";

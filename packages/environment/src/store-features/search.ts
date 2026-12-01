@@ -1,7 +1,13 @@
 import { ThreadSearch, threadSearchTables } from "../thread/thread-search-store";
-import type { WithServices } from "./types";
+import type { WithServices } from "../store/store";
 
-export const search: WithServices<{ search: ThreadSearch }> = {
+declare module "../store/store" {
+  interface StoreServices {
+    search: ThreadSearch;
+  }
+}
+
+export const search: WithServices<"search"> = {
   // After the journal and the worktree and publication tables its reads join.
   schema: {
     order: 60,

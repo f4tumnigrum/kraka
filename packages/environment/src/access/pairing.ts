@@ -11,6 +11,7 @@ import {
   type PermissionGrant,
   type DeviceKey,
   type AccessGrantId,
+  type CommandId,
   type PrincipalId,
   type PairingClaimId,
   type PairingRequestId,
@@ -265,6 +266,12 @@ export function transitionPairing(state: PairingState, event: PairingEvent, now:
   }
 }
 
+export type UpgradeInput = {
+  environmentId: EnvironmentIdentity["id"];
+  deviceId: DeviceId;
+  keyId: DeviceKeyId;
+  commandId: CommandId;
+};
 /** Offered only by the protected host after local OS identity and presence checks. Never a remote business method. */
 export interface TrustedHostPairing {
   confirm(input: {
@@ -274,7 +281,7 @@ export interface TrustedHostPairing {
     keyId?: DeviceKeyId;
     publicKey: DeviceKey["publicKey"];
   }): Promise<"registered" | "alreadyRegistered" | "denied">;
-  grantOwnerUpgrade(input: import("./access-store").UpgradeInput): Promise<AccessGrantId | null>;
+  grantOwnerUpgrade(input: UpgradeInput): Promise<AccessGrantId | null>;
 }
 
 type ExchangeIntent = Omit<Extract<PairingEvent, { kind: "exchange" }>, "authority" | "currentKey">;

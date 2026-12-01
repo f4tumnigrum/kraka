@@ -2,7 +2,9 @@
 // session. Each is a request under one capability.
 import type {
   AdapterFamily,
+  CommandId,
   DeliveryId,
+  EnvironmentSessionId,
   HandoffContext,
   NativeRootTurnId,
   NativeSessionId,
@@ -11,18 +13,14 @@ import type {
   WritingTask,
 } from "@kraka/protocol";
 import type {
-  LoginFlow,
-  LoginResult,
-  ModelCatalog,
-  AuthenticationResult,
-} from "./executor-records";
-import type {
   AdapterInstance,
   AdapterCapability,
   ActionPermit,
+  CredentialBinding,
+  Readiness,
   SessionSetup,
   AdapterJsonValue,
-} from "./adapter-contract";
+} from "./adapter-types";
 
 type Service<C extends AdapterCapability, R extends { kind: string }> = {
   kind: "service";
@@ -176,4 +174,37 @@ type InstanceResults = {
 export type InstanceServiceResult<C extends InstanceServiceCommand> = {
   kind: "service";
   result: InstanceResults[C["capability"]];
+};
+export type LoginFlow = {
+  flowId: CommandId;
+  instanceId: AdapterInstance["instanceId"];
+  credential: CredentialBinding | null;
+  ownerSessionId: EnvironmentSessionId;
+  expiresAt: number;
+  configVersion: ObjectVersion;
+  expectedAccount: string;
+  interaction: import("@kraka/protocol").LoginInteraction["kind"];
+};
+export type LoginStatus =
+  | import("@kraka/protocol").LoginInteraction
+  | { kind: "verifying" }
+  | { kind: "authenticated"; account: string }
+  | { kind: "failed"; reason: string }
+  | { kind: "cancelled" | "expired" };
+/** Interaction details belong only to the initiating device session. A callback still requires account verification. */
+export type LoginResult = LoginFlow & { nativeLoginId: string; status: LoginStatus };
+export type AuthenticationResult = { status: Readiness; account: string | null };
+export type ModelOption =
+  | { kind: "enum"; values: readonly string[] }
+  | { kind: "boolean" | "number" | "string" };
+export type ModelCatalog = {
+  checkedAt: number;
+  models: readonly {
+    id: string;
+    displayName: string;
+    slug: string;
+    isDefault: boolean;
+    unavailableReason?: string | undefined;
+    options: Readonly<Record<string, ModelOption>>;
+  }[];
 };

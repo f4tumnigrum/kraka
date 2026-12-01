@@ -1,8 +1,13 @@
 import { markStartupDetail } from "../store/writer-startup-timing";
 import { TodoLedger, todoTables } from "../thread/todo-ledger";
-import type { WithServices } from "./types";
-type Services = { todos: TodoLedger };
-export const todos: WithServices<Services> = {
+import type { WithServices } from "../store/store";
+
+declare module "../store/store" {
+  interface StoreServices {
+    todos: TodoLedger;
+  }
+}
+export const todos: WithServices<"todos"> = {
   schema: {
     order: 50,
     afterJournal: true,

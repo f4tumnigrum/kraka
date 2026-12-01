@@ -12,10 +12,8 @@ import type {
   LocalStateStore,
   RandomSource,
   MonotonicClock,
-  SessionHandle,
   IdentityPinStore,
 } from "@kraka/client-runtime";
-import { openSession } from "./session";
 
 export const DEVICE_DATABASE = {
   name: "kraka-device-credentials",
@@ -72,8 +70,4 @@ export interface BrowserSessionInput {
   routeCatalog: RouteCatalog;
   credentials: BrowserCredentials;
   socketFactory: BrowserSocketFactory;
-}
-/** Return the opening handle before discovery or dialing. Callers share the host implementation. */
-export function openBrowserSession(input: BrowserSessionInput): SessionHandle {
-  return openSession(input);
 }

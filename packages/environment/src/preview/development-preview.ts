@@ -24,7 +24,7 @@ import {
   type ThreadId,
 } from "@kraka/protocol";
 import type { LocalActor } from "../store/command-receipts";
-import type { PreviewOperatingHost } from "./preview-operations";
+import type { PreviewOperatingHost } from "./preview-host";
 
 export type RegisteredDevelopmentService = {
   projectId: string & v.Brand<"ProjectId">;

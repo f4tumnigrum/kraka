@@ -9,15 +9,14 @@ import type {
   RoundId,
 } from "@kraka/protocol";
 import type {
-  ActionPermit,
   AdapterCallResult,
   AdapterSessionBinding,
   CapabilityDeclaration,
   CloseReason,
   ProviderAdapter,
   SessionInvocationResult,
-  SessionSetup,
 } from "./adapter-contract";
+import type { ActionPermit, SessionSetup } from "./adapter-types";
 import type { AdapterEventEnvelope, AdapterEventPayload } from "./adapter-events";
 import type { AdapterCommand } from "./adapter-commands";
 import type { InstanceServiceCommand, InstanceServiceResult } from "./adapter-services";
@@ -39,7 +38,7 @@ type SessionView = {
   pendingRoot?(): import("@kraka/protocol").NativeRootTurnId | null;
   /** How this session will carry one claimed attachment. Absent when the family sends the stored path. */
   attachmentCarrier?(
-    attachment: import("./adapter-contract").AdapterAttachment,
+    attachment: import("./adapter-types").AdapterAttachment,
   ): import("./executor-records").FrozenDelivery["parts"][number]["carrier"];
   requestOpen?(id: NativeRequestId): boolean;
   /**

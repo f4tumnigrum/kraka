@@ -1,8 +1,13 @@
-import { readProject } from "../store/store";
+import { readProject, type WithServices } from "../store/store";
 import { GitHubAccounts, readGitHubConfig } from "../forge/forge-account";
-import type { WithServices } from "./types";
 
-export const forge: WithServices<{ forge: GitHubAccounts }> = {
+declare module "../store/store" {
+  interface StoreServices {
+    forge: GitHubAccounts;
+  }
+}
+
+export const forge: WithServices<"forge"> = {
   services: {
     order: 35,
     create(store) {

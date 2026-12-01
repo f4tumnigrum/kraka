@@ -1,9 +1,4 @@
 import { isTerminalRoundPhase } from "@kraka/protocol";
-import type { RoundCaptures } from "../checkpoint/capture-store";
-import type { TodoLedger } from "../thread/todo-ledger";
-import type { DiffCleanup } from "../checkpoint/diff-cleanup";
-import type { writerGitPaths } from "../git/private-git";
-import { schema, createServices, initializers } from "../store-features/composition";
 import { markStartupDetail } from "./writer-startup-timing";
 import { WriterRecovery } from "./writer-recovery";
 import { ThreadJournal } from "../thread/thread-journal";
@@ -26,8 +21,8 @@ import {
   ThreadSchema,
 } from "@kraka/protocol";
 import * as v from "valibot";
+import type { AdapterSessionBinding, DeliveryGuarantee } from "../executor/adapter-contract";
 import type { FrozenDelivery } from "../executor/executor-records";
-import { type RecoveryScope } from "../thread/input-store";
 import {
   DatabaseHeaderSchema,
   ENVIRONMENT_MIGRATION_CATALOG,
@@ -73,7 +68,52 @@ CREATE TABLE rounds (id TEXT PRIMARY KEY, data TEXT NOT NULL, source TEXT NOT NU
 CREATE TABLE deliveries (id TEXT PRIMARY KEY, round TEXT UNIQUE NOT NULL, pending INTEGER NOT NULL, frozen TEXT);
 CREATE INDEX unfinished ON deliveries(round) WHERE pending=1;
 `;
-export function openStore(writer: DirectoryWriter, recovery?: RecoveryScope) {
+/** What a restarted writer may assume about the deliveries that were in flight. */
+export type RecoveryScope = { binding: AdapterSessionBinding; input: DeliveryGuarantee };
+
+/**
+ * The services of an open store, by name. It is empty here on purpose: the store knows no
+ * feature. Each feature adds the names it creates in its own file under store-features/, in a
+ * `declare module "../store/store"` block, and that is where to look for a name's type.
+ */
+// biome-ignore lint/suspicious/noEmptyInterface: features add its members by declaration merging
+export interface StoreServices {}
+
+/**
+ * One part of the store that the store itself does not know. Schema and initialization hooks
+ * run inside the single transaction of openStoreWith. Each kind of hook runs in the order of
+ * `order`; hooks of the same `order` run in the order the features were given.
+ */
+export interface StoreFeature {
+  schema?: { order: number; afterJournal?: boolean; run(db: Database): void };
+  services?: { order: number; create(store: EnvironmentStore): Partial<StoreServices> };
+  initialize?: { order: number; run(store: EnvironmentStore, recovery?: RecoveryScope): void };
+}
+
+/** A feature that creates the services named K, and must create every one of them. */
+export interface WithServices<K extends keyof StoreServices> extends StoreFeature {
+  services: { order: number; create(store: EnvironmentStore): Pick<StoreServices, K> };
+}
+
+function hooks<K extends keyof StoreFeature>(features: readonly StoreFeature[], key: K) {
+  return features
+    .flatMap((feature) => {
+      const hook = feature[key];
+      return hook ? [hook] : [];
+    })
+    .sort((a, b) => a.order - b.order);
+}
+
+/**
+ * Opens the store with the given features. Everything outside this file opens it through
+ * openStore in store-features/composition.ts, which gives every registered feature.
+ */
+export function openStoreWith(
+  writer: DirectoryWriter,
+  features: readonly StoreFeature[],
+  recovery?: RecoveryScope,
+) {
+  const schema = hooks(features, "schema");
   const db = new Database(join(writer.stateDirectory, "environment.sqlite"), {
     create: true,
     strict: true,
@@ -131,8 +171,8 @@ export function openStore(writer: DirectoryWriter, recovery?: RecoveryScope) {
         const journal = ThreadJournal.open(db, writer.environmentId);
         markStartupDetail("db.journalSeed");
         for (const hook of schema) if (hook.afterJournal) hook.run(db);
-        const store = new EnvironmentStore(db, writer, journal);
-        for (const hook of initializers) hook.run(store, recovery);
+        const store = new EnvironmentStore(db, writer, journal, features);
+        for (const hook of hooks(features, "initialize")) hook.run(store, recovery);
         return store;
       })
       .immediate();
@@ -195,20 +235,20 @@ export function readReceipt(db: Database, actor: PrincipalId, command: CommandId
 }
 export class EnvironmentStore {
   readonly recovery = new WriterRecovery();
-  readonly services: ReturnType<typeof createServices>;
-  get captures(): RoundCaptures {
+  readonly services: StoreServices;
+  get captures(): StoreServices["captures"] {
     return this.services.captures;
   }
-  get todos(): TodoLedger {
+  get todos(): StoreServices["todos"] {
     return this.services.todos;
   }
-  get gitPaths(): ReturnType<typeof writerGitPaths> {
+  get gitPaths(): StoreServices["gitPaths"] {
     return this.services.gitPaths;
   }
-  get diffCleanup(): DiffCleanup {
+  get diffCleanup(): StoreServices["diffCleanup"] {
     return this.services.diffCleanup;
   }
-  get diffReads(): Set<Promise<void>> {
+  get diffReads(): StoreServices["diffReads"] {
     return this.services.diffReads;
   }
   onQueueChanged?: (thread: Thread["id"]) => void;
@@ -217,8 +257,14 @@ export class EnvironmentStore {
     readonly db: Database,
     readonly writer: DirectoryWriter,
     readonly sync: ThreadJournal,
+    features: readonly StoreFeature[],
   ) {
-    this.services = createServices(this);
+    // A later feature that creates a name again replaces the earlier one. No two do:
+    // store-open-order.test.ts holds that, and WithServices holds each feature to its names.
+    this.services = Object.assign(
+      {},
+      ...hooks(features, "services").map((hook) => hook.create(this)),
+    );
   }
   projectDirectory(id: string) {
     const row = this.db

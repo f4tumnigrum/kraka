@@ -23,7 +23,7 @@ import {
   type WorkspaceTarget,
 } from "@kraka/protocol";
 import { registerProject } from "./project-register-command";
-import { openStore } from "../store/store";
+import { openStore } from "../store-features/composition";
 import {
   locateInRoot,
   searchWorkspace,

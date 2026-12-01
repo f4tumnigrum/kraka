@@ -1,12 +1,17 @@
 import { Database } from "bun:sqlite";
-import type { EnvironmentStore } from "../store/store";
+import type { EnvironmentStore, WithServices } from "../store/store";
 import { UpgradeCoordinator } from "../host/upgrade-coordinator";
-import type { WithServices } from "./types";
+
+declare module "../store/store" {
+  interface StoreServices {
+    upgradeCoordinator: UpgradeCoordinator;
+  }
+}
 
 declare const KRAKA_UPGRADE_FIXTURE: "A" | "B" | false;
 const upgradeFixture = typeof KRAKA_UPGRADE_FIXTURE === "undefined" ? false : KRAKA_UPGRADE_FIXTURE;
 
-export const upgrades: WithServices<{ upgradeCoordinator: UpgradeCoordinator }> = {
+export const upgrades: WithServices<"upgradeCoordinator"> = {
   schema: {
     order: 100,
     afterJournal: true,

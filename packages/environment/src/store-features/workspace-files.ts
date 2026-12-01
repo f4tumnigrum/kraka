@@ -1,7 +1,13 @@
 import { WorkspaceFiles, workspaceFileTables } from "../project/workspace-files";
-import type { WithServices } from "./types";
+import type { WithServices } from "../store/store";
 
-export const workspaceFiles: WithServices<{ workspaceFiles: WorkspaceFiles }> = {
+declare module "../store/store" {
+  interface StoreServices {
+    workspaceFiles: WorkspaceFiles;
+  }
+}
+
+export const workspaceFiles: WithServices<"workspaceFiles"> = {
   schema: {
     order: 41,
     run(db) {

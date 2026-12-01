@@ -27,7 +27,7 @@ import { reviewAccounts, reviewPeer } from "../../../../tools/fixtures/shared/fo
 import { removeFixtureState } from "../../../../tools/fixtures/shared/replay-process";
 import { acceptFirstInput } from "../thread/thread-commands";
 import { registerProject } from "../project/project-register-command";
-import { openStore } from "../store/store";
+import { openStore } from "../store-features/composition";
 import { ForgeReviews } from "./forge-review";
 import { patchLines } from "./forge-review-github";
 import { openWriter } from "../store/writer";

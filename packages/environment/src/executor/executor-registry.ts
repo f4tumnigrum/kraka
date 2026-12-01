@@ -11,12 +11,8 @@ import {
   type PrincipalId,
   type SignedRequest,
 } from "@kraka/protocol";
-import type {
-  CredentialBinding,
-  ExecutorRegistration,
-  ExecutorRegistry,
-  InstanceProbe,
-} from "./executor-records";
+import type { ExecutorRegistration, ExecutorRegistry, InstanceProbe } from "./executor-records";
+import type { CredentialBinding } from "./adapter-types";
 import { recordCommand, type CommandContext } from "../store/command-receipts";
 import type { EnvironmentStore } from "../store/store";
 

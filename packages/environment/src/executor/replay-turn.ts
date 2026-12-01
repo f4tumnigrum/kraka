@@ -24,18 +24,18 @@ import {
 } from "@kraka/protocol";
 import * as v from "valibot";
 import {
-  type AdapterInput,
   type CloseReason,
   type DeliveryGuarantee,
   matchesAdapterEvent,
   type ProviderAdapter,
 } from "./adapter-contract";
+import { type AdapterInput } from "./adapter-types";
 import { type AdapterEventEnvelope, type AdapterEventPayload } from "./adapter-events";
 import type { FrozenDelivery, ThreadSessionBinding } from "./executor-records";
 import { type InputQueue, transitionInputQueue } from "../thread/queue";
 import type { TransitionResult } from "../store/result";
 import { type RoundReport, transitionRound } from "../thread/round";
-import { recordAdapterActivity } from "../thread/tool-activity";
+import { recordAdapterActivity } from "../thread/tool-activity-journal";
 import type { ThreadJournal } from "../thread/thread-journal";
 
 const instance = {

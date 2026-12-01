@@ -6,7 +6,7 @@ import {
   EnvironmentSessionIdSchema,
   StoredRegistrationSchema,
 } from "@kraka/protocol";
-import type { LoginFlow } from "./executor-records";
+import type { LoginFlow } from "./adapter-services";
 import { InstanceLogins, loginTable } from "./instance-login";
 
 const registration = v.parse(StoredRegistrationSchema, {

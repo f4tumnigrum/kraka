@@ -13,7 +13,8 @@ import {
   REQUEST_METHODS,
 } from "@kraka/protocol";
 import { openWriter } from "../store/writer";
-import { openStore, readMessage, readReceipt, readThread } from "../store/store";
+import { readMessage, readReceipt, readThread } from "../store/store";
+import { openStore } from "../store-features/composition";
 import { acceptFirstInput } from "./thread-commands";
 import { registerProject } from "../project/project-register-command";
 import { applyInputCommand } from "./input-command";

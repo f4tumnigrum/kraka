@@ -15,7 +15,7 @@ import type {
   AdapterInput,
   AdapterAttachment,
   AdapterJsonValue,
-} from "./adapter-contract";
+} from "./adapter-types";
 import type { ServiceCommand } from "./adapter-services";
 
 export type AdapterCommand =

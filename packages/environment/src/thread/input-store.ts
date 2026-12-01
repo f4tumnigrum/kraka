@@ -19,10 +19,10 @@ import {
   ThreadIdSchema,
 } from "@kraka/protocol";
 import * as v from "valibot";
-import { consumeFreshContext } from "../session/session-clear";
+import { consumeFreshContext } from "../session/session-fresh-context";
 import type { AdapterSessionBinding, DeliveryGuarantee } from "../executor/adapter-contract";
 import type { FrozenDelivery } from "../executor/executor-records";
-import { type EnvironmentStore, readRound } from "../store/store";
+import { type EnvironmentStore, type RecoveryScope, readRound } from "../store/store";
 import {
   type EditableQueue,
   firstPending,
@@ -88,7 +88,6 @@ const frozenHeader = v.object({
   }),
   handoff: v.optional(HandoffContextSchema),
 });
-export type RecoveryScope = { binding: AdapterSessionBinding; input: DeliveryGuarantee };
 const sameBinding = (a: AdapterSessionBinding, b: AdapterSessionBinding) =>
   a.family === b.family &&
   a.instanceId === b.instanceId &&

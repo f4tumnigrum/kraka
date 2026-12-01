@@ -106,12 +106,8 @@ function stdinLines() {
     },
   };
 }
-export async function runWorktreeWorker(arg: string | undefined) {
-  const raw = JSON.parse(arg ?? "null");
-  if (raw?.kind === "directoryLease")
-    return (await import("../checkpoint/directory-lease")).runDirectoryWriter(raw);
-  if (raw?.kind === "projectClone")
-    return (await import("../project/project-clone-worker")).runCloneWorker(raw);
+/** Runs one worktree writer task and exits with its status. */
+export async function runWriterWorker(raw: unknown) {
   let status = 0;
   try {
     await runWriterTask(v.parse(taskSchema, raw));

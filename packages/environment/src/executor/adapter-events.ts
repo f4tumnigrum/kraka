@@ -20,7 +20,7 @@ import type {
   SessionRecovery,
   PermissionEffectiveAt,
   AdapterJsonValue,
-} from "./adapter-contract";
+} from "./adapter-types";
 
 export type AdapterFailure =
   | { kind: "unexpectedExit"; code: number | null; signal: string | null }

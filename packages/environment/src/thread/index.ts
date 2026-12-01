@@ -14,7 +14,6 @@ export {
   loadQueue,
   recordInputEvidence,
 } from "./input-store";
-export type { RecoveryScope } from "./input-store";
 export { earlierSettledPage, planListPass } from "./list-pass";
 export type { ListOpen } from "./list-pass";
 export { lowerMode } from "./local-delegation";
@@ -32,8 +31,9 @@ export { refreshThreadPullLink } from "./thread-search-store";
 export { readThreadUsage, recordUsageEvent } from "./thread-usage";
 export { acceptTodoReply } from "./todo-command";
 export { bindTodoSession } from "./todo-session";
-export { readActivity, recordAdapterActivity } from "./tool-activity";
-export type { StoredToolActivityVersion, ToolActivityActor } from "./tool-activity";
+export type { StoredToolActivityVersion } from "./tool-activity";
+export { readActivity, recordAdapterActivity } from "./tool-activity-journal";
+export type { ToolActivityActor } from "./tool-activity-journal";
 export { turnContent } from "./turn-content";
 export { observeCoordinator, observeMember } from "./workflow-activity";
 export type { WorkflowStopEndpoint } from "./workflow-activity";

@@ -1,7 +1,13 @@
 import { WorkflowActivities } from "../thread/workflow-activity";
-import type { WithServices } from "./types";
+import type { WithServices } from "../store/store";
 
-export const workflows: WithServices<{ workflows: WorkflowActivities }> = {
+declare module "../store/store" {
+  interface StoreServices {
+    workflows: WorkflowActivities;
+  }
+}
+
+export const workflows: WithServices<"workflows"> = {
   schema: {
     order: 37,
     run(db) {

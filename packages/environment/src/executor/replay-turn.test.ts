@@ -15,14 +15,12 @@ import {
 import type {
   ProviderAdapter,
   AdapterSession,
-  AdapterInstance,
-  ActionPermit,
-  AdapterCapability,
   AdapterCallResult,
   SessionInvocationResult,
   CloseReason,
   CapabilityDeclaration,
 } from "./adapter-contract";
+import type { AdapterInstance, ActionPermit, AdapterCapability } from "./adapter-types";
 import type { AdapterEventEnvelope } from "./adapter-events";
 import type { AdapterCommand, InvocationResult } from "./adapter-commands";
 import type { InstanceServiceCommand } from "./adapter-services";

@@ -3,15 +3,21 @@ import {
   CapabilityMatrixSchema,
   type AdapterFamily,
   type AttemptId,
-  type CapabilityId,
   type CapabilityMatrix,
   type CapabilitySupport,
   type ContextOperationObservation,
   type ExecutorInstanceId,
-  type InstancePermission,
-  type Message,
   type NativeSessionId,
 } from "@kraka/protocol";
+import type {
+  ActionPermit,
+  AdapterInstance,
+  PermissionEffectiveAt,
+  Readiness,
+  SessionRecovery,
+  SessionSetup,
+  SteeringMode,
+} from "./adapter-types";
 import type { InstanceServiceCommand, InstanceServiceResult } from "./adapter-services";
 import type { AdapterCommand, InvocationResult } from "./adapter-commands";
 import type { RoundEnd, AdapterEventEnvelope } from "./adapter-events";
@@ -47,10 +53,6 @@ export type AdapterCallResult<T> =
       resetAt?: number | null;
     };
 
-export type AdapterInstance<F extends AdapterFamily = AdapterFamily> = {
-  family: F;
-  instanceId: ExecutorInstanceId;
-};
 export type AdapterSessionBinding<F extends AdapterFamily = AdapterFamily> = {
   family: F;
   instanceId: ExecutorInstanceId;
@@ -58,7 +60,6 @@ export type AdapterSessionBinding<F extends AdapterFamily = AdapterFamily> = {
   epoch: number;
 };
 export type ReadinessLayer = "configured" | "installed" | "authenticated" | "model" | "operation";
-export type Readiness = { state: "yes" | "no" | "unknown"; verifiedAt: number | null };
 export type ReceiptGuarantee = "proof" | "none" | "unknown";
 export type RetryScope = "sameSession" | "acrossRestart" | "none" | "unknown";
 export type DeliveryGuarantee = {
@@ -66,10 +67,7 @@ export type DeliveryGuarantee = {
   deduplicate: RetryScope;
   query: RetryScope;
 };
-export type SteeringMode = "queueNext" | "insertCurrent" | "restartCurrent";
 export type PayloadKind = "text" | "image" | "file";
-export type SessionRecovery = "liveOnly" | "afterSessionLoss" | "messageFallback" | "notResumable";
-export type PermissionEffectiveAt = "now" | "nextTool" | "nextTurn" | "restart" | "unknown";
 
 export type CapabilityDeclaration<F extends AdapterFamily = AdapterFamily> = {
   family: F;
@@ -100,49 +98,12 @@ export type CapabilityDeclaration<F extends AdapterFamily = AdapterFamily> = {
   childWork: "unsupported" | "nativeTask" | "workflow" | "nativeTaskAndWorkflow";
 };
 
-export type AdapterCapability = CapabilityId | "generateText";
-export type ActionPermit<F extends AdapterFamily, C extends AdapterCapability> = {
-  instanceId: ExecutorInstanceId;
-  family: F;
-  capabilityVersion: number;
-  stillAllowed?: () => boolean;
-  capability: C;
-  support: Exclude<CapabilitySupport, { kind: "unsupported" }>;
-};
-export type SessionSetup = {
-  threadTitle?: string;
-  workingDirectory: string;
-  additionalDirectories: readonly string[];
-  environment: Readonly<Record<string, string>>;
-  model: { id: string; options: Readonly<Record<string, string | number | boolean>> };
-  permission: InstancePermission;
-  /** Set when the session is opened only to replace its binding with a fresh native session. */
-  purpose?: "clear";
-};
 export type OpenSessionInput<F extends AdapterFamily> = {
   instance: AdapterInstance<F>;
   resume: NativeSessionId | null;
   attemptId: AttemptId;
   setup: SessionSetup;
 };
-/** Text has already been expanded. References identify its sources and must not be expanded a second time. */
-export type AdapterInput = Pick<Message, "id" | "text" | "attachments" | "references">;
-/** One claimed attachment as frozen for a delivery: where its bytes are on this machine and what they were. */
-export type AdapterAttachment = {
-  reference: Message["attachments"][number];
-  path: string;
-  mediaType: string;
-  byteLength: number;
-  /** The digest recorded at upload. An adapter sends nothing whose bytes no longer match it. */
-  digest: string;
-};
-export type AdapterJsonValue =
-  | null
-  | boolean
-  | number
-  | string
-  | readonly AdapterJsonValue[]
-  | { readonly [key: string]: AdapterJsonValue };
 export type CloseReason = "finished" | "restart" | "shutdown";
 export type AdapterSession<F extends AdapterFamily, Handle extends object> = {
   family: F;

@@ -4,7 +4,7 @@ export { pageSession } from "./page";
 export { pageTerminal } from "./page";
 export { pageThread } from "./page";
 export { startBrowserPage } from "./page";
-export { openBrowserSession } from "./platform";
+export { openBrowserSession } from "./session";
 export { openBrowserSavedRoute } from "./saved-route";
 export { browserSocketFactory } from "./session";
 export { addBrowserRoute } from "./storage";

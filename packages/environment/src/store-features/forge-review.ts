@@ -1,7 +1,13 @@
 import { ForgeReviews, forgeReviewTables } from "../forge/forge-review";
-import type { WithServices } from "./types";
+import type { WithServices } from "../store/store";
 
-export const forgeReview: WithServices<{ reviews: ForgeReviews }> = {
+declare module "../store/store" {
+  interface StoreServices {
+    reviews: ForgeReviews;
+  }
+}
+
+export const forgeReview: WithServices<"reviews"> = {
   schema: {
     order: 37,
     run(db) {

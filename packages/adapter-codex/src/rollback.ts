@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import { NativeRootTurnIdSchema } from "@kraka/protocol";
-import type { CodexSessionHandle } from "./adapter";
+import type { CodexSessionHandle } from "./session-handle";
 const history = v.object({
   thread: v.object({
     id: v.string(),

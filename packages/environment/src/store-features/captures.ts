@@ -1,9 +1,14 @@
 import { markStartupDetail } from "../store/writer-startup-timing";
 import { RoundCaptures } from "../checkpoint/capture-store";
 import { openCaptureStorage } from "../checkpoint/capture-storage";
-import type { WithServices } from "./types";
-type Services = { captures: RoundCaptures };
-export const captures: WithServices<Services> = {
+import type { WithServices } from "../store/store";
+
+declare module "../store/store" {
+  interface StoreServices {
+    captures: RoundCaptures;
+  }
+}
+export const captures: WithServices<"captures"> = {
   services: {
     order: 30,
     create(store) {

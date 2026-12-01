@@ -1,19 +1,8 @@
 import * as v from "valibot";
-import { AttentionFactsSchema, type AttentionFacts } from "../attention";
-import {
-  NativeRootSchema,
-  ReceiptProofSchema,
-  RoundPhaseSchema,
-  type RoundPhase,
-} from "../lifecycle";
-import {
-  ThreadSummarySchema,
-  ListCountsSchema,
-  ThreadLifecycleSchema,
-  type ThreadSummary,
-} from "../thread-list";
+import { AttentionFactsSchema } from "../attention";
+import { NativeRootSchema, ReceiptProofSchema, RoundPhaseSchema } from "../lifecycle";
+import { ThreadSummarySchema, ListCountsSchema, ThreadLifecycleSchema } from "../thread-list";
 import { ThreadIdSchema } from "../ids";
-import type { SubscriptionPage } from "./transport";
 
 const [active, settled] = ThreadLifecycleSchema.entries.state.options;
 const activeOrder = active.entries;
@@ -41,7 +30,7 @@ const listLifecycle = v.strictObject({
   ),
 });
 const summary = ThreadSummarySchema.entries;
-const listSummary = v.pipe(
+export const listSummary = v.pipe(
   v.strictObject({
     ...summary,
     lastActivityAt: v.pipe(
@@ -91,7 +80,7 @@ const observation = {
   receipt: v.optional(v.nullable(ReceiptProofSchema), null),
 };
 const [seenInput, seenRoot] = unobserved.entries.seen.options;
-const phase = v.variant("kind", [
+export const phase = v.variant("kind", [
   filed,
   armed,
   handed,
@@ -136,7 +125,7 @@ const listActivity = v.strictObject({
     null,
   ),
 });
-const listSource = v.strictObject({
+export const listSource = v.strictObject({
   ...source,
   readThrough: v.optional(source.readThrough, null),
   grouping: v.optional(source.grouping, "ordinary"),
@@ -160,121 +149,3 @@ export const ListValueChangeSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("window.leave"), key: listThreadKey }),
   v.strictObject({ kind: v.literal("attention.facts"), facts: listFacts }),
 ]);
-
-function writeSummary(row: ThreadSummary): v.InferInput<typeof listSummary> {
-  const { state, archivedAt } = row.lifecycle;
-  const order =
-    state.kind === "active"
-      ? {
-          kind: state.kind,
-          pinnedAt: state.pinnedAt ?? undefined,
-          pinPosition: state.pinPosition ?? undefined,
-          manualPosition: state.manualPosition ?? undefined,
-          snoozedUntil: state.snoozedUntil ?? undefined,
-        }
-      : state;
-  const ordinary =
-    state.kind === "active" &&
-    state.pinnedAt === null &&
-    state.pinPosition === null &&
-    state.manualPosition === null &&
-    state.snoozedUntil === null;
-  return {
-    ...row,
-    lastActivityAt: row.lastActivityAt === row.createdAt ? undefined : row.lastActivityAt,
-    parentThreadId: row.parentThreadId ?? undefined,
-    openTodos: row.openTodos || undefined,
-    activeRounds: row.activeRounds || undefined,
-    lifecycle: { archivedAt: archivedAt ?? undefined, state: ordinary ? undefined : order },
-  };
-}
-function writeObserved<
-  T extends Pick<Extract<RoundPhase, { kind: "working" }>, "root" | "receipt">,
->(value: T) {
-  return {
-    ...value,
-    root: { ...value.root, beganAt: value.root.beganAt ?? undefined },
-    receipt: value.receipt ?? undefined,
-  };
-}
-function writePhase(value: RoundPhase): v.InferInput<typeof phase> {
-  switch (value.kind) {
-    case "working":
-    case "closing":
-    case "finished":
-    case "endedEarly":
-      return writeObserved(value);
-    case "unobserved":
-      return value.seen.kind === "root" ? { ...value, seen: writeObserved(value.seen) } : value;
-    case "notDelivered":
-      return { ...value, lateReceipt: value.lateReceipt ?? undefined };
-    default:
-      return value;
-  }
-}
-function writeSource(value: AttentionFacts["root"]): v.InferInput<typeof listSource> {
-  return {
-    ...value,
-    grouping: value.grouping === "ordinary" ? undefined : value.grouping,
-    readThrough: value.readThrough ?? undefined,
-    requests: value.requests.length ? value.requests : undefined,
-    rounds: value.rounds.length
-      ? value.rounds.map((f) => ({
-          ...f,
-          round: {
-            ...f.round,
-            attempt: { ...f.round.attempt, phase: writePhase(f.round.attempt.phase) },
-          },
-          quota: f.quota ? { resetAt: f.quota.resetAt ?? undefined } : undefined,
-          review: f.review
-            ? {
-                kind: f.review.kind === "work" ? undefined : f.review.kind,
-                deferredAtEnd: f.review.deferredAtEnd || undefined,
-              }
-            : undefined,
-        }))
-      : undefined,
-  };
-}
-export function listWireChange(change: SubscriptionPage["changes"][number]) {
-  switch (change.kind) {
-    case "window.enter":
-    case "window.leave":
-      return change.key.objectType === "thread"
-        ? { kind: change.kind, key: { id: change.key.id } }
-        : change;
-    case "thread.summary":
-      return { kind: change.kind, summary: writeSummary(change.summary) };
-    case "list.counts": {
-      const c = change.counts;
-      return {
-        kind: change.kind,
-        counts: {
-          active: c.active || undefined,
-          pinned: c.pinned || undefined,
-          snoozed: c.snoozed || undefined,
-          settled: c.settled || undefined,
-          archived: c.archived || undefined,
-        },
-      };
-    }
-    case "attention.facts": {
-      const f = change.facts;
-      return {
-        kind: change.kind,
-        facts: {
-          ...f,
-          root: writeSource(f.root),
-          descendants: f.descendants.length ? f.descendants.map(writeSource) : undefined,
-        },
-      };
-    }
-    default:
-      return change;
-  }
-}
-export function subscriptionWirePage(page: SubscriptionPage) {
-  return page.through.shapeVersion === 2 && page.through.scope.kind === "list"
-    ? { ...page, changes: page.changes.map(listWireChange) }
-    : page;
-}

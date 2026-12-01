@@ -1,5 +1,11 @@
 import type { NativeImportHooks } from "../session/native-session-import";
-import type { StoreFeature } from "./types";
+import type { WithServices } from "../store/store";
+
+declare module "../store/store" {
+  interface StoreServices {
+    nativeImportHooks: NativeImportHooks;
+  }
+}
 export const nativeImports = {
   services: {
     order: 36,
@@ -17,4 +23,4 @@ export const nativeImports = {
   `);
     },
   },
-} satisfies StoreFeature;
+} satisfies WithServices<"nativeImportHooks">;
