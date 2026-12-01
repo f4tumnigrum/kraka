@@ -33,7 +33,7 @@ export function savedRoutes(host: {
     profile: (key) =>
       key.environmentId === environmentId ? profile.sshProfile(key.routeId) : Promise.resolve(null),
     freePort: freeLoopbackPort,
-    spawn: spawnSystemSsh,
+    launch: spawnSystemSsh,
     after(ms, callback) {
       const timer = setTimeout(callback, ms);
       return () => clearTimeout(timer);

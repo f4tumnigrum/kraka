@@ -33,15 +33,20 @@ const commands = new Set([
   "diff-index",
   "diff-files",
 ]);
+/**
+ * Times one Git call. `launch` starts the call and returns its child. This file starts no
+ * process itself, and check-test-timeouts reads a call of anything named `spawn` as starting
+ * one, so the parameter has another name.
+ */
 export function measureGit<T extends { pid: number }>(
   source: "worktree" | "git",
   args: string[],
-  spawn: () => T,
+  launch: () => T,
 ): T {
   const steps = observed.getStore();
-  if (!steps && !writerStartupActive()) return spawn();
+  if (!steps && !writerStartupActive()) return launch();
   const start = performance.now();
-  const child = spawn();
+  const child = launch();
   if (child.pid > 0) {
     countStartupGit(1);
     if (steps) {

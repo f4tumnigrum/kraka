@@ -5,10 +5,14 @@ import { dirname, join, resolve } from "node:path";
 import {
   checkDirectories,
   checkLayouts,
+  checkNames,
   type DirectoryLayout,
   directoryLayouts,
   entryExports,
   findDirectoryViolations,
+  findNameViolations,
+  type NameScope,
+  nameScopes,
   type PackageLayout,
   packageLayouts,
 } from "./check-layout";
@@ -241,6 +245,114 @@ describe("directories outside the packages", () => {
     } finally {
       await rm(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe("a file name is used once inside a package", () => {
+  const daemon: NameScope = {
+    directory: "packages/daemon",
+    registries: ["src/signed-requests", "src/writer-features"],
+  };
+
+  test("every package of this repository, and tools/, passes", async () => {
+    expect(nameScopes.map((scope) => scope.directory)).toEqual([
+      ...packageLayouts.map((entry) => `packages/${entry.package}`),
+      "tools",
+    ]);
+    // Each package's registry directories are the ones the layout allows under its src/.
+    expect(nameScopes[0]?.registries).toContain("src/store-features");
+    expect(nameScopes.at(-1)?.registries).toEqual([]);
+    expect(await checkNames(repositoryRoot)).toEqual([]);
+  });
+
+  test("two domain files of one name are reported, with both paths and what to do", () => {
+    expect(
+      findNameViolations(daemon, [
+        "src/terminal/input.ts",
+        "src/work/input.ts",
+        "src/work/pump.ts",
+      ]),
+    ).toEqual([
+      "packages/daemon/src/terminal/input.ts and packages/daemon/src/work/input.ts have the same file name. Inside packages/daemon a file name is used once, outside the registry directories. Give the one that was added later a name with its domain in front: <domain>-input.ts.",
+    ]);
+  });
+
+  test("src/, testing/ and test/ are one package, and every file of a name is listed", () => {
+    expect(
+      findNameViolations(daemon, [
+        "test/writer.ts",
+        "src/work/writer.ts",
+        "testing/writer.ts",
+        "build.ts",
+      ]),
+    ).toEqual([
+      "packages/daemon/src/work/writer.ts, packages/daemon/test/writer.ts and packages/daemon/testing/writer.ts have the same file name. Inside packages/daemon a file name is used once, outside the registry directories. Give the one that was added later a name with its domain in front: <domain>-writer.ts.",
+    ]);
+  });
+
+  test("a registry file may have the name of a domain file", () => {
+    expect(
+      findNameViolations(daemon, [
+        "src/signed-requests/terminal-input.ts",
+        "src/terminal/terminal-input.ts",
+      ]),
+    ).toEqual([]);
+  });
+
+  // The two are the request side and the writer side of one thing. The daemon has fifteen such
+  // names, and two of them are also the name of a domain file.
+  test("two registry directories may each have a file of one name", () => {
+    expect(
+      findNameViolations(daemon, ["src/signed-requests/forge.ts", "src/writer-features/forge.ts"]),
+    ).toEqual([]);
+    expect(
+      findNameViolations(daemon, [
+        "src/signed-requests/checkout-moves.ts",
+        "src/work/checkout-moves.ts",
+        "src/writer-features/checkout-moves.ts",
+      ]),
+    ).toEqual([]);
+  });
+
+  test("a directory is a registry only where the scope says so", () => {
+    const paths = ["src/commands/terminal.ts", "src/terminal/terminal.ts"];
+    expect(findNameViolations(daemon, paths)).toHaveLength(1);
+    expect(
+      findNameViolations({ ...daemon, registries: [...daemon.registries, "src/commands"] }, paths),
+    ).toEqual([]);
+  });
+
+  test("a module and its test, index files and files that are not code are not repeats", () => {
+    expect(
+      findNameViolations(daemon, [
+        "src/work/queue.ts",
+        "src/work/queue.test.ts",
+        "src/work/index.ts",
+        "src/terminal/index.ts",
+        "README.md",
+        "testing/README.md",
+      ]),
+    ).toEqual([]);
+    // Two tests of one name are a repeat like any other.
+    expect(
+      findNameViolations(daemon, ["src/work/queue.test.ts", "src/terminal/queue.test.ts"]),
+    ).toHaveLength(1);
+  });
+
+  test("different packages may use one name, and a missing scope is reported", async () => {
+    const root = await sample({ "src/adapter.ts": "", "src/store/adapter.ts": "" });
+    const other = join(root, "packages/other/src");
+    await mkdir(other, { recursive: true });
+    await writeFile(join(other, "adapter.ts"), "");
+    await mkdir(join(root, "packages/other/node_modules/dep"), { recursive: true });
+    await writeFile(join(root, "packages/other/node_modules/dep/adapter.ts"), "");
+    const scope = (directory: string): NameScope => ({ directory, registries: [] });
+    expect(await checkNames(root, [scope("packages/other"), scope("packages/absent")])).toEqual([
+      "packages/absent is listed in nameScopes but is not a directory.",
+    ]);
+    expect(await checkNames(root, [scope("packages/sample"), scope("packages/other")])).toEqual([
+      "packages/sample/src/adapter.ts and packages/sample/src/store/adapter.ts have the same file name. Inside packages/sample a file name is used once, outside the registry directories. Give the one that was added later a name with its domain in front: <domain>-adapter.ts.",
+    ]);
   });
 });
 

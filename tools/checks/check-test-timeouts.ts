@@ -3,6 +3,22 @@ import { repositoryRoot } from "../fixtures/shared/repository";
 
 // A test that starts a process must not rely on Bun's default 5,000 ms case timeout.
 // This check finds every test and hook in such a file that states no timeout of its own.
+//
+// Which files are checked. Every live suite (*.live.test.ts), and every other test file from
+// which a file that starts a process is reached: the test itself, or a file its imports lead
+// to. Relative imports are followed, and imports of workspace packages through the entry their
+// package.json declares. A file starts a process when it calls Bun.spawn, spawn, spawnSync,
+// execFile or execFileSync, or imports node:child_process or playwright.
+//
+// The set follows the import graph on purpose, so it changes when imports change. A test that
+// starts nothing itself is checked for as long as its imports reach a file that does. When a
+// change takes that import away the test leaves the set, and that is right: fewer checked
+// files after imports were moved is not a step back. The mistake to look for is the other one,
+// a file that starts a process and is not recognized as one.
+//
+// A call is recognized by its name. So a function or parameter that starts no process is not
+// named spawn or execFile: measureGit takes `launch`, SshForwardHost has `launch`. The pattern
+// is not loosened and has no exceptions, because either would let a real spawn( through.
 
 const processCall = /\bBun\s*\.\s*spawn(?:Sync)?\b|\bspawn(?:Sync)?\s*\(|\bexecFile(?:Sync)?\s*\(/;
 const processModules = new Set(["node:child_process", "child_process", "playwright"]);

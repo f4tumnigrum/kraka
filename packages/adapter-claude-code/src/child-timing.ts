@@ -7,7 +7,7 @@ export function traceClaudeChild(executable: string, kind: "version" | "query") 
       "Claude peer timing " + JSON.stringify({ event, kind, startedAt, at: Date.now(), ...detail }),
     );
   return {
-    spawn(pid: number | undefined) {
+    spawned(pid: number | undefined) {
       record("spawn", { pid });
     },
     stderr(pid: number | undefined, chunk: Uint8Array) {

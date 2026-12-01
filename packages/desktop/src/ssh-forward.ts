@@ -27,7 +27,8 @@ export type SshForwardHost = {
   /** Null unless the route is a saved SSH route of this environment whose profile resolves locally. */
   profile(key: ForwardKey): Promise<SshProfile | null>;
   freePort(): Promise<number>;
-  spawn(args: readonly string[]): SshChild;
+  /** Starts ssh with these arguments. The desktop gives spawnSystemSsh; a test gives a stand-in. */
+  launch(args: readonly string[]): SshChild;
   after(milliseconds: number, callback: () => void): () => void;
   /** One new route epoch per opened tunnel. */
   epoch(): number;
@@ -179,7 +180,7 @@ export class SshForwardManager {
     profile: SshProfile,
   ): Promise<Attempt> {
     const { host } = this;
-    const child = host.spawn(sshForwardArguments(profile, port, host.configFile));
+    const child = host.launch(sshForwardArguments(profile, port, host.configFile));
     const settled = Promise.withResolvers<Attempt>();
     const waiting = new Set<(refused: boolean) => void>();
     let refusals = 0;

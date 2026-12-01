@@ -250,7 +250,7 @@ export class ClaudeCodeSessionHandle {
         this.children.add(child);
         const closed = Promise.withResolvers<void>();
         this.childClosures.add(closed.promise);
-        trace?.spawn(child.pid);
+        trace?.spawned(child.pid);
         if (trace) {
           child.stderr.on("data", (chunk: Buffer) => trace.stderr(child.pid, chunk));
           child.once("exit", (code, signal) => trace.exit(child.pid, code, signal));
