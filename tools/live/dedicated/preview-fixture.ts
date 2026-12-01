@@ -297,7 +297,11 @@ if (import.meta.main) {
         await record({ marker: "kraka-preview-fixture", directory: root, caseSet });
         result = await run(
           process.execPath,
-          ["test", "tools/live/dedicated/development-preview.live.test.ts"],
+          [
+            "tools/live/run-live.ts",
+            "suite",
+            "tools/live/dedicated/development-preview.live.test.ts",
+          ],
           {
             ...process.env,
             KRAKA_PREVIEW_CASES: caseSet,
@@ -380,7 +384,8 @@ if (import.meta.main) {
             "NO_COLOR=1",
             "desktop",
             "bun",
-            "test",
+            "tools/live/run-live.ts",
+            "suite",
             "tools/live/dedicated/development-preview.live.test.ts",
           ),
         );
