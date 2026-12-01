@@ -5,7 +5,7 @@ import {
   readWritingDraft,
   registerProject,
   savedBinding,
-  type FirstSendStore,
+  type EnvironmentStore,
 } from "@kraka/environment";
 import {
   AttemptIdSchema,
@@ -23,7 +23,7 @@ import { writingFamily } from "./writing-family";
 const [state, project, owner] = process.argv.slice(2);
 if (!state || !project || !owner || !process.send) throw Error("Expected private fixture IPC");
 const publish = process.send.bind(process);
-let store: FirstSendStore | undefined;
+let store: EnvironmentStore | undefined;
 let projectId: string | undefined;
 const writer = await startWriter(state, null, {
   families: [await writingFamily(publish)],
@@ -54,7 +54,7 @@ const control = v.variant("action", [
   v.object({ action: v.literal("close") }),
 ]);
 /** Everything a writing request must leave alone: the thread's session, its attempts and frozen inputs. */
-function conversation(db: FirstSendStore, threadId: v.InferOutput<typeof ThreadIdSchema>) {
+function conversation(db: EnvironmentStore, threadId: v.InferOutput<typeof ThreadIdSchema>) {
   const rounds = db.db
     .query<{ id: string }, [string]>(
       "SELECT id FROM rounds WHERE json_extract(data,'$.threadId')=? ORDER BY rowid",

@@ -26,7 +26,7 @@ import {
   type Thread,
   type ThreadId,
 } from "@kraka/protocol";
-import { readReceipt, readRound, readThread, type FirstSendStore } from "../store/store";
+import { readReceipt, readRound, readThread, type EnvironmentStore } from "../store/store";
 import { savedBinding } from "./executor-bindings";
 import { applyInputCommand } from "../thread/input-command";
 import { acceptTodoReply } from "../thread/todo-command";
@@ -59,7 +59,7 @@ export type ExecutorToolGrant = {
 
 export class ExecutorTools implements Pick<ThreadBindingStore, "current"> {
   private readonly live = new Map<ThreadId, ExecutorToolGrant>();
-  constructor(private readonly store: FirstSendStore) {}
+  constructor(private readonly store: EnvironmentStore) {}
 
   async current(id: ThreadId) {
     return savedBinding(this.store, id);
@@ -186,7 +186,7 @@ export class ExecutorTools implements Pick<ThreadBindingStore, "current"> {
   }
 }
 
-function otherDirectoryUser(store: FirstSendStore, thread: Thread) {
+function otherDirectoryUser(store: EnvironmentStore, thread: Thread) {
   if (!thread.directory) return false;
   return !!store.db
     .query(
@@ -216,7 +216,7 @@ export function invokeExecutorTool({
   ) => CommandReceipt | RequestResult;
   request: SignedRequest;
   grant: ExecutorToolGrant;
-  transaction: FirstSendStore;
+  transaction: EnvironmentStore;
   allows: (thread: ThreadId, permission: PermissionItem) => boolean;
 }): CommandReceipt {
   const commandId = request.commandId;

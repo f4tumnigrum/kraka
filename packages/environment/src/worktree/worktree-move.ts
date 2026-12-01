@@ -23,7 +23,7 @@ import {
 } from "@kraka/protocol";
 import { recordCommand, type FirstSendContext, type LocalActor } from "../store/command-receipts";
 import { ExecutorBindingSchema, replaceBinding, savedBinding } from "../executor/executor-bindings";
-import { readProject, readThread, type FirstSendStore } from "../store/store";
+import { readProject, readThread, type EnvironmentStore } from "../store/store";
 import { nextVersion, threadRounds } from "../thread/input-store";
 import { writableDirectory } from "./isolated-start";
 import { settingsSnapshot } from "../settings/setting-store";
@@ -96,7 +96,7 @@ function saveRecord(db: Database, record: MoveRecord) {
     ],
   );
 }
-function settle(store: FirstSendStore, record: MoveRecord, status: WorkspaceMoveStatus) {
+function settle(store: EnvironmentStore, record: MoveRecord, status: WorkspaceMoveStatus) {
   record.move = { ...record.move, status };
   saveRecord(store.db, record);
   store.sync.notify();
@@ -283,7 +283,7 @@ export function moveExecutorCheckout({
 
 /** Any current reader of the thread can follow the operation after the asking attempt is gone. */
 export function readWorkspaceMove(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   actor: LocalActor,
   threadId: ThreadId,
   operationId: CommandId,
@@ -296,7 +296,7 @@ export function readWorkspaceMove(
   const record = readRecord(store.db, operationId);
   return record?.move.threadId === threadId ? record.move : null;
 }
-export function unsettledMoves(store: FirstSendStore) {
+export function unsettledMoves(store: EnvironmentStore) {
   return store.db
     .query<{ command: string }, []>("SELECT command FROM workspace_moves WHERE settled=0")
     .all()
@@ -311,7 +311,7 @@ export type MoveStep =
  * Decide what the operation needs next from its saved target. Only the generation the operation
  * reserved continues. A target that cannot become ready settles the operation as failed.
  */
-export function moveProgress(store: FirstSendStore, operationId: CommandId): MoveStep | null {
+export function moveProgress(store: EnvironmentStore, operationId: CommandId): MoveStep | null {
   return store.db
     .transaction((): MoveStep | null => {
       const record = readRecord(store.db, operationId);
@@ -361,7 +361,7 @@ export type MoveCommit = {
  * `context` is the identity a session in the target directory resumes under.
  */
 export function commitMove(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   operationId: CommandId,
   context: string | null,
 ): MoveCommit | null {
@@ -441,7 +441,7 @@ export type WorkspaceMoveDriver = {
 export class WorkspaceMoves {
   /** Installed by the writer that can prepare checkouts and stop attempts. */
   driver?: WorkspaceMoveDriver;
-  constructor(private readonly store: FirstSendStore) {}
+  constructor(private readonly store: EnvironmentStore) {}
   unsettled() {
     return unsettledMoves(this.store);
   }

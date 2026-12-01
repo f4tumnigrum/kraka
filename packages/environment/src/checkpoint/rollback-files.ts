@@ -23,7 +23,7 @@ import {
 import { gitRepositoryIdentity, runGit } from "../git/git-process";
 import { privateHooks, privateDirectory } from "../git/private-git";
 import type { DirectoryLease } from "./directory-lease";
-import type { FirstSendStore } from "../store/store";
+import type { EnvironmentStore } from "../store/store";
 import { captureSource, storedCheckpointRef } from "./capture-store";
 
 const entry = v.strictObject({
@@ -104,7 +104,7 @@ function entries(buffer: Buffer) {
   );
 }
 export function restoreWorkspace(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   lease: DirectoryLease,
   target: RollbackTarget,
   capture: CheckpointCapture,

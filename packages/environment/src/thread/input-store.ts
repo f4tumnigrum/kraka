@@ -22,7 +22,7 @@ import * as v from "valibot";
 import { consumeFreshContext } from "../session/session-clear";
 import type { AdapterSessionBinding, DeliveryGuarantee } from "../executor/adapter-contract";
 import type { FrozenDelivery } from "../executor/executor-records";
-import { type FirstSendStore, readRound } from "../store/store";
+import { type EnvironmentStore, readRound } from "../store/store";
 import {
   type EditableQueue,
   firstPending,
@@ -34,7 +34,7 @@ import { reject } from "../store/result";
 import type { DeliveryRecovery, RoundReport } from "./round";
 
 export function fileInputRound(
-  transaction: FirstSendStore,
+  transaction: EnvironmentStore,
   queue: InputQueue,
   roundId: RoundId,
   messageId: MessageId,
@@ -94,17 +94,17 @@ const sameBinding = (a: AdapterSessionBinding, b: AdapterSessionBinding) =>
   a.instanceId === b.instanceId &&
   a.nativeSessionId === b.nativeSessionId &&
   a.epoch === b.epoch;
-export function frozenInput(store: FirstSendStore, id: DeliveryId) {
+export function frozenInput(store: EnvironmentStore, id: DeliveryId) {
   const raw = store.frozen(id);
   return raw === null ? null : v.parse(frozenHeader, raw);
 }
-export function queueVersion(store: FirstSendStore, thread: ThreadId) {
+export function queueVersion(store: EnvironmentStore, thread: ThreadId) {
   const row = store.db
     .query<{ version: string }, [string]>("SELECT version FROM queues WHERE thread=?")
     .get(thread);
   return row ? v.parse(ObjectVersionSchema, row.version) : initial;
 }
-export function advanceQueue(store: FirstSendStore, thread: ThreadId) {
+export function advanceQueue(store: EnvironmentStore, thread: ThreadId) {
   store.db.run("INSERT OR REPLACE INTO queues VALUES(?,?)", [
     thread,
     nextVersion(queueVersion(store, thread)),
@@ -113,7 +113,7 @@ export function advanceQueue(store: FirstSendStore, thread: ThreadId) {
 }
 const unfinishedRows =
   "json_extract(data,'$.attempt.phase.kind') NOT IN ('finished','endedEarly','notDelivered') AND json_extract(data,'$.attempt.phase.kind') NOT IN ('handled','interrupted')";
-export function threadRounds(store: FirstSendStore, thread: ThreadId, unfinishedOnly = false) {
+export function threadRounds(store: EnvironmentStore, thread: ThreadId, unfinishedOnly = false) {
   const rows = store.db
     .query<{ id: string; source: "person" | "automation" }, [string]>(
       `SELECT id,source FROM rounds WHERE json_extract(data,'$.threadId')=? ${unfinishedOnly ? "AND " + unfinishedRows : ""} ORDER BY length(json_extract(data,'$.place')),json_extract(data,'$.place'),rowid`,
@@ -126,7 +126,7 @@ export function threadRounds(store: FirstSendStore, thread: ThreadId, unfinished
   });
 }
 export function loadQueue(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   threadId: ThreadId,
   unfinishedOnly = false,
 ): EditableQueue {
@@ -137,7 +137,7 @@ export function loadQueue(
     decisions: [],
   };
 }
-export function inputHistory(store: FirstSendStore, threadId: ThreadId) {
+export function inputHistory(store: EnvironmentStore, threadId: ThreadId) {
   const rounds = threadRounds(store, threadId).map(({ source, previous, ...round }) => round);
   const messages = store.db
     .query<{ data: string }, [string]>(
@@ -148,7 +148,7 @@ export function inputHistory(store: FirstSendStore, threadId: ThreadId) {
   return { rounds, messages, version: queueVersion(store, threadId) };
 }
 export function persistQueue(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   before: EditableQueue,
   after: InputQueue,
   decision?: UnknownDeliveryDecision,
@@ -194,7 +194,7 @@ export function persistQueue(
   if (changed) advanceQueue(store, before.threadId);
 }
 function recoveryFor(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   id: DeliveryId,
   scope?: RecoveryScope,
 ): DeliveryRecovery {
@@ -218,7 +218,7 @@ function recoveryFor(
     if (original.input[key] === "acrossRestart" && scope.input[key] === "acrossRestart") return key;
   return "none";
 }
-export function recoverQueues(store: FirstSendStore, scope?: RecoveryScope) {
+export function recoverQueues(store: EnvironmentStore, scope?: RecoveryScope) {
   store.db.transaction(() => {
     const threads = store.db
       .query<{ thread: string }, []>(
@@ -258,7 +258,7 @@ export function recoverQueues(store: FirstSendStore, scope?: RecoveryScope) {
   })();
 }
 export function claimNext(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   threadId: ThreadId,
   delivery: FrozenDelivery,
   guarantee: DeliveryGuarantee,
@@ -296,7 +296,7 @@ export function claimNext(
   })();
 }
 export function recordInputEvidence(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   binding: AdapterSessionBinding,
   report: RoundReport,
 ) {

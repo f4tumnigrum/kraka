@@ -13,7 +13,7 @@ import {
   recordCommand,
   reject,
 } from "../store/command-receipts";
-import type { FirstSendStore } from "../store/store";
+import type { EnvironmentStore } from "../store/store";
 import { transitionContextOperation } from "./context-operations";
 import { SessionBindings } from "./session-binding";
 import { invokeTransition, type TransitionChannel } from "./session-transition";
@@ -24,12 +24,12 @@ export interface ClearTarget {
   current(): boolean;
   open(binding: ThreadSessionBinding): Promise<TransitionChannel | null>;
 }
-function save(store: FirstSendStore, operation: ContextOperation) {
+function save(store: EnvironmentStore, operation: ContextOperation) {
   store.sync.record([], { context: operation });
   if (operation.action === "clear" && operation.state.kind === "completed")
     store.db.run("INSERT OR IGNORE INTO session_fresh_context VALUES(?)", [operation.threadId]);
 }
-export function consumeFreshContext(store: FirstSendStore, thread: ThreadId) {
+export function consumeFreshContext(store: EnvironmentStore, thread: ThreadId) {
   return !!store.db.run("DELETE FROM session_fresh_context WHERE thread=?", [thread]).changes;
 }
 export function clearThreadSession(
@@ -75,7 +75,7 @@ export function clearThreadSession(
   return receipt;
 }
 async function performClear(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   prior: ThreadSessionBinding,
   operation: ContextOperation,
   target: ClearTarget,

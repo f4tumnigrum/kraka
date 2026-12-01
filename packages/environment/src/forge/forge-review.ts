@@ -34,7 +34,7 @@ import {
   type ThreadId,
 } from "@kraka/protocol";
 import { checkCommand, recordCommand, reject, type LocalActor } from "../store/command-receipts";
-import { readReceipt, readThread, type FirstSendStore } from "../store/store";
+import { readReceipt, readThread, type EnvironmentStore } from "../store/store";
 import {
   compareForgeFile,
   readStoredForgeMark,
@@ -481,7 +481,7 @@ export async function submitReviewWrite({
   commandId: CommandId;
   intent: ForgeReviewWriteRequest;
   driver?: ReviewDriver;
-  store: FirstSendStore;
+  store: EnvironmentStore;
   now?: () => number;
 }): Promise<CommandReceipt> {
   const method = REQUEST_METHODS.writeForgeReview;
@@ -591,7 +591,7 @@ export async function submitReviewWrite({
 }
 
 type Options = {
-  store: FirstSendStore;
+  store: EnvironmentStore;
   accounts?: Pick<GitHubAccounts, "withGitHubAccount">;
   driver?: ReviewDriver;
   now?: () => number;
@@ -605,7 +605,7 @@ type Elsewhere = Extract<ForgeFileReading, { kind: "repositoryChanged" | "unavai
 
 /** File marks and review writes for one environment. */
 export class ForgeReviews {
-  private readonly store: FirstSendStore;
+  private readonly store: EnvironmentStore;
   private readonly accounts: Pick<GitHubAccounts, "withGitHubAccount">;
   private readonly driver: ReviewDriver;
   private readonly now: () => number;

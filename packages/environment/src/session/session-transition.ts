@@ -16,7 +16,7 @@ import {
   type SessionTransitionRead,
   type ThreadId,
 } from "@kraka/protocol";
-import { type FirstSendStore } from "../store/store";
+import { type EnvironmentStore } from "../store/store";
 import { checkCommand, type LocalActor, recordCommand, reject } from "../store/command-receipts";
 import { SessionBindings } from "./session-binding";
 import { freezeTextHandoff } from "./session-delivery";
@@ -81,14 +81,14 @@ const partialChange = v.object({
   model: ChildModelSchema,
   partial: v.object({ reason: v.pipe(v.string(), v.minLength(1)) }),
 });
-function persist(store: FirstSendStore, op: SessionTransitionRead, busy: boolean) {
+function persist(store: EnvironmentStore, op: SessionTransitionRead, busy: boolean) {
   store.db.run(
     "INSERT INTO session_switches(thread,operation,data,busy) VALUES(?,?,?,?) ON CONFLICT(thread,operation) DO UPDATE SET data=excluded.data,busy=excluded.busy",
     [op.threadId, op.operationId, JSON.stringify(op), Number(busy)],
   );
 }
 export function readSessionTransition(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   actor: LocalActor,
   threadId: ThreadId,
   operationId: CommandId,
@@ -148,7 +148,7 @@ export async function invokeTransition(
   return result.kind === "ok" ? result.value : null;
 }
 export async function switchThreadSession(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   host: TransitionHost,
   {
     actor,

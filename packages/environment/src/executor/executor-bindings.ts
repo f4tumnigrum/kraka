@@ -10,7 +10,7 @@ import {
   type ThreadId,
   type Round,
 } from "@kraka/protocol";
-import type { FirstSendStore } from "../store/store";
+import type { EnvironmentStore } from "../store/store";
 import { frozenInput } from "../thread/input-store";
 const schema = v.object({
   family: AdapterFamilySchema,
@@ -23,7 +23,7 @@ const schema = v.object({
 });
 export type ExecutorBinding = v.InferOutput<typeof schema>;
 export { schema as ExecutorBindingSchema };
-export function savedBinding(store: FirstSendStore, thread: ThreadId) {
+export function savedBinding(store: EnvironmentStore, thread: ThreadId) {
   const row = store.db
     .query<{ data: string }, [string]>(
       "SELECT data FROM codex_bindings WHERE thread=? ORDER BY epoch DESC LIMIT 1",
@@ -32,7 +32,7 @@ export function savedBinding(store: FirstSendStore, thread: ThreadId) {
   return row ? v.parse(schema, JSON.parse(row.data)) : null;
 }
 export function replaceBinding(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   expected: ExecutorBinding | null,
   next: ExecutorBinding,
   legacyEpoch = 0,
@@ -51,7 +51,7 @@ export function replaceBinding(
   );
 }
 // A frozen pre-S13 delivery still identifies the conversation created by the last native process.
-export function latestFrozenSession(store: FirstSendStore, round: Round) {
+export function latestFrozenSession(store: EnvironmentStore, round: Round) {
   const row = store.db
     .query<{ delivery: string }, [string]>(
       "SELECT d.id delivery FROM deliveries d JOIN rounds r ON d.round=r.id WHERE json_extract(r.data,'$.threadId')=? AND d.frozen IS NOT NULL ORDER BY r.rowid DESC,d.rowid DESC LIMIT 1",

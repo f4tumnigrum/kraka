@@ -10,15 +10,15 @@ import {
   type WorkRelationship,
 } from "@kraka/protocol";
 import { type FirstSendContext, recordCommand, reject } from "../store/command-receipts";
-import { type FirstSendStore, readProject, readRound, readThread } from "../store/store";
+import { type EnvironmentStore, readProject, readRound, readThread } from "../store/store";
 
-export function pendingFork(store: FirstSendStore, threadId: ThreadId) {
+export function pendingFork(store: EnvironmentStore, threadId: ThreadId) {
   const row = store.db
     .query<{ data: string }, [string]>("SELECT data FROM session_forks WHERE child=?")
     .get(threadId);
   return row ? v.parse(ForkTransferSchema, JSON.parse(row.data)) : null;
 }
-export function reservedForkRound(store: FirstSendStore, threadId: ThreadId) {
+export function reservedForkRound(store: EnvironmentStore, threadId: ThreadId) {
   const saved = pendingFork(store, threadId);
   return saved && !readRound(store.db, saved.firstRoundId) ? saved.firstRoundId : null;
 }

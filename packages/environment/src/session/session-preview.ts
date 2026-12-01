@@ -8,7 +8,7 @@ import {
   type SignedRequest,
   type NativeSessionId,
 } from "@kraka/protocol";
-import type { FirstSendStore } from "../store/store";
+import type { EnvironmentStore } from "../store/store";
 import { readThread } from "../store/store";
 import type { ThreadSessionBinding } from "../executor/executor-records";
 import type { LocalActor } from "../store/command-receipts";
@@ -48,7 +48,7 @@ const savedSchema = v.strictObject({
   identity: v.nullable(v.string()),
 });
 export function loadPreview(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   id: SessionTransitionPreview["id"],
   actor?: LocalActor["id"],
 ) {
@@ -60,7 +60,7 @@ export function loadPreview(
   return row ? v.parse(savedSchema, JSON.parse(row.data)) : null;
 }
 export function planSession(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   actor: LocalActor,
   payload: PreviewInput,
   facts: TransitionFacts,
@@ -136,7 +136,7 @@ export function planSession(
   };
 }
 export function previewSessionTransition(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   { actor, ...payload }: PreviewInput & { actor: LocalActor },
   facts: TransitionFacts,
 ) {
@@ -157,7 +157,7 @@ export function previewSessionTransition(
   })();
 }
 export function samePreview(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   actor: LocalActor,
   saved: NonNullable<ReturnType<typeof loadPreview>>,
   facts: TransitionFacts,

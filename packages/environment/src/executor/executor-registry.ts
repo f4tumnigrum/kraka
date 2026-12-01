@@ -18,7 +18,7 @@ import type {
   InstanceProbe,
 } from "./executor-records";
 import { recordCommand, type FirstSendContext } from "../store/command-receipts";
-import type { FirstSendStore } from "../store/store";
+import type { EnvironmentStore } from "../store/store";
 
 export const executorTables = `CREATE TABLE IF NOT EXISTS executor_registrations(id TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS executor_secrets(instance TEXT NOT NULL,binding TEXT NOT NULL,value TEXT NOT NULL, PRIMARY KEY(instance,binding));
@@ -28,7 +28,7 @@ export const executorTables = `CREATE TABLE IF NOT EXISTS executor_registrations
 export class WriterExecutorRegistry implements ExecutorRegistry {
   private readonly probes = new Map<string, InstanceProbe>();
   private readonly targets = new Map<string, { cwd: string; token: symbol }>();
-  constructor(readonly store: FirstSendStore) {}
+  constructor(readonly store: EnvironmentStore) {}
   // This host-only boundary records immutable scoped versions before a signed command can refer to them.
   storeSecret(instance: ExecutorInstanceId, binding: CredentialBinding, value: string) {
     const old = this.secret(instance, binding);

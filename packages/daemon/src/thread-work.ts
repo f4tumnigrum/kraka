@@ -40,7 +40,7 @@ import {
   applyInputCommand,
   advanceQueue,
   type ExecutorSession,
-  type FirstSendStore,
+  type EnvironmentStore,
   firstPending,
   loadQueue,
   type ProviderAdapter,
@@ -101,7 +101,7 @@ export type WriterLifecycle = {
   beforeDispatch?: (thread: ThreadId) => Promise<void>;
   locked?: () => void;
   capture?: import("@kraka/environment").CaptureHook;
-  opened?: (store: FirstSendStore) => void;
+  opened?: (store: EnvironmentStore) => void;
   committed?: (request: SignedRequest, receipt: CommandReceipt) => void | "disconnect";
   update?: (event: ReplayTurnUpdate) => void;
   browserFixture?: (path: string) => Response | null;
@@ -113,7 +113,7 @@ export type WriterLifecycle = {
   accepting?: () => boolean;
 };
 export function threadWork<H extends object>(
-  transaction: FirstSendStore,
+  transaction: EnvironmentStore,
   authHost: Awaited<ReturnType<typeof openAccessHost>>,
   // A writer started for a local owner passes that owner's own permissions. The other writers
   // pass only the owner's identity, and every permission comes from the access store.

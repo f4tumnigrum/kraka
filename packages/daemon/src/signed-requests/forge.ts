@@ -1,5 +1,5 @@
 import type { CommandReceipt, SignedRequest } from "@kraka/protocol";
-import type { FirstSendStore, LocalActor } from "@kraka/environment";
+import type { EnvironmentStore, LocalActor } from "@kraka/environment";
 import { ceilingOn } from "../access-ceiling";
 import type { Handler } from "./context";
 
@@ -11,7 +11,7 @@ function target(req: ForgeRead, environmentId: LocalActor["environmentId"]) {
 }
 export async function readForge(
   req: ForgeRead,
-  store: FirstSendStore,
+  store: EnvironmentStore,
   allowed: () => boolean,
 ): Promise<CommandReceipt> {
   const { commandId } = req;
@@ -29,7 +29,7 @@ export async function readForge(
     ? { kind: "accepted", commandId, result: { kind: "repositorySource", source } }
     : denied;
 }
-export function forgeReadOnControl(req: ForgeRead, store: FirstSendStore, actor: LocalActor) {
+export function forgeReadOnControl(req: ForgeRead, store: EnvironmentStore, actor: LocalActor) {
   return readForge(req, store, () => actor.allows("thread.view", target(req, actor.environmentId)));
 }
 export const forgeRead: Handler<ForgeRead["method"]> = (req, c) => {

@@ -6,7 +6,7 @@ import {
   NativeSessionIdSchema,
   type ThreadId,
 } from "@kraka/protocol";
-import { type FirstSendStore } from "../store/store";
+import { type EnvironmentStore } from "../store/store";
 const verifiedSource = v.strictObject({
   family: AdapterFamilySchema,
   instanceId: ExecutorInstanceIdSchema,
@@ -17,7 +17,7 @@ const verifiedSource = v.strictObject({
   model: ChildModelSchema,
 });
 export function saveImportedSessionSource(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   threadId: ThreadId,
   source: v.InferOutput<typeof verifiedSource>,
 ) {
@@ -28,7 +28,7 @@ export function saveImportedSessionSource(
   ]);
   return Bun.deepEquals(readImportedSessionSource(store, threadId), data);
 }
-export function readImportedSessionSource(store: FirstSendStore, threadId: ThreadId) {
+export function readImportedSessionSource(store: EnvironmentStore, threadId: ThreadId) {
   const row = store.db
     .query<{ data: string }, [string]>("SELECT data FROM imported_session_sources WHERE thread=?")
     .get(threadId);

@@ -19,7 +19,7 @@ import {
   reject,
   type FirstSendContext,
 } from "../store/command-receipts";
-import { readThread, type FirstSendStore } from "../store/store";
+import { readThread, type EnvironmentStore } from "../store/store";
 import { exists, gitRead, managedView, matches, observe, pinned } from "./worktree-git";
 import { applyWorktreeEvent } from "./worktree-prepare";
 import {
@@ -114,7 +114,7 @@ async function publication(path: string, head: GitObjectId) {
   const contained = gitRead(path, "merge-base", "--is-ancestor", head, tip).exitCode;
   return contained === 0 ? ("published" as const) : contained === 1 ? "unpublished" : "unknown";
 }
-function unfinishedRounds(store: FirstSendStore, thread: ThreadId) {
+function unfinishedRounds(store: EnvironmentStore, thread: ThreadId) {
   return (
     store.db
       .query<{ n: number }, [string]>(
@@ -123,7 +123,7 @@ function unfinishedRounds(store: FirstSendStore, thread: ThreadId) {
       .get(thread)?.n ?? 0
   );
 }
-function liveTerminals(store: FirstSendStore, thread: ThreadId) {
+function liveTerminals(store: EnvironmentStore, thread: ThreadId) {
   return (
     store.db
       .query<{ n: number }, [string]>(
@@ -134,7 +134,7 @@ function liveTerminals(store: FirstSendStore, thread: ThreadId) {
 }
 /** Everything that can be read without leaving this host. `exempt` is the idle binding this request disposes of. Any other binding occupies the checkout. */
 export function inspectLocal(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   m: Managed,
   exempt: ThreadId | null,
 ): CleanupInspection {
@@ -203,7 +203,7 @@ export function inspectLocal(
 }
 /** Add the upstream proof only when nothing local already retains the checkout. */
 export async function inspectCheckout(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   m: Managed,
   exempt: ThreadId | null,
 ): Promise<CleanupInspection> {
@@ -241,7 +241,7 @@ export const leftoverFileLimit = 256;
 const cleaning = new Map<string, Promise<CleanupOutcome>>();
 /** Requests that arrive together share one running cleanup of a checkout. */
 export function removeCheckout(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   worktreeId: string,
   operationId: CommandId,
   exempt: ThreadId | null,
@@ -273,7 +273,7 @@ function reported(failure: RemovalError | null | undefined) {
 }
 /** Commit the outcome with the claim. Only a pending removal keeps its row for the next start. */
 function settle(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   m: Managed,
   operationId: CommandId,
   outcome: CleanupOutcome,
@@ -348,7 +348,7 @@ function leftoverRemovable(m: Managed, checked: GitObjectId | null) {
 }
 /** Record what the registry and the disk prove once no removal writer is running. */
 async function concludeRemoval(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   m: Managed,
   operationId: CommandId,
   git: RemovalError | null,
@@ -403,7 +403,7 @@ async function concludeRemoval(
     : removed();
 }
 async function removeOnce(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   worktreeId: string,
   operationId: CommandId,
   exempt: ThreadId | null,
@@ -516,7 +516,7 @@ async function removeOnce(
     lease?.close();
   }
 }
-function owns(store: FirstSendStore, m: Managed, p: Pick<Clean, "projectId" | "threadId">) {
+function owns(store: EnvironmentStore, m: Managed, p: Pick<Clean, "projectId" | "threadId">) {
   return (
     m.claim.projectId === p.projectId &&
     (m.claim.threadId === p.threadId ||
@@ -614,7 +614,7 @@ export function inspectWorktree(ctx: FirstSendContext, p: Inspect): CommandRecei
   };
 }
 /** A restart finds a claim in removing. Wait for its recorded Git writer, then record what the disk and registry prove. */
-async function reconcileRemoval(store: FirstSendStore, worktreeId: string) {
+async function reconcileRemoval(store: EnvironmentStore, worktreeId: string) {
   const { db, writer } = store,
     state = writer.stateDirectory;
   const m = readManaged(db, worktreeId);
@@ -651,7 +651,7 @@ async function reconcileRemoval(store: FirstSendStore, worktreeId: string) {
   }
 }
 /** Settle interrupted removals, then start or resume the cleanup that a deleted thread left pending. */
-export async function resumeCleanups(store: FirstSendStore) {
+export async function resumeCleanups(store: EnvironmentStore) {
   for (const { id } of store.db
     .query<{ id: string }, []>(
       "SELECT id FROM managed_worktrees WHERE json_extract(data,'$.claim.phase.kind')='removing'",
@@ -679,7 +679,7 @@ export class WorktreeLifecycle {
   private readonly work = new Set<Promise<unknown>>();
   /** The writer installs its preparation runner here. A retry continues on the original directory. */
   retry?: (claim: Managed) => unknown;
-  constructor(private readonly store: FirstSendStore) {}
+  constructor(private readonly store: EnvironmentStore) {}
   get draining() {
     return this.work.values();
   }

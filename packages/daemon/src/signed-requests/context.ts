@@ -9,7 +9,7 @@ import type {
   SignedRequest,
   ThreadId,
 } from "@kraka/protocol";
-import type { FirstSendStore, LocalActor, StopCommand } from "@kraka/environment";
+import type { EnvironmentStore, LocalActor, StopCommand } from "@kraka/environment";
 import type { openAccessHost } from "../access";
 import type { ThreadSubscriptions } from "../thread-subscriptions";
 import type { GitStatusSubscriptions } from "../git-status-subscriptions";
@@ -23,7 +23,7 @@ export type Handler<M extends Request["method"]> = (
   context: RequestContext,
 ) => CommandReceipt | null | void;
 export interface RequestContext {
-  store: FirstSendStore;
+  store: EnvironmentStore;
   accountQuota: import("../account-quota").AccountQuota | undefined;
   quotaViews: Map<string, () => void>;
   allowsEnvironmentView(): boolean;

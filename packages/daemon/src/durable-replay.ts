@@ -3,7 +3,7 @@ import { NativeItemIdSchema } from "@kraka/protocol";
 import {
   advanceQueue,
   claimNext,
-  type FirstSendStore,
+  type EnvironmentStore,
   frozenInput,
   type ProviderAdapter,
   type RecoveryScope,
@@ -24,7 +24,7 @@ export type ActiveSteers = Map<
   ) => Promise<void>
 >;
 export async function dispatchReplay<H extends object>(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   initial: Round,
   commandId: CommandId,
   replay: { adapter: ProviderAdapter<"replay", H>; expectedText: string; modelId: string },
@@ -145,7 +145,7 @@ export async function dispatchReplay<H extends object>(
 }
 
 export async function inspectOriginalInput<H extends object>(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   round: Round,
   replay: {
     adapter: ProviderAdapter<"replay", H>;

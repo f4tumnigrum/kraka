@@ -5,12 +5,12 @@ import type {
   SessionTransitionPreview,
 } from "@kraka/protocol";
 import { comparePositions } from "@kraka/protocol";
-import type { FirstSendStore } from "../store/store";
+import type { EnvironmentStore } from "../store/store";
 import { orderRows, visibleThreadRows } from "../thread/thread-pass";
 import type { LocalActor } from "../store/command-receipts";
 type Source = NonNullable<SessionTransitionPreview["source"]>;
 
-export function historyAt(store: FirstSendStore, actor: LocalActor, source: Source) {
+export function historyAt(store: EnvironmentStore, actor: LocalActor, source: Source) {
   const canRead = (threadId: Source["threadId"]) =>
     actor.allows("thread.view", { kind: "thread", threadId });
   if (

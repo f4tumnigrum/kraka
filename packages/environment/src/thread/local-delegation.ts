@@ -8,7 +8,7 @@ import {
   type PermissionMode,
   type ThreadId,
 } from "@kraka/protocol";
-import { readRound, readThread, type FirstSendStore } from "../store/store";
+import { readRound, readThread, type EnvironmentStore } from "../store/store";
 
 type TaskId = DelegatedChildRecord["taskId"];
 export type LaunchMode = "topLevel" | "delegate";
@@ -39,7 +39,7 @@ function higherMode(a: PermissionMode, b: PermissionMode | undefined) {
 export class LocalDelegation {
   /** Reports a registered wait after its subscription exists and before the first status read. */
   observer?: (event: DelegationEvent) => void;
-  constructor(private readonly store: FirstSendStore) {}
+  constructor(private readonly store: EnvironmentStore) {}
 
   /** Record the ordered plan before any child work exists. A batch ID keeps its first plan. */
   plan(

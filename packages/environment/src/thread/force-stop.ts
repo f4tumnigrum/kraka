@@ -18,7 +18,7 @@ import {
 } from "@kraka/protocol";
 import { recordCommand, type FirstSendContext, type LocalActor } from "../store/command-receipts";
 import { savedBinding, type ExecutorBinding } from "../executor/executor-bindings";
-import { readRound, type FirstSendStore } from "../store/store";
+import { readRound, type EnvironmentStore } from "../store/store";
 import { frozenInput, recordInputEvidence } from "./input-store";
 import type { ChildIdentity, ForceAction, ForceDisposition } from "../executor/process-owner";
 
@@ -104,7 +104,7 @@ export class ForceStops {
   readonly live = new Map<AttemptId, ProcessOwner>();
   private readonly active = new Map<DeliveryId, Promise<void>>();
   constructor(
-    private readonly store: FirstSendStore,
+    private readonly store: EnvironmentStore,
     private readonly now: () => number = Date.now,
     private readonly alive: (pid: number) => boolean = processAlive,
   ) {

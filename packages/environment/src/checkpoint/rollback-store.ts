@@ -20,7 +20,7 @@ import {
   type PermissionItem,
 } from "@kraka/protocol";
 import { REQUEST_METHODS, type RequestResult } from "@kraka/protocol";
-import { readThread, readRound, readMessage, type FirstSendStore } from "../store/store";
+import { readThread, readRound, readMessage, type EnvironmentStore } from "../store/store";
 import { recordCommand, reject, type LocalActor } from "../store/command-receipts";
 import { beginRollback, transitionRollback, type RollbackEvent } from "./checkpoints";
 import {
@@ -76,7 +76,7 @@ const methods = {
   both: REQUEST_METHODS.rollbackBoth,
 };
 export class RollbackOperationStore {
-  constructor(readonly store: FirstSendStore) {}
+  constructor(readonly store: EnvironmentStore) {}
   readonly active = new Map<CommandId, Promise<void>>();
   runtime?: {
     support(target: DialogueRollbackTarget): "verified" | "unsupported" | "unknown";

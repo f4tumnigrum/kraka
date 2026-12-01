@@ -12,7 +12,7 @@ import {
 } from "@kraka/protocol";
 import type { CheckoutLease } from "../git/branch-operations";
 import { checkCommand, recordCommand, type LocalActor } from "../store/command-receipts";
-import type { FirstSendStore } from "../store/store";
+import type { EnvironmentStore } from "../store/store";
 import { privateHooks, writerGitPaths } from "../git/private-git";
 
 const FETCH_TIMEOUT_MS = 300_000;
@@ -85,7 +85,7 @@ export async function checkoutPull({
   status,
   request,
 }: {
-  store: FirstSendStore;
+  store: EnvironmentStore;
   actor: LocalActor;
   commandId: CommandId;
   status?: StatusMutation;

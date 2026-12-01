@@ -1,5 +1,5 @@
 import type { CommandId } from "@kraka/protocol";
-import type { FirstSendStore } from "../store/store";
+import type { EnvironmentStore } from "../store/store";
 import type { RollbackOperation, RollbackOperationStore } from "./rollback-store";
 import { exclusiveCheckout } from "./rollback-target";
 import { parseRestorePlan, restoreWorkspace, RestoreFailure } from "./rollback-files";
@@ -172,7 +172,7 @@ export function reconcileRollback({
   writer,
 }: {
   operationId: CommandId;
-  writer: FirstSendStore;
+  writer: EnvironmentStore;
 }): Promise<void> {
   const operations = writer.services.rollbacks,
     prior = operations.active.get(operationId);

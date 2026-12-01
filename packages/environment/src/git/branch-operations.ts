@@ -23,7 +23,7 @@ import {
 } from "@kraka/protocol";
 import type { DirectoryLease } from "../checkpoint/directory-lease";
 import { gitAlternateDirectory, gitPath } from "./git-process";
-import type { FirstSendStore } from "../store/store";
+import type { EnvironmentStore } from "../store/store";
 import { readProject, readThread } from "../store/store";
 import { checkCommand, recordCommand, type LocalActor } from "../store/command-receipts";
 import type { FrozenPublication, ForgeLookupDriver } from "../forge/forge";
@@ -66,7 +66,7 @@ function receipt(commandId: CommandId, result: unknown): CommandReceipt {
 }
 
 function resolveCheckout(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   target: WorkspaceTargetValue,
 ): ResolvedCheckout | null {
   if (target.kind === "project") {
@@ -351,7 +351,7 @@ export async function pullFastForwardInCheckout({
   });
 }
 
-function saveActualBranch(store: FirstSendStore, checkout: ResolvedCheckout, view: BranchView) {
+function saveActualBranch(store: EnvironmentStore, checkout: ResolvedCheckout, view: BranchView) {
   if (checkout.binding.binding.kind !== "managedWorktree" || !view.ref?.startsWith("refs/heads/"))
     return;
   const managed = readManaged(store.db, checkout.binding.binding.worktreeId);
@@ -368,7 +368,7 @@ async function withCheckoutLeaseForStore<T>(
     expectedGeneration,
     operationId,
   }: {
-    store: FirstSendStore;
+    store: EnvironmentStore;
     actor: LocalActor;
     target: WorkspaceTarget;
     expectedGeneration: string;
@@ -588,7 +588,7 @@ async function selectedTreeFor(
 }
 
 export class BranchOperations {
-  constructor(private readonly store: FirstSendStore) {}
+  constructor(private readonly store: EnvironmentStore) {}
 
   withCheckoutLease<T>(
     {

@@ -1,6 +1,6 @@
 import type { WorkspaceTargetSchema, GitStatus } from "@kraka/protocol";
 import type * as v from "valibot";
-import { readProject, readThread, type FirstSendStore } from "../store/store";
+import { readProject, readThread, type EnvironmentStore } from "../store/store";
 import type { GitGranularity } from "./git-status";
 import type { GitStatusCache } from "./git-status";
 import type { ResolvedDiffDirectory } from "../checkpoint/local-diff";
@@ -13,7 +13,7 @@ export type ResolvedWorkspaceTarget = {
 
 /** Resolve the signed project or thread address against its current directory binding. */
 export function resolveWorkspaceTarget(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   target: WorkspaceTarget,
 ): ResolvedWorkspaceTarget | null {
   if (target.kind === "project") {
@@ -49,7 +49,7 @@ export function resolveWorkspaceTarget(
 
 /** Resolve a local diff query without ever substituting a project path for a stale thread binding. */
 export function resolveDiffDirectory(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   query: import("@kraka/protocol").DiffRequest,
 ): ResolvedDiffDirectory | null {
   const thread = readThread(store.db, query.threadId);
@@ -90,7 +90,7 @@ export function resolveDiffDirectory(
 }
 
 export function readAuthorizedGitStatus(input: {
-  store: FirstSendStore;
+  store: EnvironmentStore;
   cache: GitStatusCache;
   environmentId: string;
   target: WorkspaceTarget;

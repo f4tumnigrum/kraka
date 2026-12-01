@@ -11,7 +11,7 @@ import {
   DeliveryIdSchema,
 } from "@kraka/protocol";
 import { recordCommand, type FirstSendContext } from "../store/command-receipts";
-import { readRound, type FirstSendStore } from "../store/store";
+import { readRound, type EnvironmentStore } from "../store/store";
 import { threadRounds, frozenInput } from "./input-store";
 type StopRequest = Extract<SignedRequest, { method: "round.stop" | "round.readStop" }>;
 export type StopCommand = {
@@ -50,7 +50,7 @@ export class OrdinaryStops {
   recorded?: (stop: StopResult, origin: StopOrigin) => void;
   private timers = new Map<string, () => void>();
   constructor(
-    private store: FirstSendStore,
+    private store: EnvironmentStore,
     private time = clock,
   ) {
     for (const row of store.db

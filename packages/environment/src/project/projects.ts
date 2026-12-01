@@ -33,7 +33,7 @@ import {
   type FirstSendContext,
   type LocalActor,
 } from "../store/command-receipts";
-import { readProject, type FirstSendStore } from "../store/store";
+import { readProject, type EnvironmentStore } from "../store/store";
 import { gitEnvironment, runGit, revParseLines } from "../git/git-process";
 import { nextVersion } from "../thread/input-store";
 import { privateHooks } from "../git/private-git";
@@ -206,7 +206,7 @@ export class ProjectCreations {
   private readonly helpers = new Map<string, { cancel(): void; release(): void }>();
   private readonly waiters = new Map<string, Set<() => void>>();
   private closing: Promise<void> | undefined;
-  constructor(private readonly store: FirstSendStore) {}
+  constructor(private readonly store: EnvironmentStore) {}
   private get target() {
     return { kind: "environment" as const, environmentId: this.store.writer.environmentId };
   }

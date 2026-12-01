@@ -18,7 +18,7 @@ import { expect, test } from "bun:test";
 import * as v from "valibot";
 import { openWriter } from "../store/writer";
 import { replaceBinding, savedBinding } from "../executor/executor-bindings";
-import { openStore, readRound, type FirstSendStore } from "../store/store";
+import { openStore, readRound, type EnvironmentStore } from "../store/store";
 import { ForceStops, type ForceReservation, type ProcessOwner } from "./force-stop";
 import { recordInputEvidence } from "./input-store";
 import { OrdinaryStops } from "./ordinary-stop";
@@ -44,7 +44,7 @@ function fakeChild(pid: number) {
   };
   return child;
 }
-function seed(store: FirstSendStore, name: string, epoch: number) {
+function seed(store: EnvironmentStore, name: string, epoch: number) {
   const target = {
     family: "codex" as const,
     instanceId,

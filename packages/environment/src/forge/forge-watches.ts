@@ -35,7 +35,7 @@ import {
   type ThreadPullLink,
 } from "@kraka/protocol";
 import { checkCommand, recordCommand, type LocalActor } from "../store/command-receipts";
-import { readThread, type FirstSendStore } from "../store/store";
+import { readThread, type EnvironmentStore } from "../store/store";
 import { sameForgeRepository } from "./forge";
 import { forgeUnavailableView, type GitHubAccountContext } from "./forge-account";
 import { startForgeWatch } from "./forge-history";
@@ -135,7 +135,7 @@ export class ForgeWatches {
   private running = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private stopped = false;
-  constructor(private readonly store: FirstSendStore) {}
+  constructor(private readonly store: EnvironmentStore) {}
 
   /** Authority was checked on the thread before any read is made on its behalf. */
   private internal(owner: PrincipalId): LocalActor {

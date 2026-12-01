@@ -38,7 +38,7 @@ import {
   type UploadedAttachment,
 } from "@kraka/protocol";
 import type { LocalActor } from "../store/command-receipts";
-import type { FirstSendStore } from "../store/store";
+import type { EnvironmentStore } from "../store/store";
 
 const storedUploadSchema = v.strictObject({
   id: AttachmentIdSchema,
@@ -122,7 +122,7 @@ export class AttachmentStore {
   observer: ((event: AttachmentObservation) => void) | undefined;
   clock: () => number = Date.now;
 
-  constructor(private readonly store: FirstSendStore) {
+  constructor(private readonly store: EnvironmentStore) {
     this.root = join(store.writer.stateDirectory, "attachments");
     this.ensureDirectory(this.root);
   }

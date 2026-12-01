@@ -17,7 +17,7 @@ import {
 } from "@kraka/protocol";
 import { readPublicationPreflight, type CheckoutLease } from "../git/branch-operations";
 import { checkCommand, recordCommand, type LocalActor } from "../store/command-receipts";
-import { readThread, type FirstSendStore } from "../store/store";
+import { readThread, type EnvironmentStore } from "../store/store";
 import { readManaged, saveManaged } from "../worktree/worktree-storage";
 import {
   advancePublication,
@@ -134,7 +134,7 @@ export class ForgePublications {
   private readonly reads = new Map<CommandId, Promise<void>>();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private stopped = false;
-  constructor(private readonly store: FirstSendStore) {}
+  constructor(private readonly store: EnvironmentStore) {}
 
   /** Keeps one timer on the earliest stored verification deadline. */
   private reschedule() {

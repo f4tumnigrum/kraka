@@ -38,7 +38,7 @@ import type {
   SessionSetup,
 } from "../executor/adapter-contract";
 import { checkCommand, recordCommand, reject, type LocalActor } from "../store/command-receipts";
-import { readProject, readThread, type FirstSendStore } from "../store/store";
+import { readProject, readThread, type EnvironmentStore } from "../store/store";
 import { physicalDirectory } from "../project/project-directory";
 import { SessionBindings } from "./session-binding";
 import { readImportedSessionSource, saveImportedSessionSource } from "./session-source";
@@ -155,7 +155,7 @@ function unavailable(inst: NativeHistoryInstance): {
     return { reason: "instanceNotReady", detail: null };
   return null;
 }
-export function readNativeImport(store: FirstSendStore, key: string) {
+export function readNativeImport(store: EnvironmentStore, key: string) {
   const row = store.db
     .query<{ thread: string; data: string }, [string]>(
       "SELECT thread,data FROM native_imports WHERE key=?",
@@ -168,7 +168,7 @@ export function readNativeImport(store: FirstSendStore, key: string) {
       }
     : null;
 }
-export function readNativeImportForThread(store: FirstSendStore, threadId: ThreadId) {
+export function readNativeImportForThread(store: EnvironmentStore, threadId: ThreadId) {
   const row = store.db
     .query<{ key: string }, [string]>("SELECT key FROM native_imports WHERE thread=?")
     .get(threadId);
@@ -193,7 +193,7 @@ export function readNativeImportForThread(store: FirstSendStore, threadId: Threa
 export class NativeSessionImports {
   private readonly bindings: SessionBindings;
   constructor(
-    private readonly store: FirstSendStore,
+    private readonly store: EnvironmentStore,
     private readonly host: NativeHistoryHost,
     private readonly bounds: NativeImportBounds = NATIVE_IMPORT_LIMITS,
   ) {

@@ -5,7 +5,7 @@ import {
   runWorktreeWorker,
   prepareChildResultTransfer,
   readThread,
-  type FirstSendStore,
+  type EnvironmentStore,
 } from "@kraka/environment";
 import {
   AttemptIdSchema,
@@ -31,7 +31,7 @@ const barrier = Promise.withResolvers<void>();
 let fixtureNow = Date.now();
 let dropReceiptCommand: string | null = null;
 let refuseInputCommand: string | null = null;
-let store: FirstSendStore;
+let store: EnvironmentStore;
 const family = await toolFamily(publish);
 const writer = await startWriter(dir, null, {
   families: [family],

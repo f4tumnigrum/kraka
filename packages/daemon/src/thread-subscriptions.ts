@@ -34,7 +34,7 @@ import {
   planListPass,
   earlierSettledPage,
   type ListOpen,
-  type FirstSendStore,
+  type EnvironmentStore,
   type AuthorizedScope,
   type StoredToolActivityVersion,
   type ToolActivityActor,
@@ -78,7 +78,7 @@ export class ThreadSubscriptions {
   constructor(
     private peer: FlowPeer,
     private wake: () => void,
-    private store: FirstSendStore,
+    private store: EnvironmentStore,
     private access: Access,
     private inspectPage?: (page: SubscriptionPage) => SubscriptionPage,
   ) {}

@@ -1,9 +1,9 @@
 import type { WriterFeature } from "./types";
 import { ExecutorInstances } from "../executor-instances";
-import { markStartupDetail, type FirstSendStore } from "@kraka/environment";
+import { markStartupDetail, type EnvironmentStore } from "@kraka/environment";
 export const executors = {
   open(
-    store: FirstSendStore,
+    store: EnvironmentStore,
     clock?: import("../instance-login").LoginClock,
     families?: readonly import("@kraka/environment").ExecutorFamily[],
   ) {

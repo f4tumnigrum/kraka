@@ -15,13 +15,13 @@ import {
   type TransitionHost,
   type TransitionChannel,
   type ExecutorSession,
-  type FirstSendStore,
+  type EnvironmentStore,
   type TransitionFacts,
 } from "@kraka/environment";
 import type { ExecutorInstances, ExecutorSelection } from "./executor-instances";
 import { resumeBinding, type PreparedSession } from "./durable-executor";
 export function executorTransitions(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   instances: ExecutorInstances,
   ready: (round: RoundId, session: PreparedSession, thread: ThreadId) => void,
 ): TransitionHost {

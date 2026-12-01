@@ -8,7 +8,7 @@ import {
   type CommandReceipt,
 } from "@kraka/protocol";
 import { advanceQueue, nextVersion } from "../thread/input-store";
-import { readRound, readThread, type FirstSendStore } from "../store/store";
+import { readRound, readThread, type EnvironmentStore } from "../store/store";
 import {
   type FirstSendContext,
   checkCommand,
@@ -105,7 +105,7 @@ export async function prepareClaim({
   retry,
 }: {
   claim: Managed;
-  transaction: FirstSendStore;
+  transaction: EnvironmentStore;
   hook?: PreparationHook | undefined;
   retry?: boolean;
 }) {

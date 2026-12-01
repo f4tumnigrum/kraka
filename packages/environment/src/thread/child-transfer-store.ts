@@ -12,7 +12,7 @@ import {
 } from "@kraka/protocol";
 import type { ChildResultTransferStore } from "../executor/executor-records";
 import { prepareChildResultTransfer, transitionChildResultReturn } from "./child-results";
-import { readMessage, readRound, type FirstSendStore } from "../store/store";
+import { readMessage, readRound, type EnvironmentStore } from "../store/store";
 
 type TransferId = ChildResultTransfer["id"];
 type TaskId = DelegatedChildRecord["taskId"];
@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS parent_result_messages (
 export class ChildTransfers implements ChildResultTransferStore {
   beforeRecovery?: () => Promise<void>;
   afterCommit?: (event: CommitEvent) => void | Promise<void>;
-  constructor(private readonly store: FirstSendStore) {}
+  constructor(private readonly store: EnvironmentStore) {}
 
   private child(task: TaskId) {
     const row = this.store.db

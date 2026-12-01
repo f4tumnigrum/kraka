@@ -14,7 +14,7 @@ import {
   type SessionTransitionPreview,
 } from "@kraka/protocol";
 import { loadPreview } from "./session-preview";
-import type { FirstSendStore } from "../store/store";
+import type { EnvironmentStore } from "../store/store";
 import type {
   ThreadSessionBinding,
   FrozenDelivery,
@@ -34,7 +34,7 @@ const frozenSchema = v.strictObject({
 });
 export type FrozenTextHandoff = v.InferOutput<typeof frozenSchema>;
 export class HandoffDeliveries implements DeliveryStore {
-  constructor(readonly store: FirstSendStore) {}
+  constructor(readonly store: EnvironmentStore) {}
   get(id: FrozenDelivery["deliveryId"]) {
     const row = this.store.db
       .query<{ data: string }, [string]>("SELECT data FROM session_frozen WHERE id=?")
@@ -60,7 +60,7 @@ export class HandoffDeliveries implements DeliveryStore {
   }
 }
 export async function freezeTextHandoff(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   args: {
     previewId: SessionTransitionPreview["id"];
     source: HandoffContext["source"];

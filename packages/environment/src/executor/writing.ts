@@ -40,7 +40,7 @@ import type {
 } from "./adapter-contract";
 import { checkCommand, commandIntent, reject, type LocalActor } from "../store/command-receipts";
 import type { ModelCatalog } from "./executor-records";
-import { type FirstSendStore, readProject, readThread } from "../store/store";
+import { type EnvironmentStore, readProject, readThread } from "../store/store";
 import { settingsSnapshot } from "../settings/setting-store";
 import { readSetting } from "../settings/settings";
 
@@ -245,7 +245,11 @@ const authorizationTarget = (target: WritingTarget): AuthorizationTarget =>
 const next = (version: ObjectVersion) => v.parse(ObjectVersionSchema, String(BigInt(version) + 1n));
 const zero = v.parse(ObjectVersionSchema, "0");
 
-export function readWritingDraft(store: FirstSendStore, target: WritingTarget, task: WritingTask) {
+export function readWritingDraft(
+  store: EnvironmentStore,
+  target: WritingTarget,
+  task: WritingTask,
+) {
   const row = store.db
     .query<{ data: string }, [string, string]>(
       "SELECT data FROM writing_drafts WHERE target=? AND task=?",
@@ -253,7 +257,7 @@ export function readWritingDraft(store: FirstSendStore, target: WritingTarget, t
     .get(canonicalJson(target), task);
   return row ? v.parse(draftSchema, JSON.parse(row.data)) : null;
 }
-export function readWritingOperation(store: FirstSendStore, actor: string, command: string) {
+export function readWritingOperation(store: EnvironmentStore, actor: string, command: string) {
   const row = store.db
     .query<{ data: string }, [string, string]>(
       "SELECT data FROM writing_operations WHERE actor=? AND command=?",
@@ -274,7 +278,7 @@ function result(accepted: Accepted, outcome: WritingOutcome): WritingResult {
   };
 }
 /** The stored outcome a repeat of the command reads. */
-function record(store: FirstSendStore, accepted: Accepted, outcome: WritingOutcome) {
+function record(store: EnvironmentStore, accepted: Accepted, outcome: WritingOutcome) {
   const receipt = v.parse(CommandReceiptSchema, {
     kind: "accepted",
     commandId: accepted.requestId,
@@ -290,7 +294,7 @@ function record(store: FirstSendStore, accepted: Accepted, outcome: WritingOutco
   return receipt;
 }
 /** A dispatched operation and its receipt change together. */
-function settle(store: FirstSendStore, operation: WritingOperation, outcome: WritingOutcome) {
+function settle(store: EnvironmentStore, operation: WritingOperation, outcome: WritingOutcome) {
   const settled: WritingOperation = { ...operation, state: { kind: "settled", outcome } };
   store.db.run("UPDATE writing_operations SET data=? WHERE actor=? AND command=?", [
     JSON.stringify(settled),
@@ -303,7 +307,7 @@ function settle(store: FirstSendStore, operation: WritingOperation, outcome: Wri
  * A request that was dispatched when the writer stopped may have reached the model. Its outcome is
  * recorded as unknown and it is never sent again. The user asks again under a new command ID.
  */
-export function recoverWritingOperations(store: FirstSendStore) {
+export function recoverWritingOperations(store: EnvironmentStore) {
   for (const row of store.db
     .query<{ data: string }, []>(
       "SELECT data FROM writing_operations WHERE json_extract(data,'$.state.kind')='dispatched'",
@@ -324,7 +328,7 @@ export type WritingRequest = {
 export class WritingOperations {
   private readonly pending = new Map<string, { intent: string; work: Promise<CommandReceipt> }>();
   constructor(
-    private readonly store: FirstSendStore,
+    private readonly store: EnvironmentStore,
     private readonly host: WritingHost,
   ) {}
 

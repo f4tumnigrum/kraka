@@ -15,7 +15,7 @@ import {
   REQUEST_METHODS,
   type ThreadId,
 } from "@kraka/protocol";
-import { type FirstSendStore, readProject, readThread } from "../store/store";
+import { type EnvironmentStore, readProject, readThread } from "../store/store";
 import { physicalDirectory } from "../project/project-directory";
 import { allocateScratch, installProject } from "../project/project-registration";
 
@@ -65,7 +65,7 @@ export function acceptFirstInput({
   independentRoot?: boolean;
   selected?: (roundId: string) => void;
   validate?: () => "notFound" | "invalidState" | "unsupported" | null;
-  transaction: FirstSendStore;
+  transaction: EnvironmentStore;
 }) {
   const { projectId, worktreeId, content } = threadStart;
   return recordCommand(

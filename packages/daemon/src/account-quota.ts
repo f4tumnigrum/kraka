@@ -2,7 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
   QuotaRefresh,
-  type FirstSendStore,
+  type EnvironmentStore,
   type QuotaClock,
   type QuotaSignal,
   type QuotaTarget,
@@ -22,7 +22,7 @@ export class AccountQuota {
   private preparing = new Map<string, Promise<unknown>>();
   private quotaReads: Set<Promise<unknown>>;
   constructor(
-    private store: FirstSendStore,
+    private store: EnvironmentStore,
     private executors: ExecutorInstances,
     options?: QuotaOptions,
     accountUsage: AccountUsageStore = store.services.accountUsage,

@@ -8,12 +8,12 @@ import {
   type Thread,
   type ThreadId,
 } from "@kraka/protocol";
-import { readRound, readThread, type FirstSendStore } from "../store/store";
+import { readRound, readThread, type EnvironmentStore } from "../store/store";
 import { physicalDirectory } from "../project/project-directory";
 import { frozenInput } from "../thread/input-store";
 import { savedBinding } from "../executor/executor-bindings";
 
-export function activeRounds(store: FirstSendStore, thread: ThreadId) {
+export function activeRounds(store: EnvironmentStore, thread: ThreadId) {
   return store.db
     .query<{ id: string }, [string]>(
       "SELECT id FROM rounds WHERE json_extract(data,'$.threadId')=? AND json_extract(data,'$.rolledBackBy') IS NULL ORDER BY rowid",
@@ -25,7 +25,7 @@ export function affectedRounds(rounds: Round[], target: DialogueRollbackTarget) 
   const index = rounds.findIndex((r) => r.id === target.roundId);
   return index < 0 ? [] : rounds.slice(index + Number(target.boundary === "after"));
 }
-export function targetIdentity(store: FirstSendStore, target: DialogueRollbackTarget) {
+export function targetIdentity(store: EnvironmentStore, target: DialogueRollbackTarget) {
   const thread = readThread(store.db, target.threadId);
   const round = readRound(store.db, target.roundId);
   if (!thread || round?.threadId !== thread.id || round.attempt.attemptId !== target.attemptId)
@@ -84,7 +84,7 @@ function contains(parent: string, path: string) {
 export function overlaps(left: string, right: string) {
   return contains(left, right) || contains(right, left);
 }
-export function exclusiveCheckout(store: FirstSendStore, thread: Thread) {
+export function exclusiveCheckout(store: EnvironmentStore, thread: Thread) {
   const directory = store.directory(thread);
   if (!directory) return false;
   const path = physicalDirectory(directory);
@@ -121,7 +121,7 @@ export function exclusiveCheckout(store: FirstSendStore, thread: Thread) {
     )
     .get(thread.id);
 }
-export function nativeBoundary(store: FirstSendStore, target: DialogueRollbackTarget) {
+export function nativeBoundary(store: EnvironmentStore, target: DialogueRollbackTarget) {
   const rounds = activeRounds(store, target.threadId);
   if (
     rounds.some((r) => !["finished", "endedEarly", "notDelivered"].includes(r.attempt.phase.kind))

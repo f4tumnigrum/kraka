@@ -12,7 +12,7 @@ import {
 } from "@kraka/protocol";
 import * as v from "valibot";
 import { type LocalActor, recordCommand } from "../store/command-receipts";
-import { type FirstSendStore, readMessage, readRound, readThread } from "../store/store";
+import { type EnvironmentStore, readMessage, readRound, readThread } from "../store/store";
 import { reservedForkRound } from "../session/session-fork";
 import { fileInputRound, advanceQueue, loadQueue, nextVersion, persistQueue } from "./input-store";
 import {
@@ -43,7 +43,7 @@ export function applyInputCommand({
 }: {
   actor: LocalActor;
   command: InputCommand;
-  transaction: FirstSendStore;
+  transaction: EnvironmentStore;
   preparedAttempt?: Round["attempt"]["attemptId"];
   supportsSteer?: (id: string) => boolean;
 }): CommandReceipt {
@@ -280,7 +280,7 @@ export function applyInputCommand({
   );
 }
 export function recordSteerSubmission(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   roundId: Round["id"],
   attemptId: Round["attempt"]["attemptId"],
   messageId: Round["messageId"],
@@ -301,7 +301,7 @@ export function recordSteerSubmission(
   store.sync.notify();
 }
 export function recordSteerRead(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   threadId: ThreadId,
   attemptId: string,
   messageId: string,

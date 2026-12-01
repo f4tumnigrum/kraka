@@ -43,7 +43,7 @@ import {
 import { DirectoryWriters, type LeaseKey } from "./directory-lease";
 import { physicalDirectory } from "../project/project-directory";
 import { removalHeld, removeTree } from "../store/remove-tree";
-import { readThread, readRound, type FirstSendStore } from "../store/store";
+import { readThread, readRound, type EnvironmentStore } from "../store/store";
 import { advanceQueue } from "../thread/input-store";
 import { transitionRound } from "../thread/round";
 import {
@@ -93,7 +93,7 @@ export class RoundCaptures {
   readonly writers: DirectoryWriters;
   hook?: CaptureHook;
   signal?: AbortSignal;
-  constructor(private readonly store: FirstSendStore) {
+  constructor(private readonly store: EnvironmentStore) {
     this.writers = new DirectoryWriters(store.writer.stateDirectory, (key) =>
       this.resolveLease(key),
     );

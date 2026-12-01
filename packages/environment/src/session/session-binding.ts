@@ -2,11 +2,11 @@ import * as v from "valibot";
 import { savedBinding, replaceBinding } from "../executor/executor-bindings";
 import { SessionBindingSchema, type ThreadId } from "@kraka/protocol";
 import type { ThreadBindingStore, ThreadSessionBinding } from "../executor/executor-records";
-import type { FirstSendStore } from "../store/store";
+import type { EnvironmentStore } from "../store/store";
 const stored = v.object({ ...SessionBindingSchema.entries, context: v.string() });
 export class SessionBindings implements ThreadBindingStore {
   constructor(
-    readonly store: FirstSendStore,
+    readonly store: EnvironmentStore,
     readonly context: string,
     readonly onReplace?: (next: ThreadSessionBinding) => void,
   ) {}

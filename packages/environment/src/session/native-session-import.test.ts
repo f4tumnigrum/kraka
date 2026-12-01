@@ -15,7 +15,7 @@ import {
 import type { NativeDiscoveredMessage, NativeDiscoveryPage } from "../executor/adapter-contract";
 import type { LocalActor } from "../store/command-receipts";
 import { registerProject } from "../thread/first-send";
-import { openStore, type FirstSendStore } from "../store/store";
+import { openStore, type EnvironmentStore } from "../store/store";
 import {
   NativeSessionImports,
   nativeSourceKey,
@@ -43,7 +43,7 @@ type Call = { kind: "list" | "load" | "new" | "resume" | "prompt"; account: stri
 
 async function withStore<T>(
   dir: string,
-  run: (store: FirstSendStore, actor: LocalActor) => Promise<T>,
+  run: (store: EnvironmentStore, actor: LocalActor) => Promise<T>,
 ) {
   const lease = await openWriter(
     dir,
@@ -76,7 +76,7 @@ async function withFixture<T>(run: (root: string, state: string) => Promise<T>) 
     rmSync(root, { recursive: true, force: true, maxRetries: 4, retryDelay: 50 });
   }
 }
-function project(store: FirstSendStore, actor: LocalActor, realPath: string): ProjectId {
+function project(store: EnvironmentStore, actor: LocalActor, realPath: string): ProjectId {
   const receipt = registerProject({
     transaction: store,
     actor,

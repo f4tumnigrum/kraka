@@ -131,7 +131,7 @@ export function openStore(writer: DirectoryWriter, recovery?: RecoveryScope) {
         const journal = ThreadJournal.open(db, writer.environmentId);
         markStartupDetail("db.journalSeed");
         for (const hook of schema) if (hook.afterJournal) hook.run(db);
-        const store = new FirstSendStore(db, writer, journal);
+        const store = new EnvironmentStore(db, writer, journal);
         for (const hook of initializers) hook.run(store, recovery);
         return store;
       })
@@ -193,7 +193,7 @@ export function readReceipt(db: Database, actor: PrincipalId, command: CommandId
       }
     : null;
 }
-export class FirstSendStore {
+export class EnvironmentStore {
   readonly recovery = new WriterRecovery();
   readonly services: ReturnType<typeof createServices>;
   get captures(): RoundCaptures {

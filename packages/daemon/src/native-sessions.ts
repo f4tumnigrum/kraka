@@ -1,7 +1,7 @@
 import * as v from "valibot";
 import {
   NativeSessionImports,
-  type FirstSendStore,
+  type EnvironmentStore,
   type NativeHistoryHost,
 } from "@kraka/environment";
 import { DeliveryIdSchema } from "@kraka/protocol";
@@ -61,8 +61,8 @@ export function nativeHistoryHost(instances: ExecutorInstances): NativeHistoryHo
     },
   };
 }
-const imports = new WeakMap<FirstSendStore, NativeSessionImports>();
-export function nativeSessionImports(store: FirstSendStore, instances: ExecutorInstances) {
+const imports = new WeakMap<EnvironmentStore, NativeSessionImports>();
+export function nativeSessionImports(store: EnvironmentStore, instances: ExecutorInstances) {
   let service = imports.get(store);
   if (!service) {
     service = new NativeSessionImports(store, nativeHistoryHost(instances));

@@ -32,7 +32,7 @@ import type { AdapterCallResult, InstanceServiceResult } from "./adapter-contrac
 import type { LocalActor } from "../store/command-receipts";
 import type { FrozenDelivery } from "./executor-records";
 import { registerProject, renameThread } from "../thread/first-send";
-import { openStore, readThread, type FirstSendStore } from "../store/store";
+import { openStore, readThread, type EnvironmentStore } from "../store/store";
 import { SessionBindings } from "../session/session-binding";
 import { HandoffDeliveries } from "../session/session-delivery";
 import { settingCommand } from "../settings/setting-store";
@@ -147,13 +147,13 @@ function peer() {
 
 async function fixture(
   run: (f: {
-    store: FirstSendStore;
+    store: EnvironmentStore;
     actor: LocalActor;
     projectId: ProjectId;
     thread: Thread;
     select(task: WritingTask, selection: WritingModelSelection | null, layer?: "environment"): void;
     /** Runs after this writer has closed, against a writer newly opened on the same state. */
-    restart(use: (store: FirstSendStore) => Promise<void>): void;
+    restart(use: (store: EnvironmentStore) => Promise<void>): void;
   }) => Promise<void>,
 ) {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), "kraka-s66-")));
@@ -162,7 +162,7 @@ async function fixture(
       directory = join(root, "project");
     mkdirSync(state);
     mkdirSync(directory);
-    const open = async <T>(use: (store: FirstSendStore) => Promise<T>) => {
+    const open = async <T>(use: (store: EnvironmentStore) => Promise<T>) => {
       const lease = await openWriter(
         state,
         v.parse(HostInstanceIdSchema, crypto.randomUUID()),
@@ -180,7 +180,7 @@ async function fixture(
         lease.close();
       }
     };
-    let restarted: ((store: FirstSendStore) => Promise<void>) | undefined;
+    let restarted: ((store: EnvironmentStore) => Promise<void>) | undefined;
     await open(async (store) => {
       const actor: LocalActor = {
         id: v.parse(PrincipalIdSchema, "owner"),
@@ -673,7 +673,7 @@ test(
     const p = peer();
     p.add("writer", ["small"]);
     let actor: LocalActor | undefined, target: WritingTarget | undefined;
-    const request = (store: FirstSendStore) => {
+    const request = (store: EnvironmentStore) => {
       if (!actor || !target) throw Error("Missing fixture");
       return new WritingOperations(store, p.host).generateForTask({
         actor,

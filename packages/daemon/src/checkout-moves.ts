@@ -9,7 +9,7 @@ import {
   commitMove,
   moveProgress,
   unsettledMoves,
-  type FirstSendStore,
+  type EnvironmentStore,
   type Managed,
   type OrdinaryStops,
   type WorkspaceMoveDriver,
@@ -35,7 +35,7 @@ export function checkoutMoveDriver({
   accepting,
   barrier,
 }: {
-  store: FirstSendStore;
+  store: EnvironmentStore;
   executors: ExecutorInstances;
   owner: () => PrincipalId;
   stops: OrdinaryStops;

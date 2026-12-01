@@ -20,7 +20,7 @@ import {
 } from "@kraka/protocol";
 import type { AdapterCallResult, AdapterEventPayload } from "../executor/adapter-contract";
 import { recordCommand, type FirstSendContext } from "../store/command-receipts";
-import type { FirstSendStore } from "../store/store";
+import type { EnvironmentStore } from "../store/store";
 
 export const workflowStopDeliveryMs = 15000;
 export type ChildObservation = Extract<AdapterEventPayload, { kind: "childChanged" }>;
@@ -109,7 +109,7 @@ export type WorkflowStopEndpoint = {
 export class WorkflowActivities {
   readonly live = new Map<AttemptId, WorkflowStopEndpoint>();
   readonly active = new Set<Promise<void>>();
-  constructor(private readonly store: FirstSendStore) {}
+  constructor(private readonly store: EnvironmentStore) {}
 
   private row(thread: ThreadId, attempt: AttemptId, node: string, run: string) {
     return this.store.db

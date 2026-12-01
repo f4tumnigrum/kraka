@@ -23,7 +23,7 @@ import {
   type ThreadIssueTarget,
 } from "@kraka/protocol";
 import { checkCommand, recordCommand, reject, type LocalActor } from "../store/command-receipts";
-import { readProject, readThread, type FirstSendStore } from "../store/store";
+import { readProject, readThread, type EnvironmentStore } from "../store/store";
 import { sameForgeRepository } from "./forge";
 import type { GitHubAccountRead, GitHubAccounts, GitHubResponse } from "./forge-account";
 import {
@@ -94,7 +94,7 @@ const unavailable = (reason: ForgeUnavailableReason) => ({ kind: "unavailable", 
 
 type Account = { accountId: string; repository: ForgeRepository };
 type Options = {
-  store: FirstSendStore;
+  store: EnvironmentStore;
   accounts: Pick<GitHubAccounts, "withGitHubAccount">;
   /** The GraphQL address of a configured host, on the same origin as its REST root. */
   graphqlUrl(host: string): string | null;

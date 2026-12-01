@@ -8,12 +8,12 @@ import {
 } from "@kraka/protocol";
 import { matchesAdapterEvent, type AdapterEventEnvelope } from "../executor/adapter-contract";
 import type { ThreadSessionBinding } from "../executor/executor-records";
-import type { FirstSendStore } from "../store/store";
+import type { EnvironmentStore } from "../store/store";
 import { settingsSnapshot } from "../settings/setting-store";
 import { readSetting } from "../settings/settings";
 
 export function recordUsageEvent(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   binding: ThreadSessionBinding,
   round: Round,
   model: string,
@@ -55,7 +55,7 @@ export function recordUsageEvent(
   });
   return true;
 }
-export function readThreadUsage(store: FirstSendStore, threadId: ThreadId) {
+export function readThreadUsage(store: EnvironmentStore, threadId: ThreadId) {
   return store.db.transaction(() => {
     const query = {
       field: "modelRates",

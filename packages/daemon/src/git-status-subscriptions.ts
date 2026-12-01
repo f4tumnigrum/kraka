@@ -11,7 +11,7 @@ import {
   type GitStatusCache,
   resolveWorkspaceTarget,
   readAuthorizedGitStatus,
-  type FirstSendStore,
+  type EnvironmentStore,
 } from "@kraka/environment";
 import type * as v from "valibot";
 import { GitStatusStream } from "./git-status-stream";
@@ -33,7 +33,7 @@ export class GitStatusSubscriptions {
   constructor(
     private readonly peer: FlowPeer,
     private readonly wake: () => void,
-    private readonly store: FirstSendStore,
+    private readonly store: EnvironmentStore,
     private readonly environmentId: string,
     private readonly canRead: (target: WorkspaceTarget) => boolean,
     private readonly cache: GitStatusCache,

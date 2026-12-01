@@ -37,7 +37,7 @@ import {
   type WorkspaceWriteResult,
 } from "@kraka/protocol";
 import { checkCommand, recordCommand, type LocalActor } from "../store/command-receipts";
-import type { FirstSendStore } from "../store/store";
+import type { EnvironmentStore } from "../store/store";
 import { resolveWorkspaceTarget } from "../git/git-workspace";
 
 type Payload<M extends SignedRequest["method"]> = Extract<SignedRequest, { method: M }>["payload"];
@@ -591,7 +591,7 @@ export class WorkspaceFiles {
   /** A fixture or host log observes the write boundary and editor spawn. */
   observe?: (event: WorkspaceFileEvent) => void;
   private readonly turns = new Map<string, Promise<unknown>>();
-  constructor(private readonly store: FirstSendStore) {}
+  constructor(private readonly store: EnvironmentStore) {}
 
   /**
    * Environment databases, device credentials and secrets never appear in a listing or a read.

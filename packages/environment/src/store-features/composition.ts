@@ -1,5 +1,5 @@
 import * as registry from "./registry";
-import type { FirstSendStore } from "../store/store";
+import type { EnvironmentStore } from "../store/store";
 import type { StoreFeature } from "./types";
 const features = Object.values(registry);
 
@@ -19,7 +19,7 @@ type Part = ReturnType<
 >;
 type Keys<T> = T extends object ? keyof T : never;
 type Services = { readonly [K in Keys<Part>]: Extract<Part, Record<K, unknown>>[K] };
-export function createServices(store: FirstSendStore): Services {
+export function createServices(store: EnvironmentStore): Services {
   return Object.assign({}, ...services.map((hook) => hook.create(store)));
 }
 export const initializers = hooks("initialize");

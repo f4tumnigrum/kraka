@@ -20,7 +20,7 @@ import {
   type SecretTarget,
   type AdapterFamily,
 } from "@kraka/protocol";
-import { readRound, readMessage, readThread, type FirstSendStore } from "../store/store";
+import { readRound, readMessage, readThread, type EnvironmentStore } from "../store/store";
 import { frozenInput, nextVersion } from "./input-store";
 import { transitionTodo, type TodoEvent, type AnswerEvent } from "./todo";
 import type { ApprovalAuthority } from "../executor/adapter-contract";
@@ -73,7 +73,7 @@ export class TodoLedger {
   private live = new Map<TodoRequestId, LiveTodo>();
   /** Open requests kept at startup until the recovery of their round rebinds or expires them. */
   private readonly waiting = new Set<TodoRequestId>();
-  constructor(private store: FirstSendStore) {}
+  constructor(private store: EnvironmentStore) {}
   recover() {
     const db = this.store.db;
     db.transaction(() => {

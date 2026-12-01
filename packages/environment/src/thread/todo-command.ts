@@ -25,7 +25,7 @@ import {
   type Round,
   type AuthorizationTarget,
 } from "@kraka/protocol";
-import { type FirstSendStore, readReceipt, readThread } from "../store/store";
+import { type EnvironmentStore, readReceipt, readThread } from "../store/store";
 import { commandIntent, checkCommand, type LocalActor } from "../store/command-receipts";
 import { advanceQueue, fileInputRound, loadQueue } from "./input-store";
 import { transitionTodo } from "./todo";
@@ -40,13 +40,13 @@ type Context = {
   verifiedActor: LocalActor &
     ({ deviceId: DeviceId } | { executor: NonNullable<LocalActor["executor"]> });
   signedCommand: TodoCommand;
-  writer: FirstSendStore;
+  writer: EnvironmentStore;
 };
 const reject = (
   commandId: CommandId,
   failure: Extract<CommandReceipt, { kind: "rejected" }>["failure"],
 ): CommandReceipt => ({ kind: "rejected", commandId, failure });
-function secretReceipt(writer: FirstSendStore, id: CommandId) {
+function secretReceipt(writer: EnvironmentStore, id: CommandId) {
   const row = writer.db
     .query<{ metadata: string }, [string]>(
       "SELECT metadata FROM private_todo_receipts WHERE command=?",
@@ -78,7 +78,7 @@ function validAnswers(todo: TodoRequest, content: TodoReplyContent) {
   );
 }
 function storePublicReply(
-  writer: FirstSendStore,
+  writer: EnvironmentStore,
   todo: TodoRequest,
   record: TodoReplyRecord,
   answer: TodoAnswer,

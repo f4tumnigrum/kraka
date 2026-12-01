@@ -30,7 +30,7 @@ import {
   type SettingOverlay,
   type SettingRow,
 } from "@kraka/protocol";
-import { type FirstSendStore, readProject, readThread } from "../store/store";
+import { type EnvironmentStore, readProject, readThread } from "../store/store";
 import { type FirstSendContext, recordCommand, reject } from "../store/command-receipts";
 import { physicalDirectory } from "../project/project-directory";
 import { readManaged, registeredRoot } from "../worktree/worktree-storage";
@@ -52,7 +52,7 @@ type Checkout = NonNullable<Address["checkout"]>;
 function permissionTarget(t: RemoteSettingTarget): AuthorizationTarget {
   return t.kind === "environment" ? t : { kind: "project", projectId: t.projectId };
 }
-function version(store: FirstSendStore) {
+function version(store: EnvironmentStore) {
   return v.parse(
     ObjectVersionSchema,
     store.db.query<{ version: string }, []>("SELECT version FROM setting_version").get()?.version,
@@ -61,7 +61,7 @@ function version(store: FirstSendStore) {
 function next(value: string) {
   return v.parse(ObjectVersionSchema, String(BigInt(value) + 1n));
 }
-function checkoutDirectory(store: FirstSendStore, project: Project, target: Checkout) {
+function checkoutDirectory(store: EnvironmentStore, project: Project, target: Checkout) {
   const m = readManaged(store.db, target.worktreeId);
   if (
     !m ||
@@ -119,7 +119,11 @@ function sample(dir: Directory) {
     };
   }
 }
-function importRepository(store: FirstSendStore, dir: Directory, file: ReturnType<typeof sample>) {
+function importRepository(
+  store: EnvironmentStore,
+  dir: Directory,
+  file: ReturnType<typeof sample>,
+) {
   const key = canonicalJson(dir.binding);
   if (!Bun.deepEquals(physicalDirectory(dir.path), dir.disk)) return false;
   const db = store.db;
@@ -169,7 +173,7 @@ function importRepository(store: FirstSendStore, dir: Directory, file: ReturnTyp
   if (changed) db.run("UPDATE setting_version SET version=?", [next(version(store))]);
   return true;
 }
-function sampleCheckout(store: FirstSendStore, query: Address) {
+function sampleCheckout(store: EnvironmentStore, query: Address) {
   const scope = query.checkout ?? query.target;
   if (scope.kind !== "checkout" || scope.environmentId !== store.writer.environmentId) return null;
   const project = readProject(store.db, scope.projectId);
@@ -177,7 +181,7 @@ function sampleCheckout(store: FirstSendStore, query: Address) {
   return dir ? { dir, file: sample(dir) } : null;
 }
 export function settingsSnapshot(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   query: Address,
   prepared = sampleCheckout(store, query),
 ): SettingsSnapshot | null {
@@ -243,7 +247,7 @@ export function settingsSnapshot(
 }
 
 /** Subscribe to the directory so atomic replacement of its configuration file is visible. */
-export function watchSettingFile(store: FirstSendStore, checkout: Checkout) {
+export function watchSettingFile(store: EnvironmentStore, checkout: Checkout) {
   const project = readProject(store.db, checkout.projectId);
   const dir = project && checkoutDirectory(store, project, checkout);
   if (!dir) return;

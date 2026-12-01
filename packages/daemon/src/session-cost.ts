@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import { NativeSessionIdSchema, type Round, type DeliveryId } from "@kraka/protocol";
-import type { ExecutorSession, FirstSendStore } from "@kraka/environment";
+import type { ExecutorSession, EnvironmentStore } from "@kraka/environment";
 import type { ExecutorSelection } from "./executor-instances";
 
 const feeResult = v.object({
@@ -15,7 +15,7 @@ const feeResult = v.object({
   ),
 });
 export async function recordSessionCost(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   session: ExecutorSession,
   selection: ExecutorSelection,
   round: Round,

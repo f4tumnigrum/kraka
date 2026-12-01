@@ -31,7 +31,7 @@ import {
 } from "@kraka/environment";
 import { checkCommand, commandIntent, recordCommand } from "@kraka/environment";
 import { releaseDirectory } from "@kraka/protocol";
-import type { FirstSendStore } from "@kraka/environment";
+import type { EnvironmentStore } from "@kraka/environment";
 import { inspectDatabase, recoverUpgrade } from "@kraka/environment";
 import type { BootReport } from "@kraka/environment";
 
@@ -231,7 +231,7 @@ async function verifiedInstalledRelease(
   return { release: verified.release, executablePath, directory };
 }
 
-function environmentTarget(store: FirstSendStore) {
+function environmentTarget(store: EnvironmentStore) {
   return { kind: "environment" as const, environmentId: store.writer.environmentId };
 }
 
@@ -242,7 +242,7 @@ export class UpgradeRuntime {
 
   constructor(
     private readonly input: {
-      store: FirstSendStore;
+      store: EnvironmentStore;
       writer: DirectoryWriter;
       installRoot: string;
       release: Release;
@@ -794,7 +794,7 @@ export async function prepareUpgradeBoot(input: {
 }
 
 export async function finishUpgradeBoot(input: {
-  store: FirstSendStore;
+  store: EnvironmentStore;
   writer: DirectoryWriter;
   activeVersion: string;
 }) {

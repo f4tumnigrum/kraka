@@ -15,7 +15,7 @@ import {
   type ThreadId,
 } from "@kraka/protocol";
 import { checkCommand, recordCommand, type LocalActor } from "../store/command-receipts";
-import { readThread, type FirstSendStore } from "../store/store";
+import { readThread, type EnvironmentStore } from "../store/store";
 import {
   countReservedMarkerText,
   hasReservedMarkerText,
@@ -128,7 +128,7 @@ export class ForgePullEdits {
   /** A worker reaches this after its PATCH returned and before it reads back or saves. */
   hold: ((point: PullEditHold) => Promise<void>) | undefined;
   private readonly queues = new Map<string, Promise<unknown>>();
-  constructor(private readonly store: FirstSendStore) {}
+  constructor(private readonly store: EnvironmentStore) {}
 
   private row(commandId: string) {
     const row = this.store.db

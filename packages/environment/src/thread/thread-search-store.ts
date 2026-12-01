@@ -22,7 +22,7 @@ import {
   type ThreadPullLink,
 } from "@kraka/protocol";
 import * as v from "valibot";
-import type { FirstSendStore } from "../store/store";
+import type { EnvironmentStore } from "../store/store";
 import { decodeJournalRow } from "./journal-row";
 import { visibleThreadRows, type AuthorizedScope } from "./thread-pass";
 import {
@@ -76,8 +76,8 @@ type Access = {
   canRead: (threadId: ThreadId) => boolean;
 };
 /** The committed store a search reads: its database, its journal and the environment it serves. */
-export type SearchStore = Pick<FirstSendStore, "db" | "sync"> & {
-  writer: Pick<FirstSendStore["writer"], "environmentId">;
+export type SearchStore = Pick<EnvironmentStore, "db" | "sync"> & {
+  writer: Pick<EnvironmentStore["writer"], "environmentId">;
 };
 /** The negotiated read shape. A history anchor is bound to it, so it must match the subscription's. */
 export type ReadShape = { timelineItems: boolean; directoryDiff: boolean; protocolMinor: number };

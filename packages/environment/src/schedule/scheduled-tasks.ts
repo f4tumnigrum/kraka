@@ -37,7 +37,7 @@ import * as v from "valibot";
 import { type FirstSendContext, type LocalActor, recordCommand } from "../store/command-receipts";
 import { acceptFirstInput } from "../thread/first-send";
 import {
-  type FirstSendStore,
+  type EnvironmentStore,
   readProject,
   readReceipt,
   readRound,
@@ -163,7 +163,7 @@ export function scheduleTarget(task: Pick<ScheduledTask, "target" | "projectId">
     : ({ kind: "project", projectId: task.projectId } as const);
 }
 
-function observeRound(store: FirstSendStore, roundId: string): ScheduledRound | null {
+function observeRound(store: EnvironmentStore, roundId: string): ScheduledRound | null {
   const round = readRound(store.db, roundId);
   if (!round) return null;
   const phase = round.attempt.phase;
@@ -234,7 +234,7 @@ export class ScheduledTasks {
   private open: number;
   private scanning = false;
   private following = false;
-  constructor(readonly store: FirstSendStore) {
+  constructor(readonly store: EnvironmentStore) {
     this.open = this.countOpen();
     store.sync.subscribe(() => this.follow());
   }
@@ -1187,7 +1187,7 @@ export function dispatchDue(input: {
   dueAt: number;
   wallNow: number;
   authorization: ScheduleAuthorization;
-  store: FirstSendStore;
+  store: EnvironmentStore;
 }) {
   const { store, ...slot } = input;
   return store.services.scheduledTasks.dispatchDue(slot);
@@ -1198,7 +1198,7 @@ export function runNow(input: {
   taskId: ScheduledTaskId;
   commandId: CommandId;
   now: number;
-  store: FirstSendStore;
+  store: EnvironmentStore;
 }) {
   const { store, ...run } = input;
   return store.services.scheduledTasks.runNow(run);

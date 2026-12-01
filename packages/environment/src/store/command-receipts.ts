@@ -12,7 +12,7 @@ import {
   type RequestMethodDefinition,
   type RequestResult,
 } from "@kraka/protocol";
-import { type FirstSendStore, readReceipt } from "./store";
+import { type EnvironmentStore, readReceipt } from "./store";
 export type LocalActor = {
   id: PrincipalId;
   executor?: ExecutorPrincipal;
@@ -22,7 +22,7 @@ export type LocalActor = {
 export type FirstSendContext = {
   actor: LocalActor;
   commandId: CommandId;
-  transaction: FirstSendStore;
+  transaction: EnvironmentStore;
 };
 export function reject(
   commandId: CommandId,
