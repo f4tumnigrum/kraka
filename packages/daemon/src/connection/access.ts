@@ -1,4 +1,4 @@
-import { ownedDirectory } from "@kraka/cli-client";
+import { ownedDirectory } from "@kraka/client-runtime/private-directory";
 import { Database } from "bun:sqlite";
 import {
   randomInt,

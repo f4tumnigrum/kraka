@@ -1,7 +1,7 @@
 import { generateKeyPairSync } from "node:crypto";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ownedDirectory } from "@kraka/cli-client";
+import { ownedDirectory } from "@kraka/client-runtime/private-directory";
 import { fixtureSigner, fixtureActor } from "./first-send-client";
 export async function configureLocalOwner(
   stateDir: string,

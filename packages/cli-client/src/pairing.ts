@@ -1,6 +1,6 @@
 import { dirname } from "node:path";
 import { createHash } from "node:crypto";
-import { ownedDirectory } from "./private-directory";
+import { ownedDirectory } from "@kraka/client-runtime/private-directory";
 import { open, constants } from "node:fs/promises";
 import { Database } from "bun:sqlite";
 import * as v from "valibot";

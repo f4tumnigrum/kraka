@@ -23,7 +23,8 @@ import {
   type TerminalSession,
   type ThreadId,
 } from "@kraka/protocol";
-import { connectGitClient, ownedDirectory } from "@kraka/cli-client";
+import { connectGitClient } from "@kraka/cli-client";
+import { ownedDirectory } from "@kraka/client-runtime/private-directory";
 import { browserAssets } from "@kraka/daemon/testing";
 import { standInEntries } from "@kraka/daemon/testing";
 import { commandId, startPairedProject } from "./paired-project";

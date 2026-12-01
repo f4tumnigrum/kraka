@@ -1,6 +1,7 @@
 import { randomInt } from "node:crypto";
 import { createInterface } from "node:readline";
-import { clientDeviceFile, openDeviceCredentials, ownedDirectory } from "@kraka/cli-client";
+import { clientDeviceFile, openDeviceCredentials } from "@kraka/cli-client";
+import { ownedDirectory } from "@kraka/client-runtime/private-directory";
 import {
   measureWriterStartup,
   type WriterStartupMark,

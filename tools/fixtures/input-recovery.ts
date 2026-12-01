@@ -1,4 +1,4 @@
-import { ownedDirectory } from "@kraka/cli-client";
+import { ownedDirectory } from "@kraka/client-runtime/private-directory";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AttemptId, DeliveryId } from "@kraka/protocol";
