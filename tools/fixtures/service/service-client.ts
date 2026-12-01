@@ -128,7 +128,7 @@ export async function phoneProfile(root: string, prefix: string) {
   });
   try {
     const page = await app.firstWindow();
-    if ((await app.evaluate(() => process.versions.electron)) !== "38.0.0")
+    if ((await app.evaluate(() => process.versions.electron)) !== "45.5.0")
       throw Error("Wrong phone runtime");
     return {
       page,

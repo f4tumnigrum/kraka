@@ -106,8 +106,8 @@ async function installedDesktop(input: LinkDesktopInput) {
     }));
     if (
       runtime.pid !== runtime.browserPid ||
-      runtime.electron !== "38.0.0" ||
-      runtime.chromium !== "140.0.7339.41"
+      runtime.electron !== "45.5.0" ||
+      runtime.chromium !== "156.0.8078.109"
     )
       throw Error("Installed desktop identity mismatch");
     const until = (match: Match, since = 0) =>
