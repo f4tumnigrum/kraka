@@ -17,13 +17,11 @@ import {
 } from "@kraka/protocol";
 import {
   advanceSettingWrite,
-  newTaskDefault,
-  newTaskRead,
-  newWorkRequest,
   prepareSettingWrites,
   readDeviceSetting,
   type SettingWriteMember,
-} from "../src";
+} from "../src/settings";
+import { newTaskDefault, newTaskRead, newWorkRequest } from "../src/new-work";
 
 function write(environmentId: string) {
   const target = { kind: "environment", environmentId };

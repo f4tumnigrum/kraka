@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
-import { InputOutbox, type LocalStateMutation, type TransactionalState } from "../src";
+import { InputOutbox, type TransactionalState } from "../src/outbox";
+import type { LocalStateMutation } from "../src/platform";
 
 export function openLocalInputs(path: string) {
   const db = new DatabaseSync(path);

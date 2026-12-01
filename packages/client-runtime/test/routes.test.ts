@@ -14,7 +14,8 @@ import {
   DeviceKeyIdSchema,
   TRANSPORT_LIMITS,
 } from "@kraka/protocol";
-import { selectRoute, type RouteEvent, type SocketEvent } from "../src";
+import { selectRoute, type RouteEvent } from "../src/routes";
+import type { SocketEvent } from "../src/route-attempt";
 import { retryDelay, type RouteClock } from "../src/route-timers";
 import { DeviceRouteDirectory } from "../../cli-client/src/routes";
 

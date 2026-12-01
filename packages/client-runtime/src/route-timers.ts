@@ -1,5 +1,5 @@
 import { ROUTE_LIMITS as limits } from "@kraka/protocol";
-import type { MonotonicClock } from "./index";
+import type { MonotonicClock } from "./platform";
 
 export interface RouteClock extends MonotonicClock {
   utcMilliseconds(): number;

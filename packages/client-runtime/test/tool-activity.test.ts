@@ -14,7 +14,9 @@ import {
 } from "@kraka/protocol";
 import { fixtureSession } from "../../../tools/fixtures/flow-session";
 import { Journal } from "../../../tools/fixtures/route-network";
-import { ThreadReplica, emptyThreadCache, type ToolActivityView } from "../src";
+import { ThreadReplica } from "../src/thread-replica";
+import { emptyThreadCache } from "../src/thread-pass";
+import type { ToolActivityView } from "../src/tool-activity";
 
 test("only complete authorized bodies install across split UTF-8, stale blocks and collapse", async () => {
   const f = fixtureSession("phone", "epoch", undefined, true);

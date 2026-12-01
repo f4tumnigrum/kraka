@@ -12,7 +12,8 @@ import {
 } from "@kraka/protocol";
 import { runReplayTurn, type AdapterCallResult } from "@kraka/environment";
 import source from "../../../fixtures/executors/codex/basic-turn.jsonl" with { type: "text" };
-import { createReplayAdapter, parseReplayRecording } from "./index";
+import { createReplayAdapter } from "./adapter";
+import { parseReplayRecording } from "./native";
 
 function ok<T>(result: AdapterCallResult<T>) {
   if (result.kind !== "ok") throw new Error(result.reason);

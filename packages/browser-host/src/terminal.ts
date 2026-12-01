@@ -23,7 +23,7 @@ import {
   type TerminalInputReading,
   type TerminalUpdate,
 } from "@kraka/client-runtime";
-import type { BrowserSessionInput } from "./index";
+import type { BrowserSessionInput } from "./platform";
 import { createBrowserPlatform, readBrowserCatalog } from "./storage";
 
 const encoder = new TextEncoder();

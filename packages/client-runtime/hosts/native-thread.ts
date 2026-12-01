@@ -20,16 +20,12 @@ import {
   type SubscriptionId,
 } from "@kraka/protocol";
 import { verifyP256 } from "@kraka/protocol/web-crypto";
-import {
-  selectRoute,
-  ThreadReplica,
-  scopeKey,
-  type SessionSnapshot,
-  type ThreadCache,
-  type ThreadCacheStore,
-  type ThreadInstallation,
-  type RouteDial,
-} from "../src";
+import { selectRoute } from "../src/routes";
+import { ThreadReplica } from "../src/thread-replica";
+import { scopeKey, type ThreadCache, type ThreadCacheStore } from "../src/thread-pass";
+import type { SessionSnapshot } from "../src/session";
+import type { ThreadInstallation } from "../src/thread-installation";
+import type { RouteDial } from "../src/route-attempt";
 
 export type InstalledThread = {
   kind: "installed";
