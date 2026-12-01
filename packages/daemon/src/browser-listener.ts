@@ -65,7 +65,7 @@ export async function preflight(options: BrowserListenerOptions) {
 declare const KRAKA_BROWSER_JS: string;
 export async function browserAssets() {
   if (typeof KRAKA_BROWSER_JS !== "undefined") return KRAKA_BROWSER_JS;
-  const entry = new URL("../../browser-host/src/index.ts", import.meta.url);
+  const entry = import.meta.resolve("@kraka/browser-host");
   const built = await Bun.build({
     entrypoints: [Bun.fileURLToPath(entry)],
     target: "browser",
