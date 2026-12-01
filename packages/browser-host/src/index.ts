@@ -4,10 +4,18 @@ export { pageSession } from "./page";
 export { pageTerminal } from "./page";
 export { pageThread } from "./page";
 export { startBrowserPage } from "./page";
-export * from "./platform";
+export { DEVICE_DATABASE, openBrowserSession } from "./platform";
+export type {
+  BrowserCredentials,
+  BrowserKeyRecord,
+  BrowserPlatform,
+  BrowserSessionInput,
+  BrowserSocketFactory,
+  SocketEvent,
+} from "./platform";
 export { openBrowserSavedRoute } from "./saved-route";
 export { browserSocketFactory } from "./session";
-export * from "./settings";
+export { openBrowserSettingsStorage } from "./settings";
 export type { BrowserHostOptions } from "./storage";
 export { addBrowserRoute } from "./storage";
 export { browserPins } from "./storage";
