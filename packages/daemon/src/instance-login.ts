@@ -4,7 +4,7 @@ import {
   recordCommand,
   visibleRegistration,
   type FirstSendContext,
-  type FirstSendStore,
+  type EnvironmentStore,
   type LoginFlow,
   type ExecutorDriver,
   type ExecutorRegistration,
@@ -73,7 +73,7 @@ export class LoginController {
   private closed = false;
   private readonly ledger;
   constructor(
-    store: FirstSendStore,
+    store: EnvironmentStore,
     private instances: ExecutorInstances,
     private clock: LoginClock,
   ) {

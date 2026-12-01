@@ -18,7 +18,7 @@ import {
   recordCommand,
   waitForPreview,
   type ExecutorToolGrant,
-  type FirstSendStore,
+  type EnvironmentStore,
   type PreviewActOutcome,
   type PreviewReadOutcome,
 } from "@kraka/environment";
@@ -110,13 +110,13 @@ function fitted(observation: PreviewObservation): PreviewObservation {
 }
 
 const flights = new WeakMap<
-  FirstSendStore,
+  EnvironmentStore,
   Map<string, { intent: string; done: Promise<Answer> }>
 >();
 
 /** One run per caller and command ID. A repeat that arrives meanwhile shares its answer. */
 function once(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   actor: string,
   request: ActionRequest,
   run: () => Promise<Answer>,
@@ -143,7 +143,7 @@ function once(
 }
 
 function perform(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   actor: string,
   request: ActionRequest,
   caller: {
@@ -268,7 +268,7 @@ export const previewActions: Handler<ActionMethod> = (request, context) => {
 
 /** The attempt's executor samples and writes through its tool grant, as the tab's executor controller. */
 export async function executorPreviewAction(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   grant: ExecutorToolGrant,
   request: ActionRequest,
   allows: (thread: ThreadId, permission: PermissionItem) => boolean,

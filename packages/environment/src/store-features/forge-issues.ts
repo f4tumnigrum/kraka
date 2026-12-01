@@ -1,6 +1,6 @@
-import { readGitHubConfig } from "../forge-account";
-import { issueLinkTables } from "../forge-issue-links";
-import { IssueService } from "../forge-issues";
+import { readGitHubConfig } from "../forge/forge-account";
+import { issueLinkTables } from "../forge/forge-issue-links";
+import { IssueService } from "../forge/forge-issues";
 import type { WithServices } from "./types";
 
 export const forgeIssues: WithServices<{ issues: IssueService }> = {

@@ -6,9 +6,9 @@ import {
   type CapabilitySupport,
   type DeliveryId,
 } from "@kraka/protocol";
-import { transitionContextOperation } from "../context-operations";
-import type { FirstSendStore } from "../first-send-store";
-import type { ThreadSessionBinding } from "../executor-records";
+import { transitionContextOperation } from "../session/context-operations";
+import type { EnvironmentStore } from "../store/store";
+import type { ThreadSessionBinding } from "../executor/executor-records";
 import type { StoreFeature } from "./types";
 export type ContextEndpoint = {
   binding: ThreadSessionBinding;
@@ -25,7 +25,7 @@ class ContextServices {
   readonly active = new Set<Promise<void>>();
   /** Test-only gate. A clear waits here after its native proof and before the conditional binding write. */
   bindingCommitHeld: ((delivery: DeliveryId) => Promise<void>) | null = null;
-  constructor(readonly store: FirstSendStore) {}
+  constructor(readonly store: EnvironmentStore) {}
   register(delivery: DeliveryId, endpoint: ContextEndpoint) {
     this.routes.set(delivery, endpoint);
   }
@@ -70,7 +70,7 @@ class ContextServices {
 export const context = {
   services: {
     order: 34,
-    create: (store: FirstSendStore) => ({ context: new ContextServices(store) }),
+    create: (store: EnvironmentStore) => ({ context: new ContextServices(store) }),
   },
   initialize: {
     order: 79,

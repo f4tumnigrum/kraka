@@ -3,7 +3,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as v from "valibot";
-import { registerProject, type FirstSendStore, type LocalActor } from "@kraka/environment";
+import { registerProject, type EnvironmentStore, type LocalActor } from "@kraka/environment";
 import {
   CommandIdSchema,
   ExecutorInstanceIdSchema,
@@ -103,7 +103,7 @@ export async function openAcpSessionActions(peer: string) {
     const commits = new Journal<{ deliveryId: DeliveryId }>();
     let release: (() => void) | null = null;
     let gate: Promise<void> | null = null,
-      store!: FirstSendStore,
+      store!: EnvironmentStore,
       projectId!: ProjectId;
     const caches = [0, 1].map(
       (i) => new SqliteThreadCache(join(dir, `replica-${i}.sqlite`), `S47-${i}`),

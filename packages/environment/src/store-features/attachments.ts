@@ -1,4 +1,4 @@
-import { AttachmentStore, attachmentTables } from "../attachments";
+import { AttachmentStore, attachmentTables } from "../thread/attachments";
 import type { WithServices } from "./types";
 
 export const attachments: WithServices<{ attachments: AttachmentStore }> = {

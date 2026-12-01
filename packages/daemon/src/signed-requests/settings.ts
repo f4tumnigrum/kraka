@@ -8,11 +8,11 @@ import {
   readProject,
   settingCommand,
   watchSettingFile,
-  type FirstSendStore,
+  type EnvironmentStore,
   type LocalActor,
 } from "@kraka/environment";
 import type { Handler } from "./context";
-export function watchSettings(store: FirstSendStore) {
+export function watchSettings(store: EnvironmentStore) {
   let watching: string | null = null,
     stopWatching: (() => void) | undefined;
   return {

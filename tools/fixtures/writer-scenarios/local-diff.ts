@@ -1,8 +1,8 @@
 import type { Scenario } from "./fixture";
-import { readRound, type FirstSendStore } from "@kraka/environment";
+import { readRound, type EnvironmentStore } from "@kraka/environment";
 import { join } from "node:path";
 export const localDiff: Scenario = ({ state }) => {
-  let openedStore: FirstSendStore | undefined;
+  let openedStore: EnvironmentStore | undefined;
   return {
     lifecycle: {
       opened(store) {

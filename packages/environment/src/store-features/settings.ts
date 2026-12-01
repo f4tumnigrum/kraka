@@ -1,5 +1,5 @@
-import { markStartupDetail } from "../capture-timing";
-import { settingTables } from "../setting-store";
+import { markStartupDetail } from "../checkpoint/capture-timing";
+import { settingTables } from "../settings/setting-store";
 import type { StoreFeature } from "./types";
 export const settings = {
   schema: {

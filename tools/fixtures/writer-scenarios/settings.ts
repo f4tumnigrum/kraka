@@ -1,8 +1,8 @@
 import type { Scenario } from "./fixture";
 import { settingPeer } from "../setting-peer";
-import type { FirstSendStore } from "@kraka/environment";
+import type { EnvironmentStore } from "@kraka/environment";
 export const settings: Scenario = ({ state }) => {
-  let openedStore: FirstSendStore | undefined;
+  let openedStore: EnvironmentStore | undefined;
   return {
     lifecycle: {
       opened(store) {

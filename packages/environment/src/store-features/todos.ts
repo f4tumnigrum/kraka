@@ -1,5 +1,5 @@
-import { markStartupDetail } from "../capture-timing";
-import { TodoLedger, todoTables } from "../todo-ledger";
+import { markStartupDetail } from "../checkpoint/capture-timing";
+import { TodoLedger, todoTables } from "../thread/todo-ledger";
 import type { WithServices } from "./types";
 type Services = { todos: TodoLedger };
 export const todos: WithServices<Services> = {

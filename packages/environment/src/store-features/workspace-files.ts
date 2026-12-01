@@ -1,4 +1,4 @@
-import { WorkspaceFiles, workspaceFileTables } from "../workspace-files";
+import { WorkspaceFiles, workspaceFileTables } from "../project/workspace-files";
 import type { WithServices } from "./types";
 
 export const workspaceFiles: WithServices<{ workspaceFiles: WorkspaceFiles }> = {

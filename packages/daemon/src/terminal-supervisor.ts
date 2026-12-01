@@ -4,7 +4,7 @@ import {
   readThread,
   recordCommand,
   writerStart,
-  type FirstSendStore,
+  type EnvironmentStore,
   type FirstSendContext,
 } from "@kraka/environment";
 import {
@@ -28,8 +28,8 @@ type Event =
   | { kind: "recovered"; previous: TerminalSession; current: Running }
   | { kind: "sealed"; session: TerminalSession };
 type Listener = (e: Event) => void;
-const writers = new WeakMap<FirstSendStore, TerminalSupervisor>();
-export function terminalSupervisor(store: FirstSendStore) {
+const writers = new WeakMap<EnvironmentStore, TerminalSupervisor>();
+export function terminalSupervisor(store: EnvironmentStore) {
   let writer = writers.get(store);
   if (!writer) {
     writer = new TerminalSupervisor(store);
@@ -54,7 +54,7 @@ class TerminalSupervisor {
   >();
   private readonly launching = new Map<string, Promise<Running>>();
   private closing = false;
-  constructor(private readonly store: FirstSendStore) {}
+  constructor(private readonly store: EnvironmentStore) {}
   emit(e: Event) {
     terminalObserver.observe?.(e);
     for (const listen of this.listeners) listen(e);

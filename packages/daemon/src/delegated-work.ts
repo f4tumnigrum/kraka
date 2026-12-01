@@ -24,7 +24,7 @@ import {
   readRound,
   type AccessStore,
   type ExecutorToolGrant,
-  type FirstSendStore,
+  type EnvironmentStore,
   type LocalActor,
   type OrdinaryStops,
 } from "@kraka/environment";
@@ -50,7 +50,7 @@ export type ChildExecutors = {
 };
 
 export function delegatedWork(options: {
-  store: FirstSendStore;
+  store: EnvironmentStore;
   access: Pick<AccessStore, "ceiling">;
   executors: ChildExecutors;
   stops: OrdinaryStops;

@@ -1,5 +1,5 @@
-import { markStartupDetail } from "../capture-timing";
-import { worktreeTables } from "../worktree-storage";
+import { markStartupDetail } from "../checkpoint/capture-timing";
+import { worktreeTables } from "../worktree/worktree-storage";
 import type { StoreFeature } from "./types";
 export const worktrees = {
   schema: {

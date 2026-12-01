@@ -1,4 +1,9 @@
-import { readProject, readThread, type AccessStore, type FirstSendStore } from "@kraka/environment";
+import {
+  readProject,
+  readThread,
+  type AccessStore,
+  type EnvironmentStore,
+} from "@kraka/environment";
 import type {
   AuthorizationTarget,
   PermissionItem,
@@ -16,7 +21,7 @@ import type {
  */
 export function ceilingOn(
   access: AccessStore,
-  store: FirstSendStore,
+  store: EnvironmentStore,
   principal: PrincipalId,
   target: AuthorizationTarget,
   permission: PermissionItem,

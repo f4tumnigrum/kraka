@@ -1,7 +1,7 @@
-import type { FirstSendStore, Managed } from "@kraka/environment";
+import type { EnvironmentStore, Managed } from "@kraka/environment";
 import type { CommandId, Round, ThreadId } from "@kraka/protocol";
 export interface RecoveryContext {
-  store: FirstSendStore;
+  store: EnvironmentStore;
   replay: boolean;
   inspections: Map<ThreadId, Round[]>;
   resume(claim: Managed, retry?: boolean): unknown;
@@ -12,7 +12,7 @@ export interface RecoveryContext {
   replayModel: string | null;
 }
 export interface WriterFeature {
-  open?(store: FirstSendStore): { services: object; close?: () => Promise<void> };
+  open?(store: EnvironmentStore): { services: object; close?: () => Promise<void> };
   register?(context: RecoveryContext): void | (() => void);
-  draining?(store: FirstSendStore): Iterable<Promise<unknown>>;
+  draining?(store: EnvironmentStore): Iterable<Promise<unknown>>;
 }

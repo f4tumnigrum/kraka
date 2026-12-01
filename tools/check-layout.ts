@@ -18,6 +18,28 @@ export type PackageLayout = {
 
 export const packageLayouts: readonly PackageLayout[] = [
   {
+    package: "environment",
+    rootFiles: ["index.ts"],
+    domains: [
+      "access",
+      "checkpoint",
+      "executor",
+      "forge",
+      "git",
+      "host",
+      "preview",
+      "project",
+      "schedule",
+      "session",
+      "settings",
+      "store",
+      "terminal",
+      "thread",
+      "worktree",
+    ],
+    barrels: "perDomain",
+  },
+  {
     package: "protocol",
     // One schema file per domain, the files the whole package shares, and their tests.
     rootFiles: [

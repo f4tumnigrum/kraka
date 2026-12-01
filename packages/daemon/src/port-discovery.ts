@@ -19,7 +19,7 @@ import {
   readProject,
   readThread,
   writerStart,
-  type FirstSendStore,
+  type EnvironmentStore,
   type LocalActor,
   type OsListeningSocket,
   type RegisteredDevelopmentService,
@@ -221,7 +221,7 @@ export class DevelopmentPortDiscovery {
     }
   >();
 
-  constructor(private readonly store: FirstSendStore) {}
+  constructor(private readonly store: EnvironmentStore) {}
 
   registerExecutorProcess(input: {
     projectId: ProjectId;

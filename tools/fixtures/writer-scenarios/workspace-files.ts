@@ -1,9 +1,9 @@
 import type { Scenario } from "./fixture";
-import { readRound, type FirstSendStore } from "@kraka/environment";
+import { readRound, type EnvironmentStore } from "@kraka/environment";
 import { join } from "node:path";
 /** Report each write boundary and editor spawn to the test, in the order the environment reached them. */
 export const workspaceFiles: Scenario = ({ state }) => {
-  let openedStore: FirstSendStore | undefined;
+  let openedStore: EnvironmentStore | undefined;
   return {
     lifecycle: {
       opened(store) {

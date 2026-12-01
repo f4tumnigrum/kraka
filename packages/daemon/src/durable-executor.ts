@@ -27,7 +27,7 @@ import {
   recordSteerSubmission,
   recordSteerRead,
   advanceQueue,
-  type FirstSendStore,
+  type EnvironmentStore,
   type AdapterAttachment,
   type ExecutorSession,
   type FrozenDelivery,
@@ -38,7 +38,7 @@ import type { ExecutorSelection } from "./executor-instances";
 
 /** Where each claimed attachment of a message is stored, with the digest recorded at its upload. */
 function attachmentCarriers(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   threadId: Round["threadId"],
   attachments: FrozenDelivery["input"]["attachments"],
 ): AdapterAttachment[] | null {
@@ -72,7 +72,7 @@ export async function resumeBinding(
 }
 export type PreparedSession = Awaited<ReturnType<typeof resumeBinding>> & { installed?: true };
 export async function reconcileExecutor(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   initial: Round,
   s: ExecutorSelection,
   isCurrent: () => boolean,
@@ -201,7 +201,7 @@ export async function reconcileExecutor(
   }
 }
 export async function dispatchExecutor(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   initial: Round,
   selection: ExecutorSelection,
   isCurrent: () => boolean,

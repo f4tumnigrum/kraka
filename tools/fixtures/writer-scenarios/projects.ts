@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as v from "valibot";
-import { readManaged, readRound, readThread, type FirstSendStore } from "@kraka/environment";
+import { readManaged, readRound, readThread, type EnvironmentStore } from "@kraka/environment";
 import { faults } from "./faults";
 import type { Scenario } from "./fixture";
 
@@ -13,7 +13,7 @@ export const projects: Scenario = (options) => {
   const { state, adapter } = options;
   const base = faults({ ...options, point: "peer" }).lifecycle;
   const peer = adapter.invoke;
-  let store: FirstSendStore | undefined;
+  let store: EnvironmentStore | undefined;
   adapter.invoke = (async (...args: Parameters<typeof peer>) => {
     const command = args[2];
     if (command.kind === "deliverInput" && store) {

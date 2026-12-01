@@ -1,4 +1,4 @@
-import { WorkspaceMoves, workspaceMoveSchema } from "../worktree-move";
+import { WorkspaceMoves, workspaceMoveSchema } from "../worktree/worktree-move";
 import type { WithServices } from "./types";
 // The schema hook runs before the worktree tables are created, so an older claim table is
 // rebuilt first and the next hook restores its index.

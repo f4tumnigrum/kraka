@@ -5,7 +5,7 @@ import {
   readProject,
   registerProject,
   renameThread,
-  type FirstSendStore,
+  type EnvironmentStore,
   type LocalActor,
 } from "@kraka/environment";
 import { forgeReadOnControl } from "./signed-requests/forge";
@@ -31,7 +31,7 @@ export async function listenBrowserDaemon(stateDir: string, options: BrowserList
       },
     );
     if (hasOwner) {
-      let store: FirstSendStore | undefined;
+      let store: EnvironmentStore | undefined;
       const writer = await startWriter(stateDir, null, {
         accessHost: host,
         ...(binding.tls

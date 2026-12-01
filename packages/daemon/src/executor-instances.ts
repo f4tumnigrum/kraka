@@ -8,7 +8,7 @@ import {
   visibleRegistration,
   WriterExecutorRegistry,
   type FirstSendContext,
-  type FirstSendStore,
+  type EnvironmentStore,
   type ExecutorRegistration,
   type SessionSetup,
 } from "@kraka/environment";
@@ -56,7 +56,7 @@ export class ExecutorInstances {
   readonly login: LoginController;
   private readonly queues = new Map<string, Promise<unknown>>();
   constructor(
-    private store: FirstSendStore,
+    private store: EnvironmentStore,
     families: readonly ExecutorFamily[] = Object.values(registered),
     readonly clock: LoginClock = systemLoginClock,
   ) {

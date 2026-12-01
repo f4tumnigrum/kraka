@@ -46,6 +46,7 @@ const sound: Record<string, string> = {
 };
 
 test("every listed package of this repository passes", async () => {
+  expect(packageLayouts.map((entry) => entry.package)).toEqual(["environment", "protocol"]);
   expect(await checkLayouts(resolve(import.meta.dir, ".."))).toEqual([]);
 });
 

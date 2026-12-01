@@ -13,7 +13,7 @@ import {
   selectHandoff,
   HandoffDeliveries,
   SessionBindings,
-  type FirstSendStore,
+  type EnvironmentStore,
   type LocalActor,
   type ExecutorSession,
 } from "@kraka/environment";
@@ -24,7 +24,7 @@ import type { ExecutorSelection } from "./executor-instances";
  * The stored input receipts that bound the source round in its native history: its own entry and
  * the entry of the round after it. Null when a receipt that is needed was never recorded.
  */
-function forkReceipts(store: FirstSendStore, source: Round, sessionId: string) {
+function forkReceipts(store: EnvironmentStore, source: Round, sessionId: string) {
   const entry = "receipt" in source.attempt.phase ? source.attempt.phase.receipt : null;
   if (!entry || entry.sessionId !== sessionId) return null;
   const later = store.db
@@ -40,7 +40,7 @@ function forkReceipts(store: FirstSendStore, source: Round, sessionId: string) {
   return { entry: entry.itemId, next: null };
 }
 export async function prepareForkSession(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   actor: LocalActor,
   fork: ForkTransfer,
   round: Round,

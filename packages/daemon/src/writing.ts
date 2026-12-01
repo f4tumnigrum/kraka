@@ -1,4 +1,4 @@
-import { WritingOperations, type FirstSendStore, type WritingHost } from "@kraka/environment";
+import { WritingOperations, type EnvironmentStore, type WritingHost } from "@kraka/environment";
 import type { ExecutorInstances } from "./executor-instances";
 
 /** Reads every fact from one lookup of the instance, so a permit and its checks describe the same snapshot. */
@@ -30,8 +30,8 @@ export function writingHost(instances: ExecutorInstances): WritingHost {
     },
   };
 }
-const services = new WeakMap<FirstSendStore, WritingOperations>();
-export function writingOperations(store: FirstSendStore, instances: ExecutorInstances) {
+const services = new WeakMap<EnvironmentStore, WritingOperations>();
+export function writingOperations(store: EnvironmentStore, instances: ExecutorInstances) {
   let service = services.get(store);
   if (!service) {
     service = new WritingOperations(store, writingHost(instances));

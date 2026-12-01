@@ -8,7 +8,7 @@ import {
   ExecutorInstanceIdSchema,
   TodoDecisionSchema,
 } from "@kraka/protocol";
-import type { FirstSendStore } from "@kraka/environment";
+import type { EnvironmentStore } from "@kraka/environment";
 import { parseScenario } from "./scenario";
 export const scenario = parseScenario(
   await Bun.file(join(import.meta.dir, "../../fixtures/scenarios/first-answer-wins.json")).json(),
@@ -57,7 +57,7 @@ export function todoFor(kind: string) {
     state: { kind: "open", route: { ...source, subject: body.kind, requestId: "native-" + kind } },
   });
 }
-export function seedRound(store: FirstSendStore) {
+export function seedRound(store: EnvironmentStore) {
   store.db.transaction(() => {
     store.db.run("INSERT INTO threads VALUES(?,?)", [thread.id, JSON.stringify(thread)]);
     store.db.run("INSERT INTO rounds VALUES(?,?,'person')", [round.id, JSON.stringify(round)]);

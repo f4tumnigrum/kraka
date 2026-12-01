@@ -6,7 +6,7 @@ import {
   savedBinding,
   replaceBinding,
   type RollbackOperationStore,
-  type FirstSendStore,
+  type EnvironmentStore,
 } from "@kraka/environment";
 import type { NativeItemId, PrincipalId } from "@kraka/protocol";
 import { resumeBinding } from "./durable-executor";
@@ -14,7 +14,7 @@ import type { ExecutorInstances } from "./executor-instances";
 import type { openAccessHost } from "./access";
 
 export function rollbackRuntime(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   executors: ExecutorInstances,
   owner: { readonly id: PrincipalId },
   host: Awaited<ReturnType<typeof openAccessHost>>,

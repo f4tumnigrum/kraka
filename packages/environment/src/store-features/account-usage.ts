@@ -1,4 +1,4 @@
-import { AccountUsageStore, accountUsageTables } from "../account-usage";
+import { AccountUsageStore, accountUsageTables } from "../executor/account-usage";
 import type { WithServices } from "./types";
 export const accountUsage: WithServices<{
   accountUsage: AccountUsageStore;

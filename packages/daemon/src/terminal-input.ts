@@ -1,7 +1,7 @@
 import {
   TerminalInputWriter,
   terminalInputJournal,
-  type FirstSendStore,
+  type EnvironmentStore,
   type LiveTerminal,
   type TerminalInputEvent,
   type TerminalInputJournal,
@@ -23,7 +23,7 @@ type Live = LiveTerminal & {
   writer: TerminalInputWriter;
   viewers: Map<SubscriptionId, { peer: FlowPeer; wake: () => void }>;
 };
-const hosts = new WeakMap<FirstSendStore, TerminalInputs>();
+const hosts = new WeakMap<EnvironmentStore, TerminalInputs>();
 const watched = new WeakMap<FlowPeer, TerminalInputs>();
 /** A holder that keeps viewing but may no longer type gives the lease back. */
 export function recheckTerminalControl(
@@ -34,7 +34,7 @@ export function recheckTerminalControl(
 }
 /** A test entry can read each resolved operation here. No connected client can. */
 export const terminalInputObserver: { observe?: (event: TerminalInputEvent) => void } = {};
-export function terminalInputs(store: FirstSendStore) {
+export function terminalInputs(store: EnvironmentStore) {
   let host = hosts.get(store);
   if (!host) {
     host = new TerminalInputs(store);
@@ -48,7 +48,7 @@ class TerminalInputs {
   private readonly live = new Map<TerminalId, Live>();
   /** Viewers that attached while their generation was still starting. */
   private readonly early = new Map<TerminalId, Map<SubscriptionId, () => void>>();
-  constructor(store: FirstSendStore) {
+  constructor(store: EnvironmentStore) {
     this.journal = terminalInputJournal(store);
     terminalSupervisor(store).listeners.add((event) => {
       if (event.kind === "opened") this.open(event);

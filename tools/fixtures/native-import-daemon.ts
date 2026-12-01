@@ -14,7 +14,7 @@ import {
   openReceiptReader,
   registerProject,
   type ExecutorFamily,
-  type FirstSendStore,
+  type EnvironmentStore,
   type LocalActor,
 } from "@kraka/environment";
 import {
@@ -83,7 +83,7 @@ export async function importHarness(
   dir: string,
   projectDirectory: string,
   families: readonly ExecutorFamily[] | undefined,
-  registrations: (store: FirstSendStore) => readonly object[],
+  registrations: (store: EnvironmentStore) => readonly object[],
   replica: { timeline?: boolean } = {},
 ) {
   const clean: (() => Promise<void> | void)[] = [];
@@ -105,7 +105,7 @@ export async function importHarness(
     const arrivals = new Journal<{ key: string; commandId: CommandId }>(),
       commits = new Journal<{ key: string; threadId: ThreadId; version: ObjectVersion }>();
     let gate: Promise<void> | null = null,
-      store!: FirstSendStore,
+      store!: EnvironmentStore,
       projectId!: ProjectId;
     const caches = [0, 1].map(
       (i) => new SqliteThreadCache(join(dir, `replica-${i}.sqlite`), `S40-${i}`),

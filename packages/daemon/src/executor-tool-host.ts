@@ -25,7 +25,7 @@ import {
   type AccessStore,
   type ExecutorSession,
   type ExecutorToolGrant,
-  type FirstSendStore,
+  type EnvironmentStore,
   type LocalActor,
   type OrdinaryStops,
   type ThreadSessionBinding,
@@ -83,7 +83,7 @@ export class ExecutorToolHost {
   private readonly previewCalls = new Map<string, Promise<CommandReceipt>>();
   private readonly unregisterProcesses = new Map<string, () => void>();
   constructor(
-    private readonly store: FirstSendStore,
+    private readonly store: EnvironmentStore,
     private readonly access: AccessStore,
     private readonly executors: ExecutorInstances,
     private readonly stops: OrdinaryStops,

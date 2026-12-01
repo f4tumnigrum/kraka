@@ -10,12 +10,12 @@ import {
   type PrincipalId,
   type ThreadId,
 } from "@kraka/protocol";
-import type { AccessStore, FirstSendStore, OrdinaryStops } from "@kraka/environment";
+import type { AccessStore, EnvironmentStore, OrdinaryStops } from "@kraka/environment";
 
 type Access = Pick<AccessStore, "ceiling">;
 
 /** The principal that bounded the parent when it accepted this child. */
-function launchOwner(store: FirstSendStore, record: DelegatedChildRecord) {
+function launchOwner(store: EnvironmentStore, record: DelegatedChildRecord) {
   const row = store.db
     .query<{ owner: string }, [string, string]>(
       "SELECT owner FROM child_launches WHERE parent=? AND command=?",
@@ -27,7 +27,7 @@ function launchOwner(store: FirstSendStore, record: DelegatedChildRecord) {
 
 /** The mode the parent may still act at on its own thread. An unknown thread or a lost grant leaves none. */
 export function parentAuthority(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   access: Access,
   record: DelegatedChildRecord,
 ): PermissionMode | null {
@@ -49,7 +49,7 @@ export function parentAuthority(
  * parent's authority. Independent roots and results that already completed are left alone.
  */
 export function stopOwnedChildren(options: {
-  store: FirstSendStore;
+  store: EnvironmentStore;
   access: Access;
   stops: OrdinaryStops;
   parent: ThreadId;

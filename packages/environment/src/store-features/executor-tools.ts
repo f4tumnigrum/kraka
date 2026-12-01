@@ -1,4 +1,4 @@
-import { ExecutorTools } from "../executor-tools";
+import { ExecutorTools } from "../executor/executor-tools";
 import type { WithServices } from "./types";
 
 export const executorTools: WithServices<{ executorTools: ExecutorTools }> = {

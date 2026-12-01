@@ -1,6 +1,6 @@
 import { EnvironmentGenerationSchema } from "@kraka/protocol";
 import * as v from "valibot";
-import { DevelopmentPreviews } from "../development-preview";
+import { DevelopmentPreviews } from "../preview/development-preview";
 import type { WithServices } from "./types";
 
 export const developmentPreviews: WithServices<{ developmentPreviews: DevelopmentPreviews }> = {

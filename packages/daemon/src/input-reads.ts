@@ -1,4 +1,9 @@
-import { type FirstSendStore, inputHistory, readThread, type LocalActor } from "@kraka/environment";
+import {
+  type EnvironmentStore,
+  inputHistory,
+  readThread,
+  type LocalActor,
+} from "@kraka/environment";
 import {
   type CommandReceipt,
   type SignedRequest,
@@ -29,7 +34,7 @@ type Subscription = {
   cursor: SyncCursor | null;
   pageSaved: boolean;
 };
-export function inputReads(store: FirstSendStore, actor: LocalActor) {
+export function inputReads(store: EnvironmentStore, actor: LocalActor) {
   const clients = new Map<Socket, Map<string, Subscription>>();
   function snapshot(threadId: ThreadId, minor: number) {
     const history = inputHistory(store, threadId);

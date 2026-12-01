@@ -1,4 +1,4 @@
-import type { NativeImportHooks } from "../native-session-import";
+import type { NativeImportHooks } from "../session/native-session-import";
 import type { StoreFeature } from "./types";
 export const nativeImports = {
   services: {

@@ -42,7 +42,7 @@ import {
   type LocalActor,
   readProject,
   readThread,
-  type FirstSendStore,
+  type EnvironmentStore,
 } from "@kraka/environment";
 import { ThreadSubscriptions } from "./thread-subscriptions";
 import { AttachmentTransfers } from "./attachment-transfers";
@@ -52,7 +52,7 @@ import type { SocketApplication } from "./flow-socket";
 
 export type FixtureThreadCommand = (
   request: SignedRequest,
-  store: FirstSendStore,
+  store: EnvironmentStore,
 ) => CommandReceipt | null;
 export type SettingIngress =
   | Extract<SignedRequest, { method: "settings.read" }>
@@ -64,7 +64,7 @@ export type FixtureSettingReply = (
 type Access = Awaited<ReturnType<typeof openAccessHost>>;
 type WorkspaceTarget = v.InferOutput<typeof WorkspaceTargetSchema>;
 export async function threadConnection(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   host: Access,
   nonce: string,
   schedule: (threadId: ThreadId, commandId: CommandId) => void,
