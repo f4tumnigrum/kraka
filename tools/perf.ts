@@ -15,6 +15,7 @@ import {
   type Unit,
 } from "./perf-catalog";
 import { type DependencyObservation, productionClosure } from "./perf-dependencies";
+import { perfSourcePresent } from "./perf-sources";
 
 type Role = "baseline" | "candidate";
 type Counts = Record<string, number>;
@@ -372,15 +373,15 @@ export async function prepareBudget(root: string, role: Role) {
   }
   let stub = false,
     replayAttempted = false;
-  const inputEndpoint = await Bun.file(
-    join(root, "packages/environment/src/input-command.ts"),
-  ).exists();
+  const inputEndpoint = await perfSourcePresent(root, "inputCommand", "P10 first send");
   let capability: Promise<string> | undefined;
   const commandSurface = () => (capability ??= checkCommandSurface(root));
-  const durable = await Bun.file(join(root, "packages/daemon/src/first-send.ts")).exists();
-  const subscriptions = await Bun.file(
-    join(root, "packages/daemon/src/thread-connection.ts"),
-  ).exists();
+  const durable = await perfSourcePresent(root, "durableWriter", "durable first send");
+  const subscriptions = await perfSourcePresent(
+    root,
+    "threadSubscriptions",
+    "P3 and P4 thread resume",
+  );
   return async (
     workload: Workload,
     nextBlock: () => Promise<void> = async () => {},
@@ -431,7 +432,7 @@ export async function prepareBudget(root: string, role: Role) {
           "Ten tool detail downloads, each containing 20,000,000 output bytes, with signed same-socket renames every 20 ms";
         base.endpoint = "tool.readActivity";
         base.thresholds = base.thresholds.filter((t) => t.series === "download");
-        if (!(await Bun.file(join(root, "packages/protocol/src/tool-activity.ts")).exists())) {
+        if (!(await perfSourcePresent(root, "toolActivity", "tool.readActivity"))) {
           if (role === "candidate") throw Error("Missing tool.readActivity");
           report = unavailable(base, "Parent lacks the versioned tool.readActivity endpoint");
         } else {
@@ -447,7 +448,7 @@ export async function prepareBudget(root: string, role: Role) {
         ];
         if (
           role === "baseline" &&
-          !(await Bun.file(join(root, "packages/environment/src/capture-boundary.ts")).exists())
+          !(await perfSourcePresent(root, "captureBoundary", "capture.recovery"))
         )
           report = unavailable(base, "Parent lacks the sealed round capture workload");
         else {
@@ -471,7 +472,7 @@ export async function prepareBudget(root: string, role: Role) {
         base.thresholds = [{ series: "codexRecovery", unit: "ms", statistic: "each", limit: 2000 }];
         if (
           role === "baseline" &&
-          !(await Bun.file(join(root, "packages/environment/src/codex-bindings.ts")).exists())
+          !(await perfSourcePresent(root, "codexBindings", "codex.recovery"))
         )
           report = unavailable(
             base,
@@ -494,7 +495,7 @@ export async function prepareBudget(root: string, role: Role) {
               : "TLS daemon spawn through protected enrollment and first signed acceptance";
         if (
           role === "baseline" &&
-          !(await Bun.file(join(root, "packages/daemon/src/browser-daemon.ts")).exists())
+          !(await perfSourcePresent(root, "browserDaemon", "browserTLS"))
         ) {
           const diagnostic = Bun.spawnSync(
             [
@@ -525,7 +526,7 @@ export async function prepareBudget(root: string, role: Role) {
         base.thresholds = [{ series: "claimRecovery", unit: "ms", statistic: "each", limit: 2000 }];
         if (
           role === "baseline" &&
-          !(await Bun.file(join(root, "packages/environment/src/worktree-prepare.ts")).exists())
+          !(await perfSourcePresent(root, "worktreePrepare", "worktree.recovery"))
         ) {
           report = unavailable(base, "Parent lacks managed worktree recovery");
         } else {
@@ -565,16 +566,13 @@ export async function prepareBudget(root: string, role: Role) {
           }
           report = measured(base, { fresh: 10, reused: 10 });
         }
-      } else if (
-        metric === "P5" &&
-        (await Bun.file(join(root, "packages/environment/src/list-pass.ts")).exists())
-      ) {
+      } else if (metric === "P5" && (await perfSourcePresent(root, "listPass", "P5 thread list"))) {
         const { measureThreadList } = await import("./measure-thread-list");
         report = measured(base, await measureThreadList(base, root, nextBlock));
       } else if (
         metric === "P4" &&
         role === "baseline" &&
-        !(await Bun.file(join(root, "packages/client-runtime/hosts/sqlite.ts")).exists())
+        !(await perfSourcePresent(root, "localInputs", "P4 profile reopen"))
       ) {
         report = unavailable(base, "Parent lacks the persistent outbox profile reopen workload");
       } else if ((metric === "P3" || metric === "P4") && subscriptions) {
@@ -587,7 +585,7 @@ export async function prepareBudget(root: string, role: Role) {
         durable &&
         role === "baseline" &&
         (metric === "P1" || metric === "P2") &&
-        !(await Bun.file(join(root, "packages/daemon/src/codex-instances.ts")).exists())
+        !(await perfSourcePresent(root, "codexInstances", "P1 and P2 Codex stdio profile"))
       ) {
         const daemon = await Bun.file(join(root, "packages/daemon/src/index.ts")).text();
         if (!daemon.includes("createReplayAdapter") || daemon.includes("createCodexAdapter"))
@@ -623,7 +621,7 @@ export async function prepareBudget(root: string, role: Role) {
           stub = true;
       } else if (
         metric === "P11" &&
-        (await Bun.file(join(root, "packages/daemon/src/flow-socket.ts")).exists())
+        (await perfSourcePresent(root, "flowSocket", "P11 flow-controlled transfer"))
       ) {
         const { sampleTransfers } = await import("./stream-flow-bench");
         base.expected = {
