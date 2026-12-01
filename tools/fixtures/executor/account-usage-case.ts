@@ -18,17 +18,21 @@ import { seedGit } from "../shared/seed-git";
 
 export async function usageBinaries(dir: string) {
   if (Bun.version !== "1.4.5") throw Error("S42 requires Bun 1.4.5");
-  async function compile(name: string) {
+  async function compile(name: string, source: string) {
     const path = join(dir, name + (process.platform === "win32" ? ".exe" : ""));
-    const p = Bun.spawn(
-      [process.execPath, "build", "--compile", "tools/fixtures/" + name + ".ts", "--outfile", path],
-      { cwd: productRoot, stdout: "ignore", stderr: "pipe" },
-    );
+    const p = Bun.spawn([process.execPath, "build", "--compile", source, "--outfile", path], {
+      cwd: productRoot,
+      stdout: "ignore",
+      stderr: "pipe",
+    });
     const [code, err] = await Promise.all([p.exited, new Response(p.stderr).text()]);
     if (code !== 0) throw Error(err);
     return path;
   }
-  return { peer: await compile("codex-usage-peer"), daemon: await compile("account-usage-daemon") };
+  return {
+    peer: await compile("codex-usage-peer", join(import.meta.dir, "../codex/codex-usage-peer.ts")),
+    daemon: await compile("account-usage-daemon", join(import.meta.dir, "account-usage-daemon.ts")),
+  };
 }
 const callSchema = v.object({
   account: v.string(),
