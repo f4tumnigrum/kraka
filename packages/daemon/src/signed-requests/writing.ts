@@ -1,5 +1,5 @@
 import type { AuthorizationTarget } from "@kraka/protocol";
-import { writingOperations } from "../writing";
+import { writingOperations } from "../executor/writing";
 import type { Handler } from "./context";
 
 export const writing: Handler<"writing.generate"> = (req, c) => {

@@ -7,7 +7,7 @@ import {
   type SearchPage,
   type SearchQuery,
 } from "@kraka/protocol";
-import { linkThreadPull, refreshThreadPullLink, type FirstSendStore } from "@kraka/environment";
+import { linkThreadPull, refreshThreadPullLink, type EnvironmentStore } from "@kraka/environment";
 
 /** Controls the coordinator sends over the writer's private channel. None is a signed request. */
 export const searchControl = v.variant("kind", [
@@ -57,7 +57,7 @@ export type CompletedSearchPage = {
 export type IndexCoverage = { covered: string; head: string; hold: string | null };
 
 /** Registers the page listener when the store opens, before any seeded mutation. */
-export function serveSearchControls(store: FirstSendStore) {
+export function serveSearchControls(store: EnvironmentStore) {
   const search = store.services.search;
   let pages: CompletedSearchPage[] = [];
   search.observer = (event) => {

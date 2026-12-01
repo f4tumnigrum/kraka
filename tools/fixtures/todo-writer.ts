@@ -9,8 +9,8 @@ import {
   CommandIdSchema,
   PrincipalIdSchema,
 } from "@kraka/protocol";
-import { readReceipt, type FirstSendStore } from "@kraka/environment";
-import { startWriter } from "../../packages/daemon/src/first-send";
+import { readReceipt, type EnvironmentStore } from "@kraka/environment";
+import { startWriter } from "@kraka/daemon/testing";
 import { seedRound, round, todoFor, choices, native } from "./todo";
 import { terminate } from "./replay-process";
 
@@ -41,7 +41,7 @@ if (mode === "peer") {
   });
   emit({ event: "offered", todo });
 } else {
-  let store: FirstSendStore;
+  let store: EnvironmentStore;
   const pending: { id: string; proceed: () => void }[] = [];
   let stopPeer: () => Promise<void> = async () => {},
     acknowledge = () => {};

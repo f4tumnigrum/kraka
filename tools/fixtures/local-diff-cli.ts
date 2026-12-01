@@ -8,7 +8,7 @@ import {
   SubscriptionIdSchema,
 } from "@kraka/protocol";
 import { signP256 } from "@kraka/protocol/web-crypto";
-import { connectGitClient } from "../../packages/cli-client/src/git-client";
+import { connectGitClient } from "@kraka/cli-client";
 import type { FixtureCredentials } from "./local-diff-browser";
 import { Journal } from "./route-network";
 import { terminate } from "./replay-process";

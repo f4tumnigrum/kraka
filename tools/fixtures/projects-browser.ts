@@ -1,6 +1,6 @@
 import { isSettledProjectCreation, type ProjectCreation } from "@kraka/protocol";
 import { signP256 } from "@kraka/protocol/web-crypto";
-import { connectGitClient } from "../../packages/cli-client/src/git-client";
+import { connectGitClient } from "@kraka/cli-client/testing";
 import type { FixtureCredentials } from "./local-diff-browser";
 
 type Client = Awaited<ReturnType<typeof connectGitClient>>;

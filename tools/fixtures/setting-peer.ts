@@ -8,10 +8,10 @@ import {
   SettingWriteSchema,
   type CommandReceipt,
 } from "@kraka/protocol";
-import { settingCommand, type FirstSendStore } from "@kraka/environment";
-import type { FixtureSettingReply } from "../../packages/daemon/src/thread-connection";
+import { settingCommand, type EnvironmentStore } from "@kraka/environment";
+import type { FixtureSettingReply } from "@kraka/daemon/testing";
 
-export function settingPeer(state: string, getStore: () => FirstSendStore): FixtureSettingReply {
+export function settingPeer(state: string, getStore: () => EnvironmentStore): FixtureSettingReply {
   return (req, execute) => {
     const mode = v.parse(
       v.picklist(["current", "legacy", "oldValue", "bare", "locked", "drop"]),

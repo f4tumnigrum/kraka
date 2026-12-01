@@ -17,9 +17,9 @@ import {
   newTaskDefault,
   newTaskRead,
   type SettingsPeer,
-} from "../../packages/client-runtime/src";
-import { sendFirstTask } from "../../packages/cli-client/src/first-send";
-import { SqliteSettingsStorage } from "../../packages/cli-client/src/settings";
+} from "@kraka/client-runtime";
+import { sendFirstTask } from "@kraka/cli-client";
+import { SqliteSettingsStorage } from "@kraka/cli-client";
 import { accepted } from "../fixtures/first-send";
 import { fixtureSigner } from "../fixtures/first-send-client";
 import { peer } from "../fixtures/isolated-start";

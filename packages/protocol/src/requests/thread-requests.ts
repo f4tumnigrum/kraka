@@ -1,0 +1,338 @@
+import * as v from "valibot";
+import { PermissionModeSchema } from "../access";
+import { UsageReadSchema } from "../account-usage";
+import {
+  AttentionFactsSchema,
+  AttentionHistoryResultSchema,
+  AttentionObjectResultSchema,
+  AttentionReadSchema,
+} from "../attention";
+import { safeCounter } from "../common-fields";
+import { ContextOperationReceiptSchema } from "../context-operations";
+import {
+  CheckoutResultSchema,
+  ChildLaunchSchema,
+  ChildModelSchema,
+  ChildReceiptSchema,
+  ChildResultTransferSchema,
+  ChildStatusSchema,
+} from "../executor-tools";
+import { TextReturnResultSchema } from "../handoffs";
+import {
+  AttemptIdSchema,
+  ChildTaskIdSchema,
+  CommandIdSchema,
+  DeliveryIdSchema,
+  ExecutorInstanceIdSchema,
+  HistoryAnchorIdSchema,
+  MessageIdSchema,
+  ObjectVersionSchema,
+  ProjectIdSchema,
+  RoundIdSchema,
+  SubscriptionIdSchema,
+  SyncCursorSchema,
+  ThreadIdSchema,
+  WorktreeGenerationSchema,
+  WorktreeIdSchema,
+} from "../ids";
+import { InputContentSchema } from "../input-content";
+import {
+  SessionBindingSchema,
+  SessionPreviewIdSchema,
+  sessionResults,
+} from "../session-transitions";
+import {
+  EarlierSettledPageSchema,
+  EarlierSettledRequestSchema,
+  ThreadChangeSchema,
+  ThreadSummarySchema,
+} from "../thread-list";
+import { ThreadPageRequestSchema, ThreadPageSchema } from "../thread-pages";
+import {
+  SearchLocateRequestSchema,
+  SearchLocationSchema,
+  SearchPageSchema,
+  SearchRequestSchema,
+} from "../thread-search";
+import {
+  WorkflowActivityResultSchema,
+  WorkflowReadSchema,
+  WorkflowStopResultSchema,
+  WorkflowTargetSchema,
+} from "../workflows";
+import {
+  WorkspaceMoveReadSchema,
+  WorkspaceMoveRequestSchema,
+  WorkspaceMoveSchema,
+} from "../workspace-moves";
+import { WorktreeCleanupSchema } from "../worktrees";
+import { WritingGenerateSchema, WritingResultSchema } from "../writing";
+import { type RequestMethodDefinition, defineRequestMethod } from "./define";
+
+const ThreadStartPayloadSchema = v.strictObject({
+  projectId: ProjectIdSchema,
+  worktreeId: v.nullable(WorktreeIdSchema),
+  requestedMode: v.optional(PermissionModeSchema),
+  instanceId: v.optional(ExecutorInstanceIdSchema),
+  permission: v.optional(PermissionModeSchema),
+  model: v.optional(ChildModelSchema),
+  content: InputContentSchema,
+});
+
+export const parent = { threadId: ThreadIdSchema };
+
+const childTask = { ...parent, taskId: ChildTaskIdSchema };
+
+export const threadMethods = {
+  readEarlierSettled: defineRequestMethod(
+    "thread.readEarlierSettled",
+    "thread.view",
+    "authorizationTarget",
+    EarlierSettledRequestSchema,
+  ),
+  readThreadPage: defineRequestMethod(
+    "thread.readPage",
+    "thread.view",
+    "authorizationTarget",
+    ThreadPageRequestSchema,
+  ),
+  searchThreads: defineRequestMethod(
+    "thread.search",
+    "thread.view",
+    "authorizationTarget",
+    SearchRequestSchema,
+  ),
+  locateSearchHit: defineRequestMethod(
+    "thread.locateHit",
+    "thread.view",
+    "thread",
+    SearchLocateRequestSchema,
+  ),
+  changeThreadLifecycle: defineRequestMethod(
+    "thread.changeLifecycle",
+    "thread.send",
+    "thread",
+    v.strictObject({ ...parent, baseVersion: ObjectVersionSchema, change: ThreadChangeSchema }),
+  ),
+  previewSession: defineRequestMethod(
+    "thread.previewSession",
+    "thread.view",
+    "thread",
+    v.strictObject({
+      threadId: ThreadIdSchema,
+      sourceRoundId: v.nullable(RoundIdSchema),
+      targetInstanceId: ExecutorInstanceIdSchema,
+      model: ChildModelSchema,
+      proposedInput: InputContentSchema,
+      expectedBinding: v.nullable(SessionBindingSchema),
+    }),
+  ),
+  switchSession: defineRequestMethod(
+    "thread.switchSession",
+    "thread.send",
+    "thread",
+    v.strictObject({ previewId: SessionPreviewIdSchema }),
+  ),
+  readSessionTransition: defineRequestMethod(
+    "thread.readSessionTransition",
+    "thread.view",
+    "thread",
+    v.strictObject({ threadId: ThreadIdSchema, operationId: CommandIdSchema }),
+  ),
+  forkThread: defineRequestMethod(
+    "thread.fork",
+    "thread.send",
+    "thread",
+    v.strictObject({ sourceThreadId: ThreadIdSchema, sourceRoundId: RoundIdSchema }),
+  ),
+  readRelationships: defineRequestMethod(
+    "thread.readRelationships",
+    "thread.view",
+    "thread",
+    v.strictObject({ threadId: ThreadIdSchema }),
+  ),
+  compactThread: defineRequestMethod(
+    "thread.compact",
+    "thread.send",
+    "thread",
+    v.strictObject({ threadId: ThreadIdSchema, instructions: v.nullable(v.string()) }),
+  ),
+  clearThread: defineRequestMethod(
+    "thread.clear",
+    "thread.send",
+    "thread",
+    v.strictObject({ threadId: ThreadIdSchema }),
+  ),
+  inspectCheckout: defineRequestMethod(
+    "thread.inspectCheckout",
+    "thread.view",
+    "thread",
+    v.strictObject(parent),
+  ),
+  moveCheckout: defineRequestMethod(
+    "thread.moveCheckout",
+    "workspace.change",
+    "thread",
+    WorkspaceMoveRequestSchema,
+    ["thread.view"],
+  ),
+  readCheckoutMove: defineRequestMethod(
+    "thread.readCheckoutMove",
+    "thread.view",
+    "thread",
+    WorkspaceMoveReadSchema,
+  ),
+  launchChildren: defineRequestMethod(
+    "thread.launchChildren",
+    "thread.send",
+    "thread",
+    v.strictObject({
+      ...parent,
+      mode: v.picklist(["topLevel", "delegate"]),
+      items: v.tupleWithRest([ChildLaunchSchema], ChildLaunchSchema),
+    }),
+  ),
+  readChild: defineRequestMethod(
+    "thread.readChild",
+    "thread.view",
+    "thread",
+    v.strictObject({ ...childTask, waitMs: v.pipe(safeCounter, v.maxValue(45000)) }),
+  ),
+  cancelChild: defineRequestMethod(
+    "thread.cancelChild",
+    "thread.send",
+    "thread",
+    v.strictObject(childTask),
+  ),
+  stopWorkflow: defineRequestMethod(
+    "thread.stopWorkflow",
+    "thread.send",
+    "thread",
+    WorkflowTargetSchema,
+  ),
+  readWorkflows: defineRequestMethod(
+    "thread.readWorkflows",
+    "thread.view",
+    "thread",
+    WorkflowReadSchema,
+  ),
+  readAttention: defineRequestMethod(
+    "attention.read",
+    "thread.view",
+    "thread",
+    AttentionReadSchema,
+  ),
+  readUsage: defineRequestMethod(
+    "thread.readUsage",
+    "thread.view",
+    "thread",
+    v.strictObject({ threadId: ThreadIdSchema }),
+  ),
+  generateWriting: defineRequestMethod(
+    "writing.generate",
+    "thread.send",
+    "project",
+    v.pipe(
+      WritingGenerateSchema,
+      v.description(
+        "Requires thread.send on the named thread, or on the project when no thread is named. A purpose with no selected model is rejected with invalidState.",
+      ),
+    ),
+  ),
+  deleteThread: defineRequestMethod(
+    "thread.delete",
+    "thread.send",
+    "thread",
+    v.strictObject({ threadId: ThreadIdSchema, baseVersion: ObjectVersionSchema }),
+  ),
+  renameThread: defineRequestMethod(
+    "thread.rename",
+    "thread.send",
+    "thread",
+    v.strictObject({ threadId: ThreadIdSchema, title: v.pipe(v.string(), v.minLength(1)) }),
+  ),
+  startThread: defineRequestMethod(
+    "thread.start",
+    "thread.send",
+    "project",
+    ThreadStartPayloadSchema,
+  ),
+  markThreadRead: defineRequestMethod(
+    "thread.markRead",
+    "thread.view",
+    "thread",
+    v.strictObject({
+      threadId: ThreadIdSchema,
+      subscriptionId: SubscriptionIdSchema,
+      cursor: SyncCursorSchema,
+    }),
+  ),
+  readHistoryPage: defineRequestMethod(
+    "thread.readHistory",
+    "thread.view",
+    "thread",
+    v.strictObject({
+      threadId: ThreadIdSchema,
+      anchor: v.nullable(HistoryAnchorIdSchema),
+      streamId: v.pipe(v.number(), v.safeInteger(), v.minValue(1), v.maxValue(2_147_483_647)),
+    }),
+  ),
+} as const satisfies Readonly<Record<string, RequestMethodDefinition>>;
+
+export const threadRequestResults = [
+  UsageReadSchema,
+  ...sessionResults,
+  ContextOperationReceiptSchema,
+  v.strictObject({
+    kind: v.literal("threadRenamed"),
+    threadId: ThreadIdSchema,
+    version: ObjectVersionSchema,
+  }),
+  TextReturnResultSchema,
+  WritingResultSchema,
+  v.strictObject({ kind: v.literal("earlierSettled"), page: EarlierSettledPageSchema }),
+  v.strictObject({ kind: v.literal("threadPage"), page: ThreadPageSchema }),
+  v.strictObject({ kind: v.literal("threadSearch"), page: SearchPageSchema }),
+  v.strictObject({ kind: v.literal("threadHitLocated"), location: SearchLocationSchema }),
+  v.strictObject({ kind: v.literal("threadChanged"), summary: ThreadSummarySchema }),
+  v.strictObject({ kind: v.literal("checkoutObserved"), checkout: CheckoutResultSchema }),
+  v.strictObject({ kind: v.literal("workspaceMove"), move: WorkspaceMoveSchema }),
+  v.strictObject({ kind: v.literal("childrenAccepted"), items: v.array(ChildReceiptSchema) }),
+  v.strictObject({ kind: v.literal("childStatus"), child: ChildStatusSchema }),
+  v.strictObject({ kind: v.literal("childResultTransfer"), transfer: ChildResultTransferSchema }),
+  WorkflowStopResultSchema,
+  WorkflowActivityResultSchema,
+  v.strictObject({
+    kind: v.literal("threadDeleted"),
+    threadId: ThreadIdSchema,
+    version: ObjectVersionSchema,
+    deletedAt: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
+    /** Rounds that never reached an executor end here. */
+    cancelledRounds: v.array(RoundIdSchema),
+    /** Rounds an executor may still be running. Each settles through its own stop. */
+    stoppingRounds: v.array(RoundIdSchema),
+    /** Cleanup of a released checkout settles separately. Read it with worktree.inspect. */
+    worktree: v.nullable(
+      v.strictObject({
+        worktreeId: WorktreeIdSchema,
+        generation: WorktreeGenerationSchema,
+        cleanup: WorktreeCleanupSchema,
+      }),
+    ),
+  }),
+  AttentionHistoryResultSchema,
+  AttentionObjectResultSchema,
+  v.strictObject({ kind: v.literal("attentionFacts"), facts: AttentionFactsSchema }),
+  v.strictObject({
+    kind: v.literal("threadStarted"),
+    threadId: ThreadIdSchema,
+    messageId: MessageIdSchema,
+    roundId: RoundIdSchema,
+    attemptId: AttemptIdSchema,
+    deliveryId: DeliveryIdSchema,
+  }),
+  v.strictObject({
+    kind: v.literal("historyReadStarted"),
+    streamId: v.pipe(v.number(), v.safeInteger(), v.minValue(1), v.maxValue(2_147_483_647)),
+  }),
+] as const;

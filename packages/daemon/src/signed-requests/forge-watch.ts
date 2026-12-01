@@ -1,5 +1,5 @@
 import type { CommandReceipt, RequestResult, SignedRequest } from "@kraka/protocol";
-import type { FirstSendStore, LocalActor, WatchRecord } from "@kraka/environment";
+import type { EnvironmentStore, LocalActor, WatchRecord } from "@kraka/environment";
 import type { Handler } from "./context";
 
 export const forgeWatchMethods = [
@@ -25,7 +25,7 @@ export const forgeWatchThread = (request: ForgeWatchRequest) =>
  * thread. `owner` is whose authority a new watch keeps, `author` who its messages are from.
  */
 export async function forgeWatchCall(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   actor: LocalActor,
   request: ForgeWatchRequest,
   by: { owner: WatchRecord["owner"]; author: WatchRecord["author"]; conflicts: boolean },

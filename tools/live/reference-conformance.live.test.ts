@@ -220,7 +220,7 @@ async function checkStaleReference(dir: string) {
   }
   const check = () => run(dir, "run", "protocol:reference:check");
   expect((await check()).code).toBe(0);
-  const source = join(dir, protocol, "src/replay.ts");
+  const source = join(dir, protocol, "src/wire/replay.ts");
   const original = await readFile(source, "utf8");
   await writeFile(
     source,

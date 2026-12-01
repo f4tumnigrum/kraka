@@ -1,5 +1,5 @@
 import * as registry from "./registry";
-import type { FirstSendStore } from "@kraka/environment";
+import type { EnvironmentStore } from "@kraka/environment";
 import type { RecoveryContext } from "./types";
 
 const features = Object.values(registry);
@@ -10,8 +10,8 @@ type Keys<T> = T extends object ? keyof T : never;
 type Services = { readonly [K in Keys<Parts>]: Extract<Parts, Record<K, unknown>>[K] };
 
 export function openWriterServices(
-  store: FirstSendStore,
-  clock?: import("../instance-login").LoginClock,
+  store: EnvironmentStore,
+  clock?: import("../executor/instance-login").LoginClock,
   families?: readonly import("@kraka/environment").ExecutorFamily[],
   stopClock?: import("@kraka/environment").StopClock,
 ) {
@@ -20,7 +20,7 @@ export function openWriterServices(
     if ("open" in feature) {
       // Each feature takes the leading arguments it needs.
       const open: (
-        ...args: [FirstSendStore, typeof clock, typeof families, typeof stopClock]
+        ...args: [EnvironmentStore, typeof clock, typeof families, typeof stopClock]
       ) => Opened = feature.open;
       opened.push(open(store, clock, families, stopClock));
     }
@@ -44,6 +44,6 @@ export function registerRecovery(context: RecoveryContext) {
     for (const run of afterReady) run();
   };
 }
-export function draining(store: FirstSendStore) {
+export function draining(store: EnvironmentStore) {
   return features.flatMap<Promise<unknown>>((f) => ("draining" in f ? [...f.draining(store)] : []));
 }

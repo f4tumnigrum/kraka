@@ -8,7 +8,7 @@ import {
   WorkspaceTargetSchema,
   type SignedRequest,
 } from "@kraka/protocol";
-import { connectCommands } from "../../packages/cli-client/src/first-send";
+import { connectCommands } from "@kraka/cli-client";
 const config = v.object({
   environmentId: v.string(),
   instanceId: v.string(),

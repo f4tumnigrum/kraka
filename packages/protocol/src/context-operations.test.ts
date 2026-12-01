@@ -1,11 +1,8 @@
 import { expect, test } from "bun:test";
 import * as v from "valibot";
-import {
-  ContextOperationReceiptSchema,
-  ObjectChangeSchema,
-  REQUEST_METHODS,
-  SignedRequestSchema,
-} from "./index";
+import { ContextOperationReceiptSchema } from "./context-operations";
+import { REQUEST_METHODS, SignedRequestSchema } from "./requests/request-methods";
+import { ObjectChangeSchema } from "./wire/transport";
 
 const envelope = {
   kind: "signedRequest",

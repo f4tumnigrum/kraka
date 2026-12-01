@@ -21,11 +21,7 @@ import {
   type AccessChangeSchema,
 } from "@kraka/protocol";
 import { verifyP256 } from "@kraka/protocol/web-crypto";
-import {
-  pairingDisplay,
-  pairingConnection,
-  openDeviceCredentials,
-} from "../../packages/cli-client/src";
+import { pairingDisplay, pairingConnection, openDeviceCredentials } from "@kraka/cli-client";
 import { withState, within, removeFixtureState } from "../fixtures/replay-process";
 import {
   startPairedProject,

@@ -3,7 +3,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as v from "valibot";
-import { registerProject, type FirstSendStore, type LocalActor } from "@kraka/environment";
+import { registerProject, type EnvironmentStore, type LocalActor } from "@kraka/environment";
 import {
   CommandIdSchema,
   ExecutorInstanceIdSchema,
@@ -16,8 +16,8 @@ import {
   type SignedRequest,
   type ThreadId,
 } from "@kraka/protocol";
-import { SqliteThreadCache } from "../../packages/cli-client/src/thread-cache";
-import { startWriter } from "../../packages/daemon/src/first-send";
+import { SqliteThreadCache } from "@kraka/cli-client";
+import { startWriter } from "@kraka/daemon/testing";
 import { acpProfiles, type AcpProfile } from "./acp-profiles";
 import { accepted, configureLocalOwner } from "./first-send";
 import { startPairedProject } from "./paired-project";
@@ -103,7 +103,7 @@ export async function openAcpSessionActions(peer: string) {
     const commits = new Journal<{ deliveryId: DeliveryId }>();
     let release: (() => void) | null = null;
     let gate: Promise<void> | null = null,
-      store!: FirstSendStore,
+      store!: EnvironmentStore,
       projectId!: ProjectId;
     const caches = [0, 1].map(
       (i) => new SqliteThreadCache(join(dir, `replica-${i}.sqlite`), `S47-${i}`),

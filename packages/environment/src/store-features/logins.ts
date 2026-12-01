@@ -1,5 +1,5 @@
-import { WriterExecutorRegistry } from "../executor-registry";
-import { InstanceLogins, loginTable } from "../instance-login";
+import { WriterExecutorRegistry } from "../executor/executor-registry";
+import { InstanceLogins, loginTable } from "../executor/instance-login";
 import type { WithServices } from "./types";
 export const logins: WithServices<{ logins: InstanceLogins }> = {
   initialize: {

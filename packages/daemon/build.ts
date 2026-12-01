@@ -1,6 +1,9 @@
 import { join } from "node:path";
-import { browserAssets } from "./src/browser-listener";
+import { browserAssets } from "./src/connection/browser-listener";
 import manifest from "./package.json";
+
+/** The version of the daemon package, which a release is built and named with. */
+export const daemonVersion: string = manifest.version;
 
 export async function compileDaemon(
   outfile: string,
@@ -23,4 +26,4 @@ export async function compileDaemon(
   if (!result.success) throw new AggregateError(result.logs, "Daemon build failed");
 }
 if (import.meta.main)
-  await compileDaemon(join(import.meta.dir, "../../.build/kraka"), manifest.version);
+  await compileDaemon(join(import.meta.dir, "../../.build/kraka"), daemonVersion);

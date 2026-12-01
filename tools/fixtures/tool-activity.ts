@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import { TimelineItemIdSchema, type ThreadId, type ToolActivityHistoryItem } from "@kraka/protocol";
-import type { ToolActivityView } from "../../packages/client-runtime/src";
+import type { ToolActivityView } from "@kraka/client-runtime";
 import type { connectReplica } from "./thread-resume";
 import { Journal } from "./route-network";
 import { within } from "./replay-process";

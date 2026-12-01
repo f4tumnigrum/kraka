@@ -4,7 +4,7 @@ import * as v from "valibot";
 import { expect } from "bun:test";
 import { InstancePublicationSchema, confirmWriter, openReceiptReader } from "@kraka/environment";
 import { ProjectIdSchema, type CommandId } from "@kraka/protocol";
-import { SqliteThreadCache } from "../../packages/cli-client/src/thread-cache";
+import { SqliteThreadCache } from "@kraka/cli-client";
 import { loginPeer, type Profile } from "./login-control";
 import { accepted, configureLocalOwner } from "./first-send";
 import { commandId, startPairedProject, type Client } from "./paired-project";

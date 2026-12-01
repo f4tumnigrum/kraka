@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import { BUSINESS_WEBSOCKET_PATH } from "./routes";
-import { ConnectionChallengeSchema } from "./requests";
+import { ConnectionChallengeSchema } from "./handshake";
 
 /** The host supplies its WHATWG URL parser. No DNS lookup participates in origin comparisons. */
 export type OriginParser = new (

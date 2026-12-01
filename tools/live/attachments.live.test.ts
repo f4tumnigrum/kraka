@@ -17,10 +17,10 @@ import {
   SubscriptionIdSchema,
 } from "@kraka/protocol";
 import { readThread } from "@kraka/environment";
-import { ThreadReplica } from "../../packages/client-runtime/src/thread-replica";
+import { ThreadReplica } from "@kraka/client-runtime";
 import { accepted } from "../fixtures/first-send";
-import { openLocalInputs } from "../../packages/client-runtime/hosts/sqlite";
-import type { OutboxConnection } from "../../packages/client-runtime/src/outbox";
+import { openLocalInputs } from "@kraka/client-runtime/sqlite";
+import type { OutboxConnection } from "@kraka/client-runtime";
 import { id, toolScenario, type ToolScenario } from "../fixtures/executor-tools-scenario";
 import { removeFixtureState } from "../fixtures/replay-process";
 import { settled } from "../fixtures/settled";

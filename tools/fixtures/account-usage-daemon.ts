@@ -6,7 +6,7 @@ import {
   runWorktreeWorker,
   WriterExecutorRegistry,
 } from "@kraka/environment";
-import { startWriter } from "../../packages/daemon/src/first-send";
+import { startWriter } from "@kraka/daemon/testing";
 import { CaseQuotaClock } from "./quota-clock";
 
 const state = process.argv[2];

@@ -1,6 +1,6 @@
 import { readFileSync, existsSync, appendFileSync } from "node:fs";
 import { join } from "node:path";
-import { startWriter } from "../../packages/daemon/src/first-send";
+import { startWriter } from "@kraka/daemon/testing";
 import { CredentialBindingSchema, ExecutorInstanceIdSchema } from "@kraka/protocol";
 import * as v from "valibot";
 import { fixtureActor } from "./first-send-client";

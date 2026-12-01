@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import compactSample from "../../fixtures/executors/acp/compact.jsonl" with { type: "text" };
-import { parseExecutorSample } from "../../packages/adapter-replay/src/recording";
+import { parseExecutorSample } from "@kraka/adapter-replay";
 import { Journal } from "./route-network";
 
 /**

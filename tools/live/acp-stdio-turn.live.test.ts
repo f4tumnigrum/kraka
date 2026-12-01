@@ -10,8 +10,8 @@ import {
   type Round,
   type RoundPhase,
 } from "@kraka/protocol";
-import { openDeviceCredentials } from "../../packages/cli-client/src";
-import { SqliteThreadCache } from "../../packages/cli-client/src/thread-cache";
+import { openDeviceCredentials } from "@kraka/cli-client";
+import { SqliteThreadCache } from "@kraka/cli-client";
 import { acpControl } from "../fixtures/acp-control";
 import {
   hostRelease,
@@ -20,7 +20,7 @@ import {
   pairingRecord,
   runIdentity,
 } from "../fixtures/installed";
-import { browserSocketFactory } from "../../packages/browser-host/src/control-socket";
+import { browserSocketFactory } from "@kraka/browser-host/testing";
 import { connectDevice, commandId } from "../fixtures/paired-project";
 import { connectReplica } from "../fixtures/thread-resume";
 import { accepted } from "../fixtures/first-send";

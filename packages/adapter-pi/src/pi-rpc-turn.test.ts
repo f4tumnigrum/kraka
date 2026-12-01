@@ -27,7 +27,7 @@ import {
   type AdapterCommand,
   type AdapterEventEnvelope,
 } from "@kraka/environment";
-import { ThreadJournal } from "../../environment/src/thread-journal";
+import { ThreadJournal } from "@kraka/environment/testing";
 import { buildPiPeer, piFixture } from "../../../tools/fixtures/pi-rpc";
 import { probePi } from "./discovery";
 

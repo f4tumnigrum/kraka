@@ -9,8 +9,8 @@ import {
   type ThreadId,
   type TodoRequestId,
 } from "@kraka/protocol";
-import { openDeviceCredentials } from "../../packages/cli-client/src";
-import { SqliteThreadCache } from "../../packages/cli-client/src/thread-cache";
+import { openDeviceCredentials } from "@kraka/cli-client";
+import { SqliteThreadCache } from "@kraka/cli-client";
 import { connectDevice, commandId } from "./paired-project";
 import { accepted } from "./first-send";
 import { connectReplica } from "./thread-resume";
@@ -23,8 +23,8 @@ import {
 } from "./installed";
 import { Journal } from "./route-network";
 
-import type { RouteDial } from "../../packages/client-runtime/src";
-import { utf8 } from "../../packages/daemon/src/flow-socket";
+import type { RouteDial } from "@kraka/client-runtime";
+import { utf8 } from "@kraka/daemon/testing";
 const flowDial: RouteDial = (url, receive) => {
   const socket = new WebSocket(url, "kraka.flow.v1");
   socket.binaryType = "arraybuffer";

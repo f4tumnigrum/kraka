@@ -30,7 +30,7 @@ import {
   scopeKey,
   type ThreadCache,
   type ThreadReplica,
-} from "../../packages/client-runtime/src";
+} from "@kraka/client-runtime";
 import { removeFixtureState } from "../fixtures/replay-process";
 
 type Fixture = {

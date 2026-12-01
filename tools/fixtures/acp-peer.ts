@@ -2,7 +2,7 @@ import { createInterface } from "node:readline";
 import * as v from "valibot";
 import basic from "../../fixtures/executors/acp/basic-turn.jsonl" with { type: "text" };
 import approval from "../../fixtures/executors/acp/command-approval.jsonl" with { type: "text" };
-import { parseExecutorSample } from "../../packages/adapter-replay/src/recording";
+import { parseExecutorSample } from "@kraka/adapter-replay";
 const [control, scenario] = process.argv.slice(2);
 if (!control || !scenario || new URL(control).hostname !== "127.0.0.1")
   throw Error("Expected loopback test controller and scenario");

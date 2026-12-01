@@ -3,7 +3,6 @@ export * from "./first-send";
 export * from "./git-client";
 export * from "./identity";
 export * from "./pairing";
-export { ownedDirectory } from "./private-directory";
 export * from "./routes";
 export * from "./settings";
 export { terminalClient } from "./terminal-client";

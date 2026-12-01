@@ -1,8 +1,8 @@
 import { parseInstalledCommand } from "./installed-arguments";
 import { resolve } from "node:path";
 import { createReplayAdapter, parseReplayRecording } from "@kraka/adapter-replay";
-import { startWriter } from "../first-send";
-import { startForeground } from "../foreground";
+import { startWriter } from "../host/writer-host";
+import { startForeground } from "../host/foreground";
 export async function run(args: string[]) {
   const parsed = parseInstalledCommand("start", args);
   if (parsed.kind === "foreground") await startForeground(parsed.stateDir, parsed.action);

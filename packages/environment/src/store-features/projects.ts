@@ -1,5 +1,5 @@
-import { scratchTables } from "../project-registration";
-import { ProjectCreations, projectCreationTables } from "../projects";
+import { scratchTables } from "../project/project-registration";
+import { ProjectCreations, projectCreationTables } from "../project/projects";
 import type { WithServices } from "./types";
 
 export const projects: WithServices<{ projects: ProjectCreations }> = {

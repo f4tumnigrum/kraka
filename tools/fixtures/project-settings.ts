@@ -9,8 +9,8 @@ import {
   type SignedRequest,
 } from "@kraka/protocol";
 import { openReceiptReader, readManaged, readThread } from "@kraka/environment";
-import type { SettingsPeer } from "../../packages/client-runtime/src";
-import { SqliteThreadCache } from "../../packages/cli-client/src/thread-cache";
+import type { SettingsPeer } from "@kraka/client-runtime";
+import { SqliteThreadCache } from "@kraka/cli-client";
 import { accepted, configureLocalOwner, startFirstSendFixture } from "./first-send";
 import { connectFirstSend } from "./first-send-client";
 import { seedGit } from "./isolated-start";

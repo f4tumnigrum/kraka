@@ -1,4 +1,4 @@
-import { WorktreeLifecycle } from "../worktree-cleanup";
+import { WorktreeLifecycle } from "../worktree/worktree-cleanup";
 import type { WithServices } from "./types";
 export const worktreeLifecycle = {
   services: {

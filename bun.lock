@@ -6,7 +6,16 @@
       "name": "kraka",
       "devDependencies": {
         "@biomejs/biome": "2.6.9",
+        "@kraka/adapter-claude-code": "workspace:*",
+        "@kraka/adapter-codex": "workspace:*",
+        "@kraka/adapter-opencode": "workspace:*",
+        "@kraka/adapter-pi": "workspace:*",
         "@kraka/adapter-replay": "workspace:*",
+        "@kraka/browser-host": "workspace:*",
+        "@kraka/cli-client": "workspace:*",
+        "@kraka/client-runtime": "workspace:*",
+        "@kraka/daemon": "workspace:*",
+        "@kraka/desktop": "workspace:*",
         "@kraka/environment": "workspace:*",
         "@kraka/protocol": "workspace:*",
         "@types/ws": "8.18.2",
@@ -109,9 +118,6 @@
     "packages/daemon": {
       "name": "@kraka/daemon",
       "version": "0.1.0",
-      "bin": {
-        "kraka": "./src/index.ts",
-      },
       "dependencies": {
         "@kraka/adapter-acp": "workspace:*",
         "@kraka/adapter-antigravity": "workspace:*",

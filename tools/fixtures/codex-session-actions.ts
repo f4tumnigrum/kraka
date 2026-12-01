@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import * as v from "valibot";
 import type { ContextOperation, Round, ThreadId, TodoRequest } from "@kraka/protocol";
-import { SqliteThreadCache } from "../../packages/cli-client/src/thread-cache";
+import { SqliteThreadCache } from "@kraka/cli-client";
 import { peerLedger } from "./codex-turn";
 import { accepted } from "./first-send";
 import { Journal } from "./route-network";

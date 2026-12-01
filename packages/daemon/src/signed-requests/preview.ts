@@ -25,14 +25,14 @@ import {
   recordCommand,
   permitsDevelopmentServiceUrl,
   type DevelopmentPreviews,
-  type FirstSendStore,
+  type EnvironmentStore,
   type ExecutorToolGrant,
   readThread,
   type LocalActor,
 } from "@kraka/environment";
-import type { DevelopmentPortDiscovery } from "../port-discovery";
-import type { PreviewHostManager } from "../preview-host";
-import { PreviewViewer, sendPreviewNotice } from "../preview-viewer";
+import type { DevelopmentPortDiscovery } from "../preview/port-discovery";
+import type { PreviewHostManager } from "../preview/preview-host";
+import { PreviewViewer, sendPreviewNotice } from "../preview/preview-viewer";
 import type { Handler, RequestContext } from "./context";
 import { executorPreviewAction } from "./preview-actions";
 
@@ -53,14 +53,14 @@ type ControlEntry = {
   deviceId: RequestContext["deviceId"];
   connectionId: RequestContext["session"]["connectionId"];
   previews: DevelopmentPreviews;
-  store: FirstSendStore;
+  store: EnvironmentStore;
 };
 const viewers = new WeakMap<FlowPeer, Map<SubscriptionId, ViewerEntry>>();
 const ports = new WeakMap<FlowPeer, Map<ThreadId, PortEntry>>();
 const controls = new WeakMap<FlowPeer, Map<string, ControlEntry>>();
 type DeviceTabEntry = { address: PreviewAddress; previews: DevelopmentPreviews; revoke(): void };
 const deviceTabs = new WeakMap<FlowPeer, Map<string, DeviceTabEntry>>();
-const controlRestores = new WeakMap<FirstSendStore, Set<Promise<void>>>();
+const controlRestores = new WeakMap<EnvironmentStore, Set<Promise<void>>>();
 
 function scheduleRestore(entry: ControlEntry) {
   let pending = controlRestores.get(entry.store);
@@ -72,7 +72,7 @@ function scheduleRestore(entry: ControlEntry) {
   pending.add(restoration);
 }
 
-export async function drainPreviewControlRestores(store: FirstSendStore) {
+export async function drainPreviewControlRestores(store: EnvironmentStore) {
   await Promise.all([...(controlRestores.get(store) ?? [])]);
 }
 
@@ -727,7 +727,7 @@ async function openOnDevice(
 }
 
 export async function executorPreviewTool(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   hosts: PreviewHostManager,
   discovery: DevelopmentPortDiscovery,
   grant: ExecutorToolGrant,

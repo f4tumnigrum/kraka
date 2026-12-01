@@ -5,7 +5,7 @@ import type {
   EnvironmentId,
   ForgeReviewWriteRequest,
 } from "@kraka/protocol";
-import { ReviewDrafts } from "../../packages/client-runtime/src/review-drafts";
+import { ReviewDrafts } from "@kraka/client-runtime";
 
 type SignedClient = {
   request(method: string, payload: unknown, commandId?: string): Promise<CommandReceipt>;

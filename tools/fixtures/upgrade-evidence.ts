@@ -13,8 +13,8 @@ import {
   type ThreadId,
 } from "@kraka/protocol";
 import * as v from "valibot";
-import type { RouteDial } from "../../packages/client-runtime/src";
-import { SqliteThreadCache } from "../../packages/cli-client/src/thread-cache";
+import type { RouteDial } from "@kraka/client-runtime";
+import { SqliteThreadCache } from "@kraka/cli-client";
 import { buildPeer, peerLedger } from "./codex-turn";
 import { accepted, productRoot } from "./first-send";
 import { commandId, type Client } from "./paired-project";

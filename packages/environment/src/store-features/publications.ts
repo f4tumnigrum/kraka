@@ -1,6 +1,6 @@
-import { ForgePullEdits } from "../forge-edits";
-import { forgePublicationTables } from "../forge-publication-store";
-import { ForgePublications } from "../forge-publications";
+import { ForgePullEdits } from "../forge/forge-edits";
+import { forgePublicationTables } from "../forge/forge-publication-store";
+import { ForgePublications } from "../forge/forge-publications";
 import type { WithServices } from "./types";
 
 export const publications: WithServices<{

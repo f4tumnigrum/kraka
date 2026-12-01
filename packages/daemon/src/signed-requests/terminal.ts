@@ -1,7 +1,7 @@
 import type { CommandReceipt, FlowPeer, SubscriptionId, PermissionItem } from "@kraka/protocol";
-import { terminalSupervisor, sameTerminal, addressOf } from "../terminal-supervisor";
-import { TerminalViewer } from "../terminal-viewer";
-import { recheckTerminalControl, terminalInputs } from "../terminal-input";
+import { terminalSupervisor, sameTerminal, addressOf } from "../terminal/terminal-supervisor";
+import { TerminalViewer } from "../terminal/terminal-viewer";
+import { recheckTerminalControl, terminalInputs } from "../terminal/terminal-input";
 import type { Handler, RequestContext } from "./context";
 type TerminalMethod =
   | "terminal.open"

@@ -6,8 +6,8 @@ import { mkdir, mkdtemp, realpath, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as v from "valibot";
 import { InstancePublicationSchema, readInstancePublication } from "@kraka/environment";
-import { openAccessHost } from "../../packages/daemon/src/access";
-import { openDeviceCredentials } from "../../packages/cli-client/src";
+import { openAccessHost } from "@kraka/daemon/testing";
+import { openDeviceCredentials } from "@kraka/cli-client";
 import {
   DeviceIdSchema,
   DeviceKeyIdSchema,
@@ -17,7 +17,7 @@ import {
 } from "@kraka/protocol";
 import { captureStderr, removeFixtureState, stopConnectedChild, within } from "./replay-process";
 import { buildArtifact, hostTarget, installArtifact, readArtifact } from "../package-release";
-import manifest from "../../packages/daemon/package.json";
+import { daemonVersion } from "@kraka/daemon/build";
 
 export async function releaseForRoot(root: string, outputDirectory: string) {
   const child = Bun.spawn(
@@ -35,7 +35,7 @@ export async function releaseForRoot(root: string, outputDirectory: string) {
 export async function hostRelease(out: string) {
   return process.env.KRAKA_TEST_ARCHIVE
     ? readArtifact(resolve(process.env.KRAKA_TEST_ARCHIVE))
-    : buildArtifact({ ...hostTarget(), version: manifest.version, outputDirectory: out });
+    : buildArtifact({ ...hostTarget(), version: daemonVersion, outputDirectory: out });
 }
 export async function installedDirectory(dir: string, bin: string) {
   const cwd = join(dir, "workspace"),

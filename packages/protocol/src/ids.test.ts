@@ -2,18 +2,16 @@ import { describe, expect, test } from "bun:test";
 import * as v from "valibot";
 import {
   EnvironmentIdSchema,
-  MessageSchema,
   NativeRootTurnIdSchema,
   ObjectVersionSchema,
-  QueuePositionSchema,
   ProjectIdSchema,
+  QueuePositionSchema,
   RoundIdSchema,
   SyncCursorSchema,
-  ThreadLineageSchema,
   ThreadIdSchema,
-  WorkRelationshipSchema,
-} from "./index";
-import type { NativeRootTurnId, ProjectId, RoundId, ThreadId } from "./index";
+} from "./ids";
+import { MessageSchema, ThreadLineageSchema, WorkRelationshipSchema } from "./objects";
+import type { NativeRootTurnId, ProjectId, RoundId, ThreadId } from "./ids";
 
 describe("branded object identifiers", () => {
   test("parses a canonical object version", () => {

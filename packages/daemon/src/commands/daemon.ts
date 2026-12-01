@@ -1,6 +1,6 @@
 import { ownDaemonDescendants } from "@kraka/environment";
 import { parseArgs } from "node:util";
-import { listenBrowserDaemon } from "../browser-daemon";
+import { listenBrowserDaemon } from "../connection/browser-daemon";
 export async function run(args: string[]) {
   const { values } = parseArgs({
     args,

@@ -1,5 +1,5 @@
-import { markStartupDetail } from "../capture-timing";
-import { recoverQueues } from "../input-store";
+import { markStartupDetail } from "../checkpoint/capture-timing";
+import { recoverQueues } from "../thread/input-store";
 import type { StoreFeature } from "./types";
 export const queues = {
   initialize: {

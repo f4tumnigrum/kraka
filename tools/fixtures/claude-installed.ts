@@ -16,9 +16,9 @@ import {
   type ToolActivityHistoryItem,
 } from "@kraka/protocol";
 import { ControlStream, ControlMessageSchema, decodeFrame } from "@kraka/protocol";
-import { openDeviceCredentials } from "../../packages/cli-client/src";
-import { SqliteThreadCache } from "../../packages/cli-client/src/thread-cache";
-import type { RouteDial } from "../../packages/client-runtime/src";
+import { openDeviceCredentials } from "@kraka/cli-client";
+import { SqliteThreadCache } from "@kraka/cli-client";
+import type { RouteDial } from "@kraka/client-runtime";
 import { installedDirectory, startInstalled, runIdentity, pairingRecord } from "./installed";
 import { beginApplication, commandId, connectDevice, type Client } from "./paired-project";
 import { claudePeerControl } from "./claude-peer-control";

@@ -1,4 +1,4 @@
-import type { TransitionHost } from "../session-transition";
+import type { TransitionHost } from "../session/session-transition";
 import type { StoreFeature } from "./types";
 export const transitions = {
   services: {

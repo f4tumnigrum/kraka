@@ -24,9 +24,9 @@ import {
   formatThreadCompanionLink,
   formatThreadLink,
   type ThreadCache,
-} from "../packages/client-runtime/src";
-import { desktopOpenEndpoint } from "../packages/client-runtime/hosts/desktop-open";
-import type { InstalledThread } from "../packages/client-runtime/hosts/native-thread";
+} from "@kraka/client-runtime";
+import { desktopOpenEndpoint } from "@kraka/client-runtime/desktop-open";
+import type { InstalledThread } from "@kraka/client-runtime/native-thread";
 import { modulePath, phase, pin } from "./fixtures/browser";
 import { certificate } from "./fixtures/browser-cert";
 import { mobile, routedBrowser } from "./fixtures/browser-routed";

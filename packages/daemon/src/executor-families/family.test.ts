@@ -38,9 +38,9 @@ import {
   type MessageId,
 } from "@kraka/protocol";
 import { codex } from "./registry";
-import { ExecutorInstances } from "../executor-instances";
-import { openAccessHost } from "../access";
-import { threadWork } from "../thread-work";
+import { ExecutorInstances } from "../executor/executor-instances";
+import { openAccessHost } from "../connection/access";
+import { threadWork } from "../work/thread-work";
 
 const nativeSessionId = v.parse(NativeSessionIdSchema, "fixture-session");
 const root = v.parse(NativeRootTurnIdSchema, "fixture-root");

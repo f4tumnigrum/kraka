@@ -3,8 +3,8 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import * as v from "valibot";
-import { EnvironmentRpcUnavailableError } from "../../packages/client-runtime/src/subscription-session";
-import type { SubscriptionWriter } from "../../packages/daemon/src/subscription-writer";
+import { EnvironmentRpcUnavailableError } from "@kraka/client-runtime";
+import type { SubscriptionWriter } from "@kraka/daemon/testing";
 import {
   SyncCursorSchema,
   SubscriptionPageSchema,
@@ -16,8 +16,8 @@ import {
 import { begin, flowFixture, Gate, slow, type Remote } from "../fixtures/flow-socket";
 import { parseScenario } from "../fixtures/scenario";
 import { fixtureSession } from "../fixtures/flow-session";
-import { SubscriptionSession } from "../../packages/client-runtime/src/subscription-session";
-import { utf8 } from "../../packages/daemon/src/flow-socket";
+import { SubscriptionSession } from "@kraka/client-runtime";
+import { utf8 } from "@kraka/daemon/testing";
 import { entry, terminate, within, withState } from "../fixtures/replay-process";
 import { transfer } from "../stream-flow-bench";
 import { rejection } from "../fixtures/settled";

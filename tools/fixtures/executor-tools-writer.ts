@@ -1,11 +1,11 @@
 import * as v from "valibot";
-import { startWriter } from "../../packages/daemon/src/first-send";
+import { startWriter } from "@kraka/daemon/testing";
 import {
   worktreeWorkerCommand,
   runWorktreeWorker,
   prepareChildResultTransfer,
   readThread,
-  type FirstSendStore,
+  type EnvironmentStore,
 } from "@kraka/environment";
 import {
   AttemptIdSchema,
@@ -31,7 +31,7 @@ const barrier = Promise.withResolvers<void>();
 let fixtureNow = Date.now();
 let dropReceiptCommand: string | null = null;
 let refuseInputCommand: string | null = null;
-let store: FirstSendStore;
+let store: EnvironmentStore;
 const family = await toolFamily(publish);
 const writer = await startWriter(dir, null, {
   families: [family],

@@ -31,18 +31,18 @@ export async function samplePath(
           },
         });
         try {
-          const snap = await new Promise<
-            import("../../packages/client-runtime/src").SessionSnapshot
-          >((resolve, reject) => {
-            h.subscribe((s: import("../../packages/client-runtime/src").SessionSnapshot) => {
-              if (s.phase === "helloVerified") times.hello = performance.now();
-              if (s.phase === "sendable") {
-                times.sendable = performance.now();
-                resolve(s);
-              }
-              if (s.phase === "failed") reject(Error(JSON.stringify(s)));
-            });
-          });
+          const snap = await new Promise<import("@kraka/client-runtime").SessionSnapshot>(
+            (resolve, reject) => {
+              h.subscribe((s: import("@kraka/client-runtime").SessionSnapshot) => {
+                if (s.phase === "helloVerified") times.hello = performance.now();
+                if (s.phase === "sendable") {
+                  times.sendable = performance.now();
+                  resolve(s);
+                }
+                if (s.phase === "failed") reject(Error(JSON.stringify(s)));
+              });
+            },
+          );
           times.submit = performance.now();
           const r = await h.read({
             commandId,

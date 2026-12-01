@@ -1,10 +1,13 @@
+import { statSync } from "node:fs";
 import { readFile, readdir } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import * as v from "valibot";
+import { codeOnly } from "./check-test-timeouts";
 
 const dependencyMapSchema = v.optional(v.record(v.string(), v.string()));
 const workspacePackageSchema = v.object({
   name: v.string(),
+  exports: v.optional(v.union([v.string(), v.record(v.string(), v.string())])),
   dependencies: dependencyMapSchema,
   devDependencies: dependencyMapSchema,
   peerDependencies: dependencyMapSchema,
@@ -188,6 +191,159 @@ export function findBoundaryViolations(
   return violations;
 }
 
+// Packages import each other by package name only. A relative import may not leave the package
+// it is written in, and tools/ counts as one package. Directories outside every package
+// (fixtures/, docs/) hold shared data that has no package name, so they stay reachable.
+
+export type CrossPackageException = {
+  /** Where the import is written: "tools", one "packages/<name>", or "packages" for any of them. */
+  from: string;
+  /** The imported file, from the repository root. */
+  target: string;
+  /** What removes the exception. */
+  removal: string;
+};
+
+const sharedFixtures =
+  "Step 4 removes it: shared test support moves to tools/fixtures/shared and gets an import path of its own.";
+const crossPackageTest =
+  "Step 4 removes it: this test spans two packages and moves to tools/integration.";
+
+// The list may only shrink. An entry that no import uses any more fails the check.
+export const crossPackageExceptions: readonly CrossPackageException[] = [
+  { from: "packages", target: "tools/fixtures/browser-cert.ts", removal: sharedFixtures },
+  { from: "packages", target: "tools/fixtures/browser-selection.ts", removal: sharedFixtures },
+  { from: "packages", target: "tools/fixtures/browser.ts", removal: sharedFixtures },
+  { from: "packages", target: "tools/fixtures/claude-adapter-site.ts", removal: sharedFixtures },
+  { from: "packages", target: "tools/fixtures/claude-decision.ts", removal: sharedFixtures },
+  { from: "packages", target: "tools/fixtures/claude-peer-control.ts", removal: sharedFixtures },
+  { from: "packages", target: "tools/fixtures/claude-workflow-peer.ts", removal: sharedFixtures },
+  { from: "packages", target: "tools/fixtures/codex-adapter-site.ts", removal: sharedFixtures },
+  { from: "packages", target: "tools/fixtures/executor-tool-family.ts", removal: sharedFixtures },
+  { from: "packages", target: "tools/fixtures/flow-session.ts", removal: sharedFixtures },
+  { from: "packages", target: "tools/fixtures/forge-issue-peer.ts", removal: sharedFixtures },
+  { from: "packages", target: "tools/fixtures/forge-pull-peer.ts", removal: sharedFixtures },
+  { from: "packages", target: "tools/fixtures/forge-review-peer.ts", removal: sharedFixtures },
+  { from: "packages", target: "tools/fixtures/forge.ts", removal: sharedFixtures },
+  { from: "packages", target: "tools/fixtures/isolated-start.ts", removal: sharedFixtures },
+  { from: "packages", target: "tools/fixtures/opencode-adapter-site.ts", removal: sharedFixtures },
+  { from: "packages", target: "tools/fixtures/pi-rpc.ts", removal: sharedFixtures },
+  { from: "packages", target: "tools/fixtures/preview-actions-page.ts", removal: sharedFixtures },
+  { from: "packages", target: "tools/fixtures/quota-clock.ts", removal: sharedFixtures },
+  { from: "packages", target: "tools/fixtures/replay-process.ts", removal: sharedFixtures },
+  { from: "packages", target: "tools/fixtures/route-network.ts", removal: sharedFixtures },
+  { from: "packages", target: "tools/fixtures/settled.ts", removal: sharedFixtures },
+  { from: "packages", target: "tools/fixtures/transition-host.ts", removal: sharedFixtures },
+  { from: "packages", target: "tools/fixtures/transition-store.ts", removal: sharedFixtures },
+  { from: "packages", target: "tools/fixtures/upload-pack-relay.ts", removal: sharedFixtures },
+  {
+    from: "packages/client-runtime",
+    target: "packages/cli-client/src/routes.ts",
+    removal: crossPackageTest,
+  },
+];
+
+/** The package a path belongs to: "packages/<name>", "tools", or null for shared data. */
+export function owningPackage(path: string): string | null {
+  const parts = path.split("/");
+  if (parts[0] === "packages" && parts.length > 2) return `packages/${parts[1]}`;
+  if (parts[0] === "tools" && parts.length > 1) return "tools";
+  return null;
+}
+
+// Specifiers are read where real code imports them, so one inside a string or a comment does
+// not count. Covers import, export … from, import() and typeof import("…").
+const importing = /(?:\bfrom\s*|\bimport\s*\(?\s*)(["'])( +)\1/g;
+
+export function importSpecifiers(source: string): { specifier: string; line: number }[] {
+  return Array.from(codeOnly(source).matchAll(importing), (match) => {
+    const end = (match.index ?? 0) + match[0].length - 1;
+    const start = end - (match[2]?.length ?? 0);
+    return { specifier: source.slice(start, end), line: source.slice(0, start).split("\n").length };
+  });
+}
+
+function declaredSubpaths(manifest: WorkspacePackage): Set<string> {
+  if (manifest.exports === undefined || typeof manifest.exports === "string") return new Set(["."]);
+  return new Set(Object.keys(manifest.exports));
+}
+
+/**
+ * Checks every import of every given file. `sources` maps a path from the repository root to the
+ * file's text, and `exists` says whether such a path is a file.
+ */
+export function findCrossPackageImports(
+  sources: Readonly<Record<string, string>>,
+  packages: readonly WorkspacePackage[],
+  exists: (path: string) => boolean,
+  exceptions: readonly CrossPackageException[] = crossPackageExceptions,
+): { violations: string[]; unused: CrossPackageException[] } {
+  const violations: string[] = [];
+  const used = new Set<CrossPackageException>();
+  const manifests = new Map(packages.map((manifest) => [manifest.name, manifest]));
+  for (const [file, source] of Object.entries(sources)) {
+    const owner = owningPackage(file);
+    for (const { specifier, line } of importSpecifiers(source)) {
+      if (specifier.startsWith("@")) {
+        const [scope, name, ...rest] = specifier.split("/");
+        const manifest = manifests.get(`${scope}/${name}`);
+        const subpath = rest.length > 0 ? `./${rest.join("/")}` : ".";
+        if (manifest && !declaredSubpaths(manifest).has(subpath))
+          violations.push(
+            `${file}:${line} imports ${specifier}, but ${manifest.name} declares no "${subpath}" export.`,
+          );
+        continue;
+      }
+      if (!/^\.{1,2}(?:\/|$)/.test(specifier)) continue;
+      const base = posix.normalize(posix.join(posix.dirname(file), specifier));
+      const target =
+        [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`].find((path) => exists(path)) ??
+        base;
+      const targetOwner = owningPackage(target);
+      if (targetOwner === null || targetOwner === owner) continue;
+      const exception = exceptions.find(
+        (entry) =>
+          entry.target === target &&
+          (entry.from === owner || (entry.from === "packages" && owner?.startsWith("packages/"))),
+      );
+      if (exception) {
+        used.add(exception);
+        continue;
+      }
+      violations.push(
+        targetOwner === "tools"
+          ? `${file}:${line} imports ${specifier} by relative path. ${target} belongs to tools/, which a package may not reach into.`
+          : `${file}:${line} imports ${specifier} by relative path. ${target} belongs to ${targetOwner}; import it by package name, through an entry its package.json declares.`,
+      );
+    }
+  }
+  return { violations, unused: exceptions.filter((entry) => !used.has(entry)) };
+}
+
+/** Reads every TypeScript file of every package and of tools/ and checks its imports. */
+export async function scanCrossPackageImports(
+  rootDirectory: string,
+  packages: readonly WorkspacePackage[],
+): Promise<{ violations: string[]; unused: CrossPackageException[] }> {
+  const sources: Record<string, string> = {};
+  const fromRoot = (path: string) => relative(rootDirectory, path).split(sep).join("/");
+  for (const directory of ["packages", "tools"])
+    for (const path of await sourceFiles(join(rootDirectory, directory)))
+      sources[fromRoot(path)] = await readFile(path, "utf8");
+  const known = new Map<string, boolean>();
+  const exists = (path: string) => {
+    let found = known.get(path);
+    if (found === undefined) {
+      found =
+        path in sources ||
+        (statSync(join(rootDirectory, path), { throwIfNoEntry: false })?.isFile() ?? false);
+      known.set(path, found);
+    }
+    return found;
+  };
+  return findCrossPackageImports(sources, packages, exists);
+}
+
 function parseJson<TSchema extends v.GenericSchema>(
   schema: TSchema,
   source: string,
@@ -212,7 +368,7 @@ async function sourceFiles(directory: string): Promise<string[]> {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     const path = join(directory, entry.name);
     if (entry.isDirectory()) {
-      files.push(...(await sourceFiles(path)));
+      if (entry.name !== "node_modules") files.push(...(await sourceFiles(path)));
     } else if (entry.isFile() && /\.tsx?$/.test(entry.name)) {
       files.push(path);
     }
@@ -282,11 +438,12 @@ async function readTranslatorSource(packageDirectory: string): Promise<string> {
   }
 }
 
-async function main(): Promise<void> {
-  const rootDirectory = resolve(process.argv[2] ?? resolve(import.meta.dir, ".."));
+export async function loadWorkspacePackages(
+  rootDirectory: string,
+): Promise<{ directory: string; manifest: WorkspacePackage }[]> {
   const packagesDirectory = join(rootDirectory, "packages");
   const packageDirectories = await readdir(packagesDirectory, { withFileTypes: true });
-  const loadedPackages = await Promise.all(
+  return Promise.all(
     packageDirectories
       .filter((entry) => entry.isDirectory())
       .map(async (entry) => {
@@ -295,6 +452,11 @@ async function main(): Promise<void> {
         return { directory, manifest };
       }),
   );
+}
+
+async function main(): Promise<void> {
+  const rootDirectory = resolve(process.argv[2] ?? resolve(import.meta.dir, ".."));
+  const loadedPackages = await loadWorkspacePackages(rootDirectory);
   const packages = loadedPackages.map(({ manifest }) => manifest);
   const workspaceDirectories = new Map(
     loadedPackages.map(({ directory, manifest }) => [manifest.name, directory]),
@@ -341,6 +503,13 @@ async function main(): Promise<void> {
     translatorRuntimeImports,
     packageConfigs,
   );
+
+  const crossPackage = await scanCrossPackageImports(rootDirectory, packages);
+  violations.push(...crossPackage.violations);
+  for (const entry of crossPackage.unused)
+    violations.push(
+      `No import from ${entry.from} uses ${entry.target} any more. Delete its entry from crossPackageExceptions.`,
+    );
 
   if (violations.length > 0) {
     for (const violation of violations) {

@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { dlopen, ptr } from "bun:ffi";
 import * as v from "valibot";
 import { readInstancePublication } from "@kraka/environment";
-import { nativeService } from "../../packages/daemon/src/service/host";
+import { nativeService } from "@kraka/daemon/testing";
 import { manifest, specFor, windowsFixture } from "../service-fixture";
 import { seed } from "./service-client";
 import { within } from "./replay-process";

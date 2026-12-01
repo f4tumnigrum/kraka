@@ -6,7 +6,7 @@ import {
   base64url,
 } from "@kraka/protocol";
 import { signP256 } from "@kraka/protocol/web-crypto";
-import { listenIdentity } from "../../packages/daemon/src/identity";
+import { listenIdentity } from "@kraka/daemon";
 
 const [id, publicDeviceKey, state] = process.argv.slice(2);
 const keys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [

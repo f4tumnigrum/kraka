@@ -27,6 +27,7 @@ import { currentFootprint, noChildren } from "./measure-replay";
 import type { ReportBase } from "./perf";
 import { buildPeer, codexFixture } from "./fixtures/codex-turn";
 import type { Unit } from "./perf-catalog";
+import { perfSourcePresent } from "./perf-sources";
 
 type Fixture = Awaited<ReturnType<typeof startFirstSendFixture>>;
 const options = (dir: string, root: string) => ({
@@ -243,9 +244,11 @@ async function restart(base: ReportBase, root: string, nextBlock: () => Promise<
       try {
         const db = openReceiptReader(opts.stateDir);
         try {
-          const supportsPublicHistory = await Bun.file(
-            join(root, "packages/environment/src/input-command.ts"),
-          ).exists();
+          const supportsPublicHistory = await perfSourcePresent(
+            root,
+            "inputCommand",
+            "P10 public input history",
+          );
           const round = supportsPublicHistory
               ? (await next.client.readInputHistory(ids.threadId, ids.roundId)).rounds[0]
               : readRound(db, ids.roundId),
@@ -429,9 +432,7 @@ async function rename(base: ReportBase, root: string, nextBlock: () => Promise<v
   return { single: 1250, eight: 4000 };
 }
 async function growth(base: ReportBase, root: string, nextBlock: () => Promise<void>) {
-  const captures = await Bun.file(
-    join(root, "packages/environment/src/capture-boundary.ts"),
-  ).exists();
+  const captures = await perfSourcePresent(root, "captureBoundary", "storage growth captures");
   if (captures)
     base.workload +=
       "; one real Git capture per turn, retaining both private refs and their objects; include Git and scratch bytes";

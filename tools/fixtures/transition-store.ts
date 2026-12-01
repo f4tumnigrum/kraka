@@ -16,7 +16,7 @@ import {
   openStore,
   registerProject,
   readThread,
-  type FirstSendStore,
+  type EnvironmentStore,
   type LocalActor,
 } from "@kraka/environment";
 import { mkdtemp } from "node:fs/promises";
@@ -35,7 +35,7 @@ export const original = v.parse(SessionBindingSchema, {
 });
 export const command = (s: string) => v.parse(CommandIdSchema, s);
 export const input = { text: "  next\nquestion  ", references: [], attachments: [] };
-export function seedTransition(store: FirstSendStore, cwd: string, actor: LocalActor) {
+export function seedTransition(store: EnvironmentStore, cwd: string, actor: LocalActor) {
   if (readThread(store.db, tid)) return;
   const receipt = registerProject({
     transaction: store,
@@ -125,7 +125,7 @@ export function seedTransition(store: FirstSendStore, cwd: string, actor: LocalA
   })();
 }
 export async function withTransitionStore<T>(
-  run: (store: FirstSendStore, actor: LocalActor) => Promise<T>,
+  run: (store: EnvironmentStore, actor: LocalActor) => Promise<T>,
 ) {
   const dir = await mkdtemp(join(tmpdir(), "kraka-s33-"));
   try {

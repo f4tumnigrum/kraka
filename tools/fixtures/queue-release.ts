@@ -9,10 +9,10 @@ import {
   type SignedRequest,
   type ThreadId,
 } from "@kraka/protocol";
-import type { RouteDial } from "../../packages/client-runtime/src";
-import { openDeviceCredentials } from "../../packages/cli-client/src";
-import { SqliteThreadCache } from "../../packages/cli-client/src/thread-cache";
-import { utf8 } from "../../packages/daemon/src/flow-socket";
+import type { RouteDial } from "@kraka/client-runtime";
+import { openDeviceCredentials } from "@kraka/cli-client";
+import { SqliteThreadCache } from "@kraka/cli-client";
+import { utf8 } from "@kraka/daemon/testing";
 import { accepted } from "./first-send";
 import { disposableRelease, type hostRelease, pairingRecord, startInstalled } from "./installed";
 import { commandId, connectDevice } from "./paired-project";

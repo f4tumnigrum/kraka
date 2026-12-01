@@ -1,6 +1,6 @@
 import type { BrowserContext, Page } from "playwright";
 import { launchBrowser } from "./browser-selection";
-import type { ListReading } from "../../packages/client-runtime/src";
+import type { ListReading } from "@kraka/client-runtime";
 import { join } from "node:path";
 import { within } from "./replay-process";
 import type { threadFixture } from "./thread-resume";

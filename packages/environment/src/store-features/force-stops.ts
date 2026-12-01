@@ -1,4 +1,4 @@
-import { ForceStops, forceStopTables } from "../force-stop";
+import { ForceStops, forceStopTables } from "../thread/force-stop";
 import type { StoreFeature } from "./types";
 export const forceStops = {
   schema: {

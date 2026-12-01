@@ -1,7 +1,7 @@
 // Live cases 6; required groups ["1.", "2.", "3.", "4.", "5.", "6."]
 import { seedEffects, seedLegacy, pairRollbackReader } from "../fixtures/rollback-publications";
-import { editRolledBackPrompt, rollbackEffectsLabel } from "../../packages/client-runtime/src";
-import { openLocalInputs } from "../../packages/client-runtime/hosts/sqlite";
+import { editRolledBackPrompt, rollbackEffectsLabel } from "@kraka/client-runtime";
+import { openLocalInputs } from "@kraka/client-runtime/sqlite";
 import { test, expect } from "bun:test";
 import { readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";

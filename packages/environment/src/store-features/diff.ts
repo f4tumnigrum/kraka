@@ -1,6 +1,6 @@
-import { markStartupDetail } from "../capture-timing";
-import { DiffCleanup, diffCleanupTables } from "../diff-cleanup";
-import { writerGitPaths } from "../private-git";
+import { markStartupDetail } from "../checkpoint/capture-timing";
+import { DiffCleanup, diffCleanupTables } from "../checkpoint/diff-cleanup";
+import { writerGitPaths } from "../git/private-git";
 import type { WithServices } from "./types";
 type Services = {
   gitPaths: ReturnType<typeof writerGitPaths>;

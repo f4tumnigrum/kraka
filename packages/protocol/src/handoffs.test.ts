@@ -1,12 +1,9 @@
 import { expect, test } from "bun:test";
 import * as v from "valibot";
-import {
-  CommandReceiptSchema,
-  HandoffContextSchema,
-  HistoryCoverageSchema,
-  ObjectChangeSchema,
-  WorkRelationshipSchema,
-} from "./index";
+import { HandoffContextSchema, HistoryCoverageSchema } from "./handoffs";
+import { WorkRelationshipSchema } from "./objects";
+import { CommandReceiptSchema } from "./requests/request-results";
+import { ObjectChangeSchema } from "./wire/transport";
 
 const partial = {
   coverage: "partial",

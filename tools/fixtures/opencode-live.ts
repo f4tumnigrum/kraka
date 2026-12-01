@@ -7,9 +7,9 @@ import {
   type AttemptId,
   type RoundId,
 } from "@kraka/protocol";
-import { openDeviceCredentials } from "../../packages/cli-client/src";
-import { SqliteThreadCache } from "../../packages/cli-client/src/thread-cache";
-import { browserSocketFactory } from "../../packages/browser-host/src/control-socket";
+import { openDeviceCredentials } from "@kraka/cli-client";
+import { SqliteThreadCache } from "@kraka/cli-client";
+import { browserSocketFactory } from "@kraka/browser-host/testing";
 import { connectReplica } from "./thread-resume";
 import { accepted } from "./first-send";
 import { connectDevice, commandId } from "./paired-project";

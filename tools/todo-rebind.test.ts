@@ -8,15 +8,15 @@ import {
   type Round,
   type TodoRequest,
 } from "@kraka/protocol";
-import { openStore, openWriter, readRound, type FirstSendStore } from "@kraka/environment";
+import { openStore, openWriter, readRound, type EnvironmentStore } from "@kraka/environment";
 import { withState } from "./fixtures/replay-process";
 import { message, native, round, source, thread, todoFor } from "./fixtures/todo";
 
 const lostReason = "native session closed: not resumable";
 const service = JSON.stringify(["instance", "http://127.0.0.1:4096/", 4242, "service-token"]);
-type Native = Parameters<FirstSendStore["todos"]["open"]>[1];
+type Native = Parameters<EnvironmentStore["todos"]["open"]>[1];
 /** The round of the shared fixture, delivered to one family at epoch 1. */
-function seed(store: FirstSendStore, family: AdapterFamily, phase?: Round["attempt"]["phase"]) {
+function seed(store: EnvironmentStore, family: AdapterFamily, phase?: Round["attempt"]["phase"]) {
   const seeded = phase ? { ...round, attempt: { ...round.attempt, phase } } : round;
   store.db.transaction(() => {
     store.db.run("INSERT INTO threads VALUES(?,?)", [thread.id, JSON.stringify(thread)]);
@@ -48,7 +48,7 @@ const callback = (family: AdapterFamily, epoch: number, extra: Partial<Native> =
   send: async (answer) => answer.deliveryId,
   ...extra,
 });
-async function withStore(body: (open: () => FirstSendStore) => Promise<void> | void) {
+async function withStore(body: (open: () => EnvironmentStore) => Promise<void> | void) {
   await withState(async (dir) => {
     const lock = await openWriter(
       dir,
@@ -56,7 +56,7 @@ async function withStore(body: (open: () => FirstSendStore) => Promise<void> | v
       performance.now() + 3000,
     );
     if (lock.kind !== "writer") throw Error("Missing writer");
-    let store: FirstSendStore | undefined;
+    let store: EnvironmentStore | undefined;
     try {
       await body(() => {
         store?.db.close(true);
@@ -69,7 +69,7 @@ async function withStore(body: (open: () => FirstSendStore) => Promise<void> | v
     }
   });
 }
-const saved = (store: FirstSendStore, todo: TodoRequest) => store.todos.get(todo.id)?.todo;
+const saved = (store: EnvironmentStore, todo: TodoRequest) => store.todos.get(todo.id)?.todo;
 
 for (const family of ["replay", "codex", "opencode"] as const)
   test(`A ${family} request with no recorded running service expires at restart as before`, async () => {

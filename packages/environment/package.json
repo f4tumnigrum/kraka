@@ -11,7 +11,10 @@
     ],
     "role": "environment"
   },
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./testing/index.ts"
+  },
   "scripts": {
     "build": "bun build --target=bun src/index.ts --outfile ../../.build/packages/environment.js"
   },

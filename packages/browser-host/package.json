@@ -11,7 +11,10 @@
     ],
     "role": "interface"
   },
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./testing/index.ts"
+  },
   "scripts": {
     "build": "bun ../../tools/prepare-package-output.ts && bun build src/index.ts --target browser --minify-whitespace --outfile ../../.build/packages/browser-host.js"
   },

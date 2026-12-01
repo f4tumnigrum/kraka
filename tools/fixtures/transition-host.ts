@@ -13,7 +13,7 @@ import {
   readThread,
   readMessage,
   readRound,
-  type FirstSendStore,
+  type EnvironmentStore,
   type TransitionHost,
   type TransitionChannel,
   type PreviewInput,
@@ -57,7 +57,7 @@ export function proposal(instance = "beta"): PreviewInput {
   };
 }
 export function fixtureTransitionHost(
-  store: FirstSendStore,
+  store: EnvironmentStore,
   states: Map<string, PeerState>,
   call: PeerCall,
 ) {

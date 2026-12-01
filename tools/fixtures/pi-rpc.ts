@@ -12,7 +12,7 @@ import {
   type CapabilityId,
   type NativeSessionId,
 } from "@kraka/protocol";
-import { createPiAdapter, probePi, type PiLaunch } from "../../packages/adapter-pi/src";
+import { createPiAdapter, probePi, type PiLaunch } from "@kraka/adapter-pi";
 import { Journal } from "./route-network";
 import { removeFixtureState } from "./replay-process";
 export async function buildPiPeer(dir: string) {

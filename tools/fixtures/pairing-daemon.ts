@@ -13,9 +13,9 @@ import {
   ThreadIdSchema,
   P256PublicKeySchema,
 } from "@kraka/protocol";
-import { openAccessHost } from "../../packages/daemon/src/access";
-import { browserAssets, preflight } from "../../packages/daemon/src/browser-listener";
-import { listenIdentity, type IdentityPort } from "../../packages/daemon/src/identity";
+import { openAccessHost } from "@kraka/daemon/testing";
+import { browserAssets, preflight } from "@kraka/daemon/testing";
+import { listenIdentity, type IdentityPort } from "@kraka/daemon";
 import { fixture, sampleRequest } from "./replay-process";
 
 const stateDir = process.argv[2] ?? "";

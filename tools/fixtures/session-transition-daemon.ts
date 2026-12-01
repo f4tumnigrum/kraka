@@ -4,11 +4,11 @@ import {
   InstancePublicationSchema,
   type InstancePublication,
   readThread,
-  type FirstSendStore,
+  type EnvironmentStore,
   type LocalActor,
 } from "@kraka/environment";
-import { startWriter } from "../../packages/daemon/src/first-send";
-import { SqliteThreadCache } from "../../packages/cli-client/src/thread-cache";
+import { startWriter } from "@kraka/daemon/testing";
+import { SqliteThreadCache } from "@kraka/cli-client";
 import { startPairedProject } from "./paired-project";
 import { connectFirstSend } from "./first-send-client";
 import { connectReplica } from "./thread-resume";
@@ -113,7 +113,7 @@ async function setup(dir: string) {
     clean.push(pairing.close);
     const stateDir = join(pairing.stateDir, "host");
     await configureLocalOwner(stateDir);
-    let store!: FirstSendStore;
+    let store!: EnvironmentStore;
     const cache = new SqliteThreadCache(join(dir, "replica.sqlite"), "S33");
     clean.push(async () => cache.close());
     async function open() {

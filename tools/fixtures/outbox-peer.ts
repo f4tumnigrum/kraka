@@ -1,7 +1,7 @@
 import { realpathSync } from "node:fs";
 import * as v from "valibot";
 import { createReplayAdapter, parseReplayRecording } from "@kraka/adapter-replay";
-import { registerProject, type FirstSendStore } from "@kraka/environment";
+import { registerProject, type EnvironmentStore } from "@kraka/environment";
 import {
   CommandIdSchema,
   PrincipalIdSchema,
@@ -9,8 +9,8 @@ import {
   type ProjectId,
   type ThreadId,
 } from "@kraka/protocol";
-import { startWriter } from "../../packages/daemon/src/first-send";
-import type { openAccessHost } from "../../packages/daemon/src/access";
+import { startWriter } from "@kraka/daemon/testing";
+import type { openAccessHost } from "@kraka/daemon/testing";
 import { accepted, configureLocalOwner } from "./first-send";
 import { fixture } from "./replay-process";
 import { seedRound, todoFor, thread, round, choices, native } from "./todo";
@@ -38,7 +38,7 @@ export async function outboxPeer(
     }
     return invoke(...args);
   }) as typeof invoke;
-  let store!: FirstSendStore, projectId!: ProjectId, threadId!: ThreadId;
+  let store!: EnvironmentStore, projectId!: ProjectId, threadId!: ThreadId;
   const writer = await startWriter(
     dir,
     { adapter, modelId: recording.modelId, expectedText: recording.expectedText },

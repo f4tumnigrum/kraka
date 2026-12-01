@@ -1,7 +1,7 @@
 import * as v from "valibot";
 import { StopResultSchema } from "@kraka/protocol";
-import type { FirstSendStore } from "@kraka/environment";
-import { startWriter } from "../../packages/daemon/src/first-send";
+import type { EnvironmentStore } from "@kraka/environment";
+import { startWriter } from "@kraka/daemon/testing";
 import { sharedChildFamily } from "./force-stop-family";
 
 // A real writer whose only changes are the ones a test asks for: a faster stop deadline,
@@ -9,7 +9,7 @@ import { sharedChildFamily } from "./force-stop-family";
 const [state, rate, mode] = process.argv.slice(2);
 const scale = Number(rate);
 if (!state || !(scale >= 1)) throw Error("Expected a state directory and a clock rate");
-let store: FirstSendStore | undefined;
+let store: EnvironmentStore | undefined;
 const published = new Set<string>();
 function publishTimeouts() {
   const rows =

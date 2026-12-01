@@ -1,9 +1,9 @@
 import { observation } from "./observation";
 import { join } from "node:path";
 import * as v from "valibot";
-import { ThreadReplica, type ThreadCacheStore } from "../../packages/client-runtime/src";
-import { SqliteThreadCache } from "../../packages/cli-client/src/thread-cache";
-import { utf8 } from "../../packages/daemon/src/flow-socket";
+import { ThreadReplica, type ThreadCacheStore } from "@kraka/client-runtime";
+import { SqliteThreadCache } from "@kraka/cli-client";
+import { utf8 } from "@kraka/daemon/testing";
 import {
   base64url,
   canonicalJson,

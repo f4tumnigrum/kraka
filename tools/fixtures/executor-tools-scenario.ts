@@ -14,11 +14,11 @@ import {
   type CommandId,
 } from "@kraka/protocol";
 import { InstancePublicationSchema, openReceiptReader } from "@kraka/environment";
-import { connectCommands } from "../../packages/cli-client/src/first-send";
-import { SqliteThreadCache } from "../../packages/cli-client/src/thread-cache";
-import { executorPublicKey } from "../../packages/daemon/src/executor-tool-host";
+import { connectCommands } from "@kraka/cli-client";
+import { SqliteThreadCache } from "@kraka/cli-client";
+import { executorPublicKey } from "@kraka/daemon/testing";
 import { connectReplica } from "./thread-resume";
-import { connectGitClient } from "../../packages/cli-client/src/git-client";
+import { connectGitClient } from "@kraka/cli-client";
 import { startPairedProject } from "./paired-project";
 import { accepted } from "./first-send";
 import { seedGit, git } from "./isolated-start";

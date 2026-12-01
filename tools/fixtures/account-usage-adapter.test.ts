@@ -12,7 +12,7 @@ import {
   DeliveryIdSchema,
   StoredRegistrationSchema,
 } from "@kraka/protocol";
-import { createCodexAdapter, probeCodex } from "../../packages/adapter-codex/src/index";
+import { createCodexAdapter, probeCodex } from "@kraka/adapter-codex";
 import type { AdapterEventPayload } from "@kraka/environment";
 
 test("A compiled Codex peer reports account windows without opening a turn and keeps session fees separate", async () => {

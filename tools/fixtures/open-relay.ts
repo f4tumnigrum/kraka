@@ -3,7 +3,7 @@ import { connect, createServer, type Socket } from "node:net";
 import { once } from "node:events";
 import * as v from "valibot";
 import { DESKTOP_OPEN_LIMITS, DesktopOpenResultSchema } from "@kraka/protocol";
-import type { DesktopOpenEndpoint } from "../../packages/client-runtime/hosts/desktop-open";
+import type { DesktopOpenEndpoint } from "@kraka/client-runtime/desktop-open";
 import { Journal } from "./route-network";
 
 /** Everything a peer sends until it stops, or until the first line terminator. */

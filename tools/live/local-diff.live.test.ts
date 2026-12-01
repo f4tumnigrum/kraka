@@ -17,10 +17,10 @@ import {
   type GitStatus,
   type CommandReceipt,
 } from "@kraka/protocol";
-import type { GitStatusUpdate } from "../../packages/client-runtime/src";
+import type { GitStatusUpdate } from "@kraka/client-runtime";
 import { signP256 } from "@kraka/protocol/web-crypto";
-import { connectGitClient } from "../../packages/cli-client/src/git-client";
-import { openAccessHost } from "../../packages/daemon/src/access";
+import { connectGitClient } from "@kraka/cli-client";
+import { openAccessHost } from "@kraka/daemon/testing";
 import { openReceiptReader } from "@kraka/environment";
 import { accepted, startFirstSendFixture, launchWriter, productRoot } from "../fixtures/first-send";
 import { cli, git, idle, readClaim, seedGit } from "../fixtures/isolated-start";

@@ -1,4 +1,4 @@
-import { WorkflowActivities } from "../workflow-activity";
+import { WorkflowActivities } from "../thread/workflow-activity";
 import type { WithServices } from "./types";
 
 export const workflows: WithServices<{ workflows: WorkflowActivities }> = {

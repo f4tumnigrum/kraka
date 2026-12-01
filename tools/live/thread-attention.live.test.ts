@@ -10,7 +10,7 @@ import {
   installedList,
   returnsForInput,
   type ListReading,
-} from "../../packages/client-runtime/src";
+} from "@kraka/client-runtime";
 import { threadFixture, turnRows } from "../fixtures/thread-resume";
 import { choices, todoFor } from "../fixtures/todo";
 import { browserProfiles, type AttentionFixture } from "../fixtures/attention-browser";

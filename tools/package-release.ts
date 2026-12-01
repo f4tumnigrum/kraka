@@ -1,4 +1,4 @@
-import { activateRelease } from "../packages/client-runtime/hosts/installed-release";
+import { activateRelease } from "@kraka/client-runtime/installed-release";
 import { productionClosure, type DependencyObservation } from "./perf-dependencies";
 import { releaseExecutable } from "./release-archive";
 import { Database } from "bun:sqlite";
@@ -20,8 +20,7 @@ import { parseArgs } from "node:util";
 import * as v from "valibot";
 import { ActiveReleasePointerSchema, releaseDirectory } from "@kraka/environment";
 import { ReleaseVersionSchema } from "@kraka/protocol";
-import { compileDaemon } from "../packages/daemon/build";
-import manifest from "../packages/daemon/package.json";
+import { compileDaemon, daemonVersion } from "@kraka/daemon/build";
 
 const platform = {
   os: v.picklist(["darwin", "linux", "win32"]),
@@ -254,7 +253,7 @@ if (import.meta.main) {
       : v.parse(targetSchema, { os: values.os, arch: values.arch, libc: values.libc ?? null });
     const artifact = await buildArtifact({
       ...target,
-      version: manifest.version,
+      version: daemonVersion,
       outputDirectory: values.out,
     });
     if (values.budgets) {

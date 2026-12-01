@@ -12,8 +12,8 @@ import {
   type PermissionItem,
   type RegisteredDevice,
 } from "@kraka/protocol";
-import type { SessionSnapshot } from "../packages/client-runtime/src";
-import { openDesktopProfile } from "../packages/desktop/src/profile";
+import type { SessionSnapshot } from "@kraka/client-runtime";
+import { openDesktopProfile } from "@kraka/desktop/testing";
 import { modulePath, phase, pin, snapshot } from "./fixtures/browser";
 import { certificate } from "./fixtures/browser-cert";
 import { launchBrowserProfile, nativeBrowserSkipReason } from "./fixtures/browser-selection";

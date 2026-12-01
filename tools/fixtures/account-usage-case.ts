@@ -11,7 +11,7 @@ import { connectFirstSend, fixtureActor } from "./first-send-client";
 import { commandId, startPairedProject } from "./paired-project";
 import { connectReplica } from "./thread-resume";
 import { Journal } from "./route-network";
-import { SqliteThreadCache } from "../../packages/cli-client/src/thread-cache";
+import { SqliteThreadCache } from "@kraka/cli-client";
 import {
   sampleRequest,
   within,

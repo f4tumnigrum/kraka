@@ -1,7 +1,11 @@
 import * as v from "valibot";
 import { HistoryPageSchema } from "@kraka/protocol";
-import { startWriter } from "../../packages/daemon/src/first-send";
-import { worktreeWorkerCommand, runWorktreeWorker, type FirstSendStore } from "@kraka/environment";
+import { startWriter } from "@kraka/daemon/testing";
+import {
+  worktreeWorkerCommand,
+  runWorktreeWorker,
+  type EnvironmentStore,
+} from "@kraka/environment";
 import { toolFamily } from "./executor-tool-family";
 import { persist } from "./thread-seed";
 import { searchControl, serveSearchControls } from "./thread-search-controls";
@@ -13,7 +17,7 @@ if (process.argv[2] === worktreeWorkerCommand) {
 const [dir] = process.argv.slice(2);
 if (!dir || !process.send) throw Error("Expected private writer");
 const publish = process.send.bind(process);
-let store: FirstSendStore | undefined;
+let store: EnvironmentStore | undefined;
 let search: ReturnType<typeof serveSearchControls> | undefined;
 const family = await toolFamily(publish);
 const writer = await startWriter(dir, null, {

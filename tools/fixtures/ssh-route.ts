@@ -13,9 +13,9 @@ import {
   type Route,
   type WireMessage,
 } from "@kraka/protocol";
-import { openDeviceCredentials } from "../../packages/cli-client/src";
-import { openDesktopProfile } from "../../packages/desktop/src/profile";
-import type { CatalogRoute } from "../../packages/desktop/src/ssh-profiles";
+import { openDeviceCredentials } from "@kraka/cli-client";
+import { openDesktopProfile } from "@kraka/desktop/testing";
+import type { CatalogRoute } from "@kraka/desktop/testing";
 import { startInstalled } from "./installed";
 import { approve, beginApplication, commandId, connectDevice, invite } from "./paired-project";
 import { Journal } from "./route-network";

@@ -1,6 +1,6 @@
 // Live cases 7; required groups ["1.", "2.", "3.", "4."]
 // Live shell bash
-import { cumulativeRoundRange } from "../../packages/client-runtime/src";
+import { cumulativeRoundRange } from "@kraka/client-runtime";
 import { test, expect } from "bun:test";
 import assert from "node:assert/strict";
 import { dirname, join } from "node:path";

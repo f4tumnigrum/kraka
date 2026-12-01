@@ -1,6 +1,10 @@
 import * as v from "valibot";
-import { startWriter } from "../../packages/daemon/src/first-send";
-import { worktreeWorkerCommand, runWorktreeWorker, type FirstSendStore } from "@kraka/environment";
+import { startWriter } from "@kraka/daemon/testing";
+import {
+  worktreeWorkerCommand,
+  runWorktreeWorker,
+  type EnvironmentStore,
+} from "@kraka/environment";
 import { AttemptIdSchema, CommandIdSchema } from "@kraka/protocol";
 import { nativeEvent, toolFamily } from "./executor-tool-family";
 
@@ -11,7 +15,7 @@ if (process.argv[2] === worktreeWorkerCommand) {
 const [dir] = process.argv.slice(2);
 if (!dir || !process.send) throw Error("Expected private writer");
 const publish = process.send.bind(process);
-let store: FirstSendStore | undefined;
+let store: EnvironmentStore | undefined;
 // A case moves this clock. A restarted writer is told where its case had reached.
 let now = Date.now();
 const armed = new Set<string>();

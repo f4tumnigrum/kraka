@@ -7,7 +7,7 @@ import {
   type SettingRead,
   type RemoteSettingTarget,
 } from "@kraka/protocol";
-import { SqliteThreadCache } from "../../packages/cli-client/src/thread-cache";
+import { SqliteThreadCache } from "@kraka/cli-client";
 import { startPairedProject, commandId, type Client } from "./paired-project";
 import { accepted, startFirstSendFixture, configureLocalOwner } from "./first-send";
 import { connectReplica } from "./thread-resume";

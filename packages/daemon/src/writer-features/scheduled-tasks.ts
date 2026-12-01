@@ -10,7 +10,7 @@ import {
   InstancePermissionSchema,
 } from "@kraka/protocol";
 import * as v from "valibot";
-import { ceilingOn } from "../access-ceiling";
+import { ceilingOn } from "../connection/access-ceiling";
 import type { WriterFeature } from "./types";
 
 // The timer has no connection. It asks the access store what the task's creator may do now.

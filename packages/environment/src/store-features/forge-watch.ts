@@ -1,5 +1,5 @@
-import { forgeWatchTables } from "../forge-watch-store";
-import { ForgeWatches } from "../forge-watches";
+import { forgeWatchTables } from "../forge/forge-watch-store";
+import { ForgeWatches } from "../forge/forge-watches";
 import type { WithServices } from "./types";
 
 export const forgeWatch: WithServices<{ forgeWatch: ForgeWatches }> = {

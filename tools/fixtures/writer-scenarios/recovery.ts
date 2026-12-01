@@ -8,10 +8,10 @@ import {
   HandoffContextSchema,
   PrincipalIdSchema,
 } from "@kraka/protocol";
-import { type FirstSendStore, readMessage, readReceipt, readRound } from "@kraka/environment";
+import { type EnvironmentStore, readMessage, readReceipt, readRound } from "@kraka/environment";
 import { attachPeer } from "../input-adapter";
 export const recovery: Scenario = ({ state, recording, adapter }) => {
-  let openedStore: FirstSendStore | undefined;
+  let openedStore: EnvironmentStore | undefined;
   const waitForClaim = attachPeer(adapter, state);
   const recover = existsSync(join(state, "dedup"));
   return {

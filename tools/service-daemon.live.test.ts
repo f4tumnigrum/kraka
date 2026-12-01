@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { readInstancePublication, InstancePublicationSchema } from "@kraka/environment";
 import * as v from "valibot";
 import { down, manifest, windowsFixture, caseNames, specFor } from "./service-fixture";
-import { nativeService } from "../packages/daemon/src/service/host";
+import { nativeService } from "@kraka/daemon/testing";
 import { launchInstalledDesktop } from "./fixtures/installed-desktop";
 import { seed, phoneProfile, phoneRead, onlineRead } from "./fixtures/service-client";
 import { installedFollow } from "./fixtures/handoff-host";

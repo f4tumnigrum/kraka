@@ -14,10 +14,10 @@ import {
   ToolActivityFileChangeSchema,
 } from "@kraka/protocol";
 import { seedRound, round as requestRound, todoFor, choices, native } from "./todo";
-import { type FirstSendStore, readRound } from "@kraka/environment";
+import { type EnvironmentStore, readRound } from "@kraka/environment";
 import { searchControl, serveSearchControls } from "./thread-search-controls";
 const schema = HistoryPageSchema.entries.rows.item;
-export function persist(store: FirstSendStore, rows: HistoryRow[]) {
+export function persist(store: EnvironmentStore, rows: HistoryRow[]) {
   store.db.transaction(() => {
     for (const row of rows) {
       if (
@@ -43,7 +43,7 @@ export function persist(store: FirstSendStore, rows: HistoryRow[]) {
 }
 export function scenarioInput(
   request: SignedRequest,
-  store: FirstSendStore,
+  store: EnvironmentStore,
 ): CommandReceipt | null {
   if (request.method !== "input.send" || request.payload.threadId.toString() !== "thread-notes")
     return null;
@@ -141,7 +141,7 @@ const seedCommand = v.union([
   v.strictObject({ search: searchControl }),
 ]);
 
-export function serveSeed(store: FirstSendStore) {
+export function serveSeed(store: EnvironmentStore) {
   if (!process.send) throw Error("Seed writer requires a private IPC channel");
   const reply = process.send.bind(process);
   const callbacks = new Map<string, ReturnType<typeof store.todos.open>>();

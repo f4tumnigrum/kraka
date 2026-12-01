@@ -17,8 +17,8 @@ import {
   readThread,
   worktreeUsers,
 } from "@kraka/environment";
-import { SqliteThreadCache } from "../../packages/cli-client/src/thread-cache";
-import { scopeKey } from "../../packages/client-runtime/src";
+import { SqliteThreadCache } from "@kraka/cli-client";
+import { scopeKey } from "@kraka/client-runtime";
 import { accepted, configureLocalOwner, startFirstSendFixture } from "./first-send";
 import { git as fixtureGit, seedGit } from "./isolated-start";
 import { commandId, startPairedProject } from "./paired-project";

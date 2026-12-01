@@ -14,7 +14,7 @@ import {
   openReceiptReader,
   registerProject,
   type ExecutorFamily,
-  type FirstSendStore,
+  type EnvironmentStore,
   type LocalActor,
 } from "@kraka/environment";
 import {
@@ -26,8 +26,8 @@ import {
   type SignedRequest,
   type ThreadId,
 } from "@kraka/protocol";
-import { SqliteThreadCache } from "../../packages/cli-client/src/thread-cache";
-import { startWriter } from "../../packages/daemon/src/first-send";
+import { SqliteThreadCache } from "@kraka/cli-client";
+import { startWriter } from "@kraka/daemon/testing";
 import { claudePeerControl } from "./claude-peer-control";
 import { buildPeer } from "./codex-turn";
 import { accepted, configureLocalOwner, productRoot } from "./first-send";
@@ -83,7 +83,7 @@ export async function importHarness(
   dir: string,
   projectDirectory: string,
   families: readonly ExecutorFamily[] | undefined,
-  registrations: (store: FirstSendStore) => readonly object[],
+  registrations: (store: EnvironmentStore) => readonly object[],
   replica: { timeline?: boolean } = {},
 ) {
   const clean: (() => Promise<void> | void)[] = [];
@@ -105,7 +105,7 @@ export async function importHarness(
     const arrivals = new Journal<{ key: string; commandId: CommandId }>(),
       commits = new Journal<{ key: string; threadId: ThreadId; version: ObjectVersion }>();
     let gate: Promise<void> | null = null,
-      store!: FirstSendStore,
+      store!: EnvironmentStore,
       projectId!: ProjectId;
     const caches = [0, 1].map(
       (i) => new SqliteThreadCache(join(dir, `replica-${i}.sqlite`), `S40-${i}`),

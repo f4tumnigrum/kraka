@@ -1,5 +1,5 @@
-import type { ThreadCache } from "../packages/client-runtime/src";
-import type { InstalledThread } from "../packages/client-runtime/hosts/native-thread";
+import type { ThreadCache } from "@kraka/client-runtime";
+import type { InstalledThread } from "@kraka/client-runtime/native-thread";
 import { beforeAll, afterAll, describe, test, expect } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -25,7 +25,7 @@ import {
   type SubscriptionId,
   type SyncPosition,
 } from "@kraka/protocol";
-import { openDesktopProfile } from "../packages/desktop/src/profile";
+import { openDesktopProfile } from "@kraka/desktop/testing";
 import { hostRelease, installedDirectory, runIdentity } from "./fixtures/installed";
 import { installArtifact } from "./package-release";
 import { handoffHost, installedFollow } from "./fixtures/handoff-host";

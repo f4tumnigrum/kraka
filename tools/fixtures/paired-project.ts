@@ -23,7 +23,7 @@ import {
   type RouteDial,
   type RouteEvent,
   type SocketEvent,
-} from "../../packages/client-runtime/src";
+} from "@kraka/client-runtime";
 import {
   dialRoute,
   routeClock,
@@ -31,7 +31,7 @@ import {
   pairingDisplay,
   pairingConnection,
   type LocalDevice,
-} from "../../packages/cli-client/src";
+} from "@kraka/cli-client";
 import { Journal, route } from "./route-network";
 import { executorProbeMs } from "./refresh-executor";
 import { removeFixtureState, terminate, within } from "./replay-process";
