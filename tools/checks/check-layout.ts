@@ -249,9 +249,111 @@ export async function checkLayouts(
   return violations;
 }
 
+// tools/ is not a package and has no src/. Its rule is about what may sit where: nothing but
+// directories at its root, a fixed set of them, and under fixtures/ only the registered domains.
+// A new kind of tool or a new fixture domain is added here on purpose, not by dropping a file.
+
+export type DirectoryLayout = {
+  /** The directory, from the repository root. */
+  directory: string;
+  /** Every file that may sit directly in it, or "any". */
+  files: readonly string[] | "any";
+  /** Every directory that may sit directly in it. */
+  directories: readonly string[];
+};
+
+export const directoryLayouts: readonly DirectoryLayout[] = [
+  {
+    directory: "tools",
+    files: [],
+    directories: ["checks", "fixtures", "integration", "live", "perf", "protocol", "release"],
+  },
+  {
+    // shared/: what package tests may import. common/: harness with no domain of its own. The
+    // rest are named after what their fixtures stand in for.
+    directory: "tools/fixtures",
+    files: [],
+    directories: [
+      "acp",
+      "browser",
+      "claude",
+      "codex",
+      "common",
+      "desktop",
+      "executor",
+      "forge",
+      "opencode",
+      "pi",
+      "preview",
+      "project",
+      "replay",
+      "route",
+      "service",
+      "session",
+      "shared",
+      "ssh",
+      "terminal",
+      "thread",
+      "worktree",
+      "writer",
+    ],
+  },
+  // The suites run-live discovers, and dedicated/ for those with a CI step of their own.
+  { directory: "tools/live", files: "any", directories: ["dedicated"] },
+];
+
+/** `entries` are the names directly in the layout's directory, with whether each is a directory. */
+export function findDirectoryViolations(
+  layout: DirectoryLayout,
+  entries: readonly { name: string; directory: boolean }[],
+): string[] {
+  const violations: string[] = [];
+  for (const entry of entries) {
+    const path = `${layout.directory}/${entry.name}`;
+    if (entry.directory) {
+      if (!layout.directories.includes(entry.name))
+        violations.push(
+          `${path}/ is not a listed directory of ${layout.directory}/. Listed: ${layout.directories.join(", ")}.`,
+        );
+    } else if (layout.files !== "any" && !layout.files.includes(entry.name)) {
+      violations.push(
+        layout.files.length === 0
+          ? `${path} sits directly in ${layout.directory}/, which holds only directories. Put it in one of: ${layout.directories.join(", ")}.`
+          : `${path} is not a listed file of ${layout.directory}/.`,
+      );
+    }
+  }
+  return violations;
+}
+
+export async function checkDirectories(
+  rootDirectory: string,
+  layouts: readonly DirectoryLayout[] = directoryLayouts,
+): Promise<string[]> {
+  const violations: string[] = [];
+  for (const layout of layouts) {
+    let entries: { name: string; directory: boolean }[];
+    try {
+      entries = (await readdir(join(rootDirectory, layout.directory), { withFileTypes: true }))
+        // Files the operating system leaves behind are not part of the layout.
+        .filter((entry) => !entry.name.startsWith("."))
+        .map((entry) => ({ name: entry.name, directory: entry.isDirectory() }));
+    } catch (error) {
+      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+      violations.push(`${layout.directory} is listed in directoryLayouts but is not a directory.`);
+      continue;
+    }
+    violations.push(...findDirectoryViolations(layout, entries));
+  }
+  return violations;
+}
+
 if (import.meta.main) {
-  const violations = await checkLayouts(resolve(process.argv[2] ?? repositoryRoot));
+  const root = resolve(process.argv[2] ?? repositoryRoot);
+  const violations = [...(await checkLayouts(root)), ...(await checkDirectories(root))];
   for (const violation of violations) console.error(violation);
   if (violations.length > 0) process.exit(1);
-  console.log(`Source layout verified in ${packageLayouts.length} listed packages`);
+  console.log(
+    `Source layout verified in ${packageLayouts.length} listed packages and ${directoryLayouts.length} listed directories`,
+  );
 }

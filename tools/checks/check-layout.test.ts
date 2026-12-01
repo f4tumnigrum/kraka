@@ -1,8 +1,16 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { checkLayouts, type PackageLayout, packageLayouts } from "./check-layout";
+import {
+  checkDirectories,
+  checkLayouts,
+  type DirectoryLayout,
+  directoryLayouts,
+  findDirectoryViolations,
+  type PackageLayout,
+  packageLayouts,
+} from "./check-layout";
 import { repositoryRoot } from "../fixtures/shared/repository";
 
 const roots: string[] = [];
@@ -153,4 +161,67 @@ test("the root index imports domain indexes, and nothing else may", async () => 
   expect(await checkLayouts(root, [layout])).toEqual([
     "packages/sample/src/index.ts:3 imports ./commands, which is packages/sample/src/commands/index.ts. Import the module file itself; an index file is for other packages.",
   ]);
+});
+
+describe("directories outside the packages", () => {
+  const tools: DirectoryLayout = { directory: "tools", files: [], directories: ["checks", "live"] };
+
+  test("the listed directories of this repository hold nothing unlisted", async () => {
+    expect(directoryLayouts.map((entry) => entry.directory)).toEqual([
+      "tools",
+      "tools/fixtures",
+      "tools/live",
+    ]);
+    expect(await checkDirectories(repositoryRoot)).toEqual([]);
+  });
+
+  test("a directory that holds only directories reports a file dropped into it", () => {
+    expect(
+      findDirectoryViolations(tools, [
+        { name: "checks", directory: true },
+        { name: "perf.ts", directory: false },
+      ]),
+    ).toEqual([
+      "tools/perf.ts sits directly in tools/, which holds only directories. Put it in one of: checks, live.",
+    ]);
+  });
+
+  test("a directory that is not listed is reported with the listed ones", () => {
+    expect(findDirectoryViolations(tools, [{ name: "scripts", directory: true }])).toEqual([
+      "tools/scripts/ is not a listed directory of tools/. Listed: checks, live.",
+    ]);
+  });
+
+  test("files are free where the layout says any, and listed where it names them", () => {
+    const live: DirectoryLayout = { directory: "tools/live", files: "any", directories: [] };
+    expect(findDirectoryViolations(live, [{ name: "a.live.test.ts", directory: false }])).toEqual(
+      [],
+    );
+    const named: DirectoryLayout = {
+      directory: "tools/live",
+      files: ["run-live.ts"],
+      directories: [],
+    };
+    expect(
+      findDirectoryViolations(named, [
+        { name: "run-live.ts", directory: false },
+        { name: "other.ts", directory: false },
+      ]),
+    ).toEqual(["tools/live/other.ts is not a listed file of tools/live/."]);
+  });
+
+  test("a listed directory that does not exist is reported, and dot files are passed over", async () => {
+    const root = await mkdtemp(join(tmpdir(), "kraka-layout-"));
+    try {
+      await mkdir(join(root, "tools/checks"), { recursive: true });
+      await writeFile(join(root, "tools/.DS_Store"), "");
+      expect(await checkDirectories(root, [tools, { ...tools, directory: "absent" }])).toEqual([
+        "absent is listed in directoryLayouts but is not a directory.",
+      ]);
+      await writeFile(join(root, "tools/stray.ts"), "");
+      expect(await checkDirectories(root, [tools])).toHaveLength(1);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });
