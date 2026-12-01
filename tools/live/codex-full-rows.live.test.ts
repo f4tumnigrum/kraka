@@ -3,7 +3,6 @@
 //   "2. A newly chosen model opens the next turn, and its reasoning, plan and child work are kept",
 //   "3. A plan Codex updates during a round is read back and found by its text (S-STATE-053)"
 // ]
-// Live junit codex-full-rows.xml
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import * as v from "valibot";

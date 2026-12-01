@@ -4,7 +4,6 @@
 //   "3. Ambiguous activity gains one assignment",
 //   "4. The lease determines shutdown"
 // ]
-// Live junit opencode-correlation.xml
 import { beforeAll, afterAll, test, expect } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";

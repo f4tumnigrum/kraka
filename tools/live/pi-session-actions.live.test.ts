@@ -3,7 +3,6 @@
 //   "2. Reopening a file cannot revive its approval (S-EXEC-024)",
 //   "3. Manual compact and a fresh file (S-THREAD-029)"
 // ]
-// Live junit pi-session-actions.xml
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";

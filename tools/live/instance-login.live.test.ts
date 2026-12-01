@@ -5,7 +5,6 @@
 //   "4. Unknown login at model start (S-EXEC-008)",
 //   "5. Failed refresh after ready (S-EXEC-022)"
 // ]
-// Live junit live.xml
 import { test, expect } from "bun:test";
 import { loginCase } from "../fixtures/executor/instance-login";
 import { accepted } from "../fixtures/common/first-send";

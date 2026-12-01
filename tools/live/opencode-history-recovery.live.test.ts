@@ -4,7 +4,6 @@
 //   "3. History can promote an old observation",
 //   "4. Recover a compact result and clear (S-THREAD-029)"
 // ]
-// Live junit opencode-history-recovery.xml
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";

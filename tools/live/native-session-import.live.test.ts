@@ -5,7 +5,6 @@
 //   "4. Explicit handoff (J-6.5)",
 //   "5. Refused continuation (J-6.5)"
 // ]
-// Live junit native-session-import.xml
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";

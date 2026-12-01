@@ -99,12 +99,6 @@ jobs:
       - run: bun run format:check
       - run: bun run lint
       - run: bun run typecheck
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: acp-stdio-${{ matrix.os }}
-          path: ${{ runner.temp }}/acp-stdio-turn.xml
-          if-no-files-found: error
       - name: Restore the terminal fixture versions for this run
         id: terminal-manifest
         uses: actions/cache/restore@v4
@@ -126,117 +120,16 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: branch-operations-${{ matrix.os }}
-          path: ${{ runner.temp }}/branch-operations.xml
-          if-no-files-found: error
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: acp-session-actions-${{ matrix.os }}
-          path: |
-            ${{ runner.temp }}/acp-session-actions.xml
-            ${{ runner.temp }}/acp-session-actions.log
-          if-no-files-found: error
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: native-session-import-${{ matrix.os }}
-          path: |
-            ${{ runner.temp }}/native-session-import.xml
-            ${{ runner.temp }}/native-session-import.log
-          if-no-files-found: error
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: codex-session-actions-${{ matrix.os }}
-          path: |
-            ${{ runner.temp }}/codex-session-actions.xml
-            ${{ runner.temp }}/codex-session-actions.log
-          if-no-files-found: error
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: codex-full-rows-${{ matrix.os }}
-          path: |
-            ${{ runner.temp }}/codex-full-rows.xml
-            ${{ runner.temp }}/codex-full-rows.log
-          if-no-files-found: error
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: claude-sdk-turn-${{ matrix.os }}
-          path: |
-            ${{ runner.temp }}/claude-sdk-turn.xml
-            ${{ runner.temp }}/claude-sdk-turn.log
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: claude-workflow-stop-${{ matrix.os }}
-          path: |
-            ${{ runner.temp }}/claude-workflow-stop.xml
-            ${{ runner.temp }}/claude-workflow-stop.log
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: account-usage-${{ matrix.os }}
-          path: ${{ runner.temp }}/account-usage.xml
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: opencode-correlation-${{ matrix.os }}
-          path: ${{ runner.temp }}/opencode-correlation.xml
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: instance-login-${{ matrix.os }}
-          path: ${{ runner.temp }}/live.xml
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
           name: browser-native-${{ matrix.os }}
           path: |
             ${{ runner.temp }}/browser-native.log
-            ${{ runner.temp }}/browser-outbox.log
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: pi-rpc-turn-${{ matrix.os }}
-          path: ${{ runner.temp }}/pi-rpc-turn.xml
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: pi-session-actions-${{ matrix.os }}
-          path: |
-            ${{ runner.temp }}/pi-session-actions.xml
-            ${{ runner.temp }}/pi-session-actions.log
-          if-no-files-found: error
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: opencode-history-recovery-${{ matrix.os }}
-          path: |
-            ${{ runner.temp }}/opencode-history-recovery.xml
-            ${{ runner.temp }}/opencode-history-recovery.log
-          if-no-files-found: error
+            ${{ runner.temp }}/live-suites/browser-outbox.log
 
       - name: Test the rest of the workspace
         shell: bash
         run: |
           set -euo pipefail
-          cp "$RUNNER_TEMP/stream-flow.log" "$RUNNER_TEMP/flow-tests.log"
+          cp "$RUNNER_TEMP/live-suites/stream-flow.log" "$RUNNER_TEMP/flow-tests.log"
           NO_COLOR=1 bun test --path-ignore-patterns "**/live/*.live.test.ts" --path-ignore-patterns "**/browser-https.live.test.ts" 2>&1 | tee -a "$RUNNER_TEMP/flow-tests.log"
 
       - run: bun run build
@@ -264,9 +157,9 @@ jobs:
           name: macos-functional-logs
           path: |
             ${{ runner.temp }}/flow-tests.log
-            ${{ runner.temp }}/first-answer.log
-            ${{ runner.temp }}/codex-resume.log
-            ${{ runner.temp }}/thread-attention.log
+            ${{ runner.temp }}/live-suites/first-answer.log
+            ${{ runner.temp }}/live-suites/codex-resume.log
+            ${{ runner.temp }}/live-suites/thread-attention.log
           if-no-files-found: error
 
   routed:

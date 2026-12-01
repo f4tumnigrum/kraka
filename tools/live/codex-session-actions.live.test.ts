@@ -3,7 +3,6 @@
 //   "2. Fork and rewind at a known boundary (S-THREAD-033, S-EXEC-003)",
 //   "3. Compact and clear on distinct deliveries (S-THREAD-029)"
 // ]
-// Live junit codex-session-actions.xml
 import { expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

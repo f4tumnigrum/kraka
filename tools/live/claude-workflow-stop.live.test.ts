@@ -3,7 +3,6 @@
 //   "2. The current executor can stop its workflow",
 //   "3. SDK history and context changes"
 // ]
-// Live junit claude-workflow-stop.xml
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";

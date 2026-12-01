@@ -4,7 +4,6 @@
 //   "3. Interrupt outcome",
 //   "4. Cached approval after restart"
 // ]
-// Live junit claude-sdk-turn.xml
 import { beforeAll, afterAll, test, expect } from "bun:test";
 import { join } from "node:path";
 import { realpathSync } from "node:fs";

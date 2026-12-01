@@ -6,7 +6,6 @@
 //   "5. A quota-limited turn (J-5.5)",
 //   "6. A late account observation"
 // ]
-// Live junit account-usage.xml
 import { beforeAll, afterAll, test, expect } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";

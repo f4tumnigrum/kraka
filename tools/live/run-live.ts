@@ -78,7 +78,10 @@ async function runSuite(run: {
 }
 
 async function runOrdinarySuites(selectedShell: v.InferOutput<typeof suiteShell> | undefined) {
-  const logDirectory = process.env.RUNNER_TEMP ?? ".build/live";
+  // A directory of its own, so a CI job can keep all of it as one artifact.
+  const logDirectory = process.env.RUNNER_TEMP
+    ? join(process.env.RUNNER_TEMP, "live-suites")
+    : ".build/live";
   await mkdir(logDirectory, { recursive: true });
   const suites = Array.from(new Bun.Glob(ordinarySuites).scanSync()).sort();
   if (!suites.length) throw Error("No live suites found");
@@ -94,12 +97,11 @@ async function runOrdinarySuites(selectedShell: v.InferOutput<typeof suiteShell>
     const env = liveEnv(source);
     if (shell === "bash") env.NO_COLOR = "1";
     const name = path.replaceAll("\\", "/").split("/").at(-1)?.split(".")[0];
-    const junit = /^\/\/ Live junit ([\w.-]+\.xml)$/m.exec(source)?.[1] ?? name + ".xml";
     const ran = await runSuite({
       path,
       source,
       env,
-      junit: join(logDirectory, junit),
+      junit: join(logDirectory, name + ".xml"),
       output: "pipe",
     });
     await Bun.write(join(logDirectory, name + ".log"), ran.output);

@@ -17,10 +17,10 @@ test("the single-line declaration every ordinary suite carries is read as requir
   ).toEqual([
     { line: 1, cases: 2, skips: "none", titles: { kind: "groups", prefixes: ["1.", "2."] } },
   ]);
-  // The declaration may follow another comment line, as in terminal.live.test.ts.
-  expect(
-    liveDeclarations("// Live junit terminal.xml\n// Live cases 4; required groups []\n"),
-  ).toEqual([{ line: 2, cases: 4, skips: "none", titles: { kind: "groups", prefixes: [] } }]);
+  // The declaration may follow another comment line.
+  expect(liveDeclarations("// Live shell bash\n// Live cases 4; required groups []\n")).toEqual([
+    { line: 2, cases: 4, skips: "none", titles: { kind: "groups", prefixes: [] } },
+  ]);
 });
 
 test("exact names may continue over the comment lines that follow", () => {

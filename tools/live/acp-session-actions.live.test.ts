@@ -3,7 +3,6 @@
 //   "2. Rejection before native dispatch (S-EXEC-003, S-EXEC-027)",
 //   "3. Negotiated compact and ordinary clear"
 // ]
-// Live junit acp-session-actions.xml
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
