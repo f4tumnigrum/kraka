@@ -61,6 +61,9 @@ const row = v.object({
   returnedAt: v.optional(v.number()),
   reason: v.optional(v.string()),
 });
+const storedRound = v.looseObject({
+  attempt: v.looseObject({ attemptId: v.string(), phase: v.looseObject({ kind: v.string() }) }),
+});
 export { git as fixtureGit };
 
 const toolWriter = join(import.meta.dir, "tool-writer.ts");
@@ -99,6 +102,32 @@ async function openScenario(dir: string, stop: string, writer: ToolWriterName = 
     stderr: "inherit",
     ipc: seen,
   });
+  /**
+   * What the writer has stored about each attempt, for the message of a wait that ran out. The
+   * events say what the writer reported; the phases say where it stopped. An attempt that is
+   * `armed` has not reached its executor yet, and one left `unobserved` had its dispatch fail,
+   * which the writer reports nowhere else.
+   */
+  const storedAttempts = () => {
+    try {
+      const db = openReceiptReader(host);
+      try {
+        return JSON.stringify(
+          db
+            .query<{ data: string }, []>("SELECT data FROM rounds")
+            .all()
+            .map((stored) => {
+              const { attempt } = v.parse(storedRound, JSON.parse(stored.data));
+              return `${attempt.attemptId}=${attempt.phase.kind}`;
+            }),
+        );
+      } finally {
+        db.close(true);
+      }
+    } catch (error) {
+      return "unreadable, " + (error instanceof Error ? error.message : String(error));
+    }
+  };
   const until = async (
     event: string,
     fields: {
@@ -133,7 +162,9 @@ async function openScenario(dir: string, stop: string, writer: ToolWriterName = 
             log.items
               .slice(-10)
               .map((x) => x.event)
-              .join(", "),
+              .join(", ") +
+            ". Attempts in the writer's database, each with its phase: " +
+            storedAttempts(),
           { cause: e },
         );
       });
