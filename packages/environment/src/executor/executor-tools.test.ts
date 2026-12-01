@@ -31,8 +31,8 @@ import { invokeExecutorTool } from "./executor-tools";
 import { WriterExecutorRegistry } from "./executor-registry";
 import { prepareChildResultTransfer } from "../thread/child-results";
 import { applyInputCommand } from "../thread/input-command";
-import { removeFixtureState } from "../../../../tools/fixtures/replay-process";
-import { settled } from "../../../../tools/fixtures/settled";
+import { removeFixtureState } from "../../../../tools/fixtures/shared/replay-process";
+import { settled } from "../../../../tools/fixtures/shared/settled";
 
 async function fixture(
   openNative?: (
@@ -518,7 +518,10 @@ for (const stop of ["childSettled", "parentMessageCommitted", "returnCommitted"]
 test("the replay peer installs private tools and reports each signed call's receipt", async () => {
   let wait = Promise.withResolvers<unknown>();
   const peer = Bun.spawn(
-    [process.execPath, join(import.meta.dir, "../../../../tools/fixtures/executor-tool-peer.ts")],
+    [
+      process.execPath,
+      join(import.meta.dir, "../../../../tools/fixtures/executor/executor-tool-peer.ts"),
+    ],
     {
       stdin: "ignore",
       stdout: "ignore",

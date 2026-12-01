@@ -16,7 +16,7 @@ import {
   pullPeer,
   scriptedObjects,
   type FileScript,
-} from "../../../../tools/fixtures/forge-pull-peer";
+} from "../../../../tools/fixtures/shared/forge-pull-peer";
 import {
   PULL_CACHE_MS,
   PullReads,

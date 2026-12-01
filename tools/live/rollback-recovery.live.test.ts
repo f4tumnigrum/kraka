@@ -1,14 +1,18 @@
 // Live cases 6; required groups ["1.", "2.", "3.", "4.", "5.", "6."]
-import { seedEffects, seedLegacy, pairRollbackReader } from "../fixtures/rollback-publications";
+import {
+  seedEffects,
+  seedLegacy,
+  pairRollbackReader,
+} from "../fixtures/worktree/rollback-publications";
 import { editRolledBackPrompt, rollbackEffectsLabel } from "@kraka/client-runtime";
 import { openLocalInputs } from "@kraka/client-runtime/sqlite";
 import { test, expect } from "bun:test";
 import { readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
-import { patchCase, finished } from "../fixtures/round-patch";
-import { accepted } from "../fixtures/first-send";
-import { git } from "../fixtures/isolated-start";
-import { twoTurns, readPart, resume, settled, ledger } from "../fixtures/rollback";
+import { patchCase, finished } from "../fixtures/worktree/round-patch";
+import { accepted } from "../fixtures/common/first-send";
+import { git } from "../fixtures/shared/seed-git";
+import { twoTurns, readPart, resume, settled, ledger } from "../fixtures/worktree/rollback";
 import { readThread, openReceiptReader } from "@kraka/environment";
 
 test(

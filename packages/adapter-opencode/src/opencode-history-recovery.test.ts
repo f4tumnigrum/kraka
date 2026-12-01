@@ -16,7 +16,7 @@ import {
   nativeItem,
   openOpenCodeSite,
   type OpenCodeSite,
-} from "../../../tools/fixtures/opencode-adapter-site";
+} from "../testing/opencode-adapter-site";
 import { recoverHistory } from "./recovery";
 
 let site: OpenCodeSite | undefined;

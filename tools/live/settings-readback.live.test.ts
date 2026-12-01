@@ -26,13 +26,15 @@ import {
 import { sendFirstTask } from "@kraka/cli-client";
 import { SqliteSettingsStorage } from "@kraka/cli-client";
 import { openReceiptReader, readReceipt } from "@kraka/environment";
-import { accepted } from "../fixtures/first-send";
-import { readClaim, seedGit } from "../fixtures/isolated-start";
-import { commandId } from "../fixtures/paired-project";
-import { withState } from "../fixtures/replay-process";
-import { settingsHost, modeQuery } from "../fixtures/settings-host";
-import { parseScenario } from "../fixtures/scenario";
+import { accepted } from "../fixtures/common/first-send";
+import { readClaim } from "../fixtures/worktree/isolated-start";
+import { seedGit } from "../fixtures/shared/seed-git";
+import { commandId } from "../fixtures/common/paired-project";
+import { withState } from "../fixtures/shared/replay-process";
+import { settingsHost, modeQuery } from "../fixtures/executor/settings-host";
+import { parseScenario } from "../fixtures/replay/scenario";
 import source from "../../fixtures/scenarios/two-environments-report-setting-support-separately.json";
+import { dispatchObservationMs } from "../fixtures/common/observation";
 
 const zero = v.parse(ObjectVersionSchema, "0");
 async function read(peer: SettingsPeer, request: SettingRead) {
@@ -198,7 +200,11 @@ test(
         },
       );
       const started = accepted(task.receipt, "threadStarted");
-      await a.events.untilDispatch((e) => e.event === "ended" && e.roundId === started.roundId);
+      await a.events.until(
+        (e) => e.event === "ended" && e.roundId === started.roundId,
+        0,
+        dispatchObservationMs,
+      );
       const binding = v.parse(v.object({ worktreeId: v.string() }), task.request.payload);
       expect(readClaim(a.state, binding.worktreeId).claim.threadId).toBe(started.threadId);
       writeFileSync(join(left.path, "replacement"), '{"directoryMode":"local"}');

@@ -104,7 +104,7 @@ test("Crossed receipts preserve both deliveries", () => {
         .events,
     ).toBeEmpty();
   }
-});
+}, 5000);
 test("A third writer cannot finish the first turn", () => {
   const f = frame(end);
   expect(translateOpenCodeFrame(f, initial()).events[0]?.payload).toMatchObject({
@@ -120,7 +120,7 @@ test("A third writer cannot finish the first turn", () => {
       initial(),
     ).events[0]?.payload.kind,
   ).toBe("sessionObservation");
-});
+}, 5000);
 test("A duplicate source ID cannot replace an earlier fact", () => {
   const first = translateOpenCodeFrame(frame(end), initial());
   const replay = translateOpenCodeFrame({ ...frame(end), observedAt: 2000 }, first.state);
@@ -133,7 +133,7 @@ test("A duplicate source ID cannot replace an earlier fact", () => {
   expect(other.conflict).toBe(true);
   expect(other.events).toBeEmpty();
   expect(other.state).toBe(first.state);
-});
+}, 5000);
 test("Promotion preserves the observed timeline item", () => {
   const item = v.parse(ExecutorSessionObservationSchema, {
     id: "row",
@@ -185,4 +185,4 @@ test("Promotion preserves the observed timeline item", () => {
     attemptId: a.attemptId,
     relationship: link.relationship,
   });
-});
+}, 5000);

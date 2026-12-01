@@ -3,14 +3,14 @@ import { expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { publishMarker, withPublishMarker } from "@kraka/environment";
-import { accepted } from "../fixtures/first-send";
+import { accepted } from "../fixtures/common/first-send";
 import {
   command,
   forgeHost,
   publicationScenario,
   repository,
   settled,
-} from "../fixtures/forge-publication";
+} from "../fixtures/forge/forge-publication";
 
 const pullRequest = { title: "Publish the selected file", body: "First line\r\n" };
 /** Git prints plain strings. The compared proofs carry the same text under a branded type. */

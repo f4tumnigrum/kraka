@@ -7,14 +7,21 @@ import { decodeFrame, ThreadIdSchema, type SyncCursor } from "@kraka/protocol";
 import { SqliteThreadCache } from "@kraka/cli-client";
 import { cachedHistory, installHistoryPage, scopeKey } from "@kraka/client-runtime";
 import { utf8 } from "@kraka/daemon/testing";
-import { accepted, productRoot } from "../fixtures/first-send";
-import { codexFixture } from "../fixtures/codex-turn";
-import { connectReplica, threadFixture, turnRows } from "../fixtures/thread-resume";
-import { startPairedProject, commandId } from "../fixtures/paired-project";
-import { Journal } from "../fixtures/route-network";
-import { fixture, withState, within } from "../fixtures/replay-process";
-import { installedTool, expand, toolFact, type ActivityClient } from "../fixtures/tool-activity";
-import { settled } from "../fixtures/settled";
+import { accepted, productRoot } from "../fixtures/common/first-send";
+import { codexFixture } from "../fixtures/codex/codex-turn";
+import { connectReplica, threadFixture, turnRows } from "../fixtures/common/thread-resume";
+import { startPairedProject, commandId } from "../fixtures/common/paired-project";
+import { Journal } from "../fixtures/shared/journal";
+import { withState, within } from "../fixtures/shared/replay-process";
+import { fixture } from "../fixtures/replay/replay-launch";
+import {
+  installedTool,
+  expand,
+  toolFact,
+  type ActivityClient,
+} from "../fixtures/thread/tool-activity";
+import { settled } from "../fixtures/shared/settled";
+import { dispatchObservationMs } from "../fixtures/common/observation";
 
 test(
   "1. Live output while the recorded parent is running",
@@ -62,7 +69,7 @@ test(
           accepted((await f.configure(null, reg)).receipt, "executorConfigured");
           accepted((await f.refresh()).receipt, "executorRefreshed");
           const ids = accepted((await f.send()).receipt, "threadStarted");
-          await entered.untilDispatch((n) => n === 12);
+          await entered.until((n) => n === 12, 0, dispatchObservationMs);
           await pair.host.control("project", { projectId: f.project.id, threadId: ids.threadId });
           const tablet = pair.clients[0]!;
           accepted(
@@ -160,8 +167,10 @@ test(
           accepted((await f.configure("1", replacement)).receipt, "executorConfigured");
           accepted((await f.refresh()).receipt, "executorRefreshed");
           const failedIds = accepted((await f.send()).receipt, "threadStarted");
-          await f.events.untilDispatch(
+          await f.events.until(
             (e) => e.kind === "tool.ended" && e.roundId === failedIds.roundId,
+            0,
+            dispatchObservationMs,
           );
           accepted(
             await (await c.client.open(failedIds.threadId, null)).receipt,

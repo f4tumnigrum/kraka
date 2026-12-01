@@ -28,7 +28,7 @@ import {
   type AdapterEventEnvelope,
 } from "@kraka/environment";
 import { ThreadJournal } from "@kraka/environment/testing";
-import { buildPiPeer, piFixture } from "../../../tools/fixtures/pi-rpc";
+import { buildPiPeer, piFixture } from "../testing/pi-rpc";
 import { probePi } from "./discovery";
 
 let dir: string, exe: string;

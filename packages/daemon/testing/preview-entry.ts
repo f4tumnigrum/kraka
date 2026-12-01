@@ -4,10 +4,10 @@ import * as v from "valibot";
 import { AttemptIdSchema } from "@kraka/protocol";
 import { runCommand } from "../src/commands/registry";
 import { terminalObserver } from "../src/terminal/terminal-supervisor";
-import { nativeEvent } from "../../../tools/fixtures/executor-tool-family";
+import { nativeEvent } from "@kraka/adapter-replay/testing";
 import { previewFamilyEvents } from "./preview-family";
 import { installPreviewHostControls, previewHostOrders } from "./preview-actions-control";
-import { previewActionsPage } from "../../../tools/fixtures/preview-actions-page";
+import { previewActionsPage } from "../../../tools/fixtures/shared/preview-actions-page";
 
 const pipe = process.env.KRAKA_FIXTURE_PIPE;
 const [verb, ...rest] = process.argv.slice(2);

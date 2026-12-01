@@ -16,7 +16,7 @@
     "./testing": "./testing/index.ts"
   },
   "scripts": {
-    "build": "bun ../../tools/prepare-package-output.ts && bun build src/index.ts --target browser --minify-whitespace --outfile ../../.build/packages/browser-host.js"
+    "build": "bun ../../tools/release/prepare-package-output.ts && bun build src/index.ts --target browser --minify-whitespace --outfile ../../.build/packages/browser-host.js"
   },
   "dependencies": {
     "@kraka/client-runtime": "workspace:*",

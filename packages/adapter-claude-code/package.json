@@ -12,7 +12,10 @@
     "role": "executor-adapter",
     "executor": "Claude Code"
   },
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./testing/index.ts"
+  },
   "scripts": {
     "build": "bun build src/index.ts --target bun --outfile ../../.build/packages/adapter-claude-code.js"
   },

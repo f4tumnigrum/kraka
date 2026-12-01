@@ -30,9 +30,9 @@ import {
   task,
   threadId,
   type Context,
-} from "../../../tools/fixtures/claude-adapter-site";
-import { claudeWorkflowIds as ids } from "../../../tools/fixtures/claude-workflow-peer";
-import { removeFixtureState } from "../../../tools/fixtures/replay-process";
+} from "../testing/claude-adapter-site";
+import { claudeWorkflowIds as ids } from "../testing/claude-workflow-peer";
+import { removeFixtureState } from "../../../tools/fixtures/shared/replay-process";
 
 let dir: string, executable: string;
 beforeAll(async () => {

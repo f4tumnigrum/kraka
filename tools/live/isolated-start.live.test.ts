@@ -1,24 +1,28 @@
 // Live cases 6; required groups []
-import { finishedCapture } from "../fixtures/first-send-client";
+import { finishedCapture } from "../fixtures/common/first-send-client";
 import { test, expect } from "bun:test";
 import { Database } from "bun:sqlite";
 import { CommandIdSchema, GitObjectIdSchema } from "@kraka/protocol";
 import * as v from "valibot";
 import { join } from "node:path";
 import { rmSync, existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { accepted, waitFile, productRoot, startFirstSendFixture } from "../fixtures/first-send";
-import { codexFixture } from "../fixtures/codex-turn";
-import { withState } from "../fixtures/replay-process";
 import {
-  seedGit,
-  git,
+  accepted,
+  waitFile,
+  productRoot,
+  startFirstSendFixture,
+} from "../fixtures/common/first-send";
+import { codexFixture } from "../fixtures/codex/codex-turn";
+import { withState } from "../fixtures/shared/replay-process";
+import {
   isolatedFixture,
   idle,
   peer,
   readClaim,
   setupPolicy,
   cli,
-} from "../fixtures/isolated-start";
+} from "../fixtures/worktree/isolated-start";
+import { seedGit, git } from "../fixtures/shared/seed-git";
 import {
   openReceiptReader,
   transitionWorktree,
@@ -29,6 +33,7 @@ import {
   hashId,
   type Managed,
 } from "@kraka/environment";
+import { standInEntries } from "@kraka/daemon/testing";
 const isolated = { kind: "isolated" as const, selection: null };
 const marker = [
   process.execPath,
@@ -445,14 +450,7 @@ test(
       const repo = seedGit(dir);
       const executable = join(dir, process.platform === "win32" ? "kraka.exe" : "kraka");
       const build = Bun.spawnSync(
-        [
-          process.execPath,
-          "build",
-          "--compile",
-          join(productRoot, "packages/daemon/src/index.ts"),
-          "--outfile",
-          executable,
-        ],
+        [process.execPath, "build", "--compile", standInEntries.daemon, "--outfile", executable],
         { cwd: dir, timeout: 60000 },
       );
       if (build.exitCode !== 0) throw Error(build.stderr.toString());

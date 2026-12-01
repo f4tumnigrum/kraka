@@ -12,7 +12,7 @@ import {
   WorkRelationshipSchema,
   HistoryCoverageSchema,
 } from "@kraka/protocol";
-import { fixtureSession } from "../../../tools/fixtures/flow-session";
+import { fixtureSession } from "../../../tools/fixtures/shared/flow-session";
 import { ThreadInstallation } from "../src/thread-installation";
 import {
   emptyThreadCache,

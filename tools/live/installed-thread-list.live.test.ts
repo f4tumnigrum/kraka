@@ -4,9 +4,9 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as v from "valibot";
-import { hostRelease } from "../fixtures/installed";
-import { withInstalledThreads } from "../fixtures/installed-thread-list";
-import { removeFixtureState } from "../fixtures/replay-process";
+import { hostRelease } from "../fixtures/common/installed";
+import { withInstalledThreads } from "../fixtures/service/installed-thread-list";
+import { removeFixtureState } from "../fixtures/shared/replay-process";
 
 let dir: string, archive: Awaited<ReturnType<typeof hostRelease>>;
 beforeAll(async () => {

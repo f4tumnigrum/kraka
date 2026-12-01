@@ -13,17 +13,17 @@ import {
 import { verifyP256 } from "@kraka/protocol/web-crypto";
 import { selectRoute, type RouteEvent, type RouteSelector } from "@kraka/client-runtime";
 import { DeviceRouteDirectory, dialRoute, routeClock } from "@kraka/cli-client";
-import { validateNamed } from "../reference-client";
-import { withState, within } from "../fixtures/replay-process";
+import { validateNamed } from "../protocol/reference-client";
+import { withState, within } from "../fixtures/shared/replay-process";
 import {
-  Journal,
   closedOrigin,
   deviceHost,
   directoryPath,
   pathTo,
   route,
   startPeer,
-} from "../fixtures/route-network";
+} from "../fixtures/route/route-network";
+import { Journal } from "../fixtures/shared/journal";
 
 const completed = new Set<string>();
 afterAll(() => {

@@ -20,10 +20,10 @@ import {
   saveManaged,
   transitionWorktree,
 } from "@kraka/environment";
-import { accepted } from "../fixtures/first-send";
-import { peer } from "../fixtures/isolated-start";
-import { withState } from "../fixtures/replay-process";
-import { git, lifecycleHost, type LifecycleHost } from "../fixtures/worktree-lifecycle";
+import { accepted } from "../fixtures/common/first-send";
+import { peer } from "../fixtures/worktree/isolated-start";
+import { withState } from "../fixtures/shared/replay-process";
+import { git, lifecycleHost, type LifecycleHost } from "../fixtures/worktree/worktree-lifecycle";
 
 const deadline = 180000;
 function suite(

@@ -5,10 +5,10 @@ import { test, expect } from "bun:test";
 import assert from "node:assert/strict";
 import { dirname, join } from "node:path";
 import { mkdirSync, readdirSync, writeFileSync, readFileSync, symlinkSync } from "node:fs";
-import { accepted } from "../fixtures/first-send";
-import { within } from "../fixtures/replay-process";
-import { git, seedGit } from "../fixtures/isolated-start";
-import { finishedCapture } from "../fixtures/first-send-client";
+import { accepted } from "../fixtures/common/first-send";
+import { within } from "../fixtures/shared/replay-process";
+import { git, seedGit } from "../fixtures/shared/seed-git";
+import { finishedCapture } from "../fixtures/common/first-send-client";
 import {
   address,
   comparison,
@@ -16,7 +16,8 @@ import {
   finished,
   interruptedCapture,
   patchCase,
-} from "../fixtures/round-patch";
+} from "../fixtures/worktree/round-patch";
+import { dispatchObservationMs } from "../fixtures/common/observation";
 
 test(
   "1. two clients see the native end before the matching checkpoint settles",
@@ -293,8 +294,10 @@ for (const boundary of ["before", "after"] as const) {
         b.hold = "sealed";
         const original = await send("original");
         if (boundary === "after") {
-          const turn = await s.events.untilDispatch(
+          const turn = await s.events.until(
             (e) => e.event === "turn" && e.text === "original",
+            0,
+            dispatchObservationMs,
           );
           s.action(turn.handle, "finish");
         }
@@ -322,15 +325,21 @@ for (const boundary of ["before", "after"] as const) {
           ).toMatchObject({ kind: "closing", captureId: sealed.id });
         const same = await send("same");
         const other = await send("independent", project.id);
-        const native = await s.events.untilDispatch(
+        const native = await s.events.until(
           (e) => e.event === "turn" && e.text === "independent",
+          0,
+          dispatchObservationMs,
         );
         s.action(native.handle, "finish");
         await finishedCapture(s.client, other);
         expect(b.events.items.some((e) => e.round === same.roundId)).toBe(false);
         b.hold = null;
         b.release(held.token);
-        const next = await s.events.untilDispatch((e) => e.event === "turn" && e.text === "same");
+        const next = await s.events.until(
+          (e) => e.event === "turn" && e.text === "same",
+          0,
+          dispatchObservationMs,
+        );
         s.action(next.handle, "finish");
         await finishedCapture(s.client, same);
         const settled = b.events.items.findIndex(

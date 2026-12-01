@@ -1,8 +1,9 @@
 // Live cases 1; required groups ["1."]
 // Live shell bash
 import { expect, test } from "bun:test";
-import { accepted } from "../fixtures/first-send";
-import { patchCase } from "../fixtures/round-patch";
+import { accepted } from "../fixtures/common/first-send";
+import { patchCase } from "../fixtures/worktree/round-patch";
+import { dispatchObservationMs } from "../fixtures/common/observation";
 
 test(
   "1. Codex threads in the shared checkout and in a worktree start together on one instance",
@@ -23,8 +24,10 @@ test(
           ).receipt,
           "threadStarted",
         );
-        const held = await b.events.untilDispatch(
+        const held = await b.events.until(
           (e) => e.stage === "sealed" && e.boundary === "before" && e.thread === thread.threadId,
+          0,
+          dispatchObservationMs,
         );
         return { ...thread, held };
       };
@@ -34,10 +37,12 @@ test(
       for (const thread of [shared, own]) b.release(thread.held.token);
 
       for (const thread of [shared, own]) {
-        const outcome = await s.updates.untilDispatch(
+        const outcome = await s.updates.until(
           (e) =>
             (e.kind === "round.started" || e.kind === "executor.failed") &&
             e.attemptId === thread.attemptId,
+          0,
+          dispatchObservationMs,
         );
         expect(outcome).toMatchObject({ kind: "round.started", attemptId: thread.attemptId });
       }
@@ -46,8 +51,10 @@ test(
       expect(new Set(turns.map((turn) => turn.session)).size).toBe(2);
       for (const turn of turns) s.action(turn.handle, "finish");
       for (const thread of [shared, own]) {
-        const ended = await s.updates.untilDispatch(
+        const ended = await s.updates.until(
           (e) => e.kind === "round.ended" && e.attemptId === thread.attemptId,
+          0,
+          dispatchObservationMs,
         );
         expect(ended).toMatchObject({ outcome: "completed" });
       }

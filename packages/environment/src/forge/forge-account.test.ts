@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { GitHubAccounts, parseForgeRemote, type GitHubRequest } from "./forge-account";
 import { sameForgeRepository } from "./forge";
-import { withState } from "../../../../tools/fixtures/replay-process";
-import { startForgeFixture } from "../../../../tools/fixtures/forge";
+import { withState } from "../../../../tools/fixtures/shared/replay-process";
+import { startForgeFixture } from "../../../../tools/fixtures/shared/forge";
 import * as v from "valibot";
 import { ProjectSchema, PrincipalIdSchema } from "@kraka/protocol";
 

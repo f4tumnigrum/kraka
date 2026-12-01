@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import * as v from "valibot";
+import { settled } from "../../../tools/fixtures/shared/settled";
 import {
   AttemptIdSchema,
   DeliveryIdSchema,
@@ -42,7 +43,7 @@ test("a recording error identifies its physical line or the first missing line",
     [[...lines.slice(0, 7), "", ...lines.slice(7)].join("\n"), "line 8"],
   ] as const)
     expect(() => parseReplayRecording(input)).toThrow(diagnostic);
-});
+}, 5000);
 
 test("two opens consume the same recording independently and resume only from emitted cursors", async () => {
   const adapter = createReplayAdapter();
@@ -99,8 +100,8 @@ test("two opens consume the same recording independently and resume only from em
     for (const id of ["9", "12", "13", "14"]) expect((await stream.next()).value?.eventId).toBe(id);
     await stream.return?.();
     for (const cursor of ["15", "16", "x"])
-      await expect(read(a, cursor).next()).rejects.toThrow("cursor");
-    await expect(read(b, "14").next()).rejects.toThrow("cursor");
+      expect(await settled(read(a, cursor).next())).toThrow("cursor");
+    expect(await settled(read(b, "14").next())).toThrow("cursor");
     const end = [];
     for await (const event of adapter.events(a, "14")) end.push(event);
     expect(end.map((e) => e.eventId)).toEqual(["16", "17", "18", "19"]);
@@ -119,7 +120,7 @@ test("two opens consume the same recording independently and resume only from em
     await adapter.close(a, "finished");
     await adapter.close(b, "shutdown");
   }
-});
+}, 5000);
 
 test("the public stream uses the actual fragments, final text and end time in the recording", async () => {
   const changed = parseReplayRecording(
@@ -174,4 +175,4 @@ test("the public stream uses the actual fragments, final text and end time in th
     { ...observed[8], extra: 1 },
   ])
     expect(v.safeParse(ReplayTurnUpdateSchema, invalid).success).toBe(false);
-});
+}, 5000);

@@ -2,13 +2,13 @@
 import { expect, test } from "bun:test";
 import type { ProjectId } from "@kraka/protocol";
 import { sameForgeRepository } from "@kraka/environment";
-import { ghVersion, startForgeFixture } from "../fixtures/forge";
-import { forgeForeground } from "../fixtures/forge-foreground";
-import { commandId, type Client } from "../fixtures/paired-project";
-import { accepted } from "../fixtures/first-send";
-import { withState } from "../fixtures/replay-process";
-import { boundedCase, type Stage } from "../fixtures/case-stages";
-import { itemLabel } from "../fixtures/route-network";
+import { ghVersion, startForgeFixture } from "../fixtures/shared/forge";
+import { forgeForeground } from "../fixtures/forge/forge-foreground";
+import { commandId, type Client } from "../fixtures/common/paired-project";
+import { accepted } from "../fixtures/common/first-send";
+import { withState } from "../fixtures/shared/replay-process";
+import { boundedCase, type Stage } from "../fixtures/forge/case-stages";
+import { itemLabel } from "../fixtures/shared/journal";
 
 const first = "one.example",
   second = "two.example";

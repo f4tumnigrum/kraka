@@ -13,17 +13,17 @@ import {
   type CommandReceipt,
 } from "@kraka/protocol";
 import { SqliteThreadCache } from "@kraka/cli-client";
-import { connectReplica } from "../fixtures/thread-resume";
-import { startPairedProject, type Client } from "../fixtures/paired-project";
-import { configureLocalOwner } from "../fixtures/first-send";
-import { Journal } from "../fixtures/route-network";
-import { scenario, thread, round, todoFor, choices, native } from "../fixtures/todo";
-import { terminate, within, withState } from "../fixtures/replay-process";
+import { connectReplica } from "../fixtures/common/thread-resume";
+import { startPairedProject, type Client } from "../fixtures/common/paired-project";
+import { configureLocalOwner } from "../fixtures/common/first-send";
+import { Journal } from "../fixtures/shared/journal";
+import { scenario, thread, round, todoFor, choices, native } from "../fixtures/thread/todo";
+import { terminate, within, withState } from "../fixtures/shared/replay-process";
 
 function start(dir: string, mode: string, kind: string) {
   const events = new Journal<Record<string, unknown>>();
   const p = Bun.spawn(
-    [process.execPath, join(import.meta.dir, "../fixtures/todo-writer.ts"), mode, dir, kind],
+    [process.execPath, join(import.meta.dir, "../fixtures/thread/todo-writer.ts"), mode, dir, kind],
     {
       stdin: "ignore",
       stdout: "ignore",

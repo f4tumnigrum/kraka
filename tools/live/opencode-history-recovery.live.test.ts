@@ -4,14 +4,14 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { nativeItem } from "../fixtures/opencode-adapter-site";
+import { nativeItem } from "@kraka/adapter-opencode/testing";
 import {
   buildOpenCodePeer,
   models,
   openOpenCodeRecovery,
   type RecoveryFixture,
-} from "../fixtures/opencode-recovery-daemon";
-import { removeFixtureState } from "../fixtures/replay-process";
+} from "../fixtures/opencode/opencode-recovery-daemon";
+import { removeFixtureState } from "../fixtures/shared/replay-process";
 
 let root: string, peer: string;
 beforeAll(async () => {
@@ -335,7 +335,7 @@ test(
 
       const observeExit =
         process.platform === "win32"
-          ? (await import("../fixtures/terminal-exit")).observeExit(first.pid, 20_000)
+          ? (await import("../fixtures/common/terminal-exit")).observeExit(first.pid, 20_000)
           : null;
       const since = f.control.journal.items.length;
       await f.restartWriter(t.threadId);

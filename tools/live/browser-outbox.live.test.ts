@@ -4,7 +4,7 @@ import { beforeAll, afterAll, describe, expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { dispatchObservationMs } from "../fixtures/route-network";
+import { dispatchObservationMs } from "../fixtures/common/observation";
 import { X509Certificate, createHash } from "node:crypto";
 import * as v from "valibot";
 import {
@@ -23,13 +23,17 @@ import {
   invite,
   approve,
   principalKey,
-} from "../fixtures/paired-project";
-import { certificate } from "../fixtures/browser-cert";
-import { launchBrowserProfile, nativeBrowserSkipReason } from "../fixtures/browser-selection";
-import { pin, phase } from "../fixtures/browser";
-import { sampleRequest, within, removeFixtureState } from "../fixtures/replay-process";
-import { tlsDial } from "../measure-browser";
-import { choices, todoFor } from "../fixtures/todo";
+} from "../fixtures/common/paired-project";
+import { certificate } from "../fixtures/shared/browser-cert";
+import {
+  launchBrowserProfile,
+  nativeBrowserSkipReason,
+} from "../fixtures/shared/browser-selection";
+import { pin, phase } from "../fixtures/browser/browser";
+import { within, removeFixtureState } from "../fixtures/shared/replay-process";
+import { sampleRequest } from "../fixtures/replay/replay-launch";
+import { tlsDial } from "../perf/measure-browser";
+import { choices, todoFor } from "../fixtures/thread/todo";
 
 type BrowserThread = {
   current: boolean;

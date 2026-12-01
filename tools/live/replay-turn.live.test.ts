@@ -5,16 +5,11 @@ import { join, resolve } from "node:path";
 import { readFile, writeFile } from "node:fs/promises";
 import { CommandReceiptSchema } from "@kraka/protocol";
 import * as v from "valibot";
-import {
-  launch,
-  fixture,
-  sampleRequest,
-  terminate,
-  within,
-  withState,
-} from "../fixtures/replay-process";
+import { terminate, within, withState } from "../fixtures/shared/replay-process";
+import { launch, fixture, sampleRequest } from "../fixtures/replay/replay-launch";
+import { repositoryRoot } from "../fixtures/shared/repository";
 
-const root = resolve(import.meta.dir, "../..");
+const root = repositoryRoot;
 async function live<T>(run: (url: string) => Promise<T>) {
   return withState(async (dir) => {
     const daemon = launch(root, dir);
@@ -31,7 +26,7 @@ async function client(url: string, permission = "ask", text = sampleRequest.inpu
   const child = Bun.spawn(
     [
       process.execPath,
-      join(root, "tools/replay-client.ts"),
+      join(root, "tools/fixtures/replay/replay-client.ts"),
       "--url",
       url,
       "--command-id",

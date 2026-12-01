@@ -9,7 +9,7 @@ import {
 import { notification } from "./native";
 import { readLines } from "./stdio";
 import { type CodexTurnState, translateCodexFrame } from "./translate";
-import { settled } from "../../../tools/fixtures/settled";
+import { settled } from "../../../tools/fixtures/shared/settled";
 const sessionId = v.parse(NativeSessionIdSchema, "thread"),
   root = v.parse(NativeRootTurnIdSchema, "root");
 function initial(): CodexTurnState {

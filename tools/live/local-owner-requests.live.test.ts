@@ -1,11 +1,11 @@
 // Live cases 2; required groups ["1.", "2."]
 import { expect, test } from "bun:test";
 import { inputHistory, readInstancePublication, readThread } from "@kraka/environment";
-import { accepted } from "../fixtures/first-send";
-import { connectFirstSend } from "../fixtures/first-send-client";
-import { within } from "../fixtures/replay-process";
-import { withSessionDaemon } from "../fixtures/session-transition-daemon";
-import { input, rid, tid } from "../fixtures/transition-store";
+import { accepted } from "../fixtures/common/first-send";
+import { connectFirstSend } from "../fixtures/common/first-send-client";
+import { within } from "../fixtures/shared/replay-process";
+import { withSessionDaemon } from "../fixtures/session/session-transition-daemon";
+import { input, rid, tid } from "@kraka/environment/testing";
 
 test(
   "1. the local owner's first input to a forked thread reaches the executor",

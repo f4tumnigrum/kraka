@@ -10,9 +10,9 @@ import {
   limits,
   failure,
   type PeerCall,
-} from "../fixtures/account-usage-case";
-import { accepted } from "../fixtures/first-send";
-import { removeFixtureState } from "../fixtures/replay-process";
+} from "../fixtures/executor/account-usage-case";
+import { accepted } from "../fixtures/common/first-send";
+import { removeFixtureState } from "../fixtures/shared/replay-process";
 let dir: string, binaries: Awaited<ReturnType<typeof usageBinaries>>;
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), "kraka-usage-bin-"));

@@ -9,7 +9,7 @@ import {
   ForgeRepositorySchema,
   GitObjectIdSchema,
 } from "@kraka/protocol";
-import { removeFixtureState } from "../../../../tools/fixtures/replay-process";
+import { removeFixtureState } from "../../../../tools/fixtures/shared/replay-process";
 import { readPublicationPreflight, type CheckoutLease } from "./branch-operations";
 import type { DirectoryLease } from "../checkpoint/directory-lease";
 import type { FrozenPublication } from "../forge/forge";

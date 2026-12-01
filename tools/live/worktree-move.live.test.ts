@@ -13,15 +13,15 @@ import {
   type WorkspaceMove,
 } from "@kraka/protocol";
 import { hashId, readManaged, readRound, readThread, savedBinding } from "@kraka/environment";
-import { accepted } from "../fixtures/first-send";
+import { accepted } from "../fixtures/common/first-send";
 import {
   fixtureGit as git,
   id,
   toolScenario,
   type ToolScenario,
-} from "../fixtures/executor-tools-scenario";
+} from "../fixtures/executor/executor-tools-scenario";
 
-const writer = join(import.meta.dir, "../fixtures/worktree-move-writer.ts");
+const writer = join(import.meta.dir, "../fixtures/worktree/worktree-move-writer.ts");
 type Signed = Awaited<ReturnType<ToolScenario["gitClient"]>>;
 const sessions = new WeakMap<ToolScenario, Promise<Signed>>();
 /** The paired owner's signed session for diffs. */
