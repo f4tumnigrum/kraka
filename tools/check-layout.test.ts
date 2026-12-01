@@ -118,6 +118,23 @@ test("a file inside the package does not import one of its index files", async (
   ]);
 });
 
+test("a file under testing/ may load the root index, and no other index", async () => {
+  // Passing: a stand-in main program runs the real one after its own setup.
+  const standIn = { ...sound, "testing/entry.ts": 'await import("../src/index");\n' };
+  expect(await checkLayouts(await sample(standIn), [layout])).toEqual([]);
+  // Failing: a domain index from testing/, and the root index from a file under src/.
+  const root = await sample({
+    ...standIn,
+    "testing/entry.ts":
+      'import { openStore } from "../src/store";\nexport const seen = openStore;\n',
+    "src/store/reader.ts": 'await import("../index");\n',
+  });
+  expect(await checkLayouts(root, [layout])).toEqual([
+    "packages/sample/src/store/reader.ts:1 imports ../index, which is packages/sample/src/index.ts. Import the module file itself; an index file is for other packages.",
+    "packages/sample/testing/entry.ts:1 imports ../src/store, which is packages/sample/src/store/index.ts. Import the module file itself; an index file is for other packages.",
+  ]);
+});
+
 test("the root index imports domain indexes, and nothing else may", async () => {
   // Passing: `sound` has src/index.ts importing ./store and ./thread.
   expect(await checkLayouts(await sample(sound), [layout])).toEqual([]);
