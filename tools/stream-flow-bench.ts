@@ -11,6 +11,7 @@ import {
 } from "@kraka/protocol";
 import { withState, within } from "./fixtures/replay-process";
 import { fixtureSession } from "./fixtures/flow-session";
+import { perfSourcePath } from "./perf-sources";
 
 type Direction = "upload" | "download";
 type Shape = "loopback" | "delay" | "bandwidth";
@@ -86,7 +87,7 @@ async function modules(root: string) {
   const load = (path: string) => import(pathToFileURL(join(root, path)).href);
   const protocol: typeof import("@kraka/protocol") = await load("packages/protocol/src/index.ts");
   const daemon: typeof import("@kraka/daemon/testing") = await load(
-    "packages/daemon/src/connection/flow-socket.ts",
+    await perfSourcePath(root, "flowSocket"),
   );
   return { protocol, daemon };
 }
