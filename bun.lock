@@ -50,9 +50,11 @@
       "version": "0.1.0",
       "dependencies": {
         "@kraka/client-runtime": "workspace:*",
+        "@kraka/interface-core": "workspace:*",
         "@kraka/protocol": "workspace:*",
       },
       "devDependencies": {
+        "@kraka/web": "workspace:*",
         "electron": "38.0.0",
       },
     },

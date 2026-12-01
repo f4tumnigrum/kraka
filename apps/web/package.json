@@ -11,7 +11,9 @@
     ],
     "role": "interface"
   },
-  "exports": {},
+  "exports": {
+    "./build": "./build.ts"
+  },
   "scripts": {
     "dev": "bun dev.ts",
     "build": "bun build.ts"

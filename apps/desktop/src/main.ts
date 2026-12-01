@@ -12,6 +12,7 @@ import {
 } from "@kraka/protocol";
 import { readDeviceSetting, type ClientPlatformCapabilities } from "@kraka/client-runtime";
 import { dispatchDesktop, type DesktopMethod } from "./bridge";
+import { startInterface } from "./interface/shell";
 import { desktopWorkHost, launchLink } from "./work-host";
 
 const observed = (record: object) => void app.emit("kraka:host-observation", record);
@@ -280,11 +281,14 @@ async function launch(initialLink: string | null) {
   window.show();
   await host.listen();
 }
-const userData = app.commandLine.getSwitchValue("user-data-dir");
-if (userData) app.setPath("userData", userData);
-const initialLink = launchLink(process.argv.slice(1));
-if (!app.requestSingleInstanceLock({ link: initialLink })) app.quit();
-else {
+function launchWork() {
+  const userData = app.commandLine.getSwitchValue("user-data-dir");
+  if (userData) app.setPath("userData", userData);
+  const initialLink = launchLink(process.argv.slice(1));
+  if (!app.requestSingleInstanceLock({ link: initialLink })) {
+    app.quit();
+    return;
+  }
   if (app.isPackaged) app.setAsDefaultProtocolClient("kraka");
   app.on("window-all-closed", () => {
     if (process.platform !== "darwin") app.quit();
@@ -297,3 +301,6 @@ else {
       app.exit(1);
     });
 }
+
+if (app.commandLine.hasSwitch("state-dir")) launchWork();
+else startInterface();

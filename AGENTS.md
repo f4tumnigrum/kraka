@@ -8,11 +8,11 @@ Put applications in `apps/` (`daemon`, `desktop`, `web`) and libraries in `packa
 
 Keep client-local state in `@kraka/client-runtime`. Keep environment state in `@kraka/environment`. Put shared wire schemas in `@kraka/protocol`.
 
-The client runtime has no DOM types or interface-framework dependencies. Interface packages may depend only on `@kraka/protocol`, `@kraka/client-runtime` and `@kraka/interface-core`. Keep `@kraka/protocol` and `@kraka/interface-core` independent of other workspace packages, and keep `@kraka/interface-core` free of DOM types and interface frameworks.
+The client runtime has no DOM types or interface-framework dependencies. Interface packages may depend only on `@kraka/protocol`, `@kraka/client-runtime` and `@kraka/interface-core`. Keep `@kraka/protocol` and `@kraka/interface-core` independent of other workspace packages, and keep `@kraka/interface-core` free of DOM types and interface frameworks: it holds the rules both the interface and the desktop shell use.
 
 Only browser-only interface packages, `@kraka/browser-host` and `@kraka/web`, compile with DOM types. `apps/web/src/components/ui/` holds shadcn components on Base UI. `alert-dialog`, `button`, `collapsible`, `combobox`, `context-menu`, `dialog`, `dropdown-menu`, `hover-card`, `input`, `input-group`, `kbd`, `popover`, `select`, `slider`, `switch`, `textarea` and `tooltip` are the interface's own versions: never overwrite them with `shadcn add`. Add a new component with `bunx shadcn@latest add <name>` in `apps/web/`, then run `bunx biome format --write apps/web` and pin any new dependency to the locked version.
 
-Run `bun run dev` in `apps/web/` to serve the interface with the sample environment. `bun run build` builds it without one.
+Run `bun run dev` in `apps/web/` to serve the interface with the sample environment, or in `apps/desktop/` to open it in the desktop shell. Builds carry no sample environment. The desktop shell started without `--state-dir` opens the interface window; with `--state-dir` it opens the work window of one thread, which the desktop live suites drive.
 
 The command-line client lives in `packages/cli-client/`. Keep its workspace dependencies limited to `@kraka/protocol` and `@kraka/client-runtime`. Do not import `@kraka/environment` from command-line client code.
 

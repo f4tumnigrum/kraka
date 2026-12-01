@@ -1,6 +1,6 @@
 import { chooseFiles } from "../design-system/appearance/pictures";
 import { Store } from "../lib/store";
-import { unconnected } from "./unconnected";
+import { environmentFor } from "./environment";
 import type { EnvironmentClient, Imported, NoteAccess, Platform, Surface } from "./contract";
 import {
   type HostState,
@@ -33,14 +33,6 @@ function osOf(platform: string): Os {
     return "windows";
   }
   return name.includes("linux") ? "linux" : "other";
-}
-
-async function environmentFor(language: Language): Promise<EnvironmentClient> {
-  if (process.env.NODE_ENV !== "production") {
-    const { sampleEnvironment } = await import("../dev/sample");
-    return sampleEnvironment({ language });
-  }
-  return unconnected();
 }
 
 export async function webPlatform(): Promise<Platform> {

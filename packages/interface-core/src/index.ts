@@ -9,12 +9,16 @@ export {
   fits,
   fontSources,
   isDefault,
+  isImageId,
   isMacMaterial,
   levelSources,
+  macMaterials,
   maxThemeName,
   maxWallpapers,
   modes,
   overlays,
+  parseImages,
+  parsePatch,
   parsePreferences,
   ranges,
   removeImage,
@@ -34,6 +38,7 @@ export {
   windowBackground,
   windowBackgroundChoices,
   windowBackgroundPatch,
+  windowsMaterials,
 } from "./appearance";
 export type {
   AppearancePatch,
@@ -58,7 +63,7 @@ export {
   sounds,
 } from "./behavior";
 export type { Behavior, NotifyMode } from "./behavior";
-export { brand, scoped } from "./brand";
+export { appEntry, appHost, appScheme, brand, scoped } from "./brand";
 export {
   commandGroups,
   commandOf,
@@ -70,7 +75,7 @@ export {
   jumpCommands,
   tabNumber,
 } from "./commands";
-export type { CommandGroup, CommandId, Family } from "./commands";
+export type { Command, CommandGroup, CommandId, Family, MenuPlace } from "./commands";
 export {
   activityOf,
   candidatesOf,
@@ -108,6 +113,26 @@ export type {
   StartPlace,
   Trigger,
 } from "./composer";
+export { noteOf } from "./desktop-bridge";
+export type {
+  KrakaBridge,
+  NoteRequest,
+  Opening,
+  PictureSize,
+  ShellInfo,
+  WallpaperAdded,
+  WallpaperPicture,
+} from "./desktop-bridge";
+export { channel } from "./desktop-channels";
+export {
+  attentionCount,
+  bytesOf,
+  isPictureSize,
+  isRecord,
+  linkOf,
+  maxLinkBytes,
+  maxPatchBytes,
+} from "./desktop-checks";
 export {
   Refusal,
   emptyEnvironment,
@@ -146,6 +171,7 @@ export {
 } from "./fonts";
 export type { BundledFace, FontId } from "./fonts";
 export type { HandoffChoice, HandoffPreview } from "./handoff";
+export { isHostState } from "./host";
 export type { HostState } from "./host";
 export {
   decodable,
@@ -158,6 +184,7 @@ export {
   wallpaperSide,
 } from "./image";
 export {
+  accelerator,
   assign,
   caretKeys,
   chordOf,
@@ -181,6 +208,7 @@ export {
 } from "./keys";
 export type { Binding, Chord, Held, Keymap, Keys, Reserved, Verdict } from "./keys";
 export {
+  isLanguageChoice,
   languageChoices,
   languageNames,
   languageState,
@@ -193,6 +221,7 @@ export {
   clampWidth,
   collapsedOf,
   parseLayout,
+  sameLayout,
   setCollapsed,
   sidebarBounds,
   splitterKey,
@@ -271,8 +300,9 @@ export {
   tweakcnEditor,
   tweakcnPreset,
   tweakcnUrl,
+  windowColors,
 } from "./theme";
-export type { SavedTheme, Scheme, Theme, ThemeSource } from "./theme";
+export type { SavedTheme, Scheme, Theme, ThemeSource, WindowColors } from "./theme";
 export {
   TimelineStore,
   defaultMeasure,
@@ -327,4 +357,5 @@ export type {
 } from "./timeline/timeline";
 export { roleVariable, roles, typeRoles, weights } from "./typography";
 export type { Role, RoleMetrics, Weight } from "./typography";
+export { osOf, titleBarHeight, titleBarLift, windowSize } from "./window";
 export type { Os } from "./window";

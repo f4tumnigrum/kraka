@@ -15,13 +15,16 @@
     "./testing": "./testing/index.ts"
   },
   "scripts": {
+    "dev": "bun dev.ts",
     "build": "bun build.ts"
   },
   "dependencies": {
     "@kraka/client-runtime": "workspace:*",
+    "@kraka/interface-core": "workspace:*",
     "@kraka/protocol": "workspace:*"
   },
   "devDependencies": {
+    "@kraka/web": "workspace:*",
     "electron": "38.0.0"
   }
 }

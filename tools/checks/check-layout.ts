@@ -268,7 +268,7 @@ export const packageLayouts: readonly PackageLayout[] = [
       "work-target.test.ts",
       "work-target.ts",
     ],
-    domains: [],
+    domains: ["interface"],
     barrels: "none",
   },
   {
@@ -304,6 +304,9 @@ export const packageLayouts: readonly PackageLayout[] = [
       "color.ts",
       "commands.ts",
       "composer.ts",
+      "desktop-bridge.ts",
+      "desktop-channels.ts",
+      "desktop-checks.ts",
       "environment.ts",
       "fonts.ts",
       "handoff.ts",
