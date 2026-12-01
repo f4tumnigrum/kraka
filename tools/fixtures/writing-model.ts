@@ -15,7 +15,7 @@ import {
 } from "@kraka/protocol";
 import { SqliteThreadCache } from "@kraka/cli-client";
 import { accepted, configureLocalOwner } from "./first-send";
-import { git, seedGit } from "./isolated-start";
+import { git, seedGit } from "./seed-git";
 import { commandId, startPairedProject } from "./paired-project";
 import { terminate, within, withState } from "./replay-process";
 import { sampleRequest } from "./replay-launch";

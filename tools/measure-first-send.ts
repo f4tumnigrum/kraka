@@ -1,6 +1,7 @@
 import { p10DatabaseBytes } from "./p10-storage";
 import { retainedCaptureBytes } from "./fixtures/round-patch";
-import { seedGit, isolatedFixture, readClaim, setupPolicy, idle } from "./fixtures/isolated-start";
+import { isolatedFixture, readClaim, setupPolicy, idle } from "./fixtures/isolated-start";
+import { seedGit } from "./fixtures/seed-git";
 import { managedView } from "@kraka/environment";
 import { Database } from "bun:sqlite";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";

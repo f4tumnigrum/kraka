@@ -32,7 +32,8 @@ import {
 import { nativeBrowserSkipReason } from "../fixtures/browser-selection";
 import { accepted } from "../fixtures/first-send";
 import { finishedCapture } from "../fixtures/first-send-client";
-import { git, idle, peer, readClaim } from "../fixtures/isolated-start";
+import { idle, peer, readClaim } from "../fixtures/isolated-start";
+import { git } from "../fixtures/seed-git";
 import {
   blob,
   seedRemote,

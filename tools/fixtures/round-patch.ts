@@ -5,7 +5,7 @@ import { type CheckpointCapture, type Round, type CaptureId, type ThreadId } fro
 import { openReceiptReader } from "@kraka/environment";
 import { CaptureBarriers, runCodexCase } from "./codex-resume";
 import { accepted, productRoot } from "./first-send";
-import { git } from "./isolated-start";
+import { git } from "./seed-git";
 import { dispatchObservationMs } from "./observation";
 export type PatchHost = Parameters<Parameters<typeof runCodexCase>[1]>[0];
 export type Reader = Awaited<ReturnType<PatchHost["patchReader"]>>;

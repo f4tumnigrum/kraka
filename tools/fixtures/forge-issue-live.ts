@@ -20,7 +20,7 @@ import { launchBrowser } from "./browser-selection";
 import { accepted, configureLocalOwner, productRoot, startFirstSendFixture } from "./first-send";
 import { startForgeFixture } from "./forge";
 import { issuePeer, type PeerRepository } from "./forge-issue-peer";
-import { git, seedGit } from "./isolated-start";
+import { git, seedGit } from "./seed-git";
 import type { FixtureCredentials } from "./local-diff-browser";
 import { withState, within } from "./replay-process";
 import { Journal } from "./journal";

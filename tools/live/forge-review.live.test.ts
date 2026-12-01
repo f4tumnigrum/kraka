@@ -19,7 +19,7 @@ import {
   type PullScenario,
 } from "../fixtures/forge-pull-live";
 import type { ReviewPage } from "../fixtures/forge-review-browser";
-import { git } from "../fixtures/isolated-start";
+import { git } from "../fixtures/seed-git";
 
 const pull = { repository, number: 7 };
 const at = "2026-01-02T03:04:05Z";

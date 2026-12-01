@@ -1,4 +1,4 @@
-import { git, seedGit } from "../../../../tools/fixtures/isolated-start";
+import { git, seedGit } from "../../../../tools/fixtures/seed-git";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { Database } from "bun:sqlite";
 import { writerGitPaths } from "../git/private-git";

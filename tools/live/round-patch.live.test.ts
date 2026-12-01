@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { mkdirSync, readdirSync, writeFileSync, readFileSync, symlinkSync } from "node:fs";
 import { accepted } from "../fixtures/first-send";
 import { within } from "../fixtures/replay-process";
-import { git, seedGit } from "../fixtures/isolated-start";
+import { git, seedGit } from "../fixtures/seed-git";
 import { finishedCapture } from "../fixtures/first-send-client";
 import {
   address,

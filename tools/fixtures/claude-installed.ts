@@ -24,7 +24,7 @@ import { beginApplication, commandId, connectDevice, type Client } from "./paire
 import { claudePeerControl } from "./claude-peer-control";
 import { connectReplica } from "./thread-resume";
 import { accepted } from "./first-send";
-import { git } from "./isolated-start";
+import { git } from "./seed-git";
 import { Journal } from "./journal";
 import { removeFixtureState } from "./replay-process";
 const framed: RouteDial = (url, receive) => {

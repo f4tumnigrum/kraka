@@ -1,4 +1,4 @@
-import { seedGit } from "./isolated-start";
+import { seedGit } from "./seed-git";
 import type { CheckpointCapture, Round } from "@kraka/protocol";
 import assert from "node:assert/strict";
 import { join } from "node:path";

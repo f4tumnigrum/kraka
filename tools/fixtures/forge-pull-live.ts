@@ -21,7 +21,7 @@ import { accepted, configureLocalOwner, productRoot, startFirstSendFixture } fro
 import { startForgeFixture } from "./forge";
 import { pullPeer, type FileScript, type PeerObjects } from "./forge-pull-peer";
 import { reviewPeer } from "./forge-review-peer";
-import { git, seedGit } from "./isolated-start";
+import { git, seedGit } from "./seed-git";
 import type { FixtureCredentials } from "./local-diff-browser";
 import { withState, within } from "./replay-process";
 import { Journal } from "./journal";

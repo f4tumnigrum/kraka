@@ -10,8 +10,6 @@ import { accepted, waitFile, productRoot, startFirstSendFixture } from "../fixtu
 import { codexFixture } from "../fixtures/codex-turn";
 import { withState } from "../fixtures/replay-process";
 import {
-  seedGit,
-  git,
   isolatedFixture,
   idle,
   peer,
@@ -19,6 +17,7 @@ import {
   setupPolicy,
   cli,
 } from "../fixtures/isolated-start";
+import { seedGit, git } from "../fixtures/seed-git";
 import {
   openReceiptReader,
   transitionWorktree,

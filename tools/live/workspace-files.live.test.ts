@@ -37,7 +37,8 @@ import {
   productRoot,
   startFirstSendFixture,
 } from "../fixtures/first-send";
-import { git, readClaim, seedGit } from "../fixtures/isolated-start";
+import { readClaim } from "../fixtures/isolated-start";
+import { git, seedGit } from "../fixtures/seed-git";
 import { withState, within } from "../fixtures/replay-process";
 import { Journal } from "../fixtures/journal";
 import type { BrowserFiles, FixtureCredentials } from "../fixtures/workspace-files-browser";

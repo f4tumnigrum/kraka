@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { patchCase, finished } from "../fixtures/round-patch";
 import { accepted } from "../fixtures/first-send";
-import { git } from "../fixtures/isolated-start";
+import { git } from "../fixtures/seed-git";
 import { twoTurns, readPart, resume, settled, ledger } from "../fixtures/rollback";
 import { readThread, openReceiptReader } from "@kraka/environment";
 

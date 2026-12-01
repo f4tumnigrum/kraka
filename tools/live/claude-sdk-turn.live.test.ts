@@ -9,7 +9,7 @@ import { installArtifact } from "../package-release";
 import { hostRelease } from "../fixtures/installed";
 import { installedClaude } from "../fixtures/claude-installed";
 import { accepted } from "../fixtures/first-send";
-import { git } from "../fixtures/isolated-start";
+import { git } from "../fixtures/seed-git";
 import { removeFixtureState } from "../fixtures/replay-process";
 import { dispatchObservationMs } from "../fixtures/observation";
 

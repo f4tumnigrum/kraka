@@ -38,7 +38,7 @@ import { PREVIEW_BROWSER_SHUTDOWN_MS } from "@kraka/daemon/testing";
 import { standInEntries } from "@kraka/daemon/testing";
 import { accepted } from "./first-send";
 import { installedDirectory, ownerPrompt, pairingRecord, startInstalled } from "./installed";
-import { git } from "./isolated-start";
+import { git } from "./seed-git";
 import { commandId, connectDevice, startPairedProject } from "./paired-project";
 import { terminate, within, removeFixtureState } from "./replay-process";
 import { Journal } from "./journal";

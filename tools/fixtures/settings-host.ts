@@ -11,7 +11,7 @@ import { SqliteThreadCache } from "@kraka/cli-client";
 import { startPairedProject, commandId, type Client } from "./paired-project";
 import { accepted, startFirstSendFixture, configureLocalOwner } from "./first-send";
 import { connectReplica } from "./thread-resume";
-import { seedGit } from "./isolated-start";
+import { seedGit } from "./seed-git";
 import { Journal } from "./journal";
 import { dispatchObservationMs } from "./observation";
 

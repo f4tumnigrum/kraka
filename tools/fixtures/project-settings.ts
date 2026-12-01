@@ -13,7 +13,7 @@ import type { SettingsPeer } from "@kraka/client-runtime";
 import { SqliteThreadCache } from "@kraka/cli-client";
 import { accepted, configureLocalOwner, startFirstSendFixture } from "./first-send";
 import { connectFirstSend } from "./first-send-client";
-import { seedGit } from "./isolated-start";
+import { seedGit } from "./seed-git";
 import { commandId, startPairedProject } from "./paired-project";
 import { sampleRequest } from "./replay-launch";
 import { Journal } from "./journal";

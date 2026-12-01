@@ -17,7 +17,7 @@ import { hashId, openReceiptReader, writerStart } from "@kraka/environment";
 import { openAccessHost } from "@kraka/daemon/testing";
 import { launchBrowser } from "./browser-selection";
 import { accepted, configureLocalOwner, productRoot, startFirstSendFixture } from "./first-send";
-import { git } from "./isolated-start";
+import { git } from "./seed-git";
 import type { FixtureCredentials } from "./local-diff-browser";
 import { within } from "./replay-process";
 import { Journal } from "./journal";

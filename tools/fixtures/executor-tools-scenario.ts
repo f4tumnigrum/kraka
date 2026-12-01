@@ -21,7 +21,7 @@ import { connectReplica } from "./thread-resume";
 import { connectGitClient } from "@kraka/cli-client";
 import { startPairedProject } from "./paired-project";
 import { accepted } from "./first-send";
-import { seedGit, git } from "./isolated-start";
+import { seedGit, git } from "./seed-git";
 import { dispatchObservationMs } from "./observation";
 import { Journal } from "./journal";
 import { terminate, within, withState } from "./replay-process";

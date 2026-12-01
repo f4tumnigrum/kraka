@@ -1,43 +1,11 @@
 import { join } from "node:path";
-import { mkdirSync, writeFileSync, readFileSync, realpathSync } from "node:fs";
+import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { accepted, productRoot, startFirstSendFixture, type Fault } from "./first-send";
 import { fixtureSigner } from "./first-send-client";
+import { seedGit } from "./seed-git";
 import { readManaged, openReceiptReader, hashId, confirmWriter } from "@kraka/environment";
 import * as v from "valibot";
 import { CommandReceiptSchema, REQUEST_METHODS } from "@kraka/protocol";
-export function git(cwd: string, ...args: string[]) {
-  const r = Bun.spawnSync(
-    ["git", ...(process.platform === "win32" ? ["-c", "core.longpaths=true"] : []), ...args],
-    {
-      cwd,
-      env: {
-        ...process.env,
-        GIT_AUTHOR_NAME: "Fixture",
-        GIT_AUTHOR_EMAIL: "fixture@example.invalid",
-        GIT_COMMITTER_NAME: "Fixture",
-        GIT_COMMITTER_EMAIL: "fixture@example.invalid",
-      },
-      timeout: 30000,
-    },
-  );
-  if (r.exitCode !== 0) throw Error(r.stderr.toString());
-  return r.stdout.toString().trimEnd();
-}
-export function seedGit(dir: string, name = "repo") {
-  const version = git(dir, "--version");
-  const parts = /^git version 2\.(\d+)\.(\d+)/.exec(version);
-  if (!parts || Number(parts[1]) * 1000 + Number(parts[2]) < 50001)
-    throw Error(`Git 2.50.1+ required: ${version}`);
-  const path = join(realpathSync.native(dir), name);
-  git(dir, "init", "-b", "main", path);
-  const commit = (text: string) => {
-    writeFileSync(join(path, "version.txt"), text);
-    git(path, "add", "version.txt");
-    git(path, "commit", "-m", text);
-    return git(path, "rev-parse", "HEAD");
-  };
-  return { version, path, base: commit("first"), commit };
-}
 export async function isolatedFixture(dir: string, point: Fault = "peer", root = productRoot) {
   const repo = seedGit(dir),
     opts = {

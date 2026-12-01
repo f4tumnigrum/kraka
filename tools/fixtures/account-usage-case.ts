@@ -14,7 +14,7 @@ import { Journal } from "./journal";
 import { SqliteThreadCache } from "@kraka/cli-client";
 import { within, terminate, captureStderr, removeFixtureState } from "./replay-process";
 import { sampleRequest } from "./replay-launch";
-import { seedGit } from "./isolated-start";
+import { seedGit } from "./seed-git";
 
 export async function usageBinaries(dir: string) {
   if (Bun.version !== "1.4.5") throw Error("S42 requires Bun 1.4.5");

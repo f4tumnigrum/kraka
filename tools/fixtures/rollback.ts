@@ -4,7 +4,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { CommandId, RollbackProgress } from "@kraka/protocol";
 import { accepted } from "./first-send";
-import { git } from "./isolated-start";
+import { git } from "./seed-git";
 import { address, finished, type PatchHost } from "./round-patch";
 import { commandId } from "./paired-project";
 export async function twoTurns(s: PatchHost) {
