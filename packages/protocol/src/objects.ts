@@ -257,3 +257,20 @@ export const ObjectKeySchema = v.variant("objectType", [
   v.strictObject({ objectType: v.literal("todoRequest"), id: TodoRequestIdSchema }),
   v.strictObject({ objectType: v.literal("checkpointCapture"), id: CaptureIdSchema }),
 ]);
+
+export const objectSchemas = {
+  Environment: EnvironmentSchema,
+  Project: ProjectSchema,
+  Worktree: WorktreeSchema,
+  ThreadLineage: ThreadLineageSchema,
+  Thread: ThreadSchema,
+  ThreadReference: ThreadReferenceSchema,
+  MessageReference: MessageReferenceSchema,
+  AttachmentReference: AttachmentReferenceSchema,
+  Subject: SubjectSchema,
+  Message: MessageSchema,
+  Round: RoundSchema,
+  CheckpointCapture: CheckpointCaptureSchema,
+  TodoRequest: TodoRequestSchema,
+  WorkRelationship: WorkRelationshipSchema,
+} as const;

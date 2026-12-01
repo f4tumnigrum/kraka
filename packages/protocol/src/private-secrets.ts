@@ -67,3 +67,10 @@ export const SecretFileGrantSchema = v.strictObject({
 export type SecretReceipt = v.InferOutput<typeof SecretReceiptSchema>;
 export type SecretFileGrant = v.InferOutput<typeof SecretFileGrantSchema>;
 export type SecretTarget = v.InferOutput<typeof SecretTargetSchema>;
+
+export const privateSecretSchemas = {
+  SecretTarget: SecretTargetSchema,
+  PrivateSecretSubmission: PrivateSecretSubmissionSchema,
+  SecretReceipt: SecretReceiptSchema,
+  SecretFileGrant: SecretFileGrantSchema,
+} as const;

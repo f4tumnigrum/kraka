@@ -172,3 +172,18 @@ export type AppCallback = v.InferOutput<typeof AppCallbackSchema>;
 export type AppConfirmation = v.InferOutput<typeof AppConfirmationSchema>;
 export type AppNote = v.InferOutput<typeof AppNoteSchema>;
 export type AppNoteRead = v.InferOutput<typeof AppNoteReadSchema>;
+
+export const executorToolSchemas = {
+  CheckoutResult: CheckoutResultSchema,
+  ChildLaunch: ChildLaunchSchema,
+  ChildReceipt: ChildReceiptSchema,
+  ChildStatus: ChildStatusSchema,
+  ChildResultTransfer: ChildResultTransferSchema,
+  DelegatedChildRecord: DelegatedChildRecordSchema,
+  AppSource: AppSourceSchema,
+  AppAction: AppActionSchema,
+  AppCallback: AppCallbackSchema,
+  AppConfirmation: AppConfirmationSchema,
+  AppNote: AppNoteSchema,
+  AppNoteRead: AppNoteReadSchema,
+} as const;

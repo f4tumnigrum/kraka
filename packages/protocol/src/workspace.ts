@@ -223,3 +223,20 @@ export function workspaceAuthorizationTarget(target: v.InferOutput<typeof Worksp
     ? { kind: "project" as const, projectId: target.projectId }
     : { kind: "thread" as const, threadId: target.threadId };
 }
+
+export const workspaceSchemas = {
+  RepositoryIdentity: RepositoryIdentitySchema,
+  ProjectRoot: ProjectRootSchema,
+  DirectoryBinding: DirectoryBindingSchema,
+  DirectoryRecord: DirectoryRecordSchema,
+  WorkspaceTarget: WorkspaceTargetSchema,
+  GitStatus: GitStatusSchema,
+  GitStatusRequest: GitStatusRequestSchema,
+  GitSubscribe: GitSubscribeSchema,
+  WorkspaceFileRead: WorkspaceFileReadSchema,
+  WorkspaceSearchResult: WorkspaceSearchResultSchema,
+  WorkspaceDirectory: WorkspaceDirectorySchema,
+  WorkspaceWriteResult: WorkspaceWriteResultSchema,
+  WorkspaceEditorLaunch: WorkspaceEditorLaunchSchema,
+  WorkspaceRefusal: WorkspaceRefusalSchema,
+} as const;

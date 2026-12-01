@@ -129,3 +129,15 @@ export type UploadedAttachment = v.InferOutput<typeof UploadedAttachmentSchema>;
 export type AttachmentUploadStatus = v.InferOutput<typeof AttachmentUploadStatusSchema>;
 export type WorkspaceAssetSource = v.InferOutput<typeof WorkspaceAssetSourceSchema>;
 export type AttachmentDownloadSource = v.InferOutput<typeof AttachmentDownloadSourceSchema>;
+
+export const attachmentSchemas = {
+  AttachmentTarget: AttachmentTargetSchema,
+  AttachmentOwner: AttachmentOwnerSchema,
+  AttachmentClaimAddress: AttachmentClaimAddressSchema,
+  AttachmentClaimState: AttachmentClaimStateSchema,
+  AttachmentRefusal: AttachmentRefusalSchema,
+  UploadedAttachment: UploadedAttachmentSchema,
+  AttachmentUploadStatus: AttachmentUploadStatusSchema,
+  WorkspaceAssetSource: WorkspaceAssetSourceSchema,
+  AttachmentDownloadSource: AttachmentDownloadSourceSchema,
+} as const;

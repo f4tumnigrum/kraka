@@ -28,3 +28,10 @@ export type ThreadPageQuery = v.InferOutput<typeof ThreadPageQuerySchema>;
 export type ThreadPageRequest = v.InferOutput<typeof ThreadPageRequestSchema>;
 export type ThreadPageRow = v.InferOutput<typeof ThreadPageRowSchema>;
 export type ThreadPage = v.InferOutput<typeof ThreadPageSchema>;
+
+export const threadPageSchemas = {
+  ThreadPageQuery: ThreadPageQuerySchema,
+  ThreadPageRequest: ThreadPageRequestSchema,
+  ThreadPageRow: ThreadPageRowSchema,
+  ThreadPage: ThreadPageSchema,
+} as const;

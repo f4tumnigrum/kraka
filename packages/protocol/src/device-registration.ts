@@ -43,3 +43,5 @@ export const DeviceRegistrationSchema = v.variant("kind", [
 export type DeviceRegistration = v.InferOutput<typeof DeviceRegistrationSchema>;
 export type PendingRegistration = Extract<DeviceRegistration, { kind: "pendingExchange" }>;
 export type RegisteredDevice = Extract<DeviceRegistration, { kind: "registered" }>;
+
+export const deviceRegistrationSchemas = { DeviceRegistration: DeviceRegistrationSchema } as const;

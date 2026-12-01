@@ -150,3 +150,5 @@ export function readPrivateSecretRequest(
     ? { kind: "request" as const, request: parsed.output }
     : { kind: "invalid" as const };
 }
+
+export const todoRequestSchemas = { PrivateSecretRequest: PrivateSecretRequestSchema } as const;

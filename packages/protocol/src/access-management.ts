@@ -28,3 +28,8 @@ export const UnusedInviteSchema = v.strictObject({
   expiresAt: time,
   kind: v.picklist(["open", "selected"]),
 });
+
+export const accessManagementSchemas = {
+  AccessChange: AccessChangeSchema,
+  UnusedInvite: UnusedInviteSchema,
+} as const;

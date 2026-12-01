@@ -1,384 +1,134 @@
-import { ExecutorTurnUpdateSchema } from "./executor-instance";
-import {
-  AttachmentClaimAddressSchema,
-  AttachmentClaimStateSchema,
-  AttachmentDownloadSourceSchema,
-  AttachmentOwnerSchema,
-  AttachmentRefusalSchema,
-  AttachmentTargetSchema,
-  AttachmentUploadStatusSchema,
-  UploadedAttachmentSchema,
-  WorkspaceAssetSourceSchema,
-} from "./attachments";
-import { ReplayRunRequestSchema, ReplayTurnUpdateSchema } from "./wire/replay";
-import { DeviceRegistrationSchema } from "./device-registration";
-import { AccessChangeSchema, UnusedInviteSchema } from "./access-management";
+import type { GenericSchema } from "valibot";
+import { AccessSchemas } from "./access";
+import { accessManagementSchemas } from "./access-management";
+import { accountUsageSchemas } from "./account-usage";
+import { attachmentSchemas } from "./attachments";
+import { attentionSchemas } from "./attention";
+import { checkpointSchemas } from "./checkpoints";
+import { contextOperationSchemas } from "./context-operations";
+import { desktopOpenSchemas } from "./desktop-open";
+import { deviceRegistrationSchemas } from "./device-registration";
+import { executorCapabilitySchemas } from "./executor-capabilities";
+import { executorInstanceSchemas } from "./executor-instance";
+import { executorToolSchemas } from "./executor-tools";
+import { forgeSchemas } from "./forge";
+import { forgeIssueSchemas } from "./forge-issues";
+import { forgePullSchemas } from "./forge-pulls";
+import { forgeReviewSchemas } from "./forge-review";
+import { forgeWatchSchemas } from "./forge-watch";
+import { gitBranchSchemas } from "./git-branches";
+import { handoffSchemas } from "./handoffs";
+import { idSchemas } from "./ids";
+import { lifecycleSchemas } from "./lifecycle";
+import { nativeSessionSchemas } from "./native-sessions";
+import { objectSchemas } from "./objects";
 import { portSchemas } from "./ports";
 import { previewSchemas } from "./preview";
+import { privateSecretSchemas } from "./private-secrets";
+import { projectSchemas } from "./projects";
+import { queueChangeSchemas } from "./queue-changes";
+import { requestSchemas } from "./requests/request-methods";
+import { todoRequestSchemas } from "./requests/todo-requests";
+import { routeDiagnosticSchemas } from "./route-diagnostics";
+import { RouteSchemas } from "./routes";
+import { scheduledTaskSchemas } from "./scheduled-tasks";
 import { sessionTransitionSchemas } from "./session-transitions";
-import { nativeSessionSchemas } from "./native-sessions";
-import { handoffSchemas } from "./handoffs";
-import { RouteDiagnosticSchema } from "./route-diagnostics";
-import { contextOperationSchemas } from "./context-operations";
+import { settingSchemas } from "./settings";
+import { sshProfileSchemas } from "./ssh-profiles";
+import { terminalSchemas } from "./terminal";
+import { threadListSchemas } from "./thread-list";
+import { threadPageSchemas } from "./thread-pages";
 import { threadSearchSchemas } from "./thread-search";
 import { timelineSchemas } from "./timeline";
 import { toolActivitySchemas } from "./tool-activity";
-import { workflowSchemas } from "./workflows";
-import {
-  AppSourceSchema,
-  AppActionSchema,
-  AppCallbackSchema,
-  AppConfirmationSchema,
-  AppNoteSchema,
-  AppNoteReadSchema,
-  ChildLaunchSchema,
-  ChildReceiptSchema,
-  ChildStatusSchema,
-  ChildResultTransferSchema,
-  DelegatedChildRecordSchema,
-  CheckoutResultSchema,
-} from "./executor-tools";
-import {
-  SecretTargetSchema,
-  PrivateSecretSubmissionSchema,
-  SecretFileGrantSchema,
-  SecretReceiptSchema,
-} from "./private-secrets";
-import {
-  QueueConflictSchema,
-  QueueUpdateSchema,
-  QueueOrderSchema,
-  QueuedTargetSchema,
-} from "./queue-changes";
-import {
-  RepositoryIdentitySchema,
-  ProjectRootSchema,
-  DirectoryBindingSchema,
-  DirectoryRecordSchema,
-  WorkspaceTargetSchema,
-  GitStatusSchema,
-  GitStatusRequestSchema,
-  GitSubscribeSchema,
-  WorkspaceDirectorySchema,
-  WorkspaceFileReadSchema,
-  WorkspaceWriteResultSchema,
-  WorkspaceSearchResultSchema,
-  WorkspaceEditorLaunchSchema,
-  WorkspaceRefusalSchema,
-} from "./workspace";
-import {
-  ThreadLifecycleSchema,
-  ThreadChangeSchema,
-  ThreadSummarySchema,
-  ListCountsSchema,
-  EarlierSettledRequestSchema,
-  EarlierSettledPageSchema,
-} from "./thread-list";
-import {
-  ThreadPageQuerySchema,
-  ThreadPageRequestSchema,
-  ThreadPageRowSchema,
-  ThreadPageSchema,
-} from "./thread-pages";
-import {
-  RoundPhaseSchema,
-  RoundAttemptSchema,
-  AnswerAttemptSchema,
-  TodoRouteSchema,
-  TodoStateSchema,
-  TodoAnswerSchema,
-  AnswerArrivalSchema,
-  AnswerProofSchema,
-  ReceiptProofSchema,
-  NativeRootSchema,
-  RoundEndTimeEvidenceSchema,
-} from "./lifecycle";
-import type { GenericSchema } from "valibot";
-import {
-  ExecutorCapabilitiesSchema,
-  InstancePermissionSchema,
-  ExecutorInstanceSnapshotSchema,
-  AdapterFamilySchema,
-  CapabilitySupportSchema,
-  CapabilityMatrixSchema,
-} from "./executor-capabilities";
-import { AccessSchemas } from "./access";
-import {
-  AccessGrantIdSchema,
-  AttachmentIdSchema,
-  AttemptIdSchema,
-  CaptureIdSchema,
-  CommandIdSchema,
-  DeliveryIdSchema,
-  DeviceIdSchema,
-  DeviceKeyIdSchema,
-  EnvironmentIdSchema,
-  EnvironmentSessionIdSchema,
-  ExecutorKeyIdSchema,
-  ExecutorInstanceIdSchema,
-  ConnectionChallengeIdSchema,
-  ConnectionIdSchema,
-  ContentTransferIdSchema,
-  HostInstanceIdSchema,
-  MessageIdSchema,
-  NativeItemIdSchema,
-  NativeRequestIdSchema,
-  NativeRootTurnIdSchema,
-  NativeSessionIdSchema,
-  ObjectVersionSchema,
-  QueuePositionSchema,
-  PrincipalIdSchema,
-  ProjectIdSchema,
-  RoundIdSchema,
-  RouteIdSchema,
-  PairingClaimIdSchema,
-  PairingInviteIdSchema,
-  PairingRequestIdSchema,
-  SubscriptionIdSchema,
-  SyncCursorSchema,
-  SyncPositionSchema,
-  SyncPassIdSchema,
-  HistoryAnchorIdSchema,
-  ChildTaskIdSchema,
-  ChildResultTransferIdSchema,
-  TimelineItemIdSchema,
-  ThreadIdSchema,
-  TodoRequestIdSchema,
-  WorkNodeIdSchema,
-  WorktreeIdSchema,
-} from "./ids";
-import { requestSchemas } from "./requests/request-methods";
-import { PrivateSecretRequestSchema } from "./requests/todo-requests";
-import { RouteSchemas } from "./routes";
-import { desktopOpenSchemas } from "./desktop-open";
-import { sshProfileSchemas } from "./ssh-profiles";
+import { upgradeSchemas } from "./upgrades";
+import { replaySchemas } from "./wire/replay";
 import { TransportSchema } from "./wire/transport";
-import {
-  CheckpointCaptureSchema,
-  AttachmentReferenceSchema,
-  EnvironmentSchema,
-  MessageReferenceSchema,
-  MessageSchema,
-  ProjectSchema,
-  RoundSchema,
-  SubjectSchema,
-  ThreadLineageSchema,
-  ThreadReferenceSchema,
-  ThreadSchema,
-  TodoRequestSchema,
-  WorkRelationshipSchema,
-  WorktreeSchema,
-} from "./objects";
-
-import { AccountQuotaSnapshotSchema, UsageBucketSchema } from "./account-usage";
-import { settingSchemas } from "./settings";
-import { attentionSchemas } from "./attention";
-import { checkpointSchemas } from "./checkpoints";
-import { terminalSchemas } from "./terminal";
-import { worktreeSchemas } from "./worktrees";
+import { workflowSchemas } from "./workflows";
+import { workspaceSchemas } from "./workspace";
 import { workspaceMoveSchemas } from "./workspace-moves";
+import { worktreeSchemas } from "./worktrees";
 import { writingSchemas } from "./writing";
-import {
-  BranchCheckoutSchema,
-  BranchCreateSchema,
-  BranchListSchema,
-  BranchLocationsSchema,
-  BranchOperationRefusalSchema,
-  BranchPullFastForwardSchema,
-  BranchViewSchema,
-} from "./git-branches";
-import { forgeSchemas } from "./forge";
-import { forgePullSchemas } from "./forge-pulls";
-import { forgeReviewSchemas } from "./forge-review";
-import { projectSchemas } from "./projects";
-import { forgeWatchSchemas } from "./forge-watch";
-import { scheduledTaskSchemas } from "./scheduled-tasks";
-import {
-  ReleaseVersionSchema,
-  UpgradeViewSchema,
-  EnvironmentDescriptionSchema,
-  UpgradeRequestSchema,
-} from "./upgrades";
-import { forgeIssueSchemas } from "./forge-issues";
-export const protocolSchemas = {
-  AttachmentClaimAddress: AttachmentClaimAddressSchema,
-  AttachmentClaimState: AttachmentClaimStateSchema,
-  AttachmentDownloadSource: AttachmentDownloadSourceSchema,
-  AttachmentOwner: AttachmentOwnerSchema,
-  AttachmentRefusal: AttachmentRefusalSchema,
-  AttachmentTarget: AttachmentTargetSchema,
-  AttachmentUploadStatus: AttachmentUploadStatusSchema,
-  UploadedAttachment: UploadedAttachmentSchema,
-  WorkspaceAssetSource: WorkspaceAssetSourceSchema,
-  ExecutorTurnUpdate: ExecutorTurnUpdateSchema,
-  ReplayRunRequest: ReplayRunRequestSchema,
-  ReplayTurnUpdate: ReplayTurnUpdateSchema,
-  DeviceRegistration: DeviceRegistrationSchema,
-  ...portSchemas,
-  ...previewSchemas,
-  ...handoffSchemas,
-  ...sessionTransitionSchemas,
-  ...nativeSessionSchemas,
-  ...contextOperationSchemas,
-  ...timelineSchemas,
-  ...threadSearchSchemas,
-  ...toolActivitySchemas,
-  ...workflowSchemas,
-  RouteDiagnostic: RouteDiagnosticSchema,
-  RoundEndTimeEvidence: RoundEndTimeEvidenceSchema,
-  PrivateSecretRequest: PrivateSecretRequestSchema,
-  ThreadLifecycle: ThreadLifecycleSchema,
-  ThreadChange: ThreadChangeSchema,
-  ThreadSummary: ThreadSummarySchema,
-  ListCounts: ListCountsSchema,
-  EarlierSettledRequest: EarlierSettledRequestSchema,
-  EarlierSettledPage: EarlierSettledPageSchema,
-  ThreadPageQuery: ThreadPageQuerySchema,
-  ThreadPageRequest: ThreadPageRequestSchema,
-  ThreadPageRow: ThreadPageRowSchema,
-  ThreadPage: ThreadPageSchema,
-  RepositoryIdentity: RepositoryIdentitySchema,
-  ProjectRoot: ProjectRootSchema,
-  DirectoryBinding: DirectoryBindingSchema,
-  DirectoryRecord: DirectoryRecordSchema,
-  WorkspaceTarget: WorkspaceTargetSchema,
-  BranchCreate: BranchCreateSchema,
-  BranchCheckout: BranchCheckoutSchema,
-  BranchPullFastForward: BranchPullFastForwardSchema,
-  BranchList: BranchListSchema,
-  BranchView: BranchViewSchema,
-  BranchLocations: BranchLocationsSchema,
-  BranchOperationRefusal: BranchOperationRefusalSchema,
-  GitStatus: GitStatusSchema,
-  GitStatusRequest: GitStatusRequestSchema,
-  GitSubscribe: GitSubscribeSchema,
-  WorkspaceDirectory: WorkspaceDirectorySchema,
-  WorkspaceFileRead: WorkspaceFileReadSchema,
-  WorkspaceWriteResult: WorkspaceWriteResultSchema,
-  WorkspaceSearchResult: WorkspaceSearchResultSchema,
-  WorkspaceEditorLaunch: WorkspaceEditorLaunchSchema,
-  WorkspaceRefusal: WorkspaceRefusalSchema,
-  QueueConflict: QueueConflictSchema,
-  QueueUpdate: QueueUpdateSchema,
-  QueueOrder: QueueOrderSchema,
-  QueuedTarget: QueuedTargetSchema,
-  SecretTarget: SecretTargetSchema,
-  PrivateSecretSubmission: PrivateSecretSubmissionSchema,
-  SecretFileGrant: SecretFileGrantSchema,
-  SecretReceipt: SecretReceiptSchema,
-  AppSource: AppSourceSchema,
-  AppAction: AppActionSchema,
-  AppCallback: AppCallbackSchema,
-  AppConfirmation: AppConfirmationSchema,
-  AppNote: AppNoteSchema,
-  AppNoteRead: AppNoteReadSchema,
-  ChildLaunch: ChildLaunchSchema,
-  ChildReceipt: ChildReceiptSchema,
-  ChildStatus: ChildStatusSchema,
-  ChildResultTransfer: ChildResultTransferSchema,
-  DelegatedChildRecord: DelegatedChildRecordSchema,
-  CheckoutResult: CheckoutResultSchema,
-  AccessChange: AccessChangeSchema,
-  UnusedInvite: UnusedInviteSchema,
 
-  ReleaseVersion: ReleaseVersionSchema,
-  EnvironmentDescription: EnvironmentDescriptionSchema,
-  UpgradeRequest: UpgradeRequestSchema,
-  UpgradeView: UpgradeViewSchema,
-  ...forgeSchemas,
-  ...forgePullSchemas,
-  ...forgeReviewSchemas,
-  ...forgeWatchSchemas,
-  ...checkpointSchemas,
-  ...scheduledTaskSchemas,
-  ...terminalSchemas,
-  ...forgeIssueSchemas,
-  ...worktreeSchemas,
-  ...projectSchemas,
-  ...workspaceMoveSchemas,
-  AccountQuotaSnapshot: AccountQuotaSnapshotSchema,
-  UsageBucket: UsageBucketSchema,
-  ...settingSchemas,
-  ...writingSchemas,
-  ...attentionSchemas,
-  ExecutorCapabilities: ExecutorCapabilitiesSchema,
-  InstancePermission: InstancePermissionSchema,
-  ExecutorInstanceSnapshot: ExecutorInstanceSnapshotSchema,
-  AdapterFamily: AdapterFamilySchema,
-  CapabilityMatrix: CapabilityMatrixSchema,
-  CapabilitySupport: CapabilitySupportSchema,
-  ...AccessSchemas,
-  ...RouteSchemas,
-  ...desktopOpenSchemas,
-  ...sshProfileSchemas,
-  ...TransportSchema,
+type SchemaTable = Readonly<Record<string, GenericSchema>>;
+
+/** The names a table shares with a table before it. */
+type SharedNames<Tables, Seen = never, Shared = never> = Tables extends readonly [
+  infer First,
+  ...infer Rest,
+]
+  ? SharedNames<Rest, Seen | keyof First, Shared | (keyof First & Seen)>
+  : Shared;
+
+/**
+ * Merges the tables into one. A name that two tables use is a type error at the call: merging
+ * would keep the later schema and drop the earlier one without a word.
+ */
+function merge<const Tables extends readonly SchemaTable[]>(
+  tables: Tables &
+    ([SharedNames<Tables>] extends [never] ? unknown : { nameInTwoTables: SharedNames<Tables> }),
+): SchemaTable {
+  return Object.assign({}, ...tables);
+}
+
+/**
+ * Every schema the protocol reference names. Each module lists the schemas it declares in a
+ * table of its own, and this file only merges the tables: to name a new schema, add it to the
+ * table at the end of its module. A new module adds its table here.
+ */
+export const protocolSchemas: SchemaTable = {
+  ...merge([
+    AccessSchemas,
+    accessManagementSchemas,
+    accountUsageSchemas,
+    attachmentSchemas,
+    attentionSchemas,
+    checkpointSchemas,
+    contextOperationSchemas,
+    desktopOpenSchemas,
+    deviceRegistrationSchemas,
+    executorCapabilitySchemas,
+    executorInstanceSchemas,
+    executorToolSchemas,
+    forgeSchemas,
+    forgeIssueSchemas,
+    forgePullSchemas,
+    forgeReviewSchemas,
+    forgeWatchSchemas,
+    gitBranchSchemas,
+    handoffSchemas,
+    idSchemas,
+    lifecycleSchemas,
+    nativeSessionSchemas,
+    objectSchemas,
+    portSchemas,
+    previewSchemas,
+    privateSecretSchemas,
+    projectSchemas,
+    queueChangeSchemas,
+    todoRequestSchemas,
+    routeDiagnosticSchemas,
+    RouteSchemas,
+    scheduledTaskSchemas,
+    sessionTransitionSchemas,
+    settingSchemas,
+    sshProfileSchemas,
+    terminalSchemas,
+    threadListSchemas,
+    threadPageSchemas,
+    threadSearchSchemas,
+    timelineSchemas,
+    toolActivitySchemas,
+    upgradeSchemas,
+    replaySchemas,
+    TransportSchema,
+    workflowSchemas,
+    workspaceSchemas,
+    workspaceMoveSchemas,
+    worktreeSchemas,
+    writingSchemas,
+  ]),
+  // One entry per request method, under the method's name, such as "thread.start". The names
+  // contain a dot, so none can be a name from the tables above.
   ...requestSchemas,
-
-  CheckpointCapture: CheckpointCaptureSchema,
-  RoundPhase: RoundPhaseSchema,
-  RoundAttempt: RoundAttemptSchema,
-  AnswerAttempt: AnswerAttemptSchema,
-  TodoRoute: TodoRouteSchema,
-  TodoState: TodoStateSchema,
-  TodoAnswer: TodoAnswerSchema,
-  AnswerArrival: AnswerArrivalSchema,
-  AnswerProof: AnswerProofSchema,
-  ReceiptProof: ReceiptProofSchema,
-  NativeRoot: NativeRootSchema,
-
-  AttachmentId: AttachmentIdSchema,
-  AttachmentReference: AttachmentReferenceSchema,
-  AttemptId: AttemptIdSchema,
-  CaptureId: CaptureIdSchema,
-  CommandId: CommandIdSchema,
-  DeliveryId: DeliveryIdSchema,
-  DeviceId: DeviceIdSchema,
-  DeviceKeyId: DeviceKeyIdSchema,
-  Environment: EnvironmentSchema,
-  EnvironmentId: EnvironmentIdSchema,
-  EnvironmentSessionId: EnvironmentSessionIdSchema,
-  ExecutorInstanceId: ExecutorInstanceIdSchema,
-  ExecutorKeyId: ExecutorKeyIdSchema,
-  ConnectionChallengeId: ConnectionChallengeIdSchema,
-  ConnectionId: ConnectionIdSchema,
-  ContentTransferId: ContentTransferIdSchema,
-  HostInstanceId: HostInstanceIdSchema,
-  HistoryAnchorId: HistoryAnchorIdSchema,
-  ChildTaskId: ChildTaskIdSchema,
-  ChildResultTransferId: ChildResultTransferIdSchema,
-  TimelineItemId: TimelineItemIdSchema,
-  MessageReference: MessageReferenceSchema,
-  Message: MessageSchema,
-  MessageId: MessageIdSchema,
-  NativeItemId: NativeItemIdSchema,
-  NativeRequestId: NativeRequestIdSchema,
-  NativeRootTurnId: NativeRootTurnIdSchema,
-  NativeSessionId: NativeSessionIdSchema,
-  ObjectVersion: ObjectVersionSchema,
-  QueuePosition: QueuePositionSchema,
-  PrincipalId: PrincipalIdSchema,
-  Project: ProjectSchema,
-  ProjectId: ProjectIdSchema,
-  Round: RoundSchema,
-  RoundId: RoundIdSchema,
-  RouteId: RouteIdSchema,
-  PairingClaimId: PairingClaimIdSchema,
-  PairingInviteId: PairingInviteIdSchema,
-  PairingRequestId: PairingRequestIdSchema,
-  AccessGrantId: AccessGrantIdSchema,
-  SubscriptionId: SubscriptionIdSchema,
-  SyncCursor: SyncCursorSchema,
-  SyncPosition: SyncPositionSchema,
-  SyncPassId: SyncPassIdSchema,
-  Subject: SubjectSchema,
-  Thread: ThreadSchema,
-  ThreadLineage: ThreadLineageSchema,
-  ThreadId: ThreadIdSchema,
-  ThreadReference: ThreadReferenceSchema,
-  TodoRequest: TodoRequestSchema,
-  TodoRequestId: TodoRequestIdSchema,
-  WorkRelationship: WorkRelationshipSchema,
-  Worktree: WorktreeSchema,
-  WorktreeId: WorktreeIdSchema,
-  WorkNodeId: WorkNodeIdSchema,
-} satisfies Readonly<Record<string, GenericSchema>>;
+};

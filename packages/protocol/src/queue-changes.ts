@@ -41,3 +41,10 @@ export const QueueUpdateSchema = v.strictObject({
   ]),
 });
 export type QueueUpdate = v.InferOutput<typeof QueueUpdateSchema>;
+
+export const queueChangeSchemas = {
+  QueuedTarget: QueuedTargetSchema,
+  QueueOrder: QueueOrderSchema,
+  QueueConflict: QueueConflictSchema,
+  QueueUpdate: QueueUpdateSchema,
+} as const;
