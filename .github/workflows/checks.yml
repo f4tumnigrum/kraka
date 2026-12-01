@@ -39,7 +39,7 @@ jobs:
         id: native
         shell: bash
         run: |
-          bun -e 'import {hostTarget,targetLabel} from "./tools/package-release"; console.log("target="+targetLabel(hostTarget()))' >> "$GITHUB_OUTPUT"
+          bun -e 'import {hostTarget,targetLabel} from "./tools/release/package-release"; console.log("target="+targetLabel(hostTarget()))' >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
           name: kraka-${{ steps.native.outputs.target }}

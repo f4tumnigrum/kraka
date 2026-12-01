@@ -13,7 +13,7 @@ services:
   router:
     <<: *peer
     build:
-      context: ../..
+      context: ../../..
       dockerfile: tools/fixtures/browser/browser-network.Dockerfile
     command: ["bash", "tools/fixtures/browser/browser-network.sh", "router"]
     networks:

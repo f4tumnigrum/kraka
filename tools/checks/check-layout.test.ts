@@ -179,10 +179,10 @@ describe("directories outside the packages", () => {
     expect(
       findDirectoryViolations(tools, [
         { name: "checks", directory: true },
-        { name: "perf.ts", directory: false },
+        { name: "stray.ts", directory: false },
       ]),
     ).toEqual([
-      "tools/perf.ts sits directly in tools/, which holds only directories. Put it in one of: checks, live.",
+      "tools/stray.ts sits directly in tools/, which holds only directories. Put it in one of: checks, live.",
     ]);
   });
 
