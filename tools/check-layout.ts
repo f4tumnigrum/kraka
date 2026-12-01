@@ -16,7 +16,17 @@ export type PackageLayout = {
   barrels: "perDomain" | "none";
 };
 
-export const packageLayouts: readonly PackageLayout[] = [];
+export const packageLayouts: readonly PackageLayout[] = [
+  {
+    package: "daemon",
+    // The entry of the kraka executable. What belongs to this machine and this process (the
+    // foreground process, the upgrade at boot, the writer start) is in host/.
+    rootFiles: ["index.ts"],
+    domains: ["host", "connection", "executor", "work", "preview", "terminal"],
+    // The package exports five names, so its domains have no index files.
+    barrels: "none",
+  },
+];
 
 /** Directories that wire the domains together. They are allowed in any listed package. */
 export const registryDirectories: readonly string[] = [

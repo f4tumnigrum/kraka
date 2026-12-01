@@ -45,8 +45,8 @@ const sound: Record<string, string> = {
     'import { queue } from "../src/thread/queue";\nexport const seen = queue;\n',
 };
 
-test("no package is listed yet, so the repository passes as it is", async () => {
-  expect(packageLayouts).toEqual([]);
+test("every package listed for this repository passes", async () => {
+  expect(packageLayouts.length).toBeGreaterThan(0);
   expect(await checkLayouts(resolve(import.meta.dir, ".."))).toEqual([]);
 });
 
