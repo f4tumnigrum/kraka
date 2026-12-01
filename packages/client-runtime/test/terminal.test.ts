@@ -9,7 +9,7 @@ import {
   ContentTransferIdSchema,
   SubscriptionIdSchema,
 } from "@kraka/protocol";
-import { advanceTerminalCursor, readTerminalInput } from "../src";
+import { advanceTerminalCursor, readTerminalInput } from "../src/terminal";
 const addr = v.parse(TerminalAddressSchema, {
   terminalId: "terminal",
   threadId: "thread",

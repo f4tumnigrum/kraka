@@ -7,7 +7,7 @@ import {
   type CommandReceipt,
   type ForgeReviewWrite,
 } from "@kraka/protocol";
-import { ReviewDrafts } from "@kraka/client-runtime";
+import { ReviewDrafts } from "../src/review-drafts";
 
 const environmentId = v.parse(EnvironmentIdSchema, "environment");
 const commandId = v.parse(CommandIdSchema, "c-1");

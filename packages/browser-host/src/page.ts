@@ -24,7 +24,8 @@ import {
   createBrowserCredentials,
   readBrowserCatalog,
 } from "./storage";
-import { browserSocketFactory, openBrowserSession } from "./index";
+import { browserSocketFactory } from "./control-socket";
+import { openBrowserSession } from "./platform";
 
 import { browserInputs, openBrowserThread } from "./thread";
 import { openBrowserTerminal } from "./terminal";

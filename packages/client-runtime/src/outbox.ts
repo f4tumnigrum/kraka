@@ -16,7 +16,7 @@ import {
   type SignedRequest,
   type Utf8,
 } from "@kraka/protocol";
-import type { LocalStateStore, LocalStateMutation, RandomSource } from "./index";
+import type { LocalStateStore, LocalStateMutation, RandomSource } from "./platform";
 import type { QueueEditDraft } from "./queue-draft";
 
 export interface TransactionalState extends LocalStateStore {

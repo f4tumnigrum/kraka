@@ -22,7 +22,7 @@ import {
   type SessionConfiguration,
 } from "@kraka/protocol";
 import { Deadline, type RouteClock } from "./route-timers";
-import type { RandomSource } from "./index";
+import type { RandomSource } from "./platform";
 
 export type TrustDetail = RouteDiagnostic["detail"];
 type TransportTrust = Extract<TrustDetail, { stage: "tlsCertificate" | "sshHostKey" }>;

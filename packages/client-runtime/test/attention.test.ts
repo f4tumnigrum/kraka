@@ -15,16 +15,14 @@ import {
 } from "@kraka/protocol";
 import {
   currentReminders,
-  installThreadPass,
-  installedList,
-  emptyThreadCache,
-  type ThreadCacheStore,
   reminderForOccurrence,
   claimReminder,
   interpretAttention,
   reminderKeyId,
   updateReminder,
-} from "../src";
+} from "../src/attention";
+import { installThreadPass, emptyThreadCache, type ThreadCacheStore } from "../src/thread-pass";
+import { installedList } from "../src/thread-list";
 
 const scope = { ownerId: "owner", environmentId: "env", databaseGeneration: "era" };
 const root = { threadId: "root", readThrough: "0", grouping: "ordinary", requests: [], rounds: [] };

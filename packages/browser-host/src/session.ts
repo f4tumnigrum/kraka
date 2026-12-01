@@ -24,7 +24,7 @@ import {
   type SessionHandle,
   type SessionSnapshot,
 } from "@kraka/client-runtime";
-import type { BrowserSessionInput, BrowserPlatform } from "./index";
+import type { BrowserSessionInput, BrowserPlatform } from "./platform";
 import { createBrowserPlatform, readBrowserCatalog, decode64, pairingDisplays } from "./storage";
 
 const utf8 = new TextEncoder();
