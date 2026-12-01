@@ -30,7 +30,6 @@ function coordinator() {
 }
 
 if (verb === "--fixture-listener") {
-  // The terminal's startup command runs this as the shell's child.
   const marker = rest[0] ?? "service";
   const link = coordinator();
   let color = "rgb(255, 255, 255)";
@@ -57,7 +56,6 @@ if (verb === "--fixture-listener") {
         return new Response(null, { status: 204 });
       }
       if (url.pathname === "/event") {
-        // The actions page reports each of its DOM events here, in the order they happened.
         link.send({ kind: "dom", marker, detail: await request.json() });
         return new Response(null, { status: 204 });
       }
@@ -97,13 +95,7 @@ addEventListener("resize",report);report();
   await server.stop(true);
   link.end();
 } else if (verb === "--fixture-executor") {
-  // The fixture family runs this as the attempt's executor process.
   const link = coordinator();
-  // A TCP listener that never returns HTTP. Its two behaviours are chosen by the request, so
-  // what the browser reports does not depend on when a close or a reset reaches it:
-  // - any path: read the whole request head, answer with bytes that are not HTTP, then close;
-  // - a path under /silent: read the whole request head, then neither answer nor close.
-  // A connection that sends no request, such as the browser's spare one, is left alone.
   const notHttp = new Uint8Array([0x00, 0x01, 0x02, 0x6b, 0x72, 0x0a]);
   let accepted = 0;
   let held = 0;
@@ -137,7 +129,6 @@ addEventListener("resize",report);report();
     port: server.port,
     pid: process.pid,
   });
-  // The daemon ends this process. A closed coordinator means the case is over.
   link.lines.on("close", () => process.exit(0));
 } else {
   if (pipe && (verb === "start" || verb === "daemon")) {
@@ -175,7 +166,6 @@ addEventListener("resize",report);report();
       } else if (message.op === "finish") nativeEvent(message.attempt, "finish", message.text);
       else hostOrder(message);
     });
-    // Shutdown must not wait for the coordinator to hang up.
     link.socket.unref();
     link.send({ kind: "observer", pid: process.pid });
   }

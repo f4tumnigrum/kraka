@@ -114,8 +114,6 @@ export function sessionEvent(frame: v.InferOutput<typeof envelope>): OpenCodeEve
   const { id, type, created, durable, location } = frame;
   return { id, type, created, durable, location, data: parsed.output };
 }
-// Only projected records from the session's native history may supply a relationship.
-// User-provided metadata and prompt content are never interpreted as links.
 const projection = v.object({
   id: NativeItemIdSchema,
   type: v.string(),

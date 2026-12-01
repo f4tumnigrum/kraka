@@ -9,7 +9,6 @@ test("SHELL names the terminal shell only when it is a program on this host", ()
   if (!posix) return;
   const recorded = () => "/bin/does-not-exist";
   expect(accountShell({ SHELL: sh }, recorded)).toBe(sh);
-  // Bun's userInfo reports "unknown" without SHELL; neither that nor a relative name is a program.
   for (const SHELL of [undefined, "", "unknown", "sh", "/bin/does-not-exist", "/bin"])
     expect(accountShell({ SHELL }, () => sh)).toBe(sh);
 }, 30000);
@@ -41,7 +40,6 @@ test("the account database returns the shell the host's own tools report for thi
   if (!posix) return;
   const uid = process.geteuid?.();
   if (uid === undefined) throw Error("Missing effective user ID");
-  // macOS: id -P prints the passwd entry with the shell last. Linux: getent prints passwd(5).
   const tool =
     process.platform === "darwin"
       ? ["/usr/bin/id", "-P", String(uid)]

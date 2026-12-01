@@ -6,8 +6,6 @@ declare module "../store/store" {
     workspaceMoves: WorkspaceMoves;
   }
 }
-// The schema hook runs before the worktree tables are created, so an older claim table is
-// rebuilt first and the next hook restores its index.
 export const workspaceMoves = {
   schema: { order: 9, run: workspaceMoveSchema },
   services: {

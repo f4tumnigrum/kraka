@@ -7,10 +7,6 @@ const control = v.variant("action", [
   v.object({ action: v.literal("finish"), attempt: AttemptIdSchema, text: v.string() }),
   v.object({ action: v.picklist(["holdDispatch", "releaseDispatch", "fence"]) }),
 ]);
-/**
- * The writer of the executor tools scenario with one more control: while a gate is armed, every
- * thread stops at the point just before its dispatch and reports that it has arrived there.
- */
 export const gatedDispatchWriter: ToolWriterScenario = ({ publish }) => {
   let gate: ReturnType<typeof Promise.withResolvers<void>> | null = null;
   const open = () => {

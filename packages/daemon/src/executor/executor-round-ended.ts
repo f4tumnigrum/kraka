@@ -3,12 +3,6 @@ import { foreignEvent, type EventHandler, type EventOutcome } from "./executor-d
 import { revokeLiveTools } from "./executor-live";
 import { recordSessionCost } from "./session-cost";
 
-// The two events that end a dispatch.
-
-/**
- * The attempt's root has ended. The end is recorded as evidence, a delegated child's result goes
- * back to its parent, the session's cost is read, and the end goes out.
- */
 export const roundEnded: EventHandler<"roundEnded"> = async (
   dispatch,
   p,
@@ -89,11 +83,6 @@ export const roundEnded: EventHandler<"roundEnded"> = async (
   return "ended";
 };
 
-/**
- * The session reports that it is gone. Only a loss of the connection that says when it was
- * observed ends the dispatch here. Any other is not taken as a loss: like an event that names no
- * attempt, it fails the dispatch.
- */
 export const sessionLost: EventHandler<"sessionLost"> = (dispatch, p, event) => {
   const { store, binding, round: initial, ids, ticket, report, emit } = dispatch;
   if (p.failure.kind === "usageLimit" && matchesAdapterEvent(binding, event))

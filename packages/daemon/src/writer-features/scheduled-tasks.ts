@@ -14,7 +14,6 @@ import * as v from "valibot";
 import { ceilingOn } from "../connection/access-ceiling";
 import type { WriterFeature } from "./types";
 
-// The timer has no connection. It asks the access store what the task's creator may do now.
 export const scheduledTasks = {
   draining: (store) => store.services.scheduledTasks.stop(),
   register({ store, access, executors, replayModel, schedule, resume }) {
@@ -32,7 +31,6 @@ export const scheduledTasks = {
       choose(projectId, selection, owner) {
         const id = selection.instanceId ?? executors.registry.defaultFor(projectId);
         if (!id) {
-          // A replay writer runs one model in ask mode and has no instance to name.
           const { model, mode, workspace } = selection;
           const fits =
             replay &&
@@ -97,7 +95,6 @@ export const scheduledTasks = {
     tasks.dispatched = ({ trigger, worktreeId }, commandId) => {
       if (trigger.dispatch.kind !== "queued") return;
       const managed = worktreeId ? readManaged(store.db, worktreeId) : null;
-      // An isolated start prepares its worktree first. Its own completion starts the thread.
       if (
         managed &&
         (managed.claim.phase.kind === "building" || managed.claim.phase.kind === "preparing")
@@ -105,7 +102,6 @@ export const scheduledTasks = {
         void resume(managed);
       else schedule(trigger.dispatch.threadId, commandId);
     };
-    // The check after recovery is part of recovery. The periodic timer starts once the writer is ready.
     store.recovery.register("scheduled-tasks", () => tasks.tick());
     return () => tasks.start();
   },

@@ -18,10 +18,6 @@ const reply = v.variant("kind", [
   }),
 ]);
 
-/**
- * A coding executor that also declares the separate text service. Its catalog and every generated text
- * come from the local peer named by the registration's endpoint, so the test sees each inbound request.
- */
 export async function writingFamily(publish: (event: object) => void): Promise<ExecutorFamily> {
   const base = await toolFamily(publish);
   const withText = (peer: string, id: string, driver: ExecutorDriver): ExecutorDriver => ({
@@ -31,7 +27,6 @@ export async function writingFamily(publish: (event: object) => void): Promise<E
       if (permit.stillAllowed?.() === false)
         return { kind: "rejected", reason: "invalidCapabilitySnapshot", message: null };
       const { task, model, prompt } = command.request;
-      // A failed connection throws: the caller cannot tell whether the peer ran the request.
       const response = await fetch(new URL(`${id}/generate`, peer), {
         method: "POST",
         body: JSON.stringify({ task, model, prompt, deliveryId: command.deliveryId }),
@@ -45,7 +40,6 @@ export async function writingFamily(publish: (event: object) => void): Promise<E
               value: { kind: "service" as const, result: { text: answer.text } },
             }
           : { kind: "rejected" as const, reason: answer.reason, message: answer.message };
-      // The capability check narrows the command, not the generic result type that follows from it.
       return result as AdapterCallResult<InstanceServiceResult<typeof command>>;
     },
   });

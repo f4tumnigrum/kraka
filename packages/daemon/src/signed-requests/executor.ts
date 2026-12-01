@@ -9,18 +9,12 @@ import {
 import { readProject, type LocalActor } from "@kraka/environment";
 import { REQUEST_METHODS, type CommandReceipt } from "@kraka/protocol";
 
-/** A login receipt can carry the interaction of a live flow. It is rechecked before every send. */
 export const loginTraits = { ...plain, recheck: "beforeEverySend" } as const;
 export const startTraits = {
   ...plain,
   needs: { offer: attachmentOffer, when: (m) => m.payload.content.attachments.length > 0 },
 } as const satisfies RouteTraits<"thread.start">;
 
-/**
- * The requester as an actor on this environment and its projects. The check is a device's: it
- * holds while the device's session does, and it gives a project its row in the access store
- * before it asks about one.
- */
 function requester(c: SourceContext): LocalActor {
   const { store, host } = c;
   return {
@@ -37,7 +31,6 @@ function requester(c: SourceContext): LocalActor {
   };
 }
 
-/** The three methods any source sends: configure an instance, probe it again, start a thread. */
 export const executor: SourceHandler<"executor.configure" | "executor.refresh" | "thread.start"> = (
   req,
   c,
@@ -73,11 +66,6 @@ export const executor: SourceHandler<"executor.configure" | "executor.refresh" |
   );
 };
 
-/**
- * The three login methods. Only a device sends them through here: a login flow belongs to the
- * session that started it, and the receipt of a live flow carries its interaction to that
- * session alone.
- */
 export const executorLogin: Handler<
   "executor.startLogin" | "executor.readLogin" | "executor.cancelLogin"
 > = (req, c) => {

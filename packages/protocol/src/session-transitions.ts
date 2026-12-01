@@ -114,10 +114,6 @@ export const SessionTransitionReadSchema = v.variant("kind", [
     ...readback,
     kind: v.literal("changeModel"),
     effectiveAt: v.picklist(["now", "nextTurn"]),
-    /**
-     * Present when the executor took only part of the selection, such as the model without the
-     * requested option. `actual` is what the native session now reports. The binding is unchanged.
-     */
     partial: v.optional(
       v.strictObject({ actual: ChildModelSchema, reason: v.pipe(v.string(), v.minLength(1)) }),
     ),

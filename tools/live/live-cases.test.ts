@@ -9,15 +9,12 @@ import {
   runShortfalls,
 } from "./live-cases";
 
-// The declarations, as written in the comment lines that open a suite.
-
 test("the single-line declaration every ordinary suite carries is read as required groups", () => {
   expect(
     liveDeclarations('// Live cases 2; required groups ["1.", "2."]\n// Live shell bash\nx;'),
   ).toEqual([
     { line: 1, cases: 2, skips: "none", titles: { kind: "groups", prefixes: ["1.", "2."] } },
   ]);
-  // The declaration may follow another comment line.
   expect(liveDeclarations("// Live shell bash\n// Live cases 4; required groups []\n")).toEqual([
     { line: 2, cases: 4, skips: "none", titles: { kind: "groups", prefixes: [] } },
   ]);
@@ -102,7 +99,6 @@ test("a declaration that cannot be read, or that contradicts itself, is refused"
   expect(refused("// Live cases 1; required groups [1]")).toBe(
     "line 1: the titles are not a JSON array of strings",
   );
-  // An open array does not swallow the next declaration.
   expect(refused('// Live cases 1; exact names ["a",\n// Live shell bash\n//   "b"]')).toBe(
     "line 1: the titles are not a JSON array of strings",
   );
@@ -156,8 +152,6 @@ test("the declaration for a run is chosen by the `when` variable, which must be 
   expect(declarationFor("// Live cases 1; required groups []", {}).cases).toBe(1);
   expect(() => declarationFor('import "x";', {})).toThrow("has no live case declaration");
 });
-
-// The report, in the shape Bun 1.4.5 writes it.
 
 const report = (body: string) =>
   `<?xml version="1.0" encoding="UTF-8"?>\n<testsuites name="bun test" tests="0" assertions="0" failures="0" skipped="0" time="1">\n${body}\n</testsuites>\n`;
@@ -232,7 +226,6 @@ test("text that is not a complete report with at least one case is refused", () 
   expect(() => junitOutcomes(report(fileSuite("tools/live/x.live.test.ts", "")))).toThrow(
     "the junit report holds no test case",
   );
-  // A report cut off while it was being written.
   const cut = one(passing("1. a"), skipping("2. b"));
   expect(() => junitOutcomes(cut.slice(0, cut.indexOf("</testsuite>")))).toThrow(
     "the junit report ends inside an open element",
@@ -244,8 +237,6 @@ test("text that is not a complete report with at least one case is refused", () 
     "the junit report closes a suite it did not open",
   );
 });
-
-// One declaration against the outcomes of one run.
 
 const groups = (cases: number, prefixes: string[], skips: "none" | "allowed" = "none") =>
   ({ line: 1, cases, skips, titles: { kind: "groups", prefixes } }) satisfies LiveDeclaration;
@@ -269,7 +260,6 @@ const outcome = (title: string, state: LiveOutcome["state"] = "pass"): LiveOutco
 test("required groups: the count holds and each group has a passing case", () => {
   const declared = groups(2, ["1.", "2."]);
   expect(liveShortfalls(declared, [outcome("1. a"), outcome("block > 2. b")])).toEqual([]);
-  // One group fewer.
   expect(liveShortfalls(declared, [outcome("1. a")])).toEqual([
     "expected 2 passing cases, saw 1",
     'is missing passing groups ["2."]',
@@ -304,19 +294,16 @@ test("exact names: the passing titles are the declared ones, each once", () => {
       outcome("1. Save (S-CONN-001)"),
     ]),
   ).toEqual([]);
-  // A renamed case.
   expect(
     liveShortfalls(declared, [outcome("1. Save (S-CONN-001)"), outcome("2. Wrong host key")]),
   ).toEqual([
     'is missing passing cases ["2. Wrong key"]',
     'passed cases its declaration does not name ["2. Wrong host key"]',
   ]);
-  // A title that merely starts with a declared name is not it.
   expect(liveShortfalls(names(["1. Save"]), [outcome("1. Save and close")])).toEqual([
     'is missing passing cases ["1. Save"]',
     'passed cases its declaration does not name ["1. Save and close"]',
   ]);
-  // The same title twice does not stand for two declared names.
   expect(
     liveShortfalls(declared, [outcome("1. Save (S-CONN-001)"), outcome("1. Save (S-CONN-001)")]),
   ).toEqual([
@@ -343,13 +330,11 @@ test("one more skipped case fails unless the declaration allows skips", () => {
   const skipped = [...ran, outcome("3. c", "skip")];
   expect(liveShortfalls(groups(2, ["1.", "2."]), skipped)).toEqual(['skipped 1 cases ["3. c"]']);
   expect(liveShortfalls(names(["1. a", "2. b"]), skipped)).toEqual(['skipped 1 cases ["3. c"]']);
-  // Bun reports the hooks of a describe block it skips whole as unnamed skipped cases.
   expect(liveShortfalls(groups(2, []), [...ran, outcome("block > (unnamed)", "skip")])).toEqual([
     'skipped 1 cases ["block > (unnamed)"]',
   ]);
   expect(liveShortfalls(groups(2, ["1.", "2."], "allowed"), skipped)).toEqual([]);
   expect(liveShortfalls(names(["1. a", "2. b"], "allowed"), skipped)).toEqual([]);
-  // Allowing skips does not excuse a declared case that was skipped.
   expect(
     liveShortfalls(names(["1. a", "2. b"], "allowed"), [outcome("1. a"), outcome("2. b", "skip")]),
   ).toEqual(["expected 2 passing cases, saw 1", 'is missing passing cases ["2. b"]']);
@@ -364,8 +349,6 @@ test("a failed case fails the run whatever else holds", () => {
     'has 1 failed cases ["block > 3. c"]',
   ]);
 });
-
-// One finished run: its exit code and the report it left.
 
 const run = (changes: Partial<Parameters<typeof runShortfalls>[0]> = {}) =>
   runShortfalls({
@@ -416,7 +399,6 @@ test("cases of another test file in the report fail the run", () => {
   expect(run({ junit })).toEqual([
     'has cases of other files in its junit report ["tools/live/y.live.test.ts"]',
   ]);
-  // The suite may be named the way it was passed to the runner.
   expect(run({ suite: "./tools/live/x.live.test.ts" })).toEqual([]);
 });
 

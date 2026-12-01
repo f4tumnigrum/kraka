@@ -11,9 +11,7 @@ import {
 
 export const timelineOffer = { feature: "timelineItems", minor: 0 } as const satisfies FeatureOffer;
 export const toolActivityOffer = { minor: TOOL_ACTIVITY_DETAIL_MINOR } as const satisfies Offer;
-/** A page of threads is only as good as the visibility it was read under. */
 export const pageTraits = { ...plain, returned: whileVisibilityHolds } as const;
-/** A status snapshot goes out only while its workspace can still be viewed. */
 export const statusTraits = {
   ...plain,
   returned: (m, scope) => () => scope.allowsWorkspace(m.payload.target),

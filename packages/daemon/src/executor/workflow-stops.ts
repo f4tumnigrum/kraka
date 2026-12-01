@@ -2,7 +2,6 @@ import type { AttemptId, ThreadId } from "@kraka/protocol";
 import type { ExecutorSession, WorkflowStopEndpoint } from "@kraka/environment";
 import type { ExecutorSelection } from "./executor-instances";
 
-/** A named stop reaches only the session that reported the coordinator, under its own stop permit. */
 export function workflowStopEndpoint(
   session: ExecutorSession,
   selection: ExecutorSelection,

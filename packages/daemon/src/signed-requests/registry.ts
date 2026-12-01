@@ -53,7 +53,6 @@ import {
 } from "./context";
 import type { CommandReceipt, SignedRequest } from "@kraka/protocol";
 
-/** What server.hello announces beyond the transport's own features, in the order it is sent. */
 export const offers: readonly Offer[] = [
   timelineOffer,
   directoryDiffOffer,
@@ -67,16 +66,13 @@ export const offers: readonly Offer[] = [
   toolActivityOffer,
 ];
 
-/** One registered method, with its request type erased. Every member checks the method again. */
 type Route = Pick<RouteTraits<Request["method"]>, "whileNotAccepting" | "recheck"> & {
   executorChannel: "toolHost" | "refused";
-  /** The declaration as its file wrote it. */
   declared: Readonly<Record<keyof typeof plain, unknown>>;
   handle(req: Request, c: RequestContext): CommandReceipt | null | void;
   needs(req: Request): FeatureOffer | null;
   toolReceipt(req: Request, receipt: CommandReceipt, scope: ToolReceiptScope): CommandReceipt;
   returned(req: Request, scope: HeldScope): (() => boolean) | null;
-  /** Present when any source may send the method, not only a device's thread connection. */
   fromAnySource?: (req: Request, c: SourceContext) => CommandReceipt | null | void;
 };
 function matches<M extends Request["method"]>(
@@ -113,10 +109,6 @@ function route<M extends Request["method"]>(
   };
   return [name, entry] as const;
 }
-/**
- * Registers a method that any source may send: a device over a thread connection, or the local
- * owner over the command socket. Its handler is written against what every source gives.
- */
 function shared<M extends Request["method"]>(
   name: M,
   handle: (
@@ -295,10 +287,6 @@ export function dispatch(req: Request, c: RequestContext) {
   const entry = routes.get(req.method);
   return entry ? entry.handle(req, c) : null;
 }
-/**
- * The traits of this request's method, already applied to this request. A method without a
- * route is one the registry does not know, and it gets `plain`.
- */
 export function traitsOf(request: Request) {
   const entry = routes.get(request.method);
   return {
@@ -310,22 +298,13 @@ export function traitsOf(request: Request) {
     returned: (scope: HeldScope) => (entry ? entry.returned(request, scope) : null),
   };
 }
-/** True when this request may be handed to the tool host, which takes plain signed requests. */
 export function forToolHost(request: Request): request is SignedRequest {
   return (routes.get(request.method)?.executorChannel ?? plain.executorChannel) === "toolHost";
 }
-/**
- * Hands a request from a source other than a thread connection to its handler. Null when the
- * method is one only a device sends, or is not registered. The traits above are a thread
- * connection's; another source has its own rules and does not read them.
- */
 export function dispatchShared(req: Request, c: SourceContext) {
   const handle = routes.get(req.method)?.fromAnySource;
-  // A handler that answers later returns nothing, which is not the same as no handler.
   return handle ? handle(req, c) : null;
 }
-/** The methods any source may send, for the registry's own test. */
 export const sharedMethods = (): Request["method"][] =>
   [...routes].flatMap(([method, entry]) => (entry.fromAnySource ? [method] : []));
-/** Every registered method with the traits it declared, for the registry's own test. */
 export const registered: ReadonlyMap<Request["method"], Pick<Route, "declared">> = routes;

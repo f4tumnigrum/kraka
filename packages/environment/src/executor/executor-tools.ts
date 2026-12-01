@@ -172,10 +172,6 @@ export class ExecutorTools implements Pick<ThreadBindingStore, "current"> {
       phase.kind !== "working"
     )
       return false;
-    // The thread still runs on this instance, and the instance is enabled and still at the
-    // configuration version the grant was issued under. The version the thread's first round
-    // recorded is not compared: a thread outlives later changes to its instance, and each new
-    // round opens its grant under the configuration current at that time.
     return !!this.store.db
       .query(
         `SELECT 1 FROM round_executors choice JOIN executor_registrations reg ON reg.id=choice.instance
@@ -199,7 +195,6 @@ function otherDirectoryUser(store: EnvironmentStore, thread: Thread) {
     .get(thread.id, thread.projectId, thread.directory.directoryId, thread.directory.generation);
 }
 
-/** The connection verifies the signature and sequence before passing its bound grant to the writer. */
 export function invokeExecutorTool({
   request,
   grant,
@@ -326,7 +321,6 @@ export function invokeExecutorTool({
       if (prior && prior.intent !== intent) return refuse("idConflict");
       if (request.method !== "thread.inspectCheckout") {
         if (request.method.startsWith("preview.") || request.method === "port.observe") {
-          // A repeated command reads back its first receipt. Only a new one is cleared to run.
           if (prior) return prior.receipt;
           if (observe) return { kind: "accepted", commandId, result: { kind: "actionAccepted" } };
           if (!previewResult) return refuse("unsupported");

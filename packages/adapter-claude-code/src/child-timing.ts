@@ -1,4 +1,3 @@
-// Only the locally selected diagnostic peer may expose its stderr to the host.
 export function traceClaudeChild(executable: string, kind: "version" | "query") {
   if (process.env.KRAKA_TRACE_CLAUDE_PEER !== executable) return null;
   const startedAt = Date.now();

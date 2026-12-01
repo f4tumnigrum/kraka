@@ -112,7 +112,6 @@ type Host = {
   installed?: (head: SyncCursor) => void;
   received?: (kind: string, message: unknown) => void;
 };
-/** Upper bound for everything a signed request carries besides its payload. */
 const SIGNED_ENVELOPE_BYTES = 2_048;
 export class ThreadReplica {
   readonly peer: FlowPeer;
@@ -463,7 +462,6 @@ export class ThreadReplica {
     const cache = this.host.read();
     const streamId = ++this.lastId,
       subscriptionId = this.host.id();
-    // What the device already holds from `after`, for the environment to compare against.
     const intent = (after: SyncCursor | null) => {
       const members = after ? Object.values(cache.scopes[scopeKey(after)]?.members ?? {}) : [];
       const knownWindow = members.flatMap((key) => {
@@ -524,9 +522,6 @@ export class ThreadReplica {
           } as const);
     };
     let open = intent(cold ? null : cached);
-    // The environment stages a whole request before it reads it and closes the connection when
-    // one does not fit. A list of about 800 threads already names more known rows than that
-    // allows, so such an open goes without them and receives a full snapshot instead.
     if (
       open.payload.after &&
       this.peer.port.utf8.encode(JSON.stringify(open.payload)).length + SIGNED_ENVELOPE_BYTES >
@@ -818,7 +813,6 @@ export class ThreadReplica {
       return;
     }
     if (m.kind === "session.rejected" && !this.configured) {
-      // The route attempt keeps the environment's explicit reason, such as a revoked key.
       this.host.handshake?.(m);
       this.close();
       return;

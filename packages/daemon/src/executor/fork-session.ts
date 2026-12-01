@@ -21,10 +21,6 @@ import { resumeBinding } from "./durable-executor";
 import type { PreparedSession } from "./executor-dispatch";
 import type { ExecutorSelection } from "./executor-instances";
 
-/**
- * The stored input receipts that bound the source round in its native history: its own entry and
- * the entry of the round after it. Null when a receipt that is needed was never recorded.
- */
 function forkReceipts(store: EnvironmentStore, source: Round, sessionId: string) {
   const entry = "receipt" in source.attempt.phase ? source.attempt.phase.receipt : null;
   if (!entry || entry.sessionId !== sessionId) return null;
@@ -77,7 +73,6 @@ export async function prepareForkSession(
     saved.instanceId === s.reg.instanceId &&
     saved.family === s.reg.family &&
     saved.context === s.probe.bindingContext &&
-    // A substitute row means the bounded-history handoff below, not a native fork call.
     s.snapshot.matrix.forkAtRound.kind === "native";
   if (!native && (!policy?.handoff || s.snapshot.matrix.startSession.kind === "unsupported"))
     return null;

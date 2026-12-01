@@ -1,7 +1,3 @@
-// One of three ways a test gets a running environment. This one builds the release archive,
-// installs it into a prefix and runs the installed kraka: use it when a case is about the
-// packaged product, its command line or its startup. A case about what a writer does starts one
-// from source with writer-fixture.ts; devices are paired through paired-project.ts.
 import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
 import { existsSync } from "node:fs";
@@ -91,10 +87,6 @@ export async function installedDirectory(dir: string, bin: string) {
 }
 type Installation = Awaited<ReturnType<typeof installedDirectory>>;
 const recordMs = 15000;
-// The first record follows the first run of an executable that was written moments earlier.
-// On Windows the three installed cases take 8 to 13 s, 5.5 to 7.5 s and 16 to 24 s when CI is
-// healthy. In the Launch win32-x64 job that failed, cases 1 and 2 each took about 13 s longer and
-// case 3 its usual time: the start was slow, and the daemon's output was read in order.
 const startupMs = 45000;
 function recordKind(schema: v.GenericSchema) {
   const kind =
@@ -144,8 +136,6 @@ export function startInstalled(site: Installation, mode?: string, stderrLimit?: 
   const lines = createInterface({ input: Readable.fromWeb(child.stdout), crlfDelay: Infinity });
   const reader = lines[Symbol.asyncIterator]();
   const records: string[] = [];
-  // The reader is attached when the daemon is spawned and hands out lines in order, so a record
-  // printed before a case asks for it is not lost.
   async function next<S extends v.GenericSchema>(
     schema: S,
     budgetMs = recordMs,

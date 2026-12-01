@@ -27,9 +27,7 @@ export const dialRoute: RouteDial = (url, receive) => {
         const value: unknown = JSON.parse(event.data);
         receive({ kind: "frame", value });
         return;
-      } catch {
-        /* Hand the malformed frame to the strict reader. */
-      }
+      } catch {}
     }
     receive({ kind: "frame", value: null });
   };
@@ -71,7 +69,6 @@ export const dialRoute: RouteDial = (url, receive) => {
 };
 
 export type CatalogLoad = RouteCatalogRead | { kind: "commitFailed" };
-/** A single device-local row. Read, migrate and replace under one SQLite write transaction. */
 export class DeviceRouteDirectory {
   private readonly db: Database;
   private readonly connections = new Map<EnvironmentId, RouteSelector>();

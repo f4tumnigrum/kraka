@@ -4,17 +4,14 @@ import { countStartupGit, writerStartupActive } from "../store/writer-startup-ti
 export type GitStep = { step: string; ms: number };
 const observed = new AsyncLocalStorage<GitStep[]>();
 
-/** Runs the work with every Git process it starts, or is told about, timed into `steps`. */
 export function observeGit<T>(steps: GitStep[], work: () => T): T {
   return observed.run(steps, work);
 }
-/** Takes over the steps a worker process timed for one request. */
 export function recordWorkerGit(steps: GitStep[]) {
   observed.getStore()?.push(...steps);
   countStartupGit(steps.length);
 }
 
-// Select only known command names. Arguments can contain paths, refs and file contents.
 const commands = new Set([
   "rev-parse",
   "ls-files",
@@ -33,11 +30,6 @@ const commands = new Set([
   "diff-index",
   "diff-files",
 ]);
-/**
- * Times one Git call. `launch` starts the call and returns its child. This file starts no
- * process itself, and check-test-timeouts reads a call of anything named `spawn` as starting
- * one, so the parameter has another name.
- */
 export function measureGit<T extends { pid: number }>(
   source: "worktree" | "git",
   args: string[],

@@ -53,7 +53,6 @@ test("a query is complete only when every requested environment reached its end"
   const progress = new SearchProgress([one, two]);
   expect(progress.coverage).toBe("partial");
   progress.page(one, page(one, ["a"], null));
-  // The second environment answered nothing yet, so an empty result is still partial.
   expect(progress.coverage).toBe("partial");
   progress.page(two, page(two, [], "token-1"));
   expect(progress.coverage).toBe("partial");
@@ -150,7 +149,6 @@ test("a saved hit round-trips and an old cached item stays unverified until its 
     keys: [key],
     timelineItems: true,
   };
-  // The recent window moved on to 9. That does not certify the page verified at 5.
   expect(cachedSearchItem(cache, locator, head("9"))).toMatchObject({ verified: false });
   expect(cachedSearchItem(cache, locator, head("5"))).toMatchObject({ verified: true });
   expect(cachedSearchItem(cache, { ...locator, kind: "plan" }, head("5"))).toBeNull();

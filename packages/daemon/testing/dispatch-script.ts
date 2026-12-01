@@ -1,7 +1,3 @@
-// Test support for the executor dispatcher. A scripted family plays adapter events that a test
-// wrote down, and a site calls dispatchExecutor on a temporary store in the test's own process.
-// No executor and no child process is started. Tests of this package import this file directly;
-// it is not one of the names in ./index.ts.
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -59,19 +55,15 @@ import type { DispatchRequest } from "../src/executor/executor-dispatch";
 import { ExecutorInstances } from "../src/executor/executor-instances";
 import { commandId as command } from "../../../tools/fixtures/shared/command-id";
 
-/** What a script knows about the session it plays on. */
 export type ScriptContext = {
   instance: { family: AdapterFamily; instanceId: ReturnType<typeof instanceId> };
   attemptId: AttemptId;
   sessionId: NativeSessionId;
   epoch: number;
   root: NativeRootTurnId;
-  /** Null until the input of the attempt was delivered. */
   deliveryId: DeliveryId | null;
-  /** Settles when the session is closed. A script waits on it to keep its stream open. */
   closed: Promise<void>;
 };
-/** A payload goes out in the envelope of the session. An envelope part replaces that of the session. */
 export type ScriptedEvent =
   | AdapterEventPayload
   | { payload: AdapterEventPayload; envelope: Partial<Omit<AdapterEventEnvelope, "payload">> };
@@ -79,28 +71,18 @@ type Events = Iterable<ScriptedEvent> | AsyncIterable<ScriptedEvent>;
 type Invoked = AdapterCallResult<InvocationResult> | undefined;
 
 export type Script = {
-  /**
-   * The family this one stands in for. Everything but supports and probe is taken from it, so a
-   * registered family keeps whatever the dispatcher reads off it.
-   */
   base: ExecutorFamily;
   declare?: (declaration: CapabilityDeclaration) => CapabilityDeclaration;
   view?: (context: ScriptContext, setup: SessionSetup) => ExecutorSession["view"];
-  /** Replaces the native session an open returns, or refuses it. */
   open?: (input: {
     resume: NativeSessionId | null;
     epoch: number;
   }) => AdapterCallResult<{ nativeSessionId: NativeSessionId | null; epoch: number }> | undefined;
-  /** Answers a command. Undefined leaves the default: an input is written, the rest is unsupported. */
   invoke?: (command: AdapterCommand, context: ScriptContext) => Invoked | Promise<Invoked>;
-  /** Events the session has before any input is written. */
   early?: (context: ScriptContext) => Events;
-  /** Events after the input was written. The stream ends with them. */
   events?: (context: ScriptContext) => Events;
-  /** Changes what a probe of the family reports, such as the account its quota is metered under. */
   probe?: (probe: FamilyProbe) => FamilyProbe;
 };
-/** A family a test built itself, with the instance ID its adapter expects. */
 export type OwnFamily = { family: ExecutorFamily; instance: string };
 
 const instanceId = (id: string) => v.parse(ExecutorInstanceIdSchema, id);
@@ -118,7 +100,6 @@ export type ScriptLog = {
   closed: CloseReason[];
 };
 
-/** A family that opens one scripted native session per attempt and plays the script on it. */
 export async function scriptedFamily(script: Script, log: ScriptLog): Promise<ExecutorFamily> {
   const name = script.base.family;
   const sample = await createReplayAdapter().capabilities({
@@ -228,7 +209,6 @@ export async function scriptedFamily(script: Script, log: ScriptLog): Promise<Ex
             },
             async close(session, reason) {
               log.closed.push(reason);
-              // A stream that still waits for its input ends with the session.
               session.handle.written.resolve();
               session.handle.closed.resolve();
               return { kind: "ok", value: undefined };
@@ -259,10 +239,6 @@ type DispatchOptions = Partial<
   >
 >;
 
-/**
- * A writer with one project and one configured instance of the family. `start` files a thread's
- * first input as the product does, and `dispatch` hands its round to dispatchExecutor.
- */
 export async function dispatchSite(
   source: Script | OwnFamily,
   permission: InstancePermission = { ceiling: "ask", selected: "ask" },
@@ -322,7 +298,6 @@ export async function dispatchSite(
   );
   if (configured.kind !== "accepted") throw Error("Instance configuration failed");
 
-  /** Files the first input of a new thread. Nothing is dispatched. */
   async function start(text = "scripted input") {
     const entry = await instances.lookup(instance, actor.id, projectId);
     const chosen = instances.select(entry, undefined);
@@ -351,7 +326,6 @@ export async function dispatchSite(
       throw Error("Scripted thread was refused");
     return receipt.result;
   }
-  /** The selection the product would dispatch this thread's next round with. */
   async function selection(threadId: ThreadId) {
     const saved = instances.forThread(threadId);
     const thread = readThread(store.db, threadId);
@@ -365,7 +339,6 @@ export async function dispatchSite(
     if (!found) throw Error("Missing scripted round");
     return found;
   };
-  /** Runs dispatchExecutor on the round and returns every update it emitted, in order. */
   async function dispatch(
     started: { threadId: ThreadId; roundId: RoundId },
     options: DispatchOptions = {},
@@ -404,10 +377,6 @@ export async function dispatchSite(
     selection,
     dispatch,
     round,
-    /**
-     * How many rows each table holds. A test compares two of these to say which tables a dispatch
-     * wrote to. The full-text index keeps its own bookkeeping tables, which are left out.
-     */
     tables() {
       const counts: Record<string, number> = {};
       for (const { name } of store.db
@@ -419,14 +388,12 @@ export async function dispatchSite(
           store.db.query<{ n: number }, []>(`SELECT count(*) AS n FROM "${name}"`).get()?.n ?? 0;
       return counts;
     },
-    /** One JSON column of every row of a table, parsed, in insertion order. */
     rows(table: string, column = "data"): unknown[] {
       return store.db
         .query<{ value: string }, []>(`SELECT "${column}" AS value FROM "${table}" ORDER BY rowid`)
         .all()
         .map((row) => JSON.parse(row.value));
     },
-    /** The executor-authored messages of a round, oldest first. */
     messages(id: RoundId) {
       return store.db
         .query<{ data: string }, [string]>(
@@ -446,7 +413,6 @@ export async function dispatchSite(
 }
 export type DispatchSite = Awaited<ReturnType<typeof dispatchSite>>;
 
-/** The tables whose row count differs between two counts, with the difference. */
 export function tableChanges(before: Record<string, number>, after: Record<string, number>) {
   const changed: Record<string, number> = {};
   for (const [name, count] of Object.entries(after))

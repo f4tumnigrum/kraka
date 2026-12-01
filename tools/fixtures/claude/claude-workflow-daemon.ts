@@ -19,19 +19,16 @@ import { removeFixtureState, within } from "../shared/replay-process";
 import { claudeCliPeerEntry } from "@kraka/adapter-claude-code/testing";
 import { compileExecutable } from "../shared/compile-executable";
 
-/** Compiles the CLI peer once for a run. The path is absolute and ends in .exe on Windows. */
 export function buildClaudePeer(root: string) {
   return compileExecutable(claudeCliPeerEntry, root, "claude-peer");
 }
 
-/** The production Claude family against the compiled peer, with a writer and two signed clients. */
 export async function openClaudeWorkflow(peer: string, scenario: "workflow" | "history") {
   const dir = await mkdtemp(join(tmpdir(), "kraka-s44-"));
   const control = claudePeerControl();
   const instanceId = v.parse(ExecutorInstanceIdSchema, "claude-full");
   let harness: Awaited<ReturnType<typeof importHarness>>;
   try {
-    // A plain directory keeps the in-process writer free of checkpoint workers.
     const project = join(dir, "project"),
       account = join(dir, "claude-account");
     mkdirSync(project);
@@ -87,11 +84,9 @@ export async function openClaudeWorkflow(peer: string, scenario: "workflow" | "h
     instanceId,
     rounds,
     threads,
-    /** Opens the thread on one client, so every later change arrives as an installed pass. */
     async follow(index: 0 | 1, threadId: ThreadId) {
       await (await f.replica(index).client.open(threadId, null, true)).receipt;
     },
-    /** Waits for an installed round in the given phase and returns it. */
     async round<K extends Round["attempt"]["phase"]["kind"]>(
       index: 0 | 1,
       roundId: Round["id"],
@@ -106,7 +101,6 @@ export async function openClaudeWorkflow(peer: string, scenario: "workflow" | "h
       if (phase.kind !== kind) throw Error("Missing phase");
       return { round, phase: phase as Extract<Round["attempt"]["phase"], { kind: K }> };
     },
-    /** Reads the committed activity, then waits revision by revision until it satisfies the caller. */
     async workflows(
       index: 0 | 1,
       threadId: ThreadId,
@@ -127,7 +121,6 @@ export async function openClaudeWorkflow(peer: string, scenario: "workflow" | "h
         after = activity.revision;
       }
     },
-    /** Waits for an installed context operation of one delivery that satisfies the caller. */
     async operation(
       index: 0 | 1,
       deliveryId: string,
@@ -153,7 +146,6 @@ export async function openClaudeWorkflow(peer: string, scenario: "workflow" | "h
       if (!progress) throw Error("Missing rollback");
       return progress;
     },
-    /** Clients, then the writer and its executor children, then each peer's EOF, then the directory. */
     close() {
       closing ??= (async () => {
         const failures: unknown[] = [];

@@ -4,7 +4,6 @@ import { createServer } from "node:net";
 import { createInterface } from "node:readline";
 import type { SshChild } from "./ssh-forward";
 
-/** Ask the OS for a loopback port that is free now. SSH reports whether it could bind it. */
 export async function freeLoopbackPort() {
   const server = createServer();
   server.listen(0, "127.0.0.1");
@@ -16,7 +15,6 @@ export async function freeLoopbackPort() {
   return address.port;
 }
 
-/** Start the system `ssh` program from an argument vector. No shell reads the arguments. */
 export function spawnSystemSsh(args: readonly string[]): SshChild {
   const child = spawn("ssh", [...args], {
     stdio: ["ignore", "ignore", "pipe"],
@@ -29,7 +27,6 @@ export function spawnSystemSsh(args: readonly string[]): SshChild {
     for (const listener of listeners) listener(line);
   });
   const exited = new Promise<void>((resolve) => {
-    // A missing program reports an error and never a close.
     child.once("error", () => resolve());
     child.once("close", () => resolve());
   });

@@ -435,7 +435,6 @@ async function setup(
     async seed(rows: unknown[]) {
       await control({ rows });
     },
-    /** A search fixture control. Its answer is the control's own result. */
     search: (command: SearchControl) => request({ search: command }),
     async start() {
       await control({

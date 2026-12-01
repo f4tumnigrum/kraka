@@ -10,10 +10,6 @@ import { workspaceFiles } from "./writer-scenarios/workspace-files-scenario";
 import { worktreeLifecycle } from "./writer-scenarios/worktree-lifecycle-scenario";
 import type { Scenario } from "./writer-scenarios/writer-scenario";
 
-/**
- * The scenarios replay-writer.ts can run, by the name a test passes as `point`. A case that
- * needs a writer of its own adds a module under writer-scenarios/ and one line here.
- */
 export const replayWriterScenarios = {
   "activity-ledger": resume,
   "local-diff": localDiff,
@@ -26,5 +22,4 @@ export const replayWriterScenarios = {
   "workspace-files": workspaceFiles,
   "worktree-lifecycle": worktreeLifecycle,
 } satisfies Record<string, Scenario>;
-/** What a test may pass as `point`: the name of a scenario above, or of a fault point. */
 export type Fault = keyof typeof replayWriterScenarios | (typeof faultPoints)[number];

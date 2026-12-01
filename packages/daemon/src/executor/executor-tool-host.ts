@@ -97,7 +97,6 @@ export class ExecutorToolHost {
     ) => Promise<CommandReceipt | PreviewToolExecution>,
     private readonly portDiscovery?: DevelopmentPortDiscovery,
   ) {
-    // A watch outlives the turn that started it and asks again before each wake.
     store.services.forgeWatch.authority = (principal, threadId, permission) =>
       !!ceilingOn(access, store, principal, { kind: "thread", threadId }, permission);
   }
@@ -252,7 +251,6 @@ export class ExecutorToolHost {
       PrincipalIdSchema,
       delegated?.owner ?? starter?.actor ?? forker?.actor,
     );
-    // A thread with no recorded starter has no principal to bound its tools, so it gets none.
     if (!granted.success) return;
     const owner = granted.output;
     const keys = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
@@ -273,7 +271,6 @@ export class ExecutorToolHost {
     if (!grant) throw Error("Tool binding changed");
     let unregisterProcess: (() => void) | undefined;
     const processId = session.view.processId?.();
-    // An adapter that runs inside the daemon has no process of its own to attribute listeners to.
     if (processId && processId !== process.pid && this.portDiscovery) {
       const startedAt = await writerStart(processId).catch(() => null);
       if (startedAt !== null) {
@@ -327,8 +324,6 @@ export class ExecutorToolHost {
           .immediate(),
       listBranches: (request) => this.listBranches(grant, owner, request),
       forgeWatch: (request) => this.forgeWatch(grant, owner, request),
-      // The launch itself is one transaction and reads only instances already resolved for the
-      // project directory. Another thread's checkout may have been the last one resolved.
       resolveInstances: async (request) => {
         if (!this.access.ceiling(owner, { kind: "thread", threadId: thread.id }, "thread.send"))
           return;
@@ -482,7 +477,6 @@ export class ExecutorToolHost {
             this.prepare(managed);
           else this.schedule(item.threadId, item.childCommandId);
         }
-      // The operation is durable. Its target is prepared and committed outside this request.
       if (result.result.kind === "workspaceMove" && result.result.move.status.kind === "preparing")
         await this.store.services.workspaceMoves.driver?.accepted(result.result.move.operationId);
     }
@@ -517,7 +511,6 @@ export class ExecutorToolHost {
     return committed;
   }
 
-  /** Links, check reads and the watch of the tool's own thread, under the thread owner's ceiling. */
   private async forgeWatch(
     grant: ExecutorToolGrant,
     owner: PrincipalId,

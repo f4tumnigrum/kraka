@@ -8,10 +8,6 @@ export const previewHostOrders = [
 ] as const;
 type Order = v.InferOutput<(typeof previewHostOrders)[number]>;
 
-/**
- * Runs inside the fixture daemon. It forwards what the loading host reports to the coordinator
- * and holds one named command at the point just before its last ownership check.
- */
 export function installPreviewHostControls(send: (event: object) => void) {
   const armed = new Map<string, ReturnType<typeof Promise.withResolvers<void>>>();
   const browsers = new Map<string, () => void>();
@@ -42,7 +38,6 @@ export function installPreviewHostControls(send: (event: object) => void) {
       if (!gate) throw Error("No armed barrier for " + order.commandId);
       gate.resolve();
     } else {
-      // Only the loading host's own process is ended. The daemon and the service stay up.
       for (const kill of browsers.values()) kill();
       browsers.clear();
     }

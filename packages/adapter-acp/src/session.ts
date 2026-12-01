@@ -56,20 +56,15 @@ const denied = (reason: Rejected, message: string | null = null) =>
   ({ kind: "rejected", reason, message }) as const;
 const narrowed = "The peer answered Method not found for this operation on this session.";
 
-/** What the handle keeps beyond the pipe: the negotiated facts and how the session was reached. */
 export type AcpSessionContext = {
   negotiation: AcpNegotiation;
   declaration: CapabilityDeclaration<"acp">;
   workingDirectory: string;
-  /** False when the connection was opened only to replace the binding with a fresh session. */
   attached: boolean;
-  /** Frames replayed while the session loaded. They are history and were never dispatched as live. */
   history: { replayed: number; cursor: string | null };
   commands: readonly AcpCommand[];
-  /** Mode and configuration listings as the session reply gave them. */
   options: readonly unknown[];
   bridge: AcpToolBridge | null;
-  /** How long a control request may stay unanswered before its result counts as unknown. */
   controlWait: number;
 };
 export class AcpSessionHandle {
@@ -187,11 +182,9 @@ export class AcpSessionHandle {
   get negotiation() {
     return this.context.negotiation;
   }
-  /** Loading history is not a live prompt. This stays apart from the turn and its approvals. */
   get history() {
     return this.context.history;
   }
-  /** The operations whose native result is still open on this connection. */
   get operations() {
     return {
       prompt: this.turn && !this.turn.ended ? this.turn.deliveryId : null,
@@ -199,7 +192,6 @@ export class AcpSessionHandle {
       clear: this.clearing,
     };
   }
-  /** The instance's declaration, narrowed by what this session's peer has since refused. */
   declaration(): CapabilityDeclaration<"acp"> {
     const base = this.context.declaration;
     const matrix = { ...base.matrix };
@@ -231,7 +223,6 @@ export class AcpSessionHandle {
       await this.wake.promise;
     }
   }
-  /** A result goes to the call still waiting for it. One that arrives later is published as an event. */
   private settle(cursor: string, result: Observation) {
     const waiter = this.waiting.get(result.deliveryId);
     if (waiter) {
@@ -247,7 +238,6 @@ export class AcpSessionHandle {
     if (next.result) this.settle(cursor, next.result);
     return next.result;
   }
-  /** Waits for the operation's own result. The pending request stays registered after the wait ends. */
   private async awaited(deliveryId: DeliveryId, late: () => Observation) {
     const done = Promise.withResolvers<Observation>();
     this.waiting.set(deliveryId, { resolve: done.resolve, late });
@@ -260,7 +250,6 @@ export class AcpSessionHandle {
       clearTimeout(timer);
     }
   }
-  /** A closed or lost connection can deliver nothing more, so every wait ends with what is known. */
   private release() {
     for (const waiter of this.waiting.values()) waiter.resolve(waiter.late());
     this.waiting.clear();
@@ -413,7 +402,6 @@ export class AcpSessionHandle {
             return { kind: "ok", value: { kind: "service", result: null } } as const;
           }
           if (request.kind === "handoff") {
-            // The visible history is written with this session's first prompt, on this handle.
             if (!attached || this.turn || this.handoff) return denied("invalidState");
             this.deliveries.add(cmd.deliveryId);
             this.handoff = {
@@ -446,7 +434,6 @@ export class AcpSessionHandle {
             selectedFallback: null,
           });
           if (plan.kind === "refused") return denied(plan.reason, plan.message);
-          // The summary handoff needs the frozen visible history, which this command does not carry.
           if (plan.kind === "substitute") return denied("unsupported", plan.loss);
           const threadId = request.threadId;
           if (!threadId) return denied("invalidState", "A compaction reports on a host thread.");
@@ -518,7 +505,6 @@ export class AcpSessionHandle {
               },
             },
           );
-          // A held reply leaves the operation accepted. The host decides when it becomes unknown.
           const result = this.awaited(deliveryId, () => ({
             action: "clear",
             threadId,

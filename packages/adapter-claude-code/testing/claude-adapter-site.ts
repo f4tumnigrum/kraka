@@ -21,7 +21,6 @@ import { compileExecutable } from "../../../tools/fixtures/shared/compile-execut
 import { Journal } from "../../../tools/fixtures/shared/journal";
 import { claudeCliPeerEntry } from "./peer-entry";
 
-/** Compiles the CLI peer into a directory and returns its absolute path. */
 export function buildClaudeAdapterPeer(dir: string) {
   return compileExecutable(claudeCliPeerEntry, dir, "peer");
 }
@@ -38,7 +37,6 @@ export function permit<C extends CapabilityId>(capability: C) {
 export type Children = Extract<AdapterEventPayload, { kind: "childChanged" }>;
 export type Context = Extract<AdapterEventPayload, { kind: "contextOperation" }>;
 
-/** One account, one project directory and one control channel. Every query of a case opens here. */
 export async function claudeAdapterSite(
   executable: string,
   dir: string,
@@ -150,7 +148,6 @@ export async function claudeAdapterSite(
     config,
     adapter,
     open,
-    /** One completed round in a query of its own, as a later resume finds it saved. */
     async round(text: string, resume: NativeSessionId | null = null) {
       const query = await open(resume);
       try {
@@ -170,7 +167,6 @@ export async function claudeAdapterSite(
     },
   };
 }
-/** The saved conversation of one session, as the SDK history readers return its visible text. */
 export async function savedClaudeText(
   s: Awaited<ReturnType<typeof claudeAdapterSite>>,
   session: NativeSessionId,

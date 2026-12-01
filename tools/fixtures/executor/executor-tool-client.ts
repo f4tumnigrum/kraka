@@ -30,7 +30,6 @@ const message = v.variant("action", [
     name: v.string(),
     payload: v.unknown(),
     id: CommandIdSchema,
-    /** Send on a new connection of the same grant, as a client does after a lost reply. */
     fresh: v.optional(v.boolean()),
   }),
   v.object({ action: v.literal("close") }),

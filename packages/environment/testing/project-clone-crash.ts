@@ -1,4 +1,3 @@
-// An owner that dies at a chosen point of one clone, leaving the operation for the next writer to settle.
 import * as v from "valibot";
 import { openStore, openWriter } from "../src/index";
 import { CommandIdSchema, HostInstanceIdSchema, PrincipalIdSchema } from "@kraka/protocol";
@@ -11,12 +10,6 @@ const options = v.parse(
     operationId: CommandIdSchema,
     helper: v.array(v.string()),
     cloneOptions: v.array(v.string()),
-    /**
-     * `childStarted`: die once the helper's identity is committed, before Git may write.
-     * `transfer`: report the first published progress, then wait. When the test ends this
-     * process's input, kill the helper's whole group, so Git cannot remove what it wrote, and die.
-     * The test sends that only after the relay holds the pack. POSIX only.
-     */
     at: v.picklist(["childStarted", "transfer"]),
   }),
   JSON.parse(process.argv[2] ?? "null"),
@@ -43,7 +36,6 @@ service.hook = (point) => {
 if (options.at === "transfer")
   void (async () => {
     for await (const _ of Bun.stdin.stream()) {
-      // Only the end of the input is a command.
     }
     const row = store.db
       .query<{ pid: number }, [string]>(

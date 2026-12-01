@@ -113,8 +113,6 @@ function treeAtWorkingDirectory(directory: string, head: GitObjectId | null, tem
     if (existsSync(originalPath)) {
       const originalStat = statSync(originalPath, { bigint: true });
       copyFileSync(originalPath, index);
-      // Preserve Git's racy-clean timestamp check on the disposable index.
-      // copyFileSync otherwise makes it look newer than same-tick workspace edits.
       utimesSync(
         index,
         Number(originalStat.atimeNs) / 1_000_000_000,

@@ -20,32 +20,24 @@ import {
 } from "@kraka/protocol";
 import * as v from "valibot";
 
-/** At most this many results leave one cross-thread page. */
 export const searchPageSize = 50;
-/** Within one thread, each call examines this many timeline candidates in order. */
 export const timelineBatchSize = 128;
-/** A query snapshot and its continuations stop being served after this long. */
 export const searchSnapshotMs = 5 * 60_000;
-/** The text index hands one call at most this many candidates to verify. */
 export const indexCandidateWindow = 10_000;
-/** A term the text index cannot serve scans at most this many messages per call. */
 export const scanMessageLimit = 20_000;
 
 export type SearchScope = {
   environmentId: EnvironmentId;
   canRead: (threadId: ThreadId) => boolean;
 };
-/** The searchable facts of one thread, read with its confirmed pull links in one transaction. */
 export type ThreadTerms = {
   threadId: ThreadId;
   createdPosition: SyncPosition;
   title: string;
   projectName: string;
-  /** The branch of every checkout the thread has claimed. A thread that moved holds several. */
   branches: readonly string[];
   links: readonly ThreadPullLink[];
 };
-/** A message whose current authoritative text already holds the folded term. */
 export type BodyCandidate = {
   threadId: ThreadId;
   messageId: string;
@@ -69,42 +61,30 @@ const boundSchema = v.strictObject({
   id: v.string(),
 });
 type TimelineBound = v.InferOutput<typeof boundSchema>;
-/** What one continuation resumes from. It is stored by the environment, never trusted from the client. */
 export type SavedSearchView = {
   actor: string;
   query: string;
   snapshot: SearchSnapshot;
-  /** Verified results a full page had no room for. */
   pending: SearchHit[];
-  /** Threads whose best message hit already left in an earlier page. */
   returned: string[];
   metadata: boolean;
-  /** Index changes at or below this position were examined. */
   scan: string;
-  /** The last timeline candidate examined. */
   after: TimelineBound | null;
 };
 export interface SearchReadView {
-  /** The committed head a first page would read at. */
   snapshot: SearchSnapshot;
   now: number;
   saved: { id: string; view: SavedSearchView } | null;
   nextViewId: string;
   threads(): readonly ThreadTerms[];
-  /**
-   * Authorized index candidates changed in `(after, through]`, oldest change first. `examined`
-   * counts the authorized rows checked, and `examinedThrough` is where this bounded call stopped.
-   */
   messages(range: {
     term: string;
     after: SyncPosition;
     through: SyncPosition;
     canRead: (threadId: ThreadId) => boolean;
   }): { candidates: readonly BodyCandidate[]; examined: number; examinedThrough: SyncPosition };
-  /** The authorized timeline of one thread in creation order, or null when it cannot be read. */
   timeline(threadId: ThreadId): readonly TimelineCandidate[] | null;
 }
-/** The text index reflects every committed change at or below this position. */
 export type IndexCoverage = { covered: SyncPosition };
 
 const continuationSchema = v.strictObject({
@@ -145,7 +125,6 @@ function snippet(text: string, term: string) {
   const start = Math.max(at - 40, 0);
   return text.slice(start, start + 160);
 }
-/** A full pull request address names a canonical host, a readable repository and a number. */
 function pullAddress(text: string) {
   let url: URL;
   try {
@@ -183,7 +162,6 @@ function pullHit(
 function threadHits(row: ThreadTerms, term: string, environmentId: EnvironmentId) {
   const hits: SearchHit[] = [];
   const base = { kind: "thread" as const, environmentId, threadId: row.threadId };
-  // Whichever branches match, the thread gets one branch hit: the best match, then the name.
   const branches = [...new Set([...row.branches, ...row.links.map((link) => link.source.name)])];
   const branch = branches
     .flatMap((name) => {
@@ -221,7 +199,6 @@ function hitOrder(a: SearchHit, b: SearchHit) {
     (a.kind === "pull" && b.kind === "pull" ? a.link.pull.number - b.link.pull.number : 0)
   );
 }
-/** A person's message wins, then the newer creation position, then the stable ID. */
 function betterBody(a: BodyCandidate & { found: SearchQuality }, b: typeof a) {
   return (
     rank[a.found] - rank[b.found] ||
@@ -253,10 +230,6 @@ const positionKey = (view: Pick<SavedSearchView, "scan" | "after" | "pending">) 
 export type SearchPageResult =
   | { kind: "page"; page: SearchPage; save: SavedSearchView | null }
   | { kind: "cursorExpired" | "notFound" };
-/**
- * Reads one page at the query's snapshot. The caller supplies committed rows and the index
- * coverage from one transaction. Only authorized rows are counted or returned.
- */
 export function searchPage({
   actor,
   scope,
@@ -364,7 +337,6 @@ export function searchPage({
       }
       next.metadata = true;
     }
-    // The index may trail the snapshot, or a rebuild may have moved it back. That range stays open.
     const through = minPosition(indexCoverage.covered, snapshot.through);
     if (comparePositions(through, view.scan) > 0) {
       const read = readView.messages({
@@ -434,12 +406,9 @@ export function searchPage({
 }
 
 export type LocateReadView = {
-  /** Authorized rows of the viewing thread and its ancestors, cut at each fork. */
   rows: readonly { row: HistoryRow; source: ThreadId; created: SyncPosition }[];
-  /** True when the source sits inside the viewing thread's authorized timeline at that position. */
   visible(item: { source: ThreadId; created: SyncPosition }): boolean;
   removed(source: ThreadId, objectType: "message" | "timelineItem", id: string): boolean;
-  /** A stored plan, a null plan for a removed one, or undefined when the source never held it. */
   plan(
     source: ThreadId,
     id: string,
@@ -459,10 +428,6 @@ export type LocatedSource =
           };
     }
   | { kind: "removed" | "unavailable" | "stale" };
-/**
- * Resolves a saved hit to its source item. The stable source identity and creation position must
- * still agree. A newer version of the same item is the expected result of a reread.
- */
 export function locateHit({
   viewingThread,
   sourceThread,

@@ -17,7 +17,6 @@ type TaskRecord = {
   parentRun: string | null;
   runs: ReadonlyMap<string, TaskRun>;
 };
-/** A workflow is registered by its tool result. Task frames alone never create one. */
 export type ClaudeTaskState = {
   registered: ReadonlyMap<NativeRootTurnId, string | null>;
   tasks: ReadonlyMap<NativeRootTurnId, TaskRecord>;
@@ -33,7 +32,6 @@ function role(tasks: ClaudeTaskState, taskId: NativeRootTurnId, record: TaskReco
   const owner = record.parent === null ? undefined : tasks.tasks.get(record.parent);
   if (record.parent === null || !owner?.workflow) return { kind: "task" as const };
   if (!tasks.registered.has(record.parent)) return { kind: "pending" as const };
-  // Without the parent's run, a member belongs only to the one run that exists.
   const run =
     record.parentRun !== null
       ? owner.runs.has(record.parentRun)
@@ -46,7 +44,6 @@ function role(tasks: ClaudeTaskState, taskId: NativeRootTurnId, record: TaskReco
     ? { kind: "unassigned" as const }
     : { kind: "member" as const, coordinator: record.parent, run };
 }
-/** Emits what one run has not reported yet, then stops the proven active members of a stopped coordinator. */
 function report(
   tasks: ClaudeTaskState,
   owner: Owner,
@@ -132,14 +129,12 @@ function reportAll(tasks: ClaudeTaskState, owner: Owner, taskId: NativeRootTurnI
   const events: AdapterEventPayload[] = [];
   let next = tasks;
   for (const run of tasks.tasks.get(taskId)?.runs.keys() ?? []) {
-    // A run first seen after it settled reports only its outcome.
     const step = report(next, owner, taskId, run);
     next = step.tasks;
     events.push(...step.events);
   }
   return { tasks: next, events };
 }
-/** Translates one task frame. A frame without a run, or with an unprovable owner, stays unassigned. */
 export function translateClaudeTask(
   frame: ClaudeTaskFrame,
   tasks: ClaudeTaskState,
@@ -157,7 +152,6 @@ export function translateClaudeTask(
     return { tasks, events: [unassigned("Claude reported task activity without a run identity")] };
   const known = tasks.tasks.get(frame.taskId),
     prior = known?.runs.get(frame.run);
-  // A run that sorts before a later one and was never seen is a late frame of an old run.
   if (known && !prior && [...known.runs.keys()].some((run) => run > (frame.run ?? ""))) {
     return { tasks, events: [] };
   }
@@ -175,11 +169,9 @@ export function translateClaudeTask(
       tasks: next,
       events: [unassigned("Claude reported a workflow member without a unique coordinator run")],
     };
-  // A repeated progress frame after the first reports nothing new.
   if (prior?.reported === "active" && state === "active") return { tasks: next, events: [] };
   return report(next, owner, frame.taskId, frame.run);
 }
-/** A successful Workflow tool result names the task. Frames that arrived first are reported now. */
 export function registerClaudeWorkflow(
   tasks: ClaudeTaskState,
   owner: Owner,
@@ -211,7 +203,6 @@ export function registerClaudeWorkflow(
   }
   return { tasks: next, events };
 }
-/** The live run a named stop may address. Null when the task is not a running coordinator. */
 export function runningClaudeWorkflow(tasks: ClaudeTaskState, taskId: NativeRootTurnId) {
   if (!tasks.registered.has(taskId)) return null;
   const live = [...(tasks.tasks.get(taskId)?.runs ?? [])].filter(
@@ -231,14 +222,11 @@ export type ClaudeTurnState = {
   blocks: ReadonlyMap<number, NativeItemId>;
   tools: ReadonlyMap<NativeItemId, { path: string | null; workflow?: boolean; plan?: Plan }>;
   tasks: ClaudeTaskState;
-  /** Set once the account's own limit notice refused a request of this session. */
   limit?: { resetAt: number | null };
-  /** Messages delivered into the running round, by their native user UUID. */
   steers?: ReadonlyMap<string, MessageId>;
 };
 type Plan = Extract<AdapterEventPayload, { kind: "planChanged" }>["items"];
 const planStates = { pending: "pending", in_progress: "active", completed: "complete" } as const;
-/** The task list a TodoWrite call carries, or null when its input is not that shape. */
 function plan(input: unknown): Plan | null {
   if (!input || typeof input !== "object" || !("todos" in input) || !Array.isArray(input.todos))
     return null;
@@ -261,7 +249,6 @@ function outcome(
   if (nativeReason === "aborted_streaming" || nativeReason === "aborted_tools")
     return { reason: "stopped", nativeReason };
   if (p.is_error || p.subtype.startsWith("error_")) {
-    // A usage limit needs the account's own notice. An HTTP status alone names only authentication.
     const failure: Extract<RoundEnd, { reason: "failed" }>["failure"] = limit
       ? { kind: "usageLimit", resetAt: limit.resetAt }
       : p.error === "authentication_failed" ||
@@ -312,7 +299,6 @@ export function translateClaudeCodeFrame(frame: ClaudeCodeNativeFrame, state: Cl
       });
     return { state: next, events };
   }
-  // A later reply that lists a delivered message has picked it up. The root stays where it was.
   for (const picked of frame.answered) {
     const messageId = next.steers?.get(picked);
     if (messageId === undefined) continue;
@@ -398,7 +384,6 @@ export function translateClaudeCodeFrame(frame: ClaudeCodeNativeFrame, state: Cl
         if (b?.kind !== "output" || !next.tools.has(b.id)) continue;
         const path = next.tools.get(b.id)?.path,
           items = next.tools.get(b.id)?.plan;
-        // The list changed only when the tool that carried it succeeded.
         if (items && !b.error) events.push({ kind: "planChanged", attemptId, items });
         if (next.tools.get(b.id)?.workflow && !b.error && p.workflow) {
           const launched = registerClaudeWorkflow(

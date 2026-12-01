@@ -22,7 +22,6 @@ const registration = {
   publicKey: P256PublicKeySchema,
   target: AuthorizationTargetSchema.options[1],
 };
-/** Origin-local public metadata. The private signing handle stays in a separate store in the same transaction. */
 export const DeviceRegistrationSchema = v.variant("kind", [
   v.strictObject({
     ...registration,

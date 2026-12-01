@@ -16,16 +16,13 @@ const count = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 const time = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 const text = v.pipe(v.string(), v.minLength(1));
 
-/** One scan of a project reads at most this much native history. */
 export const NATIVE_IMPORT_LIMITS = {
   sessionsPerScan: 100,
   bytesPerScan: 4 * 1024 ** 3,
   messagesPerSession: 200,
-  /** One message must fit a single subscription page with room for its envelope. */
   bytesPerMessage: 48_000,
 } as const;
 
-/** The account stays opaque. The directory and history source name the physical locations that were read. */
 export const NativeSessionSourceSchema = v.strictObject({
   projectId: ProjectIdSchema,
   instanceId: ExecutorInstanceIdSchema,
@@ -40,7 +37,6 @@ export const NativeSessionRowSchema = v.strictObject({
   title: v.nullable(v.string()),
   createdAt: v.nullable(time),
   updatedAt: v.nullable(time),
-  /** The thread that already holds this source, when it was imported before. */
   threadId: v.nullable(ThreadIdSchema),
 });
 export const NativeHistoryUnavailableSchema = v.picklist([
@@ -55,7 +51,6 @@ export const NativeSessionListingSchema = v.variant("kind", [
   v.strictObject({
     kind: v.literal("available"),
     sessions: v.array(NativeSessionRowSchema),
-    /** Partial coverage means a bound, a malformed record or a repeated cursor ended the scan early. */
     coverage: v.picklist(["complete", "partial"]),
     skipped: count,
     next: v.nullable(v.pipe(v.string(), v.minLength(1), v.maxLength(8_192))),
@@ -107,13 +102,11 @@ export const NativeSessionImportedSchema = v.strictObject({
   threadId: ThreadIdSchema,
   source: NativeSessionSourceSchema,
   family: AdapterFamilySchema,
-  /** The mapping version advances each time an import adds messages. */
   version: ObjectVersionSchema,
   imported: count,
   skipped: count,
   history: v.strictObject({
     coverage: v.picklist(["complete", "partial"]),
-    /** Visible messages left out by the per-session bound. */
     omitted: count,
   }),
   continuation: NativeContinuationSchema,

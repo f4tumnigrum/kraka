@@ -1,5 +1,3 @@
-// Reads the counts and times Codex sends. A field can be absent or not a number, so a schema
-// takes it as unknown and these return null for anything but a nonnegative safe integer.
 import * as v from "valibot";
 
 export const optionalField = v.optional(v.unknown());

@@ -341,8 +341,6 @@ async function crashAt(stop: "childSettled" | "parentMessageCommitted" | "return
       child = await launch(f, parent);
     const originalParent = await f.device("owner", parent.threadId);
     await f.control("finish", { attempt: parent.attemptId, text: "parent finished" });
-    // The replica is subscribed before the finish command, and the wait reads the cached state
-    // before it waits for a change, so a seal that lands first is not missed.
     const replicaRounds = () =>
       Object.values(originalParent.cache.read().rows).flatMap((r) =>
         r.row?.objectType === "round" && r.row.value.threadId === parent.threadId
@@ -453,17 +451,13 @@ test(
       await f.control("finish", { attempt: first.attemptId, text: "done" });
       await observer.until(() => phase(first.roundId) === "finished", "first round end");
 
-      // Saving the instance again under a new name makes configuration version 2. The thread
-      // started under version 1 and keeps its instance and model.
       await f.config("primary", "model-a", "1", "Renamed primary");
       const next = await f.input(first.threadId, "after the change");
       await f.until("start", { attempt: next.attemptId });
-      // The executor of the new round can use its tools on this thread.
       expect(accepted(await inspect(next.attemptId), "checkoutObserved").checkout).toMatchObject({
         kind: "available",
         shared: false,
       });
-      // A round that has ended still cannot.
       expect(await inspect(first.attemptId)).toMatchObject({ failure: { kind: "expired" } });
     }),
   90000,

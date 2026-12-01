@@ -62,7 +62,6 @@ test("Two workflows with one name can stop independently", async () => {
     await s.control.waitFor("ready", q.native, root);
     await q.wait("childChanged", (e) => e.childId === ids.activeMember.id);
     const coordinators = q.children().filter((e) => e.workflow?.role === "coordinator");
-    // Both runs carry one display name. Only the task and run tell them apart.
     expect(coordinators).toEqual(
       [ids.first, ids.sibling].map((w) => ({
         kind: "childChanged",
@@ -75,7 +74,6 @@ test("Two workflows with one name can stop independently", async () => {
         workflow: { role: "coordinator", name: ids.name },
       })),
     );
-    // A launch whose tool result carried an error never becomes an activity.
     expect(q.children().some((e) => e.childId === ids.failed.id)).toBe(false);
     expect(q.children().find((e) => e.childId === ids.subtask.id)).toMatchObject({
       origin: "nativeTask",
@@ -83,7 +81,6 @@ test("Two workflows with one name can stop independently", async () => {
       state: "started",
     });
     const invoke = (cmd: StopChild) => q.adapter.invoke(q.session, permit("stopRound"), cmd);
-    // An ordinary subtask, an unknown task and another run are not stop targets.
     expect(await invoke(stopChild(ids.subtask.id))).toMatchObject({ reason: "notFound" });
     expect(await invoke(stopChild("wf-unknown"))).toMatchObject({ reason: "notFound" });
     expect(await invoke(stopChild(ids.sibling.id, ids.first.run))).toMatchObject({
@@ -97,14 +94,12 @@ test("Two workflows with one name can stop independently", async () => {
     expect((await s.control.waitFor("stopReceived", q.native, ids.first.id)).detail).toEqual({
       run: ids.first.run,
     });
-    // The SDK accepted the stop. Nothing has stopped until the CLI says so.
     expect(q.children().some((e) => e.state === "stopped")).toBe(false);
     expect(await invoke(stopChild(ids.first.id, ids.first.run))).toMatchObject({
       reason: "unsafeToRetry",
     });
     s.control.command(q.native, "stopped", { taskId: ids.first.id });
     await q.wait("childChanged", (e) => e.childId === ids.first.id && e.state === "stopped");
-    // The same notification again, under a new source, reports nothing new.
     s.control.command(q.native, "stopped", { taskId: ids.first.id });
     s.control.command(q.native, "text");
     expect(
@@ -152,7 +147,6 @@ test("A member that finished before the stop keeps its result", async () => {
       { childId: ids.finishedMember.id, state: "completed", run: ids.finishedMember.run },
       { childId: ids.activeMember.id, state: "stopped", run: ids.activeMember.run },
     ]);
-    // The environment's projection keeps each member's own outcome beside the coordinator's.
     const target = {
       threadId,
       roundId: v.parse(RoundIdSchema, "round-one"),
@@ -207,7 +201,6 @@ test("A file rewind cannot confirm dialogue rewind", async () => {
       "Shorten them",
       "Reply to: Shorten them",
     ]);
-    // A dialogue rewind is refused while the session has a round in progress.
     const busy = await s.open(first.native),
       working = await busy.send("[hold] keep working");
     await s.control.waitFor("ready", busy.native, working);
@@ -218,7 +211,6 @@ test("A file rewind cannot confirm dialogue rewind", async () => {
     await busy.wait("roundEnded");
     await busy.close();
     const all = [...roots, working];
-    // This CLI restores files and leaves the saved dialogue where it was.
     const filesOnly = await s.open(first.native, s.adapter({ KRAKA_CLAUDE_REWIND: "files-only" }));
     expect(await filesOnly.handle.rewindFiles(second.root)).toMatchObject({ canRewind: true });
     await s.control.waitFor("rewindFiles", first.native, second.root);
@@ -234,7 +226,6 @@ test("A file rewind cannot confirm dialogue rewind", async () => {
     ).toEqual({ kind: "ok", value: { kind: "rewind", outcome: "failed" } });
     await filesOnly.close();
     expect(await saved(s, first.native)).toHaveLength(6);
-    // The dialogue counts as rewound once its own history ends at the kept round.
     const q = await s.open(first.native);
     expect(await q.adapter.invoke(q.session, permit("rollbackRounds"), rewind(all, 1))).toEqual({
       kind: "ok",
@@ -275,7 +266,6 @@ test("A fork holds the conversation through its selected round", async () => {
     await q.wait("nativeActionCompleted", (e) => e.action === "fork" && e.result === "completed");
     await q.close();
     expect(await saved(s, branch)).toEqual(["Draft the notes", "Reply to: Draft the notes"]);
-    // The branch continues under its own ID. The source keeps both of its rounds.
     const continued = await s.round("Take another direction", branch);
     expect(continued.native).toBe(branch);
     expect(await saved(s, branch)).toHaveLength(4);
@@ -304,7 +294,6 @@ function apply(current: ContextOperation, event: Context) {
 test("Late evidence settles only the original operation", async () => {
   const s = await site("history");
   try {
-    // Compact, completed by its own manual boundary after the result was already unknown.
     const q = await s.open(),
       root = await q.send("[hold] summarize the work");
     await s.control.waitFor("ready", q.native, root);
@@ -330,12 +319,10 @@ test("Late evidence settles only the original operation", async () => {
       value: op,
     });
     await s.control.until("compact", q.native);
-    // A second manual compact cannot be pending on the same session.
     expect(await compact(crypto.randomUUID())).toMatchObject({ reason: "invalidState" });
     s.control.command(q.native, "commandResult", { action: "compact" });
     op = apply(op, await q.wait("contextOperation", (e) => e.result.state.kind === "unknown"));
     expect(op).toMatchObject({ version: "2", state: { kind: "unknown", acceptedAt } });
-    // Neither an automatic boundary nor one for another input settles this delivery.
     s.control.command(q.native, "boundary", { trigger: "auto", key: "auto" });
     s.control.command(q.native, "boundary", { trigger: "manual", key: "other", foreign: true });
     s.control.command(q.native, "boundary", { trigger: "manual", summary: "Kept the plan" });
@@ -349,7 +336,6 @@ test("Late evidence settles only the original operation", async () => {
       state: { kind: "completed", acceptedAt, summary: "Kept the plan", firstKeptEntryId: null },
     };
     expect(op).toMatchObject(settled);
-    // The same boundary again changes nothing, here or in the record.
     s.control.command(q.native, "boundary", { trigger: "manual" });
     s.control.command(q.native, "finish");
     await q.wait("roundEnded");
@@ -377,7 +363,6 @@ test("Late evidence settles only the original operation", async () => {
     expect(s.control.countFor("compact", q.native)).toBe(1);
     await q.close();
 
-    // A confirmed failure settles the same way, with its reason.
     const failing = await s.open(q.native),
       failedId = crypto.randomUUID();
     const pending = await failing.adapter.invoke(failing.session, permit("compactContext"), {
@@ -389,7 +374,6 @@ test("Late evidence settles only the original operation", async () => {
     if (pending.kind !== "ok" || pending.value.result.state.kind !== "accepted")
       throw Error("Compact");
     let failed = operation("compact", failedId, pending.value.result.state.acceptedAt);
-    // This query's own command, told from the earlier one by the instructions it carries.
     const keep = { text: "/compact Keep decisions" };
     await s.control.where("compact", q.native, (detail) => Bun.deepEquals(detail, keep));
     s.control.command(q.native, "commandResult", { action: "compact" });
@@ -406,7 +390,6 @@ test("Late evidence settles only the original operation", async () => {
     });
     await failing.close();
 
-    // Clear, completed only by the reset that answers this operation's own command.
     const c = await s.open(q.native),
       clearId = crypto.randomUUID();
     const cleared = await c.adapter.invoke(c.session, permit("clearSession"), {
@@ -462,7 +445,6 @@ test("Late evidence settles only the original operation", async () => {
     expect(clear).toMatchObject(fixed);
     expect(s.control.countFor("clear", q.native)).toBe(1);
     await c.close();
-    // The cleared conversation keeps its saved rounds under its old ID.
     expect(await saved(s, q.native)).toContain("[hold] summarize the work");
   } finally {
     await s.close();
@@ -478,7 +460,6 @@ test("All 46 rows are published and a narrowed session keeps the basic turn", as
     expect(CAPABILITY_IDS).toHaveLength(46);
     const kinds = (kind: string) =>
       CAPABILITY_IDS.filter((key) => full.value.matrix[key].kind === kind);
-    // Every row the Claude design lists as native is driven by this package. Two rows are not.
     expect(kinds("unsupported")).toEqual(["startLogin", "declareTerms"]);
     expect(kinds("substitute")).toEqual(["resumeSessionAfterHostRestart"]);
     expect(kinds("native")).toHaveLength(43);
@@ -497,7 +478,6 @@ test("All 46 rows are published and a narrowed session keeps the basic turn", as
     });
     expect(full.value.childWork).toBe("nativeTaskAndWorkflow");
 
-    // A CLI that lists neither command narrows two rows and nothing else.
     const narrow = s.adapter({ KRAKA_CLAUDE_COMMANDS: "none" }, []),
       narrowed = await narrow.capabilities(instance);
     if (narrowed.kind !== "ok") throw Error("Missing declaration");
@@ -512,7 +492,6 @@ test("All 46 rows are published and a narrowed session keeps the basic turn", as
     const q = await s.open(null, narrow),
       root = await q.send("[hold] a plain turn");
     await s.control.waitFor("ready", q.native, root);
-    // The account directory, the stdio child and the negotiated versions are those of this instance.
     expect((await s.control.waitFor("init", q.native, root)).detail).toMatchObject({
       configuration: s.config,
       claude_code_version: q.handle.cliVersion,
@@ -540,7 +519,6 @@ test("All 46 rows are published and a narrowed session keeps the basic turn", as
       "[hold] a plain turn",
       "Reply to: [hold] a plain turn",
     ]);
-    // After the process exit, and again from a new host-side adapter, the same ID continues.
     const again = await s.round("Continue", q.native);
     expect(again.native).toBe(q.native);
     expect(await saved(s, q.native)).toHaveLength(4);
@@ -624,7 +602,6 @@ test("A provided tool reaches the environment under the attempt's signature", as
       name: "stopWorkflow",
       arguments: { commandId, payload },
     });
-    // The CLI reads back the environment's own receipt for its call.
     expect((await s.control.waitFor("toolResult", q.native, commandId)).detail).toEqual({
       kind: "rejected",
       commandId,
@@ -646,7 +623,6 @@ test("A provided tool reaches the environment under the attempt's signature", as
         valid: true,
       },
     ]);
-    // A tool call is not a stop. The CLI received no task stop for it.
     expect(s.control.countFor("stopReceived", q.native)).toBe(0);
     s.control.command(q.native, "finish");
     await q.wait("roundEnded");

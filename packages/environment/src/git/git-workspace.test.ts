@@ -216,7 +216,6 @@ test("pins a working-tree comparison without changing the real index or HEAD", a
   }
 }, 30000);
 
-// A one-second filesystem can give the edit, index entry, and index file the same timestamp.
 test("detects an equal-size edit when copying the scratch index advances its mtime", async () => {
   const repo = repository();
   try {
@@ -475,10 +474,8 @@ test.each([false, true])(
       const intent = repo.cleanup.begin(repo.path);
       if (!intent) throw Error("Missing comparison intent");
       if (hasLegacy) {
-        // An upgrade can open a database with an old cleanup intent and no history table rows.
         repo.db.run("DELETE FROM compared_repositories");
       } else {
-        // Completed comparisons must still be known after their intent rows have been released.
         repo.cleanup.release(intent.id);
       }
       const legacy = "refs/kraka/diffs/" + crypto.randomUUID() + "/from";

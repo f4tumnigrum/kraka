@@ -111,7 +111,6 @@ async function fixture() {
       permission: { ceiling: "ask", selected: "ask" },
     });
     await new WriterExecutorRegistry(store).save(registration, null);
-    /** A thread on the project root with a saved session and a live grant for its first attempt. */
     const start = () => {
       const receipt = acceptFirstInput({
         transaction: store,
@@ -194,7 +193,6 @@ async function fixture() {
       worktreeId: worktree(),
       branch,
     });
-    /** Do what the checkout writer does, up to the named phase, with plain Git. */
     const build = (worktreeId: string, until: "verified" | "ready" | "setupFailed" = "ready") => {
       const m = readManaged(store.db, worktreeId);
       if (!m || m.claim.phase.kind !== "building" || m.claim.phase.origin.kind === "empty")
@@ -224,7 +222,6 @@ async function fixture() {
       get store() {
         return store;
       },
-      /** A new connection reads only what the previous one committed. */
       reopen() {
         store.db.close(true);
         store = openStore(lock.lease);
@@ -272,7 +269,6 @@ test("retrying a move returns the same binding", async () => {
     commit: f.head,
     status: { kind: "preparing" },
   });
-  // The accepted operation changed nothing the thread can see.
   expect(readThread(f.store.db, a.threadId)?.directory).toMatchObject({ kind: "projectRoot" });
   expect(moved(f.call(a.grant, "thread.moveCheckout", payload, id))).toEqual(first);
   expect(claims(f.store.db)).toBe(1);
@@ -303,7 +299,6 @@ test("retrying a move returns the same binding", async () => {
     epoch: 2,
     context: "target-context",
   });
-  // The session that asked is fenced. It learns nothing more through its old grant.
   for (const [method, body] of [
     ["thread.moveCheckout", payload],
     ["thread.readCheckoutMove", { threadId: a.threadId, operationId: id }],
@@ -312,7 +307,6 @@ test("retrying a move returns the same binding", async () => {
     expect(f.call(a.grant, method, body, method === "thread.moveCheckout" ? id : cmd())).toEqual(
       expect.objectContaining({ kind: "rejected", failure: { kind: "expired" } }),
     );
-  // The reopened session holds the thread now. The same command finds the original operation.
   const reopened = f.grant(a.threadId, a.roundId);
   const again = moved(f.call(reopened, "thread.moveCheckout", payload, id));
   expect(again).toEqual({
@@ -331,7 +325,6 @@ test("retrying a move returns the same binding", async () => {
   expect(savedBinding(f.store, a.threadId)?.epoch).toBe(2);
   expect(claims(f.store.db)).toBe(1);
   expect(unsettledMoves(f.store)).toEqual([]);
-  // A thread that owns its checkout is already isolated.
   const next = {
     ...f.request(a.threadId),
     source: { directoryId: binding.directoryId, generation: binding.generation },
@@ -354,7 +347,6 @@ test("a concurrent move cannot replace a newer binding", async () => {
   const winner = f.build(first.worktreeId),
     loser = f.build(second.worktreeId);
   expect(commitMove(f.store, one, null)?.move.status.kind).toBe("moved");
-  // The losing intent reports the binding that won and leaves both checkouts in place.
   expect(commitMove(f.store, two, null)).toEqual({
     move: expect.objectContaining({
       operationId: two,
@@ -372,7 +364,6 @@ test("a concurrent move cannot replace a newer binding", async () => {
   }
   expect(git(f.root, "worktree", "list", "--porcelain").match(/^worktree /gm)).toHaveLength(3);
 
-  // A session opened after the request is newer than the one the operation froze.
   const b = f.start(),
     later = f.request(b.threadId),
     three = cmd();
@@ -387,7 +378,6 @@ test("a concurrent move cannot replace a newer binding", async () => {
   expect(readThread(f.store.db, b.threadId)).toEqual(before);
   expect(savedBinding(f.store, b.threadId)?.epoch).toBe(2);
 
-  // A source binding replaced after the request is not this operation's to overwrite.
   const c = f.start(),
     stale = f.request(c.threadId),
     four = cmd();
@@ -425,7 +415,6 @@ test("moving one thread retains a shared source", async () => {
   moved(f.call(a.grant, "thread.moveCheckout", payload, id));
   const target = f.build(payload.worktreeId);
   expect(commitMove(f.store, id, null)?.move.status.kind).toBe("moved");
-  // B keeps its binding, its version and the files of the source.
   expect(readThread(f.store.db, b.threadId)).toEqual(other);
   expect(savedBinding(f.store, b.threadId)).toEqual(b.binding);
   expect(shared(b.grant, b.threadId)).toMatchObject({
@@ -450,7 +439,6 @@ test("a stale attempt cannot start or read a move", async () => {
     kind: "rejected",
     failure: { kind: "missingPermission", permission: "workspace.change" },
   });
-  // Another thread's executor is told nothing about this thread.
   expect(f.call(b.grant, "thread.moveCheckout", payload)).toMatchObject({
     kind: "rejected",
     failure: { kind: "notFound" },
@@ -483,7 +471,6 @@ test("a stale attempt cannot start or read a move", async () => {
   expect(
     f.call(b.grant, "thread.readCheckoutMove", { threadId: b.threadId, operationId: id }),
   ).toMatchObject({ failure: { kind: "notFound" } });
-  // A replaced session ends the grant before the operation or the source path is disclosed.
   expect(replaceBinding(f.store, a.binding, { ...a.binding, epoch: 2 })).toBe(true);
   for (const [method, body, command] of [
     ["thread.moveCheckout", payload, id],
@@ -506,7 +493,6 @@ test("an interrupted move continues from each saved phase", async () => {
     payload = f.request(a.threadId),
     id = cmd();
   moved(f.call(a.grant, "thread.moveCheckout", payload, id));
-  // Reserved, before any Git writer.
   f.reopen();
   expect(unsettledMoves(f.store)).toEqual([id]);
   expect(moveProgress(f.store, id)).toMatchObject({
@@ -515,7 +501,6 @@ test("an interrupted move continues from each saved phase", async () => {
       claim: { worktreeId: payload.worktreeId, generation: "1", phase: { kind: "building" } },
     },
   });
-  // Checked out and verified, setup not yet decided.
   f.build(payload.worktreeId, "verified");
   f.reopen();
   expect(moveProgress(f.store, id)).toMatchObject({
@@ -528,7 +513,6 @@ test("an interrupted move continues from each saved phase", async () => {
   });
   expect(readThread(f.store.db, a.threadId)?.directory).toMatchObject({ kind: "projectRoot" });
 
-  // Ready, binding not yet replaced. The restart finds the same claim and commits it once.
   const b = f.start(),
     ready = f.request(b.threadId),
     held = cmd();
@@ -551,7 +535,6 @@ test("an interrupted move continues from each saved phase", async () => {
   expect(readThread(f.store.db, b.threadId)?.directory).toEqual(target.directory.binding);
   expect(claims(f.store.db)).toBe(2);
 
-  // A failed setup settles the operation and leaves the source bound.
   const c = f.start(),
     failing = f.request(c.threadId),
     failed = cmd();
@@ -565,7 +548,6 @@ test("an interrupted move continues from each saved phase", async () => {
   expect(readThread(f.store.db, c.threadId)?.directory).toMatchObject({ kind: "projectRoot" });
   expect(savedBinding(f.store, c.threadId)).toEqual(c.binding);
 
-  // Only the generation the operation reserved continues.
   const d = f.start(),
     rebuilt = f.request(d.threadId),
     lost = cmd();
@@ -601,7 +583,6 @@ CREATE INDEX preparing_worktrees ON managed_worktrees(id) WHERE unfinished=1;`,
   }
   const store = f.reopen();
   expect(readManaged(store.db, payload.worktreeId)).toEqual(saved);
-  // The same thread can now hold a second claim.
   if (!saved) throw Error("Missing claim");
   saveManaged(store.db, {
     ...saved,

@@ -32,7 +32,6 @@ const replayed = v.object({
 });
 const textContent = v.object({ type: v.literal("text"), text: v.string() });
 
-/** The registered entry point is the only account identity a generic peer exposes. */
 export function acpAccount(launch: AcpLaunchSpec, agentName: string | null) {
   return new Bun.CryptoHasher("sha256")
     .update(canonicalJson([launch.command, ...launch.args, agentName]))
@@ -44,7 +43,6 @@ function result(reply: Reply) {
 }
 const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value) ?? "");
 
-/** Opens a connection of its own, reads, and closes it. It never sends session/new or session/prompt. */
 export async function discoverAcpHistory(
   transport: AcpTransport<AcpConnection>,
   launch: AcpLaunchSpec,
@@ -107,7 +105,6 @@ export async function discoverAcpHistory(
         },
       };
     }
-    // The peer's own listing decides whether this session belongs to the directory.
     let session: NativeDiscoveredSession | null = null,
       cursor: string | null = null,
       scannedBytes = 0;
@@ -151,7 +148,6 @@ export async function discoverAcpHistory(
             ? ("assistant" as const)
             : null;
       if (!role) {
-        // Thoughts, tool calls and plans end the current visible message without becoming one.
         open = null;
         return;
       }

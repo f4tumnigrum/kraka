@@ -46,7 +46,6 @@ test(
           );
         expect([stopsOf(parent.threadId), stopsOf(child.threadId)]).toEqual([0, 0]);
 
-        // The parent's executor moves the thread's checkout to a worktree of its own.
         const directory = f.read((db) => readThread(db, parent.threadId))?.directory;
         if (!directory) throw Error("Missing parent directory");
         const operationId = id(),
@@ -65,8 +64,6 @@ test(
           ),
           "workspaceMove",
         );
-        // The daemon reports this point after the run that settled the operation has ended,
-        // so every stop the move caused has been recorded by now.
         await f.until("move", { commandId: operationId, point: "settled" } as never, since);
         const owner = await f.device("owner", parent.threadId);
         expect(
@@ -79,12 +76,9 @@ test(
           ).move.status.kind,
         ).toBe("moved");
 
-        // The move ended the attempt that asked for it. Nobody stopped the parent, so the child
-        // it delegated to is not stopped with it.
         expect([stopsOf(parent.threadId), stopsOf(child.threadId)]).toEqual([1, 0]);
         expect(f.read((db) => readRound(db, child.id))?.attempt.phase.kind).toBe("working");
 
-        // The child runs to its own end and its result is kept.
         await f.control("finish", { attempt: child.attempt.attemptId, text: "the child's result" });
         const observer = await f.device("owner", child.threadId);
         await observer.until(

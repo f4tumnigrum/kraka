@@ -10,10 +10,8 @@ export type PiLaunch = PiProcess & {
   accountDirectory: string;
   sessionDirectory: string;
   toolPolicy: "builtin" | null;
-  /** How long one ordinary command waits for its reply. 30,000 ms unless a test shortens it. */
   commandTimeout?: number;
 };
-/** The one tool the trusted extension registers. It forwards each call to the adapter over the UI channel. */
 export const piBridgeTool = "kraka_tool";
 export function piEnvironment(launch: PiLaunch) {
   return {
@@ -150,14 +148,12 @@ export async function openPiProcess(
     const catalog = v.parse(commands, await rpc.request("get_commands"));
     if (!catalog.commands.some((c) => c.name === marker && c.source === "extension"))
       throw new PiError("unsupported", "Pi did not load the trusted tool policy");
-    // The second marker is registered only after the extension registered the host tool.
     const hostTools = catalog.commands.some(
       (c) => c.name === `${marker}-tools` && c.source === "extension",
     );
     if (state.isStreaming || state.pendingMessageCount !== 0)
       throw Error("Pi session is already active");
     if (target.kind === "session") {
-      // A resumed file keeps the model it last used. The adapter changes it with an explicit command.
       if (
         !state.model ||
         (!target.resume && `${state.model.provider}/${state.model.id}` !== target.model)
@@ -171,7 +167,6 @@ export async function openPiProcess(
           throw Error("Pi session file changed");
       }
     }
-    // The leaf read here is the parent of the first entry this process appends.
     const tree =
       target.kind === "session" ? v.parse(historySchema, await rpc.request("get_entries")) : null;
     return {

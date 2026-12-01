@@ -29,7 +29,6 @@ export const settingsMethods = {
   ),
 } as const satisfies Readonly<Record<string, RequestMethodDefinition>>;
 
-// Authenticate the intact envelope before classifying a future field or malformed edit.
 export const InboundSettingWriteSchema = v.strictObject({
   ...settingsMethods.writeSetting.schema.entries,
   payload: v.unknown(),

@@ -1,4 +1,3 @@
-// The events an adapter reports from a session, and how a round can end.
 import type {
   AdapterFamily,
   AttemptId,
@@ -108,9 +107,7 @@ export type AdapterEventPayload =
       parentId: NativeRootTurnId;
       origin: "nativeTask" | "workflow";
       state: "started" | "active" | "completed" | "failed" | "stopped";
-      /** One run of the native task. Null when the executor did not name it. */
       run?: string | null;
-      /** A coordinator, or a member whose native record names its coordinator and that run. */
       workflow?:
         | { role: "coordinator"; name: string | null }
         | { role: "member"; coordinatorRun: string };
@@ -133,7 +130,6 @@ export type AdapterEventPayload =
   | {
       kind: "usageUpdated";
       sourceId?: string;
-      /** The model the measured message itself reports, when it differs from the selection. */
       model?: string;
       attemptId: AttemptId;
       scope: "step" | "round" | "session";

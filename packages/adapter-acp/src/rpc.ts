@@ -113,7 +113,6 @@ export class AcpDuplex {
       id?: RpcId;
       onReply?: (r: Reply) => void;
       prepare?: (id: RpcId) => void;
-      /** False leaves the wait to the caller, so a held reply does not end the connection. */
       deadline?: false;
     } = {},
   ) {

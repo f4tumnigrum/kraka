@@ -12,7 +12,6 @@ const stages = [
   "round.ended",
 ] as const;
 
-/** Validate the fixed basic-turn layout and the native relationships across messages. */
 export function validateReplayUpdate(
   run: { roundId: RoundId; attemptId: AttemptId },
   previous: readonly ReplayTurnUpdate[],

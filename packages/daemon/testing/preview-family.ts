@@ -1,14 +1,9 @@
 import type { ExecutorDriver, ExecutorFamily, FamilyProbe } from "@kraka/environment";
 import { toolFamily } from "@kraka/adapter-replay/testing";
 
-/** The fixture entry points this at its coordinator connection once it has one. */
 export const previewFamilyEvents: { publish?: (event: object) => void } = {};
 const base = await toolFamily((event) => previewFamilyEvents.publish?.(event));
 
-/**
- * Gives each attempt an executor process of its own: a child of the daemon that holds a raw TCP listener.
- * The session reports that child's PID, so the daemon attributes the listener to the attempt's thread.
- */
 function withProcess(driver: ExecutorDriver): ExecutorDriver {
   return {
     ...driver,

@@ -192,41 +192,22 @@ export function findBoundaryViolations(
   return violations;
 }
 
-// Packages import each other by package name only. A relative import may not leave the package
-// it is written in, and tools/ counts as one package. One door is open: a package's test files
-// may import tools/fixtures/shared by relative path, and a file there may load no workspace
-// package at run time but @kraka/protocol, so that no package's tests load another package
-// through it. A package's test files may import only the packages their package depends on. Directories outside every package
-// (fixtures/, docs/) hold shared data that has no package name, so they stay reachable.
-
 export type CrossPackageException = {
-  /** Where the import is written: "tools", one "packages/<name>", or "packages" for any of them. */
   from: string;
-  /** The imported file, from the repository root. */
   target: string;
-  /** What removes the exception. */
   removal: string;
 };
 
-// The list is empty and should stay so. An entry that no import uses fails the check, and an
-// entry must say what removes it.
 export const crossPackageExceptions: readonly CrossPackageException[] = [];
 
-/** Test support that packages may import by relative path. */
 export const sharedFixtures = "tools/fixtures/shared/";
 
-/**
- * A test file of a package: a `*.test.ts`, or anything under the package's test/ or testing/
- * directory. These may import tools/fixtures/shared, and may import only the workspace
- * packages their own package depends on.
- */
 export function isPackageTestFile(path: string): boolean {
   const parts = path.split("/");
   if (parts[0] !== "packages" || parts.length < 4) return false;
   return parts[2] === "test" || parts[2] === "testing" || /\.test\.tsx?$/.test(path);
 }
 
-/** The package a path belongs to: "packages/<name>", "tools", or null for shared data. */
 export function owningPackage(path: string): string | null {
   const parts = path.split("/");
   if (parts[0] === "packages" && parts.length > 2) return `packages/${parts[1]}`;
@@ -234,8 +215,6 @@ export function owningPackage(path: string): string | null {
   return null;
 }
 
-// Specifiers are read where real code imports them, so one inside a string or a comment does
-// not count. Covers import, export … from, import() and typeof import("…").
 const importing = /(?:\bfrom\s*|\bimport\s*\(?\s*)(["'])( +)\1/g;
 
 export function importSpecifiers(
@@ -258,10 +237,6 @@ function declaredSubpaths(manifest: WorkspacePackage): Set<string> {
   return new Set(Object.keys(manifest.exports));
 }
 
-/**
- * Checks every import of every given file. `sources` maps a path from the repository root to the
- * file's text, and `exists` says whether such a path is a file.
- */
 export function findCrossPackageImports(
   sources: Readonly<Record<string, string>>,
   packages: readonly WorkspacePackage[],
@@ -271,7 +246,6 @@ export function findCrossPackageImports(
   const violations: string[] = [];
   const used = new Set<CrossPackageException>();
   const manifests = new Map(packages.map((manifest) => [manifest.name, manifest]));
-  // A package directory is named after its package: packages/daemon holds @kraka/daemon.
   const dependenciesOf = (owner: string): Set<string> | undefined => {
     const manifest = manifests.get(`@kraka/${owner.slice("packages/".length)}`);
     return manifest && new Set([manifest.name, ...workspaceDependencies(manifest)]);
@@ -339,7 +313,6 @@ export function findCrossPackageImports(
   return { violations, unused: exceptions.filter((entry) => !used.has(entry)) };
 }
 
-/** Reads every TypeScript file of every package and of tools/ and checks its imports. */
 export async function scanCrossPackageImports(
   rootDirectory: string,
   packages: readonly WorkspacePackage[],

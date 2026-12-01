@@ -9,10 +9,6 @@ import {
 import type { GitHubAccountContext, GitHubResponse } from "./forge-account";
 import { ForgeReadFailure, readFiles, readReviewThread } from "./forge-pull-github";
 
-/**
- * What one write attempt proved. `refused` needs an answer from the configured origin that names
- * a refusal made before the change. Everything else that is not a usable success is `unknown`.
- */
 export type Sent<T> =
   | { kind: "applied"; value: T }
   | { kind: "refused"; reason: ForgeReviewRefusal }
@@ -48,7 +44,6 @@ const graphqlRefusals: Record<string, ForgeReviewRefusal> = {
   RATE_LIMITED: "rateLimited",
   UNPROCESSABLE: "platformRejected",
 };
-/** A mutation that reports errors and returns no data did not run. Errors beside data prove nothing. */
 async function mutate<S extends v.GenericSchema>(
   context: GitHubAccountContext,
   query: string,
@@ -95,7 +90,6 @@ async function get(context: GitHubAccountContext, path: string) {
   if (response.kind === "failed") throw new ForgeReadFailure(response.reason);
   return response;
 }
-/** Null when the platform does not show the object. Any other failure is thrown. */
 async function find<T>(read: () => Promise<T>): Promise<T | null> {
   try {
     return await read();
@@ -118,7 +112,6 @@ const commentBody = v.object({
   updated_at: v.nullish(time),
   issue_url: v.optional(v.string()),
 });
-/** A top-level comment with the text exactly as the platform stores it. */
 export type PlatformComment = Omit<ForgePullComment, "body"> & { text: string };
 function platformComment(row: v.InferOutput<typeof commentBody>): PlatformComment {
   return {
@@ -130,7 +123,6 @@ function platformComment(row: v.InferOutput<typeof commentBody>): PlatformCommen
   };
 }
 const numericId = /^[1-9][0-9]{0,18}$/;
-/** Null unless the comment exists and belongs to this pull request. */
 export async function readIssueComment(
   context: GitHubAccountContext,
   number: number,
@@ -146,7 +138,6 @@ export async function readIssueComment(
 }
 const SCAN_PAGES = 5;
 const SCAN_PAGE = 100;
-/** Top-level comments changed since the given time. `complete` is false when pages were left unread. */
 export async function listIssueComments(
   context: GitHubAccountContext,
   number: number,
@@ -191,7 +182,6 @@ export type PlatformReply =
       ? C
       : never
     : never;
-/** One page of a review discussion, newest replies first requested. Null when it is not this repository's. */
 export async function readDiscussion(
   context: GitHubAccountContext,
   discussionId: string,
@@ -261,7 +251,6 @@ export type PlatformReview = {
   id: string;
   authorId: string | null;
   text: string;
-  /** Null for a state that is not a submitted decision, such as a pending or dismissed review. */
   decision: ForgeReviewDecision | null;
   commitOid: GitObjectId | null;
 };
@@ -275,7 +264,6 @@ function platformReview(row: v.InferOutput<typeof reviewBody>): PlatformReview {
   };
 }
 export type InlineDraft = { path: string; side: "left" | "right"; line: number; body: string };
-/** One request creates and submits the review with its inline comments, pinned to the reviewed commit. */
 export function createReview(
   context: GitHubAccountContext,
   number: number,
@@ -343,7 +331,6 @@ const inlineBody = v.object({
   original_commit_id: v.nullish(GitObjectIdSchema),
 });
 export type PlatformInline = InlineDraft & { id: string; commitOid: GitObjectId | null };
-/** Null when the review has more inline comments than one page, which no review sent here can have. */
 export async function readReviewComments(
   context: GitHubAccountContext,
   number: number,
@@ -372,7 +359,6 @@ export async function readReviewComments(
 }
 
 const FILE_PAGES = 60;
-/** The patch the pull request shows for one path. `absent` needs the whole file list to have been read. */
 export async function readFilePatch(
   context: GitHubAccountContext,
   number: number,
@@ -386,7 +372,6 @@ export async function readFilePatch(
   }
   return { kind: "incomplete" };
 }
-/** The line numbers a unified patch shows on each side, context lines included. */
 export function patchLines(patch: string) {
   const left = new Set<number>(),
     right = new Set<number>();

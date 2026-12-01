@@ -51,9 +51,7 @@ import {
 type Clean = Extract<SignedRequest, { method: "worktree.clean" }>["payload"];
 type Cancel = Extract<SignedRequest, { method: "worktree.cancelSetup" }>["payload"];
 type Inspect = Extract<SignedRequest, { method: "worktree.inspect" }>["payload"];
-/** A receipt names at most this many protected paths. Any one of them retains the checkout. */
 export const retainedPathLimit = 64;
-// Each of these in the checkout's administrative directory means Git state cannot be summarized by a clean status.
 const unsettledGit = [
   "MERGE_HEAD",
   "CHERRY_PICK_HEAD",
@@ -77,7 +75,6 @@ function hasEntries(path: string) {
     return false;
   }
 }
-/** The upstream's current commit is read at its source. Offline, absent or unreadable all stay unknown. */
 async function publication(path: string, head: GitObjectId) {
   const branch = gitRead(path, "symbolic-ref", "--quiet", "--short", "HEAD");
   if (branch.exitCode !== 0) return "unknown" as const;
@@ -132,7 +129,6 @@ function liveTerminals(store: EnvironmentStore, thread: ThreadId) {
       .get(thread)?.n ?? 0
   );
 }
-/** Everything that can be read without leaving this host. `exempt` is the idle binding this request disposes of. Any other binding occupies the checkout. */
 export function inspectLocal(
   store: EnvironmentStore,
   m: Managed,
@@ -152,7 +148,6 @@ export function inspectLocal(
   )
     return unreadable;
   const users = worktreeUsers(store.db, m.claim.worktreeId);
-  // The claimant row is history. A missing one leaves the checkout without a known owner.
   if (!readThread(store.db, m.claim.threadId)) return unreadable;
   const occupied =
     m.active !== null ||
@@ -166,7 +161,6 @@ export function inspectLocal(
   )
     return unreadable;
   const head = pinned(path, "HEAD");
-  // Assume-unchanged and skip-worktree entries hide edits from every status command.
   const flags = names(path, "ls-files", "-v", "-z"),
     staged = names(path, "diff-index", "--cached", "--name-only", "-z", "HEAD", "--"),
     unstaged = names(path, "diff-files", "--name-only", "-z", "--"),
@@ -201,7 +195,6 @@ export function inspectLocal(
     publication: "unknown",
   };
 }
-/** Add the upstream proof only when nothing local already retains the checkout. */
 export async function inspectCheckout(
   store: EnvironmentStore,
   m: Managed,
@@ -228,7 +221,6 @@ type RemovalError = { code: string; path: string | null; detail: string };
 export type CleanupOutcome =
   | { kind: "removed"; previousHead: GitObjectId | null }
   | { kind: "retained"; reason: WorktreeRetained }
-  /** Git deregistered the checkout and part of its directory could not be deleted yet. */
   | { kind: "pending" }
   | { kind: "invalidState" };
 class Retained extends Error {
@@ -236,10 +228,8 @@ class Retained extends Error {
     super("Checkout retained");
   }
 }
-/** Files this many or fewer are compared with the checked commit. More than that is left for inspection. */
 export const leftoverFileLimit = 256;
 const cleaning = new Map<string, Promise<CleanupOutcome>>();
-/** Requests that arrive together share one running cleanup of a checkout. */
 export function removeCheckout(
   store: EnvironmentStore,
   worktreeId: string,
@@ -271,7 +261,6 @@ function reported(failure: RemovalError | null | undefined) {
     },
   };
 }
-/** Commit the outcome with the claim. Only a pending removal keeps its row for the next start. */
 function settle(
   store: EnvironmentStore,
   m: Managed,
@@ -308,7 +297,6 @@ function settle(
   })();
   return outcome;
 }
-/** Git has deregistered the checkout and left part of its directory. Only unchanged files of the checked commit may be finished here. */
 function leftoverRemovable(m: Managed, checked: GitObjectId | null) {
   if (!checked || !m.disk || !matches(m.disk)) return false;
   const repo = m.root.realPath,
@@ -330,11 +318,9 @@ function leftoverRemovable(m: Managed, checked: GitObjectId | null) {
         if (!walk(absolute, relative + "/")) return false;
         continue;
       }
-      // The checkout's own pointer file carries no user content.
       if (relative === ".git" && entry.isFile()) continue;
       const expected = blobs.get(relative);
       if (!entry.isFile() || !expected || ++files > leftoverFileLimit) return false;
-      // Hash from the project root. No process takes the leftover directory as its working directory.
       const hashed = gitRead(repo, "hash-object", `--path=${relative}`, "--", absolute);
       if (hashed.exitCode !== 0 || hashed.stdout.toString().trim() !== expected) return false;
     }
@@ -346,7 +332,6 @@ function leftoverRemovable(m: Managed, checked: GitObjectId | null) {
     return false;
   }
 }
-/** Record what the registry and the disk prove once no removal writer is running. */
 async function concludeRemoval(
   store: EnvironmentStore,
   m: Managed,
@@ -364,7 +349,6 @@ async function concludeRemoval(
     return settle(store, m, operationId, { kind: "removed", previousHead: checked });
   };
   const inspect = (failure: RemovalError | null) => {
-    // Nothing here proves which process should finish the removal.
     if (failure) attempted(m, failure);
     m.inspection = true;
     return settle(
@@ -377,7 +361,6 @@ async function concludeRemoval(
   };
   if (seen.registration === "absent" && !exists(path)) return removed();
   if (seen.disk === "verifiedCheckout" && seen.registration === "owned") {
-    // Git refused before it changed anything. The checkout is ready again.
     if (git) attempted(m, git);
     applyWorktreeEvent(m, { kind: "retain" });
     return settle(store, m, operationId, { kind: "retained", reason: { kind: "uncertain" } }, git);
@@ -394,7 +377,6 @@ async function concludeRemoval(
       path: failure.path ?? path,
       detail: [git?.detail, failure.message].filter(Boolean).join("\n").slice(-2048),
     });
-    // Something still holds the directory. The record stays and the next start tries again.
     return settle(store, m, operationId, { kind: "pending" });
   }
   return exists(path)
@@ -418,11 +400,9 @@ async function removeOnce(
   const retained = (reason: WorktreeRetained) =>
     settle(store, m, operationId, { kind: "retained", reason });
   if (m.claim.phase.kind === "absent") {
-    // Already removed. Its recorded result stays as it is.
     db.run("DELETE FROM worktree_cleanups WHERE worktree=?", [worktreeId]);
     return { kind: "invalidState" };
   }
-  // An interrupted removal is settled by the next start, not by a second writer.
   if (m.claim.phase.kind === "removing")
     return m.cleanup?.kind === "pending"
       ? { kind: "pending" }
@@ -435,7 +415,6 @@ async function removeOnce(
     try {
       lease = checkoutLease(state, directoryId);
     } catch {
-      // Another operation holds the directory. Nothing was inspected or changed.
       return retained({ kind: "occupied" });
     }
     const first = transitionWorktree(m.claim, {
@@ -463,8 +442,6 @@ async function removeOnce(
       ["git", "worktree", "remove", "--", path],
       Buffer.alloc(0),
       (active) => {
-        // The removal process now holds the exclusive lease and has no permit yet.
-        // Reread every local protection. The upstream proof stands while HEAD is unchanged.
         const again = inspectLocal(store, m, exempt);
         const verdict = inspectCleanup(
           again.kind === "inspected" ? { ...again, publication: "published" } : again,
@@ -472,7 +449,6 @@ async function removeOnce(
         if (verdict.kind === "keep") throw new Retained(verdict.reason);
         if (verdict.head !== checked) throw new Retained({ kind: "uncertain" });
         started = active;
-        // From here every state read reports this writer and runs no Git in the checkout.
         m.active = active;
         applyWorktreeEvent(m, { kind: "gitStarted", process: active.process });
         recordChild(m, {
@@ -504,7 +480,6 @@ async function removeOnce(
     );
   } catch (error) {
     if (started) {
-      // The removal writer left no exit proof. Keep the claim in removing for inspection.
       settleChild(m, started.process.pid, started.process.startedAt, { kind: "unknown" });
       m.inspection = true;
       return retained({ kind: "uncertain" });
@@ -523,7 +498,6 @@ function owns(store: EnvironmentStore, m: Managed, p: Pick<Clean, "projectId" | 
       worktreeUsers(store.db, m.claim.worktreeId).includes(p.threadId))
   );
 }
-/** The receipt reports removal as absent with its previous HEAD, or the first protection that retained the checkout. */
 export async function cleanWorktree(ctx: CommandContext, p: Clean): Promise<CommandReceipt> {
   const { db } = ctx.transaction,
     method = REQUEST_METHODS.cleanWorktree,
@@ -535,7 +509,6 @@ export async function cleanWorktree(ctx: CommandContext, p: Clean): Promise<Comm
     recordCommand(ctx, method, p, target, () => reject(ctx.commandId, kind));
   if (!m || !owns(ctx.transaction, m, p)) return refuse("notFound");
   if (m.claim.generation !== p.generation) return refuse("idConflict");
-  // The removal took this command's ID. A retry after a lost receipt reads the same result.
   if (m.claim.phase.kind === "absent" && m.claim.operationId === ctx.commandId)
     return recordCommand(ctx, method, p, target, () => ({
       kind: "worktreeStatus",
@@ -554,13 +527,11 @@ export async function cleanWorktree(ctx: CommandContext, p: Clean): Promise<Comm
       : {
           kind: "worktreeRetained",
           view,
-          // A directory that could not be deleted yet is reported with the pending cleanup in the detail.
           reason: outcome.kind === "retained" ? bounded(outcome.reason) : { kind: "uncertain" },
           detail,
         };
   });
 }
-/** A stopped, replaced or mismatched attempt is left alone and the request is refused. */
 export async function cancelPreparation(ctx: CommandContext, p: Cancel): Promise<CommandReceipt> {
   const { db } = ctx.transaction,
     method = REQUEST_METHODS.cancelWorktreeSetup,
@@ -585,7 +556,6 @@ export async function cancelPreparation(ctx: CommandContext, p: Cancel): Promise
     };
   });
 }
-/** Reads are not recorded. A path resolves only when it is the registered directory of a claim in this project. */
 export function inspectWorktree(ctx: CommandContext, p: Inspect): CommandReceipt {
   const { actor, transaction, commandId } = ctx,
     target = { kind: "project" as const, projectId: p.projectId };
@@ -613,7 +583,6 @@ export function inspectWorktree(ctx: CommandContext, p: Inspect): CommandReceipt
     },
   };
 }
-/** A restart finds a claim in removing. Wait for its recorded Git writer, then record what the disk and registry prove. */
 async function reconcileRemoval(store: EnvironmentStore, worktreeId: string) {
   const { db, writer } = store,
     state = writer.stateDirectory;
@@ -623,7 +592,6 @@ async function reconcileRemoval(store: EnvironmentStore, worktreeId: string) {
     const active = m.active,
       exit = await waitForOriginal(state, active);
     if (exit === null) {
-      // Nothing proves the removal process stopped. The claim stays in removing for inspection.
       settleChild(m, active.process.pid, active.process.startedAt, { kind: "unknown" });
       m.inspection = true;
       settle(store, m, m.claim.operationId, { kind: "retained", reason: { kind: "uncertain" } });
@@ -637,7 +605,6 @@ async function reconcileRemoval(store: EnvironmentStore, worktreeId: string) {
     m.active = null;
     forgetOutcome(state, active.token);
   }
-  // A directory left by an earlier attempt is tried again here.
   if (m.cleanup?.kind === "pending" && m.removal)
     m.removal = { ...m.removal, attempts: m.removal.attempts + 1 };
   let lease: ReturnType<typeof checkoutLease> | undefined;
@@ -645,12 +612,10 @@ async function reconcileRemoval(store: EnvironmentStore, worktreeId: string) {
     lease = checkoutLease(state, m.directory.binding.directoryId);
     await concludeRemoval(store, m, m.claim.operationId, null);
   } catch {
-    // The directory lease is busy. The claim and its record wait for the next start.
   } finally {
     lease?.close();
   }
 }
-/** Settle interrupted removals, then start or resume the cleanup that a deleted thread left pending. */
 export async function resumeCleanups(store: EnvironmentStore) {
   for (const { id } of store.db
     .query<{ id: string }, []>(
@@ -674,10 +639,8 @@ export async function resumeCleanups(store: EnvironmentStore) {
       ),
   );
 }
-/** Background checkout work the writer must finish before it closes. */
 export class WorktreeLifecycle {
   private readonly work = new Set<Promise<unknown>>();
-  /** The writer installs its preparation runner here. A retry continues on the original directory. */
   retry?: (claim: Managed) => unknown;
   constructor(private readonly store: EnvironmentStore) {}
   get draining() {

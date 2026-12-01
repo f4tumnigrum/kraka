@@ -1,4 +1,3 @@
-// The test editor: record the invocation the host actually made, signal it, and exit.
 import { appendFileSync } from "node:fs";
 import { connect } from "node:net";
 

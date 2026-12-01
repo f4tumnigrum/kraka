@@ -24,7 +24,6 @@ import { commandId as id } from "../fixtures/shared/command-id";
 const writer = "worktree-move";
 type Signed = Awaited<ReturnType<ToolScenario["gitClient"]>>;
 const sessions = new WeakMap<ToolScenario, Promise<Signed>>();
-/** The paired owner's signed session for diffs. */
 function owner(f: ToolScenario) {
   let session = sessions.get(f);
   if (!session) {
@@ -41,7 +40,6 @@ async function disconnect(f: ToolScenario) {
 }
 type Device = Awaited<ReturnType<ToolScenario["device"]>>;
 const devices = new WeakMap<ToolScenario, Map<ThreadId, Promise<Device>>>();
-/** The owner's thread connection. It assembles a receipt that spans several frames. */
 function device(f: ToolScenario, threadId: ThreadId) {
   const open = devices.get(f) ?? new Map<ThreadId, Promise<Device>>();
   devices.set(f, open);
@@ -91,7 +89,6 @@ const release = (f: ToolScenario, point: Point, commandId: CommandId) =>
   f.control("releaseMove", { point, commandId });
 const reached = (f: ToolScenario, point: Point, commandId: CommandId, since = 0) =>
   f.until("move", { commandId, point } as never, since);
-/** The operation as the owner device reads it, after the daemon reported the run that settled it. */
 async function settled(f: ToolScenario, task: Task, commandId: CommandId, since = 0) {
   await reached(f, "settled", commandId, since);
   return operation(f, task.threadId, commandId);
@@ -104,7 +101,6 @@ async function inspect(f: ToolScenario, task: Task) {
   const seen = await f.callTool(task.attemptId, "inspectCheckout", { threadId: task.threadId });
   return accepted(seen, "checkoutObserved").checkout;
 }
-/** Ask for a move through the executor's own tool connection and wait for its settled result. */
 async function move(f: ToolScenario, task: Task, branch: string | null) {
   const payload = request(f, task, branch),
     commandId = id(),
@@ -120,7 +116,6 @@ function target(move: WorkspaceMove) {
   if (move.status.kind !== "moved") throw Error("Expected a moved thread: " + move.status.kind);
   return move.status;
 }
-/** The next turn of a thread: the session the peer opened for it and the tools installed in it. */
 async function next(
   f: ToolScenario,
   threadId: ThreadId,
@@ -177,7 +172,6 @@ test(
         phase: { kind: "working" },
       });
     }
-    // Two threads on one directory see the same manual edit, and nothing says which wrote it.
     writeFileSync(join(root, "shared.txt"), "one directory\n");
     for (const row of [before.a, before.b]) {
       const { directoryId, generation } = row.directory;
@@ -202,11 +196,9 @@ test(
     f.postTool(a.attemptId, "moveCheckout", payload, op);
     expect((await reached(f, "accepted", op, since)).kind).toBe("held");
     expect((await reached(f, "targetReady", op, since)).kind).toBe("held");
-    // The target is ready and nothing the thread can see has changed.
     const claim = f.read((db) => readManaged(db, payload.worktreeId));
     expect(claim?.claim).toMatchObject({ phase: { kind: "ready" }, generation: "1" });
     expect(thread(f, a.threadId)).toEqual(before.a);
-    // The first reply never arrived. The same signed intent, sent again, finds the operation.
     const replayed = accepted(
       await f.callTool(a.attemptId, "moveCheckout", payload, op, true),
       "workspaceMove",
@@ -235,7 +227,6 @@ test(
     const now = target(done);
     expect(done).toEqual({ ...replayed, status: now });
     await f.until("stop", { attempt: a.attemptId }, committing);
-    // The session that asked was opened in the source. Its grant ended with the binding.
     for (const [name, body, command] of [
       ["inspectCheckout", { threadId: a.threadId }, id()],
       ["moveCheckout", payload, op],
@@ -259,7 +250,6 @@ test(
         "workspaceMove",
       ).move,
     ).toEqual(done);
-    // Repeating the command under the new authority returns the same worktree.
     expect(
       accepted(await f.callTool(resumed.attemptId, "moveCheckout", payload, op), "workspaceMove")
         .move,
@@ -294,7 +284,6 @@ test(
     expect(git(now.path, "rev-parse", "HEAD")).toBe(base);
     expect(readFileSync(join(now.path, "version.txt"), "utf8")).toBe("first");
     expect(existsSync(join(now.path, "shared.txt"))).toBe(false);
-    // B keeps its branch, its files and its path.
     expect(thread(f, b.threadId)).toEqual(before.b);
     expect(await inspect(f, b)).toMatchObject({
       kind: "available",
@@ -352,7 +341,6 @@ test(
     git(join(root, ".."), "init", "--bare", "-b", "main", origin);
     git(root, "remote", "add", "origin", origin);
     git(root, "push", "-u", "origin", "main");
-    // Ordinary removal needs a checkout path Git for Windows accepts. A short root keeps it so.
     const short = join(root, "..", "w");
     mkdirSync(short);
     const address = {
@@ -386,7 +374,6 @@ test(
         "ended round",
       );
     await ended(a.roundId);
-    // Published and idle: the owner can retire the checkout.
     git(path, "push", "-u", "origin", "task/rebuilt");
     const old = git(path, "rev-parse", "HEAD");
     const cleaned = accepted(
@@ -404,7 +391,6 @@ test(
     git(root, "update-ref", "-d", "refs/remotes/origin/task/rebuilt");
     for (const ref of ["refs/heads/task/rebuilt", "refs/remotes/origin/task/rebuilt"])
       expect(() => git(root, "show-ref", "--verify", ref)).toThrow();
-    // The project now stands on branch B, whose committed file differs.
     git(root, "checkout", "-b", "B");
     writeFileSync(join(root, "version.txt"), "branch B");
     git(root, "commit", "-am", "B");
@@ -432,7 +418,6 @@ test(
       generation: "2",
     });
     expect(await inspect(f, turn)).toMatchObject({ kind: "available", path, shared: false });
-    // The settled operation still names the generation it moved the thread to.
     expect(await operation(f, a.threadId, done.operationId)).toEqual(done);
   }),
   180000,
@@ -471,7 +456,6 @@ test(
     expect(winner.path).toBe(claims[0]?.directory.realPath ?? "");
     expect(lost.status).toEqual({ kind: "superseded", binding: winner.binding });
     expect(thread(f, a.threadId).directory).toEqual(winner.binding);
-    // Both checkouts stay on disk and registered. Only the winner is the thread's directory.
     for (const [index, claim] of claims.entries()) {
       const path = claim.directory.realPath;
       expect(readFileSync(join(path, "version.txt"), "utf8")).toBe("first");
@@ -503,7 +487,6 @@ test(
     expect(done.status).toEqual({ kind: "failed", reason: "setupFailed" });
     const claim = f.read((db) => readManaged(db, payload.worktreeId));
     expect(claim?.claim.phase).toMatchObject({ kind: "preparing", script: { kind: "failed" } });
-    // The thread is where it was, with the session it had, and no session opened in the target.
     expect(thread(f, a.threadId)).toEqual(before);
     expect(f.read((db) => savedBinding({ db } as never, a.threadId))).toEqual(session);
     expect(await inspect(f, a)).toMatchObject({
@@ -531,7 +514,6 @@ test(
     f.postTool(a.attemptId, "moveCheckout", payload, op);
     await reached(f, "targetReady", op, since);
     expect(thread(f, a.threadId).directory).toMatchObject({ kind: "projectRoot" });
-    // The daemon dies with the target ready and the binding not yet replaced.
     const restarted = f.log.items.length;
     await disconnect(f);
     await f.restart(false);
@@ -553,7 +535,6 @@ test(
     });
     expect(registrations(f)).toEqual([f.cwd, now.path]);
     expect(git(now.path, "branch", "--show-current")).toBe("task/interrupted");
-    // The source is still B's directory and still takes B's next turn.
     expect(thread(f, b.threadId)).toEqual(before);
     expect(readFileSync(join(f.cwd, "version.txt"), "utf8")).toBe("first");
     const { directoryId, generation } = before.directory;
@@ -564,7 +545,6 @@ test(
       generation,
     });
     expect(source.kind).toBe("empty");
-    // The turn that asked was cut off with the daemon. Its record is no longer a running attempt.
     const affected = f.read((db) => readRound(db, a.roundId))?.attempt.phase;
     console.log("Interrupted turn after restart", affected?.kind);
     expect(affected?.kind).not.toBe("working");

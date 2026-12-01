@@ -17,7 +17,6 @@ export interface SubscriptionPass {
   begin: Begin;
   pages: Iterable<SubscriptionPage>;
 }
-/** The producer owns its backlog. A false offer lets it retain and retry the next pass. */
 export class SubscriptionWriter {
   readonly id: number;
   private pass: { begin: Begin; pages: Iterator<SubscriptionPage>; count: number } | null = null;
@@ -74,7 +73,6 @@ export class SubscriptionWriter {
     if (!this.page) {
       const next = p.pages.next();
       if (next.done) {
-        // Data reservations may still be waiting for socket acceptance.
         if (this.peer.send.snapshot(this.id)?.sentBytes !== offsetBytes) return null;
         if (p.count !== 0) throw new Error("Incomplete source page sequence");
         this.seal();

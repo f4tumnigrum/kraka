@@ -80,7 +80,6 @@ export const CheckpointResultSchema = v.variant("kind", [
 ]);
 export type CheckpointResult = v.InferOutput<typeof CheckpointResultSchema>;
 
-/** Older captures have no recorded summary. Only a completed comparison establishes an empty diff. */
 export function checkpointSummary(result: CheckpointResult): ChangeSummary {
   if (result.kind === "ready" && result.comparison) return result.comparison.summary;
   return {

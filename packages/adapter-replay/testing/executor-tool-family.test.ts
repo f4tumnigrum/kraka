@@ -28,7 +28,6 @@ const registration: ExecutorRegistration = {
 };
 const permit = { capabilityVersion: 1, support: { kind: "native" } } as const;
 
-// The real clock can move on between any two readings. This one always does.
 let clock: ReturnType<typeof spyOn<DateConstructor, "now">> | undefined;
 function everyReadingLater() {
   let now = 1_800_000_000_000;
@@ -53,7 +52,6 @@ async function openSession() {
   if (opened.kind !== "ok") throw Error("The tool family refused to open a session");
   const session = opened.value;
   const events = session.events()[Symbol.asyncIterator]();
-  /** Reads events until the round's end and returns it. */
   async function roundEnd() {
     for (;;) {
       const next = await events.next();
@@ -63,8 +61,6 @@ async function openSession() {
   }
   return { attempt, session, roundEnd };
 }
-// The environment refuses the end of a round whose end time and observation time differ, and
-// the dispatch that reported it fails without a word.
 function oneInstant(end: Extract<AdapterEventPayload, { kind: "roundEnded" }>) {
   expect(end.endTimeEvidence).toEqual({
     source: "environmentObserved",

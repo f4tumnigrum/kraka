@@ -53,7 +53,6 @@ async function start(f: Fixture, text: string) {
   await f.follow(1, started.threadId);
   return { refreshed, ...started };
 }
-/** A thread whose parent round is working with both coordinators, the members and the subtask reported. */
 async function running(f: Fixture) {
   const t = await start(f, "Run the release workflows");
   const { phase } = await f.round(0, t.roundId, "working");
@@ -91,7 +90,6 @@ test("1. The owner stops one named run (S-THREAD-037)", async () => {
   try {
     const t = await running(f);
     session = t.session;
-    // The daemon publishes all 46 rows of this instance, with a reason for each unavailable one.
     const matrix = t.refreshed.snapshot?.matrix;
     if (!matrix) throw Error("Missing capability snapshot");
     expect(Object.keys(matrix)).toEqual([...CAPABILITY_IDS]);
@@ -102,7 +100,6 @@ test("1. The owner stops one named run (S-THREAD-037)", async () => {
         (key) => matrix[key].kind === "native" || matrix[key].reason.length > 20,
       ),
     ).toBe(true);
-    // Coordinators and the ordinary native subtask are read separately.
     expect(t.reported.workflows).toMatchObject([
       {
         coordinatorId: ids.first.id,
@@ -120,7 +117,6 @@ test("1. The owner stops one named run (S-THREAD-037)", async () => {
     expect(t.reported.nativeTasks).toMatchObject([
       { taskId: ids.subtask.id, run: ids.subtask.run, state: "active" },
     ]);
-    // Neither a wrong run nor the ordinary subtask is a workflow stop target.
     for (const wrong of [
       { ...target(t, ids.first), expectedRun: ids.sibling.run },
       target(t, ids.subtask),
@@ -143,7 +139,6 @@ test("1. The owner stops one named run (S-THREAD-037)", async () => {
       stop: { commandId: stopId, delivery: { kind: "requested" } },
     });
     await f.control.waitFor("stopReceived", session, ids.first.id);
-    // The CLI holds its notification. Another client reads the request beside a run still running.
     const requested = await f.workflows(
       1,
       t.threadId,
@@ -154,7 +149,6 @@ test("1. The owner stops one named run (S-THREAD-037)", async () => {
       state: "running",
       members: [{ state: "active" }, { state: "completed" }],
     });
-    // The same command returns its receipt. A second command for the run sends nothing more.
     expect(
       (await f.rpc(0, "thread.stopWorkflow", target(t, ids.first), "workflowStop", stopId))
         .workflow,
@@ -175,7 +169,6 @@ test("1. The owner stops one named run (S-THREAD-037)", async () => {
     });
     expect(coordinator(stopped, ids.sibling.id)).toMatchObject({ state: "running", stop: null });
     expect(stopped.nativeTasks).toMatchObject([{ taskId: ids.subtask.id, state: "active" }]);
-    // The same parent round goes on to its next reply and its own end.
     f.control.command(session, "text");
     await f.control.waitFor("text", session, t.messageId);
     expect(String((await f.round(0, t.roundId, "working")).phase.root.id)).toBe(t.messageId);
@@ -198,7 +191,6 @@ test("2. The current executor can stop its workflow", async () => {
   try {
     const t = await running(f);
     session = t.session;
-    /** The CLI calls the provided tool and reports the environment's signed receipt. */
     const call = async (payload: object, commandId = command()) => {
       f.control.command(session, "callTool", {
         name: "stopWorkflow",
@@ -206,7 +198,6 @@ test("2. The current executor can stop its workflow", async () => {
       });
       return (await f.control.waitFor("toolResult", session, commandId)).detail;
     };
-    // Another thread or another attempt is outside this grant. Neither reaches the CLI.
     expect(await call({ ...target(t, ids.first), threadId: crypto.randomUUID() })).toMatchObject({
       kind: "rejected",
       failure: { kind: "notFound" },
@@ -234,10 +225,8 @@ test("2. The current executor can stop its workflow", async () => {
     expect((await f.control.waitFor("stopReceived", session, ids.first.id)).detail).toEqual({
       run: ids.first.run,
     });
-    // The same command reads back its first receipt.
     expect(await call(target(t, ids.first), stopId)).toEqual(receipt);
     f.control.command(session, "stopped", { taskId: ids.first.id });
-    // The stop's own receipt and the run's notification are committed in either order.
     const stopped = await f.workflows(
       0,
       t.threadId,
@@ -250,7 +239,6 @@ test("2. The current executor can stop its workflow", async () => {
       state: "stopped",
       stop: { commandId: stopId, delivery: { kind: "accepted" } },
     });
-    // The sibling finishes by itself while its stop is in flight. Its first outcome stands.
     expect(await call(target(t, ids.sibling))).toMatchObject({ kind: "accepted" });
     await f.control.waitFor("stopReceived", session, ids.sibling.id);
     f.control.command(session, "completed", { taskId: ids.sibling.id });
@@ -267,7 +255,6 @@ test("2. The current executor can stop its workflow", async () => {
     );
     expect(coordinator(raced, ids.sibling.id)).toMatchObject({ state: "completed", members: [] });
     expect(f.control.countFor("stopReceived", session)).toBe(2);
-    // The instance is reconfigured, so the grant no longer matches its attempt.
     f.store.db.run(
       "UPDATE executor_registrations SET data=json_set(data,'$.version','2') WHERE id=?",
       [f.instanceId],
@@ -282,7 +269,6 @@ test("2. The current executor can stop its workflow", async () => {
   } finally {
     await f.close();
   }
-  // One native stop for each selected run, and none for the parent round.
   expect(f.control.count("stopReceived", session, ids.first.id)).toBe(1);
   expect(f.control.count("stopReceived", session, ids.sibling.id)).toBe(1);
   expect(f.control.countFor("interrupt", session)).toBe(0);
@@ -299,7 +285,6 @@ test("3. SDK history and context changes", async () => {
         { threadId, content: { text, references: [], attachments: [] } },
         "inputScheduled",
       );
-    /** The sessions the SDK lists for this project under the instance's own account. */
     const saved = async (index: 0 | 1) => {
       const { listing } = await f.rpc(
         index,
@@ -315,11 +300,9 @@ test("3. SDK history and context changes", async () => {
     session = one.phase.root.sessionId;
     const second = await send(first.threadId, "Shorten them"),
       two = await f.round(0, second.roundId, "finished");
-    // The second round continued the saved conversation in a new CLI process.
     expect(two.phase.root.sessionId).toBe(one.phase.root.sessionId);
     expect(await saved(0)).toEqual([session]);
 
-    // Fork at the first round. The branch has its own ID, and both histories are listed while idle.
     const { fork } = await f.rpc(
       0,
       "thread.fork",
@@ -343,7 +326,6 @@ test("3. SDK history and context changes", async () => {
       ).fork?.state,
     ).toBe("consumed");
 
-    // Rewind the dialogue to the end of the first round. The files have a result of their own.
     const rewindId = command(),
       checkout = f.threads(0).find((thread) => thread.id === first.threadId)?.directory;
     if (!checkout) throw Error("Missing thread checkout");
@@ -372,7 +354,6 @@ test("3. SDK history and context changes", async () => {
       );
     expect((await part("dialogue")).progress.dialogue).toMatchObject({ kind: "succeeded" });
     expect((await part("files")).progress.files).toEqual({ kind: "notRequested" });
-    // One CLI start named the entry the conversation was cut back to.
     await f.control.where(
       "boot",
       session,
@@ -387,11 +368,9 @@ test("3. SDK history and context changes", async () => {
       { resume: session, resumeAt: expect.any(String) },
     ]);
 
-    // Compact during a working round: accepted, then unknown, then settled by its own boundary.
     const third = await send(first.threadId, "[hold] summarize the work");
     await f.round(0, third.roundId, "working");
     await f.control.waitFor("ready", session, third.messageId);
-    // A message sent into the working round reaches the CLI as an insertion.
     expect(
       await f.receipt(0, "input.steer", {
         threadId: first.threadId,
@@ -419,7 +398,6 @@ test("3. SDK history and context changes", async () => {
     expect(
       await f.operation(1, compactId, (op) => op.state.kind === "unknown", "compact unknown"),
     ).toMatchObject({ version: "2", state: { kind: "unknown", acceptedAt } });
-    // An automatic boundary leaves it unknown. The linked manual one settles it, once.
     f.control.command(session, "boundary", { trigger: "auto", key: "auto" });
     f.control.command(session, "boundary", { trigger: "manual" });
     const settled = {
@@ -439,7 +417,6 @@ test("3. SDK history and context changes", async () => {
       await f.operation(1, compactId, (op) => op.state.kind === "completed", "compact repeat"),
     ).toMatchObject(settled);
     expect(f.control.countFor("compact", session)).toBe(1);
-    // Each finished round left its token counters, and the session its dollar estimate.
     const usage = await f.rpc(1, "thread.readUsage", { threadId: first.threadId }, "threadUsage");
     expect(usage.buckets).toContainEqual(
       expect.objectContaining({
@@ -456,7 +433,6 @@ test("3. SDK history and context changes", async () => {
       }),
     );
 
-    // Clear: the reset has arrived and the binding write is held. Then the write goes through.
     const held = Promise.withResolvers<void>(),
       reached = Promise.withResolvers<string>();
     f.store.services.context.bindingCommitHeld = async (deliveryId) => {
@@ -473,7 +449,6 @@ test("3. SDK history and context changes", async () => {
       await f.operation(1, clearId, (op) => op.version === "1", "clear accepted"),
     ).toMatchObject({ action: "clear", state: { kind: "accepted" } });
     held.resolve();
-    // A second client reads the new conversation. The old one is still listed with the branch.
     expect(
       await f.operation(1, clearId, (op) => op.state.kind === "completed", "clear completed"),
     ).toMatchObject({

@@ -32,7 +32,6 @@ import {
   type SignedRequest,
 } from "@kraka/protocol";
 const entryKey = (id: ExecutorInstanceId, cwd: string) => JSON.stringify([id, cwd]);
-/** The permission policy a declaration states for its sessions: the modes, and who enforces them. */
 export function declaredSessionPolicy(declaration: FamilyProbe["declaration"]) {
   return {
     supportedModes: v.parse(v.array(PermissionModeSchema), declaration.permission.modes),
@@ -41,12 +40,7 @@ export function declaredSessionPolicy(declaration: FamilyProbe["declaration"]) {
 }
 export class ExecutorInstances {
   readonly registry;
-  // A probe result belongs to one instance in one working directory. Threads of one instance in
-  // different directories each use their own, so a probe for one directory leaves the others'
-  // results in place.
   private entries = new Map<string, InstanceEntry>();
-  // The instance's most recent probe result, for what is asked of the instance itself: its
-  // account, its models and its login. Its directory is also the one kept fresh in the background.
   private latest = new Map<string, InstanceEntry>();
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
   private closed = false;
@@ -98,9 +92,6 @@ export class ExecutorInstances {
     thread: Thread,
   ) {
     const id = v.parse(ExecutorInstanceIdSchema, saved.instance);
-    // A thread keeps its instance and model, not the configuration version it started under.
-    // Each turn is checked against the instance as it is configured now, so a thread outlives a
-    // later change to the instance and still has to fit its current models and ceiling.
     const entry = await this.lookup(
       id,
       actor,
@@ -157,7 +148,6 @@ export class ExecutorInstances {
     return this.serialize(reg, async () => {
       if (this.closed || directory() !== cwd || this.registry.current(id)?.version !== reg.version)
         return null;
-      // Recovery and the first new turn can queue a lookup for the same cold instance.
       return this.current(id, actor, cwd) ?? this.discover(reg, directory, cwd, actor);
     });
   }
@@ -262,8 +252,6 @@ export class ExecutorInstances {
       declaration,
     });
     if (!snapshot || this.latest.get(reg.instanceId) !== entry) return;
-    // The account is the instance's, so what was verified with it in other directories no
-    // longer holds either. Those directories are probed again when a thread next needs them.
     for (const [key, other] of this.entries)
       if (other.reg.instanceId === reg.instanceId) this.entries.delete(key);
     this.remember({ ...entry, probe, snapshot });
@@ -338,7 +326,6 @@ export class ExecutorInstances {
       snapshot,
       traits: family.traits,
     };
-    // Results of an earlier configuration, and ones past their reuse time, are not used again.
     for (const [key, other] of this.entries)
       if (
         other.reg.instanceId === reg.instanceId &&

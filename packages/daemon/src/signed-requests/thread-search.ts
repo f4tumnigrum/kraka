@@ -1,6 +1,5 @@
 import type { Handler } from "./context";
 
-/** Both reads filter by the caller's current thread rights and are withheld once those change. */
 export const threadSearch: Handler<"thread.search" | "thread.locateHit"> = (m, c) => {
   const { commandId } = m;
   const rejected = (kind: "notFound" | "cursorExpired" | "invalidState") =>

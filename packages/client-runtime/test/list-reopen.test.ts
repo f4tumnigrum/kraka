@@ -19,7 +19,6 @@ const utf8 = {
 };
 const projectId = v.parse(ProjectIdSchema, "project");
 
-/** Opens the project's list on a replica whose cache already holds `threads` list rows. */
 async function reopenWith(threads: number) {
   const f = fixtureSession("phone", "epoch", undefined, true);
   const cursor = v.parse(SyncCursorSchema, {
@@ -49,7 +48,6 @@ async function reopenWith(threads: number) {
       utf8,
       now: () => performance.now(),
       write(wire) {
-        // A request too large for one control frame is announced with its full length first.
         if (typeof wire === "string") {
           const frame: { message?: ControlMessage } = JSON.parse(wire);
           if (frame.message?.kind === "transport.content") declared += frame.message.byteLength;
@@ -94,7 +92,6 @@ test("a cached list is reopened with its known rows while they fit one staged re
 });
 
 test("a cached list too large to name in one staged request is opened for a full snapshot", async () => {
-  // A thousand UUID-named rows encode to about 70,000 bytes; the environment stages 57,344.
   const { payload, declared } = await reopenWith(1000);
   expect(payload.after).toBeNull();
   expect(payload.knownThreads).toEqual([]);

@@ -12,7 +12,6 @@ import {
 const text = v.pipe(v.string(), v.minLength(1));
 const done = v.strictObject({ kind: v.literal("done") });
 const env = { environmentId: EnvironmentIdSchema };
-/** Main checks the sending window and trusted origin before parsing a named request. No generic channel is exposed to the page. */
 export const DESKTOP_IPC = {
   forwardDevelopmentPort: {
     input: v.strictObject({ ticket: PortAuthorizationTicketSchema }),

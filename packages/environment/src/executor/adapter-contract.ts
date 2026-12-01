@@ -43,7 +43,6 @@ export type AdapterRejectedReason =
   | "invalidState"
   | "operationRejected";
 
-/** Expected operational failures are values. An adapter implementation bug throws as a program error. */
 export type AdapterCallResult<T> =
   | { kind: "ok"; value: T }
   | {
@@ -127,11 +126,9 @@ export type SessionInvocationResult<C extends AdapterCommand> = C extends Instan
         }
       : InvocationResult;
 
-/** The control plane owns stable delivery IDs, attempts, todos and capability versions. */
 export interface ProviderAdapter<F extends AdapterFamily, Handle extends object> {
   capabilities(instance: AdapterInstance<F>): Promise<AdapterCallResult<CapabilityDeclaration<F>>>;
   open(input: OpenSessionInput<F>): Promise<AdapterCallResult<AdapterSession<F, Handle>>>;
-  /** Instance services can run before any coding session exists. */
   invoke<C extends InstanceServiceCommand>(
     instance: AdapterInstance<F>,
     permit: ActionPermit<F, NoInfer<C["capability"]>>,
@@ -149,7 +146,6 @@ export interface ProviderAdapter<F extends AdapterFamily, Handle extends object>
   close(session: AdapterSession<F, Handle>, reason: CloseReason): Promise<AdapterCallResult<void>>;
 }
 
-/** Native IDs can repeat across instances or new connections to the same recording. */
 export function matchesAdapterEvent(
   binding: AdapterSessionBinding,
   event: AdapterEventEnvelope,

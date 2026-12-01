@@ -32,7 +32,6 @@ const hostConfig = v.strictObject({
   apiVersion: v.optional(v.pipe(v.string(), v.regex(/^\d{4}-\d{2}-\d{2}$/)), "2026-03-10"),
   caFile: v.optional(text),
 });
-/** Host-local and trusted: it decides which HTTPS root receives each host's gh login. */
 export const GitHubConfigSchema = v.strictObject({
   gh: v.optional(v.tupleWithRest([text], text), ["gh"]),
   hosts: v.array(hostConfig),
@@ -42,7 +41,6 @@ export const githubConfigFile = "github.json";
 const publicGitHub = v.parse(GitHubConfigSchema, {
   hosts: [{ host: "github.com", api: "https://api.github.com" }],
 });
-/** A missing file means public GitHub. An unreadable one configures no host at all. */
 export function readGitHubConfig(stateDirectory: string): GitHubConfig {
   let raw: string;
   try {
@@ -64,7 +62,6 @@ const tokenOverrides = new Set([
   "GH_ENTERPRISE_TOKEN",
   "GITHUB_ENTERPRISE_TOKEN",
 ]);
-/** These variables would replace the login gh stores for the selected host. */
 export function ghEnvironment(inherited: NodeJS.ProcessEnv = process.env) {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(inherited))
@@ -77,7 +74,6 @@ export interface GitHubHostTools extends GitHubTokenSource {
   remote(directory: string): Promise<DetectedRemote | null>;
 }
 const versionText = /^[0-9][0-9A-Za-z.+-]{0,63}$/;
-/** Runs gh and Git on the environment host. Their stderr is never read. */
 export function localGitHubTools(gh: readonly string[], signal: AbortSignal): GitHubHostTools {
   async function run(argv: string[], env: Record<string, string>) {
     let child: Bun.Subprocess<"ignore", "pipe", "ignore">;
@@ -148,7 +144,6 @@ export function localGitHubTools(gh: readonly string[], signal: AbortSignal): Gi
   };
 }
 
-/** Reads a remote URL as host, owner and name. The port and any embedded login are dropped. */
 export function parseForgeRemote(remote: DetectedRemote): ForgeRemote | null {
   if (/[^!-~]|[\\?#]/.test(remote.url) || /(?:^|\/)(?:(?:\.|%2e){1,2})(?:\/|$)/i.test(remote.url))
     return null;
@@ -166,22 +161,14 @@ type PlatformReason = Extract<
 >;
 export type GitHubResponse =
   | { kind: "ok"; status: number; body: unknown; next: string | null }
-  /** The status is present only when the configured origin itself answered with it. */
   | { kind: "failed"; reason: PlatformReason; status?: number; retryAt?: number | null };
-/** A path under the configured API root, or a page link GitHub returned for that same origin. */
 export type GitHubRequest = (input: {
   path: string;
   method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   body?: unknown;
-  /** Sends the body to the host's GraphQL endpoint. The path is not used. */
   graphql?: true;
-  /**
-   * Reads a text download. The answer's body is a `GitHubTextTail`. A redirect may leave the
-   * configured origin for another HTTPS origin, and that hop carries no login.
-   */
   raw?: true;
 }) => Promise<GitHubResponse>;
-/** The end of a text download. `omitted` says earlier bytes exist that were not kept. */
 export type GitHubTextTail = { text: string; omitted: boolean };
 export const GITHUB_TEXT_TAIL_BYTES = 262_144;
 async function textTail(response: Response): Promise<GitHubTextTail> {
@@ -213,7 +200,6 @@ async function textTail(response: Response): Promise<GitHubTextTail> {
 type Target = { root: URL; graphql: URL; apiVersion: string; ca: string | undefined };
 const failed = (reason: PlatformReason, status?: number) =>
   ({ kind: "failed", reason, ...(status === undefined ? {} : { status }) }) as const;
-/** The latest valid lower bound GitHub gave for the next request, as UTC Unix milliseconds. */
 export function rateLimitRetryAt(headers: Headers, now: number): number | null {
   const bounds: number[] = [];
   const retry = headers.get("retry-after")?.trim();
@@ -241,7 +227,6 @@ async function send(
 ): Promise<GitHubResponse> {
   const { root } = target;
   const method = input.graphql ? "POST" : (input.method ?? "GET");
-  // One deadline covers every hop and the whole body. Partial bytes do not extend it.
   const signal = AbortSignal.any([lifetime, AbortSignal.timeout(GITHUB_REQUEST_TIMEOUT_MS)]);
   let url: URL;
   try {
@@ -254,7 +239,6 @@ async function send(
     return failed("unexpectedResponse");
   }
   for (let hop = 0; hop < 5; hop++) {
-    // The login for this host goes to its configured origin and nowhere else.
     const external = url.origin !== root.origin;
     if (
       (external && !(input.raw && hop > 0 && url.protocol === "https:")) ||
@@ -304,7 +288,6 @@ async function send(
     )
       return limited(headers, status);
     if (status === 403) {
-      // Secondary throttling may arrive without Retry-After or an exhausted quota.
       try {
         const error = v.safeParse(v.object({ message: v.string() }), JSON.parse(body));
         if (
@@ -312,9 +295,7 @@ async function send(
           /(?:secondary rate limit|rate limit exceeded)/i.test(error.output.message)
         )
           return limited(headers, status);
-      } catch {
-        /* A non-JSON 403 still denies this operation. */
-      }
+      } catch {}
       return failed("forbidden", status);
     }
     if (status === 404) return failed("notVisible", status);
@@ -345,7 +326,6 @@ const messages: Record<ForgeUnavailableReason, string> = {
   noRemote: "The project directory has no upstream or origin remote.",
   unsupportedRemote: "The project's remote URL does not name a GitHub repository.",
 };
-/** The public form of a failed platform read. The text is fixed and quotes nothing from the platform. */
 export const forgeUnavailableView = (reason: ForgeUnavailableReason) =>
   ({ kind: "unavailable", reason, message: messages[reason] }) as const;
 const publicStatus = forgeUnavailableView;
@@ -364,13 +344,11 @@ export type GitHubAccountRead<T> =
   | { kind: "notFound" }
   | ForgeUnavailable;
 type Session = { account: ForgeAccount; request: GitHubRequest };
-/** What one verified read may use. Nothing here outlives the callback it was given to. */
 export type GitHubAccountContext = {
   accountId: string;
   login: string;
   repository: ForgeRepository;
   remote: ForgeRemote;
-  /** Whether the account may push to the repository. Null when the platform did not say. */
   push: boolean | null;
   request: GitHubRequest;
 };
@@ -380,7 +358,6 @@ type Options = {
   tools?: (config: GitHubConfig, signal: AbortSignal) => GitHubHostTools;
 };
 
-/** The environment's only user of the gh login. A token lives for one operation on one host. */
 export class GitHubAccounts implements ForgeLookupDriver {
   readonly platform = "github";
   private readonly lifetime = new AbortController();
@@ -399,7 +376,6 @@ export class GitHubAccounts implements ForgeLookupDriver {
       this.lifetime.signal,
     );
   }
-  /** Borrow the host's login, verify who it is, run one operation and drop the token. */
   private async operate<T>(
     host: string,
     run: (session: Session) => Promise<T>,
@@ -415,7 +391,6 @@ export class GitHubAccounts implements ForgeLookupDriver {
         throw Error("Invalid API root");
       root.pathname = root.pathname.replace(/\/+$/, "");
       const ca = entry.caFile === undefined ? undefined : readFileSync(entry.caFile, "utf8");
-      // GitHub Enterprise Server serves GraphQL beside its REST root, not under it.
       const graphql = new URL(root);
       graphql.pathname = /\/api\/v3$/.test(root.pathname)
         ? root.pathname.replace(/v3$/, "graphql")
@@ -517,7 +492,6 @@ export class GitHubAccounts implements ForgeLookupDriver {
       })),
     );
   }
-  /** Null when the project is not registered here. */
   repositorySource(projectId: ProjectId): Promise<RepositorySource | null> {
     return this.track(
       (async () => {
@@ -539,7 +513,6 @@ export class GitHubAccounts implements ForgeLookupDriver {
       })(),
     );
   }
-  /** Runs one read under the project's verified account. The request function stops working when it returns. */
   withGitHubAccount<T>(
     scope: { actor: LocalActor } & Pick<ForgeScope, "projectId"> &
       Partial<Pick<ForgeScope, "repository">>,
@@ -573,7 +546,6 @@ export class GitHubAccounts implements ForgeLookupDriver {
       })(),
     );
   }
-  /** Cancels gh children and requests. The caller awaits what is still unwinding. */
   stop() {
     this.lifetime.abort();
     return [...this.active].map((work) =>

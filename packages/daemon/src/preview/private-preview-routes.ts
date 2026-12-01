@@ -31,18 +31,13 @@ export type PrivatePreviewDocument =
 export type PrivatePreviewOpen = {
   service: PortService;
   deviceId: DeviceId;
-  /** The service URL the device asked for. Only its path and query reach the preview origin. */
   requestedUrl: string;
-  /** Read on every request, so a revoked device loses the page it already has. */
   authorize(): boolean;
-  /** Read once per accepted connection, before any byte reaches the service. */
   currentService(): Promise<PortService | null>;
-  /** Called once, with the first document this open loads or with why none loaded. */
   onDocument(result: PrivatePreviewDocument): void;
 };
 export type PrivatePreviewEntry = {
   origin: string;
-  /** Carries a single-use ticket. The first request trades it for a cookie on the preview origin. */
   entryUrl: string;
   revoke(): void;
 };
@@ -63,10 +58,6 @@ type Route = {
   changed: boolean;
 };
 
-/**
- * Serves each discovered service on its own HTTPS origin so a device loads it with its own site data.
- * The origin differs from the control origin by host name, and nothing here accepts control credentials.
- */
 export class PrivatePreviewRoutes {
   private readonly routes = new Map<string, Route>();
   private readonly certificate: X509Certificate;
@@ -74,9 +65,7 @@ export class PrivatePreviewRoutes {
 
   constructor(
     private readonly options: {
-      /** The address the control listener binds. Preview origins bind the same interface. */
       bindHost: string;
-      /** The host name devices use for the control origin. */
       publishedHost: string;
       tls: { cert: Buffer; key: Buffer };
     },
@@ -94,7 +83,6 @@ export class PrivatePreviewRoutes {
     if (this.closed) return refuse("routing");
     const upstream = upstreamOrigin(input.service);
     if (!upstream) return refuse("routing");
-    // Cookies ignore ports, so only a distinct host name keeps one service's site data from another's.
     if (isIP(this.options.publishedHost)) return refuse("isolation");
     const id = createHash("sha256")
       .update(input.service.environmentId)
@@ -189,7 +177,6 @@ export class PrivatePreviewRoutes {
     return route;
   }
 
-  /** A changed service ends the origin. The device asks again and gets an origin for the new service. */
   private async admitted(route: Route, connection: object, grant: Grant) {
     if (!grant.authorize()) return false;
     if (route.verified.has(connection)) return true;
@@ -203,7 +190,6 @@ export class PrivatePreviewRoutes {
     return true;
   }
 
-  /** Answer first, then close, so the device reads a refusal instead of a reset connection. */
   private refuse(route: Route, response: ServerResponse) {
     response.writeHead(403, { "cache-control": "no-store", connection: "close" });
     response.end(() => {
@@ -223,7 +209,6 @@ export class PrivatePreviewRoutes {
       const grant = route.tickets.get(ticket);
       route.tickets.delete(ticket);
       if (!grant || !(await this.admitted(route, request.socket, grant))) {
-        // The ticket is spent, so this open can never load a document.
         if (grant) report(grant, { kind: "loadFailed", reason: "network", sampledAt: Date.now() });
         this.refuse(route, response);
         return;
@@ -282,7 +267,6 @@ export class PrivatePreviewRoutes {
     const location = upstream.headers.get("location");
     if (location) {
       const target = new URL(location, route.upstream + url.pathname);
-      // A redirect off the authorized service would hand this origin's cookies to another page.
       if (target.origin !== route.upstream) {
         await upstream.body?.cancel().catch(() => {});
         response.writeHead(502);
@@ -298,7 +282,6 @@ export class PrivatePreviewRoutes {
     if (setCookies.length) response.setHeader("set-cookie", setCookies);
     for (const [name, value] of upstream.headers) {
       const header = name.toLowerCase();
-      // fetch already decoded the body, so the upstream encoding no longer describes it.
       if (
         hopByHop.has(header) ||
         header === "set-cookie" ||
@@ -405,7 +388,6 @@ function report(grant: Grant, result: PrivatePreviewDocument) {
   grant.onDocument(result);
 }
 
-/** Dial the loopback of the listener's own family when it bound a wildcard or loopback address. */
 function upstreamOrigin(service: PortService) {
   const listening = service.listeningAddress;
   if (!listening) return null;
@@ -441,7 +423,6 @@ function cookies(request: IncomingMessage) {
   return values;
 }
 
-/** The service never sees the credential that admits the device to this origin. */
 function forwardedCookie(request: IncomingMessage) {
   return [...cookies(request)]
     .filter(([name]) => name !== credentialCookie)

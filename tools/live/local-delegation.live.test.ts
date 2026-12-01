@@ -39,7 +39,6 @@ const item = (f: ToolScenario, instruction: string, extra: Partial<Item> = {}): 
   checkout: "shared",
   ...extra,
 });
-/** Each parent has its own attempt and its own registered tool scope. */
 async function startParent(f: ToolScenario, text: string, requestedMode?: PermissionMode) {
   const started = accepted(
     (
@@ -73,7 +72,6 @@ async function launch(
     "childrenAccepted",
   ).items;
 }
-/** Waits for the peer to open and start the accepted child, then names its attempt. */
 async function running(f: ToolScenario, receipt: Receipt | undefined) {
   if (receipt?.kind !== "accepted")
     throw Error("Expected an accepted child, got " + JSON.stringify(receipt));
@@ -129,7 +127,6 @@ test(
   async () =>
     toolScenario(async (f) => {
       console.log("Local delegation fixture", fixtureGit(f.cwd, "--version"));
-      // The worktrees share this setting, so no platform rewrites the bytes the case compares.
       fixtureGit(f.cwd, "config", "core.autocrlf", "false");
       const parent = await startParent(f, "parent"),
         other = await startParent(f, "other parent");
@@ -152,9 +149,6 @@ test(
       const initial = starts(f);
       const rootBatch = id(),
         childBatch = id();
-      // Both batches go out together, and each puts a shared and an isolated checkout on one
-      // instance: the default one for the roots, the named one for the children. Four threads
-      // then start at once in three directories on two instances.
       const [roots, children] = await Promise.all([
         launch(f, parent, "topLevel", rootItems, rootBatch),
         launch(f, parent, "delegate", childItems, childBatch),
@@ -185,7 +179,6 @@ test(
             delegated ? { kind: "child", parentThreadId: parent.threadId } : { kind: "root" },
           );
           expect(String(round?.place)).toBe("1");
-          // Only a delegated child is bound to the round that launched it.
           if (delegated)
             expect(record).toMatchObject({
               childCommandId: wanted.childCommandId,
@@ -241,7 +234,6 @@ test(
             expect(checkout.path).not.toBe(projectRoot);
             expect(checkout.shared).toBe(false);
             expect(branch).toMatch(/^kraka\/wt-/);
-            // The pinned tree only: the parent's uncommitted marker never reaches it.
             expect(readdirSync(checkout.path).filter((name) => name !== ".git")).toEqual(
               fixtureGit(checkout.path, "ls-tree", "-r", "--name-only", base).split("\n"),
             );
@@ -250,7 +242,6 @@ test(
         }
       expect(tasks.size).toBe(4);
 
-      // New defaults do not move a command that already has its receipt.
       await f.config("secondary", "model-a", "1");
       await f.control("default", { project: f.project.id, instance: "secondary" });
       expect(await launch(f, parent, "topLevel", rootItems, rootBatch)).toEqual(roots);
@@ -270,7 +261,6 @@ test(
       const [root] = roots,
         [child] = children;
       if (root?.kind !== "accepted" || child?.kind !== "accepted") throw Error("Missing receipts");
-      // An independent root is not a child of its launcher, and a task belongs to one parent.
       expect(await status(f, parent, root.taskId)).toMatchObject(refusedAs("notFound"));
       expect(await status(f, other, child.taskId)).toMatchObject(refusedAs("notFound"));
       expect(accepted(await status(f, parent, child.taskId), "childStatus").child).toMatchObject({
@@ -300,11 +290,9 @@ test(
             items: [item(f, "fits"), wide, item(f, "fits isolated", { checkout: "isolated" })],
           });
           expect(refusal).toMatchObject(refusedAs("invalidState"));
-          // The fence answers after every launch the writer had queued before it.
           await f.control("fence");
           expect(counts(f)).toEqual(before);
         }
-      // The same parent, with its ceiling unchanged, still launches what fits it.
       const [fits] = await launch(f, parent, "delegate", [
         item(f, "fits", { requestedMode: "ask" }),
       ]);
@@ -314,7 +302,6 @@ test(
         effectiveMode: "ask",
       });
       expect(child.opened.setup).toMatchObject({ permission: { selected: "ask" } });
-      // The other parent's wider scope does not lend its ceiling to this one.
       const [wider] = await launch(f, other, "delegate", [
         item(f, "wider under its own parent", { requestedMode: "edits" }),
       ]);
@@ -382,7 +369,6 @@ test(
       });
       expect(await status(f, other, asks.taskId)).toMatchObject(refusedAs("notFound"));
 
-      // The second wait blocks on a child that keeps working while the parent goes on.
       const since = f.log.items.length,
         blockedCommand = id();
       const blocked = f.callTool(
@@ -418,7 +404,6 @@ test(
         result,
       });
 
-      // Neither wait answered the approval. It stays open until the authorized owner decides.
       await f.control("fence");
       expect(f.log.items.filter((x) => x.event === "reply")).toHaveLength(0);
       expect(approval()).toMatchObject({ id: open.id, state: { kind: "open" } });
@@ -476,7 +461,6 @@ test(
       const returned = completed && transfer(f, completed);
       if (returned?.state.kind !== "returned") throw Error("Expected a returned result");
 
-      // A valid explicit cancel while the parent is active stops that child once.
       const cancel = id(),
         target = { threadId: parent.threadId, taskId: cancelled.taskId };
       const first = accepted(
@@ -494,7 +478,6 @@ test(
         ).child.state,
       ).toEqual({ kind: "cancelled" });
 
-      // The owner raises one child above its parent. The genuine task ID no longer stops it.
       await f.control("raiseMode", { threadId: raised.threadId, mode: "open" });
       const refused = await f.callTool(parent.attemptId, "cancelChild", {
         threadId: parent.threadId,
@@ -509,7 +492,6 @@ test(
           target: { kind: "thread", threadId: raised.threadId },
         },
       });
-      // Another parent's scope reaches none of these tasks, and a late cancel keeps the result.
       for (const task of [completes, sibling, raised])
         expect(
           await f.callTool(other.attemptId, "cancelChild", {
@@ -532,7 +514,6 @@ test(
       ]);
       expect(stops(f, cancelled.attempt)).toBe(1);
 
-      // Stopping the parent stops the one running child it still owns and may act on.
       accepted(
         (
           await f.send("round.stop", {
@@ -545,7 +526,6 @@ test(
       await f.until("stop", { attempt: parent.attemptId });
       await f.until("stop", { attempt: sibling.attempt });
 
-      // Reopen the parent with a new attempt and read the delegation back.
       const next = await f.input(parent.threadId, "reopen the parent");
       await f.until("installed", { attempt: next.attemptId });
       await f.until("start", { attempt: next.attemptId });
@@ -574,7 +554,6 @@ test(
         [sibling, cancelled, raised, completes, independent].map((x) => stops(f, x.attempt)),
       ).toEqual([1, 1, 0, 0, 0]);
       expect(stops(f, parent.attemptId)).toBe(1);
-      // The independent root was never the parent's to stop.
       expect(f.read((db) => readRound(db, independent.roundId))?.attempt.phase.kind).toBe(
         "working",
       );
@@ -607,7 +586,6 @@ async function recoverAfter(stop: "childSettled" | "parentMessageCommitted" | "r
       other = await startParent(f, "other parent");
     const child = await running(f, (await launch(f, parent, "delegate", [item(f, "child")]))[0]);
     expect(await status(f, other, child.taskId)).toMatchObject(refusedAs("notFound"));
-    // Both parents end before the crash, so the restarts only have the child's return to recover.
     const owner = await f.device("owner", parent.threadId),
       second = await f.device("owner", other.threadId);
     for (const [device, done] of [
@@ -653,7 +631,6 @@ async function recoverAfter(stop: "childSettled" | "parentMessageCommitted" | "r
     const ledger = { all: starts(f), child: starts(f, child.attempt) };
     expect(ledger.child).toBe(1);
 
-    // Only the daemon dies. The peer ledger and the state directory stay.
     await f.restart(true);
     expect(transfer(f, original)).toEqual(before);
     await f.restart(true);
@@ -661,7 +638,6 @@ async function recoverAfter(stop: "childSettled" | "parentMessageCommitted" | "r
     const since = f.log.items.length;
     await f.control("release");
     if (stop === "returnCommitted")
-      // Redelivering the notice for a result that already returned changes nothing.
       expect(await f.control("return", { transferId: before.id })).toEqual(before);
     else await f.until("returnCommitted", { transferId: before.id }, since);
 

@@ -62,15 +62,12 @@ export type Prompt = {
   queue: "unseen" | "present" | "removed" | "picked" | "ambiguous";
   beganAt: number | null;
 };
-/** One accepted `steer` or `follow_up`. Its read is reported only while it is the single queued entry. */
 export type PiSteer = {
   messageId: MessageId;
   text: string;
   queue: "unseen" | "present" | "removed" | "ambiguous";
-  /** Pi's reply to the command has arrived. */
   accepted: boolean;
 };
-/** A started `edit` or `write`. The end frame names only the call, so its arguments wait here. */
 export type PiFileTool = { tool: "edit" | "write"; path: string; existed: boolean | null };
 export type PiState = {
   binding: AdapterSessionBinding<"pi">;
@@ -83,21 +80,13 @@ export type PiState = {
   steers?: readonly PiSteer[];
   fileTools?: Readonly<Record<string, PiFileTool>>;
 };
-/** Evidence about one manual compact command. The reply is matched by command ID, the event by its manual reason. */
 export type PiCompactEvidence = {
   reply: PiCompaction | "rejected" | null;
   event: PiCompaction | "aborted" | null;
-  /** The compaction entries written on the active branch after the frozen leaf. Null until the tree was read. */
   stored: readonly PiCompaction[] | null;
 };
 const sameSummary = (a: PiCompaction, b: PiCompaction) =>
   a.summary === b.summary && a.firstKeptEntryId === b.firstKeptEntryId;
-/**
- * Joins the reply and the manual end event of one compact command, in either arrival order.
- * The reply proves the command. An event alone, or evidence that disagrees, needs exactly one
- * stored summary entry with the same result. A stored entry alone proves nothing: an automatic
- * compaction writes the same kind of entry. Null means nothing is proved yet.
- */
 export function joinPiCompaction(
   evidence: PiCompactEvidence,
   at: number,
@@ -265,7 +254,6 @@ export function translatePiFrame(
             ? "Pi reported tool progress."
             : "Pi reported a tool result.",
     });
-    // Only the built-in edit and write name the file they changed. Shell output proves nothing.
     const started = previous.fileTools?.[event.toolCallId];
     const path = toolArguments(event.args);
     if (
@@ -334,7 +322,6 @@ export function translatePiFrame(
     if (steers.length && event.type === "message_start" && event.message.role === "user") {
       const text = messageText(event.message.content);
       const [only] = steers;
-      // A read is reported for the one entry that left the queue and then appeared as this message.
       if (steers.length === 1 && only?.accepted && only.queue === "removed" && text === only.text) {
         events.push({ kind: "steerRead", attemptId, messageId: only.messageId });
         state.steers = [];
@@ -368,21 +355,17 @@ export function translatePiFrame(
       const total =
         used?.totalTokens ??
         (used ? used.input + used.output + (used.cacheRead ?? 0) + (used.cacheWrite ?? 0) : 0);
-      // A step that failed before any token was counted has no usage to publish.
       if (used && total > 0) {
-        // A zero total is what Pi prints for a model without a price. It is not a free step.
         const cost = used.cost && used.cost.total > 0 ? used.cost.total : null;
         events.push({
           kind: "usageUpdated",
           sourceId: state.displayId(state.messagePosition ?? position, 0),
-          // A step is charged to the model its own message names, not to a later selection.
           ...(event.message.provider &&
             event.message.model && {
               model: `${event.message.provider}/${event.message.model}`,
             }),
           attemptId,
           scope: "step",
-          // Pi counts reasoning tokens inside the output. It reports no separate figure.
           counters: {
             uncachedInput: used.input,
             cacheRead: used.cacheRead ?? null,

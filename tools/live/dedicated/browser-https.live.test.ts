@@ -328,7 +328,6 @@ if (group === "native") {
       extractable: false,
       permissions: pending.permissions,
     });
-    // Copy only after Chromium exits so each storage fault starts from an identical committed profile.
     const { cp } = await import("node:fs/promises");
     const alternate = f.origin.replace("127.0.0.1", "localhost");
     const otherPage = await f.context.newPage();
@@ -370,7 +369,6 @@ if (group === "native") {
         await page.addInitScript({
           path: join(import.meta.dir, "../../fixtures/browser/browser-observations.js"),
         });
-        // The fixture page imports the same module without opening a second registered connection here.
         await page.goto(`${f.origin}/__fixture__/browser.html`);
         if (["missing", "corrupt", "unusable"].includes(change))
           await page.evaluate(

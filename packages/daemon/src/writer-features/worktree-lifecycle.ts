@@ -4,7 +4,6 @@ export const worktreeLifecycle = {
     store.services.worktreeLifecycle.retry = (claim) => {
       void Promise.resolve(resume(claim, true)).catch(() => {});
     };
-    // A thread deletion commits its pending cleanup. Restart continues it after readiness.
     return () => store.services.worktreeLifecycle.resume();
   },
   draining(store) {

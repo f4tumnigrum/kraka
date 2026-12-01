@@ -64,7 +64,6 @@ interface Queue {
   dispose?: () => void;
 }
 
-/** One sender per direction. A socket acknowledges the reservation only after accepting its write. */
 export class FlowSender {
   private readonly streams = new Map<number, Queue>();
   private readonly controls: Reservation[] = [];

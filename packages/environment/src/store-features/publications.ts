@@ -11,7 +11,6 @@ declare module "../store/store" {
 }
 
 export const publications: WithServices<"publications" | "pullEdits"> = {
-  // After the rollback feature, which creates the book and step history tables.
   schema: {
     order: 55,
     run(db) {

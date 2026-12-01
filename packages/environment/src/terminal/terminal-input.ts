@@ -17,21 +17,18 @@ import {
 } from "@kraka/protocol";
 import { acceptsTerminalInput, updateTerminalViewers, type TerminalEvent } from "./terminal";
 
-/** The verified principal of a signed request. Its rights are read again each time they matter. */
 export type TerminalActor = {
   id: PrincipalId;
   executor?: ExecutorPrincipal;
   allows: (permission: PermissionItem, target: AuthorizationTarget) => boolean;
 };
 
-/** The part of the daemon-owned PTY handle that input and resize reach. */
 export interface TerminalPty {
   readonly closed: boolean;
   write(data: Uint8Array): number;
   resize(cols: number, rows: number): void;
 }
 
-/** The durable half of a generation: its session row and the command ledger. */
 export interface TerminalInputJournal {
   session(address: TerminalAddress): TerminalSession | null;
   transition(address: TerminalAddress, event: TerminalEvent): TerminalSession;
@@ -39,23 +36,18 @@ export interface TerminalInputJournal {
     actor: PrincipalId,
     commandId: CommandId,
   ): { intent: string; receipt: CommandReceipt } | null;
-  /** Record the command before its PTY effect. */
   reserve(actor: PrincipalId, commandId: CommandId, intent: string, receipt: CommandReceipt): void;
-  /** Replace a reserved receipt with its evidenced outcome. */
   settle(actor: PrincipalId, commandId: CommandId, receipt: CommandReceipt): void;
 }
 
 export type TerminalInputEvent =
-  /** The PTY confirmed a new grid. Every remaining viewer reads it from this session. */
   | { kind: "state"; session: TerminalSession }
-  /** One operation resolved. The counts are cumulative native calls for this address. */
   | {
       kind: "settled";
       commandId: CommandId | null;
       address: TerminalAddress;
       writes: number;
       resizes: number;
-      /** The last grid the PTY confirmed, which differs from a requested one after a failed resize. */
       grid: TerminalGrid;
     };
 
@@ -71,7 +63,6 @@ const sameAddress = (a: TerminalAddress, b: TerminalAddress) =>
   a.threadId === b.threadId && a.terminalId === b.terminalId && a.generation === b.generation;
 const sameGrid = (a: TerminalGrid, b: TerminalGrid) => a.cols === b.cols && a.rows === b.rows;
 const digest = (bytes: Uint8Array) => new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
-/** The same shape the command ledger compares for every other signed method. */
 const commandIntent = (
   actor: TerminalActor,
   method: string,
@@ -85,10 +76,6 @@ const commandIntent = (
     ...(actor.executor && { attemptId: actor.executor.attemptId }),
   });
 
-/**
- * Owns the viewers, requested grids and control lease of one running generation.
- * Every operation runs to completion in acceptance order and rechecks the generation when its turn comes.
- */
 export class TerminalInputWriter {
   readonly address: TerminalAddress;
   private viewers: ReadonlyMap<SubscriptionId, TerminalGrid> = new Map();
@@ -100,7 +87,6 @@ export class TerminalInputWriter {
   private resizes = 0;
   constructor(
     address: TerminalAddress,
-    /** The last grid the PTY confirmed. It starts as the open grid. */
     private grid: TerminalGrid,
     private readonly observe: (event: TerminalInputEvent) => void = () => {},
   ) {
@@ -110,7 +96,6 @@ export class TerminalInputWriter {
       generation: address.generation,
     };
   }
-  /** The subscription holding the lease, for a cheap check before queueing a release. */
   get holder(): SubscriptionId | null {
     return this.lease?.control.subscriptionId ?? null;
   }
@@ -146,7 +131,6 @@ export class TerminalInputWriter {
         }
       : null;
   }
-  /** The viewer must still be attached to this generation on the connection that signed the request. */
   private attached(request: Viewer & { address: TerminalAddress }, journal: TerminalInputJournal) {
     return (
       !this.ended &&
@@ -159,7 +143,6 @@ export class TerminalInputWriter {
   private releaseLost() {
     if (this.lease && !this.lease.actor.allows("term.input", this.target)) this.lease = null;
   }
-  /** Apply a changed target to the PTY first. Only a confirmed grid becomes visible. */
   private apply(target: TerminalGrid, journal: TerminalInputJournal, pty: TerminalPty) {
     if (sameGrid(target, this.grid)) return;
     if (this.ended || pty.closed || journal.session(this.address)?.kind !== "running") return;
@@ -206,7 +189,6 @@ export class TerminalInputWriter {
       );
     });
   }
-  /** Removing one viewer releases only its grid and its lease. */
   detach(viewer: {
     subscriptionId: SubscriptionId;
     commandId?: CommandId | null;
@@ -219,13 +201,11 @@ export class TerminalInputWriter {
       this.propose({ kind: "detach", viewer: viewer.subscriptionId }, viewer.journal, viewer.pty);
     });
   }
-  /** The holder lost its connection or its input right while its viewer stays attached. */
   release(subscriptionId: SubscriptionId) {
     return this.run(null, () => {
       if (this.lease?.control.subscriptionId === subscriptionId) this.lease = null;
     });
   }
-  /** The generation ended or the daemon is stopping. Work already queued finds it ended. */
   end() {
     this.ended = true;
     this.lease = null;
@@ -264,10 +244,6 @@ export class TerminalInputWriter {
       return receipt;
     });
   }
-  /**
-   * Hand raw key bytes to the PTY at most once. The ledger keeps the address and outcome, never the text.
-   * A confirmed receipt proves the handoff to the PTY and nothing about what the shell did with it.
-   */
   writeKeys(
     request: Request & {
       lease: CommandId;
@@ -305,7 +281,6 @@ export class TerminalInputWriter {
       if (prior) {
         if (prior.intent !== intent) return rejected(commandId, "idConflict");
         const stored = prior.receipt;
-        // Nothing is in flight here, so a reservation without evidence was interrupted.
         if (
           stored.kind === "accepted" &&
           stored.result.kind === "terminalInput" &&
@@ -337,7 +312,6 @@ export class TerminalInputWriter {
       this.writes++;
       let outcome: Outcome = "unknown";
       try {
-        // A short or failed handoff leaves an uncertain prefix. It is never sent again.
         if (pty.write(bytes) === bytes.length) outcome = "confirmed";
       } catch {}
       const settled = receipt(outcome);
@@ -345,7 +319,6 @@ export class TerminalInputWriter {
       return settled;
     });
   }
-  /** A viewer proposes its own grid. The receipt carries the grid the PTY actually has. */
   resize(
     request: Request & { grid: TerminalGrid; journal: TerminalInputJournal; pty: TerminalPty },
   ): Promise<CommandReceipt> {

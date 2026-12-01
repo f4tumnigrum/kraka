@@ -33,7 +33,6 @@ export type UnknownDeliveryDecision = { commandId: CommandId; target: AttemptId 
   | { kind: "drop" }
   | { kind: "resend"; newAttemptId: AttemptId; newDeliveryId: DeliveryId }
 );
-/** A queue contains one thread's current rows. Its owner commits a numbered decision and its changed rows together. */
 export type InputQueue = {
   threadId: ThreadId;
   rows: readonly QueueRow[];
@@ -71,7 +70,6 @@ function sameDecision(a: UnknownDeliveryDecision, b: UnknownDeliveryDecision) {
   );
 }
 
-/** Claim checks the oldest unfinished row. Late reports address the original attempt, including after a numbered resend. */
 export function transitionInputQueue(
   queue: InputQueue,
   event: QueueEvent,
@@ -90,7 +88,6 @@ export function transitionInputQueue(
           ),
         },
       }));
-      // A human head holds the whole queue. Row order and previous attempts survive a restart.
       const head = firstPending(restartRows);
       if (head?.source !== "person") return ok({ ...queue, rows: restartRows });
       return ok({
@@ -184,7 +181,6 @@ export function transitionInputQueue(
   }
 }
 
-/** The writer reads this projection and the message in the same transaction. Persist changed rows, versions and the numbered receipt together. */
 export type EditableQueue = Omit<InputQueue, "rows"> & {
   version: ObjectVersion;
   rows: readonly (QueueRow & { version: ObjectVersion })[];
@@ -231,7 +227,6 @@ export function planQueuedChange(
     const pending = queue.rows
       .filter((row) => !isTerminalRoundPhase(row.attempt.phase))
       .sort((a, b) => (BigInt(a.place) < BigInt(b.place) ? -1 : 1));
-    // Only waiting rows in the same uninterrupted group may trade places.
     const groups = new Map<Round["id"], number>();
     let group = 0;
     for (const row of pending) {

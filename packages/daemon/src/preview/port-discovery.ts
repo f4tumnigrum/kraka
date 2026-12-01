@@ -29,10 +29,6 @@ type ProcessParent = { pid: number; parent: number };
 type ListenerRow = Omit<OsListeningSocket, "process"> & { pid: number | null };
 const shellRow = v.object({ pid: v.number(), parent: v.number() });
 
-/**
- * The daemon's PATH may hold nothing but its own program, so every system tool is named by its path.
- * macOS: lsof and ps. Linux: ss (iproute2) and ps. Windows: netstat and PowerShell.
- */
 function systemTool(name: "lsof" | "ps" | "ss" | "netstat.exe" | "powershell.exe") {
   const root = process.env.SystemRoot ?? "C:\\Windows";
   const candidates =
@@ -50,7 +46,6 @@ function systemTool(name: "lsof" | "ps" | "ss" | "netstat.exe" | "powershell.exe
   return found;
 }
 
-/** One awaited child per table keeps the daemon loop free while the operating system answers. */
 async function command(tool: Parameters<typeof systemTool>[0], args: string[]) {
   const child = Bun.spawn([systemTool(tool), ...args], {
     stdin: "ignore",
@@ -65,7 +60,6 @@ async function command(tool: Parameters<typeof systemTool>[0], args: string[]) {
 
 function address(raw: string, family?: "ipv4" | "ipv6") {
   const input = raw.replace(/^\[|\]$/g, "").replace(/%.*$/, "");
-  // lsof prints a wildcard bind as "*" and names its family in the type field.
   if (input === "*")
     return family
       ? v.parse(PortListeningAddressSchema, {
@@ -95,7 +89,6 @@ async function linuxListeners(): Promise<ListenerRow[]> {
   const listeners: ListenerRow[] = [];
   for (const line of lines) {
     const fields = line.trim().split(/\s+/);
-    // ss prints a dual-stack IPv6 wildcard as "*".
     const endpoint = splitEndpoint(fields[3] ?? "", "ipv6");
     if (!endpoint) continue;
     const pid = /pid=(\d+)/.exec(line);
@@ -140,7 +133,6 @@ async function windowsListeners(): Promise<ListenerRow[]> {
   return listeners;
 }
 
-/** Terminal and executor registrations record `writerStart`, so ownership compares the same clock. */
 async function processIdentity(pid: number): Promise<ProcessIdentity | null> {
   try {
     return v.parse(ProcessIdentitySchema, { pid, startedAt: await writerStart(pid) });
@@ -240,7 +232,6 @@ export class DevelopmentPortDiscovery {
 
   private sampling: Promise<OsSample> | undefined;
 
-  /** Callers arriving during one sample share it. The next call takes a new one. */
   private sample() {
     this.sampling ??= sampleOperatingSystem().finally(() => {
       this.sampling = undefined;
@@ -248,10 +239,6 @@ export class DevelopmentPortDiscovery {
     return this.sampling;
   }
 
-  /**
-   * A thread reads only the listeners inside its own terminals' and executor's process trees.
-   * Every other listener on the host stays out of its sample, whoever owns it.
-   */
   async observe(thread: ThreadId, actor: LocalActor) {
     const { listeners, parents } = await this.sample();
     const registrations = await this.registrations(listeners, parents);
@@ -301,7 +288,6 @@ export class DevelopmentPortDiscovery {
     if (existing) return existing;
     let closed = false;
     let published: string | undefined;
-    // Sample on every tick, and tell the viewer only when what it would read has changed.
     const poll = async () => {
       if (closed) return;
       let result: v.InferOutput<typeof PortObservationResultSchema>;

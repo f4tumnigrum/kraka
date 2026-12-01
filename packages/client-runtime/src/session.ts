@@ -19,7 +19,6 @@ import {
 export function sameEnvironmentIdentity(a: EnvironmentIdentity, b: EnvironmentIdentity): boolean {
   return a.id === b.id && a.publicKey === b.publicKey && a.keyVersion === b.keyVersion;
 }
-/** Both snapshots have passed catalog migration. Probe timestamps are live observations. */
 export function sameRouteCatalog(a: RouteCatalog, b: RouteCatalog): boolean {
   return (
     a.formatVersion === b.formatVersion &&
@@ -73,7 +72,6 @@ export type BrowserSelection =
       generation: number;
     }
   | { kind: "unavailable"; reason: PreDialFailure; generation: number };
-/** The catalog input is the latest committed catalog of the actual page origin. */
 export function selectBrowserRoute(
   input: {
     actualOrigin: string;
@@ -82,7 +80,6 @@ export function selectBrowserRoute(
     subtleAvailable: boolean;
     selectedEnvironmentId: EnvironmentId;
     expectedIdentity: EnvironmentIdentity;
-    /** The host compares the supplied snapshot with this fresh origin-local read. */
     catalog: RouteCatalogRead;
     offeredCatalog: RouteCatalog;
     generation: number;
@@ -196,7 +193,6 @@ export type OnlineReadResult =
       snapshot: Exclude<SessionSnapshot, { phase: "sendable" }>;
     }
   | { kind: "unconfirmed"; commandId: CommandId };
-/** No read submitted before configuration installation consumes a sequence or enters the send queue. */
 export function unavailableOnlineRead(
   snapshot: SessionSnapshot,
   commandId: CommandId,
@@ -205,9 +201,7 @@ export function unavailableOnlineRead(
 }
 export interface SessionHandle {
   snapshot(): SessionSnapshot;
-  /** Emit current state immediately, then transitions in order. */
   subscribe(listener: (snapshot: SessionSnapshot) => void): () => void;
-  /** Check sendability at call time and again after signing. An unavailable read is never queued. */
   read(request: OnlineRead): Promise<OnlineReadResult>;
   close(): void;
 }

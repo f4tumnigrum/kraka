@@ -16,7 +16,6 @@ afterAll(async () => {
   if (dir) await removeFixtureState(dir);
 }, 60000);
 
-// No executor is installed at this path, so every family reports what it can without one.
 const registration = (family: string, patch: object = {}): ExecutorRegistration =>
   v.parse(StoredRegistrationSchema, {
     family,
@@ -42,7 +41,6 @@ for (const family of Object.values(families))
     const context = async (reg: ExecutorRegistration, cwd = dir) =>
       (await family.probe(reg, cwd, {})).bindingContext;
     const first = await context(registration(family.family));
-    // A later configuration version with a new name and permission ceiling.
     expect(
       await context(
         registration(family.family, {
@@ -52,7 +50,6 @@ for (const family of Object.values(families))
         }),
       ),
     ).toBe(first);
-    // Another instance, another credential binding or another directory is another identity.
     expect(await context(registration(family.family, { instanceId: "other-instance" }))).not.toBe(
       first,
     );

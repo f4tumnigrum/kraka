@@ -37,23 +37,18 @@ export type ClaudeLaunch = {
   verifiedCli?: { executable: string; version: string };
   capabilityVersion?: number;
   environment?: Readonly<Record<string, string>>;
-  /** Slash commands the CLI listed when this instance was last initialized. */
   commands?: readonly string[];
-  /** Where instance services start the CLI when no session is open. */
   workingDirectory?: string;
-  /** The model this instance is configured for, marked as the default in its catalog. */
   model?: string | null;
 };
 const native = { kind: "native" } as const;
 const no = (reason: string) => ({ kind: "unsupported", reason }) as const;
-/** Every row is native only for what this package drives and can prove. Each other row names its reason. */
 export function claudeCapabilityMatrix(
   scoped: boolean,
   commands: readonly string[] | null,
   placed = true,
 ) {
   const saved = scoped ? native : no(claudeHistoryUnscoped);
-  // Account, model and quota reads start the CLI by themselves, in the instance's directory.
   const located = placed ? native : no("No directory is known in which to start this CLI");
   const slash = (name: string) =>
     !scoped
@@ -279,7 +274,6 @@ export function createClaudeCodeAdapter(
       case "nativeAction":
         if (cmd.action === "clear") return h.clear(cmd);
         if (cmd.action === "fork") return h.fork(cmd);
-        // Paged history is read through the instance. A rollback names its rounds through rewind.
         return rejected("unsupported");
       case "service":
         if (cmd.capability === "compactContext") return h.compact(cmd);
@@ -332,7 +326,6 @@ export function createClaudeCodeAdapter(
         Object.keys(setup.model.options).length
       )
         return rejected("unsupported");
-      // A saved conversation is found only under this instance's own account directory.
       if (resume && !scoped) return rejected("unsupported", claudeHistoryUnscoped);
       setup = { ...setup, environment: { ...setup.environment, ...launch?.environment } };
       const executable = Bun.which(launch?.executable ?? "claude", {

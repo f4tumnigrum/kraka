@@ -52,7 +52,6 @@ test("a dispatch that fails before the input is claimed ends that round as not d
             ).receipt,
             "threadStarted",
           );
-          // The failed round is settled, visibly, and the thread's next input is dispatched.
           const phase = async (roundId: string, kinds: string[]) => {
             const rounds = await client.subscribedRounds(first.threadId, (rows) =>
               rows.some((row) => row.id === roundId && kinds.includes(row.attempt.phase.kind)),
@@ -85,7 +84,6 @@ test("a dispatch that fails before the input is claimed ends that round as not d
     } finally {
       console.error = report;
     }
-    // The writer log names the thread and round next to the error.
     const line = logged.find((entry) => entry[0] === "Dispatch failed before delivery");
     expect(line?.[1]).toMatchObject({ threadId: expect.any(String), roundId: expect.any(String) });
     expect(String(line?.[2])).toContain("injected dispatch failure");

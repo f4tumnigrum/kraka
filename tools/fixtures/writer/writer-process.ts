@@ -32,7 +32,6 @@ export function launchWriter(
       stdout: "pipe",
       stderr: "pipe",
       ...(ipc || point !== "codex" ? { ipc: ipc ?? (() => {}) } : {}),
-      // Bun gives a child the original environment unless one is passed explicitly.
       ...(env && { env: { ...process.env, ...env } }),
     },
   );

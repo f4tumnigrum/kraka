@@ -247,7 +247,6 @@ export function settingsSnapshot(
   };
 }
 
-/** Subscribe to the directory so atomic replacement of its configuration file is visible. */
 export function watchSettingFile(store: EnvironmentStore, checkout: Checkout) {
   const project = readProject(store.db, checkout.projectId);
   const dir = project && checkoutDirectory(store, project, checkout);

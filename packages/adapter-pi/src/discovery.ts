@@ -13,7 +13,6 @@ import { openPiProcess, piEnvironment, type PiLaunch } from "./launch";
 
 type Catalog = NonNullable<ExecutorRefreshed["models"]>;
 export type PiProbe = {
-  /** The account directory is the account. Null until the provider's credentials were checked there. */
   account: string | null;
   binaryVersion: string | null;
   compatibilityAdvisory: ExecutorRefreshed["compatibilityAdvisory"];
@@ -46,15 +45,10 @@ export async function checkPiAccount(launch: PiLaunch, model: string): Promise<R
   return { state: code === 0 ? "yes" : code === 1 ? "no" : "unknown", verifiedAt: Date.now() };
 }
 type Row = "native" | { substitute: string } | { unsupported: string };
-/** What this binary answered to the read-only queries a row depends on. Nothing here writes history. */
 export type PiQueries = { tree: boolean; levels: boolean; stats: boolean; hostTools: boolean };
 const missing = (command: string) => ({
   unsupported: `This Pi binary did not answer the ${command} query the row depends on`,
 });
-/**
- * The 46 rows as the resident RPC entry can honor them. A substitute names what is lost.
- * A row whose read-only query failed on this binary is withdrawn with the query's name.
- */
 export function piCapabilityRows(q: PiQueries): Record<CapabilityId, Row> {
   const tree = (row: Row): Row => (q.tree ? row : missing("get_entries"));
   const stats = (row: Row): Row => (q.stats ? row : missing("get_session_stats"));
@@ -160,7 +154,6 @@ export function piCapabilityRows(q: PiQueries): Record<CapabilityId, Row> {
     configureEnvironment: "native",
   };
 }
-// The levels Pi defines. A model offers a subset, known only once that model is selected.
 const thinkingLevels = ["off", "minimal", "low", "medium", "high", "xhigh"];
 export async function probePi(
   launch: PiLaunch,
@@ -257,7 +250,6 @@ export async function probePi(
   const none = { receipt: "none", deduplicate: "none", query: "none" } as const;
   const refused = (reason: string) =>
     ({ support: { kind: "unsupported", reason }, readReceipt: "no", accepts: [] }) as const;
-  // A read is reported only for the single queued entry that Pi then shows as a user message.
   const steering = (id: "steerCurrentRound" | "queueNextInput") =>
     matrix[id].kind === "native"
       ? ({ support: matrix[id], readReceipt: "unknown", accepts: ["text", "image"] } as const)
@@ -302,7 +294,6 @@ export async function probePi(
   let account: string | null = null;
   if (readiness.authenticated.state === "yes")
     try {
-      // The same value the history reader reports for sessions of this account directory.
       account = new Bun.CryptoHasher("sha256")
         .update(await realpath(launch.accountDirectory))
         .digest("hex");

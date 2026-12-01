@@ -200,9 +200,7 @@ export async function connectGitClient(
   await ready.promise;
   return {
     request,
-    /** The environment's name for this connection, as its tab states report a human controller. */
     connectionId: hello?.connectionId ?? null,
-    /** The stream number a new subscription on this connection must name. */
     nextStreamId: () => session?.nextStreamId ?? 1,
     disconnected: disconnected.promise,
     status,

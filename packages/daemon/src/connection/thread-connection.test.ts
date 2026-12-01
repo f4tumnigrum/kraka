@@ -41,10 +41,6 @@ import type { WriterServices } from "../signed-requests/context";
 import { writerProbe, type GivenProbe } from "../work/writer-probe";
 import { threadConnection } from "./thread-connection";
 
-// These cases record what the connection does today for each property a request or a receipt
-// has. They drive one connection in this process: frames move only when a case moves them, so a
-// case can change authority while a receipt is still queued.
-
 const limit = 30_000;
 const id = () => crypto.randomUUID();
 const tick = () => new Promise<void>((done) => setImmediate(done));
@@ -163,8 +159,6 @@ async function fixture() {
   const threadId = started.result.threadId;
   const calls: string[] = [];
 
-  // An executor signer is known through the live grant table. The cases that use one replace the
-  // table's two reads; nothing else about the grant is under test here.
   const executorKey = keyPair();
   const executorSigner = { kind: "executor" as const, principalId: "tool-principal", keyId: "k" };
   const grant = {
@@ -257,13 +251,11 @@ async function fixture() {
       },
       { control: (message) => void received.push(message), data() {}, discarded() {} },
     );
-    /** Hands the client's frames to the connection. Held frames are processed but not answered. */
     function deliver(wake = true) {
       client.pump();
       for (const data of toServer.splice(0)) session.peer.input(data);
       if (wake) session.wake();
     }
-    /** Lets the connection send what it has queued, and the client acknowledge it. */
     async function settle() {
       for (let round = 0; round < 6; round++) {
         await tick();
@@ -306,7 +298,6 @@ async function fixture() {
       get closed() {
         return closed;
       },
-      /** Queues one request on the connection. With `hold`, its answer stays queued. */
       send(method: string, payload: unknown, hold = false) {
         const commandId = id();
         client.control(
@@ -347,11 +338,9 @@ async function fixture() {
     signer,
     connect,
     admitExecutor,
-    /** Every permission question is answered no from here on. The access database is untouched. */
     denyAll() {
       host.store.ceiling = () => null;
     },
-    /** A commit from another connection, which is what the periodic recheck looks for. */
     accessChanged() {
       const other = new Database(join(dir, "access.sqlite"));
       try {
@@ -397,9 +386,6 @@ test(
 
 const reference = { kind: "file", id: "attachment", version: "1" };
 const content = (attachments: unknown[]) => ({ text: "x", references: [], attachments });
-// One row per method that can name an attachment: the payload that does, what the request gets
-// once the session has the feature, and for the three that carry optional references, the
-// payload that names none.
 const attachmentRows = (f: { projectId: string; threadId: string }) =>
   [
     [
@@ -473,8 +459,6 @@ test(
             "notFound",
           ]);
       }
-      // The three optional carriers reached their handlers six times: twice each on the capable
-      // session and on the one without the feature when no attachment was named.
       expect(f.calls.filter((call) => call === "sendInput")).toHaveLength(2);
       expect(f.calls.filter((call) => call === "startThread")).toHaveLength(2);
     }),
@@ -489,7 +473,6 @@ test(
       const tool = await f.connect("executor", 0, basic);
       expect(failure(await tool.ask("settings.write", { anything: true }))).toBe("unsupported");
       expect(f.calls).toEqual([]);
-      // A method with no route, and one with a route, both go to the tool host.
       expect(
         failure(
           await tool.ask("thread.readChild", { threadId: f.threadId, taskId: "t", waitMs: 0 }),
@@ -499,7 +482,6 @@ test(
         "expired",
       );
       expect(f.calls).toEqual(["tool:thread.readChild", "tool:thread.rename"]);
-      // The attachment rule comes first for an executor too.
       expect(failure(await tool.ask("attachment.status", { attachmentId: "missing" }))).toBe(
         "unsupported",
       );
@@ -550,7 +532,6 @@ test(
           canDisclose: () => true,
         },
       });
-      // Accepted by the tool host, but the store has no upload in progress for it.
       expect(failure(await tool.ask("attachment.upload", upload))).toBe("invalidState");
       begin = true;
       const opened = await tool.ask("attachment.upload", upload);
@@ -559,11 +540,9 @@ test(
         transferId,
         offsetBytes: 0,
       });
-      // The stream number is this connection's own, not the one the tool host answered with.
       expect(
         opened?.kind === "accepted" && "streamId" in opened.result && opened.result.streamId,
       ).not.toBe(2_000_000);
-      // A receipt of any other method passes through as the tool host gave it.
       const other = await tool.ask("attachment.status", { attachmentId });
       expect(other?.kind === "accepted" && other.result).toEqual({ kind: "actionAccepted" });
     }),
@@ -575,7 +554,6 @@ test(
   () =>
     withFixture(async (f) => {
       const upgrades: string[] = [];
-      // Without this grant the accepted receipt is answered as not found.
       const granted = await f.host.trusted.grantOwnerUpgrade({
         environmentId: f.host.identity.id,
         deviceId: f.signer.deviceId,
@@ -603,16 +581,12 @@ test(
   limit,
 );
 
-// An upgrade takes long enough for the requester's authority to change under it. Whatever it
-// ends in, the device that asked is told: the receipt while it may still upgrade, not found once
-// it may not, and a rejection as it is.
 test(
   "an upgrade whose requester lost the permission meanwhile, or never had it, is still answered",
   () =>
     withFixture(async (f) => {
       const upgrade = { kind: "environment", environmentId: f.host.identity.id } as const;
       const phone = await f.connect("device", 3, every, {
-        // What a writer answers a requester it finds without the permission.
         upgradeEnvironment: async (actor, request) =>
           actor.allows("environment.upgrade", upgrade)
             ? acceptedReceipt(request.commandId, { kind: "actionAccepted" })
@@ -626,7 +600,6 @@ test(
                 },
               },
       });
-      // An owner device has no upgrade permission until the host grants it.
       const neverHad = failure(await phone.ask("environment.upgrade", { targetVersion: "9.9.9" }));
       const granted = await f.host.trusted.grantOwnerUpgrade({
         environmentId: f.host.identity.id,
@@ -643,7 +616,6 @@ test(
         },
       });
       const command = slow.send("environment.upgrade", { targetVersion: "9.9.9" });
-      // The upgrade is under way and the device may still ask for it. Then it may not.
       f.denyAll();
       staged.resolve();
       const lostMeanwhile = failure(await slow.receipt(command));
@@ -655,28 +627,20 @@ test(
   limit,
 );
 
-// What a queued receipt needs to stay deliverable. Each row sends one request and holds its
-// answer, then changes authority in one of two ways before letting the connection send:
-// `denied` turns every permission off without a commit in the access database; `changed` does
-// the same and adds a commit from another connection. The row says whether the connection
-// closes (1011) or still delivers the receipt.
 const heldRows = (f: { workspace: object; threadId: string }) =>
   [
-    // Rechecked before every send.
     ["terminal.list", { threadId: f.threadId }, { denied: "closes", changed: "closes" }],
     [
       "executor.readLogin",
       { instanceId: "primary", flowId: "flow" },
       { denied: "closes", changed: "closes" },
     ],
-    // Rechecked when the access database changed.
     ["thread.readUsage", { threadId: f.threadId }, { denied: "delivers", changed: "closes" }],
     [
       "git.readStatus",
       { target: f.workspace, granularity: "branch" },
       { denied: "delivers", changed: "closes" },
     ],
-    // Not held to anything once queued.
     [
       "thread.rename",
       { threadId: f.threadId, title: "renamed" },
@@ -714,8 +678,6 @@ test(
           f.host.store.ceiling = ceiling;
           const phone = await f.connect("device", 3, every, { executors: login });
           const command = phone.send(method, payload, true);
-          // The login receipt is produced a few microtasks later. Nothing is sent before the
-          // release below, because sending waits for the next turn of the event loop.
           for (let turn = 0; turn < 10; turn++) await Promise.resolve();
           f.denyAll();
           if (change === "changed") f.accessChanged();
@@ -766,8 +728,6 @@ test(
   limit,
 );
 
-// The five points where a fixture can watch or hold a request on its way through a connection.
-// Each is given the request before any receipt leaves, and decides what happens next.
 test(
   "a fixture's five hooks on a connection see the request first and decide what follows",
   () =>
@@ -805,12 +765,10 @@ test(
       });
       const input = { threadId: f.threadId, content: content([]) };
 
-      // The injected receipt is the answer, and the input never reaches the writer.
       const injected = await phone.ask("input.send", input);
       expect(injected?.kind === "accepted" && injected.result).toEqual({ kind: "actionAccepted" });
       expect(f.calls).toEqual([]);
 
-      // Without an injected receipt the writer answers, and the answer waits for the hook.
       inject = false;
       const sent = phone.send("input.send", input);
       expect(await phone.receipt(sent)).toBeNull();
@@ -818,7 +776,6 @@ test(
       held.shift()?.();
       expect(failure(await phone.receipt(sent))).toBe("notFound");
 
-      // An answer and a decision wait for the hook. A read of an answer does not pass it.
       const todo = { threadId: f.threadId, todoRequestId: "missing" };
       const answered = phone.send("todo.answer", {
         ...todo,
@@ -829,10 +786,8 @@ test(
       expect(failure(await phone.receipt(answered))).toBe("notFound");
       expect(failure(await phone.ask("todo.readAnswer", todo))).toBe("notFound");
 
-      // What the setting hook returns is the receipt.
       expect(failure(await phone.ask("settings.write", { anything: true }))).toBe("notFound");
 
-      // Every page of a subscription passes the page hook on its way out.
       const opened = await phone.ask("subscription.openThread", {
         subscriptionId: id(),
         streamId: 1,

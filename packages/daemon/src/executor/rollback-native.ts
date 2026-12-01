@@ -41,7 +41,6 @@ export function rollbackRuntime(
       const cwd = threadDirectory(store, thread) ?? projectDirectory(store, thread.projectId);
       const entry = cwd ? executors.current(binding.instanceId, owner.id, cwd) : null;
       if (!entry) return "unknown";
-      // A substitute states its loss in the published capability row of the instance.
       return entry.snapshot.matrix.rollbackRounds.kind === "unsupported"
         ? "unsupported"
         : "verified";
@@ -109,7 +108,6 @@ export function rollbackRuntime(
         if (result.kind !== "ok" || result.value.kind !== "rewind")
           return recovery ? "unknown" : "failed";
         const moved = result.value.nativeSessionId;
-        // A substitute rewound into a new native session. The thread follows it or the result is unknown.
         if (result.value.outcome === "succeeded" && moved && moved !== native.session) {
           const current = savedBinding(store, target.threadId);
           if (

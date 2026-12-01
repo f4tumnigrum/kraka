@@ -15,12 +15,9 @@ import {
 import * as v from "valibot";
 
 export type DesktopOpenEndpoint =
-  /** A socket file in a directory only this OS user can enter. */
   | { kind: "socket"; directory: string; path: string }
-  /** A named pipe whose name carries the user's SID. */
   | { kind: "pipe"; path: string };
 
-/** Windows only: the SID of the account this process runs as, from the system's own `whoami`. */
 function currentUserSid() {
   const program = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "whoami.exe");
   const line = execFileSync(program, ["/user", "/fo", "csv", "/nh"], {
@@ -33,16 +30,11 @@ function currentUserSid() {
   return sid;
 }
 
-/**
- * The desktop host's per-user endpoint for `kraka open`. The command and the host derive it from
- * the same inputs. `KRAKA_DESKTOP_RUNTIME_DIR` selects a separate desktop profile on every platform.
- */
 export function desktopOpenEndpoint(
   env: Record<string, string | undefined> = process.env,
 ): DesktopOpenEndpoint {
   const selected = env.KRAKA_DESKTOP_RUNTIME_DIR;
   if (process.platform === "win32") {
-    // A pipe has no directory. A selected profile adds a digest of its directory to the name.
     const profile = selected
       ? "-" +
         createHash("sha256").update(resolve(selected).toLowerCase()).digest("hex").slice(0, 16)
@@ -61,7 +53,6 @@ export function desktopOpenEndpoint(
   return { kind: "socket", directory, path: join(directory, DESKTOP_OPEN_SOCKET) };
 }
 
-/** One JSON value on one line. An oversized message is refused before any byte is written. */
 export function encodeDesktopOpenMessage(value: unknown) {
   const bytes = Buffer.from(JSON.stringify(value) + "\n", "utf8");
   if (bytes.byteLength > DESKTOP_OPEN_LIMITS.maxMessageBytes)
@@ -69,10 +60,6 @@ export function encodeDesktopOpenMessage(value: unknown) {
   return bytes;
 }
 
-/**
- * Collect one line of at most 64 KiB from a connection. The result is the parsed JSON value,
- * `tooLarge` once the bound is passed without a terminator, or `closed` if the peer ended first.
- */
 export function readDesktopOpenMessage(
   socket: Socket,
 ): Promise<{ kind: "message"; value: unknown } | { kind: "tooLarge" | "closed" | "invalid" }> {
@@ -97,7 +84,6 @@ export function readDesktopOpenMessage(
       if (size > DESKTOP_OPEN_LIMITS.maxMessageBytes) return finish({ kind: "tooLarge" });
       chunks.push(part);
       if (end < 0) return;
-      // Exactly one message per connection: bytes after the terminator are not a second request.
       if (end + 1 !== chunk.byteLength) return finish({ kind: "invalid" });
       try {
         const text = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
@@ -115,12 +101,9 @@ export function readDesktopOpenMessage(
 
 type DesktopOpenOutcome =
   | { kind: "result"; result: DesktopOpenResult }
-  /** No host listens for this user. Nothing was delivered. */
   | { kind: "hostUnavailable" }
-  /** The request may have reached a host, and no reply with its request ID came back. */
   | { kind: "unconfirmed" };
 
-/** The endpoint must be this user's own socket. Another owner is treated as no host. */
 function trustedSocket(path: string) {
   try {
     const stat = lstatSync(path);
@@ -130,10 +113,6 @@ function trustedSocket(path: string) {
   }
 }
 
-/**
- * Send one request and wait for the reply that carries its ID. The request is written at most
- * once and the host is never started from here.
- */
 export function submitDesktopOpen(
   request: DesktopOpenRequest,
   options: { endpoint?: DesktopOpenEndpoint; timeoutMs?: number } = {},
@@ -163,7 +142,6 @@ export function submitDesktopOpen(
       void readDesktopOpenMessage(socket).then((reply) => {
         if (reply.kind !== "message") return finish({ kind: "unconfirmed" });
         const parsed = v.safeParse(DesktopOpenResultSchema, reply.value);
-        // A refusal of unreadable bytes has no ID. Any other reply must name this request.
         if (
           !parsed.success ||
           (parsed.output.requestId !== request.requestId &&

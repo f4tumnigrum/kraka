@@ -1,5 +1,3 @@
-// The round phases, the adapter reports and the table of where each report leads, shared by the
-// tests of the round, the queue and the to-do state machines.
 import * as v from "valibot";
 import {
   AttemptIdSchema,
@@ -100,7 +98,6 @@ export function accepted<T>(result: TransitionResult<T>): T {
   return result.value;
 }
 export type Destinations<S extends string, E extends string> = Record<S, Partial<Record<E, S>>>;
-// Empty cells are business refusals. Each entry names the observable destination.
 export const roundDestinations: Destinations<RoundPhase["kind"], RoundReport["kind"]> = {
   filed: {},
   armed: {

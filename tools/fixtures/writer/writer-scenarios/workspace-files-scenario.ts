@@ -1,7 +1,6 @@
 import type { Scenario } from "./writer-scenario";
 import { readRound, type EnvironmentStore } from "@kraka/environment";
 import { join } from "node:path";
-/** Report each write boundary and editor spawn to the test, in the order the environment reached them. */
 export const workspaceFiles: Scenario = ({ state }) => {
   let openedStore: EnvironmentStore | undefined;
   return {

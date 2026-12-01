@@ -15,10 +15,6 @@ const drafts = new ReviewDrafts({
   read: () => localStorage.getItem(key),
   write: (text) => localStorage.setItem(key, text),
 });
-/**
- * The draft is stored before the request is signed. The client registers the command's receipt
- * listener before it sends, and the receipt alone decides whether the draft is released.
- */
 async function submit(
   client: SignedClient,
   environmentId: EnvironmentId,

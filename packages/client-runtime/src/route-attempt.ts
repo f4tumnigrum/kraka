@@ -121,7 +121,6 @@ export class RouteAttempt {
     this.events.failed(reason, detail);
   }
   private receive(event: SocketEvent) {
-    // A queued receipt from a once-configured socket can still resolve its own command.
     if (this.phase === "closed") {
       if (event.kind === "frame" && this.authorization && this.configuration)
         this.events.frame(event.value);

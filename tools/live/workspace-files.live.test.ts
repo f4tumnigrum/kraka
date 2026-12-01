@@ -43,7 +43,6 @@ import type { FixtureCredentials } from "../fixtures/browser/page-client";
 import type { BrowserFiles } from "../fixtures/project/workspace-files-browser";
 import { settled } from "../fixtures/shared/settled";
 
-/** Every wait names what it waits for and outlasts a slow runner's process start. */
 const observationMs = 30_000;
 const caseMs = 180_000;
 const rootNotes = "root one\nroot two\nroot needle here\n";
@@ -74,7 +73,6 @@ function refusal<T>(reply: WorkspaceReply<T>) {
 }
 
 async function prepare(dir: string) {
-  // A failed setup names the step it was in, so a runner's log shows where it stopped.
   let stage = "seeding the project repository";
   const repo = seedGit(dir);
   git(repo.path, "config", "core.autocrlf", "false");
@@ -87,7 +85,6 @@ async function prepare(dir: string) {
   const state = join(dir, "state");
   const completed = new Journal<{ roundId: string; threadId: string }>();
   const fileEvents = new Journal<WorkspaceFileEvent>();
-  // The editor reports here when it has written its record. Its connection closes as it exits.
   const editorExits = new Journal<EditorRecord>();
   const ledger = join(dir, "editor-ledger.jsonl");
   const signal = Bun.listen<{ text: string }>({
@@ -119,8 +116,6 @@ async function prepare(dir: string) {
     if (errors.length) throw new AggregateError(errors, "Workspace file fixture cleanup failed");
   }
   try {
-    // The product's private directory entry creates the state directory. On Windows it rejects
-    // one that anything else made first, because that directory's owner is not this user.
     stage = "creating the state directory through the product";
     await configureLocalOwner(state);
     stage = "bundling the browser client into the state directory";
@@ -148,7 +143,6 @@ async function prepare(dir: string) {
     });
     cleanup.push(() => daemon.close());
     stage = "writing the host editor configuration";
-    // The host launcher runs `bun editor.ts` with the verified path, line and column appended.
     writeFileSync(
       join(state, hostEditorFile),
       JSON.stringify({
@@ -243,7 +237,6 @@ async function prepare(dir: string) {
         db.close(true);
       }
     }
-    // One replay thread shares the registered root. One owns a checkout at the project HEAD.
     const shared = await thread(null);
     const worktreeId = crypto.randomUUID();
     const isolated = await thread(worktreeId);
@@ -297,7 +290,6 @@ async function withFiles(
     f: Fixture,
     browser: {
       files: { [K in keyof Files]: (...args: Parameters<Files[K]>) => ReturnType<Files[K]> };
-      /** Whether the browser runtime would let this read authorize an overwrite. */
       mayOverwrite(target: WorkspaceTarget, path: string): Promise<boolean>;
       reconnect(): Promise<void>;
     },
@@ -392,7 +384,6 @@ async function searchAll(
   throw Error("Search did not finish within 200 pages");
 }
 
-/** Wait for the editor child that reports `path`, then read the single record it appended. */
 async function editorRun(f: Fixture, offset: number, since: number, path: string) {
   const exited = await f.editorExits
     .until((record) => record.path === path, since, observationMs)
@@ -418,7 +409,6 @@ test(
       });
       expect(f.isolated.directoryId).not.toBe(root.directoryId);
       expect(realpathSync.native(f.worktree)).not.toBe(root.realPath);
-      // The same relative name holds different bytes in the root and in the thread's checkout.
       writeFileSync(join(f.worktree, "notes.txt"), treeNotes);
       const host = value(await files.browseHost(dirname(root.realPath)));
       expect(host.entries).toContainEqual({ name: "repo", kind: "directory" });
@@ -511,7 +501,6 @@ test(
       expect(read.readBytes).toBeGreaterThan(0);
       expect(sha256(read.prefix)).toBe(sha256(actual.subarray(0, read.readBytes)));
       expect(read.prefix).not.toContain("TRUE-END");
-      // The prefix is partial content: it carries no digest and cannot authorize an overwrite.
       expect(read).not.toHaveProperty("digest");
       expect(await mayOverwrite(f.isolated, "large.txt")).toBe(false);
       expect(await mayOverwrite(f.isolated, "notes.txt")).toBe(true);
@@ -557,7 +546,6 @@ test(
         digest: sha256(second),
         text: second,
       });
-      // A different edit that still holds the first digest must not replace the second save.
       const stale = await files.save(f.isolated, "saved.txt", "third edit\n", read);
       expect(value(stale)).toMatchObject({ kind: "conflict", path: "saved.txt" });
       expect(host().text).toBe(second);
@@ -566,7 +554,6 @@ test(
         text: second,
         digest: sha256(second),
       });
-      // Receipts follow their write boundary, so both saves are already in the journal.
       const writes = f.fileEvents.items.filter((event) => event.kind === "write");
       expect(writes).toMatchObject([
         { commandId: created.commandId, bytes: Buffer.byteLength(first) },
@@ -606,7 +593,6 @@ test(
       expect(spawns()).toMatchObject([
         { commandId: opened.commandId, executable: process.execPath },
       ]);
-      // A missing target is refused before the launcher. A later launch proves nothing was pending.
       rmSync(join(f.worktree, "notes.txt"));
       const missing = await files.openEditor(f.isolated, hit.path, hit.line, hit.column);
       expect(refusal(missing)).toMatchObject({ operation: "openEditor", reason: "missing" });
@@ -636,7 +622,6 @@ test(
         join(f.dir, "escaped.txt"),
       ];
       for (const path of sentinels) writeFileSync(path, "sentinel bytes");
-      // A directory junction needs no privilege on Windows and is an ordinary link elsewhere.
       symlinkSync(outside, join(f.worktree, "linked"), "junction");
       const known = { kind: "complete", digest: sha256("sentinel bytes") } as const;
       const base = {
@@ -664,7 +649,6 @@ test(
       });
       refused.push(staleWrite.commandId);
 
-      // An escaping path fails the request schema, so the signed boundary never carries it.
       const escaping = "../escaped.txt";
       const escapeId = v.parse(CommandIdSchema, crypto.randomUUID());
       for (const method of [REQUEST_METHODS.readWorkspaceFile, REQUEST_METHODS.writeWorkspaceFile])
@@ -694,7 +678,6 @@ test(
       expect(refusal(created)).toMatchObject({ operation: "write", reason: "outsideRoot" });
       refused.push(created.commandId);
 
-      // This accepted save is reported after every earlier request has drained.
       const drained = await files.save(f.isolated, "drained.txt", "drained", { kind: "absent" });
       expect(value(drained)).toMatchObject({ kind: "verified", bytes: 7 });
       const writes = f.fileEvents.items.filter((event) => event.kind === "write");

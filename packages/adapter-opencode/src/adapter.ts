@@ -32,16 +32,11 @@ type Options = {
   previousEpoch: number;
   permission: InstancePermission;
   logins?: OpenCodeLogins;
-  /** The opaque account the last probe verified, for discovery pages and catalog checks. */
   account?: string | null;
 };
 const reject = (reason: AdapterRejectedReason, message: string | null = null) =>
   ({ kind: "rejected", reason, message }) as const;
 type Rule = { action: string; resource: string; effect: string };
-/**
- * The rules a session should carry for this turn: every exact-resource rule already saved on it
- * (this-session approvals and additional directories), then the selected mode's wildcards.
- */
 export function sessionRules(mode: string, saved: readonly Rule[], directories: readonly string[]) {
   const exact = [
     ...directories.map((directory) => ({
@@ -188,7 +183,6 @@ export function createOpenCodeAdapter(
         if (c.action === "readHistory") return h.readHistory(c.target, c.deliveryId);
         if (c.action === "fork") return h.fork(c.target);
         if (c.action === "clear") return h.clear(c.deliveryId, c.threadId);
-        // A rollback names its rounds, so it arrives as a rewind.
         return reject("unsupported");
       case "service": {
         const request = c.request;
@@ -206,7 +200,6 @@ export function createOpenCodeAdapter(
           case "cost":
             return request.scope === "session" ? h.usage("cost") : reject("unsupported");
           case "stopChild":
-            // A child session has no stop receipt of its own to prove which execution ended.
             return reject("unsupported", "OpenCode has no verified stop for one child session");
           default:
             return reject("unsupported");
@@ -281,7 +274,6 @@ export function createOpenCodeAdapter(
             });
         let { data } = v.parse(sessionInfo, raw);
         if (resume) {
-          // Each turn starts under the mode now selected. Saved exact-resource rules are kept.
           permissions = sessionRules(mode, data.permissions, directories);
           if (data.id === nativeSessionId && !Bun.deepEquals(data.permissions, permissions)) {
             raw = await handle.request(handle.path(""), { permissions }, "PATCH");
@@ -302,7 +294,6 @@ export function createOpenCodeAdapter(
         };
         if (Object.keys(setup.model.options).some((key) => key !== "variant"))
           throw Error("Unsupported OpenCode model option");
-        // The selected model and variant are written before this session's next dispatch.
         if (!Bun.deepEquals(handle.model ?? { id: "default", variant: null }, wanted))
           await handle.applyModel(setup.model);
         if (resume) await handle.restoreRequests();
@@ -322,7 +313,6 @@ export function createOpenCodeAdapter(
     },
     events(s, after) {
       if (!sessions.has(s.handle)) throw Error("Unavailable OpenCode cursor");
-      // A cursor this handle never issued is answered from durable history.
       if (after !== null) s.handle.resync();
       return s.handle.events();
     },

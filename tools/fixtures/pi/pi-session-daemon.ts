@@ -25,10 +25,6 @@ export const piModels = {
   reasoner: "other-provider/sample-reasoner",
 };
 
-/**
- * The production daemon with the Pi family, two signed clients and the compiled peer. Two
- * instances keep separate account and session roots. The first holds a branched session file.
- */
 export async function openPiSessions(peer: string, hold: readonly string[] = []) {
   const dir = realpathSync.native(await mkdtemp(join(tmpdir(), "kraka-s46-")));
   const make = (name: string) => {
@@ -102,7 +98,6 @@ export async function openPiSessions(peer: string, hold: readonly string[] = [])
     instances,
     signals: control.signals,
     release: control.release,
-    /** The next occurrence of a peer step at or after a position in the signal journal. */
     step: (event: string, since = 0) =>
       control.signals
         .until((row) => row.event === event, since, 20_000)
@@ -113,12 +108,10 @@ export async function openPiSessions(peer: string, hold: readonly string[] = [])
           });
         }),
     rows,
-    /** Commands of one type that reached any Pi process, in the order they were read. */
     frames: (type: string) =>
       rows().flatMap((row) =>
         row.event === "frameRead" && row.frame?.type === type ? [row.frame] : [],
       ),
-    /** The entries of a session file in append order. */
     entries: (file: string) =>
       readFileSync(file, "utf8")
         .split("\n")
@@ -126,7 +119,6 @@ export async function openPiSessions(peer: string, hold: readonly string[] = [])
         .filter(Boolean)
         .map((line) => v.parse(entryRow, JSON.parse(line))),
     sessionFile: (sessions: string, id: string) => join(sessions, `fixture_${id}.jsonl`),
-    /** Subscribes one signed client to a thread and reads what its cache holds. */
     async watch(threadId: ThreadId, client: 0 | 1 = 0) {
       const replica = harness.replica(client);
       const opened = await replica.client.open(threadId, null, true);
@@ -148,7 +140,6 @@ export async function openPiSessions(peer: string, hold: readonly string[] = [])
           replica.until(predicate, label, ms),
       };
     },
-    /** Releases held frames, closes clients and the daemon, then returns the drained native ledger. */
     close() {
       closing ??= (async () => {
         const failures: unknown[] = [];
@@ -160,7 +151,6 @@ export async function openPiSessions(peer: string, hold: readonly string[] = [])
           }
         };
         control.drain();
-        // The writer waits for every Pi child it started.
         await attempt(harness.close);
         const final = rows();
         await attempt(control.close);

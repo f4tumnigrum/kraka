@@ -18,7 +18,6 @@ ipcRenderer.on("kraka:installed", (_event, record) => {
   output.dataset.installed = JSON.stringify(record);
   output.dispatchEvent(new Event("installed"));
 });
-// A project the main process routed here from `kraka open`. Acceptance is the acknowledgement.
 ipcRenderer.on("kraka:project-opened", (_event, opened) => {
   const output = document.querySelector("output");
   if (!output) return;

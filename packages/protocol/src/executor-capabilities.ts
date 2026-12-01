@@ -233,7 +233,6 @@ export const InstancePermissionSchema = v.variant("ceiling", [
   v.strictObject({ ceiling: v.literal("open"), selected: PermissionModeSchema }),
 ]);
 export type InstancePermission = v.InferOutput<typeof InstancePermissionSchema>;
-/** The environment selects the current snapshot for each configured executor instance. */
 export const ExecutorCapabilitiesSchema = v.strictObject({
   instanceId: ExecutorInstanceIdSchema,
   family: AdapterFamilySchema,
@@ -250,7 +249,6 @@ export const ExecutorCapabilitiesSchema = v.strictObject({
 });
 export type ExecutorCapabilities = v.InferOutput<typeof ExecutorCapabilitiesSchema>;
 
-/** A fresh snapshot includes the effective configuration. Older published snapshots may lack it. */
 export const ExecutorInstanceSnapshotSchema = v.strictObject({
   ...ExecutorCapabilitiesSchema.entries,
   permission: InstancePermissionSchema,

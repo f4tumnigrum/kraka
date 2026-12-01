@@ -70,7 +70,6 @@ function setup() {
   let session: string | null = "first",
     now = 1000;
   let reply: (r: OrdinaryReceipt["request"]) => Promise<CommandReceipt | null> = async () => null;
-  // Drive elapsed time independently of SQLite and packet delivery.
   const host = {
     state: local.state,
     random: { bytes: (n: number) => crypto.getRandomValues(new Uint8Array(n)) },

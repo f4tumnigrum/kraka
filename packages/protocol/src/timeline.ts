@@ -35,7 +35,6 @@ const assignment = v.variant("kind", [
   }),
 ]);
 
-/** Adapters publish only a sanitized summary when the source event cannot be assigned to an attempt. */
 export const ExecutorSessionObservationPayloadSchema = v.strictObject({
   category: v.picklist(["turn", "content", "toolActivity", "request", "history", "other"]),
   observedAt: time,
@@ -51,7 +50,6 @@ export const ExecutorSessionObservationSchema = v.strictObject({
   createdPosition: SyncPositionSchema,
   version: ObjectVersionSchema,
 });
-/** Tool rows retain native call identity and their own creation order and object version. */
 export const ToolActivityHistoryItemSchema = v.strictObject({
   kind: v.literal("toolActivity"),
   id: TimelineItemIdSchema,

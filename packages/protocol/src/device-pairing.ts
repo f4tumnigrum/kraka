@@ -38,7 +38,6 @@ export const PairingRequestSchema = v.pipe(
 
 export type PairingRequest = v.InferOutput<typeof PairingRequestSchema>;
 
-/** The environment shows this same summary to the owner and the applicant before approval. */
 export const PairingPendingSchema = v.strictObject({
   kind: v.literal("pairing.pending"),
   inviteId: PairingInviteIdSchema,

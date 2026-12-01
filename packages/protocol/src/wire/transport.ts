@@ -82,7 +82,6 @@ const dataStreamId = v.pipe(v.number(), v.safeInteger(), v.minValue(1), v.maxVal
 const anyStreamId = v.pipe(v.number(), v.safeInteger(), v.minValue(0), v.maxValue(2_147_483_647));
 export const MAX_FRAME_PAYLOAD_BYTES = TRANSPORT_LIMITS.maxDataChunkBytes;
 
-/** The client compares identity.id with the locally stored environment identity before authenticating. */
 export const ServerHelloSchema = v.pipe(
   v.strictObject({
     kind: v.literal("server.hello"),
@@ -101,7 +100,6 @@ export const ServerHelloSchema = v.pipe(
 );
 export type ServerHello = v.InferOutput<typeof ServerHelloSchema>;
 
-/** Expected principal and signer come from the local registration. The version and feature set are negotiated on this connection. */
 export type AuthorizationExpectation = Pick<
   v.InferOutput<typeof SessionAuthorizedSchema>,
   "principal" | "signer" | "protocolVersion" | "features"
@@ -338,7 +336,6 @@ export const HistoryPageSchema = v.strictObject({
 });
 export type HistoryPage = v.InferOutput<typeof HistoryPageSchema>;
 
-/** A page is staged independently. Only a subsequently installed, sealed batch advances the cursor. */
 export function readSubscriptionPage(
   raw: unknown,
   installed: v.InferOutput<typeof SyncCursorSchema> | null,
@@ -349,7 +346,6 @@ export function readSubscriptionPage(
     : { kind: "gap" as const, installed };
 }
 
-/** The following WebSocket binary payload is exactly byteLength raw bytes. */
 export const ContentChunkHeaderSchema = v.pipe(
   v.strictObject({
     kind: v.literal("content.chunk"),
@@ -443,7 +439,6 @@ export function isValidFlowWindow(window: FlowWindow): boolean {
   return window.consumedBytes <= window.limitBytes;
 }
 
-/** Called after parsing the JSON frame header; only binary content frames carry a separate payload. */
 export function readBinaryContent(
   header: TransportFrameHeader,
   payload: Uint8Array,

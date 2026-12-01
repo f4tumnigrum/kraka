@@ -116,7 +116,6 @@ export class AccessStore implements PairingStore {
     this.target = { kind: "environment", environmentId: identity.id };
   }
   visibilityGeneration(principal: PrincipalId) {
-    // Revocations carry the grant ID. The original grant keeps its recipient in the audit log.
     const change = this.db
       .query<{ revision: string }, [string, string]>(`
       SELECT CAST(COALESCE(MAX(rowid),0) AS TEXT) AS revision FROM changes
@@ -633,7 +632,6 @@ export class AccessStore implements PairingStore {
             payload: request.payload,
             target,
           });
-          // Lists always re-read live authority and contents, even when an old command is retried.
           const query = request.method.includes(".list") || read;
           const old = this.receipt(request.commandId, principal.id, intent);
           if (old && !query) return old;
@@ -672,7 +670,6 @@ export class AccessStore implements PairingStore {
         const row = this.db
           .query<StoredInvite, [string]>("SELECT body FROM grants WHERE id=?")
           .get(r.payload.grantId);
-        // The original target survives revocation in the grant history.
         const first = row
           ? null
           : this.db

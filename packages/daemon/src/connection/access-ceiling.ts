@@ -11,14 +11,6 @@ import type {
   PrincipalId,
 } from "@kraka/protocol";
 
-/**
- * A principal's ceiling on a project or thread of this environment.
- *
- * The access store keeps its own list of projects and threads, learns each one the first time
- * it is recorded there, and its own lookup throws for one it has not learned. This records the
- * target from the environment store first, so a project or thread that no connection has asked
- * about yet gets the same answer as any other. Null means no permission, or no such target here.
- */
 export function ceilingOn(
   access: AccessStore,
   store: EnvironmentStore,

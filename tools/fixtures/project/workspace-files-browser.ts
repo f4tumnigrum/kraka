@@ -3,7 +3,6 @@ import * as v from "valibot";
 import { overwriteBase, workspaceFiles } from "@kraka/client-runtime";
 import { connectPage, type FixtureCredentials } from "../browser/page-client";
 
-/** One signed browser session whose every file request goes through the shared client runtime. */
 async function connect(input: FixtureCredentials) {
   const client = await connectPage(input);
   const files = workspaceFiles({

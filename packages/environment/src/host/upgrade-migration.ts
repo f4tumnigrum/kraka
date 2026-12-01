@@ -8,7 +8,6 @@ import {
   type UpgradeState,
 } from "./upgrade-state";
 
-/** Carries out one planned migration step: its rows, the header and the format marker in one transaction. */
 export async function applyMigrationTransaction(
   db: Database,
   writer: DirectoryWriter,

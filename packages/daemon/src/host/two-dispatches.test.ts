@@ -25,7 +25,6 @@ import {
 import { startWriter } from "./writer-host";
 
 const limit = 60_000;
-/** A writer that can start threads without an executor instance, as the first-send fixtures do. */
 function replayWriter() {
   const recording = parseReplayRecording(
     readFileSync(
@@ -42,7 +41,6 @@ function replayWriter() {
 const id = () => crypto.randomUUID();
 const content = { text: "x", references: [], attachments: [] };
 type Receipt = CommandReceipt | { kind: "closed"; code: number };
-/** What one side of a row has to work with: its own project, thread and filed round. */
 type Side = {
   path: "local" | "device";
   environmentId: string;
@@ -55,18 +53,10 @@ type Side = {
   send(method: string, payload: unknown): Promise<Receipt>;
 };
 type Seen = { rows?: Record<string, number>; dispatch?: boolean; sends?: string[] };
-/**
- * One method the command socket takes. `answer`, `rows`, `dispatch` and `sends` are what the
- * command socket does with the request. `device` lists only where the same request, sent by an
- * owner's device over a thread socket, does something else: more rows, a dispatch or none, other
- * messages. The receipts of the two must be equal in every field, and no row says otherwise.
- */
 type Row = Seen & {
   method: string;
-  /** The protocol minor both requests carry. The command socket takes 2 for settings and 1 otherwise. */
   minor?: number;
   payload(side: Side): unknown;
-  /** The receipt's kind, and the kind of its result or failure. */
   answer: string;
   device?: Seen;
 };
@@ -350,9 +340,7 @@ const rows: Row[] = [
   },
 ];
 
-/** One writer with both ways in, and a project, a thread and a filed round for each way. */
 type Seeded = Omit<Side, "send">;
-/** What a second writer needs to start on the state a first one left behind. */
 type Left = { state: ReturnType<typeof localOwnerState>; seeded: Record<Side["path"], Seeded> };
 async function pair(minor: number, left?: Left) {
   const state = left?.state ?? localOwnerState();
@@ -366,7 +354,6 @@ async function pair(minor: number, left?: Left) {
       opened(opened) {
         store = opened;
       },
-      // Dispatch is recorded and held, so a row sees that it was asked for and nothing it does.
       beforeDispatch(thread) {
         dispatched.push(thread);
         const gate = Promise.withResolvers<void>();
@@ -424,8 +411,6 @@ async function pair(minor: number, left?: Left) {
     [{ ...seeded.local, send: (m, p) => local.send(m, p, minor) }, { others: local.others }],
     [{ ...seeded.device, send: (m, p) => device.send(m, p) }, { others: device.others }],
   ];
-  // Row counts of every table in the environment's database and in the access database. The
-  // search index is left out: it is filled in the background and counts whatever was seeded.
   const databases = [
     ["", db],
     ["access.", access.host.store.db],
@@ -451,11 +436,9 @@ async function pair(minor: number, left?: Left) {
     store,
     counts,
     dispatched,
-    /** Lets every dispatch that was asked for so far run. */
     dispatch() {
       for (const gate of held.splice(0)) gate.resolve();
     },
-    /** Stops the writer. With `keep`, its state stays for a second writer to start on. */
     async close(keep = false): Promise<Left> {
       local.close();
       device.close();
@@ -475,7 +458,6 @@ async function pair(minor: number, left?: Left) {
   };
 }
 
-/** Replaces what differs between two runs of the same request by the name of what it is. */
 function normalized(value: unknown, names: Map<string, string>): unknown {
   if (typeof value === "string") {
     let text = value;
@@ -519,7 +501,6 @@ async function observe(row: Row) {
         dispatchedBefore = f.dispatched.length;
       socket.others.length = 0;
       const receipt = await side.send(row.method, payload);
-      // A dispatch asked for by this request starts one timer turn later.
       await turn();
       await turn();
       const after = f.counts();
@@ -543,9 +524,6 @@ async function observe(row: Row) {
   }
 }
 
-// Every method the command socket takes, one case each. The same request goes to the same
-// writer twice, once over the command socket as the local owner and once over a thread socket
-// as an owner's device, each against its own project, thread and filed round.
 for (const row of rows)
   test(
     `${row.method}: the command socket and a device connection`,
@@ -578,19 +556,11 @@ for (const row of rows)
     limit,
   );
 
-// writer-host.ts lists what the command socket parses: fourteen methods of its own, the five
-// reads of input-reads.ts and the eight input commands of the environment. A method outside
-// that list closes the socket with 1007, as a malformed payload does, so the list is checked by
-// reading it and the count is held here.
 test("the cases are the twenty-seven methods the command socket takes, each once", () => {
   expect(new Set(rows.map((row) => row.method)).size).toBe(27);
   expect(rows).toHaveLength(27);
 }, 5000);
 
-// A writer that restarts holds a queue whose head a person filed, and every input behind it.
-// Each side queues a second input, the writer restarts, and each side cancels its first.
-// Recorded: what the cancel answers, whether it asks for a dispatch, and where the second input
-// stands before the cancel, after it, and after every dispatch asked for has run.
 test(
   "cancelling a held queue head after a restart, over the command socket and a device connection",
   async () => {
@@ -623,7 +593,6 @@ test(
         await turn();
         const dispatchAsked = restarted.dispatched.length > asked;
         const after = [phase(side.roundId), phase(second[side.path])];
-        // Whatever was asked for runs now, and the queue is read once more when it has.
         restarted.dispatch();
         for (let wait = 0; wait < 5; wait++) await turn();
         seen[side.path] = {
@@ -652,8 +621,6 @@ test(
   limit,
 );
 
-// The same cancel without a restart: both inputs are eligible, and the dispatch the second input
-// asked for is still waiting to start when the first is cancelled.
 test(
   "cancelling an eligible queue head while its dispatch waits, over both",
   async () => {
@@ -692,8 +659,6 @@ test(
           secondLeftTheQueue: phase(second) !== "filed eligible",
         };
       }
-      // The dispatch the second input asked for was still waiting, so the cancel asks for none
-      // on either side, and that one dispatch takes the second input when it runs.
       const moved = {
         before: ["filed eligible", "filed eligible"],
         answer: "accepted queueUpdated",

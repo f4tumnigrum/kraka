@@ -7,11 +7,9 @@ const control = v.variant("action", [
   v.object({ action: v.literal("holdResult"), step: v.string() }),
   v.object({ action: v.literal("advanceClock"), by: v.number() }),
 ]);
-/** A tool writer whose publication steps the test watches, holds and moves in time. */
 export const forgePublicationWriter: ToolWriterScenario = ({ publish }) => {
   let store: EnvironmentStore | undefined;
   let now = Date.now();
-  // A worker that reaches an armed step waits here before it saves the result it received.
   const armed = new Set<string>();
   const barrier = Promise.withResolvers<void>();
   return {

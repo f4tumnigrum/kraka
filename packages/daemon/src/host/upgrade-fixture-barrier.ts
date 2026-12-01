@@ -3,9 +3,6 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import * as v from "valibot";
 
-// The controller listens on a socket inside the private state directory. Windows runs the service
-// under another account, which the default pipe ACL lets read but not write, so there the
-// controller listens on a loopback port and the token from this private file identifies the peer.
 const configSchema = v.strictObject({
   pipePath: v.optional(v.pipe(v.string(), v.minLength(1))),
   port: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(65535))),

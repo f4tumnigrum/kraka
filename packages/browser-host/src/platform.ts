@@ -23,7 +23,6 @@ export const DEVICE_DATABASE = {
   keys: "keys",
   privateKeyPath: ["environmentId", "keyId"],
 } as const;
-/** Store only a nonextractable private ECDSA P-256 signing handle. Discovery checks its algorithm, usages and a local sign/verify challenge against the recorded public point. */
 export type BrowserKeyRecord = {
   environmentId: EnvironmentId;
   keyId: DeviceKeyId;
@@ -36,7 +35,6 @@ export type BrowserKeyRecord = {
 export interface BrowserCredentials extends DeviceCredentialProvider {
   readonly origin: string;
   readonly environmentId: EnvironmentId;
-  /** Atomically store the pending application and the matching private handle staged by createDeviceKey. */
   begin(
     pending: PendingRegistration,
   ): Promise<"stored" | "unchanged" | "conflict" | "commitFailed">;
@@ -55,7 +53,6 @@ export type { BrowserSocketFactory, SocketEvent } from "./control-socket";
 export interface BrowserPlatform {
   page(): { origin: string; secureContext: boolean; subtleAvailable: boolean };
   verify(publicKey: string, bytes: Uint8Array, signature: Uint8Array): Promise<boolean>;
-  /** Origin-scoped IndexedDB byte records, committed atomically. CryptoKeys use the credentials database. */
   readonly state: LocalStateStore;
   readonly credentials: BrowserCredentials;
   readonly pins: IdentityPinStore;

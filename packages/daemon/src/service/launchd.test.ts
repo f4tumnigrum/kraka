@@ -8,7 +8,6 @@ test.skipIf(process.platform !== "darwin")(
   async () => {
     const dir = await mkdtemp(join(tmpdir(), "kraka-launchd-"));
     try {
-      // Model a manager which accepts bootout immediately and finishes on its second readback.
       await writeFile(
         join(dir, "launchctl"),
         `#!/bin/sh

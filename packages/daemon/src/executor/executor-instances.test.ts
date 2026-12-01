@@ -26,7 +26,6 @@ import { ExecutorInstances } from "./executor-instances";
 const instanceId = v.parse(ExecutorInstanceIdSchema, "shared");
 const owner = v.parse(PrincipalIdSchema, "owner");
 
-/** One instance of a family that records the directory of every probe it is asked for. */
 async function instancesFixture(
   run: (f: {
     instances: ExecutorInstances;
@@ -137,14 +136,11 @@ test(
       if (!first || !second) throw Error("Expected both probes");
       expect([first.cwd, second.cwd]).toEqual([one, two]);
       expect(f.probed).toEqual([one, two]);
-      // Probing the second directory left the first one's result current, and the other way round.
       expect(f.instances.current(instanceId, owner, one)).toBe(first);
       expect(f.instances.current(instanceId, owner, two)).toBe(second);
-      // Each is reused as long as it lasts: neither directory is probed again.
       expect(await f.lookup(one)).toBe(first);
       expect(await f.lookup(two)).toBe(second);
       expect(f.probed).toEqual([one, two]);
-      // What is asked of the instance itself reads the most recent result.
       expect(f.instances.verified(instanceId)).toBe(second);
     }),
   60000,
@@ -177,7 +173,6 @@ test(
         { state: "no", verifiedAt: Date.now() },
         "signed out",
       );
-      // The account belongs to the instance: the other directory is probed again when needed.
       expect(f.instances.current(instanceId, owner, one)).toBeNull();
       expect(f.instances.current(instanceId, owner, two)?.probe.authenticationReason).toBe(
         "signed out",
@@ -216,7 +211,6 @@ test("F4 F5 a refresh publishes the session policy for ACP and OpenCode, and the
       await site.close();
     }
   }
-  // The scripted declaration states one mode, enforced by the adapter, effective at once.
   const policy = { supportedModes: ["ask"], enforcement: "adapter" };
   expect(published).toEqual({
     acp: { sessionPolicy: policy, permissionChange: null },

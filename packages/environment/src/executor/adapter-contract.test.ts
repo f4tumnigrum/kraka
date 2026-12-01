@@ -124,7 +124,6 @@ test("a fresh permission snapshot binds a supported selection and ceiling to the
   ).toBe(false);
 });
 
-// The compiler checks the same calls an unopened instance's service controller makes.
 async function listBeforeOpen(
   driver: ProviderAdapter<"replay", object>,
   instance: AdapterInstance<"replay">,

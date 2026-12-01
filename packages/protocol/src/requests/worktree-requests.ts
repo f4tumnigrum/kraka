@@ -59,7 +59,6 @@ export const worktreeRequestResults = [
   v.strictObject({
     kind: v.literal("worktreeStatus"),
     view: WorktreeViewSchema,
-    /** Present on inspection, cancellation and cleanup results. */
     detail: v.optional(WorktreeDetailSchema),
   }),
   v.strictObject({

@@ -39,23 +39,18 @@ function signal() {
     resolve = yes;
     reject = no;
   });
-  // A late socket close after a settled attach must not surface as an unhandled rejection.
   promise.catch(() => {});
   return { promise, resolve, reject };
 }
 export type BrowserTerminalView = {
-  /** The last session the environment confirmed, with the grid the shell really has. */
   session: TerminalSession | null;
-  /** Text decoded from installed output only. Keys typed here appear when the shell's echo is installed. */
   text: string;
-  /** The next byte this device has not installed. A later attach resumes here. */
   next: TerminalOffset;
   lease: CommandId | null;
   inputs: Record<string, TerminalInputReading>;
   ended: string | null;
 };
 
-/** Watch one shell generation from this page and sign input with the device key registered for its origin. */
 export async function openBrowserTerminal(
   input: BrowserSessionInput,
   open: Pick<Attach, "threadId" | "terminalId" | "generation" | "grid"> & {
@@ -124,7 +119,6 @@ export async function openBrowserTerminal(
     if (update.kind === "state") view.session = update.session;
     else if (update.kind === "ended") view.ended = update.reason;
     else {
-      // A snapshot replaces the screen. Appending it would draw its overlap with earlier output twice.
       if (update.block.kind === "terminal.snapshot") {
         decoder = new TextDecoder();
         view.text = "";
@@ -287,7 +281,6 @@ export async function openBrowserTerminal(
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    /** Resolve at the first installed update for which `read` returns a value. */
     wait<T>(read: (current: BrowserTerminalView) => T | null | undefined | false): Promise<T> {
       return new Promise<T>((resolve) => {
         const check = () => {
@@ -307,7 +300,6 @@ export async function openBrowserTerminal(
       notify();
       return receipt;
     },
-    /** Send keys under the lease. Nothing is drawn here: the echo arrives as installed output. */
     async write(
       keys: string | Uint8Array,
       commandId: string = crypto.randomUUID(),

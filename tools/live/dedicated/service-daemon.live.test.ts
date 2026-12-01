@@ -232,7 +232,6 @@ describe.skipIf(!dir)("native service", () => {
       } finally {
         await observer.close();
       }
-      // The two pages share the phone profile. Keep the first session open through app quit.
       const second = await phone.newPage();
       try {
         const online = await phoneRead(second, service);

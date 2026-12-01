@@ -1,5 +1,4 @@
 // Live cases 1; required groups ["1."]
-// Live shell bash
 import { expect, test } from "bun:test";
 import { runCodexCase } from "../fixtures/codex/codex-resume";
 import { accepted } from "../fixtures/common/writer-fixture";
@@ -35,8 +34,6 @@ test(
       const before = await preview();
       expect(before.kind).not.toBe("reject");
 
-      // The fixture saved version 1. Renaming the instance saves version 2 and changes nothing
-      // about where its sessions live or which account runs them.
       const renamed = structuredClone(s.f.registration);
       renamed.permission = { ceiling: "ask", selected: "ask" };
       renamed.displayName = "Renamed Codex";
@@ -44,7 +41,6 @@ test(
         String(accepted((await s.f.configure("1", renamed)).receipt, "executorConfigured").version),
       ).toBe("2");
       accepted((await s.f.refresh()).receipt, "executorRefreshed");
-      // The continuation preview still offers the same plan on the same native session.
       expect((await preview()).kind).toBe(before.kind);
 
       let since = s.events.items.length;
@@ -54,7 +50,6 @@ test(
       s.action(live.handle, "finish");
       await s.updates.until((e) => e.kind === "round.ended" && e.attemptId === second.attemptId);
 
-      // The same holds for a cold resume by the next writer.
       await s.restart();
       since = s.events.items.length;
       accepted((await s.input(first.threadId, "command")).receipt, "inputScheduled");

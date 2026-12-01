@@ -34,7 +34,6 @@ import { parentAuthority } from "./child-authority";
 type Launch = Extract<SignedRequest, { method: "thread.launchChildren" }>;
 type Item = Launch["payload"]["items"][number];
 type ChildCall = Launch | Extract<SignedRequest, { method: "thread.cancelChild" }>;
-/** What a launch needs from the chosen instance. The writer resolves it from the live registry. */
 export type ChildExecutors = {
   defaultFor(project: ProjectId): ExecutorInstanceId | null | undefined;
   choose(
@@ -100,7 +99,6 @@ export function delegatedWork(options: {
         const original = children.forParent(child.taskId, parent.id);
         const round = original && readRound(store.db, original.childRoundId);
         if (!round) return fail("notFound");
-        // The task ID alone grants nothing. A child that now runs above the parent keeps running.
         const authority = parentAuthority(store, access, original);
         if (
           !store.services.delegation.within(
@@ -175,7 +173,6 @@ export function delegatedWork(options: {
       )
     )
       return fail("invalidState");
-    // The ordered plan and each child command are durable before any thread or checkout exists.
     const planned = store.services.delegation.plan(
       parent.id,
       request.commandId,
@@ -193,7 +190,6 @@ export function delegatedWork(options: {
           "SELECT intent,receipt FROM child_launches WHERE parent=? AND command=?",
         )
         .get(parent.id, item.childCommandId);
-      // A delegated child keeps the intent it was first stored with. An independent root names its mode.
       const intent = canonicalJson({
         attemptId: grant.principal.attemptId,
         item,
@@ -225,7 +221,6 @@ export function delegatedWork(options: {
             item.checkout === "isolated" ? v.parse(WorktreeIdSchema, crypto.randomUUID()) : null,
           instanceId: choice.reg.instanceId,
           model: choice.model,
-          // No delegated record bounds an independent root, so its thread carries the frozen mode.
           ...(mode === "topLevel" && { requestedMode: effectiveMode }),
           content: { text: item.instruction, references: [], attachments: [] },
         },
@@ -241,8 +236,6 @@ export function delegatedWork(options: {
       });
       let receipt: v.InferOutput<typeof ChildReceiptSchema>;
       if (first.kind === "accepted" && first.result.kind === "threadStarted" && mode === "topLevel")
-        // An independent root has a task ID for its receipt and no delegated record, so the
-        // parent cannot wait on it, cancel it, or receive its result.
         receipt = {
           kind: "accepted",
           taskId: v.parse(ChildTaskIdSchema, crypto.randomUUID()),

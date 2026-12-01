@@ -96,7 +96,6 @@ export function createAcpTransport(): AcpTransport<AcpConnection> {
           diagnostics: Buffer.alloc(0),
           reading: false,
         };
-        // Arbitrary executor stderr may contain credentials. Retain only its redacted line boundaries.
         process.stderr = (async () => {
           for await (const chunk of child.stderr) {
             const safe = Buffer.from(chunk.subarray(-stderrLimit));

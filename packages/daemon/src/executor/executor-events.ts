@@ -17,7 +17,6 @@ import {
 import { openLive } from "./executor-live";
 import { roundEnded, sessionLost } from "./executor-round-ended";
 
-/** A session observation belongs to no attempt yet. It is recorded without a root. */
 const observedSession: EventHandler<"sessionObservation"> = (dispatch, _p, event) => {
   recordAdapterActivity(dispatch.store.sync, dispatch.binding, dispatch.ids.roundId, event, null);
 };
@@ -29,7 +28,6 @@ const contextOperation: EventHandler<"contextOperation"> = (dispatch, p, event) 
   if (endpoint?.binding === binding) store.services.context.observe(p.result, endpoint);
 };
 
-/** Recorded as activity under the root known so far. Whose attempt it is, is not checked here. */
 const linkedActivity = (
   dispatch: Dispatch,
   _p: EventOf<"sessionObservationLinked" | "fileChanged">,
@@ -44,7 +42,6 @@ const linkedActivity = (
   );
 };
 
-/** Only the receipt of the attempt's input is evidence here. A steer receipt changes nothing. */
 const inputReceived: EventHandler<"deliveryReceived"> = (dispatch, p) => {
   if (p.receipt.kind === "input")
     dispatch.report({
@@ -104,10 +101,6 @@ const childChanged: EventHandler<"childChanged"> = (dispatch, p) => {
   );
 };
 
-/**
- * The attempt's root has started. Its start is recorded as evidence, the ways to reach the
- * running round are put up (stop, force stop, steer), and the session's own update goes out.
- */
 const roundStarted: EventHandler<"roundStarted"> = (dispatch, p) => {
   const { session, sessionId, ids, ticket, report, emit } = dispatch;
   dispatch.root = p.nativeRootTurnId;
@@ -143,7 +136,6 @@ const toolActivity: EventHandler<"toolActivity"> = (dispatch, p, event) => {
 
 const planChanged: EventHandler<"planChanged"> = (dispatch, p) => {
   const { roundId, attemptId } = dispatch.ids;
-  // One attempt reports one plan. Each report replaces the whole list.
   dispatch.store.services.search.commitPlan({
     threadId: dispatch.round.threadId,
     planId: attemptId,
@@ -167,10 +159,6 @@ const contentDelta: EventHandler<"contentDelta"> = (dispatch, p) => {
   });
 };
 
-/**
- * The event must be this binding's and name this attempt, and this delivery when it names one.
- * Anything else fails the dispatch.
- */
 const ofAttempt =
   <K extends EventKind>(handler: EventHandler<K>): EventHandler<K> =>
   (dispatch, payload, event) => {
@@ -183,38 +171,25 @@ const ofAttempt =
       throw foreignEvent();
     return handler(dispatch, payload, event);
   };
-/**
- * The round's todo session sees the event first. It takes the requests of the attempt and the
- * deliveries of their answers. It checks the session itself, so it comes before the attempt check.
- */
 const todoFirst =
   <K extends EventKind>(handler: EventHandler<K>): EventHandler<K> =>
   (dispatch, payload, event) =>
     dispatch.todos.event(event) ? undefined : handler(dispatch, payload, event);
-/** Accepted and without effect. */
 const unhandled = () => {};
 
-/**
- * What is done with each kind of adapter event. The type holds one handler per kind, so a kind
- * added to the adapter contract does not compile until it has an entry here.
- */
 export const eventHandlers: { readonly [K in EventKind]: EventHandler<K> } = {
-  // Recorded as it is read, ahead of its turn. See eventSource.
   sessionObservation: observedSession,
 
-  // Of the session, not of one attempt.
   sessionLost,
   contextOperation,
   sessionObservationLinked: linkedActivity,
   fileChanged: linkedActivity,
 
-  // The round's todo session takes what is its own. What it leaves is the attempt's.
   requestOpened: todoFirst(ofAttempt(unhandled)),
   requestClosed: todoFirst(ofAttempt(unhandled)),
   deliveryWritten: todoFirst(ofAttempt(unhandled)),
   deliveryReceived: todoFirst(ofAttempt(inputReceived)),
 
-  // Of this attempt.
   permissionApplied: ofAttempt(permissionApplied),
   quotaUpdated: ofAttempt(quotaUpdated),
   usageUpdated: ofAttempt(usageUpdated),
@@ -225,7 +200,6 @@ export const eventHandlers: { readonly [K in EventKind]: EventHandler<K> } = {
   planChanged: ofAttempt(planChanged),
   contentDelta: ofAttempt(contentDelta),
   roundEnded: ofAttempt(roundEnded),
-  // Names no attempt, so it is never this attempt's and always fails the dispatch.
   nativeActionCompleted: ofAttempt(unhandled),
 };
 
@@ -237,16 +211,10 @@ function handle<K extends EventKind>(
   const handler: EventHandler<K> = eventHandlers[payload.kind as K];
   return handler(dispatch, payload, event);
 }
-/** Hands one event to the handler of its kind. */
 export function handleEvent(dispatch: Dispatch, event: AdapterEventEnvelope) {
   return handle(dispatch, event.payload, event);
 }
 
-/**
- * Reads the session's events one at a time. A session observation is handled as it is read and
- * is never handed on: reading starts before the attempt's input is written, so an observation
- * that arrives during the write is recorded even when the write is then refused.
- */
 export function eventSource(dispatch: Dispatch) {
   const events = dispatch.session.events()[Symbol.asyncIterator]();
   const read = async () => {
@@ -259,13 +227,11 @@ export function eventSource(dispatch: Dispatch) {
   };
   let primed: ReturnType<typeof read> | null = null;
   return {
-    /** The next event that is not a session observation. */
     next() {
       const pending = primed ?? read();
       primed = null;
       return pending;
     },
-    /** Makes the following call of next return this read, which was started earlier. */
     prime(pending: ReturnType<typeof read>) {
       primed = pending;
     },

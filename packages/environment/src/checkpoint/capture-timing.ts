@@ -6,7 +6,6 @@ type CaptureWait = { lockWaitMs: number };
 const waits = new AsyncLocalStorage<CaptureWait>();
 const roundedMs = (ms: number) => Math.round(ms * 100) / 100;
 
-/** Times one worker request. A wait recorded inside it does not reach the capture around it. */
 export function observeCaptureGit<T>(steps: GitStep[], work: () => T): T {
   return waits.run({ lockWaitMs: 0 }, () => observeGit(steps, work));
 }

@@ -18,7 +18,6 @@ const infoSchema = v.object({
   database: v.optional(v.string()),
 });
 export type ServiceInfo = v.InferOutput<typeof infoSchema>;
-/** The database a session's history lives in, as far as the service names it. */
 export function databaseIdentity(info: ServiceInfo) {
   return info.database === undefined && info.paths.data === undefined
     ? null
@@ -92,7 +91,6 @@ export class OpenCodeService {
     if (response.status !== 200) throw Error("OpenCode service probe failed");
     return v.parse(infoSchema, await response.json());
   }
-  /** True when the service shares this machine's files and loopback listeners. */
   get local() {
     return (
       this.child !== null ||

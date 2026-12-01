@@ -1,5 +1,4 @@
 // Live cases 4; required groups ["S18.1", "S18.2", "S18.3", "S18.4"]
-// Live shell bash
 import { expect, test } from "bun:test";
 import { mkdirSync, writeFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
@@ -293,7 +292,6 @@ test(
         );
         expect((await read(bare.reader, modeQuery(bare.target))).effective.value).toBe("local");
         b.setMode("oldValue");
-        // The worktree switch's two positions are the catalog's local/worktree values.
         const clearStudio = async () => {
           const before = await read(a.owner, modeQuery(a.target));
           return accepted(
@@ -437,7 +435,6 @@ test(
       );
       await withStorage(path, async (db) => {
         const r = new SettingsRuntime(db, id, commandId);
-        // A newer authoritative view arrives before the historical receipt.
         const peer: SettingsPeer = {
           rpc: async (method, payload, cmd) => {
             if (method === "settings.write") await r.read(modeQuery(a.target));

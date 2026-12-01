@@ -45,7 +45,6 @@ import { GitStatusSubscriptions } from "./git-status-subscriptions";
 import type { SocketApplication } from "./flow-socket";
 
 type WorkspaceTarget = v.InferOutput<typeof WorkspaceTargetSchema>;
-/** What this connection implements itself. Everything else it offers comes from the registry. */
 const transportFeatures = [
   "strictSchemas",
   "signedRequests",
@@ -53,7 +52,6 @@ const transportFeatures = [
   "perStreamFlowControl",
   "binaryContentChunks",
 ] as const;
-/** What only the connection layer takes from the writer. Handlers never see these. */
 export type ConnectionTools = {
   toolHost: ExecutorToolHost;
   gitStatusCache: GitStatusCache;
@@ -169,8 +167,6 @@ export async function threadConnection(
           m.challengeId === hello.challengeId &&
           Date.now() - issued <= PAIRING_LIMITS.challengeMs
         ) {
-          // The client asked with this connection's live challenge. It gets the explicit reason,
-          // keeps no session, and closes the connection itself.
           const known = host.port.registration(m.signer);
           refused = true;
           peer.control({
@@ -398,7 +394,6 @@ export async function threadConnection(
           };
           const result = dispatch(m, {
             ...services,
-            // A device's permissions are what the access store says about each target.
             scopedTo: (check) => check,
             owner: device.principal.ownerId,
             has: (feature) => !!session?.features.includes(feature),

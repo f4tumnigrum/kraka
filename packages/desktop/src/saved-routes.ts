@@ -8,21 +8,13 @@ import { freeLoopbackPort, spawnSystemSsh } from "./ssh-process";
 type Profile = Awaited<ReturnType<typeof openDesktopProfile>>;
 type Viewer = ReturnType<typeof observeNativeThread>;
 
-/**
- * The main-process owner of one window's saved routes. It feeds a direct origin or the loopback
- * origin of an owned SSH forward into the shared route supervisor, under the same pinned identity.
- */
 export function savedRoutes(host: {
   environmentId: EnvironmentId;
   threadId: ThreadId;
   profile: Pick<Profile, "registration" | "sign" | "store" | "route" | "sshProfile">;
-  /** An SSH configuration file to use in place of the user's default one. */
   sshConfig?: string;
-  /** Private host observations: IDs, counts and sanitized diagnostics only. */
   observed(record: object): void;
-  /** The installed thread of the session that owns the window, or nothing after it changed. */
   installed(record: InstalledThread | undefined): void;
-  /** The owning session changed phase, or its read of the thread was refused. */
   changed?(): void;
 }) {
   const { environmentId, threadId, profile } = host;
@@ -54,7 +46,6 @@ export function savedRoutes(host: {
     },
     settled: (result) => host.observed({ ...result, deviceSignatures }),
     view(route, events, forward) {
-      // A dial can fail inside the constructor, before the session exists.
       const own: { viewer?: Viewer } = {};
       own.viewer = observeNativeThread({
         route,
@@ -77,14 +68,12 @@ export function savedRoutes(host: {
           if (viewer === own.viewer) host.changed?.();
         },
         diagnostic: events.diagnostic,
-        // The forward reports how SSH ended a connection that never produced a hello.
         ...(forward && { transport: () => forward.watch() }),
       });
       return own.viewer;
     },
   });
   return {
-    /** Connect a saved route of this environment. The target comes from the saved record only. */
     connect: (routeId: RouteId) => routes.connect(routeId),
     viewer: () => viewer,
     state: routes.state,
@@ -92,7 +81,6 @@ export function savedRoutes(host: {
       viewer?.foreground();
       routes.foreground();
     },
-    /** Stops sessions and owned SSH children. It never asks a daemon to stop. */
     close: () => routes.close(),
   };
 }

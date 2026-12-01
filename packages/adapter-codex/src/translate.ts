@@ -28,11 +28,8 @@ export type CodexTurnState = {
   finals: ReadonlySet<string>;
   tools: ReadonlySet<string>;
   terminal: { observedAt: number | null; outcome: RoundEnd } | null;
-  /** Reasoning items whose published summary has started. Their raw text is then not shown twice. */
   summaries?: ReadonlySet<string>;
-  /** The last plan as received, so a repeated notification is not a second replacement. */
   plan?: string;
-  /** Native child threads named by this root, with the child root once that thread proves one. */
   children?: ReadonlyMap<string, { root: NativeRootTurnId | null; state: ChildState | null }>;
 };
 type ChildState = Extract<AdapterEventPayload, { kind: "childChanged" }>["state"];
@@ -53,10 +50,8 @@ export function translateCodexFrame(
   const { attemptId, root } = state;
   const child = state.children?.get(frame.threadId);
   if (child && "turn" in frame && frame.threadId !== state.sessionId && !state.ended) {
-    // A child is registered by its own thread's root. The parent's tool item alone proves no root.
     const { turn } = frame;
     const started = frame.method === "turn/started" || turn.status === "inProgress";
-    // A repeated start of the same root says nothing new.
     if (started && child.root !== null) return { state, events, lookup };
     const reported: ChildState = started
       ? "started"
@@ -180,7 +175,6 @@ export function translateCodexFrame(
         events.push({ kind: "planChanged", attemptId, items });
       }
     } else if (frame.method === "item/reasoning/summaryPartAdded") {
-      // Parts keep their order. A later part starts a new paragraph of the same item.
       if (frame.summaryIndex > 0 && !state.finals.has(frame.itemId))
         events.push({
           kind: "contentDelta",
@@ -258,7 +252,6 @@ export function translateCodexFrame(
         frame.method === "item/completed" &&
         !state.finals.has(item.id)
       ) {
-        // The published summary is shown when there is one. Reasoning that was not published is not made up.
         const parts = item.summary?.length ? item.summary : (item.content ?? []);
         if (parts.length) {
           next = { ...state, finals: new Set(state.finals).add(item.id) };
@@ -279,7 +272,6 @@ export function translateCodexFrame(
         for (const thread of threads)
           if (thread !== state.sessionId && !children.has(thread))
             children.set(thread, { root: null, state: null });
-        // Activity the parent reports for a child whose root is already known moves it on.
         const agent = item.type === "subAgentActivity" ? item.agentThreadId : null;
         const working = agent === null ? undefined : children.get(agent);
         if (agent !== null && working?.root && working.state === "started") {
@@ -295,7 +287,6 @@ export function translateCodexFrame(
           });
           next = { ...state, children };
         } else if (children.size !== (state.children?.size ?? 0)) next = { ...state, children };
-        // Without a child root the call is still shown as the tool activity it is.
         const start = frame.method === "item/started",
           tools = new Set(next.tools);
         if (start !== tools.has(item.id)) {
@@ -383,7 +374,6 @@ export type CompactionEvidence = {
 export type CompactionOutcome =
   | { kind: "isolated" | "pending" | "completed" | "unknown" }
   | { kind: "failed"; reason: string };
-/** A compact settles on the completed item and the end of the turn that carried it, never on one alone. */
 export function observeCompaction(e: CompactionEvidence): CompactionOutcome {
   const { issued, observed } = e.binding;
   if (issued.nativeSessionId !== observed.nativeSessionId || issued.epoch !== observed.epoch)
@@ -399,7 +389,6 @@ export type CompactionWatch = Omit<CompactionEvidence, "binding"> & {
   binding: CompactionBinding;
   summary: string | null;
   firstKeptEntryId: string | null;
-  /** Ends seen before the compaction item named its turn. */
   turnEnds: readonly { id: NativeRootTurnId; status: TurnEnd }[];
 };
 export function compactionWatch(binding: CompactionBinding, deliveryId: DeliveryId) {
@@ -416,7 +405,6 @@ export function compactionWatch(binding: CompactionBinding, deliveryId: Delivery
   };
   return watch;
 }
-/** Pair maintenance frames with one compact delivery. The business root and foreign bindings never match. */
 export function translateCompactionFrame(
   frame: CodexNativeFrame,
   watch: CompactionWatch,
@@ -488,7 +476,6 @@ export function translateCompactionFrame(
 }
 export type NativeTurnRow = { id: NativeRootTurnId; status: string };
 type Refusal = { kind: "refused"; reason: "ambiguous" | "active" | "mismatch" };
-/** `thread/fork.lastTurnId` keeps the selected ended turn in the child. */
 export function forkBoundary(
   history: readonly NativeTurnRow[],
   target: NativeRootTurnId,
@@ -502,7 +489,6 @@ export function forkBoundary(
   if (history[at]?.status === "inProgress") return { kind: "refused", reason: "active" };
   return { kind: "fork", lastTurnId: target, kept: at + 1 };
 }
-/** `thread/revert.beforeTurnId` names the first turn to remove. Inherited turns before the host's own roots stay. */
 export function revertBoundary(
   history: readonly NativeTurnRow[],
   expected: readonly NativeRootTurnId[],
@@ -539,11 +525,8 @@ export function revertBoundary(
   return { kind: "revert", beforeTurnId: first, remaining };
 }
 export type CodexPolicyState = {
-  /** The mode new approval requests are issued under. */
   effective: string;
-  /** A selected mode waiting for the next turn. */
   queued: string | null;
-  /** Each issued request keeps the mode it was opened with. */
   requests: ReadonlyMap<string, string>;
 };
 export const codexPolicy = (mode: string): CodexPolicyState => ({
@@ -556,7 +539,6 @@ export function policyRequestIssued(state: CodexPolicyState, requestId: string):
     ? state
     : { ...state, requests: new Map(state.requests).set(requestId, state.effective) };
 }
-/** Ordinary policy and sandbox changes wait for the next turn. Only a verified reviewer update reaches later steps. */
 export function policySelected(
   state: CodexPolicyState,
   selected: string,

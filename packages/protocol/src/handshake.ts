@@ -55,7 +55,6 @@ export const ProtocolFeatureSetSchema = v.pipe(
   v.maxLength(PROTOCOL_FEATURES.length),
 );
 
-/** Keys identify a registered device or a signer dedicated to one executor invocation. */
 export const RequestSignerSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("device"), deviceId: DeviceIdSchema, keyId: DeviceKeyIdSchema }),
   v.strictObject({
@@ -65,7 +64,6 @@ export const RequestSignerSchema = v.variant("kind", [
   }),
 ]);
 
-/** The signer signs canonical UTF-8 JSON of all fields except signature. */
 export const ClientAuthenticationSchema = v.pipe(
   v.strictObject({
     kind: v.literal("client.authenticate"),

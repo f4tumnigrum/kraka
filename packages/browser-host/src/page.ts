@@ -33,7 +33,6 @@ export let pageThread: Awaited<ReturnType<typeof openBrowserThread>> | undefined
 export let pageTerminal: Awaited<ReturnType<typeof openBrowserTerminal>> | undefined;
 export let pagePairing: PairingPending | undefined;
 export let pageSession: SessionHandle | undefined;
-/** How the last opened link resolved on this device. It follows the session and the installation. */
 export let pageLink: ThreadLinkOutcome | undefined;
 const linkStatus: Record<ThreadLinkOutcome["kind"], string> = {
   malformed: "Link is not a thread address",
@@ -212,7 +211,6 @@ export async function startBrowserPage(main: HTMLElement) {
     editing = Promise.resolve();
   const link = document.createElement("p");
   link.id = "link";
-  /** The link this page follows, or nothing after the user opened a thread by its ID. */
   let followed: { target: string; resolve(): Promise<void> } | undefined;
   function showLink(outcome: ThreadLinkOutcome) {
     pageLink = outcome;
@@ -224,10 +222,6 @@ export async function startBrowserPage(main: HTMLElement) {
     if (!link.isConnected) main.append(link);
     link.dispatchEvent(new CustomEvent("kraka-link", { bubbles: true, detail: outcome }));
   }
-  /**
-   * Open an application link given as data, or the fragment of the HTTPS companion address. The
-   * link selects an environment and a thread. The route and the rights are this device's own.
-   */
   async function openLink(raw: string) {
     const target = raw.trim();
     followed = undefined;
@@ -239,12 +233,10 @@ export async function startBrowserPage(main: HTMLElement) {
     });
     if (first.kind === "malformed") return showLink(first);
     if (first.kind === "unknownEnvironment") {
-      // The existing confirmation and pairing forms take over, with the environment filled in.
       const input = confirmHost.elements.namedItem("Environment ID");
       if (input instanceof HTMLInputElement && !input.value) input.value = first.environmentId;
       return showLink(first);
     }
-    // A saved environment reached from this origin, or nothing to dial from this page.
     const previous = identity;
     identity = undefined;
     await connect(first.environmentId);
@@ -258,7 +250,6 @@ export async function startBrowserPage(main: HTMLElement) {
     try {
       thread = await showThread(first.threadId);
     } catch {
-      // No usable registration for this environment on this device: pairing comes first.
       followed = undefined;
       return showLink({ ...first, kind: "unknownEnvironment" });
     }
@@ -412,7 +403,6 @@ export async function startBrowserPage(main: HTMLElement) {
       const draw = () => {
         if (pageTerminal !== terminal) return;
         const { session, text, lease, ended } = terminal.view();
-        // The screen shows installed output only, so a key is never drawn before the shell echoes it.
         screen.textContent = text;
         size.textContent =
           ended ??
@@ -446,7 +436,6 @@ export async function startBrowserPage(main: HTMLElement) {
   await connect().catch((error) => {
     status.value = String(error);
   });
-  // The HTTPS companion of a thread link arrives as ordinary navigation to this origin.
   const followFragment = () => {
     if (location.hash.startsWith("#thread/"))
       void openLink(location.hash).catch((error) => {

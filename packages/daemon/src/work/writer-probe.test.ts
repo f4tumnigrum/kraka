@@ -7,8 +7,6 @@ const request = { method: "input.send" } as SignedRequest;
 const receipt = { kind: "rejected" } as CommandReceipt;
 const store = {} as EnvironmentStore;
 
-// The silent form of a point is what the daemon did when the point was an optional field and
-// nobody had set it.
 test("a writer without a probe passes every point straight through", async () => {
   const probe = writerProbe();
   expect(probe.locked()).toBeUndefined();
@@ -24,7 +22,6 @@ test("a writer without a probe passes every point straight through", async () =>
   probe.beforeInputReceipt(request, receipt, () => void calls.push("deliver"));
   expect(calls).toEqual(["proceed", "deliver"]);
   expect(probe.settingReply(request as never, () => receipt)).toBe(receipt);
-  // The seven points whose absence means something stay absent.
   expect(Object.keys(probe).sort()).toEqual([
     "beforeDispatch",
     "beforeInputReceipt",

@@ -17,7 +17,6 @@ import {
 } from "./forge-publication";
 import { commandId as command } from "../shared/command-id";
 
-/** Long enough for one scan on the slowest CI host. */
 const waitMs = 120_000;
 const iso = (at: number) => new Date(at).toISOString();
 export const pullOf = (number: number): ForgePull => ({ repository, number });
@@ -44,7 +43,6 @@ type Workflow = { id: number; head: string; suite: number; attempt: number; crea
 type Comment = { id: number; login: string; user: number; body: string; at: number };
 type Call = { path: string; method: string };
 
-/** Synthetic GitHub pages for watched pull requests. Every row carries its own ID and time. */
 export function watchHub() {
   const hub = {
     origin: "",
@@ -53,15 +51,11 @@ export function watchHub() {
     workflows: [] as Workflow[],
     comments: new Map<number, Comment[]>(),
     timeline: new Map<number, object[]>(),
-    /** A job's log text, or the status its download answers with. */
     logs: new Map<number, string | number>(),
     commentPage: 100,
-    /** Attempts the platform no longer lists. */
     hiddenAttempts: new Set<number>(),
-    /** This page of the conversation answers 403. */
     brokenCommentPage: null as number | null,
     hideConflictRecords: false,
-    /** Requests whose path matches answer 429 with this reset time, in UTC milliseconds. */
     limited: null as { path: RegExp; reset: number } | null,
     pull(number: number, head: string, at: number) {
       const pull: Pull = {
@@ -80,7 +74,6 @@ export function watchHub() {
       const pull = hub.pulls.get(number);
       if (pull) pull.updated = comment.at;
     },
-    /** The platform's own dated record of the pull request entering or leaving a conflict. */
     conflict(number: number, id: number, at: number, state: "dirty" | "clean") {
       hub.timeline.set(number, [
         ...(hub.timeline.get(number) ?? []),
@@ -234,11 +227,9 @@ function open(publication: PublicationScenario, hub: ReturnType<typeof watchHub>
     hub,
     result,
     now: () => control("now"),
-    /** Moves the clock and lets both readers plan against it. Resolves once they have decided. */
     advance: (by: number) => control("advanceClock", { by }),
     setClock: (at: number) => control("setClock", { at }),
     poll: () => control("poll"),
-    /** One call through the thread's own executor tool. */
     async tool_<K extends Kind>(
       attempt: AttemptId,
       name: string,
@@ -248,7 +239,6 @@ function open(publication: PublicationScenario, hub: ReturnType<typeof watchHub>
     ) {
       return result(await tool.callTool(attempt, name, payload, id), kind);
     },
-    /** The writer finished its transaction for this generation, or discarded the read. */
     committed(generation: CommandId, since = 0, kind = "committed") {
       return tool.log.until(
         (item) => item.event === "watchCommitted" && item.id === generation && item.kind === kind,
@@ -265,7 +255,6 @@ function open(publication: PublicationScenario, hub: ReturnType<typeof watchHub>
         `the watch scheduler to decide ${kind}`,
       );
     },
-    /** Starts a watch through the tool and waits for its baseline and first read. */
     async watch(attempt: AttemptId, threadId: ThreadId, number: number) {
       const generation = command();
       const since = tool.log.items.length;
@@ -281,10 +270,6 @@ function open(publication: PublicationScenario, hub: ReturnType<typeof watchHub>
       );
       return { generation, view, since, watch: view.watch };
     },
-    /**
-     * Kills the daemon and starts it again. The new writer's clock is then set to this instant
-     * and both readers plan against it once.
-     */
     async restart(at: number) {
       const since = tool.log.items.length;
       await tool.restart(false);
@@ -292,7 +277,6 @@ function open(publication: PublicationScenario, hub: ReturnType<typeof watchHub>
       await control("poll");
       return since;
     },
-    /** Platform requests the fixture answered since this ledger position. */
     api(since: number) {
       return github.ledger.slice(since).flatMap((call) => (call.kind === "api" ? [call] : []));
     },
@@ -305,7 +289,6 @@ function open(publication: PublicationScenario, hub: ReturnType<typeof watchHub>
         return v.parse(MessageSchema, JSON.parse(row.data));
       });
     },
-    /** A round as stored, with the queue source it recovers under. */
     round(id: string) {
       return tool.read((db) => {
         const round = readRound(db, id);
@@ -326,7 +309,6 @@ function open(publication: PublicationScenario, hub: ReturnType<typeof watchHub>
           .map((row) => row.id),
       );
     },
-    /** Every wake any generation committed for this thread. */
     wakes(threadId: ThreadId) {
       return tool.read((db) =>
         db
@@ -340,7 +322,6 @@ function open(publication: PublicationScenario, hub: ReturnType<typeof watchHub>
   };
 }
 export type WatchScenario = ReturnType<typeof open>;
-/** A paired daemon with a signed tool client and synthetic pull request pages, for one case. */
 export async function watchScenario(run: (f: WatchScenario) => Promise<void>) {
   const hub = watchHub();
   await publicationScenario((publication) => run(open(publication, hub)), {

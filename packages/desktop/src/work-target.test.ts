@@ -43,7 +43,6 @@ function window(first: Fake) {
     current: () => current,
     async open(target) {
       opened.push(target);
-      // This device has a registration for E only.
       if (target.environmentId !== E) throw Error("Desktop device registration missing");
       return fake(target, "opened");
     },

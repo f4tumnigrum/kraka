@@ -1,8 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-// The one place that knows where the repository is. Scripts and fixtures used to count
-// directories up from their own location, which broke whenever one of them moved.
 function findRepositoryRoot(from: string): string {
   for (let directory = from; ; directory = dirname(directory)) {
     const manifest = join(directory, "package.json");
@@ -13,5 +11,4 @@ function findRepositoryRoot(from: string): string {
   }
 }
 
-/** The repository root, by absolute path: the directory whose package.json lists the workspaces. */
 export const repositoryRoot = findRepositoryRoot(import.meta.dir);

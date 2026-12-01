@@ -56,7 +56,6 @@ export class CaptureBarriers {
     }
   }
   readonly events = new Journal<v.InferOutput<typeof stageSchema>>();
-  /** A clear stopped before its conditional binding write. Release it by token. */
   readonly bindingCommits = new Journal<{ deliveryId: string; token: string }>();
   hold: v.InferOutput<typeof stageSchema>["stage"] | null = null;
   holdBoundary: "before" | "after" = "after";

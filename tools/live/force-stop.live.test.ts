@@ -23,7 +23,6 @@ const phase = async (client: Client, round: Started | { threadId: ThreadId; roun
   if (!rows[0]) throw Error("Missing round " + round.roundId);
   return rows[0].attempt.phase;
 };
-/** Ask for an ordinary stop, see the native interrupt arrive, and wait for the writer to publish the timeout. */
 async function unconfirmedStop(s: ForceCase, round: Started, stopCommandId: string) {
   const since = s.events.items.length;
   accepted(
@@ -70,7 +69,6 @@ test(
     runForceCase({ rate: 1, mode: "codex" }, async (s) => {
       const r = await s.start("interrupt");
       const stop = await unconfirmedStop(s, r, "stop-r");
-      // The writer waited its real 15,000 ms deadline before it published the timeout.
       expect((stop.timedOutAt ?? 0) - (stop.dispatchedAt ?? 0)).toBeGreaterThanOrEqual(15000);
       expect(stop.reachedAt).toBeNull();
       const ledger = s.ledger();
@@ -83,7 +81,6 @@ test(
         kind: "working",
         root: { id: stop.rootId },
       });
-      // A second session finds the same outstanding stop and no force operation under its ID.
       const other = await s.connect();
       expect(await readStop(other, r.threadId, "stop-r")).toEqual(stop);
       expect(
@@ -123,7 +120,6 @@ test(
       expect((await other.send("round.forceStop", target(a, "stop-a"), "force-a")).receipt).toEqual(
         refused,
       );
-      // A keeps the outcome and the end time its executor reported.
       const settled = await phase(other, a);
       expect(["closing", "finished"]).toContain(settled.kind);
       expect(settled).toMatchObject({
@@ -135,7 +131,6 @@ test(
         disposition: "alreadyEnded",
         timedOutAt: stop.timedOutAt,
       });
-      // B answers on its own process. It saw no interrupt, no signal and no force record.
       expect(s.exited(turn.handle)).toBe(false);
       expect(await phase(other, { threadId: a.threadId, roundId: b.roundId })).toMatchObject({
         kind: "working",
@@ -173,14 +168,12 @@ test(
       const view = await readForce(caller, r.threadId, "force-r");
       expect(view.dispatchedAt).toBeNumber();
       expect(view.outcome).toEqual({ kind: "shared", sharedWithThreadIds: [neighbor.threadId] });
-      // A new session meets the same intent: the first receipt and the same progress.
       const again = await s.connect();
       expect((await again.send("round.forceStop", target(r, "stop-r"), "force-r")).receipt).toEqual(
         first,
       );
       expect(await readForce(again, r.threadId, "force-r")).toEqual(view);
 
-      // The neighbor still gets a live answer from the shared process, then R does too.
       s.action(r.turn.handle, "finish " + neighbor.turn.session);
       expect(await ended(s, neighbor)).toMatchObject({ outcome: "completed" });
       expect(s.exited(r.turn.handle)).toBe(false);
@@ -208,7 +201,6 @@ test(
     runForceCase({ rate: 100, mode: "lost-reply" }, async (s) => {
       const r = await s.start("interrupt");
       const stop = await unconfirmedStop(s, r, "stop-r");
-      // The writer commits the command and drops the connection in place of the reply.
       expect(
         await settled(s.client.send("round.forceStop", target(r, "stop-r"), "force-r")),
       ).toThrow();
@@ -222,7 +214,6 @@ test(
         dispatchedAt: null,
         outcome: null,
       });
-      // The peer's socket closed with its process. The writer records the exit a moment later.
       let view = await readForce(again, r.threadId, "force-r");
       for (
         const deadline = performance.now() + 5000;
@@ -236,7 +227,6 @@ test(
         first,
       );
 
-      // One saved dispatch names the process the test saw start and exit.
       const ledger = s.ledger();
       expect(ledger.forces).toHaveLength(1);
       expect(ledger.forces[0]).toMatchObject({
@@ -247,7 +237,6 @@ test(
       expect(native.filter((name) => name === "turn/interrupt")).toHaveLength(1);
       expect(native).not.toContain("exit");
 
-      // The exit is recorded as this attempt's interruption. No native end time is invented.
       const interrupted = await phase(again, r);
       expect(interrupted).toMatchObject({
         kind: "interrupted",

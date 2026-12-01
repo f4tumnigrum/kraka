@@ -46,7 +46,6 @@ import {
 } from "./translate";
 
 export const sdkMode = { ask: "default", edits: "acceptEdits", open: "bypassPermissions" } as const;
-/** The local limit on handing a named stop to the SDK. It never changes a member's state. */
 export const namedStopDeliveryMs = 15000;
 const deadline = "Control deadline elapsed";
 export async function within<T>(work: Promise<T>, ms: number) {
@@ -85,11 +84,6 @@ type Block =
       source: { type: "base64"; media_type: (typeof images)[number]; data: string };
     };
 type Content = string | Block[];
-/**
- * The message as the CLI receives it. An image travels as its bytes and a text file as its content.
- * Any other file is named by its path, which this CLI reads on the same machine. Bytes that no
- * longer match the digest recorded at upload are not sent.
- */
 async function content(
   text: string,
   attachments: AdapterInput["attachments"],
@@ -128,7 +122,6 @@ async function content(
   return blocks;
 }
 type Binding = AdapterSessionBinding<"claude-code"> & { nativeSessionId: NativeSessionId };
-/** One slash command written for one context delivery. It stays open for late native proof. */
 type ContextWrite = {
   deliveryId: DeliveryId;
   threadId: ThreadId;
@@ -170,7 +163,6 @@ export class ClaudeCodeSessionHandle {
   private delivery: Input | null = null;
   private delivered = false;
   private readonly steered = new Map<string, DeliveryId>();
-  /** The latest cumulative estimate and round counters the CLI reported with a result. */
   private reported: {
     cost: number | null;
     counters: Readonly<Record<string, number | null>> | null;
@@ -192,7 +184,6 @@ export class ClaudeCodeSessionHandle {
     readonly executable: string,
     sdkVersion: string,
     readonly cliVersion: string,
-    /** True when this query continues a conversation the CLI saved earlier. */
     readonly resumed = false,
   ) {
     this.sdkVersion = sdkVersion;
@@ -218,7 +209,6 @@ export class ClaudeCodeSessionHandle {
       options: this.options({ abortController: this.controller, canUseTool }, true),
     });
   }
-  /** Every query of this handle starts the same executable, account, directory, model and mode. */
   private options(extra: Options, main: boolean): Options {
     const { setup, executable, binding } = this,
       mode = setup.permission.selected;
@@ -283,7 +273,6 @@ export class ClaudeCodeSessionHandle {
     this.inputWake.resolve();
     this.inputWake = Promise.withResolvers<void>();
   }
-  /** The write counts once the SDK has taken the message from the stream. */
   private async write(uuid: string, content: Content, priority?: "next" | "later") {
     this.start();
     const picked = Promise.withResolvers<boolean>();
@@ -337,7 +326,6 @@ export class ClaudeCodeSessionHandle {
     const { threadId, deliveryId } = write;
     return v.parse(ContextOperationObservationSchema, { action, threadId, deliveryId, state });
   }
-  /** A write whose native proof has not arrived can only be reported as unknown. */
   private uncertain(source: string, observedAt: number) {
     for (const [action, write] of [
       ["compact", this.compacting],
@@ -378,7 +366,6 @@ export class ClaudeCodeSessionHandle {
     this.consumed.set(source, signature);
     return true;
   }
-  /** Task, compaction and reset frames settle their own records. None of them ends the parent round. */
   private observe(frame: ClaudeSessionFrame) {
     const at = frame.observedAt;
     switch (frame.kind) {
@@ -395,7 +382,6 @@ export class ClaudeCodeSessionHandle {
       }
       case "boundary": {
         const write = this.compacting;
-        // An automatic boundary, or one that names another input, proves nothing about this delivery.
         if (!write || !frame.manual || (frame.input !== null && frame.input !== write.input))
           return;
         this.compacting = null;
@@ -435,7 +421,6 @@ export class ClaudeCodeSessionHandle {
         const write = action === "compact" ? this.compacting : action ? this.clearing : null;
         if (!action || !write || (frame.input !== null && frame.input !== write.input)) return;
         if (frame.failed === null) {
-          // The command ran. Only its boundary or reset can say what it did.
           if (write.uncertain) return;
           write.uncertain = true;
           this.publish(frame.source, [
@@ -535,9 +520,7 @@ export class ClaudeCodeSessionHandle {
         if (this.handed) this.accept(raw, observedAt);
         else this.early.push({ raw, observedAt });
       }
-    } catch {
-      // Classify termination from the owned child and the state of its pipe below.
-    }
+    } catch {}
     const code = this.child?.exitCode ?? null,
       signal = this.child?.signalCode ?? null;
     this.lose(
@@ -592,7 +575,6 @@ export class ClaudeCodeSessionHandle {
       tools: new Map(),
       tasks: emptyClaudeTasks,
     };
-    // Frames buffered before the pickup are translated against this turn.
     const pickup = this.write(command.input.id, body);
     this.state = turn;
     const written = await pickup;
@@ -622,7 +604,6 @@ export class ClaudeCodeSessionHandle {
       return rejected("unsafeToRetry");
     }
   }
-  /** Stops one running coordinator by its task and run. The parent round is never interrupted. */
   async stopChild(command: StopChild) {
     const turn = this.state,
       { childId, run } = command.request;
@@ -633,7 +614,6 @@ export class ClaudeCodeSessionHandle {
       return rejected("invalidState", "Workflow run is not running");
     const key = JSON.stringify([childId, live]),
       sent = this.namedStops.get(key);
-    // One run receives one native stop. A different delivery never resends it.
     if (sent !== undefined)
       return sent === command.deliveryId
         ? ok({ kind: "written" as const, deliveryId: sent })
@@ -667,7 +647,6 @@ export class ClaudeCodeSessionHandle {
         this[slot] = null;
         return rejected("operationRejected");
       }
-      // The SDK may still take the message. Its proof can settle this delivery later.
       if (written === "late") return rejected("unsafeToRetry");
     }
     const accepted = { kind: "accepted" as const, acceptedAt: (prior ?? write).acceptedAt };
@@ -717,7 +696,6 @@ export class ClaudeCodeSessionHandle {
       session: this.binding.nativeSessionId,
     };
   }
-  /** Copies the conversation through the end of one round. The copy must match what the source held. */
   async fork(command: Native) {
     if (this.closed || this.failure || !command.target) return rejected("invalidState");
     if (this.busy) return rejected("invalidState", "Session has active work");
@@ -745,12 +723,10 @@ export class ClaudeCodeSessionHandle {
     ]);
     return ok({ kind: "nativeBinding" as const, nativeSessionId: forked.output });
   }
-  /** Starts the saved conversation again at one entry and waits for the CLI to accept the start. */
   private async truncate(boundary: string) {
     const controller = new AbortController(),
       end = Promise.withResolvers<void>();
     const before = new Set(this.childClosures);
-    // This query takes no input. Its stream ends when the query is closed.
     const idle: AsyncIterable<SDKUserMessage> = {
       [Symbol.asyncIterator]: () => ({
         async next() {
@@ -778,7 +754,6 @@ export class ClaudeCodeSessionHandle {
       });
     }
   }
-  /** The dialogue is rewound only when the session's own history no longer holds the dropped rounds. */
   async rewind(command: Rewind) {
     if (this.closed || this.failure) return rejected("invalidState");
     if (this.busy) return rejected("invalidState", "Session has active work");
@@ -806,7 +781,6 @@ export class ClaudeCodeSessionHandle {
     if (after?.kept && after.remaining === 0) return done("succeeded");
     return done(started ? "unknown" : "failed");
   }
-  /** The CLI's own file restore. Its result says nothing about the dialogue. */
   async rewindFiles(userMessageId: string, dryRun = false) {
     if (this.closed || this.failure) return null;
     try {
@@ -834,7 +808,6 @@ export class ClaudeCodeSessionHandle {
       return rejected("unsafeToRetry");
     }
   }
-  /** Delivers a message into the running round, or behind it. The reply that lists it marks it read. */
   async steer(command: Steer) {
     const turn = this.state,
       id = command.input.id;
@@ -867,7 +840,6 @@ export class ClaudeCodeSessionHandle {
     if (written === "late") return rejected("unsafeToRetry");
     return ok({ kind: "written" as const, deliveryId: command.deliveryId });
   }
-  /** Asks the CLI for another mode. Only the mode it names in reply is reported as applied. */
   async setPermission(command: SetPermission) {
     if (this.closed || this.failure) return rejected("invalidState");
     const selected = modes.find((mode) => mode === command.selected);
@@ -884,7 +856,6 @@ export class ClaudeCodeSessionHandle {
           attemptId: this.attemptId,
           mode: actual ?? selected,
           enforcement: "native",
-          // Without the CLI's own answer, when the mode takes effect is not known.
           effectiveAt: actual ? "nextTool" : "unknown",
           toolId: null,
         },
@@ -900,7 +871,6 @@ export class ClaudeCodeSessionHandle {
     this.start();
     return (await within(this.connection.initializationResult(), 10000)).models;
   }
-  /** Already produced messages keep their model. The next round runs on the new one. */
   async changeModel(command: ChangeModel) {
     const { model } = command.request;
     if (this.closed || this.failure) return rejected("invalidState");
@@ -915,7 +885,6 @@ export class ClaudeCodeSessionHandle {
       return rejected("unsafeToRetry");
     }
   }
-  /** Only a level the model catalog offers is accepted. */
   async setModelOptions(command: ModelOptions) {
     const { options } = command.request,
       level = options.effort;
@@ -932,7 +901,6 @@ export class ClaudeCodeSessionHandle {
       return rejected("unsafeToRetry");
     }
   }
-  /** The CLI's own counters and its dollar estimate, as last reported with a result. */
   usage(scope: "round" | "session") {
     return ok({
       kind: "service" as const,

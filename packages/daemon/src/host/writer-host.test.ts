@@ -4,9 +4,6 @@ import { join } from "node:path";
 import type { EnvironmentStore } from "@kraka/environment";
 import { localWriter } from "../../testing/local-writer";
 
-// What the durable writer does at the points a fixture can watch or hold, recorded before those
-// points move from the options bag to a probe.
-
 const limit = 30_000;
 const nonce = "n".repeat(43);
 
@@ -18,7 +15,6 @@ test(
       try {
         const ask = (headers: Record<string, string>) =>
           fetch(`${f.origin}/ws?nonce=${nonce}`, { headers }).then((response) => response.status);
-        // A plain request cannot be upgraded, so an admitted one answers 400 and a refused one 403.
         expect([fixture, await ask({ Origin: f.origin })]).toEqual([fixture, fixture ? 400 : 403]);
         expect([fixture, await ask({ Origin: "http://other.example" })]).toEqual([fixture, 403]);
         expect([fixture, await ask({})]).toEqual([fixture, 400]);

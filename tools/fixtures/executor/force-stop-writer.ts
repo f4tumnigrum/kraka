@@ -4,8 +4,6 @@ import type { EnvironmentStore } from "@kraka/environment";
 import { startWriter } from "@kraka/daemon/testing";
 import { sharedChildFamily } from "./force-stop-family";
 
-// A real writer whose only changes are the ones a test asks for: a faster stop deadline,
-// a family with one shared native child, or one lost force reply.
 const [state, rate, mode] = process.argv.slice(2);
 const scale = Number(rate);
 if (!state || !(scale >= 1)) throw Error("Expected a state directory and a clock rate");

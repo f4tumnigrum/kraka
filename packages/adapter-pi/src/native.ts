@@ -77,7 +77,6 @@ const queue = v.object({
   followUp: v.array(v.string()),
 });
 const retry = v.object({ type: v.literal("auto_retry_start") });
-/** The summary a compaction wrote. Automatic and manual runs report the same shape. */
 export const compactionSchema = v.object({
   summary: v.nullable(v.string()),
   firstKeptEntryId: v.nullable(v.string()),
@@ -167,10 +166,6 @@ export type PiEvent = v.InferOutput<
   | typeof retry
   | typeof compaction
 >;
-/**
- * `fileExisted` is read by the I/O side when a `write` starts: false when the file was absent,
- * true when it is older than the Pi process. Left out when neither is proved.
- */
 export type PiNativeFrame = {
   event: PiEvent;
   position: number;

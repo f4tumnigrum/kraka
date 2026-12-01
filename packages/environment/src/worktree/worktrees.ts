@@ -19,7 +19,6 @@ import { ok, reject, unexpected, type TransitionResult } from "../store/result";
 type WorktreeSettings = {
   [K in "worktreeLocation" | "worktreeBranchNaming" | "worktreeSubmodules"]: SettingValue<K>;
 };
-/** Older claims can lack settings. Recovery uses the values frozen for this generation. */
 export type WorktreeClaim = WorktreeStatus & {
   gitChild: ProcessIdentity | null;
   settings?: WorktreeSettings | undefined;
@@ -40,7 +39,6 @@ export type CleanupDecision =
   | { kind: "remove"; head: GitObjectId | null }
   | { kind: "keep"; reason: WorktreeRetained };
 
-/** All file classes protect the checkout, including ignored files. Reinspect under the same exclusive directory lease. */
 export function inspectCleanup(observation: CleanupInspection): CleanupDecision {
   if (observation.kind === "unreadable") return { kind: "keep", reason: { kind: "uncertain" } };
   if (observation.occupied) return { kind: "keep", reason: { kind: "occupied" } };
@@ -63,7 +61,6 @@ export function inspectCleanup(observation: CleanupInspection): CleanupDecision 
   return { kind: "remove", head: observation.head };
 }
 
-/** Commit the address, immutable origin and generation before allowing the first Git writer. */
 export function reserveWorktree(
   address: WorktreeAddress,
   branch: string,
@@ -82,7 +79,6 @@ export function reserveWorktree(
     ...(settings && { settings }),
   };
 }
-/** Resolve the one setup process a cancellation may stop. Anything else leaves every process alone. */
 export function cancelTarget(
   claim: WorktreeClaim,
   running: { kind: "git" | "setup"; process: ProcessIdentity } | null,
@@ -99,7 +95,6 @@ export function cancelTarget(
     return { kind: "none", reason: "invalidState" };
   return { kind: "cancel", process: running.process };
 }
-/** Missing settings are unrecorded. A build that still needs the depth cannot assume the current value. */
 export function submodulePlan(
   claim: WorktreeClaim,
   declaresModules: boolean,
@@ -224,9 +219,6 @@ export function transitionWorktree(claim: WorktreeClaim, event: WorktreeEvent): 
   }
 }
 
-/** Owned resources have verified path, repository and generation. A partial directory is still private to this build.
- * "none" means the directory writer lease is free and no child survives. A missing PID record alone is "unknown".
- */
 export interface WorktreeObservation {
   address: WorktreeAddress;
   generation: WorktreeGeneration;
@@ -351,7 +343,6 @@ export function reconcileWorktree(
 type RebuildRef =
   | { kind: "present"; ref: string; commit: GitObjectId }
   | { kind: "missing" | "unreadable" };
-/** Pin a rebuild source once. A failed lookup does not establish that a higher-priority ref is absent. */
 export function selectRebuildOrigin(
   previousHead: GitObjectId | null,
   refs: { localBranch: RebuildRef; remoteTracking: RebuildRef; projectHead: RebuildRef },
@@ -370,7 +361,6 @@ export function selectRebuildOrigin(
   return null;
 }
 
-/** A persisted ready row can expose a usable directory only after all three observations agree. */
 export function projectWorktree(claim: WorktreeClaim, seen: WorktreeObservation): WorktreeView {
   const { environmentId, projectId, threadId, worktreeId, branch, generation, operationId, phase } =
     claim;
@@ -396,7 +386,6 @@ export function projectWorktree(claim: WorktreeClaim, seen: WorktreeObservation)
   };
 }
 
-/** The environment loads the directory record by its durable identity. Never fall back to the project path when a binding is stale. */
 export function directoryForThread(
   thread: Thread,
   project: Project,

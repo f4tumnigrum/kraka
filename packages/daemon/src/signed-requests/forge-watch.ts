@@ -25,10 +25,6 @@ export function isForgeWatchRequest(request: SignedRequest): request is ForgeWat
 }
 export const forgeWatchThread = (request: ForgeWatchRequest) =>
   request.method === "forge.history" ? request.payload.watch.threadId : request.payload.threadId;
-/**
- * One call on a thread's links or watch. The service checks the right each method needs on the
- * thread. `owner` is whose authority a new watch keeps, `author` who its messages are from.
- */
 export async function forgeWatchCall(
   store: EnvironmentStore,
   actor: LocalActor,
@@ -76,7 +72,6 @@ export async function forgeWatchCall(
     }
   }
 }
-/** A device reads with view on the thread. The service requires send for links and watches. */
 export const forgeWatch: Handler<Method> = (req, c) => {
   const { commandId } = req;
   const threadId = forgeWatchThread(req);

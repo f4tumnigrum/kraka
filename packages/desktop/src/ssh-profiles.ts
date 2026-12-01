@@ -9,7 +9,6 @@ import {
 
 export type CatalogRoute = RouteCatalog["environments"][number]["routes"][number];
 
-/** The desktop's local profile store. It sits beside the route catalog in the device state. */
 export const SSH_PROFILES_KEY = "sshProfiles";
 const StoredProfilesSchema = v.strictObject({
   formatVersion: v.literal(1),
@@ -24,10 +23,6 @@ export function writeSshProfiles(profiles: readonly SshProfile[]) {
   return new TextEncoder().encode(JSON.stringify({ formatVersion: 1, profiles }));
 }
 
-/**
- * A saved profile resolves only for its own environment. A missing reference, a profile of another
- * environment and a row whose origin is not that profile's remote loopback all resolve to nothing.
- */
 export function resolveSshProfile(
   profiles: readonly SshProfile[],
   environmentId: EnvironmentId,
@@ -50,7 +45,6 @@ export function resolveSshProfile(
   return profile;
 }
 
-/** Add or replace one SSH route and its profile. Existing rows keep their place and order. */
 export function planSshRoute(
   profiles: readonly SshProfile[],
   routes: readonly CatalogRoute[],

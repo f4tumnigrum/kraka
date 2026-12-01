@@ -32,7 +32,6 @@ const definitions = {
   "preview.act": REQUEST_METHODS.actOnPreview,
   "preview.wait": REQUEST_METHODS.waitForPreview,
 } as const;
-/** A device's receipt has to fit the content its connection will stage for one request. */
 const deviceReceiptBytes = TRANSPORT_LIMITS.maxPendingDataBytes - 8_192;
 
 type Answer = RequestResult | CommandReceipt | "unauthorized";
@@ -77,7 +76,6 @@ function actAnswer(commandId: SignedRequest["commandId"], outcome: PreviewActOut
   }
 }
 
-/** Drops trailing elements, then trailing text, until the observation fits one device receipt. */
 function fitted(observation: PreviewObservation): PreviewObservation {
   const size = (value: PreviewObservation) => Buffer.byteLength(JSON.stringify(value));
   let current = observation;
@@ -114,7 +112,6 @@ const flights = new WeakMap<
   Map<string, { intent: string; done: Promise<Answer> }>
 >();
 
-/** One run per caller and command ID. A repeat that arrives meanwhile shares its answer. */
 function once(
   store: EnvironmentStore,
   actor: string,
@@ -186,7 +183,6 @@ function perform(
           }),
         );
       case "preview.wait": {
-        // The wait's own ID is the command that asked for it, so its result names that command.
         if (request.payload.commandId !== commandId)
           return { kind: "rejected", commandId, failure: { kind: "invalidState" } };
         const outcome = await waitForPreview({ previews, payload: request.payload });
@@ -199,7 +195,6 @@ function perform(
   });
 }
 
-/** A device samples with thread.view and writes as the tab's human controller. */
 export const previewActions: Handler<ActionMethod> = (request, context) => {
   const { commandId } = request;
   const threadId = request.payload.address.threadId;
@@ -223,7 +218,6 @@ export const previewActions: Handler<ActionMethod> = (request, context) => {
     context.wake();
   };
   const command = { transaction: context.store, actor: context.principal, commandId };
-  // The target and its permissions are settled above. Only then is an earlier receipt read back.
   const prior = checkCommand(command, definition, request.payload, target, additional).receipt;
   if (prior) {
     publish(prior);
@@ -254,7 +248,6 @@ export const previewActions: Handler<ActionMethod> = (request, context) => {
         }
         return;
       }
-      // A conflicting use of an ID still in flight leaves that ID's receipt to the first request.
       if ("failure" in answer && answer.failure.kind === "idConflict") {
         publish(answer);
         return;
@@ -266,7 +259,6 @@ export const previewActions: Handler<ActionMethod> = (request, context) => {
     .catch(() => context.failed(commandId));
 };
 
-/** The attempt's executor samples and writes through its tool grant, as the tab's executor controller. */
 export async function executorPreviewAction(
   store: EnvironmentStore,
   grant: ExecutorToolGrant,

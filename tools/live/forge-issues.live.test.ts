@@ -35,7 +35,6 @@ const beta = (issues: PeerIssue[]): PeerRepository => ({
   permissions: { pull: true, push: true, admin: true },
   issues,
 });
-/** No request changed the platform, and nothing the device or the log saw carries the login. */
 function afterClose(f: IssueScenario) {
   expect(f.mutations()).toEqual([]);
   expect(f.disclosed().includes(forgeAccount.credential)).toBe(false);
@@ -99,7 +98,6 @@ test("1. Partial list keeps the readable project and names the failed one (J-4.1
     expect(first.errors).toEqual([]);
     expect(first.nextCursors.map((source) => source.projectId)).toEqual([a]);
 
-    // Only B's response changes. A fresh command still returns A and names B's failure.
     const second = repositories[1];
     if (!second) throw Error("Missing repository");
     second.failure = 503;
@@ -147,7 +145,6 @@ test("2. Foreign issue is readable through another project and stays read-only (
     repositories,
     async (f) => {
       expect(f.projectB).toBeNull();
-      // A listing through project A names the repository the project is bound to.
       const { page } = await f.request(
         "forge.issues.search",
         { projects: [f.projectA], state: "all", assignee: null, text: null, cursors: [] },
@@ -191,8 +188,6 @@ test("2. Foreign issue is readable through another project and stays read-only (
       expect(detail.writable).toBe(false);
       expect(detail.readOnly).toBe("crossRepository");
 
-      // The production write check runs here with an actor that grants everything, so only the
-      // repository binding can refuse. It refuses before it dispatches.
       let dispatched = 0;
       const verdict = await guardIssueWrite(
         {
@@ -250,14 +245,12 @@ test(
         current: { kind: "issue", issue: { key: issue, state: { category: "open" } } },
       });
 
-      // The same tracker, host, repository and number under a fresh command is the same link.
       expect(await link(f, threadId)).toEqual(first);
       expect((await threadIssues(f, threadId)).links.map((entry) => entry.link)).toEqual([first]);
       const reverse = await issueThreads(f);
       expect(reverse.links.map((entry) => entry.link)).toEqual([first]);
       expect(reverse.links[0]?.thread.id).toBe(threadId);
 
-      // From the issue's side: the lookup names the thread to unlink, then to link again.
       const seen = reverse.links[0]?.link;
       if (!seen) throw Error("Missing reverse link");
       const target = { threadId: seen.threadId, issue: seen.issue };
@@ -268,7 +261,6 @@ test(
       expect(again.linkedAt).toBeGreaterThanOrEqual(first.linkedAt);
       expect((await issueThreads(f)).links.map((entry) => entry.link)).toEqual([again]);
 
-      // From the thread's side: its own list names the issue to unlink.
       const held = (await threadIssues(f, threadId)).links[0]?.link;
       if (!held) throw Error("Missing thread link");
       expect(held).toEqual(again);

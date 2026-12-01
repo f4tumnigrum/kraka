@@ -10,16 +10,6 @@ import { readThread, type EnvironmentStore } from "../store/store";
 import { threadDirectory } from "../worktree/thread-directory";
 import { readManaged } from "../worktree/worktree-storage";
 
-/**
- * Saves the round with a new phase, in one transaction with its journal entry, and returns the
- * round as saved. The whole round is saved, not the phase alone, so a caller may change other
- * fields of it in the same step.
- *
- * A round that would become eligible for dispatch is held instead while its thread's worktree
- * is not prepared or its directory is gone. With the round go the rows that follow its phase:
- * its capture intent ends with a terminal phase, its place in the ready list with any phase but
- * eligible, and its delivery is pending exactly while the round can still run.
- */
 export function setRoundPhase(
   store: Pick<EnvironmentStore, "db" | "sync" | "writer">,
   round: Round,

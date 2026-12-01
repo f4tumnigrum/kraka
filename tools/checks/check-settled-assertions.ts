@@ -2,16 +2,6 @@ import { resolve } from "node:path";
 import { closing, codeOnly, processTestFiles } from "./check-test-timeouts";
 import { repositoryRoot } from "../fixtures/shared/repository";
 
-// In a test file that starts a process, `expect(promise).rejects` and `.resolves` are not allowed.
-// Bun settles them on a nested event loop inside the assertion, and on Windows that loop receives
-// no data from child process pipes. Wait first: `expect(await settled(promise)).toThrow(...)`.
-//
-// The files checked are the ones check-test-timeouts checks (processTestFiles): the live suites,
-// and every test whose imports reach a file that starts a process. That set follows the import
-// graph on purpose. A test that starts nothing itself leaves it when its imports stop reaching
-// such a file, and fewer checked files after imports were moved is not a step back. The top of
-// check-test-timeouts.ts says how a file that starts a process is recognized.
-
 export type Unsettled = { line: number; kind: "rejects" | "resolves" };
 
 export function findUnsettled(source: string): Unsettled[] {

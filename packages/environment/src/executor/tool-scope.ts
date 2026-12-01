@@ -15,14 +15,12 @@ export type ParentToolScope = {
   attemptId: AttemptId;
   instanceId: ExecutorInstanceId;
   principalId: PrincipalId;
-  /** Resolve the intersection of parent, selected instance and target ceilings before dispatch. */
   childModeCeiling?: (
     item: Extract<SignedRequest, { method: "thread.launchChildren" }>["payload"]["items"][number],
   ) => PermissionMode | null;
   projects: ReadonlyMap<ProjectId, ReadonlySet<"shared" | "isolated">>;
 };
 const modeLevel = { ask: 0, edits: 1, open: 2 } satisfies Record<PermissionMode, number>;
-/** Resolve the active scope on the host after method and grant checks. The parent's permission does not grant general access to any child project. */
 export function permitsChildLaunch(
   active: ParentToolScope | null,
   principal: ExecutorPrincipal,

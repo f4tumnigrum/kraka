@@ -133,7 +133,6 @@ function projectTarget(project: Project) {
     projectId: project.id,
   };
 }
-/** The settings address of a new claim. The checkout context is the selected source, if any. */
 function newWorkAddress(project: Project, source: WorktreeSource | null) {
   const target = projectTarget(project);
   return {
@@ -143,7 +142,6 @@ function newWorkAddress(project: Project, source: WorktreeSource | null) {
       : null,
   };
 }
-/** Record the source checkout for the next thread.start of this worktree ID. Nothing is claimed yet. */
 export function selectWorktreeSource(ctx: CommandContext, payload: PrepareFromCheckout) {
   return recordCommand(
     ctx,
@@ -177,7 +175,6 @@ export function selectWorktreeSource(ctx: CommandContext, payload: PrepareFromCh
         return reject(ctx.commandId, "notFound");
       if (from.directory.binding.generation !== source.generation)
         return reject(ctx.commandId, "idConflict");
-      // The same verified directory the settings reader uses must be usable now.
       if (
         !settingsSnapshot(ctx.transaction, newWorkAddress(project, source)) ||
         (baseRef !== null && !selectedCommit(root.realPath, baseRef)) ||
@@ -223,7 +220,6 @@ export function acceptIsolatedStart({
   const root = registeredRoot(db, project);
   if (!root) return null;
   const existing = readManaged(db, worktreeId);
-  // Naming an existing checkout shares it. The claim stays with the thread that created it.
   if (existing)
     return existing.claim.projectId === project.id &&
       existing.claim.environmentId === project.environmentId &&
@@ -258,13 +254,11 @@ export function acceptIsolatedStart({
   };
   let work = resolve(settingsSnapshot(transaction, address));
   if (!work) return null;
-  // The source declaration is a file. Reading it again commits the import the claim was resolved from.
   const current = settingsSnapshot(transaction, address);
   if (current?.version !== work.snapshotVersion) work = resolve(current);
   if (!work) return null;
   const common = commonDirectory(root.realPath);
   const location = work.settings.worktreeLocation;
-  // A custom root must already be a writable directory on this host. Its identity is kept with the claim.
   const customRoot = location.kind === "custom" ? writableDirectory(location.path) : null;
   if (location.kind === "custom" && !customRoot) return null;
   const path = join(

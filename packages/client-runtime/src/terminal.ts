@@ -15,7 +15,6 @@ export type TerminalCursorResult =
   | { kind: "ok" | "duplicate"; value: TerminalCursor }
   | { kind: "rejected"; reason: "invalidState" | "wrongRequest" };
 
-/** Install the snapshot once fully received. A duplicate live block may be ignored, but a partial overlap needs reattachment. */
 export function advanceTerminalCursor(
   cursor: TerminalCursor,
   block: TerminalSnapshot | TerminalOutput | TerminalGap,
@@ -68,11 +67,6 @@ export type TerminalInputReading =
   | { kind: "settled"; outcome: "accepted" | "confirmed" | "unknown" }
   | { kind: "rejected"; receipt: Exclude<CommandReceipt, { kind: "accepted" }> }
   | { kind: "mismatched" };
-/**
- * Settle one signed write from its own receipt. The receipt names the command and shell generation and nothing else.
- * It never moves the installed output cursor and never draws an echo, which only installed output does.
- * An `unknown` outcome stays unknown: the client does not send those bytes again by itself.
- */
 export function readTerminalInput(
   write: Pick<TerminalCursor, "threadId" | "terminalId" | "generation"> & { commandId: CommandId },
   receipt: CommandReceipt,

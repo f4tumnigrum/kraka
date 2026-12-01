@@ -22,17 +22,14 @@ export function buildPiPeer(dir: string) {
   return compileExecutable(join(import.meta.dir, "pi-rpc-peer.ts"), dir, "pi-peer");
 }
 const signalSchema = v.looseObject({ event: v.string(), pid: v.number(), epoch: v.number() });
-/** What the peer does at a held step once released: drop, repeat, cancel, or report an automatic run. */
 export type PiPeerStep = {
   drop?: boolean;
   times?: number;
   cancelled?: boolean;
   automatic?: boolean;
 };
-/** The peer reports each step here. A held step waits for its release, which may carry a directive. */
 export function piControl(hold?: string | readonly string[]) {
   const signals = new Journal<v.InferOutput<typeof signalSchema>>();
-  // Each held event has a queue of gates: one release lets one occurrence through.
   const gates = new Map<string, ReturnType<typeof Promise.withResolvers<PiPeerStep>>[]>();
   const held = new Set(typeof hold === "string" ? [hold] : (hold ?? []));
   let open = false;
@@ -58,7 +55,6 @@ export function piControl(hold?: string | readonly string[]) {
       return Response.json(await gate(msg.event, index).promise);
     },
   });
-  /** Releases every held step, now and later, so a waiting peer can read the end of its input. */
   function drain() {
     open = true;
     for (const queue of gates.values()) for (const waiting of queue) waiting.resolve({});
@@ -66,7 +62,6 @@ export function piControl(hold?: string | readonly string[]) {
   return {
     url: server.url.href,
     signals,
-    /** Lets the next held occurrence of an event through. Without a name, the first held event. */
     release(event?: string, step: PiPeerStep = {}) {
       const name = event ?? [...held][0];
       if (!name) return;
@@ -87,7 +82,6 @@ const turnMessage = (
   role: "user" | "assistant",
   text: string,
 ) => ({ type: "message", id, parentId, message: { role, content: [{ type: "text", text }] } });
-/** Two leaves written in turn. The main line ends at a3. x1 and x2 are a newer, abandoned side branch. */
 export const piBranches = [
   turnMessage("u1", null, "user", "first question"),
   turnMessage("a1", "u1", "assistant", "first answer"),
@@ -98,7 +92,6 @@ export const piBranches = [
   turnMessage("u3", "a2", "user", "third question"),
   turnMessage("a3", "u3", "assistant", "third answer"),
 ];
-/** Writes a version 3 session file whose append order mixes the two branches. */
 export function seedPiBranches(sessionDirectory: string, cwd: string) {
   const id = crypto.randomUUID();
   const file = join(sessionDirectory, `seed_${id}.jsonl`);

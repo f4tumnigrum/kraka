@@ -2,6 +2,8 @@
 
 Use paths and commands that exist in this repository. Keep generated protocol files in sync with their Valibot schemas by running `bun run protocol:reference`.
 
+Write no comments in code or configuration. The only comments are ones a tool reads: `@ts-expect-error` and `biome-ignore` directives, and the live case declaration that opens each live suite.
+
 Keep client-local state in `@kraka/client-runtime`. Keep environment state in `@kraka/environment`. Put shared wire schemas in `@kraka/protocol`.
 
 The client runtime has no DOM types or interface-framework dependencies. Interface packages may depend only on `@kraka/protocol` and `@kraka/client-runtime`. Keep `@kraka/protocol` independent of other workspace packages.

@@ -79,9 +79,7 @@ export const piFamily: ExecutorFamily = {
                 account,
                 continuationKey: canonicalJson([historyRoot, configurationRoot]),
                 handoff: false,
-                // An idle Pi session takes a model at once. A request in flight keeps its own.
                 modelChange: "now" as const,
-                // A Pi session is its file. It is reopened under a fresh epoch for each use.
                 hasLive: (binding) =>
                   binding.family === "pi" &&
                   binding.instanceId === instance.instanceId &&
@@ -108,9 +106,6 @@ export const piFamily: ExecutorFamily = {
           : {}),
         versionAdvisory: null,
         retryAt: Date.now() + 60_000,
-        // The identity a saved session resumes under: who runs it and where its history lives.
-        // The configuration version is left out, so saving the instance again (a new name,
-        // model or permission ceiling) leaves its threads resumable.
         bindingContext: canonicalJson({
           instance,
           credential: reg.credential,

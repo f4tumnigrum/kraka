@@ -56,7 +56,6 @@ export type PairingState = Invite &
         grants: readonly PermissionGrant[];
       }
   );
-/** The verifier supplies fresh connection-bound proof. The writer reads current authority or key state inside the exchange transaction. */
 export type PairingEvent =
   | { kind: "apply"; pending: PairingPending }
   | { kind: "approve"; selection: Selection; confirmationCode: string }
@@ -105,7 +104,6 @@ export function createPairingInvite(
     applications: [],
   };
 }
-/** Persist with an expected-version check. Consumption, key creation and all grants commit as one change. */
 export function transitionPairing(state: PairingState, event: PairingEvent, now: number): Result {
   const reject = (reason: Rejection): Result => ({ kind: "rejected", state, reason });
   const ok = (next: PairingState): Result => ({ kind: "ok", state: next });
@@ -272,7 +270,6 @@ export type UpgradeInput = {
   keyId: DeviceKeyId;
   commandId: CommandId;
 };
-/** Offered only by the protected host after local OS identity and presence checks. Never a remote business method. */
 export interface TrustedHostPairing {
   confirm(input: {
     kind: "bootstrap" | "recover";
@@ -288,7 +285,6 @@ type ExchangeIntent = Omit<Extract<PairingEvent, { kind: "exchange" }>, "authori
 export interface PairingStore {
   read(id: PairingInviteId): Promise<PairingState | null>;
   create(invitation: Extract<PairingState, { kind: "open" }>): Promise<"created" | "alreadyExists">;
-  /** Serialize the invitation with current key and delegable-grant reads. Commit its resulting state, key and grants before replying, including cancellation on loss of authority. */
   apply(
     id: PairingInviteId,
     event: Exclude<PairingEvent, { kind: "exchange" }> | ExchangeIntent,

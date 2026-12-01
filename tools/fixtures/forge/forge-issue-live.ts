@@ -46,7 +46,6 @@ type BrowserAPI = typeof globalThis & {
 type SignedClient = {
   request(method: string, payload: unknown, commandId?: string): Promise<CommandReceipt>;
 };
-/** A page served by the daemon signs every request in the browser with its own device key. */
 async function browserClient(
   page: Page,
   credentials: FixtureCredentials,
@@ -77,10 +76,6 @@ async function browserClient(
   };
 }
 
-/**
- * One environment with project A bound to the first repository and, unless `single`, project B bound
- * to the second. The HTTPS peer serves `repositories`, and a real browser page signs the requests.
- */
 async function open(dir: string, repositories: PeerRepository[], single: boolean) {
   const [first, second] = repositories;
   if (!first || !second) throw Error("Expected two scripted repositories");
@@ -105,7 +100,6 @@ async function open(dir: string, repositories: PeerRepository[], single: boolean
   const receipts: string[] = [];
   const closers: (() => Promise<unknown>)[] = [() => forge.close()];
   let closed = false;
-  /** The browser goes first and the peer last, so the daemon finishes its reads before it is stopped. */
   async function close() {
     if (closed) return;
     closed = true;
@@ -113,11 +107,8 @@ async function open(dir: string, repositories: PeerRepository[], single: boolean
     for (const closer of closers.splice(0).reverse()) await closer().catch((e) => errors.push(e));
     if (errors.length) throw new AggregateError(errors, "Issue fixture cleanup failed");
   }
-  // A failure while the scenario is being set up names the step it was on.
   let stage = "creating the private state directory";
   try {
-    // The product's private directory entry creates the state directory. On Windows it rejects
-    // one that anything else made first, because that directory's owner is not this user.
     await configureLocalOwner(state);
     stage = "writing the GitHub host configuration and the browser bundle";
     writeFileSync(join(state, githubConfigFile), JSON.stringify(forge.config));
@@ -211,13 +202,11 @@ async function open(dir: string, repositories: PeerRepository[], single: boolean
       peer,
       forge,
       send,
-      /** Sends one signed request from the page and requires the named result. */
       async request<K extends RequestResult["kind"]>(method: string, payload: unknown, kind: K) {
         return accepted(await send(method, payload), kind);
       },
       projectA: daemon.project.id,
       projectB,
-      /** Starts a thread in project A and waits for its first round to end. */
       async thread() {
         const turn = accepted(
           (await daemon.client.send("thread.start", daemon.payload)).receipt,
@@ -237,12 +226,10 @@ async function open(dir: string, repositories: PeerRepository[], single: boolean
           });
         return v.parse(ThreadIdSchema, turn.threadId);
       },
-      /** Requests that reached the peer and were not reads. */
       mutations: () =>
         forge.ledger.filter(
           (call) => call.kind === "api" && call.method !== "GET" && call.path !== "/graphql",
         ),
-      /** Everything the device was sent and the daemon's own diagnostics. */
       disclosed: () => receipts.join("\n") + daemon.stderrTail(),
       close,
     };
@@ -253,7 +240,6 @@ async function open(dir: string, repositories: PeerRepository[], single: boolean
   }
 }
 export type IssueScenario = Awaited<ReturnType<typeof open>>;
-/** Closes the browser, the daemon and then the HTTPS peer before the case root is removed. */
 export function issueScenario(
   repositories: PeerRepository[],
   run: (f: IssueScenario) => Promise<void>,

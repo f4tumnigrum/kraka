@@ -71,8 +71,6 @@ async function publishPair(common: string, state: string, commands: string) {
     await child.stdin.flush();
     for await (const part of child.stdout) {
       reply += Buffer.from(part).toString("ascii");
-      // Before prepare, losing the parent closes stdin and aborts. After prepare,
-      // recovery must acquire these same ref locks before it can confirm absence.
       if (!committed && /(?:^|\n)prepare: ok\r?\n/.test(reply)) {
         committed = true;
         child.stdin.write("commit\n");
@@ -106,7 +104,6 @@ export class DiffCleanup {
     privateDirectory(this.paths.diffScratch);
     const id = crypto.randomUUID(),
       scratch = join(this.paths.diffScratch, `kraka-diff-${id}`);
-    // Commit the cleanup intent before creating scratch or publishing either endpoint.
     this.db.transaction(() => {
       this.db.run(
         "INSERT INTO compared_repositories(identity,common) VALUES(?,?) ON CONFLICT(identity) DO UPDATE SET common=excluded.common WHERE common<>excluded.common",
@@ -194,7 +191,6 @@ export class DiffCleanup {
     }
   }
   private inspectLegacy(repo: ComparedRepository) {
-    // NULL is pending. An empty result records that Git found no legacy ref.
     if (repo.legacyRef !== null) return;
     const result = runGit(repo.common, [
       "--git-dir=.",
@@ -222,7 +218,6 @@ export class DiffCleanup {
       )
       .all();
     for (const row of pending) {
-      // Older databases can have unfinished intents but no repository history.
       this.db.run("INSERT OR IGNORE INTO compared_repositories(identity,common) VALUES(?,?)", [
         row.identity,
         row.common,

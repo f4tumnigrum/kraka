@@ -75,7 +75,6 @@ export class FlowPeer {
     this.control({ kind: "stream.reset", streamId: id, reason: "contentChanged" });
   }
   pump(maxFrames = 32) {
-    // A timer may expire a subscription even when the socket is waiting for drain.
     this.port.beforeSend?.();
     this.send.expire(this.port.now());
     for (let n = 0; n < maxFrames && !this.closed && !this.blocked; n++) {

@@ -22,10 +22,6 @@ import { todoMethods } from "./todo-requests";
 import { workspaceMethods } from "./workspace-requests";
 import { worktreeMethods } from "./worktree-requests";
 
-// The method table is merged from one table per domain. These assertions are checked by the
-// compiler: they fail the type check if the merge widens a method name to string, if a signed
-// request no longer narrows by its method, or if two domains define the same key.
-
 type Same<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 function assertType<_Proof extends true>(): void {}
@@ -56,7 +52,6 @@ test("a signed request narrows to one method by its name", () => {
   assertType<Same<Request<"terminal.open">, v.InferOutput<Methods["openTerminal"]["schema"]>>>();
   assertType<Same<Request<"thread.start">, v.InferOutput<Methods["startThread"]["schema"]>>>();
 
-  // Control flow narrows the same way: the payload of each branch has its own fields.
   const subject = (request: SignedRequest) => {
     if (request.method === "input.send") return request.payload.content.text;
     if (request.method === "thread.rename") return request.payload.title;
@@ -129,7 +124,6 @@ const domainTables = [
   worktreeMethods,
 ] as const;
 
-/** The keys that a table shares with a table before it. One object literal used to reject these. */
 type SharedKeys<Tables extends readonly unknown[], Seen = never> = Tables extends readonly [
   infer First,
   ...infer Rest,

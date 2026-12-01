@@ -33,7 +33,6 @@ export const acpFamily: ExecutorFamily = {
         try {
           negotiation = negotiate(await initializeAcp(rpc));
         } catch {
-          /* An incompatible peer cannot accept a session. */
         } finally {
           await rpc.close();
         }
@@ -50,7 +49,6 @@ export const acpFamily: ExecutorFamily = {
         canStartWithUnknownAccountAndModel: true,
         declaration,
         binaryVersion: negotiation?.agent?.version ?? null,
-        // The peer selects its own model. The catalog names that one choice and nothing else.
         models: negotiation
           ? {
               checkedAt,
@@ -68,9 +66,6 @@ export const acpFamily: ExecutorFamily = {
         compatibilityAdvisory: negotiation ? null : "unsupported",
         versionAdvisory: null,
         retryAt: Date.now() + 60000,
-        // The identity a saved session resumes under: who runs it and where its history lives.
-        // The configuration version is left out, so saving the instance again (a new name,
-        // model or permission ceiling) leaves its threads resumable.
         bindingContext: canonicalJson({
           instance: reg.instanceId,
           credential: reg.credential,
@@ -84,7 +79,6 @@ export const acpFamily: ExecutorFamily = {
               sessionTransition: {
                 account: acpAccount(launch, negotiation.agent?.name ?? null),
                 continuationKey: canonicalJson([launch.command, launch.args]),
-                // Visible history is written with the new session's first prompt.
                 handoff: true,
                 modelChange: null,
               },

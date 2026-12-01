@@ -11,7 +11,6 @@ const taskSchema = v.strictObject({
   argv: v.tupleWithRest([v.string()], v.string()),
   seconds: v.picklist([300, 900]),
   env: v.optional(v.record(v.string(), v.string())),
-  /** Set for a setup command. The helper keeps the tail of its combined output here. */
   log: v.optional(v.string()),
 });
 export const writerOutputLimit = 16384;
@@ -46,7 +45,6 @@ export function ownPosixGroup(terminate: () => void) {
   const pid = process.pid;
   if (Number(ps("-o", "pgid=", "-p", String(pid))) !== pid)
     throw Error("Writer needs a private process group");
-  // Stay alive to verify all members have stopped. An outside SIGTERM asks for the same stop.
   process.on("SIGTERM", terminate);
   const members = () => {
     const rows = ps("-A", "-o", "pid=", "-o", "pgid=")
@@ -72,9 +70,7 @@ export function ownPosixGroup(terminate: () => void) {
         if (member.pid !== pid)
           try {
             process.kill(member.pid, "SIGKILL");
-          } catch {
-            /* The member exited after the listing. */
-          }
+          } catch {}
     },
   };
 }
@@ -83,7 +79,6 @@ function stdinLines() {
     decoder = new TextDecoder();
   let buffered = "";
   return {
-    /** A final unterminated line is returned once. Null means the pipe closed. */
     async next(): Promise<string | null> {
       for (;;) {
         const at = buffered.indexOf("\n");
@@ -106,7 +101,6 @@ function stdinLines() {
     },
   };
 }
-/** Runs one worktree writer task and exits with its status. */
 export async function runWriterWorker(raw: unknown) {
   let status = 0;
   try {
@@ -115,7 +109,6 @@ export async function runWriterWorker(raw: unknown) {
     console.error(error instanceof Error ? error.message : error);
     status = 1;
   }
-  // A read can remain pending on the open permission pipe. Exit releases the OS lease.
   process.exit(status);
 }
 async function runWriterTask(task: v.InferOutput<typeof taskSchema>) {
@@ -206,14 +199,12 @@ async function runWriterTask(task: v.InferOutput<typeof taskSchema>) {
       if (!(await settled(writerStopGraceMs))) {
         group.stopOthers();
         if (!(await settled(writerStopConfirmMs))) {
-          // The group includes this helper. Forced death cannot publish exit proof.
           group.force();
           throw Error("Unconfirmed group exit");
         }
       }
     }
     const code = await child.exited;
-    // A writer that left the group can still hold the pipe. Its output belongs to no confirmed exit.
     await Promise.race([drained, Bun.sleep(250)]);
     if (task.log !== undefined)
       writeFileSync(task.log, JSON.stringify({ truncated, text: tail.toString("utf8") }), {

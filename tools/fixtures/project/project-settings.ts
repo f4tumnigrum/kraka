@@ -64,11 +64,6 @@ const event = v.variant("event", [
 ]);
 type Event = v.InferOutput<typeof event>;
 const long = 60000;
-/**
- * One project on a real writer with three registered identities: the paired owner device, a second
- * paired device with read access, and the local command-line owner. `modules` adds a direct
- * submodule that pins a nested one, both from the suite's own bare repositories.
- */
 export async function projectSettingsHost(dir: string, options: { modules?: boolean } = {}) {
   const root = realpathSync.native(dir);
   const repo = seedGit(root);
@@ -83,7 +78,6 @@ export async function projectSettingsHost(dir: string, options: { modules?: bool
     pins = { outer: outer.commit, inner: inner.commit };
   }
   git(repo.path, "commit", "-m", "fixture");
-  // A known branch that is not checked out anywhere, so the suite can move it.
   git(repo.path, "branch", "feature");
   const feature = git(repo.path, "rev-parse", "refs/heads/feature");
   git(repo.path, "commit", "--allow-empty", "-m", "main moves on");
@@ -98,7 +92,6 @@ export async function projectSettingsHost(dir: string, options: { modules?: bool
   const closers: (() => Promise<void> | void)[] = [];
   async function close() {
     const errors: unknown[] = [];
-    // Clients first, then the writer and its children, then the stores, then the pairing host.
     for (const dispose of closers.splice(0).reverse()) {
       try {
         await dispose();
@@ -144,7 +137,6 @@ export async function projectSettingsHost(dir: string, options: { modules?: bool
       projectDirectory: repo.path,
       adapter: "replay",
       point: "project-settings",
-      // The writer's Git may clone the suite's own bare submodule remotes. Nothing else may.
       env: fileTransport,
       ipc(raw) {
         const parsed = v.safeParse(event, raw);
@@ -207,7 +199,6 @@ export async function projectSettingsHost(dir: string, options: { modules?: bool
       if (!m) throw Error(`Missing worktree ${worktreeId}`);
       return m;
     }
-    /** The preparation of this claim reported its last state, and that state is ready. */
     const ready = (worktreeId: string, since = 0) =>
       until(
         `ready generation of ${worktreeId}`,
@@ -240,7 +231,6 @@ export async function projectSettingsHost(dir: string, options: { modules?: bool
       events,
       owner,
       phone,
-      /** The local owner on the command socket: a third identity with its own receipts. */
       get cli() {
         return cli;
       },
@@ -257,11 +247,9 @@ export async function projectSettingsHost(dir: string, options: { modules?: bool
       content: sampleRequest.input,
       hold: (key: string) => control("hold", key),
       release: (key: string) => control("release", key),
-      /** The reply to this command is lost after its commit. The command socket closes instead. */
       drop: (id: string) => control("drop", id),
       dropped: (id: string, since = 0) =>
         until(`the lost reply of ${id}`, (e) => e.event === "dropped" && e.commandId === id, since),
-      /** The setting store committed this session write. Arm it before sending. */
       committed: (id: string, since: number) =>
         until(
           `the committed setting of ${id}`,
@@ -276,7 +264,6 @@ export async function projectSettingsHost(dir: string, options: { modules?: bool
         ),
       ready,
       ended,
-      /** A new isolated thread from the owner device, awaited through its ready generation and its turn. */
       async startCheckout(worktreeId: string = crypto.randomUUID()) {
         const from = events.items.length;
         const thread = accepted(
@@ -313,7 +300,6 @@ export async function projectSettingsHost(dir: string, options: { modules?: bool
       claim,
       thread: (id: string) => read((db) => readThread(db, id)),
       receipt: writer.receipt,
-      /** Printed when a case fails, so a missed signal names the last ones that did arrive. */
       diagnostics: () =>
         JSON.stringify({
           worktrees: read((db) =>

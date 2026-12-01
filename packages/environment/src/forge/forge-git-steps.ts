@@ -20,7 +20,6 @@ import { gitPath } from "../git/git-process";
 import { privateHooks } from "../git/private-git";
 import { createPreflightScratch, releasePreflightScratch } from "./publication-scratch";
 
-/** One Git step, from the first child to the last readback of that attempt. */
 export const GIT_STEP_DEADLINE_MS = 120_000;
 const REMOTE_READ_MS = 30_000;
 const none = Buffer.alloc(0);
@@ -29,7 +28,6 @@ type GitDispatch = Exclude<PublicationDispatch, { action: "createPullRequest" }>
 type GitProof = Exclude<ForgeProof, { step: "pullRequest" }>;
 export type GitOutcome =
   | { kind: "proof"; proof: GitProof }
-  /** This attempt was refused and the named target was read unchanged afterwards. */
   | { kind: "refused"; reason: string }
   | { kind: "lost"; reason: string };
 
@@ -41,7 +39,6 @@ async function text(git: Git, args: string[], timeout?: number) {
   const result = await git.git(args, {}, none, timeout);
   return result.exitCode === 0 ? result.stdout.toString().replace(/\r?\n$/, "") : null;
 }
-/** Null means Git confirmed the ref is absent. Undefined means it could not be read. */
 async function refOid(git: Git, ref: string) {
   const found = await git.git(["show-ref", "--verify", "--quiet", ref]);
   if (found.exitCode === 1) return null;
@@ -62,7 +59,6 @@ async function pushRemote(git: Git) {
   const url = await text(git, ["remote", "get-url", "--push", "--all", name]);
   return url ? { name, url } : null;
 }
-/** Reads the full ref from the push remote. Null means the read gave no answer. */
 async function remoteTip(git: Git, url: string, ref: string) {
   const listed = await git.git(
     ["ls-remote", "--exit-code", "--refs", "--", url, ref],
@@ -86,7 +82,6 @@ async function person(git: Git, name: "GIT_AUTHOR_IDENT" | "GIT_COMMITTER_IDENT"
     ? { name: who, email, timestamp }
     : null;
 }
-/** The exact commit bytes. The frozen commit ID is their hash, so a retry recreates the same object. */
 export function commitObject(
   intent: Pick<FrozenPublication, "parent" | "selectedTree" | "author" | "committer">,
   message: string,
@@ -104,7 +99,6 @@ function worktreeOf(checkout: CheckoutLease) {
 export type Frozen =
   | { kind: "frozen"; intent: FrozenPublication }
   | { kind: "rejected"; reason: "crossRepository" | "invalidState" };
-/** Pins the commit inputs under the checkout lease. Nothing in the repository is written. */
 export async function freezePublication(
   checkout: CheckoutLease,
   request: ForgePublish,
@@ -165,7 +159,6 @@ export async function freezePublication(
 }
 
 type Pinned = { request: ForgePublish; intent: FrozenPublication };
-/** The ref actually checked out in this worktree, and the commit it started from. */
 export async function readBranchProof(
   checkout: CheckoutLease,
   repository: ForgeRepository,
@@ -181,7 +174,6 @@ export async function readBranchProof(
     worktreeId,
   };
 }
-/** Facts of the frozen commit as Git stores it, once it is part of the source branch. */
 export async function readCommitProof(
   checkout: CheckoutLease,
   { request, intent }: Pinned,
@@ -223,7 +215,6 @@ export async function readCommitProof(
     inBranchHistory: true,
     oid: intent.tip,
     paths: paths.output,
-    // No turn baseline reaches this service, so no earlier edit is claimed.
     priorEdits: { kind: "unknown" },
   };
 }
@@ -241,7 +232,6 @@ async function commit(checkout: CheckoutLease, pinned: Pinned, repository: Forge
   const hooks = privateHooks(checkout.stateDirectory);
   const ref = "refs/heads/" + request.source.name;
   const selection = Buffer.from(request.commit.paths.join("\0") + "\0");
-  // The same private scratch the preflight uses, so a directory left by a killed writer is swept with them.
   const tmp = createPreflightScratch(checkout.stateDirectory);
   try {
     const env = { GIT_INDEX_FILE: gitPath(join(tmp, "index")) };
@@ -290,7 +280,6 @@ async function commit(checkout: CheckoutLease, pinned: Pinned, repository: Forge
       return { kind: "refused", reason: "branchNotUpdated" } as const;
     if (now !== intent.tip) return { kind: "lost", reason: "commitUnconfirmed" } as const;
   }
-  // The selected entries now match the new commit. Other staged work is left as it was.
   await git.git(
     ["--literal-pathspecs", "reset", "-q", "--pathspec-from-file=-", "--pathspec-file-nul"],
     {},
@@ -303,7 +292,6 @@ async function commit(checkout: CheckoutLease, pinned: Pinned, repository: Forge
     : ({ kind: "lost", reason: "commitUnconfirmed" } as const);
 }
 
-/** Runs the one write this attempt was granted, then reads what Git actually holds. */
 export async function runPublicationGit(
   checkout: CheckoutLease,
   pinned: Pinned,
@@ -375,13 +363,11 @@ export async function runPublicationGit(
             }
           : { kind: "lost", reason: "remoteUnconfirmed" };
       if (ran.exitCode === null) return { kind: "lost", reason: "timeout" };
-      // Git reports the fate of each ref on its own line. A refusal counts only for this ref.
       const rejection = ran.stdout
         .toString()
         .split(/\r?\n/)
         .map((line) => line.split("\t"))
         .find(([flag, refs]) => flag === "!" && refs?.endsWith(":" + ref));
-      // The remote read supports the refusal: this attempt's commit is not what the ref holds.
       if (rejection && read && read.tip !== dispatch.newTip)
         return {
           kind: "refused",

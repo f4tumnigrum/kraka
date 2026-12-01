@@ -2,12 +2,10 @@ import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import * as v from "valibot";
 
-// One native process that serves every session of its instance. The test drives each root through the control socket.
 const control = process.env.PEER_CONTROL,
   ledger = process.env.PEER_LEDGER;
 if (!control || !ledger) throw Error("Missing peer control or ledger");
 const handle = process.pid;
-// A process ID can return with a later process. The instance tells two peer processes apart.
 const instance = crypto.randomUUID();
 const log = (event: string, session: string) =>
   appendFileSync(ledger, `${JSON.stringify({ handle, event, id: null, session })}\n`);
@@ -57,7 +55,6 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
     note("turn", r.session, { text: r.text });
   } else {
     if (roots.get(r.session) !== r.root) throw Error("Foreign interrupt");
-    // The interrupt is received and never answered.
     note("interrupt-received", r.session);
   }
 }

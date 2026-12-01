@@ -13,7 +13,6 @@ export const workspaceFiles: Handler<Method> = (req, context) => {
   const service = context.store.services.workspaceFiles;
   const { principal: actor } = context;
   const { commandId } = req;
-  // A read stops flowing when the device loses the right that released it.
   const allowed =
     req.method === "host.listDirectory"
       ? () => context.active() && context.allowsEnvironmentView()

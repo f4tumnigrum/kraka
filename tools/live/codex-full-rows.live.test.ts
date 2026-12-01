@@ -13,7 +13,6 @@ import { accepted } from "../fixtures/common/writer-fixture";
 import { patchCase } from "../fixtures/worktree/round-patch";
 
 const text = (value: string) => ({ text: value, attachments: [], references: [] });
-// The daemon's fixture registers no configuration directory, so the peer keeps its recorded home.
 const actions = { ...fullActions, echoHome: false };
 const png = Uint8Array.from(
   Buffer.from(
@@ -33,7 +32,6 @@ test(
         submitFileInput: { kind: "substitute" },
         steerCurrentWithAttachments: { kind: "native" },
       });
-      // The paired device starts the thread, so the tools are granted under a principal with access.
       const seed = await s.start("command");
       const starter = await sessionDevice(s, seed.threadId);
       s.action(seed.turn.handle, "finish");
@@ -47,7 +45,6 @@ test(
       );
       await starter.close();
       const first = { ...started, turn: await s.event("turn", begun) };
-      // The new native thread declared the environment's tools under the experimental API.
       expect(await s.event("opened", begun)).toMatchObject({
         handle: first.turn.handle,
         dynamicTools: Object.keys(EXECUTOR_TOOL_METHODS),
@@ -66,7 +63,6 @@ test(
             reply.result,
           );
         };
-        // The executor reads its own checkout. The answer is the environment's receipt for that call.
         const commandId = crypto.randomUUID();
         const inspected = await call({
           tool: "inspectCheckout",
@@ -77,7 +73,6 @@ test(
           kind: "accepted",
           commandId,
         });
-        // Another thread is outside this attempt's grant.
         const foreign = await call({
           tool: "inspectCheckout",
           arguments: {
@@ -92,7 +87,6 @@ test(
           (r) => r.id === first.roundId && r.attempt.phase.kind === "finished",
         );
 
-        // An image uploaded for this thread is sent by the path the environment stored it under.
         const uploaded = await device.client.uploadAttachment({
           attachmentId: v.parse(AttachmentIdSchema, crypto.randomUUID()),
           target: { kind: "thread", threadId: first.threadId },
@@ -116,7 +110,6 @@ test(
           turn.input,
         );
         expect(new Uint8Array(readFileSync(input[1].path))).toEqual(png);
-        // The resumed thread keeps the tools its start declared.
         expect(await s.event("resume-complete", since)).toMatchObject({
           session: first.turn.session,
           dynamicTools: null,
@@ -126,8 +119,6 @@ test(
           (r) => r.id === next.roundId && r.attempt.phase.kind === "finished",
         );
 
-        // A file that is not an image is a substitute row. The daemon still dispatches it with
-        // its carrier, and Codex is told the path the environment stored the bytes under.
         const bytes = Uint8Array.from([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37, 0x0a, 0x00]);
         const file = await device.client.uploadAttachment({
           attachmentId: v.parse(AttachmentIdSchema, crypto.randomUUID()),
@@ -189,7 +180,6 @@ test(
         await device.rounds.until(
           (r) => r.id === first.roundId && r.attempt.phase.kind === "finished",
         );
-        // The same instance and account with another model resumes the saved native session.
         const model = { id: "other", options: { effort: "medium", serviceTier: "default" } };
         const preview = accepted(
           await device.rpc("thread.previewSession", {
@@ -238,7 +228,6 @@ test(
         }
         s.action(turn.handle, "finish");
         await device.rounds.until((r) => r.id === round.id && r.attempt.phase.kind === "finished");
-        // The child was stored under the attempt whose root named it.
         const activity = accepted(
           await device.rpc("thread.readWorkflows", {
             threadId: first.threadId,
@@ -281,7 +270,6 @@ test(
             hit.kind === "timeline" && hit.field === "plan" ? [hit] : [],
           );
         expect(plans(await search("Pick a color"))).toEqual([]);
-        // The peer reports the plan, repeats it unchanged, then completes its second step.
         const from = s.events.items.length;
         s.action(first.turn.handle, "plan");
         await s.event("plan", from);
@@ -290,14 +278,12 @@ test(
           (r) => r.id === first.roundId && r.attempt.phase.kind === "finished",
         );
 
-        // Any step's text finds the one plan of this attempt, on this thread.
         const found = await search("PICK a color");
         expect(found.coverage).toBe("complete");
         const [hit, ...others] = plans(found);
         if (!hit) throw Error("The plan was not found by its text");
         expect(others).toEqual([]);
         expect(hit).toMatchObject({
-          // The searched text is the whole plan, one step per line, so one step is a part of it.
           quality: "substring",
           snippet: "Read the label\nPick a color\nWrite it down",
           locator: {
@@ -310,7 +296,6 @@ test(
         expect(plans(await search("Write it down")).map((h) => h.locator)).toEqual([hit.locator]);
         expect(plans(await search("a step nobody planned"))).toEqual([]);
 
-        // The hit opens at the position of the first report and carries the last list.
         const location = accepted(
           await device.rpc("thread.locateHit", { locator: hit.locator }),
           "threadHitLocated",
@@ -322,7 +307,6 @@ test(
           id: first.attemptId,
           threadId: first.threadId,
           roundId: first.roundId,
-          // Steps are numbered by position. The repeat was no change, so two reports made two versions.
           items: [
             { id: "1", text: "Read the label", state: "complete" },
             { id: "2", text: "Pick a color", state: "complete" },
@@ -333,7 +317,6 @@ test(
         });
         expect(hit.locator.observedVersion).toBe(location.item.plan.version);
 
-        // A second round reports its own plan. The first one keeps its place and its content.
         const since = s.events.items.length;
         const next = accepted((await s.input(first.threadId, "command")).receipt, "inputScheduled");
         const turn = await s.event("turn", since);

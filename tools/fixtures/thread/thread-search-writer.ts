@@ -9,7 +9,6 @@ const control = v.variant("action", [
   v.object({ action: v.literal("search"), command: searchControl }),
   v.object({ action: v.literal("rows"), rows: v.array(HistoryPageSchema.entries.rows.item) }),
 ]);
-/** A tool writer whose store the test can search and fill with history rows. */
 export const threadSearchWriter: ToolWriterScenario = () => {
   let store: EnvironmentStore | undefined;
   let search: ReturnType<typeof serveSearchControls> | undefined;

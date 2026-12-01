@@ -1,5 +1,4 @@
 // Live cases 1; required groups ["1."]
-// Live shell bash
 import { expect, test } from "bun:test";
 import { accepted } from "../fixtures/common/writer-fixture";
 import { patchCase } from "../fixtures/worktree/round-patch";
@@ -9,8 +8,6 @@ test(
   "1. Codex threads in the shared checkout and in a worktree start together on one instance",
   () =>
     patchCase(async (s, b) => {
-      // Each thread stops inside its dispatch, after the instance was selected for its directory
-      // and just before its input would be delivered.
       b.hold = "sealed";
       b.holdBoundary = "before";
       const start = async (worktreeId: string | null) => {
@@ -46,7 +43,6 @@ test(
         );
         expect(outcome).toMatchObject({ kind: "round.started", attemptId: thread.attemptId });
       }
-      // Two native sessions run at once, one per directory. Each ends its own round.
       const turns = s.events.items.filter((e) => e.event === "turn");
       expect(new Set(turns.map((turn) => turn.session)).size).toBe(2);
       for (const turn of turns) s.action(turn.handle, "finish");

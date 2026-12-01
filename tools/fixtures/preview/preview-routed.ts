@@ -5,12 +5,6 @@ import { PreviewNavigationIdSchema } from "@kraka/protocol";
 import { accepted } from "../common/writer-fixture";
 import { observationOf, type PreviewCase } from "../../live/dedicated/preview-fixture";
 
-/**
- * The phone opens the environment's service in its own browser through the private preview origin.
- * `context` is the phone's browser. `decoy` is a different service on the phone's own loopback, on
- * the environment service's port. Without a second loopback the caller passes null and the decoy
- * checks are left out.
- */
 export async function phoneLocalOpen({
   fixture,
   context,
@@ -34,7 +28,6 @@ export async function phoneLocalOpen({
   const cookieOf = async (page: import("playwright").Page) =>
     /(?:^|;\s*)fixture=([^;]*)/.exec(await cookies(page))?.[1] ?? null;
 
-  // The environment loads the service from its own loopback and keeps its own cookie.
   const environment = await fixture.openTab(
     service.url("/?cookie=environment-cookie"),
     service.port,
@@ -46,7 +39,6 @@ export async function phoneLocalOpen({
     (event) => event.kind === "page" && event.cookie === "environment-cookie",
   );
 
-  // The phone first watches the tab the environment loaded.
   const watch = await operator.watch(address);
   const watched = await operator.previews.until(
     (item) => item.kind === "frame" && item.frame.subscriptionId === watch.subscriptionId,
@@ -59,7 +51,6 @@ export async function phoneLocalOpen({
   let before = 0;
   if (decoy) {
     await decoy.listen(service.port);
-    // The same port on the phone's own loopback is a different service.
     const local = await context.newPage();
     await local.goto(`http://127.0.0.1:${service.port}/`);
     decoyMarker = await markerOf(local);
@@ -97,7 +88,6 @@ export async function phoneLocalOpen({
   expect(entry.hostname).toMatch(previewHost);
   expect(entry.origin).not.toBe(fixture.site.origin);
 
-  // A new page in the phone's own profile loads the environment's service, not its own loopback.
   const page = await context.newPage();
   const response = await page.goto(opened.entryUrl);
   expect(response?.status()).toBe(200);
@@ -117,7 +107,6 @@ export async function phoneLocalOpen({
   expect(signal.marker).toBe("environment-service");
   const phoneCookie = await cookieOf(page);
   expect(phoneCookie).toBe("phone-cookie");
-  // The page cannot read the credential that admits the phone to this origin.
   expect(await cookies(page)).not.toContain("kraka-preview");
   const after = decoy ? await decoy.count() : 0;
   expect(after).toBe(before);
@@ -129,7 +118,6 @@ export async function phoneLocalOpen({
     navigation: { kind: "success", requestedUrl, accessUrl: loaded.href },
     control: { owner: { kind: "unclaimed" } },
   });
-  // The original tab still resolves to the environment's host and profile.
   const original = tabs.find((tab) => tab.address.tabId === address.tabId);
   expect(original).toMatchObject({
     address,
@@ -140,7 +128,6 @@ export async function phoneLocalOpen({
   });
   expect(original?.address.host).toEqual({ kind: "environmentBrowser" });
 
-  // The executor can navigate its tab again, and that page still carries the environment's cookie.
   const navigationId = v.parse(PreviewNavigationIdSchema, crypto.randomUUID());
   const again = fixture.observations.items.length;
   accepted(

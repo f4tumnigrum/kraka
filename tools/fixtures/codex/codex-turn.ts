@@ -23,7 +23,6 @@ export type Profile = {
 };
 export async function buildPeer(dir: string, root = repositoryRoot) {
   const exe = join(dir, process.platform === "win32" ? "codex-peer.exe" : "codex-peer");
-  // A fixture asks again for a directory it has already compiled into.
   if (existsSync(exe)) return exe;
   return compileExecutable(join(root, "tools/fixtures/codex/codex-peer.ts"), dir, "codex-peer");
 }

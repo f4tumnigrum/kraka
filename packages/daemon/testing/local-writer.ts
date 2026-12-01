@@ -21,9 +21,6 @@ import { openAccessHost } from "../src/connection/access";
 import { utf8 } from "@kraka/protocol/utf8";
 import { startWriter } from "../src/host/writer-host";
 
-// A durable writer in the test's own process, with the local owner's key in hand. Package tests
-// use it to reach the writer the way its local owner does, over the command socket.
-
 export const localSigner = {
   kind: "device",
   deviceId: "local-device",
@@ -38,7 +35,6 @@ export function signedBy<T extends object>(body: T, key: KeyObject) {
   }).toString("base64url");
   return { ...body, signature };
 }
-/** A state directory that holds a local owner with every permission, and that owner's key. */
 export function localOwnerState() {
   const directory = realpathSync.native(mkdtempSync(join(tmpdir(), "kraka-writer-")));
   const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
@@ -55,7 +51,6 @@ export function localOwnerState() {
   return { directory, privateKey, publicKey };
 }
 type Closed = { kind: "closed"; code: number };
-/** One command socket. `send` resolves with the receipt, or with the code the writer closed on. */
 export async function commandSocket(endpoint: string, key: KeyObject) {
   const socket = new WebSocket(endpoint);
   const waiting = new Map<string, (answer: CommandReceipt | Closed) => void>();
@@ -154,7 +149,6 @@ export const deviceSigner = {
   deviceId: v.parse(DeviceIdSchema, "owner-device"),
   keyId: v.parse(DeviceKeyIdSchema, "owner-key"),
 };
-/** An access host for the state directory, with one owner device registered under `key`. */
 export async function ownerAccess(directory: string, key: KeyObject) {
   const host = await openAccessHost(directory, {
     present: async () => true,
@@ -180,16 +174,11 @@ export async function ownerAccess(directory: string, key: KeyObject) {
   }
   return { host, owner };
 }
-/**
- * One thread socket, authenticated as the owner device. `send` resolves with the receipt, or
- * with the code the writer closed on. Everything else the writer sent is kept in `others`.
- */
 export async function deviceSocket(
   origin: string,
   key: KeyObject,
   minor: number,
   features: readonly string[],
-  // An identity port hands a socket to the writer only when it asks for this subprotocol.
   subprotocol?: "kraka.thread.v1",
 ) {
   const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");

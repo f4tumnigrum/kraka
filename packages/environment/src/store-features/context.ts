@@ -28,7 +28,6 @@ class ContextServices {
   readonly live = new Map<ThreadId, ContextEndpoint>();
   private readonly routes = new Map<DeliveryId, ContextEndpoint>();
   readonly active = new Set<Promise<void>>();
-  /** Test-only gate. A clear waits here after its native proof and before the conditional binding write. */
   bindingCommitHeld: ((delivery: DeliveryId) => Promise<void>) | null = null;
   constructor(readonly store: EnvironmentStore) {}
   register(delivery: DeliveryId, endpoint: ContextEndpoint) {

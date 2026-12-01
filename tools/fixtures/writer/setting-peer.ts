@@ -49,7 +49,6 @@ export function settingPeer(
           },
         };
       else if (mode === "oldValue") {
-        // The peer reports its own unchanged state after ignoring this edit.
         const readback = settingCommand(
           {
             transaction: getStore(),

@@ -8,7 +8,6 @@ import { pullOf, watchScenario, type WatchScenario } from "../fixtures/forge/for
 const headA = "a".repeat(40),
   headB = "c".repeat(40);
 const bob = { user: 11, login: "bob" };
-/** One workflow whose single job is the check named build. A rerun adds an attempt. */
 function build(f: WatchScenario, head: string, at: number) {
   f.hub.workflows.push({ id: 500, head, suite: 900, attempt: 1, created: at });
   const run = {
@@ -27,7 +26,6 @@ function build(f: WatchScenario, head: string, at: number) {
     fail(when: number) {
       Object.assign(run, { status: "completed", conclusion: "failure", completed: when });
     },
-    /** The rerun passes as attempt 2 under its own run ID. */
     rerunPasses(started: number, when: number) {
       const [workflow] = f.hub.workflows;
       if (workflow) workflow.attempt = 2;
@@ -68,7 +66,6 @@ test("1. Stack and logs", { timeout: 240_000 }, async () => {
       repositoryName: "team/widget",
       url: `https://${forgeHost}/team/widget/pull/7`,
     });
-    // The same command returns its first receipt. A new command in another order moves nothing.
     expect(
       (await f.tool_(first.attemptId, "forge.linkPulls", stack, "forgeLinks", linkCommand)).links,
     ).toEqual(linked);
@@ -85,7 +82,6 @@ test("1. Stack and logs", { timeout: 240_000 }, async () => {
       { threadId: other.threadId, pulls: [pullOf(8)] },
       "forgeLinks",
     );
-    // The thread's tool sees its own side. A device that may view both threads sees both.
     const own = await f.tool_(
       first.attemptId,
       "forge.links",
@@ -132,7 +128,6 @@ test("1. Stack and logs", { timeout: 240_000 }, async () => {
     );
     if (lookup.kind !== "checkRuns") throw Error("Expected check runs");
     expect(lookup).toMatchObject({ headOid: headA, name: "build", complete: true });
-    // Two runs share the name and stay two identities.
     expect(lookup.runs.map((run) => [run.runId, run.attempt, run.failed])).toEqual([
       ["7001", 1, true],
       ["7002", 2, false],
@@ -176,7 +171,6 @@ test("1. Stack and logs", { timeout: 240_000 }, async () => {
     ).toEqual({
       kind: "logUnavailable",
       runId: "7003",
-      // No workflow run names this check, so the platform gave it no attempt.
       attempt: null,
       name: "lint",
       reason: "forbidden",
@@ -201,7 +195,6 @@ test("1. Stack and logs", { timeout: 240_000 }, async () => {
     expect(byKey.links.links.map((link) => [link.pull.number, link.stackPosition])).toEqual([
       [8, 2],
     ]);
-    // The pull request merges on the platform. The link still holds the state read when it was made.
     const merged = f.hub.pulls.get(8);
     if (!merged) throw Error("Missing fixture pull request");
     Object.assign(merged, { state: "closed", merged: true });
@@ -219,7 +212,6 @@ test("1. Stack and logs", { timeout: 240_000 }, async () => {
     expect(fresh.links.links[0]).toMatchObject({ lastState: "merged", stackPosition: 2 });
     const gone = await f.tool_(first.attemptId, "forge.unlinkPulls", byStatus, "forgeLinks");
     expect(gone.links).toMatchObject({ links: [], needsRefresh: [] });
-    // The other thread's relation to the same pull request is untouched.
     expect(f.pullThreads(pullOf(8)).map((link) => link.threadId)).toEqual([other.threadId]);
     const there = accepted(
       await device.rpc("forge.links", { threadId: other.threadId, pull: pullOf(8) }),
@@ -237,7 +229,6 @@ test("2. Complete history (J-4.5, S-AUTO-021, S-AUTO-036)", { timeout: 300_000 }
     const started = await f.now();
     f.hub.pull(7, headA, started - 120_000);
     const checks = build(f, headA, started - 60_000);
-    // An old comment is part of the baseline.
     f.hub.comment(7, { id: 9000, ...bob, body: "before the watch", at: started - 90_000 });
     const key = { threadId: parent.threadId, pull: pullOf(7) };
     await f.tool_(
@@ -257,7 +248,6 @@ test("2. Complete history (J-4.5, S-AUTO-021, S-AUTO-036)", { timeout: 300_000 }
     await f.committed(watching.generation, watching.since);
     expect(f.wakes(parent.threadId)).toEqual([]);
 
-    // While the daemon is down: a third-party comment, a conflict, and a check that fails then passes.
     const minute = 60_000;
     f.hub.comment(7, {
       id: 9001,
@@ -279,7 +269,6 @@ test("2. Complete history (J-4.5, S-AUTO-021, S-AUTO-036)", { timeout: 300_000 }
     const view = await status();
     expect(view.wakes).toHaveLength(1);
     const [wake] = view.wakes;
-    // S-AUTO-021: the original thread gets a monitor-sourced message that reports the comment.
     expect(wake).toMatchObject({
       source: "monitor",
       threadId: parent.threadId,
@@ -304,7 +293,6 @@ test("2. Complete history (J-4.5, S-AUTO-021, S-AUTO-036)", { timeout: 300_000 }
     for (const source of ["checks", "timeline", "discussion"] as const)
       expect(view.streams[source].through).toBe(back);
 
-    // S-AUTO-036: the observation covers the downtime and holds both attempts.
     const history = accepted(
       await device.rpc("forge.history", { watch: watching.watch, from: started, through: back }),
       "forgeHistory",
@@ -327,7 +315,6 @@ test("2. Complete history (J-4.5, S-AUTO-021, S-AUTO-036)", { timeout: 300_000 }
     }
     await device.close();
 
-    // The same pages again, and again after another restart, queue nothing more.
     await f.advance(120_000);
     const later = await f.restart(back + 10 * minute);
     await f.committed(watching.generation, later);
@@ -365,7 +352,6 @@ test("3. Partial history", { timeout: 300_000 }, async () => {
     const status = async () =>
       (await f.tool_(parent.attemptId, "forge.watchStatus", key, "forgeWatch")).view;
 
-    // The platform now shows only the final success, one page of the conversation and no conflict record.
     checks.fail(started + 20_000);
     checks.rerunPasses(started + 30_000, started + 40_000);
     f.hub.hiddenAttempts.add(1);
@@ -396,13 +382,11 @@ test("3. Partial history", { timeout: 300_000 }, async () => {
     expect(gapped.notices).toMatchObject(gaps.map((gap) => ({ kind: "gap", ...gap, at: first })));
     for (const gap of gaps) {
       expect(told).toContain(`${gap.source} history from ${new Date(started).toISOString()}`);
-      // The proved boundary stays where the last complete read left it.
       expect(gapped.streams[gap.source].through).toBe(started);
     }
     expect(gapped.wakes).toHaveLength(1);
     expect(gapped.wakes[0]?.keys).toHaveLength(5);
 
-    // The missing pages arrive. Only what was not yet reported wakes the thread.
     f.hub.hiddenAttempts.clear();
     f.hub.brokenCommentPage = null;
     f.hub.hideConflictRecords = false;
@@ -445,7 +429,6 @@ test("4. Busy thread and stop (S-AUTO-039)", { timeout: 300_000 }, async () => {
     const [active] = f.rounds(parent.threadId);
     if (!active) throw Error("Missing the parent's round");
 
-    // The running check fails while the parent's own turn is still working.
     checks.fail(started + 30_000);
     let since = f.tool.log.items.length;
     await f.advance(120_000);
@@ -459,7 +442,6 @@ test("4. Busy thread and stop (S-AUTO-039)", { timeout: 300_000 }, async () => {
       keys: [expect.any(String)],
     });
     const message = f.message(commit.messageId);
-    // The environment wrote it under the executor identity that started the watch.
     expect(message.author.kind).toBe("executor");
     expect(message.roundId).toBe(wake?.roundId ?? null);
     expect(message.text).toContain("(run 7001, attempt 1) failed");
@@ -473,14 +455,12 @@ test("4. Busy thread and stop (S-AUTO-039)", { timeout: 300_000 }, async () => {
     });
     expect(BigInt(queued.place)).toBeGreaterThan(BigInt(before.place));
     expect(String(queued.place)).toBe(String(wake?.place));
-    // The parent's turn still owns delivery: nothing was handed to the executor for the wake.
     expect(
       f.tool.log.items.some(
         (item) => item.event === "start" && item.attempt === queued.attempt.attemptId,
       ),
     ).toBe(false);
 
-    // A second page is held after it returned. The watch stops before the writer uses it.
     f.hub.comment(7, { id: 9001, ...bob, body: "held page", at: started + 150_000 });
     await f.tool.control("holdPage", { path: "/issues/7/comments" });
     await f.setClock(started + 240_000);
@@ -496,7 +476,6 @@ test("4. Busy thread and stop (S-AUTO-039)", { timeout: 300_000 }, async () => {
     const after = await f.tool_(parent.attemptId, "forge.watchStatus", key, "forgeWatch");
     expect(after.view).toMatchObject({ state: { kind: "ended", reason: "stopped" } });
     expect(after.view.streams.discussion.through).toBe(started + 120_000);
-    // The link reads the same from the thread and from the pull request.
     const links = await f.tool_(parent.attemptId, "forge.links", key, "forgeLinks");
     expect(links.links.links).toEqual(links.links.threads);
     expect(links.links.links).toMatchObject([{ threadId: parent.threadId, stackPosition: 1 }]);
@@ -504,7 +483,6 @@ test("4. Busy thread and stop (S-AUTO-039)", { timeout: 300_000 }, async () => {
   });
 });
 
-/** A publication whose create reply was lost, so its pull request step waits in verify. */
 async function lostCreation(f: WatchScenario) {
   const work = await f.checkout("publication");
   work.git("commit", "--allow-empty", "-m", "Publish for the shared limit");
@@ -521,7 +499,6 @@ async function lostCreation(f: WatchScenario) {
   );
   const verify = await f.signal(operation, "pullRequest", "verify");
   if (!verify.attempt) throw Error("The verify step named no attempt");
-  // Its first read back follows at once. Wait until the platform has answered that listing.
   await f.github.answered("GET", /^\/repositories\/101\/pulls\?state=all/, 1);
   await device.close();
   return { work, operation, attempt: verify.attempt };
@@ -544,7 +521,6 @@ async function pullStep(
 }
 
 test("5. Shared limit", { timeout: 480_000 }, async () => {
-  // The watcher learns the limit. The publication's verification waits on the same row.
   await watchScenario(async (f) => {
     const alice = f.github.accounts[forgeHost];
     if (!alice) throw Error("Missing fixture account");
@@ -554,7 +530,6 @@ test("5. Shared limit", { timeout: 480_000 }, async () => {
     const t0 = await f.now();
     f.hub.pull(7, headA, t0 - 120_000);
     f.hub.pull(8, headB, t0 - 120_000);
-    // Another thread watches under a second account before the first is limited.
     f.github.accounts[forgeHost] = carol;
     const second = await f.tool.start("second account");
     await f.tool_(
@@ -581,13 +556,11 @@ test("5. Shared limit", { timeout: 480_000 }, async () => {
     f.hub.limited = null;
     const view = (await f.tool_(publication.work.attemptId, "forge.watchStatus", key, "forgeWatch"))
       .view;
-    // The limit pauses the watch. It is not one of the eight ordinary failures.
     expect(view).toMatchObject({
       state: { kind: "active", pausedUntil: deadline },
       readFailures: 0,
     });
 
-    // The second account reads again shortly before the deadline, so only the limited one is due at it.
     f.github.accounts[forgeHost] = carol;
     await f.setClock(deadline - 60_000);
     let since = f.tool.log.items.length;
@@ -600,13 +573,11 @@ test("5. Shared limit", { timeout: 480_000 }, async () => {
     await f.tool.control("verify", { operation: publication.operation });
     await f.poll();
     await f.decided(watching.generation, "limited", since);
-    // Neither the person's check nor the scheduled ones borrowed the login or sent a request.
     expect(f.github.ledger.slice(ledger)).toEqual([]);
     expect(await pullStep(f, key.threadId, publication.operation)).toMatchObject({
       kind: "verify",
       attemptId: publication.attempt,
     });
-    // The other account is not held by it.
     f.github.accounts[forgeHost] = carol;
     ledger = f.github.ledger.length;
     const read = await f.tool_(
@@ -619,7 +590,6 @@ test("5. Shared limit", { timeout: 480_000 }, async () => {
     expect(f.api(ledger).length).toBeGreaterThan(0);
     f.github.accounts[forgeHost] = alice;
 
-    // Stopping the watches keeps the limit and the publication's schedule across a restart.
     await f.tool_(publication.work.attemptId, "forge.stopWatch", key, "forgeWatch");
     await f.tool_(
       second.attemptId,
@@ -640,7 +610,6 @@ test("5. Shared limit", { timeout: 480_000 }, async () => {
     );
     const settled = await pullStep(f, key.threadId, publication.operation);
     expect(settled).toMatchObject({ kind: "done", proof: { evidence: "marker" } });
-    // The original attempt settled it. Nothing was created again and no watch woke its thread.
     expect(
       f.tool.log.items.some(
         (item) =>
@@ -661,7 +630,6 @@ test("5. Shared limit", { timeout: 480_000 }, async () => {
     ).toEqual([7, 42]);
   });
 
-  // The publication reader learns the limit first. The watcher waits on the same row.
   await watchScenario(async (f) => {
     const publication = await lostCreation(f);
     const posts = f.github.posts();
@@ -680,7 +648,6 @@ test("5. Shared limit", { timeout: 480_000 }, async () => {
     f.hub.limited = { path: /^\/repositories\/101\/pulls\?/, reset: deadline };
     let ledger = f.github.ledger.length;
     let since = f.tool.log.items.length;
-    // Both are due. The publication reads first and is told to wait.
     await f.advance(120_000);
     expect(listings(f, ledger)).toHaveLength(1);
     const held = await f.decided(watching.generation, "limited", since);
@@ -696,7 +663,6 @@ test("5. Shared limit", { timeout: 480_000 }, async () => {
     await f.poll();
     await f.decided(watching.generation, "limited", since);
     expect(f.github.ledger.slice(ledger)).toEqual([]);
-    // At the deadline each reads once.
     since = f.tool.log.items.length;
     await f.advance(1);
     await f.committed(watching.generation, since);

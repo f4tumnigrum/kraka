@@ -102,12 +102,6 @@ async function openScenario(dir: string, stop: string, writer: ToolWriterName = 
     stderr: "inherit",
     ipc: seen,
   });
-  /**
-   * What the writer has stored about each attempt, for the message of a wait that ran out. The
-   * events say what the writer reported; the phases say where it stopped. An attempt that is
-   * `armed` has not reached its executor yet, and one left `unobserved` had its dispatch fail,
-   * which the writer reports nowhere else.
-   */
   const storedAttempts = () => {
     try {
       const db = openReceiptReader(host);
@@ -412,7 +406,6 @@ async function openScenario(dir: string, stop: string, writer: ToolWriterName = 
         if (!done.receipt) throw Error("Missing receipt");
         return done.receipt;
       },
-      /** Send a tool call whose reply the case does not wait for. */
       postTool(attempt: AttemptId, name: string, payload: unknown, command: CommandId) {
         peer.send({ action: "call", attempt, name, payload, id: command });
       },

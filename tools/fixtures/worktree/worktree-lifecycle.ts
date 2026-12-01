@@ -33,7 +33,6 @@ const fileTransport = {
   GIT_CONFIG_KEY_0: "protocol.file.allow",
   GIT_CONFIG_VALUE_0: "always",
 };
-/** Fixture Git may clone the suite's own bare repositories. Nothing else is given local transport. */
 export function git(cwd: string, ...args: string[]) {
   return fixtureGit(cwd, "-c", "protocol.file.allow=always", ...args);
 }
@@ -46,7 +45,6 @@ function bare(dir: string, name: string, files: Record<string, string>, module?:
     remote = join(dir, `${name}.git`);
   git(dir, "init", "-b", "main", source);
   quiet(source);
-  // Clones made by the writer use the host's defaults. Attributes keep their bytes unconverted.
   const tracked = { ...files, ".gitattributes": "* -text\n" };
   for (const [file, text] of Object.entries(tracked)) writeFileSync(join(source, file), text);
   git(source, "add", "--", ...Object.keys(tracked));
@@ -78,7 +76,6 @@ const setupReport = v.object({
 type SetupEvent =
   | ({ kind: "ready" } & v.InferOutput<typeof setupReport>)
   | { kind: "exit"; pid: number; role: string };
-/** Up to 50 entries left under a checkout directory, or why it could not be listed. */
 function remaining(root: string) {
   if (!existsSync(root)) return "absent";
   try {
@@ -88,7 +85,6 @@ function remaining(root: string) {
   }
 }
 const long = 60000;
-/** A missed signal names what was awaited. */
 async function awaited<T>(
   journal: Journal<T>,
   label: string,
@@ -101,7 +97,6 @@ async function awaited<T>(
     throw Error(`Timed out waiting for ${label}`, { cause });
   }
 }
-/** One project with a paired owner session. `modules` adds a direct and a nested submodule from local bare remotes. */
 export async function lifecycleHost(
   dir: string,
   options: { modules?: boolean; remote?: boolean } = {},
@@ -167,7 +162,6 @@ export async function lifecycleHost(
       projectDirectory: repo.path,
       adapter: "replay",
       point: "worktree-lifecycle",
-      // The writer's Git may clone the suite's own bare submodule remotes.
       env: fileTransport,
       ipc(raw) {
         const parsed = v.safeParse(event, raw);
@@ -248,7 +242,6 @@ export async function lifecycleHost(
   return {
     dir: root,
     state,
-    /** The directory the writer published. Managed paths are derived from it. */
     stateDirectory: live().writer.instance.stateDirectory,
     repo: { ...repo, base },
     projectId,
@@ -270,7 +263,6 @@ export async function lifecycleHost(
     },
     hold: (key: string) => send("hold", key),
     release: (key: string) => send("release", key),
-    /** The policy file is the local operator's entry for a project's setup command. */
     setupPolicy(command: string[]) {
       const policies = join(state, "project-policies");
       mkdirSync(policies, { recursive: true });
@@ -279,7 +271,6 @@ export async function lifecycleHost(
         JSON.stringify({ setup: command }),
       );
     },
-    /** The replay peer accepts only its recorded input. */
     content: sampleRequest.input,
     async start(worktreeId: string | null) {
       return accepted(
@@ -302,7 +293,6 @@ export async function lifecycleHost(
       if (!status.detail) throw Error("Inspection carries no detail");
       return { view: status.view, detail: status.detail };
     },
-    /** Preparation reports "settled" after its last state is committed. */
     settled: (worktreeId: string, since = 0) =>
       awaited(
         events,
@@ -348,10 +338,8 @@ export async function lifecycleHost(
         (e) => e.kind === "exit" && e.pid === pid,
         since,
       ),
-    /** Subscribe before the change under test, then wait on the installed view. */
     async watch(threadId: string) {
       const { session: connection } = live();
-      // The cache outlives a writer restart. A reopened scope names its installed cursor and reads from the start.
       const installed = Object.values(connection.cache.read().scopes).find(
         (scope) => scope.cursor.scope.kind === "thread" && scope.cursor.scope.threadId === threadId,
       )?.cursor;
@@ -373,7 +361,6 @@ export async function lifecycleHost(
       return {
         view,
         round,
-        /** A finished round has released the checkout, including its closing capture. */
         finished: (roundId: string) =>
           connection.until(
             () => round(roundId)?.attempt.phase.kind === "finished",
@@ -396,10 +383,8 @@ export async function lifecycleHost(
       };
     },
     read,
-    /** Printed when a case fails, so a missed signal names the last ones that did arrive. */
     diagnostics: () =>
       JSON.stringify({
-        // Each claim's record and what is still on disk say how far a removal got and what stopped it.
         worktrees: read((db) =>
           db
             .query<{ id: string }, []>("SELECT id FROM managed_worktrees")
@@ -441,7 +426,6 @@ export async function lifecycleHost(
       }),
     thread: (id: string) => read((db) => readThread(db, id)),
     round: (id: string) => read((db) => readRound(db, id)),
-    /** Stop or kill the writer, leave its state on disk, and start it again with `launch`. */
     stop,
     launch,
     close,

@@ -8,7 +8,6 @@ interface Received {
   transfer: { id: ContentTransferId; length: number; position: number } | null;
 }
 
-/** Positions on the stream count complete encoded frames. Chunk offsets count payload bytes in one transfer. */
 export class FlowReceiver {
   private readonly streams = new Map<number, Received>();
   private highest = 0;

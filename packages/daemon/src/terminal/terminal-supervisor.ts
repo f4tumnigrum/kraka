@@ -171,8 +171,6 @@ class TerminalSupervisor {
           if (
             !(await cleanupShell(identity, (force) => {
               if (!force) proc.kill("SIGTERM");
-              // Ending only the shell leaves a command it was running attached to the
-              // pseudoconsole, and the end of output never arrives. End the rest of its job too.
               job?.force();
             }))
           )

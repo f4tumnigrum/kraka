@@ -37,7 +37,6 @@ import { todoRequestResults } from "./todo-requests";
 import { workspaceRequestResults } from "./workspace-requests";
 import { worktreeRequestResults } from "./worktree-requests";
 
-/** Every domain's results, merged. A result is defined in its domain file. */
 export const RequestResultSchema = v.variant("kind", [
   ...accessRequestResults,
   ...appRequestResults,
@@ -59,7 +58,6 @@ export const RequestResultSchema = v.variant("kind", [
   ...todoRequestResults,
   ...workspaceRequestResults,
   ...worktreeRequestResults,
-  /** The plain acknowledgement. Methods of several domains answer with it, so no domain owns it. */
   v.strictObject({
     kind: v.literal("actionAccepted"),
     supportedFields: v.optional(v.array(v.string())),

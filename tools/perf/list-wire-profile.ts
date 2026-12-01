@@ -5,7 +5,6 @@ import { utf8 } from "@kraka/protocol/utf8";
 type Field = { names: number; values: number; punctuation: number };
 const length = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
 
-/** Count each UTF-8 byte once. Braces and array delimiters belong to their container. */
 function profileFields(fields: Record<string, Field>, path: string, value: unknown) {
   const field = fields[path] ?? { names: 0, values: 0, punctuation: 0 };
   fields[path] = field;
@@ -29,7 +28,6 @@ function profileFields(fields: Record<string, Field>, path: string, value: unkno
 export function listWireProfile(frames: WireMessage[], detailed: boolean) {
   const changes: Record<string, { count: number; bytes: number }> = {};
   const fields: Record<string, Field> = {};
-  // The probe opens one read stream. Binary logical pages complete in transport order.
   const chunks: Uint8Array[] = [];
   let remaining = 0;
   function page(raw: unknown) {

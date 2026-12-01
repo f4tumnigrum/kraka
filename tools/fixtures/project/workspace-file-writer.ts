@@ -1,4 +1,3 @@
-// Stands in for an executor saving a file in its checkout: write, close, then acknowledge.
 import { closeSync, fsyncSync, openSync, writeSync } from "node:fs";
 
 const [name, size, marker] = process.argv.slice(2);

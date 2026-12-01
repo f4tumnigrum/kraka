@@ -28,11 +28,9 @@ export const ProjectRootSchema = v.strictObject({
   origin: v.nullable(RepositoryIdentitySchema),
   relativeToCheckout: v.nullable(v.string()),
 });
-/** Absent for a registered host directory. A clone records its canonical local remote. */
 export const ProjectSourceSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("created"), name: text }),
   v.strictObject({ kind: v.literal("clone"), remote: text }),
-  /** The environment's single project for threads started without one. It has no root. */
   v.strictObject({ kind: v.literal("scratch") }),
 ]);
 export type ProjectSource = v.InferOutput<typeof ProjectSourceSchema>;
@@ -48,7 +46,6 @@ export const DirectoryBindingSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("temporary"), ...common, ownerThreadId: ThreadIdSchema }),
 ]);
 export type DirectoryBinding = v.InferOutput<typeof DirectoryBindingSchema>;
-/** Threads sharing a directory reference one durable identity and generation. */
 export const DirectoryRecordSchema = v.strictObject({
   binding: DirectoryBindingSchema,
   projectId: ProjectIdSchema,
@@ -179,7 +176,6 @@ export const OpenWorkspaceEditorSchema = v.strictObject({
   line: position,
   column: position,
 });
-/** The host reports `launched` only after it holds the started process. */
 export const WorkspaceEditorLaunchSchema = v.strictObject({
   ...address,
   line: position,
@@ -189,7 +185,6 @@ export const WorkspaceEditorLaunchSchema = v.strictObject({
     v.strictObject({ kind: v.literal("unknown"), reason: text }),
   ]),
 });
-/** A refusal ends one file request and names the boundary that stopped it. */
 export const WorkspaceRefusalSchema = v.strictObject({
   kind: v.literal("workspaceRefused"),
   operation: v.picklist(["hostList", "list", "read", "search", "write", "openEditor"]),
@@ -217,7 +212,6 @@ export type WorkspaceWriteResult = v.InferOutput<typeof WorkspaceWriteResultSche
 export type WorkspaceEditorLaunch = v.InferOutput<typeof WorkspaceEditorLaunchSchema>;
 export type WorkspaceRefusal = v.InferOutput<typeof WorkspaceRefusalSchema>;
 
-/** Resolve the grant on the project or thread. The directory identity must independently match its live binding. */
 export function workspaceAuthorizationTarget(target: v.InferOutput<typeof WorkspaceTargetSchema>) {
   return target.kind === "project"
     ? { kind: "project" as const, projectId: target.projectId }

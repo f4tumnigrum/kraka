@@ -10,7 +10,6 @@ import {
 } from "@kraka/protocol";
 import { matchesSettingRead } from "./settings";
 
-/** The new-task entry asks with the address the settings page uses, so both show one value and source. */
 export function newTaskRead(
   field: SettingRead["field"],
   target: Extract<SettingRead["target"], { kind: "project" }>,
@@ -18,7 +17,6 @@ export function newTaskRead(
 ): SettingRead {
   return v.parse(SettingReadSchema, { field, target, checkout });
 }
-/** Null unless the receipt answers exactly this read. */
 export function newTaskDefault(
   request: SettingRead,
   receipt: CommandReceipt,
@@ -35,10 +33,8 @@ export type NewWorkDraft = {
   worktreeId: WorktreeId;
   branch: string | null;
   baseRef: string | null;
-  /** The checkout the task is started from, with the generation this device last verified. */
   source: WorktreeSource | null;
 };
-/** What to send before thread.start. A source checkout needs a peer that negotiated the request. */
 export function newWorkRequest(features: readonly string[], draft: NewWorkDraft) {
   const { source, ...selection } = draft;
   if (source)

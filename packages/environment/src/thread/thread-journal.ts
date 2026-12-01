@@ -715,7 +715,6 @@ export class ThreadJournal {
     visibility: string,
     principal: string,
     anchor: HistoryPage["anchor"] | null,
-    /** A located source. The fresh page is the bounded window that holds this creation position. */
     around?: Bound,
   ): HistoryPage | null {
     return this.db.transaction(() => {
@@ -786,7 +785,6 @@ export class ThreadJournal {
       }
       let rest = entries.slice(boundedEntries(entries).length);
       if (around) {
-        // Entries run newest first. Start a few entries above the source and keep it inside the window.
         const found = entries.findIndex((item) => orderBounded(item, around) <= 0);
         const at = found < 0 ? Math.max(entries.length - 1, 0) : found;
         let lead = Math.min(at, 20);

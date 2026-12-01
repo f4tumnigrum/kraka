@@ -18,7 +18,6 @@ import {
 type Shared = { owner: ServiceOwner; logins: OpenCodeLogins };
 const owners = new WeakMap<NonNullable<ProbeScope["onClose"]>, Map<string, Shared>>();
 const unscoped = new Map<string, Shared>();
-/** A model the catalog lists and enables, with at most a variant that model actually offers. */
 type Catalog = FamilyProbe["models"];
 export function selectedModel(
   catalog: Catalog,
@@ -52,7 +51,6 @@ export const opencodeFamily: ExecutorFamily = {
     !!(r.driver.endpoint || r.driver.executable) &&
     !(r.driver.endpoint && (r.driver.executable || r.driver.args?.length)),
   async probe(reg, cwd, environment, scope) {
-    // One service per launch configuration. A changed model or mode keeps the running service.
     const key = new Bun.CryptoHasher("sha256")
       .update(canonicalJson([reg.instanceId, reg.driver, reg.credential, cwd, environment]))
       .digest("hex");
@@ -114,7 +112,6 @@ export const opencodeFamily: ExecutorFamily = {
           database = databaseIdentity(info);
           facts.persistent = database !== null;
           if (/^2\./.test(info.version)) {
-            // Each optional surface is read on its own, so one refusal narrows only its rows.
             const [catalog, auth, oauth, limits] = await Promise.allSettled([
               listModels(service, cwd, now),
               checkAuthentication(service, now),
@@ -140,7 +137,6 @@ export const opencodeFamily: ExecutorFamily = {
           await lease.release();
         }
       } catch (error) {
-        // An unreachable installation stays visible to refresh, with the reason it gave.
         facts.failure = error instanceof Error ? error.message : "probe failed";
       }
       const available = facts.version !== null && /^2\./.test(facts.version);
@@ -156,10 +152,6 @@ export const opencodeFamily: ExecutorFamily = {
         versionAdvisory: null,
         retryAt: now + 60000,
         quotaAccount: quota,
-        // The identity a saved session resumes under: who runs it and where its history lives.
-        // The configuration version is left out, so saving the instance again (a new name,
-        // model or permission ceiling) leaves its threads resumable. The database the service
-        // names is part of it: the same address on another database is another history.
         bindingContext: canonicalJson({
           instance: reg.instanceId,
           credential: reg.credential,
@@ -169,7 +161,6 @@ export const opencodeFamily: ExecutorFamily = {
           cwd,
           database,
         }),
-        // Only an account the service itself named lets another session continue this one.
         ...(account && available
           ? {
               sessionTransition: {
@@ -197,7 +188,6 @@ export const opencodeFamily: ExecutorFamily = {
             (handle) => ({
               processId: () => handle.lease.value.child?.pid ?? null,
               requestOpen: (id) => handle.requestOpen(id),
-              // Only a service this environment did not start outlives it with its requests.
               service: () =>
                 handle.lease.value.child === null &&
                 d.requests.approval.afterSessionLoss === "liveOnly"

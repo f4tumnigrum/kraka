@@ -97,7 +97,6 @@ test("a changed head invalidates the second page", async () => {
   held.release();
   expect(await second).toEqual({ kind: "staleRevision", headOid: moved, baseOid: base });
 
-  // A refused page is asked again and still refused. The first page stays a view of the old head.
   expect(await f.page("files", first.nextCursor)).toMatchObject({ kind: "staleRevision" });
   expect(part(await f.page("files"), "files")).toEqual(first);
   expect(await f.page("files", null, { refresh: true })).toMatchObject({
@@ -144,7 +143,6 @@ test("account, part, pull request and head mismatches cannot reuse a cursor", as
   expect(part(await f.page("files", cursor), "files").files.map((row) => row.key.path)).toEqual([
     "src/c.ts",
   ]);
-  // The project now resolves to another repository than the one the page was shown for.
   f.accounts.state.repository = { ...repository, id: "999" };
   expect(await f.page("files", cursor)).toEqual({
     kind: "repositoryChanged",
@@ -270,7 +268,6 @@ test("a headless legacy row supplies no baseline", async () => {
   });
   expect(f.rows).toEqual([legacy]);
 
-  // A row saved under this exact key is the mark. One saved under another head is not.
   f.rows.push(JSON.stringify({ ...row, file: { ...key, headOid: moved } }));
   expect(await read()).toMatchObject({ mark: { kind: "unmarked" }, legacy: "noBaseline" });
   f.rows.push(JSON.stringify({ ...row, file: key }));
@@ -287,7 +284,6 @@ test("a headless legacy row supplies no baseline", async () => {
     legacy: "invalid",
   });
 
-  // An answer the platform withholds is not a deletion, and another account's key is not read.
   const missing = await f.reads.readPullFile({
     actor,
     projectId,
@@ -366,7 +362,6 @@ test("changed files keep their category, side, counts and patch evidence", async
     deletions: 0,
     patch: { kind: "unavailable" },
   });
-  // Only the page whose patch is missing for a file with unknown counts reports truncation.
   expect(truncated).toEqual([false, false, true, false]);
   expect(seen[0]?.patch).toEqual({ kind: "text", text: "@@ -1 +1 @@\n-old\n+new" });
 
@@ -463,7 +458,6 @@ test("a pull request resolves by number or address inside the project's reposito
   const authored = await list("authored");
   const requested = await list("reviewRequested");
   if (authored?.kind !== "listed" || requested?.kind !== "listed") throw Error("Expected lists");
-  // One platform page of two holds pull requests 8 and 7 or 9. The filter never hides the continuation.
   expect(requested.pulls.map((row) => row.pull.number)).toEqual([8]);
   expect(authored.nextCursor).not.toBeNull();
   const rest = await list("authored", authored.nextCursor);
@@ -480,7 +474,6 @@ test("a pull request resolves by number or address inside the project's reposito
     "available",
     "available",
   ]);
-  // A detail is shown from the cache until it is refreshed.
   const script = f.peer.pulls.get(7);
   if (!script) throw Error("Missing pull request");
   script.title = "Renamed";
@@ -533,7 +526,6 @@ test("a discussion reports truncation and continues to older replies", async () 
   expect(one?.comments.map((row) => row.id)).toEqual(["c2", "c3"]);
   expect(two).toMatchObject({ id: "PRRT_two", side: "left", resolved: true, olderCursor: null });
   expect(two?.commentsTruncated).toBe(false);
-  // The continuation of one thread is not a continuation of the thread listing.
   expect(await f.page("reviewThreads", one?.olderCursor ?? null)).toEqual({
     kind: "invalidCursor",
   });

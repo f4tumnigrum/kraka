@@ -42,7 +42,6 @@ const policy = {
   sandbox: { type: "readOnly", networkAccess: false },
 } as const;
 
-/** An in-memory app-server history that counts every write by method and target. */
 function nativeThreads(turns: readonly string[], pageSize = 1) {
   const threads = new Map<string, { turns: { id: string; status: string }[]; from?: string }>([
     [session, { turns: turns.map((t) => ({ id: t, status: "completed" })) }],
@@ -161,7 +160,6 @@ test("The selected turn is included in the fork.", async () => {
   expect(native.ids(session)).toEqual(["turn-1", "turn-2", "turn-3"]);
   expect(native.writes()).toEqual([{ method: "thread/fork", threadId: session, target: "turn-2" }]);
 
-  // The child has no host round for the inherited first turn, so only its second turn is named.
   const target = native.handle(child);
   const rewound = await revertCodex(target, [id("turn-2")], 0, false, () => true, true);
   expect(rewound).toEqual({ outcome: "succeeded", boundary: id("turn-2"), wrote: true });
@@ -172,14 +170,12 @@ test("The selected turn is included in the fork.", async () => {
     threadId: child,
     target: "turn-2",
   });
-  // A repeat finds the suffix already gone and writes nothing.
   expect(await revertCodex(target, [id("turn-2")], 0, false, () => true, true)).toMatchObject({
     outcome: "succeeded",
     wrote: false,
   });
   expect(native.writes()).toHaveLength(2);
 
-  // An absent, repeated or still running boundary is refused before any native write.
   expect(await settled(forkCodex(source, id("turn-9"), true))).toThrow("not an ended turn");
   expect(native.calls.filter((c) => c.method === "thread/turns/list").length).toBeGreaterThan(0);
   const repeated = nativeThreads(["turn-1", "turn-2", "turn-2"]);
@@ -236,11 +232,9 @@ test("A compact receipt cannot finish the business turn.", async () => {
   expect(feed("turn/started", turn(business, "inProgress"))).toBe("pending");
   expect(feed("turn/started", turn(maintenance, "inProgress"))).toBe("pending");
   expect(feed("item/started", compaction("compaction-1", maintenance))).toBe("pending");
-  // A compaction inside the business root, or another maintenance turn, is not this delivery.
   expect(feed("item/completed", compaction("compaction-auto", business))).toBe("pending");
   expect(feed("item/completed", compaction("compaction-other", "turn-other"))).toBe("pending");
   expect(feed("turn/completed", turn("turn-other"))).toBe("pending");
-  // The item is released before its turn end. Neither fact settles anything alone.
   expect(feed("item/completed", compaction("compaction-1", maintenance))).toBe("pending");
   expect(state).toMatchObject({ ended: false, terminal: null });
   expect(feed("turn/completed", turn(maintenance))).toBe("completed");
@@ -249,7 +243,6 @@ test("A compact receipt cannot finish the business turn.", async () => {
   expect(feed("turn/completed", turn(business))).toBe("completed");
   expect(kinds).toEqual(["roundStarted", "roundEnded"]);
 
-  // The turn end alone leaves the result unknown. A changed binding never reaches the old operation.
   const alone = translateCompactionFrame(
     frame("turn/completed", turn(maintenance)),
     translateCompactionFrame(
@@ -277,7 +270,6 @@ test("A compact receipt cannot finish the business turn.", async () => {
     }),
   ).toEqual({ kind: "isolated" });
 
-  // On the handle the empty reply is acceptance. Instructions are refused before any write.
   const native = nativeThreads(["turn-1"]);
   const handle = native.handle();
   expect(await handle.compact(delivery, threadId, "keep the plan")).toMatchObject({
@@ -288,7 +280,6 @@ test("A compact receipt cannot finish the business turn.", async () => {
   const reply = Promise.withResolvers<void>();
   native.rpc.hold(reply.promise);
   const invoked = handle.compact(delivery, threadId, null);
-  // Both terminal facts overtake the reply and still pair with this delivery.
   native.rpc.emit("item/started", compaction("compaction-1", maintenance));
   native.rpc.emit("item/completed", compaction("compaction-1", maintenance));
   native.rpc.emit("turn/completed", turn(maintenance));
@@ -309,7 +300,6 @@ test("A pending tool keeps its reviewer.", () => {
   const queued = policySelected(state, "edits", { turnActive: true, reviewerUpdate: false });
   expect(queued.effectiveAt).toBe("nextTurn");
   state = policyRequestIssued(queued.state, "request-same-turn");
-  // An ordinary change waits for the next turn, so this turn's later tool still has the old mode.
   expect([...state.requests]).toEqual([
     ["request-old", "ask"],
     ["request-same-turn", "ask"],
@@ -321,7 +311,6 @@ test("A pending tool keeps its reviewer.", () => {
   expect(state.requests.get("request-next-turn")).toBe("edits");
   expect(policyTurnStarted(state).applied).toBeNull();
 
-  // A verified reviewer update reaches the remaining steps only. The issued request is unchanged.
   const reviewer = policySelected(policyRequestIssued(codexPolicy("ask"), "request-old"), "open", {
     turnActive: true,
     reviewerUpdate: true,
@@ -374,7 +363,6 @@ test("Late evidence settles only the original operation.", async () => {
     return next.kind === "rejected" ? next.reason : "accepted";
   };
 
-  // Compact: the adapter loses the item proof, reports unknown, then pairs the late facts.
   const native = nativeThreads(["turn-1"]);
   const handle = native.handle();
   const maintenance = id("turn-maintenance");
@@ -443,7 +431,6 @@ test("Late evidence settles only the original operation.", async () => {
     ).toBe("wrongDelivery");
   expect(apply(compact, completed)).toBe(compact);
 
-  // Clear: a late fresh session completes the same delivery. Another ID or a failure conflicts.
   const clearDelivery = v.parse(DeliveryIdSchema, "clear-delivery");
   const observed = (state: Extract<ContextOperationObservation, { action: "clear" }>["state"]) =>
     ({ action: "clear", threadId, deliveryId: clearDelivery, state }) as const;
@@ -476,7 +463,6 @@ test("Late evidence settles only the original operation.", async () => {
   expect(refused(clear, { ...completed, deliveryId: clearDelivery })).toBe("wrongDelivery");
   expect(clear).toMatchObject({ version: "3", state: { nativeSessionId: fresh } });
 
-  // A confirmed failure after unknown is terminal for its own delivery too.
   const failure = observed({ kind: "failed", failedAt: 3000, reason: "operationRejected" });
   const failed = apply(
     apply(start("clear", clearDelivery), observed({ kind: "unknown", observedAt: 2000 })),

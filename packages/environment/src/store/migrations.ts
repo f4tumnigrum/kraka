@@ -38,7 +38,6 @@ export const ENVIRONMENT_MIGRATION_CATALOG: MigrationCatalog = {
     ...(upgradeFixture === "B" ? [fixtureFirst, fixtureSecond] : []),
   ],
 };
-/** A ledger entry and its new format marker commit in the same transaction as the changed current rows. */
 export const DatabaseHeaderSchema = v.strictObject({
   format: ordinal,
   ledger: v.array(MigrationSchema),
@@ -70,7 +69,6 @@ export type DatabaseCompatibility =
       kind: "refuse";
       reason: "futureFormat" | "unknownMigration" | "invalidLedger" | "invalidCatalog";
     };
-/** A read-only probe of metadata, before opening application tables, switching journaling mode or taking a migration action. */
 export function inspectDatabase(
   catalog: MigrationCatalog,
   header: DatabaseHeader,
@@ -125,7 +123,6 @@ function sameInstance(a: InstanceIdentity, b: InstanceIdentity) {
     a.version === b.version
   );
 }
-/** The host supplies the outcome of an atomic OS lock acquisition. A stale instance file is never a lock grant. */
 export function observeWriter(
   start: InstanceIdentity,
   lock: WriterLockObservation,
@@ -154,7 +151,6 @@ export const UpgradeBackupSchema = v.strictObject({
   header: DatabaseHeaderSchema,
 });
 export type UpgradeBackup = v.InferOutput<typeof UpgradeBackupSchema>;
-/** Whether the target release continues the previous one's catalog step for step. */
 export function compatibleSuccessor(previous: Release, target: Release) {
   if (
     previous.version === target.version ||

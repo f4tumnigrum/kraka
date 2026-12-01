@@ -31,7 +31,6 @@ import type {
   PrincipalId,
 } from "@kraka/protocol";
 
-/** Resolve only the logged-in gh account for this environment's configured GitHub host. */
 export interface GitHubTokenSource {
   githubToken(host: string): Promise<string | null>;
 }
@@ -46,18 +45,15 @@ export type PullLookup = {
   matches: readonly PullMatch[];
 };
 export type ForgeUnavailable = { kind: "unavailable"; reason: ForgeUnavailableReason };
-/** Each lookup borrows the host's login for that one operation and verifies the account again. */
 export interface ForgeLookupDriver {
   readonly platform: ForgeRepository["platform"];
   account(host: string): Promise<{ kind: "verified"; account: ForgeAccount } | ForgeUnavailable>;
-  /** A name only locates the repository. Callers keep and compare the permanent ID. */
   repository(
     remote: ForgeRemote,
   ): Promise<
     { kind: "resolved"; account: ForgeAccount; repository: ForgeRepository } | ForgeUnavailable
   >;
 }
-/** Network implementations use the GitHub API. Git branch, commit and push work stays with the workspace. */
 export interface ForgeDriver extends ForgeLookupDriver {
   findPulls(
     request: Pick<ForgePublish, "source" | "target">,
@@ -96,7 +92,6 @@ export function compareForgeFile(
 }
 
 const identity = v.strictObject({ name: v.string(), email: v.string(), timestamp: v.string() });
-/** The workspace pins the exact commit inputs before granting the first external write. */
 export const FrozenPublicationSchema = v.strictObject({
   parent: GitObjectIdSchema,
   parentTree: GitObjectIdSchema,
@@ -190,7 +185,6 @@ function sameRequest(a: ForgePublish, b: ForgePublish) {
         a.commit.paths.every((path, i) => path === b.commit?.paths[i]))
   );
 }
-/** Called under the authorized project/worktree binding. Lookup the command before refreshing any frozen inputs. */
 export function registerPublication(
   existing: PublicationBook | null,
   scope: ForgeScope,
@@ -251,7 +245,6 @@ export function registerPublication(
   );
 }
 
-/** These readings are taken under the original workspace lease, against the pinned branch and repository. */
 export type GitPreflight =
   | {
       step: "branch";
@@ -344,7 +337,6 @@ function writeStep<K extends Step>(
     progress: { ...book.progress, steps: { ...book.progress.steps, [step]: state } },
   });
 }
-/** Only use the dispatch after a successful conditional commit of this exact step transition. */
 function issueStep(
   book: PublicationBook,
   step: Step,
@@ -574,7 +566,6 @@ function checkPull(
   return ok(book);
 }
 
-/** Only the transaction changing waiting to issued may call the external system. Verification never issues a write. */
 export function advancePublication(book: PublicationBook, event: PublicationEvent): Result {
   if (event.commandId !== book.progress.commandId) return reject("idConflict");
   const step =
@@ -667,7 +658,6 @@ export function advancePublication(book: PublicationBook, event: PublicationEven
       return state.kind === "verify" ? checkPull(book, event) : reject("invalidState");
   }
 }
-/** After acquiring the writer lock and fencing the old worker, retain every settled proof and inspect issued effects. */
 export function recoverPublication(book: PublicationBook): PublicationBook {
   let recovered = book;
   for (const step of order) {
@@ -688,7 +678,6 @@ export function recoverPublication(book: PublicationBook): PublicationBook {
   return recovered;
 }
 
-/** Marks are scoped to a user and provider account as well as the exact host, repository, pull number, head OID and path. */
 const markRow = v.strictObject({
   owner: PrincipalIdSchema,
   file: ForgeFileKeySchema,
@@ -700,7 +689,6 @@ const legacyMarkRow = v.strictObject({
   ...markRow.entries,
   file: v.omit(ForgeFileKeySchema, ["headOid"]),
 });
-/** A historical mark without a head cannot identify a revision. Preserve its record until a fresh read establishes a baseline. */
 export function readStoredForgeMark(raw: unknown) {
   const current = v.safeParse(markRow, raw);
   if (current.success) return { kind: "current" as const, row: current.output };
@@ -730,7 +718,6 @@ function sameMark(a: ForgeReadMark, b: ForgeReadMark) {
     (a.kind !== "marked" || (b.kind === "marked" && compareForgeFile(a, b.value).kind === "equal"))
   );
 }
-/** Commit a saved row with its receipt. On replay return the original receipt and leave the current row alone. */
 export function updateForgeMark(
   previous: ForgeMarkRow | null,
   scope: Pick<ForgeScope, "owner" | "repository" | "threadId">,

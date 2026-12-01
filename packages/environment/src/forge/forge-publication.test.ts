@@ -65,7 +65,6 @@ const repository = v.parse(ForgeRepositorySchema, {
 const source = { repository, name: "work" },
   target = { repository, name: "main" };
 const command = (text: string) => v.parse(CommandIdSchema, text);
-/** Compares values whose literal and branded types the fixtures spell as plain text. */
 const same = (actual: unknown, expected: unknown) => expect(actual).toEqual(expected);
 const oid = (c: string) => v.parse(GitObjectIdSchema, c.repeat(40));
 const request = v.parse(ForgePublishSchema, {
@@ -111,7 +110,6 @@ test("a marker keeps every byte of the body and of the command ID", () => {
       expect(raw.endsWith("\n")).toBe(false);
       expect(splitPublishMarker(raw)).toEqual({ body, marker: command(id) });
     }
-  // Only one well-formed final line is a marker. Everything else is the user's text.
   for (const raw of [
     "text",
     publishMarker("id") + "\n",
@@ -164,7 +162,6 @@ test("a publication request is checked as written before anything is frozen", ()
   }
   for (const name of ["work", "feature/publish", "Work", "a.b", "é", "a@b"])
     expect(isShortBranchName(name)).toBe(true);
-  // The strict payload refuses an edit that changes nothing and a blank new title.
   const edit = {
     threadId: "thread",
     projectId: "project",
@@ -196,7 +193,6 @@ test("an old edit never overwrites a new draft", () => {
     current = seen,
     expectedMarker: typeof publication | null = publication,
   ) => planPullEdit({ seen, changes, current, expectedMarker });
-  // Someone saved a new title after this editor opened. The old draft is not written.
   expect(plan({ title: "Old draft" }, { title: "Newer", rawBody })).toEqual({ kind: "conflict" });
   expect(plan({ body: "Old draft" }, { title: "Newer", rawBody })).toEqual({ kind: "conflict" });
   expect(plan({ title: "Old draft" }, { title: "First", rawBody: rawBody + " " })).toEqual({
@@ -222,12 +218,10 @@ test("an old edit never overwrites a new draft", () => {
     kind: "satisfied",
     target: { title: "First", rawBody },
   });
-  // A pull request opened elsewhere stays without a marker.
   const plain = { title: "First", rawBody: "Plain" };
   expect(
     planPullEdit({ seen: plain, changes: { body: "B" }, current: plain, expectedMarker: null }),
   ).toEqual({ kind: "write", patch: { body: "B" }, target: { rawBody: "B" } });
-  // A marker that is missing, replaced or repeated stops a body edit. A title edit is unaffected.
   for (const broken of [
     "First body",
     withPublishMarker("First body", "someone-else"),
@@ -280,7 +274,6 @@ test("an old edit never overwrites a new draft", () => {
     reason: "forbidden",
     current: saved,
   });
-  // Each disposition decodes in its own strict variant.
   const base = {
     key: { threadId: "thread", pull: { repository, number: 7 } },
     commandId: "edit",
@@ -375,7 +368,6 @@ test("a listing reads the permanent repository and keeps each row's own evidence
     complete: true,
     matches: [
       { ...row, number: 9, marker: command("publish"), currentHead: oid("d") },
-      // An unmarked open pull request whose head moved is checked for the published commit.
       { ...row, number: 11, currentHead: oid("e"), verifiedMember: oid("d") },
       { ...row, number: 12, state: "merged", currentHead: oid("d") },
       {
@@ -427,7 +419,6 @@ test("a listing that cannot be read whole is reported as incomplete", async () =
     expect([name, listing.lookup.scope]).toEqual([name, "open"]);
     same([name, listing.failure], [name, failure]);
   }
-  // A branch GitHub does not have is a complete answer with no head.
   const { driver } = github((call) =>
     call.path === "/repositories/101"
       ? repoRow
@@ -486,7 +477,6 @@ test("one create is sent with the marker and its reply is classified once", asyn
   const outcome = async (reply: unknown) => {
     const { driver, calls } = github(() => reply);
     const result = await driver.createPull(effect);
-    // Nothing is sent twice, whatever came back.
     expect(calls).toHaveLength(1);
     return result;
   };
@@ -530,7 +520,6 @@ test("pull request text is read and edited by permanent repository and number", 
     method: "PATCH",
     body: { title: "Next" },
   });
-  // Another repository or number in the answer is not this pull request.
   expect(await driver.readPullText({ repository, number: 8 })).toEqual({
     kind: "unreadable",
     failure: null,
@@ -655,7 +644,6 @@ test(
       if (!schedule) throw Error("Missing schedule");
       const read = planPullVerification(progress, schedule, null, 1000);
       if (read.kind !== "read") throw Error("Expected the first read");
-      // The reservation is on disk before the read it pays for.
       savePullSchedule(db, read.reservation);
       saveForgeRateLimit(db, { host: repository.host, accountId: "10", until: 500_000 });
       saveForgeRateLimit(db, { host: repository.host, accountId: "10", until: 400_000 });
@@ -671,7 +659,6 @@ test(
       });
       if (!schedule) throw Error("Missing schedule after reopening");
       const limit = readForgeRateLimit(db, repository.host, "10");
-      // A later, shorter answer never shortens the saved wait, and another account's limit is its own.
       expect(limit).toEqual({ host: repository.host, accountId: "10", until: 500_000 });
       expect(readForgeRateLimit(db, repository.host, "30")).toBeNull();
       expect(planPullVerification(progress, schedule, limit, 300_000)).toEqual({
@@ -682,7 +669,6 @@ test(
         kind: "wait",
         until: 121_000,
       });
-      // After a long stop one overdue read is planned, not one for each missed interval.
       const late = planPullVerification(progress, schedule, limit, 5_000_000);
       expect(late).toEqual({
         kind: "read",
@@ -700,7 +686,6 @@ test(
       const paused = readPullSchedule(db, commandId);
       if (!paused) throw Error("Missing paused schedule");
       expect(planPullVerification(progress, paused, limit, 9_000_000)).toEqual({ kind: "paused" });
-      // A schedule for an earlier attempt retires even while paused.
       expect(
         planPullVerification(
           progress,
@@ -741,7 +726,6 @@ test("a thread link is stored once and read from both directions", () => {
   expect(linkThreadPull(db, input("two", 42, { origin: "recovered" }))).toMatchObject({
     stackPosition: 1,
   });
-  // The same thread and pull keep the first relationship, whatever a later proof says.
   const repeated = linkThreadPull(
     db,
     input("one", 42, {
@@ -771,7 +755,6 @@ test("a thread link is stored once and read from both directions", () => {
     [thread("two"), "recovered"],
   ]);
   expect(both[0]).toEqual(readThreadPullLinks(db, "one")[0]);
-  // Another host or permanent ID with the same number is a different pull request.
   for (const other of [
     { ...repository, id: "202" },
     { ...repository, host: "two.example" },
@@ -885,7 +868,6 @@ test(
       writeFileSync(join(repo, "staged.txt"), "staged, not selected\n");
       git(repo, "add", "staged.txt");
       const publish = v.parse(ForgePublishSchema, { ...request, pullRequest: null });
-      // Another repository behind the same directory is refused before anything is frozen.
       expect(await freezePublication(checkout(), publish, { ...repository, id: "202" })).toEqual({
         kind: "rejected",
         reason: "crossRepository",
@@ -907,7 +889,6 @@ test(
         expectedRemoteTip: null,
       });
       expect(intent.tip).not.toBe(base);
-      // Freezing writes nothing the person can see.
       expect(git(repo, "rev-parse", "HEAD")).toBe(base);
       expect(git(repo, "status", "--porcelain").split("\n")).toEqual([
         " M a.txt",
@@ -956,10 +937,8 @@ test(
         "a.txt",
       );
       expect(git(repo, "show", "HEAD:a.txt")).toBe("selected");
-      // The unselected edit and the staged file are exactly as the person left them.
       expect(git(repo, "status", "--porcelain").split("\n")).toEqual([" M b.txt", "A  staged.txt"]);
       expect(readFileSync(join(repo, "b.txt"), "utf8")).toBe("not selected\n");
-      // A second run of the same attempt finds the same commit already on the branch.
       same(await runPublicationGit(checkout(), pinned, dispatch, repository), {
         kind: "proof",
         proof,
@@ -980,7 +959,6 @@ test(
         proof: { step: "push", branch: source, tip: intent.tip, origin: "pushed" },
       });
       expect(git(bare, "rev-parse", "refs/heads/work")).toBe(intent.tip);
-      // The remote no longer holds the expected old value, so this attempt is refused unchanged.
       writeFileSync(join(repo, "a.txt"), "later\n");
       git(repo, "commit", "-am", "later");
       const later = v.parse(GitObjectIdSchema, git(repo, "rev-parse", "HEAD"));
@@ -988,7 +966,6 @@ test(
         await runPublicationGit(checkout(), pinned, { ...push, newTip: later }, repository),
       ).toEqual({ kind: "refused", reason: "pushRejected" });
       expect(git(bare, "rev-parse", "refs/heads/work")).toBe(intent.tip);
-      // An unchanged selection freezes to the parent itself.
       const clean = await freezePublication(checkout(), publish, repository);
       expect(clean).toMatchObject({
         kind: "frozen",

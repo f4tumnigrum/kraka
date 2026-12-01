@@ -14,7 +14,6 @@ export const answerTraits = {
     when: (m) => m.payload.answers.some((answer) => answer.attachments?.length),
   },
 } as const satisfies RouteTraits<"todo.answer">;
-/** A secret comes from a device through the confidential ingress, never over a tool channel. */
 export const secretTraits = {
   ...plain,
   executorChannel: "refused",

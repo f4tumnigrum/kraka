@@ -1,9 +1,6 @@
 import { parseArgs } from "node:util";
 import { sshFixture, sshFixtureDown, sshFixtureUp } from "../../fixtures/ssh/ssh-host";
 
-// Test only. `up` prepares a disposable loopback SSH host in DIR and prints its listening event.
-// `check` fails unless the manifest and its endpoint are present. `down` stops what `up` started
-// and deletes DIR. Keys, known hosts and the agent socket never leave DIR.
 if (import.meta.main) {
   const [action, ...args] = process.argv.slice(2);
   const { values } = parseArgs({ args, options: { dir: { type: "string" } } });

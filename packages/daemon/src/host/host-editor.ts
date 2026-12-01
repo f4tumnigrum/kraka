@@ -3,7 +3,6 @@ import { join } from "node:path";
 import * as v from "valibot";
 import type { EditorOutcome, HostEditorLauncher } from "@kraka/environment";
 
-/** The host names its editor as an argument list. The verified path, line and column follow it. */
 export const hostEditorFile = "host-editor.json";
 const configuration = v.strictObject({
   command: v.tupleWithRest(
@@ -27,7 +26,6 @@ function configured(stateDirectory: string) {
   }
 }
 
-/** Start the configured editor directly. No shell reads the path or the location. */
 export function hostEditor(stateDirectory: string): HostEditorLauncher {
   return {
     command({ path, line, column }) {
@@ -46,10 +44,8 @@ export function hostEditor(stateDirectory: string): HostEditorLauncher {
           stderr: "ignore",
         });
       } catch {
-        // Nothing started, so the request ends as a refusal instead of an unknown launch.
         return { kind: "failed" };
       }
-      // An editor outlives the request and must not hold the daemon open.
       child.unref();
       return child.pid > 0
         ? { kind: "launched" }

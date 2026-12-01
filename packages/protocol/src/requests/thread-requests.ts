@@ -307,11 +307,8 @@ export const threadRequestResults = [
     threadId: ThreadIdSchema,
     version: ObjectVersionSchema,
     deletedAt: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
-    /** Rounds that never reached an executor end here. */
     cancelledRounds: v.array(RoundIdSchema),
-    /** Rounds an executor may still be running. Each settles through its own stop. */
     stoppingRounds: v.array(RoundIdSchema),
-    /** Cleanup of a released checkout settles separately. Read it with worktree.inspect. */
     worktree: v.nullable(
       v.strictObject({
         worktreeId: WorktreeIdSchema,

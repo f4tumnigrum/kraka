@@ -1,5 +1,4 @@
 // Live cases 5; required groups ["1.", "2.", "3.", "4.", "5."]
-// Live shell bash
 import { expect, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync, rmSync } from "node:fs";
@@ -625,7 +624,6 @@ test(
             throw Error("Expected second writer's continuation");
           const foreign = pinnedComparison(other, neighbor.to.tree);
           expect(foreign.writer).not.toBe(own.writer);
-          // Both kinds of private ref use the same writer identity in this shared repository.
           for (const pins of [own, foreign]) {
             const checkpoints = pins.writer.replace("/diffs/", "/checkpoints/");
             const names = git(cwd, "for-each-ref", "--format=%(refname)", checkpoints).split(

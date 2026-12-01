@@ -4,35 +4,12 @@ import { repositoryRoot } from "../fixtures/shared/repository";
 import { resolveRelative } from "./check-export-users";
 import { codeOnly, typeOnlyBySyntax } from "./check-test-timeouts";
 
-// The files of a package's src/ do not import each other in a circle.
-//
-// A circle at run time means there is one order in which the files can be loaded, and nothing
-// says which: environment had 65 files in one, and 25 of them threw when they were the first to
-// be loaded. A circle that closes only through type-only imports loads fine, but it is how the
-// other kind starts (drop one `type` keyword), and it means no file of it can be read alone.
-//
-// Two graphs are built per package. An import is an edge from the file that writes it to the
-// file it names:
-//   run time    every import that is not type-only. `await import("./x")` counts: a circle
-//               closed by a dynamic import is still a circle.
-//   all         those, and the type-only ones: `import type`, `export type … from`, a named
-//               list whose every element says `type`, `typeof import("./x")`, and
-//               `import("./x").Name` written where a type stands.
-// A cycle is a group of files that all reach each other (a strongly connected component of more
-// than one file, or a file that imports itself). It is reported as a run-time cycle when it
-// exists in the first graph, and as a type-only cycle when it exists only in the second.
-//
-// What makes an import type-only is its syntax, as everywhere in these checks: the author has
-// to write the keyword.
-
 export type Files = Readonly<Record<string, string>>;
 
 export type Import = { specifier: string; line: number; typeOnly: boolean };
 
-// A specifier is read where real code imports it, so one in a string or a comment does not count.
 const importing = /(?:\bfrom\s*|\bimport\s*\(?\s*)(["'])( +)\1/g;
 
-/** Every import a file writes: import, export … from, import() and the two import types. */
 export function fileImports(source: string): Import[] {
   const code = codeOnly(source);
   return Array.from(code.matchAll(importing), (match) => {
@@ -40,8 +17,6 @@ export function fileImports(source: string): Import[] {
     const start = end - (match[2]?.length ?? 0);
     const before = code.slice(0, start - 1);
     const call = /\bimport\s*\(\s*$/.test(before);
-    // `import("./x").Name` names a type of the module. A loaded module is used through a call
-    // (`.then(`) or after `await`, and neither can stand where a type does.
     const namesType =
       call &&
       !/\bawait\s+import\s*\(\s*$/.test(before) &&
@@ -56,11 +31,6 @@ export function fileImports(source: string): Import[] {
 
 export type Edge = { from: string; to: string; typeOnly: boolean };
 
-/**
- * The imports between the files of one directory. `files` maps a path from the repository root
- * to the file's text; only files under `directory` are read, and an import that leaves it is
- * not an edge. Two files are joined by a type-only edge when every import between them is.
- */
 export function importEdges(files: Files, directory: string): Edge[] {
   const prefix = `${directory}/`;
   const edges = new Map<string, Edge>();
@@ -77,14 +47,12 @@ export function importEdges(files: Files, directory: string): Edge[] {
   return [...edges.values()];
 }
 
-/** The groups of files that all reach each other, each sorted, the groups by their first file. */
 export function cycleGroups(edges: readonly Edge[]): string[][] {
   const next = new Map<string, string[]>();
   for (const { from, to } of edges) {
     next.set(from, [...(next.get(from) ?? []), to]);
     if (!next.has(to)) next.set(to, []);
   }
-  // Tarjan's algorithm. The stack of calls is as deep as the longest chain of imports.
   let counter = 0;
   const index = new Map<string, number>();
   const low = new Map<string, number>();
@@ -118,16 +86,12 @@ export function cycleGroups(edges: readonly Edge[]): string[][] {
 }
 
 export type Cycle = {
-  /** The package directory name: "daemon". */
   package: string;
   kind: "runtime" | "typeOnly";
-  /** The files of the cycle, from the package's src/, sorted. */
   files: string[];
-  /** For each file, the files of the cycle it imports; a type-only import is marked. */
   imports: Record<string, string[]>;
 };
 
-/** The cycles among the files of one package's src/. */
 export function packageCycles(files: Files, name: string): Cycle[] {
   const directory = `packages/${name}/src`;
   const edges = importEdges(files, directory);
@@ -158,26 +122,14 @@ export function packageCycles(files: Files, name: string): Cycle[] {
 export type KnownCycle = {
   package: string;
   kind: Cycle["kind"];
-  /**
-   * Files on the cycle, from the package's src/. A cycle of this kind that holds all of them is
-   * this one, whatever else is on it: a cycle is named by where it closes, so that the list does
-   * not change each time a file joins it before it is taken apart.
-   */
   through: readonly string[];
-  /** Why it is still here, and what removes it. */
   reason: string;
 };
 
-// Cycles that exist and are waiting for someone. A cycle that is not listed fails the check, and
-// so does an entry whose cycle is gone: delete it then.
 export const knownCycles: readonly KnownCycle[] = [];
 
 const words = { runtime: "at run time", typeOnly: "through type-only imports" } as const;
 
-/**
- * Compares the cycles that exist with the list of known ones. A violation is a cycle that is
- * not listed, or a listed one that no longer exists.
- */
 export function findCycleViolations(
   cycles: readonly Cycle[],
   known: readonly KnownCycle[] = knownCycles,
@@ -248,7 +200,6 @@ export async function checkImportCycles(rootDirectory: string): Promise<{
   return { ...findCycleViolations(cycles), packages, cycles };
 }
 
-/** "1 at run time (2 files), 2 through type-only imports (2 and 39 files)". */
 export function countCycles(cycles: readonly Cycle[]): string {
   return (["runtime", "typeOnly"] as const)
     .map((kind) => {

@@ -18,7 +18,6 @@ export const MissingHistorySourceSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("missingRound"), ...HandoffSourceSchema.entries }),
   v.strictObject({ kind: v.literal("cycle"), ...HandoffSourceSchema.entries }),
 ]);
-/** Coverage describes ancestor traversal. Budget omissions are counted even when traversal is complete. */
 export const HistoryCoverageSchema = v.variant("coverage", [
   v.strictObject({
     coverage: v.literal("complete"),
@@ -38,7 +37,6 @@ export const HandoffContextSchema = v.strictObject({
   messageIds: v.array(MessageIdSchema),
   history: HistoryCoverageSchema,
 });
-/** Confirms that text was stored for the target's next input. Delivery progress belongs to the identified attempt. */
 export const TextReturnResultSchema = v.strictObject({
   kind: v.literal("textReturned"),
   transferId: ContextTransferIdSchema,

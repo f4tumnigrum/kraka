@@ -7,11 +7,6 @@ import { managedView } from "./worktree-git";
 import { readManaged } from "./worktree-storage";
 import { directoryForThread } from "./worktrees";
 
-/**
- * Where a thread works now: its scratch directory, its worktree, or its project's directory.
- * Null when the binding the thread holds no longer names that directory, or the directory on
- * disk is not the one that was recorded.
- */
 export function threadDirectory(
   store: Pick<EnvironmentStore, "db" | "writer">,
   thread: Thread,

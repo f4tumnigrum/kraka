@@ -170,7 +170,6 @@ export function createCodexAdapter(
       }
     }
     if (cmd.kind === "forceStop") {
-      // No Codex wire method is involved. The live child handle is the only authority.
       const { handle } = target;
       if (
         !owns(target) ||
@@ -206,7 +205,6 @@ export function createCodexAdapter(
       cmd.kind === "service" &&
       (cmd.request.kind === "changeModel" || cmd.request.kind === "setModelOptions")
     ) {
-      // `turn/start` carries the model and its options, so a change applies from the next turn.
       const current = handles.get(h);
       if (!current || h.busy) return denied("invalidState", "The turn has already been sent");
       const next = selectedModel(
@@ -264,7 +262,6 @@ export function createCodexAdapter(
       if (!cmd.threadId || !setup || !model || (h.state && !h.state.ended))
         return denied("invalidState", "Codex clear needs an idle session and its thread");
       try {
-        // An empty native thread on the same account and directory. Host history is untouched.
         const fresh = await openThread(
           h.rpc,
           launch.cwd,
@@ -321,7 +318,6 @@ export function createCodexAdapter(
           allowed,
           advertised("thread/turns/list"),
         );
-        // The rollback command's own ID stays on the native result for later reconciliation.
         if (reverted.wrote && reverted.outcome === "succeeded")
           h.notice([
             {

@@ -2,7 +2,6 @@ import type { CommandReceipt } from "@kraka/protocol";
 import type { Handler } from "./context";
 
 type Method = "forge.fileReading" | "forge.markFile" | "forge.reviewWrite";
-/** Marks need view on the thread. A review write needs workspace change on it as well. */
 export const forgeReview: Handler<Method> = (req, context) => {
   const { commandId } = req;
   const { principal: actor, store } = context;
@@ -13,7 +12,6 @@ export const forgeReview: Handler<Method> = (req, context) => {
     actor.allows("thread.view", thread) &&
     (req.method !== "forge.reviewWrite" || actor.allows("workspace.change", thread));
   const denied: CommandReceipt = { kind: "rejected", commandId, failure: { kind: "notFound" } };
-  // A mark belongs to the person, so every device of the same owner reads and changes the same row.
   const owner = context.loginSession.owner;
   async function execute(): Promise<CommandReceipt> {
     if (!actor.allows("thread.view", thread)) return denied;

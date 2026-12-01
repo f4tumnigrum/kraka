@@ -2,7 +2,6 @@ import type { CheckpointCapture, DiffRequest, Round } from "@kraka/protocol";
 
 type RoundRequest = Extract<DiffRequest, { kind: "round" }>;
 
-/** Supply the thread's effective rounds in chronological order, including older history pages. */
 export function cumulativeRoundRange(
   selected: RoundRequest,
   rounds: readonly Round[],

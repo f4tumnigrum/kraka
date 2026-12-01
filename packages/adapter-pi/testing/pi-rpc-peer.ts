@@ -33,7 +33,6 @@ function record(event: string, details: object = {}) {
   if (ledger) appendFileSync(ledger, `${JSON.stringify(row)}\n`);
   return row;
 }
-/** A held signal returns when the test releases it. The reply may carry a directive for this step. */
 const directive = v.object({
   drop: v.optional(v.boolean()),
   times: v.optional(v.number()),
@@ -63,7 +62,6 @@ if (!dir || !process.env.PI_CODING_AGENT_DIR) throw Error("Missing isolated Pi d
 mkdirSync(dir, { recursive: true });
 const sessionDirectory = dir;
 
-// The session file is a header line and then a tree of entries in append order.
 const entrySchema = v.looseObject({
   type: v.string(),
   id: v.string(),
@@ -97,7 +95,6 @@ function load(file: string) {
   const [head, ...rest] = readFileSync(file, "utf8").split("\n");
   const entries: Entry[] = [];
   for (const line of rest) {
-    // A line Pi cannot decode is not part of the tree.
     try {
       const entry = v.safeParse(entrySchema, JSON.parse(line));
       if (entry.success) entries.push(entry.output);
@@ -125,14 +122,12 @@ const session = {
   leaf: opened?.entries.at(-1)?.id ?? null,
 };
 if (!session.file) session.file = join(sessionDirectory, `fixture_${session.id}.jsonl`);
-// A resumed file keeps the model it last recorded.
 const lastModel = session.entries.filter((e) => e.type === "model_change").at(-1);
 let model =
   catalog.find((m) => m.provider === lastModel?.provider && m.id === lastModel.modelId) ??
   catalog.find((m) => m.provider === option("--provider") && m.id === option("--model")) ??
   firstModel;
 let thinkingLevel = "off";
-/** Native writes by action and target. A test reads the count of each from the ledger. */
 const writes: Record<string, number> = {};
 function wrote(action: string, target: string | null) {
   const key = `${action}:${target ?? ""}`;
@@ -169,7 +164,6 @@ function branch(leaf: string | null) {
   }
   return path;
 }
-/** Starts another session file from a path of this one and makes it the active session. */
 function switchTo(entries: Entry[]) {
   const id = crypto.randomUUID();
   session.id = id;
@@ -180,7 +174,6 @@ function switchTo(entries: Entry[]) {
   for (const entry of entries) appendFileSync(session.file, `${JSON.stringify(entry)}\n`);
   record("sessionSwitched", { session: id, file: session.file, leaf: session.leaf });
 }
-// A narrowed binary: no thinking-level or statistics query, and an extension API without tools.
 const narrow = !!process.env.KRAKA_PI_NARROW;
 const replyFrame = v.object({ type: v.literal("response"), id: v.string(), command: v.string() });
 const commands: { name: string; source: string }[] = [];
@@ -220,10 +213,8 @@ if (!process.env.KRAKA_PI_MISSING_BRIDGE) {
   }
 }
 function frame(data: object) {
-  // A pipe can take fewer bytes than offered. The line is complete only when all of it is written.
   const bytes = Buffer.from(`${JSON.stringify(data)}\n`);
   for (let sent = 0; sent < bytes.length; ) sent += writeSync(1, bytes, sent);
-  // The ledger shows the last reply this process finished writing, next to the last frame it read.
   const reply = v.safeParse(replyFrame, data);
   if (reply.success) record("replyWritten", { id: reply.output.id, command: reply.output.command });
 }
@@ -254,7 +245,6 @@ function settle() {
   frame({ type: "agent_settled", aborted: false });
 }
 const userMessage = (text: string) => ({ role: "user", content: [{ type: "text", text }] });
-/** A full turn in the shape of the recordings: the user entry, one answer with its usage, then the settlement. */
 function answer(text: string, sentWith = model) {
   const usage = {
     input: 18,
@@ -288,7 +278,6 @@ function answer(text: string, sentWith = model) {
 }
 async function runPrompt(text: string, images: unknown, reply: (data: object) => void) {
   scenario = text;
-  // A request in flight keeps the model it was sent with.
   const sentWith = model;
   ensureFile();
   if (text === "handled") {
@@ -306,7 +295,6 @@ async function runPrompt(text: string, images: unknown, reply: (data: object) =>
     frame({ type: "queue_update", steering: [], followUp: [] });
     frame({ type: "message_start", message: { role: "user", content: [{ type: "text", text }] } });
   }
-  // The input is a child of the leaf this process started from, whatever the scenario does next.
   const input = append({ type: "message", message: userMessage(text) });
   await signal("agentStarted", { attempt: text, entry: input.id, images });
   const [kind, ...rest] = text.split(" ");
@@ -373,13 +361,11 @@ async function runPrompt(text: string, images: unknown, reply: (data: object) =>
     case "hold": {
       frame({ type: "message_start", message: userMessage(text) });
       frame({ type: "message_end", message: userMessage(text) });
-      // A held turn stays open for a steer, a compact or a model change until the test ends it.
       if (kind === "hold") await signal("turnHeld", { entry: input.id });
       answer(rest.join(" ") || "Done.", sentWith);
       return;
     }
     case "files": {
-      // The built-in edit names its patch. A write only names the path and content.
       frame({ type: "message_start", message: userMessage(text) });
       frame({ type: "message_end", message: userMessage(text) });
       for (const [toolName, path] of [
@@ -405,7 +391,6 @@ async function runPrompt(text: string, images: unknown, reply: (data: object) =>
       return;
     }
     case "tool": {
-      // The model calls the tool the trusted extension registered. The extension asks its host.
       frame({ type: "message_start", message: userMessage(text) });
       frame({ type: "message_end", message: userMessage(text) });
       const [tool] = tools;
@@ -442,7 +427,6 @@ async function runPrompt(text: string, images: unknown, reply: (data: object) =>
       streaming = false;
   }
 }
-/** The recording's manual result. The summary entry is stored before either proof is released. */
 function compact(id: string, instructions: unknown) {
   const end = compactFrames.find((f) => f.type === "compaction_end");
   if (!end) throw Error("Missing compact recording");
@@ -545,7 +529,6 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
         cmd.type === "steer"
           ? { steering: entries, followUp: [] }
           : { steering: [], followUp: entries };
-      // The queue lists the entry before the command is answered.
       frame({ type: "queue_update", ...queue([text]) });
       reply({ disposition: "queued" });
       void signal("steerQueued", { command: cmd.type, images: cmd.images ?? null })
@@ -611,12 +594,10 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
       break;
     case "new_session": {
       const prior = session.id;
-      // Other commands are still answered while the reset waits.
       void signal("newSession")
         .then((step) => {
           wrote("clear", prior);
           if (!step.cancelled) switchTo([]);
-          // A dropped reply leaves the reset in place. Only its proof is lost.
           if (!step.drop) reply({ cancelled: step.cancelled === true });
         })
         .catch(fail);
@@ -654,5 +635,4 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
       refuse("Unknown fixture command");
   }
 }
-// The fixture may already have stopped listening. The ledger row is written either way.
 await signal("stdinClosed", { writes, streaming, session: session.id }).catch(() => {});

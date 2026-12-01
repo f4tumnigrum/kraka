@@ -63,10 +63,6 @@ export async function reconcileExecutor(
   s: ExecutorSelection,
   isCurrent: () => boolean,
   stops: OrdinaryStops,
-  /**
-   * Offered the resumed session when history holds no end for the root. Returning true takes the
-   * session over: it stays open and the caller continues the same attempt on it.
-   */
   reattach?: (session: ExecutorSession) => boolean,
 ) {
   const phase = initial.attempt.phase,
@@ -112,13 +108,11 @@ export async function reconcileExecutor(
     );
     if (result.kind !== "ok" || result.value.kind !== "history") return false;
     if (!result.value.rows.length) {
-      // The execution has no recorded end. It may still be running on a service that outlived us.
       if (isCurrent() && reattach?.(opened.value)) kept = true;
       return false;
     }
     const iterator = opened.value.events()[Symbol.asyncIterator]();
     let event = await iterator.next();
-    // A recovered binding may publish persisted final bodies ahead of the end it read.
     const content = turnContent(store, initial, s.reg.instanceId);
     while (
       !event.done &&
@@ -131,7 +125,6 @@ export async function reconcileExecutor(
       const body = event.value.payload,
         final = body.finalText;
       if (body.role === "assistant" && final !== null) {
-        // What this round stored before the restart is the same body or the start of it.
         const earlier = store.db
           .query<{ data: string }, [string]>(
             "SELECT data FROM messages WHERE json_extract(data,'$.roundId')=? AND json_extract(data,'$.author.kind')='executor'",
@@ -186,10 +179,6 @@ export async function reconcileExecutor(
     if (!kept) await opened.value.close("finished");
   }
 }
-/**
- * Opens the session a round will be delivered on, once the thread is found to be where it was
- * and bound to whom it was. Null when the dispatch ends here.
- */
 async function openForDelivery(
   p: Preparation,
   prepared: PreparedSession | undefined,
@@ -279,7 +268,6 @@ export async function dispatchExecutor(request: DispatchRequest) {
   let binding: ThreadSessionBinding | null = null;
   function report(event: RoundReport) {
     if (!binding) throw Error("Unbound executor delivery");
-    // Evidence of a continued attempt is recorded against the delivery as it was frozen.
     const result = recordInputEvidence(store, original ?? binding, event);
     if (result.kind === "rejected") throw Error(result.reason);
   }
@@ -324,7 +312,6 @@ export async function dispatchExecutor(request: DispatchRequest) {
   const { session } = opened;
   const content = turnContent(store, initial, reg.instanceId);
   const todos = session.todos(store.services.todos, initial, selection.probe.declaration);
-  // Set once the session is bound. Until then nothing is up for it.
   let live: Live | undefined;
   let closing: ReturnType<typeof session.close> | undefined;
   const release = () => {
@@ -355,8 +342,6 @@ export async function dispatchExecutor(request: DispatchRequest) {
     live = bindingLive;
     const delivery = freezeAndClaim(preparation, opened, bound.binding, sessionId);
     if (!delivery) return;
-    // A continued attempt is working again before anything is installed for it. Its tool grant
-    // and its requests are valid only for an attempt whose root is being observed.
     if (resumed && seenRoot) report({ kind: "rootStarted", ...ticket, root: seenRoot });
     bindingLive.revokeTools = await toolHost?.install(session, bound.binding, initial, selection);
     recordDeclaredPolicy(preparation, sessionId);
@@ -395,7 +380,6 @@ export async function dispatchExecutor(request: DispatchRequest) {
     const { claim } = delivery;
     if (!claim) {
       if (!seenRoot) throw Error("Missing observed root");
-      // The root this attempt had already started is observed again, on the resumed session.
       source.prime(first);
       next = reattachedStart(preparation, session, sessionId, seenRoot);
     } else {
@@ -403,7 +387,6 @@ export async function dispatchExecutor(request: DispatchRequest) {
       next = await first;
     }
     while (!next.done) {
-      // Only a handler that waits is waited for, so the others read their next event at once.
       const outcome = handleEvent(dispatch, next.value);
       if ((outcome instanceof Promise ? await outcome : outcome) === "ended") return;
       next = await source.next();

@@ -3,11 +3,6 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } fro
 import { join } from "node:path";
 import * as v from "valibot";
 
-/**
- * Two scenarios for the compiled CLI peer. Task, run and member identities, the link from a member
- * to its coordinator's run, and the input a boundary or reset answers are local extensions of the
- * checked-in frame shapes. The test drives every held frame through the control channel.
- */
 const obj = v.record(v.string(), v.unknown());
 const wire = (x: unknown) => v.parse(obj, x);
 const text = (x: unknown) => v.parse(v.string(), x);
@@ -36,7 +31,6 @@ export async function runClaudeWorkflowPeer(socket: WebSocket, scenario: "workfl
     process.argv.find((a) => a.startsWith(name + "="))?.slice(name.length + 1);
   const resume = option("--resume"),
     resumeAt = option("--resume-session-at");
-  // A query that only reads the account or its models names no conversation.
   let session = text(resume ?? option("--session-id") ?? crypto.randomUUID());
   const cwd = realpathSync.native(process.cwd());
   const account = process.env.CLAUDE_CONFIG_DIR;
@@ -52,7 +46,6 @@ export async function runClaudeWorkflowPeer(socket: WebSocket, scenario: "workfl
     session_id: session,
   });
 
-  // The saved conversation, as the SDK history readers expect to find it.
   const transcript = (id: string) => {
     if (!account) return null;
     const directory = join(account, "projects", cwd.replace(/[^a-zA-Z0-9]/g, "-"));
@@ -62,7 +55,6 @@ export async function runClaudeWorkflowPeer(socket: WebSocket, scenario: "workfl
   let leaf: string | null = null;
   const saved = transcript(session);
   if (resume && saved && existsSync(saved)) {
-    // The conversation continues from its last chain entry. Titles and other records carry no parent.
     for (const line of readFileSync(saved, "utf8").split("\n").filter(Boolean)) {
       const entry = wire(JSON.parse(line));
       if (typeof entry.uuid === "string" && "parentUuid" in entry) leaf = entry.uuid;
@@ -101,7 +93,6 @@ export async function runClaudeWorkflowPeer(socket: WebSocket, scenario: "workfl
     );
     leaf = uuid;
   }
-  // A truncating resume moves the conversation's end to the named entry and saves that.
   if (resumeAt && process.env.KRAKA_CLAUDE_REWIND !== "files-only") {
     leaf = resumeAt;
     record("system", crypto.randomUUID(), "Resumed at an earlier entry");
@@ -242,12 +233,10 @@ export async function runClaudeWorkflowPeer(socket: WebSocket, scenario: "workfl
       call(subtask.tool, "Task", { description: "Check the changelog" }),
     ]);
     const workflow = { task_type: "local_workflow", workflow_name: name };
-    // The first coordinator's task frame precedes its tool result. The sibling's follows it.
     task("task_started", first, { ...workflow, tool_use_id: first.tool });
     launched(input, first.tool, { taskId: first.id, workflowName: name });
     launched(input, sibling.tool, { taskId: sibling.id, workflowName: name });
     task("task_started", sibling, { ...workflow, tool_use_id: sibling.tool });
-    // A launch that reports an error names no running workflow.
     task("task_started", failed, { ...workflow, tool_use_id: failed.tool });
     launched(input, failed.tool, { taskId: failed.id, error: "Workflow script failed" }, true);
     task("task_started", subtask, { task_type: "local_agent", tool_use_id: subtask.tool });
@@ -262,7 +251,6 @@ export async function runClaudeWorkflowPeer(socket: WebSocket, scenario: "workfl
     send("ready", input);
   }
 
-  // Requests this peer makes of the SDK, such as a call to a tool the environment provided.
   const outstanding = new Map<string, ReturnType<typeof Promise.withResolvers<unknown>>>();
   function ask(request: object) {
     const id = crypto.randomUUID(),
@@ -383,7 +371,6 @@ export async function runClaudeWorkflowPeer(socket: WebSocket, scenario: "workfl
           }),
         );
         send("reset", next);
-        // The old record keeps its identity. Later entries belong to the new conversation.
         if (!detail.foreign) {
           session = next;
           leaf = null;
@@ -404,7 +391,6 @@ export async function runClaudeWorkflowPeer(socket: WebSocket, scenario: "workfl
         const envelope = wire(row.response),
           waiter = outstanding.get(text(envelope.request_id));
         if (envelope.request_id === questionRequest) {
-          // The answer to the structured question returns on the original callback.
           send("answer", questionRequest, envelope.response ?? null);
           say(parent, "Thanks for the answer");
           continue;
@@ -461,7 +447,6 @@ export async function runClaudeWorkflowPeer(socket: WebSocket, scenario: "workfl
             break;
           case "set_permission_mode":
             send("permission", text(req.mode));
-            // An older CLI answers without naming the mode now in effect.
             reply(process.env.KRAKA_CLAUDE_PERMISSION === "silent" ? {} : { mode: req.mode });
             break;
           case "set_model":
@@ -512,7 +497,6 @@ export async function runClaudeWorkflowPeer(socket: WebSocket, scenario: "workfl
       }
       const input = text(row.uuid),
         body = wire(row.message).content;
-      // What arrived, block by block, without the bytes themselves.
       const blocks = (Array.isArray(body) ? body : [{ type: "text", text: body }]).map((raw) => {
         const block = wire(raw);
         if (block.type !== "image") return { type: block.type, text: block.text };
@@ -528,7 +512,6 @@ export async function runClaudeWorkflowPeer(socket: WebSocket, scenario: "workfl
       const content = blocks.map((block) => ("text" in block ? String(block.text) : "")).join("\n");
       const detail = { blocks, priority: row.priority ?? null };
       if (held && !content.startsWith("/")) {
-        // A message during the running round. The next reply lists it only when it was inserted.
         if (row.priority === "next") {
           send("steer", input, detail);
           write(
@@ -571,7 +554,6 @@ export async function runClaudeWorkflowPeer(socket: WebSocket, scenario: "workfl
         continue;
       }
       if (content.includes("[limit]") || content.includes("[auth]")) {
-        // A failed round, with the evidence that tells an account limit from a rejected login.
         const limited = content.includes("[limit]");
         if (limited)
           write(
@@ -650,7 +632,6 @@ export async function runClaudeWorkflowPeer(socket: WebSocket, scenario: "workfl
         assistant(input, [
           { type: "tool_use", id: "toolu_question_one", name: "AskUserQuestion", input: asked },
         ]);
-        // The permission request follows on command, once the adapter has read this tool call.
         question = () => {
           write({
             type: "control_request",
@@ -672,7 +653,6 @@ export async function runClaudeWorkflowPeer(socket: WebSocket, scenario: "workfl
       } else finish(input, "Reply to: " + content);
     }
   } finally {
-    // Every conversation this process spoke for reports the end of its input.
     for (const id of used)
       socket.send(JSON.stringify({ kind: "eof", key: id, session: id, detail: null }));
     lines.close();

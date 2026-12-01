@@ -12,7 +12,6 @@ function octal(field: Buffer) {
   return Number.parseInt(digits, 8);
 }
 
-// Earlier macOS builds included timestamps and extended attributes in a per-file PAX header.
 function checkFileMetadata(data: Buffer) {
   for (let start = 0; start < data.length; ) {
     const space = data.indexOf(32, start);
@@ -35,9 +34,7 @@ function checkFileMetadata(data: Buffer) {
   }
 }
 
-/** Read the one program from a release tar.gz. Archive paths are never used for filesystem writes. */
 export function releaseExecutable(compressed: Buffer, name: string, size: number) {
-  // Allow tar headers, optional macOS metadata and the writer's final block padding.
   const tar = gunzipSync(compressed, { maxOutputLength: size + compressed.length + 10240 });
   let executable: Buffer | undefined;
   let offset = 0;

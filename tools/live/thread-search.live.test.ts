@@ -1,5 +1,4 @@
 // Live cases 3; required groups ["1.", "2.", "3."]
-// Live shell bash
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
@@ -88,7 +87,6 @@ const located = v.object({
   verifiedAt: v.optional(v.object({ through: v.string() })),
   page: v.optional(v.object({ anchor: v.string(), rows: v.array(v.unknown()) })),
 });
-/** Identifiers are branded strings. The seeds they are compared with are plain text. */
 const same = (actual: unknown, expected: unknown) => expect(actual).toEqual(expected);
 
 function thread(id: string, projectId: string, title = id) {
@@ -119,7 +117,6 @@ const hitThread = (found: SearchHit): string =>
   found.kind === "timeline" ? found.locator.viewingThreadId : found.threadId;
 const pulls = (page: SearchPage) =>
   page.hits.flatMap((found) => (found.kind === "pull" ? [found] : []));
-/** The threads a page found for each permanent repository, in the page's order. */
 function byRepository(page: SearchPage) {
   const threads: Record<string, string[]> = {};
   for (const found of pulls(page)) {
@@ -135,7 +132,6 @@ test("1. Search metadata and confirmed links (J-6.3)", async () => {
       const { tool } = f;
       console.log(Bun.spawnSync(["git", "--version"]).stdout.toString().trim());
       const control = (request: SearchControl) => tool.control("search", { command: request });
-      // The peer numbers the published pull request 7.
       f.peer.nextNumber = 7;
       const work = await f.checkout("publish the harbor change");
       writeFileSync(join(work.path, "version.txt"), "published for search\n");
@@ -155,7 +151,6 @@ test("1. Search metadata and confirmed links (J-6.3)", async () => {
         ),
         "forgeOperation",
       );
-      // The daemon confirms the pull request and commits the link with its proof.
       await owner.progress(operation, settled);
       const confirmed = f.links(work.threadId)[0];
       if (!confirmed) throw Error("The daemon did not commit the confirmed link");
@@ -180,7 +175,6 @@ test("1. Search metadata and confirmed links (J-6.3)", async () => {
           message("body-thread", "body-message", "Keep the cobalt ledger entry"),
         ],
       });
-      // The same pull request belongs to a second thread. Another repository also has a number 7.
       const { stackPosition: _position, ...link } = confirmed;
       const otherRepository = { ...confirmed.pull.repository, id: "202" };
       const gadget = {
@@ -217,7 +211,6 @@ test("1. Search metadata and confirmed links (J-6.3)", async () => {
       const mobile = await f.device(work.threadId, "mobile");
       const widgetThreads = [String(work.threadId), "pair-thread"].sort();
 
-      // Each field finds its own thread.
       const title = await search(owner, "saffron");
       same(
         title.hits.map((found) => [hitThread(found), found.field, found.quality]),
@@ -229,7 +222,6 @@ test("1. Search metadata and confirmed links (J-6.3)", async () => {
         [["body-thread", "message"]],
       );
       expect(body.coverage).toBe("complete");
-      // The checkout's branch finds its thread, and so does the linked source branch of the pair.
       const branch = await search(owner, "aurora-s57");
       same(
         branch.hits.flatMap((found) =>
@@ -239,7 +231,6 @@ test("1. Search metadata and confirmed links (J-6.3)", async () => {
         ),
         widgetThreads.map((id) => [id, "feature/aurora-s57"]),
       );
-      // Two registered directories carry two project names.
       const projects = await search(owner, "atlas-notes");
       same(
         projects.hits.map((found) => [hitThread(found), found.field]),
@@ -255,10 +246,8 @@ test("1. Search metadata and confirmed links (J-6.3)", async () => {
       expect(inFirst).toContain("title-thread");
       expect(inFirst).toContain(String(work.threadId));
       expect(inFirst).not.toContain("atlas-thread");
-      // The second device has no right on the second project.
       expect((await search(mobile, "atlas-notes")).hits).toEqual([]);
 
-      // A number is scoped to each authorized repository.
       const numbered = await search(owner, "7");
       same(byRepository(numbered), {
         [confirmed.pull.repository.id]: widgetThreads,
@@ -271,14 +260,12 @@ test("1. Search metadata and confirmed links (J-6.3)", async () => {
       same(byRepository(widget), { [confirmed.pull.repository.id]: widgetThreads });
       same(byRepository(await search(owner, gadget.url)), { "202": ["gadget-thread"] });
       expect(pulls(await search(mobile, gadget.url))).toEqual([]);
-      // Each hit carries the stored row, and both directions read the same rows.
       const stored = (links: ThreadPullLink[]) =>
         [...links].sort((a, b) => (a.threadId < b.threadId ? -1 : 1));
       const rows = stored([...f.links(work.threadId), ...f.links(pair.threadId)]);
       same(stored(pulls(widget).map((found) => found.link)), rows);
       same(stored(f.pullThreads(confirmed.pull)), rows);
 
-      // The repository is renamed. The key stays and the terms follow the stored row.
       const renamed = {
         url: `https://${confirmed.pull.repository.host}/team/widget-renamed/pull/7`,
         title: "Aurora change, renamed",
@@ -302,7 +289,6 @@ test("1. Search metadata and confirmed links (J-6.3)", async () => {
         [confirmed.pull.repository.id]: widgetThreads,
         "202": ["gadget-thread"],
       });
-      // At the query head each direction still resolves one row per thread and pull request.
       const after = stored(f.pullThreads(confirmed.pull));
       expect(after.map((row) => String(row.threadId))).toEqual(widgetThreads);
       for (const row of after) same(f.links(row.threadId), [row]);
@@ -355,7 +341,6 @@ test("2. Reopen an old hit (J-3.3, S-STATE-053)", async () => {
         message(threadId, "later-" + String(index).padStart(2, "0"), "later entry " + index),
       ]),
     });
-    // None of the three sits in the recent window a fresh subscription installs.
     const reader = await f.connect("owner", { minor: 2, timeline: true }),
       opened = await reader.client.open(threadId, null);
     if ((await opened.receipt).kind !== "accepted") throw Error("Thread subscription rejected");
@@ -404,10 +389,8 @@ test("2. Reopen an old hit (J-3.3, S-STATE-053)", async () => {
         plan: { id: "known-plan", items: [{ text: "Audit the vermilion ledger" }, {}] },
       },
     });
-    // The surrounding history holds the neighbours of the plan's position.
     expect(JSON.stringify(openedPlan.page?.rows)).toContain("known-message");
 
-    // The working item is read from history and saved as a durable locator while it runs.
     const history = await cli("history", [...target, "--kind", "activities"]);
     const working = v.parse(
       v.object({
@@ -440,7 +423,6 @@ test("2. Reopen an old hit (J-3.3, S-STATE-053)", async () => {
       item: { kind: "timelineItem", item: { id: working.id, phase: "started" } },
     });
 
-    // The client is closed. W completes, nothing mentions it again and the saved cursor expires.
     await f.control({ activity: activity(threadId, "ended") });
     const head = v.parse(v.object({ head: v.string() }), await f.search({ kind: "head" })).head;
     await f.control({ floor: head });
@@ -450,7 +432,6 @@ test("2. Reopen an old hit (J-3.3, S-STATE-053)", async () => {
       [messageHit.hit, planHit.hit],
     );
     const completed = v.parse(located, await cli("locate", ["--hit", saved]));
-    // The new recent window is installed, yet the old running copy is not verified by it.
     expect(completed.cached).toMatchObject({
       verified: false,
       row: { value: { id: working.id, phase: "started" } },
@@ -470,7 +451,6 @@ test("2. Reopen an old hit (J-3.3, S-STATE-053)", async () => {
     expect(BigInt(completed.verifiedAt?.through ?? "0")).toBeGreaterThan(
       BigInt(running.verifiedAt?.through ?? "0"),
     );
-    // Once that page is installed at the current head, the same read reports it verified.
     const verified = v.parse(located, await cli("locate", ["--hit", saved]));
     expect(verified.cached).toMatchObject({
       verified: true,
@@ -506,7 +486,6 @@ test("3. Coverage across pages", async () => {
       expect(first.hits).toHaveLength(50);
       expect(first.coverage).toBe("partial");
       if (!first.continuation) throw Error("Expected a continuation after 50 hits");
-      // Another match commits after the first page. The continuation stays at its snapshot.
       await a.seed([
         thread("quartz-late", a.pairing.projectId),
         message("quartz-late", "message-quartz-late", "the quartz ledger arrived late"),
@@ -533,7 +512,6 @@ test("3. Coverage across pages", async () => {
       expect(completed[0]?.checked).toBeGreaterThanOrEqual(102);
       expect(completed[1]?.checked).toBe(0);
 
-      // The second environment's reader is held before its known match is examined.
       const query = { kind: "threads" as const, text };
       await b.seed([thread("b-other", b.pairing.projectId)]);
       const held = v.parse(
@@ -562,7 +540,6 @@ test("3. Coverage across pages", async () => {
       expect(empty.coverage).toBe("partial");
       expect(empty.next).not.toBeNull();
       expect(BigInt(held.covered)).toBeLessThan(BigInt(empty.snapshot.through));
-      // Its route goes away while the first environment reads to its end.
       await second.close();
       progress.disconnected(two);
       while (progress.continuation(one)) await read(first1, one);
@@ -573,7 +550,6 @@ test("3. Coverage across pages", async () => {
       expect(progress.coverage).toBe("partial");
       expect(progress.hits().map(hitThread).sort()).toEqual([...seeded, "quartz-late"].sort());
 
-      // The route returns and the reader is released up to its published coverage.
       second = await b.connect("tablet", { minor: 2, timeline: true });
       progress.reconnected(two);
       const released = v.parse(
@@ -591,7 +567,6 @@ test("3. Coverage across pages", async () => {
         [1, "complete"],
       ]);
       expect(pages[1]?.snapshot).toEqual(pages[0]?.snapshot);
-      // Every environment reached the end of its snapshot. The result matches the seed.
       expect(progress.coverage).toBe("complete");
       expect(
         progress

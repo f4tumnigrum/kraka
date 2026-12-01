@@ -28,7 +28,6 @@ export function prepareChildResultTransfer(
   };
 }
 
-/** Mark the parent return only after its message is recorded. Replays preserve the first returned message. */
 export function transitionChildResultReturn(
   transfer: ChildResultTransfer,
   event: { transferId: ChildResultTransfer["id"]; parentMessageId: MessageId; returnedAt: number },

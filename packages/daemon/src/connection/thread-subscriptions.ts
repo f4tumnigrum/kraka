@@ -179,7 +179,6 @@ export class ThreadSubscriptions {
     let terminal = false;
     let sub: ActivitySub | null = null;
     let pull: PullFrame = () => null;
-    // Both peers consume this ordinal even if the signed open is rejected.
     const id = this.peer.send.open(
       subscriptionId,
       (offset, room) => pull(offset, room),
@@ -443,7 +442,6 @@ export class ThreadSubscriptions {
         this.access.principal,
       ))
         plan.changes.push({ kind: "forge.progress", operation });
-      // The first pass carries the checkout's state at its cursor. Later passes carry only a newer state.
       const worktreeId = readThread(this.store.db, open.threadId)?.worktreeId;
       const newer =
         worktreeId &&
@@ -546,7 +544,6 @@ export class ThreadSubscriptions {
               if (this.subs.get(open.subscriptionId) === s) this.advance(s);
             });
         });
-        // Queue the receipt before any begin, page, or reset from this view.
         queueMicrotask(() => {
           if (this.subs.get(open.subscriptionId) === s) this.advance(s);
         });

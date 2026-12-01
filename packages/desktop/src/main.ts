@@ -14,9 +14,7 @@ import { readDeviceSetting, type ClientPlatformCapabilities } from "@kraka/clien
 import { dispatchDesktop, type DesktopMethod } from "./bridge";
 import { desktopWorkHost, launchLink } from "./work-host";
 
-// Private to the main process. No renderer can subscribe to this emitter.
 const observed = (record: object) => void app.emit("kraka:host-observation", record);
-// Links and open requests report on their own private channel, apart from the route records.
 const linked = (record: object) => void app.emit("kraka:link-observation", record);
 
 async function launch(initialLink: string | null) {
@@ -27,7 +25,6 @@ async function launch(initialLink: string | null) {
   const sshConfig = app.commandLine.getSwitchValue("ssh-config");
   let shown: BrowserWindow | undefined;
   let url = "";
-  // One pending acceptance per request ID. The preload answers after it showed the project.
   const accepting = new Map<string, () => void>();
   const usable = (window: BrowserWindow | undefined): window is BrowserWindow =>
     !!window && !window.isDestroyed();
@@ -87,10 +84,8 @@ async function launch(initialLink: string | null) {
   });
   shown = window;
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  // The main process alone moves the window, and only to its own page of the current target.
   window.webContents.on("will-navigate", (event) => event.preventDefault());
   ipcMain.on("kraka:project-accepted", (event, requestId: unknown) => {
-    // Only the window's own page of the current target can accept a project.
     if (
       typeof requestId !== "string" ||
       host.closed ||
@@ -104,7 +99,6 @@ async function launch(initialLink: string | null) {
   });
   const bridge: NonNullable<ClientPlatformCapabilities["desktop"]> = {
     async connectRoute(input) {
-      // The target, port and SSH profile come from the saved route that these two IDs select.
       const target = host.target();
       if (input.environmentId !== target.environmentId || host.closed) return "unavailable";
       return target.routes.connect(input.routeId);
@@ -221,7 +215,6 @@ async function launch(initialLink: string | null) {
         bridge,
       ),
     );
-  // A later launch hands its link to this process and ends. macOS delivers a link as an event.
   const secondInstance = (_event: unknown, argv: string[], _cwd: string, data: unknown) => {
     const handed =
       typeof data === "object" && data !== null && "link" in data && typeof data.link === "string"
@@ -261,7 +254,6 @@ async function launch(initialLink: string | null) {
         }
       }
       await instances.close();
-      // Releasing a forward stops only its own SSH child. The remote daemon is not asked to stop.
       await host.close();
       approved = true;
       app.quit();
@@ -286,16 +278,13 @@ async function launch(initialLink: string | null) {
   });
   await host.load();
   window.show();
-  // The window can accept a project from here on, so the local endpoint opens last.
   await host.listen();
 }
 const userData = app.commandLine.getSwitchValue("user-data-dir");
 if (userData) app.setPath("userData", userData);
 const initialLink = launchLink(process.argv.slice(1));
-// One host per profile. A second launch passes its link to the first and leaves without a window.
 if (!app.requestSingleInstanceLock({ link: initialLink })) app.quit();
 else {
-  // An unpackaged run leaves the host's scheme associations as they are.
   if (app.isPackaged) app.setAsDefaultProtocolClient("kraka");
   app.on("window-all-closed", () => {
     if (process.platform !== "darwin") app.quit();

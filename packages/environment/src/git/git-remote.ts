@@ -10,7 +10,6 @@ export type RemoteProbe = (
   started: () => void,
 ) => Promise<VerifiedRemote | null>;
 
-/** Verify the configured upstream tip, then count against those exact objects without changing refs. */
 export const probeRemote: RemoteProbe = async (directory, head, started) => {
   if (!head.tip) return null;
   async function read(args: string[]) {

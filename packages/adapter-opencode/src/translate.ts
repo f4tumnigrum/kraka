@@ -71,16 +71,13 @@ function sameFiles(receipt: readonly unknown[] | undefined, frozen: FrozenPrompt
   );
 }
 
-/** The native message an event says it belongs to. A tool-sourced request names its assistant message. */
 export function eventAssistant(e: OpenCodeEvent): NativeItemId | undefined {
   return e.data.assistantMessageID ?? e.data.source?.messageID;
 }
-/** The identity an event is stored and later promoted under. */
 export function eventSource(e: OpenCodeEvent): string {
   return e.data.inboxID ?? eventAssistant(e) ?? e.id;
 }
 
-/** Upstream account, quota, rate, network and protocol failures keep their own class. */
 export function classifyFailure(error: OpenCodeEvent["data"]["error"]): AdapterFailure {
   const message = error?.message ?? "OpenCode execution failed";
   switch (error?.type) {
@@ -120,7 +117,6 @@ export function endOutcome(e: OpenCodeEvent): RoundEnd {
     nativeReason,
   };
 }
-/** A null counter was not reported. Cached input is counted apart from uncached input. */
 export function usageCounters(tokens: OpenCodeTokens | undefined) {
   const read = tokens?.cache?.read ?? null,
     write = tokens?.cache?.write ?? null,
@@ -137,7 +133,6 @@ export function usageCounters(tokens: OpenCodeTokens | undefined) {
     total: parts.every((n) => n === null) ? null : parts.reduce<number>((a, n) => a + (n ?? 0), 0),
   };
 }
-/** Only a successful todowrite result that carries metadata.todos is a plan. */
 export function planItems(metadata: OpenCodeEvent["data"]["metadata"]) {
   const todos = metadata?.todos;
   if (!Array.isArray(todos)) return null;
@@ -159,7 +154,6 @@ export function planItems(metadata: OpenCodeEvent["data"]["metadata"]) {
   }
   return items;
 }
-/** The three host modes as action/resource/effect rules. OpenCode itself checks each tool. */
 export function permissionRules(mode: string) {
   return mode === "open"
     ? [{ action: "*", resource: "*", effect: "allow" }]
@@ -173,7 +167,6 @@ type Opened = Pick<
   Extract<AdapterEventPayload, { kind: "requestOpened" }>,
   "body" | "approval" | "recovery"
 >;
-/** once and reject are native. This session is a host rule plus once. always needs save patterns. */
 export function approvalRequest(request: {
   action: string;
   resources: readonly string[];
@@ -218,11 +211,6 @@ export function questionRequest(form: {
   return { body: { kind: "question", questions: [first, ...rest] }, recovery: "liveOnly" };
 }
 
-/**
- * A manual compaction settles only on evidence that names its own input ID. The promoted history
- * record keeps that ID; an end notification that names only the session cannot be told apart from
- * another writer's summary.
- */
 export function observeCompaction(
   pending: PendingCompaction,
   evidence:
@@ -357,7 +345,6 @@ function linked(
     const plan = e.type.endsWith(".success") ? planItems(e.data.metadata) : null;
     if (plan) events.push({ kind: "planChanged", attemptId, items: plan });
     const child = e.data.metadata?.sessionID;
-    // A subagent's own session is known only from the tool that started it.
     if (typeof child === "string" && frame.root)
       events.push({
         kind: "childChanged",
@@ -459,7 +446,6 @@ export function correlate(
         ? [{ kind: "steerRead", attemptId: p.attemptId, messageId: p.messageId }]
         : [received(frame, p)];
   }
-  // A reply names the request it closes. Only a request this binding opened has an attempt.
   const closes =
     e.type === "permission.replied"
       ? e.data.requestID

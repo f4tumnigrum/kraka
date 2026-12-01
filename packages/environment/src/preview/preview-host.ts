@@ -1,5 +1,3 @@
-// What a host that loads a preview page is asked to do, and what it answers. This file imports
-// only the protocol, so both the previews and the operations on them can import it.
 import type * as v from "valibot";
 import type {
   CommandId,
@@ -24,13 +22,11 @@ export type ControlEpoch = PreviewControl["epoch"];
 export type SnapshotId = v.InferOutput<typeof PreviewSnapshotIdSchema>;
 export type PreviewRefusalReason = PreviewRefusal["reason"];
 export type Refused = { kind: "refused"; reason: PreviewRefusalReason; control?: PreviewControl };
-/** What the caller may still do at the moment it is asked. */
 export type PreviewGrant = { kind: "granted" } | Refused | { kind: "unauthorized" };
 export type PreviewHostEffect =
   | { kind: "dispatched"; result: PreviewActionResult }
   | Refused
   | { kind: "unauthorized" };
-/** One write as the loading host receives it. `operationId` names this attempt at the host. */
 export type PreviewOperation = {
   actor: PrincipalId;
   commandId: CommandId;
@@ -39,9 +35,7 @@ export type PreviewOperation = {
   navigationId: NavigationId;
   controlEpoch: ControlEpoch;
   action: PreviewAction;
-  /** Rechecks permission, owner, epoch and navigation. The host calls it at its final dispatch point. */
   currentGrant: () => PreviewGrant;
-  /** The first input of this action has left for the browser. */
   dispatched: () => void;
 };
 export type PreviewHostSample = {
@@ -59,7 +53,6 @@ export type PreviewHostSample = {
   screenshot?: { bytes: Uint8Array; width: number; height: number; capturedAt: number };
   unavailable: PreviewReadPart[];
 };
-/** The page operations a loading host may offer. A host without them answers `unsupported`. */
 export interface PreviewOperatingHost {
   read(input: {
     address: PreviewAddress;
@@ -70,7 +63,6 @@ export interface PreviewOperatingHost {
   operate(operation: PreviewOperation): Promise<PreviewHostEffect>;
   wait(input: { wait: PreviewWait; timeoutMs: number }): Promise<PreviewWaitResult>;
 }
-/** Reported by a loading host for a fixture that watches it. Product behaviour never reads these. */
 export type PreviewHostEvent =
   | { kind: "barrier"; commandId: string }
   | { kind: "disposition"; commandId: string; outcome: string; dispatches: number }

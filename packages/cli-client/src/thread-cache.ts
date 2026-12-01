@@ -21,7 +21,6 @@ export class SqliteThreadCache implements ThreadCacheStore {
     return row?.format === 1 ? JSON.parse(row.data) : emptyThreadCache();
   }
   async transact<T>(edit: (current: ThreadCache) => { next: ThreadCache; result: T }): Promise<T> {
-    // Let the socket drain ready frames before acquiring the synchronous SQLite write lease.
     await new Promise<void>((resolve) => setImmediate(resolve));
     return this.database
       .transaction(() => {

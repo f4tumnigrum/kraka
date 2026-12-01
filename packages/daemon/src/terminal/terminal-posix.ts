@@ -6,8 +6,6 @@ const libc = mac
   ? dlopen("/usr/lib/libSystem.B.dylib", { getsid: { args: ["i32"], returns: "i32" } })
   : null;
 
-// A job-control shell may put foreground and background jobs in different
-// process groups. forkpty creates one private session containing those groups.
 function members(leader: number) {
   const columns = mac ? "pid=,stat=" : "pid=,stat=,sid=";
   const ps = Bun.spawnSync(["/bin/ps", "-A", "-o", columns], {
@@ -30,7 +28,6 @@ export async function cleanupSession(owner: ProcessIdentity) {
     const active = members(owner.pid);
     if (!active.length) return true;
     const leader = await writerStart(owner.pid).catch(() => null);
-    // A reused PID is a different session. Never signal its members.
     if (leader !== null && leader !== owner.startedAt) return true;
     if (leader === owner.startedAt && active.includes(owner.pid)) {
       for (const pid of active) {
@@ -38,7 +35,6 @@ export async function cleanupSession(owner: ProcessIdentity) {
         if (started !== null) verified.set(pid, started);
       }
     }
-    // Check the leader last so jobs have a chance to exit with their shell.
     for (const pid of active.filter((id) => id !== owner.pid).concat(owner.pid)) {
       const started = verified.get(pid);
       if (started === undefined || (await writerStart(pid).catch(() => null)) !== started) continue;

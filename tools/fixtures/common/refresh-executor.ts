@@ -1,7 +1,5 @@
 import type { CommandReceipt } from "@kraka/protocol";
 
-// A refresh probes the executor. The environment starts the executor up to three times for one
-// probe (its version, its app server, its schema) and allows each start 10 s.
 export const executorProbeMs = 30000;
 
 type Attempt = {
@@ -10,13 +8,6 @@ type Attempt = {
 };
 const receiptTimeout = /^Command receipt for executor\.refresh .* timed out$/;
 
-/**
- * Sends `executor.refresh` and gives its receipt the time a probe may take.
- *
- * The command client waits 10 s for a receipt, and it closes its connection when a receipt
- * arrives that it no longer waits for. So every attempt gets a connection of its own, and a
- * repeat carries the same command ID: the environment answers it with the first request's receipt.
- */
 export async function refreshExecutor<C extends Attempt>(
   payload: object,
   connect: () => Promise<C>,
@@ -29,7 +20,6 @@ export async function refreshExecutor<C extends Attempt>(
   for (let attempt = 1; ; attempt++) {
     const client = await connect();
     try {
-      // The cast names what `send` of this client type returns; `Attempt` only fixes its minimum.
       return (await client.send("executor.refresh", payload, commandId)) as Awaited<
         ReturnType<C["send"]>
       >;

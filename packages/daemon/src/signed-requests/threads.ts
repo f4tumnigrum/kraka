@@ -1,7 +1,6 @@
 import { applyThreadChange, renameThread } from "@kraka/environment";
 import { plain, whileVisibilityHolds, type Handler, type SourceHandler } from "./context";
 
-/** The receipt carries the thread's summary as the reader sees it. */
 export const lifecycleTraits = { ...plain, returned: whileVisibilityHolds } as const;
 export const lifecycle: Handler<"thread.changeLifecycle"> = (m, { principal, store, visibility }) =>
   applyThreadChange(

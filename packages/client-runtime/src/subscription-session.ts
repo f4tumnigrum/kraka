@@ -68,7 +68,6 @@ export class SubscriptionSession {
   private ready = false;
   private closed = false;
   private lastServerStream = 0;
-  /** The environment numbers its streams in order. A new subscription must name the next one. */
   get nextStreamId() {
     return this.lastServerStream + 1;
   }
@@ -278,7 +277,6 @@ export class SubscriptionSession {
             e.request.method.startsWith("forge.") ||
             e.request.method === "host.listDirectory" ||
             e.request.method.startsWith("workspace.") ||
-            // A refused send carries the worktree view. A project record carries host paths.
             e.request.method === "input.send" ||
             e.request.method.startsWith("project.") ||
             e.request.method.startsWith("preview.")),

@@ -59,7 +59,6 @@ export type TransitionChannel = {
   declaration: Pick<CapabilityDeclaration, "version" | "matrix">;
   context: string;
 };
-/** Where a clear opens the fresh native session that replaces a thread's binding. */
 export interface ClearTarget {
   current(): boolean;
   open(binding: ThreadSessionBinding): Promise<TransitionChannel | null>;
@@ -78,7 +77,6 @@ export interface TransitionHost {
     attemptId: ThreadSessionBinding["attemptId"],
     actor: LocalActor,
   ): Promise<TransitionChannel | null>;
-  // Ownership of this verified handle passes to the normal first-turn dispatcher at commit.
   ready(channel: TransitionChannel, roundId: ReturnType<typeof fileInputRound>["id"]): void;
 }
 const partialChange = v.object({
@@ -301,7 +299,6 @@ export async function switchThreadSession(
         result?.kind !== "service" ||
         !Bun.deepEquals(result.result, { model: p.target.model, effectiveAt: p.effectiveAt })
       ) {
-        // The executor reports what it actually holds when it took only part of the selection.
         const reported = v.safeParse(partialChange, result?.kind === "service" && result.result);
         if (reported.success && op.kind === "changeModel")
           op.partial = { actual: reported.output.model, reason: reported.output.partial.reason };
@@ -348,7 +345,6 @@ export async function switchThreadSession(
       store.sync.notify();
     }
   } catch {
-    // A lost adapter reply leaves the recorded intent available under the original command.
   } finally {
     if (!retained) {
       persist(

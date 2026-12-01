@@ -3,7 +3,6 @@ import { measureGit, recordWorkerGit, type GitStep } from "../git/git-timing";
 import { measureWriterStartup } from "../store/writer-startup-timing";
 import { measureCaptureBoundary, observeCaptureGit, recordCaptureWait } from "./capture-timing";
 
-// The timing lines go to standard error. Each case reads the lines its own work printed.
 async function printed(work: () => Promise<unknown>) {
   const original = console.error;
   const lines: string[] = [];

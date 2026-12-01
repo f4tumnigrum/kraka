@@ -23,7 +23,6 @@ export type FrozenPrompt = {
   messageId: MessageId;
   subject: "input" | "steer";
   text: string;
-  /** Absent for the steer delivery every text prompt uses. */
   delivery?: "steer" | "queue" | undefined;
   files?: readonly PromptFile[] | undefined;
 };
@@ -106,12 +105,9 @@ export type OpenCodeNativeFrame = {
     | { kind: "http"; frozenItemId: NativeItemId; receipt: OpenCodeReceipt }
     | { kind: "event"; event: OpenCodeEvent };
   historyLinks: readonly OpenCodeHistoryLink[];
-  /** The verified native execution of this attempt, when one is known. */
   root?: string | undefined;
-  /** Requests this binding opened, by native ID, with the attempt each belongs to. */
   requests?: ReadonlyMap<string, AttemptId> | undefined;
 };
-/** One manual compaction this handle requested. The input ID is its only native identity. */
 export type PendingCompaction = {
   inputId: string;
   deliveryId: DeliveryId;
@@ -124,7 +120,6 @@ export type OpenCodeState = {
   prompts: ReadonlyMap<string, FrozenPrompt>;
   sources: ReadonlyMap<string, OpenCodeNativeFrame["source"]>;
 };
-/** A persisted message as the service projects it. Only these records may supply a relationship. */
 export type OpenCodeHistoryRow = {
   id: NativeItemId;
   type: string;
@@ -143,20 +138,14 @@ export type OpenCodeHistoryRow = {
     | undefined;
   time?: { created?: number | undefined; completed?: number | undefined } | undefined;
 };
-/** The scoped recovery read of one stream generation. */
 export type RecoveryLease = {
-  /** Service URL, process and temporary root of the lease the handle borrowed. */
   identity: string;
-  /** The database and project the session was verified in. Null when the service names none. */
   database: string | null;
   generation: number;
 };
 export type InstalledCursor = {
-  /** Final bodies already published, by content item. */
   finals: ReadonlyMap<string, string>;
-  /** Deltas received so far for a body that has no final yet. */
   partials: ReadonlyMap<string, string>;
-  /** Native event IDs already applied by this binding. */
   events: ReadonlySet<string>;
 };
 export type HistoryPage = { rows: readonly unknown[]; next: string | null };
@@ -167,12 +156,10 @@ export type RecoveredItem = {
   ordinal: number;
   role: "assistant" | "reasoning";
   text: string;
-  /** False when an installed body already equals this one. */
   publish: boolean;
 };
 export type RecoveryGap = {
   kind: "delta" | "page" | "overflow";
-  /** The content item or page position the missing evidence belonged to. */
   subject: string;
   reason: string;
 };
@@ -181,7 +168,6 @@ export type RecoveredHistory = {
   binding: OpenCodeBinding;
   rows: readonly OpenCodeHistoryRow[];
   items: readonly RecoveredItem[];
-  /** Buffered events that history did not already settle, in arrival order, each once. */
   events: readonly OpenCodeEvent[];
   gaps: readonly RecoveryGap[];
   complete: boolean;

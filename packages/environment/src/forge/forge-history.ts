@@ -10,7 +10,6 @@ export type HistoryEvidence =
   | { kind: "currentOnly" }
   | { kind: "interrupted"; reason: string }
   | { kind: "history"; retainedFrom: number; retainedThrough: number; nextPage: string | null };
-/** Exhausting a current-state listing does not establish historical coverage. Keep known events even when there is a gap. */
 export function finishHistoryRead(
   batch: Omit<ForgeHistory, "coverage">,
   evidence: HistoryEvidence,
@@ -73,9 +72,6 @@ export type HistoryNotice =
 export type HistoryUpdate =
   | { kind: "rejected"; reason: "wrongWatch" | "invalidInterval" }
   | { kind: "ok"; observation: ForgeObservation; notices: readonly HistoryNotice[] };
-/** A complete batch certifies all pages of this source over the interval. A last page or an unchanged sample alone cannot do that.
- * Persist the returned witnesses, boundaries, gaps and thread notices together.
- */
 export function applyForgeHistory(old: ForgeObservation, batch: ForgeHistory): HistoryUpdate {
   const a = old.watch,
     b = batch.watch;

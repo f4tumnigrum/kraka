@@ -137,7 +137,6 @@ export const todoRequestResults = [
   v.strictObject({ kind: v.literal("todoAnswerStored"), todoRequestId: TodoRequestIdSchema }),
 ] as const;
 
-/** The confidential ingress checks this result before retaining any payload. Invalid values never appear in diagnostics. */
 export function readPrivateSecretRequest(
   raw: unknown,
   features: readonly v.InferOutput<typeof ProtocolFeatureSchema>[],

@@ -25,7 +25,6 @@ export class WriterExecutorRegistry implements ExecutorRegistry {
   private readonly probes = new Map<string, InstanceProbe>();
   private readonly targets = new Map<string, { cwd: string; token: symbol }>();
   constructor(readonly store: EnvironmentStore) {}
-  // This host-only boundary records immutable scoped versions before a signed command can refer to them.
   storeSecret(instance: ExecutorInstanceId, binding: CredentialBinding, value: string) {
     const old = this.secret(instance, binding);
     if (old !== null && old !== value) throw new Error("Credential version conflict");

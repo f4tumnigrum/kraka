@@ -12,7 +12,6 @@ export const ExecutorHeaderSchema = v.strictObject({
   scenario: text,
   description: text,
 });
-// Leave the parsed native frame intact, including fields whose meaning belongs to its adapter.
 function isJson(value: unknown): value is AdapterJsonValue {
   if (value === null || typeof value === "string" || typeof value === "boolean") return true;
   if (typeof value === "number") return Number.isFinite(value);

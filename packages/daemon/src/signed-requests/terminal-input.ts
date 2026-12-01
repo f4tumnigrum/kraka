@@ -3,10 +3,8 @@ import { terminalInputs } from "../terminal/terminal-input";
 import { addressOf, terminalSupervisor } from "../terminal/terminal-supervisor";
 import { plain, type Handler } from "./context";
 
-/** A resize answers with the terminal session. It is rechecked before every send. */
 export const resizeTraits = { ...plain, recheck: "beforeEverySend" } as const;
 
-/** Control, key input and grid proposals all pass through the writer of the generation they name. */
 export const terminalInput: Handler<"terminal.control" | "terminal.write" | "terminal.resize"> = (
   m,
   c,

@@ -31,10 +31,6 @@ function present(path: string) {
     throw e;
   }
 }
-/**
- * Stores the project and the directory record of its root in the caller's transaction.
- * A real path that is already registered returns its project. Null means another directory took that path.
- */
 export function installProject(
   db: Database,
   environmentId: EnvironmentId,
@@ -75,7 +71,6 @@ export function installProject(
   return { kind: "created" as const, project };
 }
 
-/** Each environment has one Scratch project. It owns no root. Its threads bind their own temporary directories. */
 export function scratchProject(db: Database, writer: Writer): Project {
   const saved = db
     .query<{ data: string }, [string]>(
@@ -93,7 +88,6 @@ export function scratchProject(db: Database, writer: Writer): Project {
     version: "1",
     source: { kind: "scratch" },
   });
-  // The container is recorded for the path constraint only. No thread can bind it without a project root.
   const container = v.parse(DirectoryRecordSchema, {
     environmentId: writer.environmentId,
     projectId: project.id,
@@ -124,7 +118,6 @@ function ownEmptyDirectory(path: string) {
   if (made?.realPath !== path) throw Error("Replaced scratch directory");
   return made;
 }
-/** Runs in the transaction that starts the thread. The directory name is the new thread's ID, so no other thread can receive it. */
 export function allocateScratch(
   db: Database,
   writer: Writer,
@@ -164,10 +157,6 @@ export function allocateScratch(
   );
   return binding;
 }
-/**
- * The directory a project of this environment was registered with, while the path is still that
- * same directory. Null when the project is unknown here, or the path now holds another directory.
- */
 export function projectDirectory(
   store: { readonly db: Database; readonly writer: Pick<Writer, "environmentId"> },
   id: string,
@@ -182,7 +171,6 @@ export function projectDirectory(
     ? physical.realPath
     : null;
 }
-/** The directory a temporary binding resolves to, or null when it is missing, replaced or owned by another thread. */
 export function scratchDirectory(db: Database, thread: Thread, project: Project) {
   const row = scratchRow(db, thread.id);
   const path = row && directoryForThread(thread, project, row.record, null);
@@ -191,7 +179,6 @@ export function scratchDirectory(db: Database, thread: Thread, project: Project)
     ? path
     : null;
 }
-/** Ordinary cleanup removes only an empty directory. Any file keeps the whole directory. */
 export function releaseScratch(db: Database, threadId: ThreadId) {
   const row = scratchRow(db, threadId);
   if (!row?.identity) return row ? ("absent" as const) : null;
@@ -208,10 +195,6 @@ export function releaseScratch(db: Database, threadId: ThreadId) {
   db.run("UPDATE scratch_directories SET identity=NULL WHERE thread=?", [threadId]);
   return "removed" as const;
 }
-/**
- * A message for a thread whose directory was removed gets an empty directory in the next generation.
- * History stays readable. Files of the earlier generation are not restored.
- */
 export function restoreScratch(
   db: Database,
   threadId: ThreadId,

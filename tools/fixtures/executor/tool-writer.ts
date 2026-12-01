@@ -4,10 +4,6 @@ import { answerActions } from "./tool-writer-scenario";
 import { toolWriterScenarios } from "./tool-writer-scenarios";
 import { runIfWorktreeWorker } from "../writer/writer-reentry";
 
-// The main program of every writer a tool scenario starts:
-//   bun tool-writer.ts <scenario name> <state directory> [parameters…]
-// It is a real writer whose executor family is the tool family. The scenario adds the probe
-// points and the actions of one case.
 await runIfWorktreeWorker();
 const [name, dir, ...parameters] = process.argv.slice(2);
 if (!name || !dir || !process.send) throw Error("Expected private writer");

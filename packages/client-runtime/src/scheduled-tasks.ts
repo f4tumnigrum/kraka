@@ -11,12 +11,10 @@ type Page = {
   tasks: readonly ScheduledTask[];
   triggers: readonly ScheduledTrigger[];
 };
-/** The installed rows of one task subscription. A device keeps deleted tasks so their history still opens. */
 export type ScheduledTaskView = {
   position: SyncPosition | null;
   tasks: ReadonlyMap<string, ScheduledTask>;
   triggers: ReadonlyMap<string, ScheduledTrigger>;
-  /** The newest change the environment announced. A read is owed while it is ahead of `position`. */
   announced: SyncPosition | null;
 };
 export const emptyTaskView: ScheduledTaskView = {
@@ -32,7 +30,6 @@ export function triggerKey(taskId: string, key: ScheduleTriggerKey) {
     : `${taskId}:manual:${key.commandId}`;
 }
 
-/** Installs rows by their own change position. An older or repeated page changes nothing. */
 export function installTaskPage(view: ScheduledTaskView, page: Page): ScheduledTaskView {
   const tasks = new Map(view.tasks),
     triggers = new Map(view.triggers);
@@ -52,14 +49,12 @@ export function installTaskPage(view: ScheduledTaskView, page: Page): ScheduledT
     announced: view.announced,
   };
 }
-/** Records a change notice. One that arrives before the opening page is kept until that page installs. */
 export function noteTaskChange(
   view: ScheduledTaskView,
   notice: Pick<ScheduledTasksChanged, "position">,
 ): ScheduledTaskView {
   return later(notice.position, view.announced) ? { ...view, announced: notice.position } : view;
 }
-/** The position to read after, or null when the view is current or not yet opened. */
 export function owedTaskRead(view: ScheduledTaskView) {
   return view.position !== null && view.announced !== null && later(view.announced, view.position)
     ? view.position

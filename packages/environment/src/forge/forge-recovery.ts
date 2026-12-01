@@ -21,7 +21,6 @@ export const PullVerificationScheduleSchema = v.strictObject({
 });
 export type PullVerificationSchedule = v.InferOutput<typeof PullVerificationScheduleSchema>;
 export const FORGE_RECHECK_INTERVAL_MS = 120_000;
-/** The caller merges concurrent reads by command and attempt. Commit the new deadline before issuing the one read. */
 export function planPullVerification(
   progress: ForgeProgress,
   schedule: PullVerificationSchedule,

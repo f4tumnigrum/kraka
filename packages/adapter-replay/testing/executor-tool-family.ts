@@ -29,11 +29,6 @@ function emit(h: Handle, event: AdapterEventPayload) {
   h.wait.resolve();
 }
 type RoundEnded = Extract<AdapterEventPayload, { kind: "roundEnded" }>;
-/**
- * The end of an attempt's round as this stand-in observed it. The clock is read once: the
- * environment refuses an end whose end time and observation time differ, and the dispatch that
- * reported it then fails. Two readings differ whenever a millisecond passes between them.
- */
 function roundEnded(attempt: AttemptId, outcome: RoundEnded["outcome"]): RoundEnded {
   const at = Date.now();
   return {
@@ -57,7 +52,6 @@ export function nativeEvent(
   const h = handles.get(attempt);
   if (!h) throw Error("Missing live native attempt");
   if (action === "activity")
-    // A finished item of a turn that keeps running.
     emit(h, {
       kind: "contentDelta",
       attemptId: attempt,
@@ -119,7 +113,6 @@ export async function toolFamily(publish: (data: object) => void): Promise<Execu
   };
   return {
     family: "replay",
-    // No registered family is replay. These are the values most registered families take.
     traits: {
       sessionPolicy: "reported",
       storedText: "final",

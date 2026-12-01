@@ -1,7 +1,6 @@
 import { WritingOperations, type EnvironmentStore, type WritingHost } from "@kraka/environment";
 import type { ExecutorInstances } from "./executor-instances";
 
-/** Reads every fact from one lookup of the instance, so a permit and its checks describe the same snapshot. */
 export function writingHost(instances: ExecutorInstances): WritingHost {
   return {
     async instance(actor, projectId, instanceId) {
@@ -18,7 +17,6 @@ export function writingHost(instances: ExecutorInstances): WritingHost {
         textGeneration: probe.declaration.textGeneration,
         models: probe.models,
         current: () => instances.current(instanceId, actor.id, cwd) === entry,
-        // An instance service: no coding session is opened and no thread binding is read or replaced.
         generate: ({ capabilityVersion, support, stillAllowed }, command) =>
           probe
             .driver(0)

@@ -71,21 +71,15 @@ function browserExecutable() {
 
 const devToolsStartupMs = 15_000;
 
-/**
- * The browser announces its DevTools endpoint on its own error stream once it listens there.
- * That line is the one signal that cannot be missed, whenever this process gets to read it.
- */
 async function devToolsEndpoint(browser: Bun.Subprocess<"ignore", "ignore", "pipe">) {
   const announced = Promise.withResolvers<string>();
   void (async () => {
     const decoder = new TextDecoder();
     let text = "";
     let found = false;
-    // Reading continues after the announcement, so the browser never waits on a full pipe.
     for await (const chunk of browser.stderr) {
       if (found) continue;
       text += decoder.decode(chunk, { stream: true });
-      // The line is complete only once its end has arrived.
       const endpoint = /DevTools listening on (ws:\/\/\S+)\r?\n/.exec(text)?.[1];
       if (endpoint) {
         found = true;
@@ -107,9 +101,7 @@ async function devToolsEndpoint(browser: Bun.Subprocess<"ignore", "ignore", "pip
 
 const devToolsDisconnected = "Browser DevTools disconnected";
 const devToolsAnswerMs = 10_000;
-/** After it has been asked to close, the browser gets this long to exit before it is ended. */
 const browserExitMs = 15_000;
-/** The longest a browser can hold up its host's shutdown: the close request, then the exit. */
 export const PREVIEW_BROWSER_SHUTDOWN_MS = devToolsAnswerMs + browserExitMs;
 
 class DevToolsConnection {
@@ -139,7 +131,6 @@ class DevToolsConnection {
     this.closing.add(listener);
   }
 
-  /** `answerMs` bounds the wait for the browser's answer. A navigation passes its own deadline. */
   async command(
     method: string,
     params: Record<string, unknown> = {},
@@ -150,7 +141,6 @@ class DevToolsConnection {
     return this.post(method, params, sessionId, answerMs);
   }
 
-  /** Writes the command to an open socket before returning, so a caller can check and send in one turn. */
   post(
     method: string,
     params: Record<string, unknown> = {},
@@ -226,7 +216,6 @@ class PreviewBrowser implements PreviewLoadingHost {
     readonly generation: string,
     private readonly exited: () => void,
   ) {
-    // Whichever ends first, the process or its DevTools socket, the host is lost from then on.
     connection.onClose(() => this.lose());
     void child.exited.then(() => this.lose());
   }
@@ -236,7 +225,6 @@ class PreviewBrowser implements PreviewLoadingHost {
     this.gone = true;
     for (const operator of this.operators.values()) operator.lost();
     this.operators.clear();
-    // Its tabs are reported gone once the process itself has exited, not while it is still closing.
     void this.child.exited.then(() => this.exited());
   }
 
@@ -254,7 +242,6 @@ class PreviewBrowser implements PreviewLoadingHost {
       "--no-first-run",
       "--no-default-browser-check",
       "--disable-background-networking",
-      // No crash handler stays behind holding the profile after the browser closes.
       "--disable-breakpad",
       "about:blank",
     ];
@@ -309,7 +296,6 @@ class PreviewBrowser implements PreviewLoadingHost {
       frame,
     );
     target.frame = tree.frameTree.frame.id;
-    // Console and dialog reports start before the first document, so none of its output is missed.
     await this.connection.command("Runtime.enable", {}, target.session);
     this.operators.set(
       address.tabId,
@@ -361,7 +347,6 @@ class PreviewBrowser implements PreviewLoadingHost {
       const unsubscribe = this.connection.subscribe((message) => {
         if (message.sessionId !== target.session) return;
         if (message.method === "Page.loadEventFired") {
-          // A failed navigation also loads a page: the browser's own error page.
           loadEvent = true;
           if (committed) resolveLoad?.();
         }
@@ -419,9 +404,6 @@ class PreviewBrowser implements PreviewLoadingHost {
           }
         }
       });
-      // One deadline covers the whole navigation, from the request to the page's load event.
-      // Page.navigate itself answers only once the page starts to arrive, which a listener
-      // that accepts the connection and then says nothing never lets happen.
       const deadline = setTimeout(
         () => rejectLoad?.(Error("Preview navigation timed out")),
         timeoutMs,
@@ -450,8 +432,6 @@ class PreviewBrowser implements PreviewLoadingHost {
             },
           );
         if (await loadFailure) {
-          // The result does not wait for the browser to confirm the stop. The tab's next
-          // command follows this one on the same session, so the browser still sees them in order.
           void this.connection.command("Page.stopLoading", {}, target.session).catch(() => {});
           return {
             kind: "loadFailed" as const,
@@ -545,7 +525,6 @@ class PreviewBrowser implements PreviewLoadingHost {
     return v.parse(PreviewViewportSchema, { width: actual.width, height: actual.height });
   }
 
-  /** A capture waits its turn behind a navigation or resize of the same tab. */
   async capture({ address }: { address: PreviewAddress }) {
     return this.serial(address, async () => {
       const target = this.target(address);
@@ -597,7 +576,6 @@ class PreviewBrowser implements PreviewLoadingHost {
       this.child.kill();
     }
     this.connection.close();
-    // A browser that has answered may still take long to exit, or never do it.
     const ended = setTimeout(() => this.child.kill(), browserExitMs);
     try {
       await this.child.exited;
@@ -642,7 +620,6 @@ export class PreviewHostManager {
       generation: import("@kraka/protocol").HostInstanceId,
       profileId: string,
     ) => void,
-    /** Present only where a TLS listener can serve a private preview origin to a device. */
     readonly privateRoutes?: import("./private-preview-routes").PrivatePreviewRoutes,
   ) {}
 
@@ -729,7 +706,6 @@ export class PreviewHostManager {
     if (this.closed) return Promise.reject(Error("Preview host is shutting down"));
     let pending = this.browsers.get(profile);
     if (!pending) {
-      // A short name keeps the browser's own nested paths inside Windows path limits.
       const directoryName = createHash("sha256").update(profile).digest("hex").slice(0, 16);
       const directory = join(this.stateDirectory, "preview-profiles", directoryName);
       const generation =
@@ -746,7 +722,6 @@ export class PreviewHostManager {
     return pending;
   }
 
-  /** A browser that exited on its own takes its generation with it. Its tabs report the host gone. */
   private lost(
     profile: string,
     generation: import("@kraka/protocol").HostInstanceId,

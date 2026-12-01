@@ -34,11 +34,6 @@ function known(name: string): name is keyof typeof EXECUTOR_TOOL_METHODS {
   return Object.hasOwn(EXECUTOR_TOOL_METHODS, name);
 }
 
-/**
- * Serves the environment's tools to one Pi attempt. The Pi process only forwards the call it was
- * asked to make. This side holds the attempt's private key, signs the request and returns the
- * listener's own receipt.
- */
 export function piToolBridge(
   tools: readonly { name: string; configuration: unknown }[],
   attemptId: string,
@@ -101,7 +96,6 @@ export function piToolBridge(
   }
   return {
     names,
-    /** Requests leave in sequence order. A call for a tool this attempt was not given is refused unsent. */
     call(raw: string): Promise<CommandReceipt> {
       const request = v.parse(call, JSON.parse(raw));
       const name = request.tool;

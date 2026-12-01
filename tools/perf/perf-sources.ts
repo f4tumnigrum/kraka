@@ -1,11 +1,5 @@
 import { join } from "node:path";
 
-// A probe decides whether it applies to a product tree by whether one source file is there. A
-// file that moves would turn the probe off without a word, so every such path lives in this one
-// table, and a tree that has none of a source's paths is reported, not passed over.
-//
-// Each list runs from the newest path to the oldest. When a file moves, put its new path in
-// front and keep the old ones: a probe also measures older trees.
 export const perfSources = {
   inputCommand: [
     "packages/environment/src/thread/input-command.ts",
@@ -48,9 +42,6 @@ export const perfSources = {
 
 export type PerfSource = keyof typeof perfSources;
 
-// These had no existing path at 9d5265e already. Their probes have been reading the current
-// tree as one without the feature since the files went away. The paths are kept as they were:
-// which file took over each role is a question for whoever resumes the measurements.
 export const perfSourcesAbsentHere: readonly PerfSource[] = ["codexBindings", "codexInstances"];
 
 export class MissingPerfSource extends Error {
@@ -64,7 +55,6 @@ export class MissingPerfSource extends Error {
   }
 }
 
-/** The first listed path of `source` that exists under `root`. Throws MissingPerfSource. */
 export async function perfSourcePath(root: string, source: PerfSource): Promise<string> {
   const paths = perfSources[source];
   for (const path of paths) if (await Bun.file(join(root, path)).exists()) return path;
@@ -73,11 +63,6 @@ export async function perfSourcePath(root: string, source: PerfSource): Promise<
 
 const reported = new Set<string>();
 
-/**
- * For a probe that reads a missing source as "this tree does not have the feature": whether the
- * source is there, with one line of reason when it is not. The caller then records the probe as
- * not applicable, or throws if the tree was required to have it.
- */
 export async function perfSourcePresent(
   root: string,
   source: PerfSource,

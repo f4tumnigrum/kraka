@@ -144,7 +144,6 @@ test("the HTTPS companion binds the same ID pair with the same segment codec", (
     ...odd,
   });
   expect(parseThreadFragment(new URL(companion).hash)).toEqual(parseThreadLink(application));
-  // Neither address has room for a credential.
   for (const address of [application, companion]) expect(address).not.toMatch(/[@?]|token|key=/);
   for (const origin of ["http://kraka.test", "https://user@kraka.test", "https://kraka.test/path"])
     expect(() => formatThreadCompanionLink({ origin, ...odd })).toThrow(
@@ -177,7 +176,6 @@ test("a link resolves from the receiving device's own catalog, session and right
     "",
   ])
     expect(resolve(null, null, raw)).toEqual({ kind: "malformed" });
-  // An environment this device never pinned goes to pairing, whatever the link says.
   expect(resolve(null, null, formatThreadLink({ ...target, environmentId: other }))).toEqual({
     kind: "unknownEnvironment",
     environmentId: other,
@@ -189,7 +187,6 @@ test("a link resolves from the receiving device's own catalog, session and right
   expect(resolve({ phase: "unpaired", generation: 1, reason: "notRegistered" }, null).kind).toBe(
     "unknownEnvironment",
   );
-  // Without a verified route the saved copy is named as cached, and nothing can be sent.
   expect(
     resolve(null, { receipt: null, permissions: [], installed: null, cached: head() }),
   ).toEqual({
@@ -206,7 +203,6 @@ test("a link resolves from the receiving device's own catalog, session and right
   expect(
     resolve(sendable(), { receipt: null, permissions: [], installed: null, cached: null }).kind,
   ).toBe("offline");
-  // A missing or forbidden thread is a typed result of the environment's own answer.
   expect(
     resolve(sendable(), {
       receipt: { rejected: "notFound" },
@@ -215,7 +211,6 @@ test("a link resolves from the receiving device's own catalog, session and right
       cached: null,
     }),
   ).toEqual({ kind: "inaccessible", reason: "notFound", ...target });
-  // A head of another thread or environment never opens this link.
   expect(resolve(sendable(), granted(["thread.view"], head("other"))).kind).toBe("offline");
   expect(resolve(sendable(), granted(["thread.view"], head("T", "F"))).kind).toBe("offline");
   expect(resolve(sendable(), granted(["thread.view"]))).toEqual({
@@ -229,7 +224,6 @@ test("a link resolves from the receiving device's own catalog, session and right
     canSend: true,
   });
   expect(resolve(sendable(), granted(["thread.send"])).kind).toBe("inaccessible");
-  // The companion address and its fragment resolve like the application link.
   const companion = formatThreadCompanionLink({ origin: route.endpoint, ...target });
   for (const raw of [companion, new URL(companion).hash])
     expect(resolve(sendable(), granted(["thread.view"]), raw).kind).toBe("opened");
@@ -255,7 +249,6 @@ function memoryState(): TransactionalState {
   };
   return state;
 }
-/** A queued follow-up and a connection that sends only while the link is open for sending. */
 async function queuedFollowUp(outcome: () => ThreadLinkOutcome) {
   const scope = { principalId: principal.id, environmentId, threadId };
   const sent: unknown[] = [];
@@ -318,7 +311,6 @@ test("a route proving a different identity never receives the device proof or fo
       return { send: (frame) => void sent.push(frame), close() {} };
     },
   });
-  // The endpoint is reachable and its hello verifies, but it is environment F with thread T.
   emit?.({
     kind: "frame",
     value: {
@@ -342,7 +334,6 @@ test("a route proving a different identity never receives the device proof or fo
     target,
     catalog,
     session: { phase: "failed", generation: 1, failure: { stage: "route", reason: status.reason } },
-    // Even a stale grant and a cached head of the same local thread ID open nothing here.
     authorization: granted(["thread.view", "thread.send"]),
   });
   expect(outcome).toEqual({ kind: "identityMismatch", actualEnvironmentId: F, ...target });
@@ -378,7 +369,6 @@ test("a failed or read-only open keeps the queued text on the device and writes 
     expect(followUp.sent).toEqual([]);
     expect((await followUp.inspect()).queue.items).toHaveLength(1);
   }
-  // The separate user action sends once the same thread is open with the right to send.
   const open = resolveThreadLink({
     target,
     catalog,

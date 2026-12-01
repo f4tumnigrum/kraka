@@ -99,7 +99,6 @@ if (
                 : {}),
             },
           })),
-          // The item kinds a real schema lists under its item notifications.
           ...(direction === "fromExecutor" && optional.items.length
             ? [
                 {
@@ -170,7 +169,6 @@ async function gate(name: string, id: number | null) {
   log(`gate.${name}`, id);
   await signal("gate." + name);
 }
-// Native history comes from a seed the test controller wrote before this process started.
 const seededThread = v.object({
   id: v.string(),
   cwd: v.string(),
@@ -263,7 +261,6 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
       },
     });
   } else if (nativeHistory && method === "thread/list") {
-    // Every seeded thread is returned, as a server without the directory filter would.
     const { data, nextCursor } = historyPage(nativeHistory, p.cursor);
     write({ id, result: { data: data.map((t) => ({ ...t, turns: [] })), nextCursor } });
   } else if (nativeHistory && method === "thread/read" && p.includeTurns === false) {
@@ -287,7 +284,6 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
       (!controlled && p.sandbox !== "read-only")
     )
       throw new Error("Unexpected submitted open policy");
-    // Dynamic tools are an experimental field. A host that did not opt in may not send it.
     if (p.dynamicTools !== undefined && (!experimental || method !== "thread/start"))
       throw new Error("Dynamic tools without the experimental API");
     session = String(thread.id);

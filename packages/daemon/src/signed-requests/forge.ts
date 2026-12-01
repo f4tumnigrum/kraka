@@ -40,8 +40,6 @@ export const forgeRead: SourceHandler<ForgeRead["method"]> = (req, c) => {
   void readForge(req, c.store, allowed).then(
     (receipt) => {
       if (!c.active()) return;
-      // A read that is refused is answered as not found, which is also what `settle` answers
-      // when the requester lost the right while the read was under way.
       c.settle(receipt, allowed);
       c.wake();
     },

@@ -29,7 +29,6 @@ import { commandId as command } from "../shared/command-id";
 
 type Method = SignedRequest["method"];
 
-/** Compiles the first-party ACP peer once. The registered path is absolute and ends in `.exe` on Windows. */
 export function buildAcpPeer(root: string) {
   return compileExecutable(join(import.meta.dir, "acp-peer.ts"), root, "acp-peer");
 }
@@ -39,10 +38,6 @@ export const acpInstances = {
   "profile-b": v.parse(ExecutorInstanceIdSchema, "acp-baseline"),
 } as const;
 
-/**
- * The production daemon with both profiles registered, two signed clients, the native ledger and
- * the gate before a clear's binding write. Every case opens one of these in a directory of its own.
- */
 export async function openAcpSessionActions(peer: string) {
   const dir = await mkdtemp(join(tmpdir(), "kraka-s47-"));
   const clean: (() => Promise<void> | void)[] = [];
@@ -57,7 +52,6 @@ export async function openAcpSessionActions(peer: string) {
       }
     if (failures.length) throw new AggregateError(failures, "ACP fixture shutdown");
   };
-  // The state directory goes last, after the control channel that the peers report their exit to.
   clean.push(() => removeFixtureState(dir));
   clean.push(() => control.close());
   try {
@@ -129,7 +123,6 @@ export async function openAcpSessionActions(peer: string) {
       },
     });
     if (writer.kind !== "ready") throw Error("Missing writer");
-    // The daemon waits for every peer it started. Each peer reports its exit before that returns.
     clean.push(() => writer.close());
     const replicas: Awaited<ReturnType<typeof connectReplica>>[] = [];
     clean.push(async () => {
@@ -181,7 +174,6 @@ export async function openAcpSessionActions(peer: string) {
       ) {
         return accepted(await replica(index).client.rpc(method, payload), kind);
       },
-      /** Subscribes one client to a thread and waits for its first page. */
       async follow(index: 0 | 1, threadId: ThreadId) {
         const subscription = await replica(index).client.open(threadId, null, true);
         await subscription.receipt;
@@ -196,7 +188,6 @@ export async function openAcpSessionActions(peer: string) {
         if (!value) throw Error("Missing round");
         return value;
       },
-      /** Waits until this client has installed the operation in the given state and version. */
       async installed(
         index: 0 | 1,
         threadId: ThreadId,
@@ -213,7 +204,6 @@ export async function openAcpSessionActions(peer: string) {
         if (!value) throw Error("Missing operation");
         return value;
       },
-      /** The next clear stops before its binding write until the returned function runs. */
       holdBindingCommit() {
         const held = Promise.withResolvers<void>();
         gate = held.promise;
@@ -224,10 +214,6 @@ export async function openAcpSessionActions(peer: string) {
         };
         return release;
       },
-      /**
-       * Releases held frames, closes the clients and the daemon, waits for every peer to report
-       * its exit, then removes the directory. Each peer that started must have ended exactly once.
-       */
       close() {
         closing ??= (async () => {
           release?.();

@@ -1,5 +1,3 @@
-// The table of event handlers is complete by its type. These lines hold the type itself: they
-// stop compiling when it is loosened, for instance into a Partial or a Record keyed by string.
 import { expect, test } from "bun:test";
 import { eventHandlers } from "./executor-events";
 

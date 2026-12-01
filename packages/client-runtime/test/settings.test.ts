@@ -329,7 +329,6 @@ test("a model selection decoded with its options in another order completes its 
       ),
     ),
   ).toMatchObject({ kind: "finished", outcome: { kind: "saved" } });
-  // One changed option, a changed option type, another model and a reset are each someone else's write.
   for (const other of [
     selection({ effort: "high", stream: false }),
     selection({ effort: "low", stream: "false" }),
@@ -341,7 +340,6 @@ test("a model selection decoded with its options in another order completes its 
     { kind: "absent" },
   ])
     expect(reply(member, effective(saved(other)))).toBe(member);
-  // A peer that predates the field reports the names it does support.
   expect(
     reply(member, { kind: "actionAccepted", supportedFields: ["directoryMode"] }),
   ).toMatchObject({ kind: "finished", outcome: { kind: "unrecognized" } });
@@ -387,9 +385,7 @@ test("a separately decoded identical action list is saved once", () => {
     kind: "finished",
     outcome: { kind: "saved", readback: { fieldVersion: "1", atLayer: change } },
   });
-  // A repeated receipt cannot settle the member a second time.
   expect(reply(finished, saved(change))).toBe(finished);
-  // A different order, a missing entry, an empty list, a reset or another checkout leaves it checking.
   for (const other of [
     saved({ kind: "set", value: [...actions].reverse() }),
     saved({ kind: "set", value: actions.slice(0, 1) }),
@@ -398,7 +394,6 @@ test("a separately decoded identical action list is saved once", () => {
     saved(change, { ...checkout, worktreeId: "b" }),
   ])
     expect(reply(member, other)).toBe(member);
-  // An older peer names the fields it knows. The member reports the missing one.
   expect(
     reply(member, { ...saved(change), supportedFields: ["directoryMode", "defaultModel"] }),
   ).toMatchObject({
@@ -425,7 +420,6 @@ test("a source checkout is sent only to a peer that negotiated the request", () 
   expect(
     v.parse(REQUEST_METHODS.prepareWorktreeFromCheckout.schema.entries.payload, sent.payload),
   ).toEqual(draft);
-  // Without a source the original selection request carries the ref, and a bare start sends nothing.
   const plain = newWorkRequest([], { ...draft, source: null });
   if (plain.kind !== "send") throw Error("Expected a request");
   expect(plain.method).toBe("worktree.prepare");
@@ -436,7 +430,6 @@ test("a source checkout is sent only to a peer that negotiated the request", () 
     baseRef: "feature",
   });
   expect(newWorkRequest([], { ...draft, source: null, baseRef: null })).toEqual({ kind: "none" });
-  // The new-task entry accepts only the answer to its own read.
   const target = { kind: "project" as const, environmentId: "studio", projectId: "notes" };
   const checkout = { ...target, kind: "checkout" as const, worktreeId: "a" };
   const request = newTaskRead(

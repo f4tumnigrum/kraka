@@ -176,7 +176,6 @@ export function listConnection(opts: {
         throw Error(receipt.kind === "rejected" ? receipt.failure.kind : "Thread page unavailable");
       return receipt.result.page;
     },
-    /** The receipt is returned whole so a caller can tell an expired continuation from a page. */
     async search(query: SearchQuery, continuation: string | null) {
       if (!replica) throw Error("List connection is unavailable");
       return replica.rpc("thread.search", { query, continuation });

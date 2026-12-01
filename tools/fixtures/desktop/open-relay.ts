@@ -6,7 +6,6 @@ import { DESKTOP_OPEN_LIMITS, DesktopOpenResultSchema } from "@kraka/protocol";
 import type { DesktopOpenEndpoint } from "@kraka/client-runtime/desktop-open";
 import { Journal } from "../shared/journal";
 
-/** Everything a peer sends until it stops, or until the first line terminator. */
 function collect(socket: Socket, untilLine: boolean) {
   return new Promise<Buffer>((resolve, reject) => {
     const chunks: Buffer[] = [];
@@ -24,7 +23,6 @@ function collect(socket: Socket, untilLine: boolean) {
   });
 }
 
-/** Write captured request bytes to the host's own endpoint and read its one reply. */
 export async function submitOpenBytes(endpoint: DesktopOpenEndpoint, bytes: Uint8Array) {
   const socket = connect(endpoint.path);
   try {
@@ -39,16 +37,10 @@ export async function submitOpenBytes(endpoint: DesktopOpenEndpoint, bytes: Uint
 
 export type RelayedOpen = {
   kind: "forwarded" | "dropped";
-  /** The exact bytes the command wrote. */
   request: Buffer;
-  /** The host's reply to them, which a dropped exchange never passed on. */
   reply: Buffer;
 };
 
-/**
- * Stands between `kraka open` and the desktop host. It passes one request through unchanged and,
- * when armed, loses the host's acknowledgement after the host produced it.
- */
 export async function openRelay(listen: DesktopOpenEndpoint, upstream: DesktopOpenEndpoint) {
   if (listen.kind === "socket") await mkdir(listen.directory, { recursive: true, mode: 0o700 });
   const exchanges = new Journal<RelayedOpen>();
@@ -69,7 +61,6 @@ export async function openRelay(listen: DesktopOpenEndpoint, upstream: DesktopOp
       const reply = await answered;
       if (drops > 0) {
         drops--;
-        // The host already accepted and answered. Only the acknowledgement is lost.
         client.destroy();
         exchanges.push({ kind: "dropped", request, reply });
       } else {
@@ -83,7 +74,6 @@ export async function openRelay(listen: DesktopOpenEndpoint, upstream: DesktopOp
   return {
     endpoint: listen,
     exchanges,
-    /** Lose the acknowledgement of the next request. */
     dropNextAcknowledgement() {
       drops++;
     },

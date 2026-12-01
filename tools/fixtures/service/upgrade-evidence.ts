@@ -36,7 +36,6 @@ const observation = v.looseObject({
 type Device = Pick<Client, "device" | "principal">;
 type Signed = Pick<Client, "request">;
 
-/** Executor registrations exceed one unframed control frame, so their connection is framed. */
 export const framedDial: RouteDial = (url, receive) => {
   const socket = new WebSocket(url, "kraka.flow.v1");
   socket.binaryType = "arraybuffer";
@@ -86,7 +85,6 @@ export const framedDial: RouteDial = (url, receive) => {
   };
 };
 
-/** The service account can read the install root, so the peer and its recordings live there. */
 export async function installEvidencePeer(prefix: string) {
   const directory = join(prefix, "fixture-peer");
   await mkdir(directory, { recursive: true });
@@ -96,11 +94,6 @@ export async function installEvidencePeer(prefix: string) {
   return { directory, executable, recording: join(recordings, basename(fixture)) };
 }
 
-/**
- * The state a restart has to carry: one executor root that is still working for the service while
- * its peer already holds the terminal report, and one thread whose three human messages are filed
- * but held before their first claim.
- */
 export async function startUpgradeEvidence(input: {
   peer: Awaited<ReturnType<typeof installEvidencePeer>>;
   identity: EnvironmentIdentity;
@@ -140,7 +133,6 @@ export async function startUpgradeEvidence(input: {
       },
     },
   });
-  // A missing receipt or snapshot names the step it belonged to.
   const step = <T>(name: string, work: Promise<T>) =>
     work.catch((cause) => {
       throw Error(`Upgrade evidence step failed: ${name}: ${String(cause)}`, { cause });
@@ -269,8 +261,6 @@ export async function startUpgradeEvidence(input: {
         "threadStarted",
       );
 
-    // The root: its turn starts, then the peer ends it natively and stores that report without
-    // publishing it, so the service still holds a working attempt when the upgrade begins.
     const root = await start("command");
     const turn = await event("turn");
     const rootView = await replica(root.threadId);
@@ -290,7 +280,6 @@ export async function startUpgradeEvidence(input: {
     );
     await rootView.close();
 
-    // The queue: the controller holds the thread before it claims A, then B and C file behind it.
     const held = input.holdDispatch();
     const a = await start("A");
     assert.equal(await within(held, 20000, "Held dispatch before claim"), a.threadId);
@@ -331,19 +320,16 @@ export async function startUpgradeEvidence(input: {
       ["filed", "filed", "filed"],
     );
     await queueView.close();
-    // The executor names each delivery it is handed by its delivery ID.
     const deliveries = () =>
       ledger
         .rows()
         .filter((row) => row.event === "turn/start")
         .map((row) => v.parse(v.looseObject({ clientId: v.string() }), row).clientId);
     assert.equal(deliveries().length, 1);
-    // Everything the peers report from here on belongs to the restarted service.
     const since = events.items.length;
 
     return {
       close,
-      /** What the peers have reported so far and how many are still connected. */
       state: () => ({
         events: events.items.map((row) => row.event + "@" + row.handle),
         connected: open.size,
@@ -351,7 +337,6 @@ export async function startUpgradeEvidence(input: {
       }),
       root: { ...root, turn, report },
       queue: { threadId: a.threadId, receipts: [a, b, c], positions },
-      /** Reads one recovered service: the root's outcome, the held queue, and the peer's ledger. */
       async readback() {
         const recoveredRoot = await replica(root.threadId);
         const settled = await recoveredRoot.snapshots
@@ -386,10 +371,7 @@ export async function startUpgradeEvidence(input: {
           0,
           20000,
         );
-        // The peer answered the reconciliation from its stored history, in the original session.
         const read = await event("history-read", since);
-        // Client seal, then the peer fence: every native process the service started has gone,
-        // so nothing can still append to the ledger.
         await seal();
         await within(
           Promise.all([...open.values()].map((socket) => socket.promise)),
@@ -409,11 +391,6 @@ export async function startUpgradeEvidence(input: {
           deliveries: deliveries(),
         };
       },
-      /**
-       * Releases the held queue from a signed thread connection and follows A, B and C to the
-       * peer. The peer holds every turn until it is told to finish, so each step is read while
-       * exactly one of the three is with the executor.
-       */
       async release() {
         const view = await replica(a.threadId);
         const phases = () =>
@@ -452,7 +429,6 @@ export async function startUpgradeEvidence(input: {
             rounds.some((r) => r.id === row.roundId && r.attempt.phase.kind === "finished"),
           );
         }
-        // Client seal, then the peer fence, as in the readback.
         await seal();
         await within(
           Promise.all([...open.values()].map((socket) => socket.promise)),

@@ -59,7 +59,6 @@ export type PreparationPoint =
   | "setupStarted"
   | "setupExited"
   | "settled";
-/** Only the "claimed" point waits for a returned promise. No Git writer has run for the claim yet. */
 export type PreparationHook = (point: PreparationPoint, claim: Managed) => void | Promise<void>;
 type Event = WorktreeEvent extends infer E
   ? E extends WorktreeEvent
@@ -201,7 +200,6 @@ export async function prepareClaim({
           }
         : undefined,
     ).catch((error) => {
-      // No exit record exists. The child stays recorded as unknown for inspection.
       if (started)
         settleChild(m, started.process.pid, started.process.startedAt, { kind: "unknown" });
       throw error;
@@ -266,7 +264,6 @@ export async function prepareClaim({
       const origin = m.claim.phase.origin;
       if (origin.kind === "empty") throw Error("No pinned commit");
       await hook?.("claimed", m);
-      // An unrecorded depth is decided before any Git writer runs for this claim.
       const listed = gitRead(repo, "ls-tree", "--name-only", origin.commit, "--", ".gitmodules");
       if (listed.exitCode !== 0) throw Error("Cannot read pinned tree");
       const modules = submodulePlan(m.claim, listed.stdout.length > 0);
@@ -428,9 +425,7 @@ export async function restoreForInput(
   const { db } = ctx.transaction,
     target = { kind: "thread" as const, threadId: p.threadId },
     method = REQUEST_METHODS.sendInput;
-  // Ordinary queues keep their existing admission and receipt transaction.
   const addressed = readThread(db, p.threadId);
-  // A deleted thread released its binding. It never rebuilds the checkout.
   if (!addressed?.worktreeId || addressed.deletedAt !== undefined) return send();
   const begin = db.transaction(() => {
     const checked = checkCommand(ctx, method, p, target);

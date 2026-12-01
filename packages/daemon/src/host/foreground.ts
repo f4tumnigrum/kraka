@@ -94,7 +94,6 @@ async function openForeground(
     })();
     return closing;
   }
-  // Set by the upgrade check, which runs inside the shared start.
   let boot = null as Awaited<ReturnType<typeof prepareUpgradeBoot>> | null;
   let upgradeRuntime: UpgradeRuntime | null = null;
   let executorsClosing: Promise<void> | null = null;
@@ -117,7 +116,6 @@ async function openForeground(
     });
     mark("upgradePreflight");
   }
-  // A start that fails once the lock is held goes through `close`, as every later failure does.
   let held = false;
   const base = await openWriterBase(stateDir, {
     mark,
@@ -157,11 +155,6 @@ async function openForeground(
   }
   const { lock, directory: dir, store } = base;
   const { executors, stops, portDiscovery } = base.services;
-  // Pushed first, closed last. A foreground host closes its listener, then its work, then its
-  // access host, then its device credentials, then the executors, then the attachment store,
-  // then the store, then the lock. The executors keep their own entry because an upgrade closes
-  // them early through the same once-only call; `closeFeatures` then closes the attachment
-  // store and finds the executors already closed.
   cleanup.push(base.releaseLock, base.closeStore, base.closeFeatures, () =>
     closeExecutors(executors),
   );
@@ -271,8 +264,6 @@ async function openForeground(
           req,
         ),
       );
-    // A device's control session reaches the registry for these seven. Anything else it asks
-    // is the access store's, and the three login methods come through `login` above.
     host.port.request = identityRequests({
       services: work.services,
       methods: [

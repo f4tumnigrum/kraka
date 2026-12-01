@@ -121,7 +121,6 @@ test("recovers staging, backup, activation, each migration commit, pointer repai
   });
   expect(recoverUpgrade(crash(verified), o)).toEqual({ kind: "beginMigration" });
   expect(recoverUpgrade(crash(migrating), o)).toEqual({ kind: "migrate", step: first });
-  // Interrupt before the row transaction commits: both its data and its ledger entry remain at the base.
   const tx = planMigrationTransaction(targetWriter, migrating, o, first.id);
   if (tx.kind !== "transaction") throw new Error("Expected first migration");
   expect(planMigrationTransaction(targetWriter, migrating, o, first.id)).toEqual(tx);

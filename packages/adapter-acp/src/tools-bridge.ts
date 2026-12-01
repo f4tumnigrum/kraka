@@ -42,7 +42,6 @@ function known(name: string): name is keyof typeof EXECUTOR_TOOL_METHODS {
   return Object.hasOwn(EXECUTOR_TOOL_METHODS, name);
 }
 
-/** One signed connection to the environment's tool listener, under the grant of this attempt. */
 function signedClient(settings: v.InferOutput<typeof configuration>) {
   const key = createPrivateKey(settings.privateKey);
   const pending = new Map<string, ReturnType<typeof Promise.withResolvers<CommandReceipt>>>();
@@ -90,7 +89,6 @@ function signedClient(settings: v.InferOutput<typeof configuration>) {
     return opened.promise;
   }
   return {
-    /** Requests leave in sequence order. The receipt is the listener's own signed-path result. */
     send(method: string, payload: unknown, commandId: CommandReceipt["commandId"]) {
       const result = queue.then(async () => {
         const proof = await connect();
@@ -133,11 +131,6 @@ function signedClient(settings: v.InferOutput<typeof configuration>) {
 type Relay = { write(data: string): unknown; end(): unknown };
 type RelayState = { buffer: string; admitted: boolean };
 
-/**
- * Serves the environment's tools to an ACP peer as one stdio MCP server. The peer starts a relay
- * process from the session's `mcpServers`. The relay only copies lines to this loopback listener,
- * so the attempt's private key stays in the environment.
- */
 export class AcpToolBridge {
   private readonly token = crypto.randomUUID();
   private readonly relays = new Map<Relay, RelayState>();
@@ -175,7 +168,6 @@ export class AcpToolBridge {
       },
     });
   }
-  /** The `mcpServers` entry of a session. Its environment variable is the only way into the listener. */
   server() {
     const entry = Bun.isStandaloneExecutable
       ? [acpToolRelayCommand]
@@ -187,7 +179,6 @@ export class AcpToolBridge {
       env: [{ name: acpToolRelayVariable, value: `${this.listener.port}:${this.token}` }],
     };
   }
-  /** Installs the tools of one attempt. Every tool must carry the same private configuration. */
   provide(tools: readonly Tool[]) {
     const first = v.safeParse(configuration, tools[0]?.configuration);
     if (
@@ -230,7 +221,6 @@ export class AcpToolBridge {
     const request = v.safeParse(message, raw);
     if (!request.success || request.output.method === undefined) return;
     const { id, method, params } = request.output;
-    // A notification has no ID and takes no reply.
     if (id === undefined) return;
     this.answer(method, params).then(
       (result) => this.write(relay, { jsonrpc: "2.0", id, result }),

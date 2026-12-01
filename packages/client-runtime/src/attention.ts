@@ -89,7 +89,6 @@ function roundKind(activity: Activity, unread: boolean, ordinary: boolean): Atte
   }
 }
 
-/** Stable across windows, installation restarts and identifiers containing separators. The device scopes its own ledger. */
 export function reminderKeyId(key: ReminderKey): string {
   const o = key.object;
   return JSON.stringify([
@@ -158,7 +157,6 @@ function roundReminder(
   if (kind === "check" || kind === "plan") return { kind: "roundCompleted", key };
   return null;
 }
-/** Call with one installed, authorized fact set. Visible-thread state never changes the list or its order. */
 export function interpretAttention(facts: AttentionFacts) {
   const causes: AttentionCause[] = [];
   const visited = new Set<ThreadFacts["threadId"]>();
@@ -215,7 +213,6 @@ export function interpretAttention(facts: AttentionFacts) {
   };
 }
 
-/** On first enable, include all still-open requests and leave older completed attempts in the list only. */
 export function currentReminders(
   reading: ReturnType<typeof interpretAttention>,
   enabledAt: SyncPosition,
@@ -227,7 +224,6 @@ export function currentReminders(
   );
 }
 
-/** Catch-up reads retain already closed requests. Opening their hint shows their recorded outcome. */
 export function reminderForOccurrence(
   scope: Omit<AttentionThread, "threadId">,
   occurrence: AttentionOccurrence,
@@ -264,7 +260,6 @@ export function reminderForOccurrence(
 
 export type ReminderClaim = { record: ReminderRecord; present: boolean };
 
-/** The device writer commits the record before presenting. Replaying any recorded state cannot grant presentation again. */
 export function claimReminder(
   deviceId: DeviceId,
   hint: AttentionHint,
@@ -302,7 +297,6 @@ export function updateReminder(
   }
 }
 
-/** All windows on a device share this transaction. Only its committed winner may call NotificationHost.show. */
 export interface ReminderLedger {
   claim(hint: AttentionHint, visible: AttentionThread | null): Promise<ReminderClaim>;
   update(key: ReminderKey, event: "confirmed" | "receiptLost" | "closed"): Promise<void>;

@@ -1,6 +1,5 @@
 services:
   desktop:
-    # The non-root Electron renderer creates its own PID and network namespaces.
     cap_add: [SYS_ADMIN]
     security_opt: [apparmor:unconfined]
     environment:

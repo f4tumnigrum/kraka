@@ -5,10 +5,6 @@ import { readManaged, readRound, readThread, type EnvironmentStore } from "@krak
 import { faults } from "./faults-scenario";
 import type { Scenario } from "./writer-scenario";
 
-/**
- * The replay peer records the directory of every delivery. This scenario also reports, in order,
- * each project-creation witness, each preparation point, and the claim a delivery was made under.
- */
 export const projects: Scenario = (options) => {
   const { state, adapter } = options;
   const base = faults({ ...options, point: "peer" }).setup.probe ?? {};

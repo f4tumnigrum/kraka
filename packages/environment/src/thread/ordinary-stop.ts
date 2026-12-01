@@ -36,28 +36,16 @@ const clock = {
   },
 };
 export type StopClock = typeof clock;
-/**
- * Who a stop came from. "principal" is a stop someone asked for: a user on a device, or an
- * executor through its tools. "handoff" is one the environment issues itself to end an attempt
- * whose thread carries on, as when the thread's checkout moves. Kept in memory only: it decides
- * what happens in the transaction that records the stop and is not part of the stored result.
- */
 export type StopOrigin = "principal" | "handoff";
 export class OrdinaryStops {
   private closed = false;
   readonly endpoints = new Map<AttemptId, Endpoint>();
-  /** Runs once in the transaction that first records a stop, before its receipt is stored. */
   recorded?: (stop: StopResult, origin: StopOrigin) => void;
   private timers = new Map<string, () => void>();
   constructor(
     private store: EnvironmentStore,
     private time = clock,
   ) {}
-  /**
-   * Takes up the stops that were sent and had no answer when the last writer went down. Each
-   * gets what is left of its confirmation time, and one whose time has run out is settled on the
-   * next turn. A writer calls this once, when the work that a settled stop touches is in place.
-   */
   resumePending() {
     for (const row of this.store.db
       .query<{ data: string }, []>(
@@ -146,7 +134,6 @@ export class OrdinaryStops {
           this.update(r, { timedOutAt: at, disposition: "unconfirmed" });
       };
       if (endpoint?.root === r.rootId) void endpoint.inspect().catch(() => {});
-      // A stalled history RPC cannot extend the confirmation deadline. Its later end evidence is independent.
       unconfirmed();
     };
     this.timers.set(key, this.time.after(ms, check));

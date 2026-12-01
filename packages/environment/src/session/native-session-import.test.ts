@@ -234,7 +234,6 @@ test(
           throw Error("Missing listing");
         const listing = listed.result.listing;
         if (listing.kind !== "available") throw Error(listing.reason);
-        // The other directory's record is never offered to this project.
         expect(listing.sessions.map((s) => String(s.source.nativeSessionId))).toEqual([
           "session-1",
         ]);
@@ -276,7 +275,6 @@ test(
           kind: "nativeResume",
           nativeSessionId: native("session-1"),
         });
-        // The same command with a changed payload is a conflict. The original replays unchanged.
         const changed = await imports.importNativeSession({
           principal: actor,
           commandId: command("import-canonical"),
@@ -315,7 +313,6 @@ test(
           ["u-2", "user", null],
         ]);
         expect(saved?.source.directory).toBe(directory);
-        // The thread shows the messages in the native order.
         const scope = {
           threadId: outcome.threadId,
           environmentId: store.writer.environmentId,
@@ -407,7 +404,6 @@ test(
           kind: "resumeSession",
           nativeSessionId: "session-1",
         });
-        // A second account prints the same session ID.
         account = "account-b";
         const before = calls.length;
         expect(preview("account-b")).toMatchObject({ kind: "reject", reason: "sourceUnavailable" });
@@ -423,7 +419,6 @@ test(
           imported: 0,
           continuation: { choice: { kind: "unavailable", reason: "identityChanged" } },
         });
-        // The next message needs a newly authorized choice under the account that is signed in now.
         const fresh = await imports.importNativeSession({
           principal: actor,
           commandId: command("third"),
@@ -496,7 +491,6 @@ test(
       const long = Array.from({ length: 206 }, (_, i) => ({
         id: `m-${i}`,
         role: i % 2 ? ("assistant" as const) : ("user" as const),
-        // One reply is larger than a subscription page can carry.
         text: i === 205 ? "x".repeat(60_000) : `text ${i}`,
         at: i,
       }));
@@ -604,7 +598,6 @@ test(
         });
         expect(retried.imported?.imported).toBe(3);
       });
-      // After the commit, the original command replays its receipt from the reopened store.
       await withStore(state, async (store, actor) => {
         const { host, calls } = fixtureHost(directory, seeded);
         const replayed = await new NativeSessionImports(store, host).importNativeSession({

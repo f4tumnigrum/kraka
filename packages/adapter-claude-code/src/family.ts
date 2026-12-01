@@ -62,7 +62,6 @@ export const claudeCodeFamily: ExecutorFamily = {
           sdkVersion = session.handle.sdkVersion;
           d.readiness = { ...d.readiness, installed: ready };
           const info = await within(session.handle.connection.initializationResult(), 10000);
-          // Compact and clear are offered only when this CLI lists them.
           launch.commands = info.commands.map((command) => command.name);
           const advertised = await createClaudeCodeAdapter(launch).capabilities(instance);
           if (advertised.kind === "ok") d.matrix = advertised.value.matrix;
@@ -82,7 +81,6 @@ export const claudeCodeFamily: ExecutorFamily = {
             operation: ready,
           };
         } catch {
-          /* Keep observed layers when the control channel closes during discovery. */
         } finally {
           await adapter.close(session, "finished");
         }
@@ -95,9 +93,6 @@ export const claudeCodeFamily: ExecutorFamily = {
         versionAdvisory: sdkVersion ? "Claude Agent SDK " + sdkVersion : null,
         quotaAccount,
         retryAt: now + 60000,
-        // The identity a saved session resumes under: who runs it and where its history lives.
-        // The configuration version is left out, so saving the instance again (a new name,
-        // model or permission ceiling) leaves its threads resumable.
         bindingContext: canonicalJson({
           instance: reg.instanceId,
           credential: reg.credential,

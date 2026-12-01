@@ -1,5 +1,4 @@
 // Live cases 4; required groups ["1.", "2.", "3.", "4."]
-// Live shell bash
 import { finishedCapture } from "../fixtures/common/local-owner-client";
 import { test, expect } from "bun:test";
 import { readRound, openReceiptReader } from "@kraka/environment";

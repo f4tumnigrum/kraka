@@ -15,19 +15,12 @@ import {
 } from "@kraka/protocol";
 import type { EventDetail } from "./forge-watch-github";
 
-/** Every watch is scanned at this interval after its immediate first read. */
 export const WATCH_SCAN_MS = 120_000;
-/** A quiet target whose change cannot be told from a fingerprint is read in full this often. */
 export const WATCH_QUIET_REFRESH_MS = 600_000;
-/** Discussions are read again this often even while the fingerprint stays the same. */
 export const WATCH_DISCUSSION_REFRESH_MS = 1_800_000;
-/** A head the platform promised checks for is reported once after this long without any. */
 export const WATCH_MISSING_CHECKS_MS = 900_000;
-/** The watch ends with this consecutive wake that carried only comments or reviews. */
 export const WATCH_COMMENT_WAKES = 10;
-/** The watch ends with this consecutive ordinary read failure. */
 export const WATCH_READ_FAILURES = 8;
-/** Pull requests read at the same time. */
 export const WATCH_GROUPS = 4;
 
 const instant = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
@@ -39,13 +32,10 @@ const gap = v.strictObject({
   through: instant,
   reason: v.pipe(v.string(), v.minLength(1)),
 });
-/** One generation of one thread's watch on one pull request, with its read progress. */
 export const WatchRecordSchema = v.strictObject({
   watch: ForgeWatchSchema,
   projectId: ProjectIdSchema,
-  /** Whose authority on the thread this watch keeps acting under. */
   owner: PrincipalIdSchema,
-  /** The auditable identity that started it. Its wake messages carry this author. */
   author: SubjectSchema,
   startedAt: instant,
   state: v.variant("kind", [
@@ -61,7 +51,6 @@ export const WatchRecordSchema = v.strictObject({
   gaps: v.array(gap),
   headOid: v.nullable(GitObjectIdSchema),
   headSeenAt: v.nullable(instant),
-  /** The conflict state at the proved timeline boundary. */
   conflict: v.picklist(["conflicting", "clean", "unknown"]),
   fingerprint: v.nullable(v.string()),
   nextScanAt: instant,
@@ -74,11 +63,6 @@ export const WatchRecordSchema = v.strictObject({
 });
 export type WatchRecord = v.InferOutput<typeof WatchRecordSchema>;
 
-/**
- * Which listings one scan reads beside the checks, which it always reads. A changed fingerprint
- * or an open gap reads the source again. Without a fingerprint a quiet target waits for the
- * refresh interval.
- */
 export function planWatchScan(record: WatchRecord, fingerprint: string | null, now: number) {
   const open = (source: ForgeHistorySource) => record.gaps.some((g) => g.source === source);
   if (record.fullReadAt === null) return { timeline: true, discussion: true };
@@ -106,13 +90,11 @@ export type WakeNotice =
       reason: string;
     }
   | { kind: "missingChecks"; key: string; headOid: GitObjectId };
-/** A check that is still running is recorded and wakes nobody. */
 export function wakesThread(notice: WakeNotice) {
   return (
     notice.kind !== "event" || notice.event.kind !== "check" || notice.event.result !== "pending"
   );
 }
-/** Check outcomes, conflict changes and the pull request opening or closing are progress. */
 export function substantiveWake(notices: readonly WakeNotice[]) {
   return notices.some(
     (notice) =>
@@ -133,7 +115,6 @@ export function commentOnlyWake(notices: readonly WakeNotice[]) {
   );
 }
 const iso = (at: number) => new Date(at).toISOString();
-/** Names from the platform are quoted as data. They never become instructions of their own. */
 const quoted = (text: string) => JSON.stringify(text);
 function line(notice: WakeNotice): string {
   if (notice.kind === "gap")
@@ -168,7 +149,6 @@ function line(notice: WakeNotice): string {
       return `- The pull request ${event.state === "conflicting" ? "now conflicts with its base" : "no longer conflicts with its base"} (${at}).`;
   }
 }
-/** The text queued on the thread. One message may carry several changes of one pull request. */
 export function wakeText(pull: ForgePull, notices: readonly WakeNotice[]) {
   return [
     `Pull request #${pull.number} on ${pull.repository.host} changed while this thread was watching it.`,

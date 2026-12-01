@@ -67,9 +67,6 @@ test("close lets the scenario go, closes the writer, acknowledges, then leaves t
 }, 30000);
 test("an action that finishes at once is acknowledged before anything it left waiting runs", async () => {
   const steps: unknown[] = [];
-  // A stand-in wakes its reader by resolving a promise the reader awaits. The reader runs later,
-  // and what it reports must come after the acknowledgement, as it did when each writer
-  // acknowledged in the statement after the action.
   const woken = Promise.withResolvers<void>();
   void woken.promise.then(() => steps.push("the reader ran"));
   const answer = answerActions(
@@ -88,7 +85,6 @@ test("an action that finishes at once is acknowledged before anything it left wa
 test("the actions a scenario finishes at once return their result, not a promise", () => {
   const started = (name: keyof typeof toolWriterScenarios) =>
     toolWriterScenarios[name]({ publish() {}, parameters: ["", "run"] });
-  // One action of each scenario whose handler once was an async function. None needs a store.
   expect(started("executor-tools").perform({ action: "fence" })).toBe(true);
   expect(started("forge-publication").perform({ action: "holdResult", step: "push" })).toBe(true);
   expect(started("forge-watch").perform({ action: "holdResult", step: "push" })).toBe(true);

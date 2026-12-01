@@ -4,7 +4,6 @@ import { readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import * as v from "valibot";
 import { CommandReceiptSchema, type CommandReceipt } from "@kraka/protocol";
 import { clientDeviceFile } from "./identity";
-/** What another local process may ask the attach process to sign on its own connection. */
 export const terminalOwnerRequestSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("control"), commandId: v.optional(v.string()) }),
   v.strictObject({
@@ -102,7 +101,6 @@ export async function detachTerminal(id: string) {
     });
   });
 }
-/** Ask the process that owns this attachment to sign one terminal request on its connection. */
 export async function requestTerminal(id: string, body: TerminalOwnerRequest) {
   const { port, token } = v.parse(ownerSchema, JSON.parse(readFileSync(pathFor(id), "utf8")));
   const reply = await new Promise<string>((resolve, reject) => {

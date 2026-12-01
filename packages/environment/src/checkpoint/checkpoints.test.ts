@@ -136,7 +136,6 @@ test("uses the newly published baseline for each attempt, including edits made b
       result: { comparison: { before: oid("2"), after: oid("3") } },
     },
   });
-  // A restart after publishing the end ref but before recording it sees the same point and capture.
   expect(step(after, publication)).toEqual(recorded);
   expect(step(recorded, publication)).toBe(recorded);
 }, 30000);
@@ -517,7 +516,6 @@ test("capture commands request long-path support for Windows drive and UNC paths
   expect(gitPath("//?/UNC/server/share/objects", "win32")).toBe("//server/share/objects");
   const cwd = mkdtempSync(join(tmpdir(), "kraka-longpaths-"));
   try {
-    // Read the effective setting using a real Git child and the Windows command builder.
     const r = Bun.spawnSync(
       gitCommand(cwd, ["config", "--type=bool", "--get", "core.longpaths"], "win32"),
     );

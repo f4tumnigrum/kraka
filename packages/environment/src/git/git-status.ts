@@ -184,7 +184,6 @@ function lineCounts(
   }
 }
 
-/** Read only inside a caller-resolved physical binding. An invalid binding is never replaced by another path. */
 export function readGitStatus({
   target,
   granularity,
@@ -267,7 +266,6 @@ function cacheKey({
   return JSON.stringify([environmentId, target.directoryId, target.generation]);
 }
 
-/** Shared cache for live reads and subscriptions. The fingerprint excludes the authorized target. */
 export class GitStatusCache {
   private readonly caches = new Map<GitGranularity, Map<string, CacheEntry>>([
     ["branch", new Map()],

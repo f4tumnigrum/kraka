@@ -7,46 +7,31 @@ import { desktopInstances } from "./instance";
 import { desktopOpenReceiver, listenDesktopOpen, type ProjectOpened } from "./open-receiver";
 import { openWorkTarget, threadLinkRouter, type WorkTarget } from "./work-target";
 
-/** The first application link among launch arguments. A path or a switch is never read as one. */
 export const launchLink = (argv: readonly string[]) =>
   argv.find((arg) => /^kraka:/i.test(arg)) ?? null;
 
-/** What the host needs from the one work window. The Electron shell implements it. */
 export type WorkWindow = {
-  /** Show the page of a target. The page then connects the named saved route through the bridge. */
   load(target: ThreadLinkTarget & { routeId: RouteId }): Promise<void>;
   installed(record: InstalledThread): void;
-  /** Hand a project to the page. Resolves when the page accepted it, rejects without a page. */
   projectOpened(opened: ProjectOpened): Promise<void>;
   focus(): void;
 };
 
 const acceptTimeoutMs = 5000;
 
-/**
- * The main-process owner of the work window's target, of application links and of the per-user
- * endpoint for `kraka open`. It has no Electron import: the shell supplies the window.
- */
 export async function desktopWorkHost(input: {
   userData: string;
   stateDir: string;
-  /** The installed `kraka` program, which reads the local environment's published instance. */
   launcher(): Promise<string>;
   sshConfig?: string;
-  /** The link among the launch arguments, if any. It names the first target. */
   initialLink: string | null;
-  /** The target the launch switches name, used without an initial link. */
   switches(): ThreadLinkTarget;
-  /** Private host observations of saved routes: IDs, counts and sanitized diagnostics only. */
   observed(record: object): void;
-  /** Private host observations of links and open requests, apart from the route records. */
   linked(record: object): void;
   window: WorkWindow;
   env?: Record<string, string | undefined>;
 }) {
   const { observed, linked: report, window } = input;
-  // A target a link selected dials the device's own first saved route. A target the launch
-  // switches named keeps asking for the local route, as before links existed.
   const byLink = new WeakSet<WorkTarget>();
   const instances = desktopInstances(input.launcher, input.stateDir);
   let closed = false;
@@ -57,7 +42,6 @@ export async function desktopWorkHost(input: {
   } catch {
     report({ kind: "threadLink", source: "initial", outcome: "malformed" });
   }
-  /** Open a target whose events reach the window only while it is the current one. */
   async function attach(next: ThreadLinkTarget): Promise<WorkTarget> {
     const opened: WorkTarget = await openWorkTarget({
       userData: input.userData,
@@ -73,7 +57,6 @@ export async function desktopWorkHost(input: {
     });
     return opened;
   }
-  /** Save the local environment's own loopback route when the target is that environment. */
   async function discoverLocalRoute() {
     const instance = await instances.read();
     if (closed || !instance || instance.environmentId !== target.environmentId)
@@ -133,7 +116,6 @@ export async function desktopWorkHost(input: {
 
   const receiver = desktopOpenReceiver({
     async projects() {
-      // The command names a directory of this machine, so only the local environment can hold it.
       const local = await instances.read();
       if (closed || !local || local.environmentId !== target.environmentId) return null;
       return target.projects();
@@ -170,7 +152,6 @@ export async function desktopWorkHost(input: {
     get closed() {
       return closed;
     },
-    /** Open the per-user endpoint. Call once the window can accept a project. */
     async listen() {
       try {
         const listening = await listenDesktopOpen(desktopOpenEndpoint(input.env), receiver.handle);
@@ -178,11 +159,9 @@ export async function desktopWorkHost(input: {
         endpoint = listening;
         report({ kind: "openEndpoint", state: "listening" });
       } catch {
-        // Another host of this user holds the endpoint. This window still works without it.
         report({ kind: "openEndpoint", state: "unavailable" });
       }
     },
-    /** The window is gone: stop accepting requests and release sessions and device files. */
     close() {
       closed = true;
       closing ??= (async () => {

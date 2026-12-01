@@ -50,7 +50,6 @@ test.skipIf(process.platform !== "win32")(
           15000,
           "Descendant startup",
         );
-        // Pin all three OS process handles before killing only the writer.
         const observer = Bun.spawn(
           [
             "powershell.exe",

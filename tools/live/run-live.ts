@@ -4,17 +4,6 @@ import { tmpdir } from "node:os";
 import * as v from "valibot";
 import { declarationFor, ordinarySuites, runShortfalls } from "./live-cases";
 
-// Runs live suites and holds each run to the declaration in the suite's opening comment lines
-// (see live-cases.ts).
-//
-//   bun tools/live/run-live.ts [default|bash]
-//     Every suite directly in tools/live/, or those that declare the given shell, one after
-//     another. Each keeps its own log and junit report in the log directory.
-//   bun tools/live/run-live.ts suite <file> [--junit <path>]
-//     One suite by name, for those that need a container, Electron or another prepared
-//     environment and so have a CI step of their own. Its output is passed through.
-//     The report is kept only when --junit says where.
-
 const suiteShell = v.picklist(["bash", "default"]);
 const liveEnv = (source: string): Record<string, string> =>
   Object.fromEntries(
@@ -23,26 +12,21 @@ const liveEnv = (source: string): Record<string, string> =>
       value ?? "",
     ]),
   );
-/** `bun test` takes a path only when it starts with a dot or a slash; anything else is a filter. */
 const testPath = (path: string) => (isAbsolute(path) || path.startsWith(".") ? path : "./" + path);
 
 async function runSuite(run: {
   path: string;
   source: string;
-  /** What the suite gets on top of this process's environment. */
   env: Record<string, string>;
   junit: string;
-  /** Pass the output through as it is written, or collect it and return it. */
   output: "inherit" | "pipe";
 }) {
   const env = { ...process.env, ...run.env };
-  // A suite whose declaration cannot be chosen is not run: the run could not be verified.
   try {
     declarationFor(run.source, env);
   } catch (error) {
     return { exitCode: 1, output: "", shortfalls: [error instanceof Error ? error.message : ""] };
   }
-  // A report left by an earlier run must not stand in for this one.
   await rm(run.junit, { force: true });
   const child = Bun.spawn(
     [
@@ -78,7 +62,6 @@ async function runSuite(run: {
 }
 
 async function runOrdinarySuites(selectedShell: v.InferOutput<typeof suiteShell> | undefined) {
-  // A directory of its own, so a CI job can keep all of it as one artifact.
   const logDirectory = process.env.RUNNER_TEMP
     ? join(process.env.RUNNER_TEMP, "live-suites")
     : ".build/live";
@@ -86,8 +69,6 @@ async function runOrdinarySuites(selectedShell: v.InferOutput<typeof suiteShell>
   const suites = Array.from(new Bun.Glob(ordinarySuites).scanSync()).sort();
   if (!suites.length) throw Error("No live suites found");
   let files = 0;
-  // Every suite runs even after one fails, so one run shows every failure. Each suite keeps its
-  // own log and junit file. The failures are listed at the end and make the exit code non-zero.
   const failures: string[] = [];
   for (const path of suites) {
     const source = await Bun.file(path).text();

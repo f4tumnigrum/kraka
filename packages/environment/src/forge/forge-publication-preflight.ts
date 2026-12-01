@@ -72,8 +72,6 @@ export async function readPublicationPreflight({
   if (step === "branch") {
     if (!currentHead) throw Error("publication.headUnavailable");
     await verifyPublicationCheckout(lease);
-    // This step creates the requested ref, so the reading is about that ref in the repository
-    // actually read. The checkout is still on the branch it had before the creation.
     return {
       step,
       branch: { repository: found.repository, name: request.source.name },

@@ -2,16 +2,8 @@ import type { KeyObject } from "node:crypto";
 import type { CommandReceipt } from "@kraka/protocol";
 import { deviceSigner, signedBy } from "./local-writer";
 
-// A device's control session on an identity port: the session the port keeps itself, as opposed
-// to the thread sockets it hands to a writer. Frames are plain JSON, the protocol minor is 0, and
-// the only two features are the transport's own.
-
 type Closed = { kind: "closed"; code: number };
 
-/**
- * Opens a control session as the owner device and authenticates it. `send` resolves with the
- * receipt, or with the code the port closed the socket on.
- */
 export async function controlSession(origin: string, key: KeyObject) {
   const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
   const socket = new WebSocket(`${origin.replace(/^http/, "ws")}/ws?nonce=${nonce}`);

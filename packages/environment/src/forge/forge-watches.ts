@@ -85,11 +85,9 @@ import {
 import { advanceQueue, fileInputRound, loadQueue } from "../thread/input-store";
 import { threadDirectory } from "../worktree/thread-directory";
 
-/** A link's state may select it for unlinking this long after it was verified. */
 export const LINK_STATUS_FRESH_MS = 60_000;
 type Subject = WatchRecord["author"];
 type Asker = { actor: LocalActor };
-/** What the scheduler decided for one generation at one moment. */
 export type WatchDecision = {
   watch: ForgeWatch;
   kind: "read" | "wait" | "limited" | "ended" | "failed";
@@ -113,21 +111,15 @@ function inactive(thread: Thread): ForgeWatchEnd | null {
   return thread.lifecycle && thread.lifecycle.state.kind !== "active" ? "settled" : null;
 }
 
-/** Owns every thread's link stack and its watches, and the one reader that polls for them. */
 export class ForgeWatches {
   clock: () => number = Date.now;
-  /** The baseline of a new generation is committed. No read has started yet. */
   baseline: ((view: ForgeWatchView) => void) | undefined;
   decided: ((decision: WatchDecision) => void) | undefined;
-  /** One platform page has returned and is not yet used. */
   page:
     | ((page: { pull: ForgePull; path: string; rows: number }) => Promise<void> | void)
     | undefined;
-  /** The writer's transaction for one generation finished, or the read was discarded. */
   committed: ((commit: WatchCommit & { watch: ForgeWatch }) => void) | undefined;
-  /** Starts the thread's normal queue work once a wake is committed. */
   schedule: ((thread: ThreadId, command: CommandId) => void) | undefined;
-  /** Whether a principal still holds a right on a thread. Unset means the store's own checks decide. */
   authority:
     | ((principal: PrincipalId, thread: ThreadId, permission: PermissionItem) => boolean)
     | undefined;
@@ -138,7 +130,6 @@ export class ForgeWatches {
   private stopped = false;
   constructor(private readonly store: EnvironmentStore) {}
 
-  /** Authority was checked on the thread before any read is made on its behalf. */
   private internal(owner: PrincipalId): LocalActor {
     return { id: owner, environmentId: this.store.writer.environmentId, allows: () => true };
   }
@@ -146,7 +137,6 @@ export class ForgeWatches {
     const limit = accountId ? readForgeRateLimit(this.store.db, host, accountId) : null;
     return limit && this.clock() < limit.until ? limit.until : null;
   }
-  /** The same row the publication reader keeps. A missing or past bound waits one interval. */
   private limit(host: string, accountId: string | null, retryAt: number | null) {
     if (!accountId) return;
     const now = this.clock();
@@ -156,7 +146,6 @@ export class ForgeWatches {
       until: retryAt !== null && retryAt > now ? retryAt : now + FORGE_RECHECK_INTERVAL_MS,
     });
   }
-  /** One read under the project's account, unless that account is held by a rate limit. */
   private async platform<T>(
     owner: PrincipalId,
     thread: Pick<Thread, "id" | "projectId">,
@@ -218,7 +207,6 @@ export class ForgeWatches {
     };
   }
 
-  /** Appends the pull requests not yet linked, in the order given. Existing links keep their place. */
   async link({
     actor,
     commandId,
@@ -247,7 +235,6 @@ export class ForgeWatches {
         const found: (typeof inputs)[number][] = [];
         for (const pull of missing) {
           const { summary } = await readPull(github, pull.number);
-          // A deleted fork leaves no source repository to record.
           if (!summary.source.repository) return null;
           const now = this.clock();
           found.push({
@@ -278,7 +265,6 @@ export class ForgeWatches {
       return { kind: "forgeLinks", links: this.stack(actor, thread.id, undefined) };
     });
   }
-  /** Removes this thread's matching links. A status that was not verified recently selects nothing. */
   unlink({
     actor,
     commandId,
@@ -318,7 +304,6 @@ export class ForgeWatches {
       },
     );
   }
-  /** Null when the asker may not view the thread. A refresh verifies each link's state first. */
   async links({ actor, request }: Asker & { request: ForgeLinksRequest }) {
     const thread = this.visible({ actor }, request.threadId);
     if (!thread) return null;
@@ -354,7 +339,6 @@ export class ForgeWatches {
       }),
     );
   }
-  /** Every run of one named check on the pull request's current head. */
   checkLookup({
     actor,
     request,
@@ -374,7 +358,6 @@ export class ForgeWatches {
       } as const;
     });
   }
-  /** The end of one failed run's log, or why the account cannot read it. */
   failedLog({
     actor,
     request,
@@ -399,7 +382,6 @@ export class ForgeWatches {
     });
   }
 
-  /** Commits the generation and its empty boundaries at one start time, then reads. */
   start({
     actor,
     commandId,
@@ -424,7 +406,6 @@ export class ForgeWatches {
         const thread = readThread(db, threadId);
         const link = readThreadPullLinks(db, threadId).find((l) => samePull(l.pull, request.pull));
         if (!thread || !link) return rejected(commandId, "notFound");
-        // A delegated child reads on its own thread. Its parent is the one that watches.
         if (thread.lineage.kind === "child" || inactive(thread))
           return rejected(commandId, "invalidState");
         const watch = { threadId, pull: link.pull, generation: commandId };
@@ -464,7 +445,6 @@ export class ForgeWatches {
     }
     return receipt;
   }
-  /** Ends the running generation. The link and any publication schedule are not touched. */
   stop({
     actor,
     commandId,
@@ -494,7 +474,6 @@ export class ForgeWatches {
     const account = found.accountId ?? knownForgeAccount(db, host, found.record.projectId);
     return watchView(db, found, this.heldUntil(host, account));
   }
-  /** The committed readings of one generation over an interval. Null when it is not visible. */
   history({
     actor,
     request,
@@ -509,7 +488,6 @@ export class ForgeWatches {
     return found ? watchHistory(this.store.db, found.id, from, through, conflicts) : null;
   }
 
-  /** Why a generation may no longer act for its thread. */
   private invalid(record: WatchRecord): ForgeWatchEnd | null {
     const { threadId, pull } = record.watch;
     const thread = readThread(this.store.db, threadId);
@@ -521,7 +499,6 @@ export class ForgeWatches {
       ? "authorityLost"
       : null;
   }
-  /** The message and its round go through the thread's queue as automation work. */
   private file(record: WatchRecord, text: string): FiledWake {
     const { db } = this.store;
     const { threadId } = record.watch;
@@ -590,7 +567,6 @@ export class ForgeWatches {
     const limited = (retryAt: number | null) => {
       this.limit(host, account, retryAt);
       const until = this.heldUntil(host, account);
-      // Without a known account there is no row to wait on, so the watch itself waits one interval.
       if (until === null) postpone();
       decide("limited", { until: until ?? now + FORGE_RECHECK_INTERVAL_MS });
     };
@@ -605,7 +581,6 @@ export class ForgeWatches {
           for (const row of due) saveWatchAccount(db, row.id, github.accountId);
           const again = this.heldUntil(host, account);
           if (again !== null) throw new ForgeWatchLimited(again);
-          // The upper bound is fixed before the first page is asked for.
           const through = this.clock();
           const sample = await readWatchSample(github, pull.number);
           const heads = new Set([
@@ -663,7 +638,6 @@ export class ForgeWatches {
     } catch (error) {
       if (error instanceof ForgeWatchLimited) return limited(error.retryAt);
       if (error instanceof ForgeWatchReadFailure) return fail(error.reason);
-      // An unexpected fault must not turn into a scan on every timer tick.
       postpone();
       throw error;
     }
@@ -681,7 +655,6 @@ export class ForgeWatches {
             invalid: () => {
               const now = readWatch(db, row.id)?.record ?? row.record;
               const thread = readThread(db, watch.threadId);
-              // A reserved checkout takes no new work. The same boundaries are read again later.
               if (
                 thread &&
                 this.store.services.rollbacks.reserves(
@@ -715,7 +688,6 @@ export class ForgeWatches {
       this.waiting.shift()?.();
     }
   }
-  /** Lets every running generation plan against the clock. One pull request is read once for all its threads. */
   async runDue() {
     if (this.stopped) return;
     const groups = new Map<string, WatchRow[]>();
@@ -739,7 +711,6 @@ export class ForgeWatches {
     );
     this.reschedule();
   }
-  /** The earliest moment any running generation may read, or null when none runs. */
   nextDue() {
     const { db } = this.store;
     let due: number | null = null;
@@ -757,7 +728,6 @@ export class ForgeWatches {
     this.timer = undefined;
     const due = this.stopped ? null : this.nextDue();
     if (due === null) return;
-    // A scan that is already due and still could not run is tried again after a short wait.
     const wait = Math.min(Math.max(1_000, due - this.clock()), 2_147_483_647);
     this.timer = setTimeout(() => {
       this.timer = undefined;
@@ -765,11 +735,9 @@ export class ForgeWatches {
     }, wait);
     this.timer.unref();
   }
-  /** Called once this process holds the writer lock. Stored watches, holds and wakes are already in place. */
   async recover() {
     await this.runDue();
   }
-  /** Ends the timer and starts no new read. The caller awaits the reads still in flight. */
   stopReading() {
     this.stopped = true;
     if (this.timer) clearTimeout(this.timer);

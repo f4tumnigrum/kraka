@@ -96,7 +96,6 @@ export const ExecutorRefreshedSchema = v.strictObject({
       enforcement: v.picklist(["native", "adapter", "unknown"]),
     }),
   ),
-  /** Where a newly selected mode takes effect. A request already issued keeps its own reviewer. */
   permissionChange: v.optional(v.picklist(["now", "nextTool", "nextTurn", "restart", "unknown"])),
   variables: v.array(v.strictObject({ name: text, kind: v.picklist(["secret", "literal"]) })),
   compatibilityAdvisory: v.nullable(v.picklist(["broken", "unsupported"])),

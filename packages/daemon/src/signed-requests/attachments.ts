@@ -28,13 +28,8 @@ export const attachmentOffer = {
   feature: "attachmentTransfers",
   minor: ATTACHMENT_TRANSFERS_MINOR,
 } as const satisfies FeatureOffer;
-/** The request names an attachment, so the session must have negotiated attachment transfers. */
 export const namesAttachment = { ...plain, needs: { offer: attachmentOffer } } as const;
 
-/**
- * An executor's upload is accepted by the tool host, and the stream is this connection's to open.
- * The receipt carries the connection's own stream number and the offset the store already holds.
- */
 function openToolUpload(
   request: Extract<SignedRequest, { method: "attachment.upload" }>,
   receipt: CommandReceipt,

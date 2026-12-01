@@ -19,7 +19,6 @@ export const checkoutStartOffer = {
   minor: 0,
 } as const satisfies FeatureOffer;
 
-/** A status with its detail can exceed one control frame. */
 function reply(c: SourceContext, receipt: CommandReceipt) {
   c.answerLarge(receipt);
   c.wake();
@@ -37,7 +36,6 @@ export const worktree: SourceHandler<Method> = (m, c) => {
   if (m.method === "worktree.inspect") return reply(c, inspectWorktree(context, m.payload));
   if (m.method === "worktree.prepare") return reply(c, selectWorktreeBase(context, m.payload));
   if (m.method === "worktree.prepareFromCheckout")
-    // A session that did not negotiate the request is answered like any other unsupported call.
     return reply(
       c,
       c.has("startFromCheckout")
@@ -66,7 +64,6 @@ export const worktree: SourceHandler<Method> = (m, c) => {
     () => c.failed(m.commandId),
   );
 };
-/** The receipt reports the deletion. Stops and checkout cleanup settle on their own records. */
 export const deletion: Handler<"thread.delete"> = (m, c) => {
   const { threadId } = m.payload;
   const repeated = readReceipt(c.store.db, c.principal.id, m.commandId);

@@ -11,7 +11,6 @@ import { installedRecord } from "../desktop/handoff-host";
 import { within } from "../shared/replay-process";
 import { Journal } from "../shared/journal";
 
-/** A private host observation: IDs, counts and sanitized diagnostics. */
 export type HostObservation = { kind: string; [key: string]: unknown };
 type Match = Record<string, string | number>;
 const matches = (record: HostObservation, match: Match) =>
@@ -27,10 +26,6 @@ export type SshDesktopInput = {
   sshConfig: string;
 };
 
-/**
- * The installed Electron desktop, with the test subscribed to main's private observations before
- * any bridge call. Electron runs only in CI.
- */
 async function installedDesktop(input: SshDesktopInput) {
   const { installPrefix, environmentId, threadId } = input;
   const executable = join(
@@ -69,7 +64,6 @@ async function installedDesktop(input: SshDesktopInput) {
           });
           await closed;
         }
-        // macOS keeps the application after its last window. The other platforms quit with it.
         if (process.platform === "darwin") await app.close().catch(() => {});
       }
       await within(exit, 20000, "Electron exit");
@@ -101,7 +95,6 @@ async function installedDesktop(input: SshDesktopInput) {
           environmentId,
           routeId,
         }),
-      /** The page's whole view of the bridge for one saved route. */
       bridged: (routeId: RouteId): Promise<unknown> =>
         page.evaluate(
           async (request) => ({
@@ -122,7 +115,6 @@ async function installedDesktop(input: SshDesktopInput) {
                   Object.entries(match).every(([key, value]) => record[key] === value);
                 const found = records.slice(since).find(fits);
                 if (found) return resolve({ record: found, count: records.length });
-                // The typed overloads of `app.on` list Electron's own events only.
                 const bus = app as unknown as EventEmitter;
                 const listen = (record: HostObservation) => {
                   if (!fits(record)) return;
@@ -167,10 +159,6 @@ async function installedDesktop(input: SshDesktopInput) {
   }
 }
 
-/**
- * The local equivalent: the same main-process composition without the Electron shell, which may
- * not run outside CI. It has no window and no IPC, so the page-facing checks stay with CI.
- */
 async function embeddedDesktop(input: SshDesktopInput) {
   const { environmentId, threadId } = input;
   const profile = await openDesktopProfile(input.profileDir, environmentId, threadId);

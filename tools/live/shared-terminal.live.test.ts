@@ -49,9 +49,7 @@ afterAll(async () => {
 type Case = {
   site: Site;
   dir: string;
-  /** Closed first, by asking the browser itself to quit. */
   browsers: (() => Promise<unknown>)[];
-  /** Closed next, before the daemon and its shell. */
   viewers: (() => Promise<unknown>)[];
   address?: Pick<TerminalSession, "threadId" | "terminalId" | "generation">;
 };
@@ -111,7 +109,6 @@ async function desktop(c: Case, session: TerminalSession, grid: TerminalGrid, af
   c.viewers.push(desk.close);
   return desk;
 }
-/** One run uses one browser build. The record sits beside the frozen shell and image versions. */
 async function recordBrowser(build: { browser: string; protocol: string }) {
   const record = JSON.stringify({
     terminal: JSON.parse(await readFile(manifestPath, "utf8")),
@@ -145,7 +142,6 @@ const lastSettled = (site: Site, terminalId: string) => {
     throw Error("No settled writer operation yet");
   return { writes: event.writes, resizes: event.resizes };
 };
-/** Release a marker from the producer and return the exact byte range the journal committed for it. */
 async function release(site: Site, text: string) {
   let next = site.events.items.length,
     collected = Buffer.alloc(0),
@@ -192,7 +188,6 @@ shared("1. Read-only input and duplicate echo (S-CONN-028)", true, async (c) => 
       target: { kind: "thread", threadId: site.thread },
     },
   });
-  // The refusal passed through the writer of this generation, which made no native call for it.
   expect(await settled(site, refusedId, since)).toEqual({
     address: { threadId, terminalId, generation },
     ...base,
@@ -224,7 +219,6 @@ shared("1. Read-only input and duplicate echo (S-CONN-028)", true, async (c) => 
       receipt: { threadId, terminalId, generation, commandId: id, outcome: "confirmed" },
     },
   });
-  // The same command again carries a fresh signature and sequence. It finds the first receipt.
   expect(await phone.write(line + "\r", id)).toEqual(first);
   await read;
   const handed = await settled(site, id, since);
@@ -260,7 +254,6 @@ shared("2. Shared grid (S-WORK-036)", true, async (c) => {
   const desk = await desktop(c, session, desktopGrid);
   await childGrid(site, desktopGrid, 0, () => ({ desktop: desk.lastGrid() }));
   const phone = await phoneFor(c, viewOnly);
-  // On a timeout, the size each viewer last heard is printed beside what the child read.
   const ends = async () => ({
     desktop: desk.lastGrid(),
     phone: await phone
@@ -326,7 +319,6 @@ shared("3. Unwatched output (S-WORK-037)", true, async (c) => {
     y = "Y-" + crypto.randomUUID();
   const range = await release(site, x);
   expect(range.from >= BigInt(saved)).toBe(true);
-  // Nobody is watching, and the same daemon and shell are still there.
   expect(site.daemon.child.exitCode).toBeNull();
   expect(
     accepted(await site.cli("list", "--thread", site.thread), "terminalList").sessions,
@@ -415,7 +407,6 @@ shared("4. Old generation", false, async (c) => {
       "terminalSession",
     ).session,
   ).toMatchObject({ grid: { cols: 100, rows: 24 } });
-  // These name the shell, viewer and lease of the first generation. They are first sent after it is gone.
   const oldWrite = { ...viewer, lease, bytes: base64("002 late\r") },
     oldResize = { ...viewer, grid: { cols: 90, rows: 20 } };
 
@@ -463,10 +454,8 @@ shared("4. Old generation", false, async (c) => {
   });
   expect(await settled(site, lateWrite, since)).toEqual(untouched);
   expect(await settled(site, lateResize, since)).toEqual(untouched);
-  // The command the first shell already took answers with its first receipt and types nothing.
   expect(await again.request("terminal.write", write, writeId)).toEqual(confirmed);
   expect(await settled(site, writeId, since)).toEqual(untouched);
-  // The old lease does not carry over, even on the new shell's own address.
   const carried = crypto.randomUUID();
   expect(
     await again.request("terminal.write", { ...oldWrite, generation: current.generation }, carried),

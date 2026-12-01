@@ -13,7 +13,6 @@ type Method =
   | "forge.issue.unlink"
   | "forge.threadIssues"
   | "forge.issueThreads";
-/** Reads need view on the project or thread they name. Link changes need send on the thread. */
 export const forgeIssues: Handler<Method> = (req, context) => {
   const { commandId } = req;
   const { principal: actor, store } = context;
@@ -35,7 +34,6 @@ export const forgeIssues: Handler<Method> = (req, context) => {
       : "threadId" in req.payload
         ? { kind: "thread", threadId: req.payload.threadId }
         : { kind: "project", projectId: req.payload.projectId };
-  // A search has no single target. It may be shown while every project it lists is still viewable.
   let listed: ProjectId[] = [];
   const allowed = () =>
     context.active() &&

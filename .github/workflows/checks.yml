@@ -13,8 +13,6 @@ jobs:
   checks:
     needs: installed
     if: ${{ !cancelled() }}
-    # A job that hangs is cancelled instead of holding the queue. Each limit is about three times
-    # the slowest of five passing runs on 2026-11-30, rounded up to 5 minutes, and at least 10.
     timeout-minutes: ${{ matrix.os == 'windows-latest' && 145 || matrix.os == 'macos-latest' && 75 || 55 }}
     strategy:
       fail-fast: false
@@ -56,7 +54,6 @@ jobs:
           bun run playwright install --with-deps chromium
           echo "KRAKA_BROWSER=chromium" >> "$GITHUB_ENV"
 
-      # Native browser evidence
       - name: Verify the native browser cases
         shell: bash
         env:
@@ -70,7 +67,6 @@ jobs:
         run: |
           set -euo pipefail
           run_id="kraka-preview-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          # The environment browser keeps its sandbox, which this runner image otherwise denies.
           if [[ "$RUNNER_OS" == Linux ]]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; fi
           trap 'bun tools/live/dedicated/preview-fixture.ts clean --dir "$RUNNER_TEMP/$run_id"' EXIT
           NO_COLOR=1 bun tools/live/dedicated/preview-fixture.ts run --case-set native --dir "$RUNNER_TEMP/$run_id" 2>&1 | tee "$RUNNER_TEMP/preview-native.log"
@@ -88,7 +84,6 @@ jobs:
           if [[ "$RUNNER_OS" == Linux ]]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; fi
           trap 'bun tools/live/dedicated/preview-fixture.ts clean --dir "$KRAKA_PREVIEW_ACTIONS_DIR"' EXIT
           NO_COLOR=1 bun tools/live/run-live.ts suite tools/live/dedicated/preview-actions.live.test.ts 2>&1 | tee "$RUNNER_TEMP/preview-actions.log"
-          # The observed host and browser builds are archived with the case outcomes.
           grep -F "Preview actions fixture " "$RUNNER_TEMP/preview-actions.log"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -130,13 +125,11 @@ jobs:
         run: |
           set -euo pipefail
           cp "$RUNNER_TEMP/live-suites/stream-flow.log" "$RUNNER_TEMP/flow-tests.log"
-          # Every live suite has run above or runs in a job of its own. This is everything else.
           NO_COLOR=1 bun test --path-ignore-patterns "**/*.live.test.ts" 2>&1 | tee -a "$RUNNER_TEMP/flow-tests.log"
 
       - run: bun run build
       - run: bun run protocol:reference:check
 
-      # Stream flow on shaped Linux sockets
       - name: Verify content and control receipts on delayed and bandwidth-limited sockets
         if: runner.os == 'Linux'
         shell: bash
@@ -270,7 +263,6 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
-          # The restored cache on windows-11-arm sometimes lacks bun.exe, so that runner downloads it.
           no-cache: ${{ matrix.runner == 'windows-11-arm' }}
       - run: bun --version
       - run: bun install --frozen-lockfile
@@ -311,7 +303,6 @@ jobs:
         if: ${{ !matrix.alpine }}
         with:
           bun-version: 1.4.5
-          # The restored cache on windows-11-arm sometimes lacks bun.exe, so that runner downloads it.
           no-cache: ${{ matrix.runner == 'windows-11-arm' }}
       - if: ${{ !matrix.alpine }}
         run: bun install --frozen-lockfile
@@ -399,7 +390,6 @@ jobs:
             run=(xvfb-run -a "${run[@]}")
           fi
           "${run[@]}" 2>&1 | tee .build/thread-link-native.log
-          # Both cases must have driven the installed Electron host.
           test "$(grep -cF '"desktop":{"kind":"electron"' .build/thread-link-native.log)" -eq 2
       - uses: actions/upload-artifact@v4
         if: always()
@@ -444,7 +434,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # The image of the build step, with new containers, volumes and browser profiles.
           run_id="kraka-handoff-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           compose=(docker compose -p "$run_id" -f tools/fixtures/browser/browser-network.compose.yml -f tools/fixtures/desktop/desktop-network.compose.yml)
           trap '"${compose[@]}" down --volumes --remove-orphans' EXIT
@@ -452,7 +441,6 @@ jobs:
           "${compose[@]}" up -d --wait
           "${compose[@]}" exec -T desktop chown pwuser /fixture/leaf.key /fixture/mobile.sock /fixture/cdp.sock
           "${compose[@]}" exec -T -u pwuser -e HOME=/home/pwuser -e KRAKA_LINK_CASES=routed -e NO_COLOR=1 desktop xvfb-run -a bun tools/live/run-live.ts suite tools/live/dedicated/open-project-thread-link.live.test.ts 2>&1 | tee "$RUNNER_TEMP/thread-link-routed.log"
-          # Each case reports the phone's actual path through the router and the installed Electron host.
           test "$(grep -cF '"route":{' "$RUNNER_TEMP/thread-link-routed.log")" -eq 3
           test "$(grep -F '"route":{' "$RUNNER_TEMP/thread-link-routed.log" | grep -F '"gateway":"10.78.42.2"' | grep -cF '"desktop":{"kind":"electron"')" -eq 3
       - uses: actions/upload-artifact@v4
@@ -494,7 +482,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # The hosted image ships the client. Its own package supplies sshd where the image lacks it.
           if [[ ! -x /usr/sbin/sshd ]]; then
             sudo apt-get update
             sudo apt-get install -y --no-install-recommends openssh-server

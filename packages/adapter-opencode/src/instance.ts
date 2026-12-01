@@ -22,7 +22,6 @@ async function read(service: OpenCodeService, path: string, init: RequestInit = 
 const directoryQuery = (directory: string) =>
   "?location[directory]=" + encodeURIComponent(directory);
 
-/** Chat models for one directory, with the variants each one actually offers. */
 export async function listModels(
   service: OpenCodeService,
   directory: string,
@@ -54,10 +53,6 @@ const credential = v.object({
   label: v.optional(text),
   active: v.optional(v.boolean()),
 });
-/**
- * A saved active credential shows that the service holds one. Only its label and integration are
- * read: the list can carry the secret itself, which never leaves this function.
- */
 export async function checkAuthentication(
   service: OpenCodeService,
   now: number,
@@ -75,7 +70,6 @@ export async function checkAuthentication(
     if (!only) return { status: { state: "no", verifiedAt: now }, account: null };
     return {
       status: { state: "yes", verifiedAt: now },
-      // Two active credentials do not name one account.
       account: others.length
         ? null
         : (only.integrationID ?? "opencode") + ":" + (only.label ?? only.id),
@@ -112,7 +106,6 @@ const limits = v.object({
 });
 export const quotaAccount = (workspace: string) =>
   "workspace:" + new Bun.CryptoHasher("sha256").update(workspace).digest("hex").slice(0, 16);
-/** The Console workspace's rolling, weekly and monthly windows. Null without a workspace. */
 export async function readLimits(service: OpenCodeService, now: number, signal?: AbortSignal) {
   const response = await service.request(
     "/api/experimental/usage/limits",
@@ -139,7 +132,6 @@ export async function readLimits(service: OpenCodeService, now: number, signal?:
       durationMinutes: m.durationMs === undefined ? null : Math.round(m.durationMs / 60000),
       used,
       remaining: 100 - used,
-      // The service states each reset as milliseconds from this reading.
       resetAt: m.resetsInMs === undefined ? null : now + m.resetsInMs,
     });
   }
@@ -162,7 +154,6 @@ const connected = v.object({
     time: v.optional(v.object({ expires: v.optional(count) })),
   }),
 });
-/** OAuth attempts started through this instance, each polled until the service settles it. */
 export class OpenCodeLogins {
   private readonly running = new Map<
     string,
@@ -205,7 +196,6 @@ export class OpenCodeLogins {
     const nativeLoginId = reply.data.attemptID;
     const result: LoginResult = {
       ...flow,
-      // The provider's own expiry wins. Without one the flow keeps the ten minutes it was given.
       expiresAt: reply.data.time?.expires ?? flow.expiresAt,
       nativeLoginId,
       status: { kind: "browser", url: reply.data.url },
@@ -221,7 +211,6 @@ export class OpenCodeLogins {
             await read(service, base + "/" + encodeURIComponent(nativeLoginId)),
           );
           if (data.status === "pending") continue;
-          // The callback only says the attempt ended. The account is verified separately.
           if (!signal.aborted) observer.completed(nativeLoginId, data.status === "complete");
           return;
         }
@@ -246,7 +235,6 @@ const listed = v.object({
   location: v.object({ directory: v.string() }),
   time: v.optional(v.object({ created: v.optional(count), updated: v.optional(count) })),
 });
-/** Lists the sessions of one directory, or pages one session's visible messages. */
 export async function discover(
   service: OpenCodeService,
   request: NativeDiscoveryRequest,

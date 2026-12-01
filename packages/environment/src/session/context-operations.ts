@@ -10,7 +10,6 @@ function nextVersion(version: ContextOperation["version"]) {
   return v.parse(ObjectVersionSchema, (BigInt(version) + 1n).toString());
 }
 
-/** Apply only correlated results. Replays preserve the first terminal observation and its object version. */
 export function transitionContextOperation(
   current: ContextOperation,
   observation: ContextOperationObservation,

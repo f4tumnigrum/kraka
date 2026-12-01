@@ -47,7 +47,6 @@ CREATE TABLE IF NOT EXISTS writing_drafts(target TEXT NOT NULL, task TEXT NOT NU
 
 export type TextCommand = Extract<InstanceServiceCommand, { capability: "generateText" }>;
 export type TextPermit = ActionPermit<AdapterFamily, "generateText">;
-/** One instance as the environment currently knows it. Each fact is read from the same registration and probe. */
 export type WritingInstance = {
   family: AdapterFamily;
   instanceId: ExecutorInstanceId;
@@ -55,10 +54,8 @@ export type WritingInstance = {
   configurationVersion: ObjectVersion;
   capabilityVersion: number;
   readiness: Readonly<Record<ReadinessLayer, Readiness>>;
-  /** The dedicated declaration. The 46-row matrix says nothing about text generation. */
   textGeneration: CapabilitySupport | undefined;
   models: ModelCatalog | null;
-  /** False once the registration, probe or project directory behind this view has been replaced. */
   current(): boolean;
   generate(
     permit: TextPermit,
@@ -66,7 +63,6 @@ export type WritingInstance = {
   ): Promise<AdapterCallResult<InstanceServiceResult<TextCommand>>>;
 };
 export interface WritingHost {
-  /** Null when the actor cannot use the instance for this project, or it cannot be probed there. */
   instance(
     actor: LocalActor,
     projectId: ProjectId,
@@ -81,7 +77,6 @@ const draftSchema = v.strictObject({
   requestId: CommandIdSchema,
 });
 export type WritingDraft = v.InferOutput<typeof draftSchema>;
-/** Everything a dispatched request is held to. Later setting or instance changes do not move it. */
 const operationSchema = v.strictObject({
   requestId: CommandIdSchema,
   actor: PrincipalIdSchema,
@@ -121,7 +116,6 @@ export function writingPrompt(task: WritingTask, text: string) {
 const refused = (kind: WritingRefusal["class"], executorError: string | null = null) =>
   ({ class: kind, executorError }) satisfies WritingRefusal;
 
-/** Rechecked against the current instance immediately before each invocation. */
 export function checkWritingInstance(
   instance: WritingInstance | null,
   selection: WritingModelSelection,
@@ -155,7 +149,6 @@ export function checkWritingInstance(
   return null;
 }
 
-/** A permit names one instance at one capability version. It is issued only for a usable declaration. */
 export function writingPermit(instance: WritingInstance): TextPermit | null {
   const support = instance.textGeneration;
   return support && support.kind !== "unsupported"
@@ -170,7 +163,6 @@ export function writingPermit(instance: WritingInstance): TextPermit | null {
     : null;
 }
 
-/** A permit issued for another instance, family or snapshot cannot carry this operation. */
 export function admitsWritingPermit(
   operation: Pick<
     WritingOperation,
@@ -197,10 +189,6 @@ const replySchema = v.strictObject({
   kind: v.literal("service"),
   result: v.strictObject({ text: v.string() }),
 });
-/**
- * Only the instance-level text result settles a writing operation. A session handoff command and a
- * `textReturned` result carry text too, but belong to a conversation's delivery and are not read here.
- */
 export function readWritingReply(reply: unknown): { text: string } | null {
   const parsed = v.safeParse(replySchema, reply);
   return parsed.success ? parsed.output.result : null;
@@ -211,7 +199,6 @@ type Generated =
   | Extract<WritingOutcome, { kind: "refused" | "unknown" }>;
 function interpret(reply: AdapterCallResult<unknown>): Generated {
   if (reply.kind === "rejected") {
-    // The executor cannot say whether it ran the request, so it is not sent again.
     if (reply.reason === "unsafeToRetry") return { kind: "unknown" };
     const kind =
       reply.reason === "invalidCapabilitySnapshot"
@@ -227,7 +214,6 @@ function interpret(reply: AdapterCallResult<unknown>): Generated {
   }
   const result = readWritingReply(reply.value);
   if (!result) return { kind: "unknown" };
-  // The text is kept exactly as returned. Only an all-blank reply is a failure.
   return result.text.trim() === ""
     ? { kind: "refused", refusal: refused("blankOutput") }
     : { kind: "generated", text: result.text };
@@ -272,7 +258,6 @@ function result(accepted: Accepted, outcome: WritingOutcome): WritingResult {
     outcome,
   };
 }
-/** The stored outcome a repeat of the command reads. */
 function record(store: EnvironmentStore, accepted: Accepted, outcome: WritingOutcome) {
   const receipt = v.parse(CommandReceiptSchema, {
     kind: "accepted",
@@ -288,7 +273,6 @@ function record(store: EnvironmentStore, accepted: Accepted, outcome: WritingOut
   store.beforeCommit?.(REQUEST_METHODS.generateWriting.method);
   return receipt;
 }
-/** A dispatched operation and its receipt change together. */
 function settle(store: EnvironmentStore, operation: WritingOperation, outcome: WritingOutcome) {
   const settled: WritingOperation = { ...operation, state: { kind: "settled", outcome } };
   store.db.run("UPDATE writing_operations SET data=? WHERE actor=? AND command=?", [
@@ -298,10 +282,6 @@ function settle(store: EnvironmentStore, operation: WritingOperation, outcome: W
   ]);
   return record(store, operation, outcome);
 }
-/**
- * A request that was dispatched when the writer stopped may have reached the model. Its outcome is
- * recorded as unknown and it is never sent again. The user asks again under a new command ID.
- */
 export function recoverWritingOperations(store: EnvironmentStore) {
   for (const row of store.db
     .query<{ data: string }, []>(
@@ -327,7 +307,6 @@ export class WritingOperations {
     private readonly host: WritingHost,
   ) {}
 
-  /** Resolves the purpose's setting once, then sends one request to exactly that instance and model. */
   generateForTask(input: WritingRequest): Promise<CommandReceipt> {
     const { actor, commandId } = input;
     const request = v.parse(WritingGenerateSchema, {
@@ -376,7 +355,6 @@ export class WritingOperations {
       const view = settingsSnapshot(store, { target: layer, checkout: null });
       const readback = view && readSetting(view, { field, target: layer, checkout: null });
       const model = v.safeParse(WritingModelSelectionSchema, readback?.effective.value);
-      // No target is selected for this purpose. The coding thread's model is never used instead.
       if (!readback || !model.success) return reject(commandId, "invalidState");
       return {
         model: model.output,
@@ -459,7 +437,6 @@ export class WritingOperations {
         }),
       );
     } catch {
-      // The call was written and its reply never arrived. Nothing proves the model did not run.
       generated = { kind: "unknown" };
     }
     const receipt = store.db.transaction(() =>
@@ -473,14 +450,12 @@ export class WritingOperations {
     return receipt;
   }
 
-  /** Writes the title or draft only when neither the source nor the destination moved meanwhile. */
   private apply(operation: WritingOperation, text: string): WritingOutcome {
     const { store } = this;
     const { target, task, source, destinationVersion } = operation.request;
     const key = [canonicalJson(target), task] as const;
     const thread = target.kind === "thread" ? readThread(store.db, target.threadId) : null;
     const draft = readWritingDraft(store, target, task);
-    // The thread was deleted while the model was writing. Its title and drafts take no new text.
     if (target.kind === "thread" && (!thread || thread.deletedAt !== undefined))
       return { kind: "refused", refusal: refused("invalidState") };
     const current = task === "threadTitle" && thread ? thread.version : (draft?.version ?? zero);

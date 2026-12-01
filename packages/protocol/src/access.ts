@@ -58,7 +58,6 @@ export const ActivePrincipalSchema = v.variant("kind", [
   ExecutorPrincipalSchema,
 ]);
 
-/** Reserved identities may appear in history. Only the two active kinds can open a session. */
 export const PrincipalSchema = v.variant("kind", [
   ...ActivePrincipalSchema.options,
   v.strictObject({
@@ -80,7 +79,6 @@ export const PrincipalSchema = v.variant("kind", [
 ]);
 export type Principal = v.InferOutput<typeof PrincipalSchema>;
 
-/** A kind ceiling still requires a matching object grant. Executor tools stay in their own thread. */
 export function withinPrincipalCeiling(
   principal: v.InferOutput<typeof ActivePrincipalSchema>,
   target: AuthorizationTarget,
@@ -117,7 +115,6 @@ export const GrantAuthoritySchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("administrator"), policyId: v.string() }),
 ]);
 
-/** A grant names its target, principal and right. Enforcement remains in the environment. */
 export const PermissionGrantSchema = v.strictObject({
   id: AccessGrantIdSchema,
   target: AuthorizationTargetSchema,
@@ -129,7 +126,6 @@ export const PermissionGrantSchema = v.strictObject({
 });
 export type PermissionGrant = v.InferOutput<typeof PermissionGrantSchema>;
 
-/** Uncompressed SEC1 P-256 public point encoded as unpadded base64url. */
 export const P256PublicKeySchema = v.pipe(
   v.string(),
   v.minLength(87),
@@ -137,7 +133,6 @@ export const P256PublicKeySchema = v.pipe(
   v.regex(/^[A-Za-z0-9_-]+$/),
   v.description("Uncompressed SEC1 P-256 public point encoded as unpadded base64url."),
 );
-/** A fixed-width 64-byte P-256 ECDSA signature encoded as unpadded base64url. */
 export const P256SignatureSchema = v.pipe(
   v.string(),
   v.minLength(86),
@@ -196,7 +191,6 @@ export const AccessSchemas = {
   P256Signature: P256SignatureSchema,
 } as const;
 
-/** UTC deadlines are exclusive. Renewing a challenge does not extend an invitation. */
 export const PAIRING_LIMITS = {
   inviteMs: 600_000,
   challengeMs: 30_000,

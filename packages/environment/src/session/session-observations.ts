@@ -22,7 +22,6 @@ function sameRelationship(
   }
 }
 
-/** Promote one session-only fact after an explicit native relationship proves its active attempt. */
 export function promoteSessionObservation(
   observation: ExecutorSessionObservation,
   link: SessionObservationLink,

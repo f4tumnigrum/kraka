@@ -96,9 +96,7 @@ async function transaction<T>(
     } catch (error) {
       try {
         tx.abort();
-      } catch {
-        /* Already settled. */
-      }
+      } catch {}
       throw error;
     }
   } finally {
@@ -373,9 +371,7 @@ export function createBrowserCredentials({
             const signature = await crypto.subtle.sign(algorithm, key, challenge);
             if (await verify(registration.publicKey, challenge, new Uint8Array(signature)))
               return { kind: "available", registration };
-          } catch {
-            /* Unusable handle. */
-          }
+          } catch {}
         }
         return { kind: "keyUnusable", registration };
       } catch {

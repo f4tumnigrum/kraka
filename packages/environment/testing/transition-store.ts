@@ -33,7 +33,6 @@ export const original = v.parse(SessionBindingSchema, {
   nativeSessionId: "native-alpha",
   epoch: 1,
 });
-/** A command id from a text. The name is the one `@kraka/environment/testing` exports. */
 export const command = (text: string) => commandId(text);
 export const input = { text: "  next\nquestion  ", references: [], attachments: [] };
 export function seedTransition(store: EnvironmentStore, cwd: string, actor: LocalActor) {

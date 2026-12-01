@@ -224,7 +224,6 @@ test("conditional waits require at least one condition and leave the ten-second 
       { kind: "url", url: "http://localhost:3000/ready" },
     ],
   };
-  // The receiver applies the default. A parsed request stays byte for byte what its sender signed.
   expect(v.parse(PreviewWaitSchema, wait)).toEqual(wait as never);
   expect(PREVIEW_LIMITS.conditionWaitTimeoutMs).toBe(10_000);
   expect(v.safeParse(PreviewWaitSchema, { ...wait, conditions: [] }).success).toBe(false);
@@ -306,7 +305,6 @@ test("an observation carries references, UTC sample times and a screenshot by co
     unavailable: [],
   };
   expect(v.safeParse(PreviewObservationSchema, observation).success).toBe(true);
-  // A picture is a reference to content, never bytes inside the observation.
   expect(
     v.safeParse(PreviewObservationSchema, {
       ...observation,
@@ -383,7 +381,6 @@ test("samples and waits need thread.view, and a write needs workspace.change as 
   expect(EXECUTOR_TOOL_METHODS["preview.read"]).toBe(REQUEST_METHODS.readPreview);
   expect(EXECUTOR_TOOL_METHODS["preview.act"]).toBe(REQUEST_METHODS.actOnPreview);
   expect(EXECUTOR_TOOL_METHODS["preview.wait"]).toBe(REQUEST_METHODS.waitForPreview);
-  // A stale write is refused with the control the tab has now.
   expect(
     v.safeParse(CommandReceiptSchema, {
       kind: "rejected",

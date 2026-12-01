@@ -1,6 +1,3 @@
-// What dispatchExecutor does with each kind of adapter event, with each difference between the
-// registered families, and at each way out of its preparation. Every case plays a script on a
-// temporary store in this process and states what the store then holds and what was emitted.
 import { afterEach, describe, expect, test } from "bun:test";
 import * as v from "valibot";
 import { createReplayAdapter, parseReplayRecording } from "@kraka/adapter-replay";
@@ -52,7 +49,6 @@ afterEach(async () => {
   await site?.close();
   site = undefined;
 }, TIMEOUT);
-/** The site of the running case. Scripts read it while their events are being played. */
 const here = () => {
   if (!site) throw Error("No site");
   return site;
@@ -79,7 +75,6 @@ const ended = (
   },
   outcome,
 });
-/** The rows a completed turn writes whatever its events were. */
 const turn = {
   capture_intents: 1,
   capture_sources: 1,
@@ -87,14 +82,12 @@ const turn = {
   input_guarantees: 1,
   queues: 1,
 };
-/** The rows of a turn that ended without a capture: failed, stopped, or never delivered. */
 const noCapture = { capture_sources: 1, codex_bindings: 1, input_guarantees: 1, queues: 1 };
 const unconfirmed = {
   kind: "executor.failed",
   reason: "unsafeToRetry",
   message: "Executor delivery outcome could not be confirmed",
 };
-/** True for the first `count` calls. The preparation asks three times before the first event. */
 const currentFor = (count: number) => {
   let calls = 0;
   return () => ++calls <= count;
@@ -104,7 +97,6 @@ type Options = {
   dispatch?: Parameters<DispatchSite["dispatch"]>[1];
   permission?: Parameters<typeof dispatchSite>[1];
   text?: string;
-  /** Runs after the thread was filed and before it is dispatched. */
   before?: (made: DispatchSite, thread: { threadId: ThreadId; roundId: RoundId }) => unknown;
 };
 async function play(
@@ -130,7 +122,6 @@ async function play(
     phase: made.round(thread.roundId).attempt.phase,
   };
 }
-/** The quota a round's row in the thread list carries. */
 const listedQuota = (made: DispatchSite, round: RoundId) =>
   made.store.db
     .query<{ quota: string | null }, [string]>(
@@ -138,7 +129,6 @@ const listedQuota = (made: DispatchSite, round: RoundId) =>
     )
     .all(round)
     .map((row) => (row.quota === null ? null : JSON.parse(row.quota)));
-/** How many entries each table of live endpoints holds. */
 const liveCount = (made: DispatchSite) => ({
   context: made.store.services.context.live.size,
   workflows: made.store.services.workflows.live.size,
@@ -147,13 +137,11 @@ const liveCount = (made: DispatchSite) => ({
   steers: made.steers.size,
 });
 const nothingLive = { context: 0, workflows: 0, stops: 0, force: 0, steers: 0 };
-/** A declaration under which a bound session gets a workflow stop besides its compaction. */
 const withWorkflow: NonNullable<Script["declare"]> = (d) => ({
   ...d,
   childWork: "workflow",
   matrix: { ...d.matrix, stopRound: native, reportChildWork: native },
 });
-/** The session observations the journal holds, oldest first. */
 const observations = (made: DispatchSite) =>
   (made.rows("sync_rows", "payload") as { value: Record<string, unknown> }[])
     .map((row) => row.value)
@@ -172,7 +160,6 @@ describe("each kind of event", () => {
       if (declared.kind !== "ok") throw Error("Missing replay declaration");
       const family: ExecutorFamily = {
         family: "replay",
-        // No registered family is replay. These are the values most registered families take.
         traits: {
           sessionPolicy: "reported",
           storedText: "final",
@@ -216,7 +203,6 @@ describe("each kind of event", () => {
         tool_activity_sources: 1,
         tool_activity_versions: 3,
       });
-      // Only the final text of the item is stored. The two parts before it reached the connection.
       expect(run.site.messages(run.thread.roundId).map((m) => m.text)).toEqual([
         "The marker was amber.",
       ]);
@@ -295,7 +281,6 @@ describe("each kind of event", () => {
       ]);
       await made.close();
 
-      // Without a quota to report to, and after the instance changed, nothing is recorded.
       made = await dispatchSite({ base: codex, ...script });
       site = made;
       thread = await made.start();
@@ -336,7 +321,6 @@ describe("each kind of event", () => {
       expect(run.site.rows("usage_records")).toMatchObject([
         { sourceId: "step-1", observedAt: 1000, model: "test", counters: { uncachedInput: 3 } },
       ]);
-      // The same record committed twice is reported twice.
       expect(committed).toEqual([
         [run.thread.threadId, run.thread.roundId],
         [run.thread.threadId, run.thread.roundId],
@@ -434,7 +418,6 @@ describe("each kind of event", () => {
           force: made.store.services.forceStops.live.size,
           steers: made.steers.size,
         });
-        // Each endpoint reaches the session with its own command.
         if (stop) {
           expect(await stop.interrupt(v.parse(DeliveryIdSchema, crypto.randomUUID()))).toBe(false);
           await stop.inspect();
@@ -468,7 +451,6 @@ describe("each kind of event", () => {
         },
       });
 
-      // The executor enforces the policy: the update is emitted and the root carries no policy.
       const enforced = await play({ events, view: view("native"), declare: capable });
       expect(enforced.kinds).toEqual(["round.started", "round.ended"]);
       expect(enforced.emitted[0]).toMatchObject({
@@ -487,13 +469,11 @@ describe("each kind of event", () => {
         "stop:stopRound",
         "nativeAction:readHistory",
       ]);
-      // Nothing is left up once the dispatch is over.
       expect(enforced.site.stops.endpoints.size).toBe(0);
       expect(enforced.site.store.services.forceStops.live.size).toBe(0);
       expect(enforced.site.steers.size).toBe(0);
       await enforced.site.close();
 
-      // The adapter enforces the policy: the root keeps it as evidence.
       const adapted = await play({ events, view: view("adapter") });
       expect(adapted.kinds).toEqual(["round.started", "round.ended"]);
       expect(adapted.phase).toMatchObject({
@@ -506,11 +486,9 @@ describe("each kind of event", () => {
           },
         },
       });
-      // Without stop or steer support only the force-stop owner is registered.
       expect(live[1]).toEqual({ stop: null, force: 1, steers: 0 });
       await adapted.site.close();
 
-      // A session view that gives no update emits nothing for the start.
       const silent = await play({ events });
       expect(silent.kinds).toEqual(["round.ended"]);
       expect(silent.wrote).toEqual(turn);
@@ -627,7 +605,6 @@ describe("each kind of event", () => {
           ended(c),
         ],
       });
-      // Reasoning goes out under the assistant kinds too.
       expect(run.emitted.slice(0, 4)).toMatchObject([
         { kind: "assistant.delta", itemId: "thought", text: "thin" },
         { kind: "assistant.final", itemId: "thought", text: "thinking" },
@@ -656,7 +633,6 @@ describe("each kind of event", () => {
       expect(done.phase).toMatchObject({ kind: "closing", endedAt: 20, nativeReason: null });
       expect((done.phase as { captureId?: string }).captureId).toBeString();
       expect(done.wrote).toEqual(turn);
-      // The tool grant is taken back at the end and again when the dispatch is torn down.
       expect(revoked).toEqual([0, 1]);
       expect(done.site.log.closed).toEqual(["finished"]);
       await done.site.close();
@@ -684,7 +660,6 @@ describe("each kind of event", () => {
           }),
         ],
       });
-      // The failure goes out before the end.
       expect(limited.emitted).toMatchObject([
         { kind: "executor.failed", reason: "usageLimit", message: "limit" },
         { kind: "round.ended", outcome: "failed" },
@@ -751,7 +726,6 @@ describe("each kind of event", () => {
       );
       const before = made.tables();
       const emitted = await made.dispatch(child);
-      // In a child's round a part that is not final is stored as well: the result is that text.
       expect(made.messages(child.roundId).map((m) => m.text)).toEqual(["child result"]);
       expect(emitted.map((u) => u.kind)).toEqual([
         "assistant.delta",
@@ -791,7 +765,6 @@ describe("each kind of event", () => {
       ]);
       await run.site.close();
 
-      // The write is refused after the observation arrived. The observation stays.
       const refused = await play({
         early,
         async invoke(command) {
@@ -841,7 +814,6 @@ describe("each kind of event", () => {
       expect(beforeRoot.phase).toEqual({ kind: "uncertain", next: "inspectInput" });
       await beforeRoot.site.close();
 
-      // Without the time, the loss is not taken as one: the dispatch fails as unconfirmed.
       const untimed = await play({
         events: (c) => [started(c), { kind: "sessionLost", failure: exit }],
       });
@@ -850,7 +822,6 @@ describe("each kind of event", () => {
       expect(listedQuota(untimed.site, untimed.thread.roundId)).toEqual([null]);
       await untimed.site.close();
 
-      // A usage limit is noted on the round first. The dispatch then fails the same way.
       const limited = await play({
         events: (c) => [
           started(c),
@@ -903,7 +874,6 @@ describe("each kind of event", () => {
         { deliveryId: delivery, state: { kind: "completed", completedAt: 2 } },
       ]);
       expect(run.kinds).toEqual(["round.ended"]);
-      // The endpoint is taken down with the dispatch.
       expect(run.site.store.services.context.live.size).toBe(0);
       await run.site.close();
 
@@ -1039,7 +1009,6 @@ describe("each kind of event", () => {
         { path: "before-root.txt" },
         { path: "after-root.txt" },
       ]);
-      // The observation the session made on its own now belongs to the attempt.
       expect(observations(run.site)).toMatchObject([
         {
           redactedSummary: "summary",
@@ -1152,7 +1121,6 @@ describe("each kind of event", () => {
   );
 });
 
-/** The round a site's only thread started with. */
 function roundOf(made: DispatchSite) {
   const row = made.store.db
     .query<{ id: string }, []>("SELECT id FROM rounds ORDER BY rowid DESC LIMIT 1")
@@ -1255,7 +1223,6 @@ describe("each difference between the registered families", () => {
         expect(worded.phase).toMatchObject({ kind: "endedEarly", nativeReason: "native" });
         await worded.site.close();
 
-        // A failure that carries no message shows the native reason for every family.
         const wordless = await play({
           base,
           events: failing({ kind: "usageLimit", resetAt: null }),
@@ -1273,7 +1240,6 @@ describe("each difference between the registered families", () => {
   test(
     "F6 the dispatcher goes by the traits a family declares, not by its name",
     async () => {
-      // Codex by name, with the traits ACP declares.
       const base: ExecutorFamily = { ...codex, traits: registered.acp.traits };
       let atDelivery: unknown = "not delivered";
       const run = await play({
@@ -1408,7 +1374,6 @@ describe("each way out of the preparation", () => {
   test(
     "P4 a frozen session of another instance, with no saved binding: not delivered, nothing opened",
     async () => {
-      // An earlier delivery of the thread, frozen for an instance this one no longer is.
       const first = await play({ events: (c) => [started(c), ended(c)] });
       const frozen = first.site.store.db
         .query<{ frozen: string }, []>("SELECT frozen FROM deliveries WHERE frozen IS NOT NULL")
@@ -1551,7 +1516,6 @@ describe("each way out of the preparation", () => {
     async () => {
       let sessions = 0;
       const run = await play({
-        // The first session's stream breaks after the root. The second one reports the end.
         early: (c) => (++sessions === 2 ? [ended(c)] : []),
         events: (c) => [started(c)],
       });
@@ -1595,7 +1559,6 @@ describe("each way out of the preparation", () => {
         { dispatch: { signal: controller.signal, toolHost } },
       );
       expect(run.emitted).toMatchObject([{ kind: "executor.failed", reason: "unsafeToRetry" }]);
-      // The throw came after the compaction and the workflow stop were put up. Both are gone.
       expect(liveCount(run.site)).toEqual(nothingLive);
       expect(run.site.log.commands).toEqual([]);
       expect(run.site.log.closed).toEqual(["shutdown"]);
@@ -1675,7 +1638,6 @@ describe("each way out of the preparation", () => {
           };
         },
       });
-      // What was up when the write was refused as another delivery's is taken down all the same.
       expect(atWrite).toEqual([{ ...nothingLive, context: 1, workflows: 1 }]);
       expect(liveCount(run.site)).toEqual(nothingLive);
       expect(run.emitted).toMatchObject([unconfirmed]);
@@ -1692,7 +1654,6 @@ describe("each way out of the preparation", () => {
         declare: (d) => ({ ...d, matrix: { ...d.matrix, stopRound: native } }),
         view: (c) => ({ pendingRoot: () => c.root }),
         events: async function* (c) {
-          // The endpoint goes up once the write has been recorded, after the write itself returned.
           await Bun.sleep(0);
           const endpoint = here().stops.endpoints.get(c.attemptId);
           seen.push(endpoint?.root ?? null);
@@ -1705,7 +1666,6 @@ describe("each way out of the preparation", () => {
       expect(seen).toEqual([scriptedRoot]);
       expect(run.site.log.commands.map((c) => c.kind)).toEqual(["deliverInput", "stop"]);
       expect(run.site.stops.endpoints.size).toBe(0);
-      // The end arrived without a start: the round ends with the root it named.
       expect(run.kinds).toEqual(["round.ended"]);
     },
     TIMEOUT,
@@ -1762,7 +1722,6 @@ describe("each way out of the preparation", () => {
         { dispatch: { signal: controller.signal, toolHost } },
       );
       expect(run.site.log.closed).toEqual(["shutdown"]);
-      // Once at the abort and once when the dispatch is torn down.
       expect(revoked).toBe(2);
       expect(run.emitted).toMatchObject([unconfirmed]);
       expect(run.phase).toMatchObject({ kind: "unobserved", next: "inspectRoot" });
@@ -1775,7 +1734,6 @@ describe("each way out of the preparation", () => {
       const delivery = v.parse(DeliveryIdSchema, crypto.randomUUID());
       const run = await play({
         declare: (d) => ({ ...d, matrix: { ...d.matrix, answerApprovalChoices: native } }),
-        // The stream breaks with a compaction still accepted and a question still open.
         events: async function* (c) {
           yield started(c);
           const made = here();
@@ -1815,8 +1773,6 @@ describe("each way out of the preparation", () => {
       expect(run.site.rows("todo_requests")).toMatchObject([
         { state: { kind: "expired", reason: "native session closed: not resumable" } },
       ]);
-      // The journal numbers every change. The failure of the round comes first, then the
-      // compaction, then the todo.
       const changed = (sql: string, ...args: string[]) => {
         const row = run.site.store.db.query<{ changed: string }, string[]>(sql).get(...args);
         if (!row) throw Error("No journal row");

@@ -28,7 +28,6 @@ import { Journal } from "../shared/journal";
 const observation = v.looseObject({ event: v.string(), session: v.string(), root: v.string() });
 export type PeerNote = v.InferOutput<typeof observation>;
 export const delivery = () => v.parse(DeliveryIdSchema, crypto.randomUUID());
-/** Everything a full Codex app-server lists beyond the basic turn. */
 export const fullActions: AdvertisedActions = {
   requests: ["thread/fork", "thread/revert", "thread/turns/list", "thread/compact/start"],
   notices: [
@@ -43,10 +42,6 @@ export const fullActions: AdvertisedActions = {
   inputs: { "turn/start": ["localImage"], "turn/steer": ["localImage"] },
   echoHome: true,
 };
-/**
- * One instance, one project directory and one control channel, with the Codex family driving the
- * compiled peer directly. No daemon is involved: the cases read what the adapter itself reports.
- */
 export async function codexAdapterSite(
   dir: string,
   advertised: AdvertisedActions,
@@ -144,7 +139,6 @@ export async function codexAdapterSite(
       attemptId,
       events,
       invoke,
-      /** Send one input and wait for the peer to bind its root. */
       async turn(text: string, carriers: readonly AdapterAttachment[] = []) {
         const since = notes.items.length;
         const capability = carriers.some((c) => c.reference.kind === "image")
@@ -182,7 +176,6 @@ export async function codexAdapterSite(
     notes,
     open,
     ledger: peerLedger(ledgerPath),
-    /** Tell the peer process that owns this session to act. */
     act(action: string) {
       for (const peer of peers) peer.send(action);
     },

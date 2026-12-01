@@ -20,7 +20,6 @@ export type {
   AdapterNormalizerState,
   ApprovalAuthority,
   NormalizedEvents,
-  Recovery,
   RequestBody,
   RoundEnd,
 } from "./adapter-events";

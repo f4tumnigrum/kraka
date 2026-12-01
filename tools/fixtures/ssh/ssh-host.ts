@@ -17,7 +17,6 @@ export const SshManifestSchema = v.strictObject({
   os: v.string(),
   build: v.string(),
   user: v.string(),
-  /** The hosted image name and revision. Empty outside a hosted runner. */
   image: v.strictObject({ os: v.string(), version: v.string() }),
   bun: v.literal("1.4.5"),
   ssh: v.pipe(v.string(), v.minLength(1)),
@@ -51,7 +50,6 @@ function run(command: string[], env?: Record<string, string>) {
   return { out: result.stdout.toString().trim(), err: result.stderr.toString().trim() };
 }
 
-/** The fixture owns one directory directly under the runner's temporary directory, and nothing else. */
 export async function sshFixtureRoot(dir: string) {
   if (process.platform === "win32") throw Error("The SSH fixture needs a POSIX sshd");
   const hosted = process.env.GITHUB_ACTIONS === "true";
@@ -95,7 +93,6 @@ function daemonVersion() {
   return (result.stderr.toString() + result.stdout.toString()).trim().split("\n")[0] ?? "";
 }
 
-/** Trust only the original host key again, as a fresh client would after pinning it. */
 export async function pinOriginalHostKey(root: string, at: number) {
   const f = files(root);
   await writeFile(f.knownHosts, `[127.0.0.1]:${at} ${publicKey(f.hostKey("original"))}\n`, {
@@ -103,7 +100,6 @@ export async function pinOriginalHostKey(root: string, at: number) {
   });
 }
 
-/** Start a foreground sshd on the fixture endpoint with one of the two generated host keys. */
 export async function startSshd(root: string, at: number, key: SshHostKey) {
   const f = files(root);
   if (existsSync(f.daemonPid)) throw Error("The fixture sshd is already running");
@@ -134,7 +130,6 @@ export async function startSshd(root: string, at: number, key: SshHostKey) {
       "AllowAgentForwarding no",
       "ForceCommand /usr/bin/false",
       "LogLevel VERBOSE",
-      // Newer servers penalise a source whose client stops at the host key. Every client here is loopback.
       ...(penalties ? ["PerSourcePenalties no"] : []),
       "",
     ].join("\n"),
@@ -166,7 +161,6 @@ export async function startSshd(root: string, at: number, key: SshHostKey) {
     throw error;
   }
   child.unref();
-  // The PID file names the listener itself, which is what a later stop signals.
   return {
     address: "127.0.0.1" as const,
     port: at,
@@ -174,7 +168,6 @@ export async function startSshd(root: string, at: number, key: SshHostKey) {
   };
 }
 
-/** Stop the fixture's own sshd by its PID file. sshd removes that file after closing its listener. */
 export async function stopSshd(root: string) {
   const f = files(root);
   if (!existsSync(f.daemonPid)) return;
@@ -206,7 +199,6 @@ async function stopAgent(root: string) {
   );
   try {
     process.kill(pid, "SIGTERM");
-    // The agent unlinks its socket as it exits.
     await waitForFileChange(
       f.agentSocket,
       () => !existsSync(f.agentSocket),
@@ -248,7 +240,6 @@ export async function sshFixtureUp(dir: string): Promise<SshManifest> {
   try {
     for (const path of [f.hostKey("original"), f.hostKey("rotated"), f.clientKey])
       run([keygen, "-q", "-t", "ed25519", "-N", "", "-C", id, "-f", path]);
-    // The login key may open loopback forwards and nothing else.
     await writeFile(
       f.authorizedKeys,
       `restrict,port-forwarding,permitopen="127.0.0.1:*" ${publicKey(f.clientKey)}\n`,
@@ -257,7 +248,6 @@ export async function sshFixtureUp(dir: string): Promise<SshManifest> {
     const reserved = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
     const at = reserved.port;
     reserved.stop(true);
-    // The private key lives in the fixture's own agent. Its file is removed once the agent holds it.
     const keeper = Bun.spawn([agent, "-D", "-a", f.agentSocket], {
       stdin: "ignore",
       stdout: "ignore",
@@ -323,7 +313,6 @@ export async function sshFixtureUp(dir: string): Promise<SshManifest> {
   }
 }
 
-/** Read the manifest and require the recorded endpoint to accept a connection now. */
 export async function sshFixture(dir: string) {
   const root = await sshFixtureRoot(dir);
   const f = files(root);
@@ -353,7 +342,6 @@ export async function sshFixture(dir: string) {
   return {
     root,
     manifest,
-    /** Replace the running sshd on the same endpoint. The client's known hosts are left alone. */
     async restart(key: SshHostKey) {
       await stopSshd(root);
       return startSshd(root, manifest.port, key);

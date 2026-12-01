@@ -25,14 +25,12 @@ type Live = LiveTerminal & {
 };
 const hosts = new WeakMap<EnvironmentStore, TerminalInputs>();
 const watched = new WeakMap<FlowPeer, TerminalInputs>();
-/** A holder that keeps viewing but may no longer type gives the lease back. */
 export function recheckTerminalControl(
   peer: FlowPeer,
   allows: (thread: ThreadId, permission: PermissionItem) => boolean,
 ) {
   watched.get(peer)?.recheck(peer, allows);
 }
-/** A test entry can read each resolved operation here. No connected client can. */
 export const terminalInputObserver: { observe?: (event: TerminalInputEvent) => void } = {};
 export function terminalInputs(store: EnvironmentStore) {
   let host = hosts.get(store);
@@ -42,11 +40,9 @@ export function terminalInputs(store: EnvironmentStore) {
   }
   return host;
 }
-/** Routes each attached viewer and signed input to the writer of the shell generation it names. */
 class TerminalInputs {
   readonly journal: TerminalInputJournal;
   private readonly live = new Map<TerminalId, Live>();
-  /** Viewers that attached while their generation was still starting. */
   private readonly early = new Map<TerminalId, Map<SubscriptionId, () => void>>();
   constructor(store: EnvironmentStore) {
     this.journal = terminalInputJournal(store);
@@ -69,9 +65,7 @@ class TerminalInputs {
         try {
           peer.control({ kind: "terminal.state", subscriptionId, session: event.session });
           wake();
-        } catch {
-          // That connection is closing. Its own cleanup detaches the viewer.
-        }
+        } catch {}
       }
     });
     this.live.set(session.terminalId, { session, pty, writer, viewers });
@@ -79,12 +73,10 @@ class TerminalInputs {
     this.early.delete(session.terminalId);
     for (const register of waiting?.values() ?? []) register();
   }
-  /** The running generation this address names, or null for a sealed or unknown one. */
   running(address: TerminalAddress) {
     const live = this.live.get(address.terminalId);
     return live && sameTerminal(live.writer.address, address) ? live : null;
   }
-  /** The writer that currently owns this terminal ID, whatever generation the request names. */
   current(address: Pick<TerminalAddress, "terminalId">) {
     return this.live.get(address.terminalId) ?? null;
   }

@@ -1,8 +1,3 @@
-// One of three ways a test gets a running environment. This one starts a real writer and talks
-// to it as the local owner over the command socket, without pairing: use it when a case is about
-// what the writer does. A case that also needs paired devices pairs them first through
-// paired-project.ts and then starts this writer in that state directory's host/. A case about the
-// packaged product uses installed.ts.
 import { mkdirSync, realpathSync } from "node:fs";
 import { openReceiptReader, readReceipt } from "@kraka/environment";
 import {

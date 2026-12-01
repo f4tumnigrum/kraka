@@ -76,9 +76,6 @@ const signal = v.looseObject({
   ),
 });
 type Signal = v.InferOutput<typeof signal>;
-// The Pi peer reports each frame it reads before acting on it. Holding "get_state" stops a
-// session before the daemon can claim the input; holding "prompt" stops it after the write and
-// before any native receipt.
 type HeldFrame = "get_state" | "prompt";
 type Site = Parameters<typeof startInstalled>[0];
 
@@ -234,12 +231,10 @@ async function openFixture(site: Site, dir: string, executable: string) {
     return {
       close,
       boot,
-      /** Holds the next peer frame of this type until the daemon is killed or the fixture closes. */
       hold(frame: HeldFrame) {
         if (gate) throw Error("A peer frame is already held");
         gate = { frame, since: signals.items.length, released: Promise.withResolvers<void>() };
       },
-      /** The held frames seen so far, one per stopped peer, after `count` of them have arrived. */
       async stopped(count: number) {
         if (!gate) throw Error("No peer frame is held");
         const { frame, since } = gate;
@@ -257,10 +252,6 @@ async function openFixture(site: Site, dir: string, executable: string) {
         }
         return rows();
       },
-      /**
-       * Kills the daemon without a shutdown, then the peers it left stopped at the held frame.
-       * An orphaned peer would otherwise wait on this process for its held reply.
-       */
       async crash(peers: readonly Signal[]) {
         const { daemon } = current();
         await disconnect();
@@ -279,7 +270,6 @@ async function openFixture(site: Site, dir: string, executable: string) {
         gate?.released.resolve();
         gate = null;
       },
-      /** The prompt texts the peers have read, in arrival order, with the process that read each. */
       prompts: () =>
         signals.items.flatMap((row) =>
           row.event === "frameRead" && row.frame?.type === "prompt"
@@ -302,7 +292,6 @@ async function openFixture(site: Site, dir: string, executable: string) {
           "threadStarted",
         );
       },
-      /** Opens the signed thread connection that a client uses for this thread. */
       async open(threadId: ThreadId) {
         const { endpoint, client, replicas, daemon } = current();
         if (!owner) throw Error("Missing registered owner");
@@ -336,7 +325,6 @@ async function openFixture(site: Site, dir: string, executable: string) {
             payload: object,
             id = commandId(),
           ) => socket.client.rpc(method, { threadId, ...payload }, id),
-          /** Sends one input and returns once this connection has synchronized its round. */
           async send(text: string) {
             const filed = accepted(
               await socket.client.rpc("input.send", {
@@ -360,7 +348,6 @@ async function openFixture(site: Site, dir: string, executable: string) {
   }
 }
 export type QueueDaemon = Awaited<ReturnType<typeof openFixture>>;
-/** An installed foreground daemon with a Pi peer, one signed owner device and forced restarts. */
 export async function withQueueDaemon(
   artifact: Awaited<ReturnType<typeof hostRelease>>,
   peer: string,

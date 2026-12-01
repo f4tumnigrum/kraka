@@ -13,7 +13,6 @@ afterEach(async () => {
   for (const stop of cleanup.splice(0).reverse()) await stop();
 }, 30000);
 
-/** The private names do not resolve here, so dial loopback and present the name through SNI and Host. */
 function get(url: string, ca: string, headers: Record<string, string> = {}) {
   const target = new URL(url);
   return new Promise<{ status: number; headers: Record<string, string | string[]>; body: string }>(

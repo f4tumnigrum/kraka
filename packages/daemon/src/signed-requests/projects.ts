@@ -25,11 +25,6 @@ export const projects: SourceHandler<Method> = (req, context) => {
   const { principal: actor, store } = context;
   const { commandId } = req;
   const environment = { kind: "environment" as const, environmentId: actor.environmentId };
-  /**
-   * The scope an answer is disclosed under, checked again while it is on its way. A project list
-   * is judged by the projects it holds: each must still be visible to the reader. Every other
-   * method keeps its right at the environment.
-   */
   function disclosure(result: CommandReceipt) {
     if (req.method !== "project.list")
       return () => context.active() && actor.allows(permissions[req.method], environment);
@@ -73,7 +68,6 @@ export const projects: SourceHandler<Method> = (req, context) => {
       if (result.kind === "accepted" && result.result.kind === "projectRegistered")
         context.projectRegistered(result.result.project.id);
       if (!context.active()) return;
-      // A project list can outgrow one control frame, so every answer takes the logical path.
       const allowed = disclosure(result);
       context.settle(result, allowed);
       context.wake();

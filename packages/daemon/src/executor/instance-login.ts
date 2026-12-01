@@ -25,10 +25,6 @@ import {
 } from "@kraka/protocol";
 import type { InstanceEntry } from "./instance-entry";
 
-/**
- * What the login controller asks of the instances it signs in. ExecutorInstances is the one
- * implementation; it is stated here so that this file does not import the class that builds it.
- */
 export interface LoginInstances {
   readonly registry: Pick<WriterExecutorRegistry, "current">;
   track<T>(work: Promise<T>): Promise<T>;
@@ -241,7 +237,6 @@ export class LoginController {
         authentication.status.state === "yes" &&
         authentication.account === flow.expectedAccount
       ) {
-        // Rebuild ordinary turn readiness and the catalog under the same profile lock.
         const modelSupport = entry.snapshot.matrix.listModels;
         const canList = () => authorize() && this.current(r, "listModels", "verifying");
         const catalog =

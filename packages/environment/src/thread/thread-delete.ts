@@ -25,14 +25,10 @@ import { setRoundPhase } from "./round-phase";
 type Delete = Extract<SignedRequest, { method: "thread.delete" }>["payload"];
 export type ThreadDeletion = {
   receipt: CommandReceipt;
-  /** Attempts an executor may still be running. The caller asks each to stop. */
   stopping: AttemptId[];
-  /** A setup command that prepared the checkout only for this thread. */
   setup: NonNullable<Managed["active"]> | null;
-  /** The released checkout has no other user. The caller starts its cleanup. */
   cleanup: WorktreeId | null;
 };
-/** Deletion commits with the cancelled rounds and the released binding. Messages, rounds and the claim stay readable. */
 export function deleteThread(ctx: CommandContext, p: Delete): ThreadDeletion {
   const { transaction: store, commandId } = ctx,
     { db } = store,
@@ -60,7 +56,6 @@ export function deleteThread(ctx: CommandContext, p: Delete): ThreadDeletion {
         if (isTerminalRoundPhase(phase) || phase.kind === "closing") continue;
         const round = phase.kind === "filed" ? readRound(db, row.id) : null;
         if (round) {
-          // Nothing was handed to an executor. The round ends here.
           setRoundPhase(store, round, {
             kind: "notDelivered",
             reason: "threadDeleted",
@@ -87,7 +82,6 @@ export function deleteThread(ctx: CommandContext, p: Delete): ThreadDeletion {
       >["worktree"] = null;
       const m = binding?.kind === "managedWorktree" ? readManaged(db, binding.worktreeId) : null;
       if (m && m.claim.phase.kind !== "absent") {
-        // The binding is already released. Only threads that still use the checkout remain.
         if (worktreeUsers(db, m.claim.worktreeId).length)
           m.cleanup = { kind: "retained", reason: { kind: "occupied" } };
         else if (m.claim.phase.kind === "ready" && !m.active) {

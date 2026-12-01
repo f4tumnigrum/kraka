@@ -45,7 +45,6 @@ async function next(opened: Opened) {
   for (;;) {
     const ev = await opened.events.next();
     if (ev.done) throw Error("Pi stream ended early");
-    // The input receipt is read from the tree while the round runs. These cases follow the round.
     if (ev.value.payload.kind !== "deliveryReceived") return ev.value;
   }
 }

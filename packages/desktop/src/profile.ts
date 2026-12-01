@@ -185,7 +185,6 @@ export async function openDesktopProfile(
         };
       });
     },
-    /** Save an SSH route and its profile in one commit. The pin, the preferred route and earlier rows stay as they are. */
     async saveSshRoute(route: CatalogRoute, sshProfile: SshProfile) {
       await local.state.transact([catalogKey, SSH_PROFILES_KEY], ([data, saved]) => {
         const current = catalog(data);
@@ -224,19 +223,16 @@ export async function openDesktopProfile(
         };
       });
     },
-    /** The saved catalog as link resolution reads it: every environment of this device. */
     async catalog() {
       const data = await local.state.read(catalogKey);
       return migrateRouteCatalog(data ? JSON.parse(new TextDecoder().decode(data)) : null);
     },
-    /** The first saved route of this environment in the user's order, preferred one first. */
     async firstRoute() {
       const entry = catalog(await local.state.read(catalogKey)).environments.find(
         (e) => e.environmentId === environmentId,
       );
       return entry ? (orderedCatalogRoutes(entry)[0] ?? null) : null;
     },
-    /** The profile of a saved SSH route of this environment. Other references resolve to nothing. */
     async sshProfile(id: Route["id"]) {
       return resolveSshProfile(
         readSshProfiles(await local.state.read(SSH_PROFILES_KEY)),

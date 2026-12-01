@@ -33,7 +33,6 @@ export type RequestMethodDefinition = {
   readonly schema: v.GenericSchema;
 };
 
-/** The caller resolves the signed target first; a combined effect must have every listed right on it. */
 export function hasMethodPermissions(
   method: RequestMethodDefinition,
   granted: ReadonlySet<PermissionItem>,

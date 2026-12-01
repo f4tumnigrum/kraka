@@ -67,14 +67,12 @@ test("An update during a history read appears once", async () => {
     finalText: null,
   });
 
-  // The stream ends. The adapter resubscribes first, and only then opens the history page.
   const attached = site.control.journal.items.length;
   const page = site.control.hold((n) => n.kind === "history" && n.sessionID === session);
   await peer.control("drop-streams", {});
   await site.control.journal.until((n) => n.kind === "sseAttached", attached);
   await page.seen();
   expect((await peer.state()).streams).toBe(1);
-  // The second delta was lost with the old stream. The final arrives on both paths.
   const final = "The label is seed.";
   await peer.set({
     messages: {
@@ -110,7 +108,6 @@ test("An update during a history read appears once", async () => {
   expect(gaps[0]).toMatchObject({
     redactedSummary: expect.stringContaining("streamed progress was missed"),
   });
-  // A replay of the same final after recovery publishes nothing more.
   await peer.emit("session.text.ended", session, { ...part, text: final });
   const after = await peer.emit("session.usage.updated", session, {});
   await s.until(
@@ -185,7 +182,6 @@ test("A manual summary from another writer cannot settle compact", async () => {
       deliveryId,
       request: { kind: "compact", instructions: null, threadId },
     });
-  // A custom instruction is refused before anything is written.
   expect(
     await s.invoke({
       kind: "service",
@@ -204,7 +200,6 @@ test("A manual summary from another writer cannot settle compact", async () => {
   expect<unknown>(operation.version).toBe("1");
 
   await peer.emit("session.compaction.started", session, { reason: "manual", inputID: inputId });
-  // Another writer's manual compaction ends. The frame names only the session and the reason.
   const foreign = await peer.emit("session.compaction.ended", session, {
     reason: "manual",
     text: "A summary written for someone else.",
@@ -224,7 +219,6 @@ test("A manual summary from another writer cannot settle compact", async () => {
   });
   expect(s.payloads().filter((p) => p.kind === "contextOperation")).toHaveLength(1);
 
-  // History names the original input. Only now does the requester's delivery settle.
   await peer.set({
     messages: {
       sessionID: session,
@@ -279,7 +273,6 @@ test("A late old-session event cannot alter fresh context", async () => {
   if (state.kind !== "completed" || !("nativeSessionId" in state)) throw Error("No fresh session");
   const freshId = state.nativeSessionId;
   expect(freshId).toBe(nativeItem(deliveryId).replace("msg_", "ses_") as typeof freshId);
-  // A retry finds the allocated session. It does not create a second one.
   const again = await clear();
   expect<unknown>(again).toMatchObject({
     kind: "ok",
@@ -342,7 +335,6 @@ test("Late evidence settles only the original operation", () => {
         deliveryId: action + "-delivery",
         state: { ...terminal, acceptedAt: 0 },
       });
-      // An identical replay keeps the first result and its version.
       expect(apply(settled, observe(terminal))).toBe(settled);
       expect(apply(settled, observe({ kind: "unknown", observedAt: 40 }))).toBe(settled);
       const conflicts =
@@ -362,7 +354,6 @@ test("Late evidence settles only the original operation", () => {
           kind: "rejected",
           reason: "wrongDelivery",
         });
-      // After every refused update the one terminal result reads back unchanged.
       expect(v.parse(ContextOperationSchema, settled)).toEqual(settled);
       expect<unknown>(settled.version).toBe("3");
     }
@@ -384,7 +375,6 @@ test("Promotion preserves the observed timeline item", async () => {
     s = await site.open(await site.probe()),
     session = s.nativeSessionId;
   const input = await deliver(s);
-  // The end names only its session, so the adapter publishes a session row.
   const eventId = await peer.emit("session.execution.succeeded", session, {});
   const seen = await s.until(
     (p): p is Extract<typeof p, { kind: "sessionObservation" }> =>
@@ -411,7 +401,6 @@ test("Promotion preserves the observed timeline item", async () => {
     createdPosition: "18",
     version: "1",
   });
-  // Native history then names the execution and the user item it answered.
   await peer.set({
     messages: {
       sessionID: session,
@@ -448,7 +437,6 @@ test("Promotion preserves the observed timeline item", async () => {
     attemptId: s.attemptId,
     relationship: { kind: "root", nativeRootTurnId: "root-A" as NativeRootTurnId },
   });
-  // A replay of the same link keeps the version and the single assignment.
   expect(promoteSessionObservation(promoted.value, link)).toEqual({
     kind: "ok",
     value: promoted.value,

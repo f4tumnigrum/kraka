@@ -16,7 +16,6 @@ import {
 } from "@kraka/protocol";
 import type { PreviewLoadingHost } from "@kraka/environment";
 
-/** A tab snapshot or a host's listener sample can outgrow one control frame. */
 export function sendPreviewNotice(
   peer: FlowPeer,
   message: Extract<ControlMessage, { kind: "preview.state" | "port.observations" }>,
@@ -38,7 +37,6 @@ export class PreviewViewer {
   private frame = 0n;
   private inFlight: InFlight | null = null;
   private pending: Image | null = null;
-  /** Pictures a read named by content reference. A newer sample never replaces one of these. */
   private readonly promised: { image: Image; transferId: ContentTransfer }[] = [];
   private closed = false;
   private descriptor = false;
@@ -102,7 +100,6 @@ export class PreviewViewer {
     return true;
   }
 
-  /** Sends this picture as a frame of the subscription and returns the content reference it will carry. */
   deliver(image: Image) {
     if (this.closed) return null;
     const transferId = v.parse(ContentTransferIdSchema, crypto.randomUUID());
@@ -125,8 +122,6 @@ export class PreviewViewer {
 
   private async capture() {
     if (this.closed) return;
-    // A tab that has not finished a load has no picture yet, and asking the browser for one
-    // holds up the load. Its next state arrives through update(), which samples again.
     const loading = this.snapshot.navigation.kind;
     if (loading === "idle" || loading === "loading") return;
     if (this.capturing) {
@@ -141,7 +136,6 @@ export class PreviewViewer {
       else this.send(image);
       this.wake();
     } catch {
-      // A tab its host has not opened yet has no picture. The next sample or state tries again.
     } finally {
       this.capturing = false;
       if (this.captureAgain && !this.closed) {

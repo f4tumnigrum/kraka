@@ -11,7 +11,6 @@ import type { SshForward, SshForwardManager } from "./ssh-forward";
 import type { CatalogRoute } from "./ssh-profiles";
 
 export type RouteView = { close(): void; snapshot(): SessionSnapshot };
-/** One result per route epoch. It carries IDs, the public route status and sanitized diagnostics. */
 export type RouteSettled = {
   kind: "settled";
   environmentId: EnvironmentId;
@@ -27,14 +26,11 @@ export type RouteViewEvents = {
 };
 export type RouteSwitchHost<V extends RouteView> = {
   environmentId: EnvironmentId;
-  /** A saved route of this environment under its pinned identity, or nothing. */
   route(routeId: RouteId): Promise<CatalogRoute | null>;
   forwards: SshForwardManager;
   epoch(): number;
   utcMilliseconds(): number;
-  /** Start one business session through the shared route supervisor on this origin. */
   view(route: Route, events: RouteViewEvents, forward: SshForward | null): V;
-  /** The session that owns the window changed. */
   current(viewer: V | null): void;
   settled?(event: RouteSettled): void;
 };
@@ -47,11 +43,6 @@ type Pending = {
   cancel(): void;
 };
 
-/**
- * Connects one saved route at a time. An SSH route gets a new tunnel and epoch for each attempt.
- * The previous session and tunnel are released only after the replacement installed its matching
- * authorization and configuration.
- */
 export function routeSwitch<V extends RouteView>(host: RouteSwitchHost<V>) {
   const { environmentId, forwards } = host;
   const states = new Map<RouteId, { status: RouteStatus; diagnostics: RouteDiagnostic[] }>();
@@ -88,7 +79,6 @@ export function routeSwitch<V extends RouteView>(host: RouteSwitchHost<V>) {
     }
     let forward: SshForward | null = null;
     if (route.kind === "ssh" || route.sshProfileReference !== undefined) {
-      // The tunnel target comes from the saved profile. The page supplied only the two IDs.
       const opened = await forwards.open({ environmentId, routeId });
       if (opened.kind !== "ready") {
         if (opened.epoch === null) return "unavailable";
@@ -100,7 +90,6 @@ export function routeSwitch<V extends RouteView>(host: RouteSwitchHost<V>) {
             observedAt: host.utcMilliseconds(),
             detail: opened.detail,
           });
-        // Without a usable identity the public result stays noResponse. The stage is in the diagnostic.
         settle("unavailable", unavailable("noResponse"));
         return "unavailable";
       }
@@ -111,7 +100,6 @@ export function routeSwitch<V extends RouteView>(host: RouteSwitchHost<V>) {
         return "unavailable";
       }
     } else epoch = host.epoch();
-    // A dead connection has no sending right to keep. A healthy one stays until the replacement is installed.
     if (current && current.viewer.snapshot().phase !== "sendable") {
       const dead = current;
       current = null;
@@ -146,7 +134,6 @@ export function routeSwitch<V extends RouteView>(host: RouteSwitchHost<V>) {
         previous?.viewer.close();
         if (previous?.forward && previous.forward !== forward)
           void forwards.release(previous.forward);
-        // Stale tunnels of this route go only now that the replacement is accepted.
         if (forward) void forwards.accept(forward);
         settle("ready", { kind: "reachable", checkedAt: host.utcMilliseconds() });
         first.resolve("ready");
@@ -164,14 +151,12 @@ export function routeSwitch<V extends RouteView>(host: RouteSwitchHost<V>) {
         failed = true;
         if (forward || current) end(mine);
         else {
-          // The first direct session keeps probing its saved origin, as before this switch existed.
           current = { viewer: mine, routeId, forward: null };
           host.current(mine);
         }
         settle("unavailable", unavailable(reason));
         first.resolve("unavailable");
       } else if (owner && forward) {
-        // A lost SSH session ends its epoch together with its tunnel. Reconnecting starts a new one.
         current = null;
         lost = routeId;
         host.current(null);
@@ -206,13 +191,11 @@ export function routeSwitch<V extends RouteView>(host: RouteSwitchHost<V>) {
   }
 
   return {
-    /** Repeated calls share the attempt in flight or the usable connection. */
     connect(routeId: RouteId): Promise<"ready" | "unavailable"> {
       if (closed) return Promise.resolve("unavailable");
       if (current?.routeId === routeId && current.viewer.snapshot().phase === "sendable")
         return Promise.resolve("ready");
       if (pending?.routeId === routeId) return pending.promise;
-      // A superseded attempt can no longer select its route.
       pending?.cancel();
       const token: Pending = {
         routeId,
@@ -229,9 +212,7 @@ export function routeSwitch<V extends RouteView>(host: RouteSwitchHost<V>) {
       return token.promise;
     },
     viewer: () => current?.viewer ?? null,
-    /** The last public status of a route and the sanitized reasons behind it. */
     state: (routeId: RouteId) => states.get(routeId),
-    /** Returning to the foreground rebuilds a lost SSH route with a new tunnel. */
     foreground() {
       if (!current && !pending && lost) void this.connect(lost);
     },

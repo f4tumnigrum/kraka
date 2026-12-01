@@ -251,7 +251,6 @@ export function acceptTodoReply({
         if (cmd.method !== "todo.decide" || !binding.approval) return fail("unsupported");
         if (!may(binding.approval.permission)) return denied(binding.approval.permission);
       }
-      // A conflict can carry the current request only to a current reader.
       if (todo.state.kind !== "open" && !may("thread.view")) return denied("thread.view");
       const save = (receipt: CommandReceipt) => {
         writer.db.run("INSERT INTO receipts(actor,command,intent,data) VALUES(?,?,?,?)", [

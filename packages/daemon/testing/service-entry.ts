@@ -5,8 +5,6 @@ import * as v from "valibot";
 import { writerStart } from "@kraka/environment";
 import { terminalObserver } from "../src/terminal/terminal-supervisor";
 
-// The command a fixture terminal holds: print the marker, then wait on its input. The printed
-// line differs from the typed command, so the shell's echo cannot stand in for it.
 if (process.argv[2] === "--fixture-marker") {
   process.stdout.write("fixture-marker-output:" + (process.argv[3] ?? "") + "\n");
   for await (const _ of process.stdin);
@@ -47,7 +45,6 @@ if (directory) {
 }
 if (directory) {
   type Identity = { pid: number; startedAt: number };
-  // "present" is the same process; "reused" is another process under the same PID.
   const observed = async (p: Identity | null) => {
     if (!p) return null;
     try {
@@ -58,7 +55,6 @@ if (directory) {
   };
   terminalObserver.observe = (e) => {
     const request = join(directory, "fixture-terminal-marker");
-    // Only a first generation runs the held command: a successor must start as an empty shell.
     if (e.kind === "opened" && !e.session.previous && existsSync(request)) {
       const marker = v.parse(
         v.pipe(v.string(), v.regex(/^[a-z0-9-]+$/)),

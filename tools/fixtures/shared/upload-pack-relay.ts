@@ -3,10 +3,6 @@ import { connect, createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import { Journal } from "./journal";
 
-/**
- * A test's side of the relay. Git runs the returned upload-pack command in place of its own.
- * Each clone connects once, reports `blocked` when the pack is ready to leave, and waits.
- */
 export async function startRelayController(dir: string) {
   const blocked = new Journal<Socket>();
   const sockets = new Set<Socket>();
@@ -27,7 +23,6 @@ export async function startRelayController(dir: string) {
   if (!address || typeof address === "string") throw Error("Relay controller has no port");
   const slash = (path: string) => path.replaceAll("\\", "/");
   const script = join(dir, "upload-pack-relay.sh");
-  // Git starts the upload-pack command through its shell on every platform.
   writeFileSync(
     script,
     `#!/bin/sh\nexec '${slash(process.execPath)}' '${slash(import.meta.path)}' ${address.port} "$@"\n`,
@@ -35,9 +30,7 @@ export async function startRelayController(dir: string) {
   chmodSync(script, 0o755);
   let seen = 0;
   return {
-    /** Options for `git clone`. The path is quoted for the shell Git hands the command to. */
     options: ["--upload-pack", `'${slash(script)}'`],
-    /** The next clone whose pack is held on the relay's pipe. */
     async blocked(ms = 30_000) {
       const socket = await blocked.until(() => true, seen, ms);
       seen = blocked.items.indexOf(socket) + 1;
@@ -64,7 +57,6 @@ if (import.meta.main) {
   controller.on("data", (text) => {
     if (String(text).includes("release")) released.resolve();
   });
-  // Without a controller nobody can release the pack. The clone fails instead of hanging.
   controller.on("close", () => released.reject(Error("Relay controller left")));
   controller.on("error", () => {});
   const out = Bun.stdout.writer();
@@ -83,9 +75,6 @@ if (import.meta.main) {
   for await (const chunk of upload.stdout) {
     let bytes = Buffer.from(chunk);
     if (state === "negotiating") {
-      // The pack arrives in sideband packets: four length digits, the band byte, then the header.
-      // Everything before that packet passes, so the client has shown the remote's progress.
-      // A header that straddles two reads has already begun to leave, which holds it just as well.
       const found = Buffer.concat([tail, bytes]).indexOf(pack);
       if (found >= 0) {
         const cut = Math.max(0, found - tail.length - 5);
@@ -104,7 +93,6 @@ if (import.meta.main) {
     out.write(bytes);
     await out.flush();
   }
-  // The pack stays on this side until the controller lets it go, even after the sender has finished.
   await released.promise;
   await out.flush();
   controller.destroy();

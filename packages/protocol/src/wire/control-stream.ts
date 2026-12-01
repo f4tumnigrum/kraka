@@ -4,7 +4,6 @@ import type { ConnectionId } from "../ids";
 import { ControlContentReceiver, sendLogicalContent } from "./logical-control";
 import type { ControlMessage } from "./transport";
 
-/** Multiplex authorized logical messages that exceed one control frame. */
 export class ControlStream {
   private readonly flow: FlowPeer;
   private readonly incoming: ControlContentReceiver;

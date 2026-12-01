@@ -24,9 +24,6 @@ export function serviceControlHandler(
       } catch (e) {
         failed(e);
       }
-      // Bun 1.4.5 cannot convey a threadsafe callback's return to native code.
-      // HandlerEx always returns 0. Restore ERROR_CALL_NOT_IMPLEMENTED for
-      // unsupported controls when Bun supports native return values.
       return 0;
     },
     { args: ["u32", "u32", "ptr", "ptr"], returns: "u32", threadsafe: true },
@@ -85,8 +82,6 @@ export async function dispatchWindowsService(
     },
     { args: ["u32", "ptr"], returns: "void", threadsafe: true },
   );
-  // The dispatch call blocks until SCM releases the process. Keep the callback
-  // owners on the event loop and both entries of SERVICE_TABLE_ENTRYW alive.
   const table = new BigUint64Array(new SharedArrayBuffer(32));
   if (!main.ptr) throw Error("ServiceMain callback unavailable");
   table.set([BigInt(ptr(serviceName)), BigInt(main.ptr)]);
@@ -112,9 +107,6 @@ export async function dispatchWindowsService(
       stopRequested = true;
     });
     stop.catch(() => {});
-    // This process is the stable launcher. A writer that ends after the active release changed
-    // has handed over to that release, so the selected one starts in its place. A writer that
-    // ends under an unchanged selection stops the service.
     for (;;) {
       const current = await readActiveRelease(spec.root);
       try {
@@ -170,8 +162,6 @@ async function runWriter(
     ]);
   } finally {
     if (child.exitCode === null) {
-      // The writer may already be gone and its input pipe broken. The request to stop must not
-      // hold up the wait for its exit.
       try {
         child.stdin.write("stop-owned\n");
         void Promise.resolve(child.stdin.end()).catch(() => {});

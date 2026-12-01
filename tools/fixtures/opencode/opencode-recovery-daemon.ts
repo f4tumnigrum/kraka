@@ -19,7 +19,6 @@ import { removeFixtureState, terminate, within } from "../shared/replay-process"
 import { compileExecutable } from "../shared/compile-executable";
 import { openCodePeerEntry } from "@kraka/adapter-opencode/testing";
 
-/** Compiles the first-party peer once. The path is absolute and ends in .exe on Windows. */
 export function buildOpenCodePeer(root: string) {
   return compileExecutable(openCodePeerEntry, root, "opencode-peer");
 }
@@ -36,10 +35,6 @@ const seed = {
 };
 const content = (text: string) => ({ text, references: [], attachments: [] });
 
-/**
- * The production OpenCode family against the compiled peer, with a writer and two signed clients.
- * The peer is either a service already running (external) or one the environment starts (owned).
- */
 export async function openOpenCodeRecovery(peer: string, owned: boolean) {
   const dir = realpathSync.native(await mkdtemp(join(tmpdir(), "kraka-s45-")));
   const control = peerControl();
@@ -130,11 +125,9 @@ export async function openOpenCodeRecovery(peer: string, owned: boolean) {
     registration,
     rounds,
     wait,
-    /** The running peer. An owned service is found by its latest ready report. */
     get peer() {
       return peerClient(peerUrl());
     },
-    /** Assistant bodies of one thread as a client reads them. */
     bodies: (index: 0 | 1, threadId: ThreadId) =>
       rows(index).flatMap((r): Message[] =>
         r.objectType === "message" &&
@@ -150,10 +143,6 @@ export async function openOpenCodeRecovery(peer: string, owned: boolean) {
     todos: (index: 0 | 1) =>
       rows(index).flatMap((r): TodoRequest[] => (r.objectType === "todoRequest" ? [r.value] : [])),
     binding: (threadId: ThreadId) => new SessionBindings(f.store, "").get(threadId),
-    /**
-     * Restarts the writer and reopens one thread on both clients from the position each had
-     * installed, so everything committed since arrives as changes to the rows they hold.
-     */
     async restartWriter(threadId: ThreadId) {
       const installed = ([0, 1] as const).map((index) => f.replica(index).heads.at(-1) ?? null);
       await f.restart();
@@ -183,7 +172,6 @@ export async function openOpenCodeRecovery(peer: string, owned: boolean) {
     send: (threadId: ThreadId, text: string) =>
       f.rpc(0, "input.send", { threadId, content: content(text) }, "inputScheduled"),
     content,
-    /** Waits for an installed round in the given phase and returns it. */
     async round<K extends Round["attempt"]["phase"]["kind"]>(
       index: 0 | 1,
       roundId: RoundId,
@@ -199,10 +187,6 @@ export async function openOpenCodeRecovery(peer: string, owned: boolean) {
         phase: round.attempt.phase as Extract<Round["attempt"]["phase"], { kind: K }>,
       };
     },
-    /**
-     * Emits an execution event together with the history record that names its execution and the
-     * user item it answers. An end is also persisted as the execution's completed record.
-     */
     async execution(
       kind: "started" | "succeeded",
       session: string,
@@ -250,7 +234,6 @@ export async function openOpenCodeRecovery(peer: string, owned: boolean) {
       if (!operation) throw Error("Missing context operation");
       return operation;
     },
-    /** Stops the external service and starts another on the same address. */
     async restartPeer(replace: Record<string, string> = {}) {
       if (!external || !endpoint) throw Error("No external peer");
       const port = Number(new URL(endpoint).port),
@@ -261,10 +244,6 @@ export async function openOpenCodeRecovery(peer: string, owned: boolean) {
       Object.assign(environment, replace);
       await spawnExternal(port);
     },
-    /**
-     * Held frames first, then clients and the writer with its owned children, then the external
-     * service, the control socket and the directory.
-     */
     close() {
       closing ??= (async () => {
         const failures: unknown[] = [];

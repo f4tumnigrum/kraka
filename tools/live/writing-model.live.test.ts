@@ -10,10 +10,8 @@ import {
   type WritingFixture,
 } from "../fixtures/executor/writing-model";
 
-// One registry for the four purpose routes. Every case selects its models from it.
 async function selectRoutes(f: WritingFixture) {
   for (const instance of ["local", "hosted"] as const) await f.configure(instance);
-  // One purpose is left to the environment default. The others are project overrides.
   await f.select("transcriptCleanup", writingRoutes.transcriptCleanup, "environment");
   for (const task of WRITING_TASKS)
     if (task !== "transcriptCleanup") await f.select(task, writingRoutes[task]);
@@ -29,7 +27,6 @@ const request = (
 test("1. Four selected task routes (J-1.4)", async () => {
   await writingCase(async (f) => {
     await selectRoutes(f);
-    // The catalog a settings page offers these selections from, after a forced refresh.
     const local = await f.refresh("local"),
       hosted = await f.refresh("hosted");
     expect(local.models?.models).toEqual(writingCatalogs.local);
@@ -46,7 +43,6 @@ test("1. Four selected task routes (J-1.4)", async () => {
     expect(local.models?.models.find((m) => m.id === "title-small")).not.toHaveProperty(
       "unavailableReason",
     );
-    // Two purposes share the local instance and use two of its models.
     expect(writingRoutes.threadTitle.instanceId).toBe(writingRoutes.commitMessage.instanceId);
     expect(writingRoutes.threadTitle.modelId).not.toBe(writingRoutes.commitMessage.modelId);
 
@@ -76,7 +72,6 @@ test("1. Four selected task routes (J-1.4)", async () => {
         sourceVersion: "5",
         outcome: { kind: "completed", text: expected.text, status: "applied" },
       });
-      // The peer saw exactly one request for this purpose, on the selected instance and model.
       expect(f.calls(task)).toEqual([expected.call]);
       texts.add(expected.text);
       if (task !== "threadTitle")
@@ -87,7 +82,6 @@ test("1. Four selected task routes (J-1.4)", async () => {
         });
     }
     expect(texts.size).toBe(4);
-    // The title was written. The coding attempt, its session and its frozen input were not touched.
     const after = await f.conversation(started.threadId);
     expect(after.thread.title).toBe(
       f.expected(
@@ -135,7 +129,6 @@ test("2. Commit and PR draft text leave Git and the platform alone (J-4.4)", asy
         sourceVersion: "9",
       });
     }
-    // The drafts are text only: no commit, no ref update, no push and no platform request.
     expect(f.refs()).toEqual(before.refs);
     expect(before.refs.platformWrites).toBe(0);
     expect(await f.conversation(started.threadId)).toEqual(before.conversation);
@@ -152,7 +145,6 @@ test("3. A catalogued model the account rejects (S-EXEC-009)", async () => {
       threadId: started.threadId,
     };
     const before = await f.conversation(started.threadId);
-    // M stays in the catalog. The instance refuses it when it is invoked.
     const m = writingRoutes.commitMessage;
     f.peer.denied.add(m.modelId);
     const catalog = (await f.refresh("local")).models?.models;
@@ -175,7 +167,6 @@ test("3. A catalogued model the account rejects (S-EXEC-009)", async () => {
     });
     expect(f.calls("commitMessage")).toEqual([f.expected(sent, m).call]);
     expect(await f.draft(thread, "commitMessage")).toBeNull();
-    // A model the catalog itself marks unavailable is refused before any request is sent.
     await f.select("pullRequestText", { instanceId: "local", modelId: "retired", options: {} });
     expect(
       accepted(
@@ -187,7 +178,6 @@ test("3. A catalogued model the account rejects (S-EXEC-009)", async () => {
       refusal: { class: "modelUnavailable", executorError: "Retired by the provider" },
     });
     expect(f.calls("pullRequestText")).toEqual([]);
-    // The other purposes still work, and the coding attempt is bound as it was.
     for (const task of ["threadTitle", "transcriptCleanup"] as const) {
       const target = task === "threadTitle" ? thread : f.project;
       const other = request(
@@ -218,7 +208,6 @@ test("4. A late title and a lost reply", async () => {
       threadId: started.threadId,
     };
     const before = await f.conversation(started.threadId);
-    // The title reply is held at the peer while a person renames the thread.
     const releaseTitle = f.peer.hold((call) => call.task === "threadTitle");
     const titleRequest = request("threadTitle", thread, "The conversation", before.thread.version);
     const titleId = commandId();
@@ -239,10 +228,8 @@ test("4. A late title and a lost reply", async () => {
       title: "Named by a person",
       version: renamed.version,
     });
-    // Reading the stale result again does not send a second request or touch the title.
     expect(accepted(await f.generate(titleRequest, titleId), "writingGenerated")).toEqual(stale);
 
-    // Another task's reply is lost: its connection ends while the peer still holds the answer.
     const k = commandId();
     const draftRequest = request("commitMessage", thread, "A change", "0", "7");
     const releaseDraft = f.peer.hold((call) => call.task === "commitMessage");
@@ -260,7 +247,6 @@ test("4. A late title and a lost reply", async () => {
     await second.close();
     expect(await lost).toBe("lost");
     releaseDraft();
-    // The same command, sent again, reads the stored draft. The model was asked once.
     const expected = f.expected(draftRequest, writingRoutes.commitMessage);
     const retried = accepted(await f.generate(draftRequest, k), "writingGenerated");
     expect(retried).toMatchObject({

@@ -38,7 +38,6 @@ async function host(name: string) {
   return { at, opened, listener: await listenDesktopOpen(at, receiver.handle) };
 }
 beforeAll(async () => {
-  // A short root keeps the socket path inside the platform's address limit.
   root = realpathSync.native(await mkdtemp(join(tmpdir(), "kraka-open-")));
   A = join(root, "A");
   B = join(root, "B");
@@ -65,7 +64,6 @@ test("kraka open names one physical directory and never reads a network address 
   expect(physicalOpenTarget("absent", root)).toEqual({ kind: "notDirectory" });
   for (const address of ["https://git.example.test/team/seed", "kraka://thread/E/T", "file:///B"])
     expect(physicalOpenTarget(address, root)).toEqual({ kind: "networkAddress" });
-  // An invalid target is settled by the command itself, with its own request ID and no host.
   const refused = await openDirectory("https://git.example.test/team/seed", {
     cwd: root,
     endpoint: endpoint("nobody"),
@@ -80,7 +78,6 @@ test("a lost acknowledgement is unconfirmed, and the same bytes open the project
   try {
     relay.dropNextAcknowledgement();
     const lost = await openDirectory("B", { cwd: root, endpoint: relay.endpoint });
-    // The window accepted B, the reply never arrived, and the command did not try again.
     expect(lost.kind).toBe("unconfirmed");
     const exchange = await relay.exchanges.until((item) => item.kind === "dropped");
     expect(relay.exchanges.items).toHaveLength(1);
@@ -98,14 +95,12 @@ test("a lost acknowledgement is unconfirmed, and the same bytes open the project
     expect(desktop.opened).toEqual([
       { requestId: lost.requestId, environmentId, projectId: projectB, root: B },
     ]);
-    // The same ID with A's directory is refused. A's shared origin is never consulted.
     expect(await submitDesktopOpen({ ...request, directory: A }, { endpoint: desktop.at })).toEqual(
       {
         kind: "result",
         result: { kind: "refused", requestId: lost.requestId, reason: "requestIdConflict" },
       },
     );
-    // A later invocation is a new request and passes through the relay unchanged.
     const again = await openDirectory(".", { cwd: join(B, "src"), endpoint: relay.endpoint });
     expect(again).toMatchObject({ kind: "opened", environmentId, projectId: projectB });
     expect(again.requestId).not.toBe(lost.requestId);
@@ -125,9 +120,7 @@ test("the endpoint belongs to one host, bounds a request and reports a missing h
   });
   const desktop = await host("bounded");
   try {
-    // A second host of the same profile may not join or replace a live endpoint.
     expect(await settled(listenDesktopOpen(desktop.at, async () => ({}) as never))).toThrow();
-    // 64 KiB without a terminator is refused before any JSON is read.
     const socket = connect(desktop.at.path);
     await once(socket, "connect");
     const reply = new Promise<string>((resolve) => {
@@ -151,7 +144,6 @@ test("the endpoint belongs to one host, bounds a request and reports a missing h
   } finally {
     await desktop.listener.close();
   }
-  // After the host is gone the command reports that, and never starts one.
   expect(await openDirectory("B", { cwd: root, endpoint: desktop.at })).toMatchObject({
     kind: "hostUnavailable",
   });
@@ -197,7 +189,6 @@ test("the kraka open command exits 0 only for a confirmed open and names its req
     expect(unregistered.exitCode).toBe(1);
     expect((await run("cli", [], root)).exitCode).toBe(1);
     expect((await run("cli", ["A", "B"], root)).exitCode).toBe(1);
-    // Two confirmed deliveries reached a window: the lost one and the confirmed one.
     expect(desktop.opened.map((event) => event.projectId)).toEqual([projectB, projectB]);
   } finally {
     await relay.close();

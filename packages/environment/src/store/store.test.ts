@@ -108,8 +108,6 @@ test("opening a fresh writer commits its complete schema and initial rows once",
         expect(store.db.query("SELECT version FROM setting_version").get()).toEqual({
           version: "0",
         });
-        // SQLite marks the last WAL frame of each committed transaction with a nonzero database size.
-        // This fresh WAL has never been reset. Read it while the original connection is still open.
         const wal = readFileSync(join(dir, "environment.sqlite-wal"));
         const frameBytes = 24 + wal.readUInt32BE(8);
         expect((wal.length - 32) % frameBytes).toBe(0);

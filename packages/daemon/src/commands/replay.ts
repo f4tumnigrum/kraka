@@ -95,7 +95,6 @@ export async function listenReplay<H extends object>({
           finish(ws, 1007);
           return;
         }
-        // Let the socket dispatch frames already queued behind this request.
         const run = Bun.sleep(0)
           .then(() =>
             runReplayTurn({

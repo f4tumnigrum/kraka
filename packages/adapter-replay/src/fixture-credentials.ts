@@ -17,7 +17,6 @@ function hasUnmarkedMatch(text: string, pattern: RegExp): boolean {
   return false;
 }
 
-/** Check each credential separately so a fake marker in surrounding text cannot hide another value. */
 export function assertFakeCredentials(value: unknown, path = "$"): void {
   function visit(data: unknown, at: string, sensitive: boolean): void {
     if (typeof data === "string") {

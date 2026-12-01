@@ -46,7 +46,6 @@ import { connectReplica } from "../common/thread-resume";
 import { claudeCliPeerEntry } from "@kraka/adapter-claude-code/testing";
 import { commandId as command } from "../shared/command-id";
 
-/** Each first-party peer is compiled into a prefix of its own. */
 export async function buildNativePeers(root: string) {
   const prefix = (name: string) => {
     const path = join(root, name);
@@ -71,7 +70,6 @@ const jsonLines = (path: string) => lines(path).map((line) => v.parse(ledgerRow,
 const peerLines = (path: string) => lines(path).map((line) => v.parse(peerRow, JSON.parse(line)));
 type Method = SignedRequest["method"];
 
-/** The store, two signed clients and the import barrier shared by every daemon in this suite. */
 export async function importHarness(
   dir: string,
   projectDirectory: string,
@@ -162,7 +160,6 @@ export async function importHarness(
       return {
         replicas,
         async close() {
-          // Clients first, then the writer, which waits for every executor child it started.
           for (const replica of replicas) await replica.close();
           await writer.close();
         },
@@ -203,7 +200,6 @@ export async function importHarness(
         if (!replica) throw Error("Missing signed client");
         return replica.client.rpc(method, payload, id);
       },
-      /** Both writers stop before their write transaction until the returned function runs. */
       hold() {
         const held = Promise.withResolvers<void>();
         gate = held.promise;
@@ -216,7 +212,6 @@ export async function importHarness(
         await daemon.close();
         daemon = await open();
       },
-      /** A connection of its own, opened read-only on the committed database. */
       read<T>(query: (db: ReturnType<typeof openReceiptReader>) => T) {
         const db = openReceiptReader(stateDir);
         try {
@@ -232,7 +227,6 @@ export async function importHarness(
   }
 }
 
-/** The production families against their first-party peers and seeded native history. */
 export async function openNativeImport(
   peers: NativePeers,
   options: { acp?: "history" | "resume-only" } = {},
@@ -352,7 +346,6 @@ export async function openNativeImport(
     instances,
     acp,
     codexLedger: () => jsonLines(codexLedger),
-    /** Closes clients and the daemon, collects every ledger through peer EOF, then removes the case directory. */
     close() {
       closing ??= (async () => {
         const failures: unknown[] = [];
@@ -364,7 +357,6 @@ export async function openNativeImport(
           }
         };
         await attempt(harness.close);
-        // Every Claude CLI child reports the end of its stdin before the control channel closes.
         await attempt(() => within(claude.close(), 20_000, "Claude peer EOF"));
         await attempt(acp.close);
         const final = {
@@ -383,7 +375,6 @@ export async function openNativeImport(
   };
 }
 
-/** A handoff-capable fixture family with two peer processes, used where the continuation target must accept copied text. */
 export async function openFixtureImport() {
   const dir = await mkdtemp(join(tmpdir(), "kraka-s40-"));
   const clean: (() => Promise<void> | void)[] = [() => removeFixtureState(dir)];
@@ -475,7 +466,6 @@ export async function openFixtureImport() {
           permission: { ceiling: "ask", selected: "ask" },
         })),
     );
-    // Peers outlive the daemon so their journals are complete when it has stopped.
     clean.push(harness.close);
     const journal = (instance: string) => peerLines(join(dir, `${instance}.jsonl`));
     async function revise(instance: string, patch: object, enabled = true) {
@@ -503,7 +493,6 @@ export async function openFixtureImport() {
       sessions,
       calls: control.calls,
       revise,
-      /** Signs another account in on this instance. Its printed session IDs stay the same. */
       async signIn(instance: string, account: string) {
         control.account.set(instance, account);
         await revise(instance, { live: true });
@@ -513,7 +502,6 @@ export async function openFixtureImport() {
         return v.parse(v.array(peerRow), await call(instance, { kind: "fence" }));
       },
       unchanged: () => digest() === recorded,
-      /** Stops the daemon, then the peers, and returns each peer's journal as it stood at its exit. */
       close() {
         closing ??= (async () => {
           const final = {

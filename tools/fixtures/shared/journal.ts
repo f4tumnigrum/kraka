@@ -1,6 +1,5 @@
 import { within } from "./replay-process";
 
-/** A signal that fires any number of times. */
 export function pulse() {
   let waiting = Promise.withResolvers<void>();
   return {
@@ -9,7 +8,6 @@ export function pulse() {
       waiting = Promise.withResolvers<void>();
       fired.resolve();
     },
-    /** The next firing. Rejects with `${description} deadline exceeded` once `deadline` has passed. */
     next(deadline: number, description: string) {
       return within(waiting.promise, Math.max(0, deadline - performance.now()), description);
     },
@@ -46,7 +44,6 @@ export class Journal<T> {
     }
   }
 }
-// Names an observed item by the fields fixtures use to tell items apart, never by its content.
 export function itemLabel(item: unknown) {
   if (!item || typeof item !== "object") return typeof item;
   const labels: string[] = [];

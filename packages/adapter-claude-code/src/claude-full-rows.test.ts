@@ -32,7 +32,6 @@ const site = () => claudeAdapterSite(executable, dir, "history");
 type Site = Awaited<ReturnType<typeof site>>;
 type Query = Awaited<ReturnType<Site["open"]>>;
 const sha = (bytes: Uint8Array) => new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
-/** A claimed attachment as the environment freezes it: its place on disk and its original digest. */
 async function attach(s: Site, kind: "image" | "file" | "text", name: string, bytes: Uint8Array) {
   const path = join(s.cwd, name);
   await writeFile(path, bytes);
@@ -84,7 +83,6 @@ test("An image, a file and a text file travel as what their bytes still are", as
       note = await attach(s, "text", "note.txt", utf8("Keep the second heading"));
     const q = await s.open(),
       root = await q.send("Describe these [hold]", [image, file]);
-    // The image arrives as its own bytes, the file as the path this CLI can read.
     expect((await s.control.waitFor("input", q.native, root)).detail).toEqual({
       priority: null,
       blocks: [
@@ -114,7 +112,6 @@ test("An image, a file and a text file travel as what their bytes still are", as
     s.control.command(q.native, "finish");
     await q.wait("roundEnded");
     await q.close();
-    // Bytes that changed after the upload are not sent at all.
     await writeFile(image.path, utf8("replaced"));
     const stale = await s.open(q.native);
     expect(await settled(stale.send("Describe it again", [image]))).toThrow("invalidState");
@@ -131,7 +128,6 @@ test("A message is read inside the round or waits behind it", async () => {
     const q = await s.open(),
       root = await q.send("Start [hold]");
     await s.control.waitFor("ready", q.native, root);
-    // The round is this handle's once its first reply has been read.
     await q.wait("roundStarted");
     const inserted = steer(q, "insertCurrent", "Also cover the tests");
     expect((await inserted.result).kind).toBe("ok");
@@ -141,7 +137,6 @@ test("A message is read inside the round or waits behind it", async () => {
       attemptId: q.attemptId,
       messageId: inserted.id,
     });
-    // The same delivery reads back. Another delivery cannot reuse the message.
     expect(
       await steer(q, "insertCurrent", "Also cover the tests", [], inserted.id, inserted.deliveryId)
         .result,
@@ -163,7 +158,6 @@ test("A message is read inside the round or waits behind it", async () => {
       nativeRootTurnId: root,
       outcome: { reason: "completed" },
     });
-    // Only the inserted message was picked up by a reply of this round.
     expect(q.events.items.filter((p) => p.kind === "steerRead")).toHaveLength(1);
     expect(s.control.countFor("steer", q.native)).toBe(1);
   } finally {
@@ -222,7 +216,6 @@ test("Reasoning, the plan, usage and the cost estimate are reported", async () =
       kind: "ok",
       value: { kind: "service", result: { scope: "round", nativeSessionId: q.native, counters } },
     });
-    // The dollar figure is the CLI's own estimate for the session.
     expect(cost).toEqual({
       kind: "ok",
       value: {
@@ -244,7 +237,6 @@ test("A structured question is answered once, also after its reader reconnects",
   try {
     const q = await s.open(),
       root = await q.send("[ask] [hold] Draft the notes");
-    // The CLI asks for permission once it has made the tool call and the adapter has read it.
     await s.control.waitFor("asked", q.native, root);
     await q.wait("toolActivity", (e) => e.callId === "toolu_question_one" && e.phase === "started");
     s.control.command(q.native, "question");
@@ -259,11 +251,9 @@ test("A structured question is answered once, also after its reader reconnects",
       },
     });
     await s.control.waitFor("ready", q.native, root);
-    // A reader that comes back at its last event finds the request still open on the same query.
     const at = q.handle.records.find((e) => e.payload === opened);
     if (!at || !opened.nativeNode) throw Error("Missing request envelope");
     const later = q.adapter.events(q.session, at.eventId)[Symbol.asyncIterator]();
-    // Whatever else follows the request, the reply to its answer is read from this cursor.
     const reply = (async () => {
       for (;;) {
         const next: IteratorResult<AdapterEventEnvelope> = await later.next();
@@ -308,8 +298,6 @@ test("The mode, the model and the effort change on the CLI's word", async () => 
     const q = await s.open(null, s.adapter(), { selected: "ask", ceiling: "edits" }),
       root = await q.send("Start [hold]");
     await s.control.waitFor("ready", q.native, root);
-    // The CLI enforces the mode it reported at init. The peer's signal says nothing about
-    // how far this reader is, so the event itself is awaited.
     expect(await q.wait("permissionApplied")).toMatchObject({
       mode: "ask",
       enforcement: "native",
@@ -329,7 +317,6 @@ test("The mode, the model and the effort change on the CLI's word", async () => 
       effectiveAt: "nextTool",
       toolId: null,
     });
-    // A mode above the instance's ceiling never reaches the CLI.
     expect(await mode("open")).toMatchObject({ kind: "rejected", reason: "operationRejected" });
     expect(s.control.countFor("permission", q.native)).toBe(1);
     const model = (id: string) =>
@@ -358,7 +345,6 @@ test("The mode, the model and the effort change on the CLI's word", async () => 
         deliveryId: delivery(),
         request: { kind: "setModelOptions", options: value },
       });
-    // Only a level the catalog offers for this model is passed on.
     expect(await options({ effort: "extreme" })).toMatchObject({ reason: "unsupported" });
     expect(await options({ temperature: 1 })).toMatchObject({ reason: "unsupported" });
     expect(await options({ effort: "high" })).toEqual({
@@ -374,7 +360,6 @@ test("The mode, the model and the effort change on the CLI's word", async () => 
     await q.wait("roundEnded");
     await q.close();
 
-    // A CLI that answers without a mode leaves the time of effect unknown.
     const silent = await s.open(q.native, s.adapter({ KRAKA_CLAUDE_PERMISSION: "silent" }), {
       selected: "ask",
       ceiling: "edits",
@@ -462,7 +447,6 @@ test("The instance reads its account, its models and its quota without a session
       throw Error(JSON.stringify(signedIn));
     const { account, status } = signedIn.value.result;
     expect(status).toEqual({ state: "yes", verifiedAt: expect.any(Number) });
-    // The account is an opaque key. The address the CLI named is not in it.
     expect(account).toMatch(/^[0-9a-f]{64}$/);
     expect(await models()).toMatchObject({
       kind: "ok",
@@ -480,7 +464,6 @@ test("The instance reads its account, its models and its quota without a session
     });
     expect(await models(account)).toMatchObject({ kind: "ok" });
     expect(await models("another-account")).toMatchObject({ reason: "notAuthenticated" });
-    // An account billed by usage reports no window, and says so.
     expect(await quota()).toEqual({
       kind: "rejected",
       reason: "unsupported",

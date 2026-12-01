@@ -67,7 +67,6 @@ export const ThreadSchema = v.strictObject({
   requestedMode: v.optional(PermissionModeSchema),
   lifecycle: v.optional(ThreadLifecycleSchema),
   directory: v.optional(DirectoryBindingSchema),
-  /** Deletion releases the directory binding. Messages and rounds stay readable. */
   deletedAt: v.optional(v.pipe(v.number(), v.safeInteger(), v.minValue(0))),
   id: ThreadIdSchema,
   projectId: ProjectIdSchema,
@@ -213,7 +212,6 @@ export const WorkRelationshipSchema = v.variant("kind", [
     sourceSessionId: NativeSessionIdSchema,
     targetSessionId: v.nullable(NativeSessionIdSchema),
     messageIds: v.array(MessageIdSchema),
-    /** Missing coverage on an older relationship remains unknown. */
     history: v.optional(HistoryCoverageSchema),
   }),
 ]);
@@ -229,7 +227,6 @@ export type MessageReference = v.InferOutput<typeof MessageReferenceSchema>;
 export type Subject = v.InferOutput<typeof SubjectSchema>;
 export type Message = v.InferOutput<typeof MessageSchema>;
 export type Round = v.InferOutput<typeof RoundSchema>;
-/** Minor 1 adds attempt history and steering to thread and history reads. */
 export function roundForProtocol(round: Round, minor: number): Round {
   if (minor >= 1) return round;
   const { attempts, steering, ...legacy } = round;

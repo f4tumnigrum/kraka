@@ -62,14 +62,14 @@ async function runControls(handle: bigint, control: 1 | 5) {
       registered.process === writer.pid &&
       registered.managerPid,
   );
-  const processHandle = kernel.OpenProcess(0x100000, 0, registered.managerPid); // SYNCHRONIZE
+  const processHandle = kernel.OpenProcess(0x100000, 0, registered.managerPid);
   assert.ok(processHandle);
   try {
     const running = { state: 4, accepted: 0x01 | 0x04 };
     assert.deepEqual(state(handle), running);
     if (control === 1) {
       const pause = send(handle, 2);
-      assert.equal(pause, 1052); // ERROR_INVALID_SERVICE_CONTROL
+      assert.equal(pause, 1052);
       assert.deepEqual(state(handle), running);
       const delivered = Promise.withResolvers<void>();
       const watcher = watch(log, () => {
@@ -135,7 +135,6 @@ try {
   const registry = scm.OpenSCManagerW(null, null, 1);
   assert.ok(registry);
   try {
-    // SERVICE_QUERY_STATUS | SERVICE_STOP | SERVICE_PAUSE_CONTINUE | SERVICE_USER_DEFINED_CONTROL
     const service = scm.OpenServiceW(registry, ptr(serviceName), 0x04 | 0x20 | 0x40 | 0x100);
     assert.ok(service);
     try {

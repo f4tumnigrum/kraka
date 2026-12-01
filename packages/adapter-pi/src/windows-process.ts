@@ -13,7 +13,6 @@ const { symbols: nt } = dlopen("ntdll.dll", {
 });
 
 export function trackWindowsProcess(pid: number) {
-  // SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION. Keep the original process object across EOF.
   const handle = kernel.OpenProcess(0x00101000, 0, pid);
   if (!handle) throw Error(`OpenProcess failed (${kernel.GetLastError()})`);
   return {
@@ -23,7 +22,6 @@ export function trackWindowsProcess(pid: number) {
         debug("peer=%d process object signaled", pid);
         return true;
       }
-      // Win64 PROCESS_EXTENDED_BASIC_INFORMATION: Size, BasicInfo (48 bytes), Flags, padding.
       const info = Buffer.alloc(64);
       info.writeBigUInt64LE(BigInt(info.length));
       const status = nt.NtQueryInformationProcess(handle, 0, ptr(info), info.length, null);
@@ -37,7 +35,6 @@ export function trackWindowsProcess(pid: number) {
         exitStatus,
         deleting,
       );
-      // STATUS_PROCESS_IS_TERMINATING, or a committed exit status / IsProcessDeleting before signaling.
       return status === 0xc000010a || (status === 0 && (exitStatus !== 259 || deleting));
     },
     close() {

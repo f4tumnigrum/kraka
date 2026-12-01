@@ -3,7 +3,6 @@ import type { Handler } from "./context";
 
 type Method = "forge.publish" | "forge.operation" | "forge.editPull" | "forge.editOperation";
 type ForgeWork = Extract<SignedRequest, { method: Method }>;
-/** The services verify the command, its thread and its owner again. This layer only gates disclosure. */
 export const forgePublication: Handler<Method> = (req, c) => {
   const { commandId } = req;
   const { threadId } = req.payload;

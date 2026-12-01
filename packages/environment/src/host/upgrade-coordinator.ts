@@ -75,7 +75,6 @@ function sameEvent(a: UpgradeEvent, b: UpgradeEvent) {
   return canonicalJson(a) === canonicalJson(b);
 }
 
-/** A crash-safe snapshot of the upgrade state. Every transition is durable before its next host action. */
 export class UpgradeCoordinator {
   readonly directory: string;
   readonly statePath: string;

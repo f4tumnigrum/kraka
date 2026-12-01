@@ -1,7 +1,6 @@
 import { readWorkspaceMove } from "@kraka/environment";
 import type { Handler } from "./context";
 
-/** A device follows a move by its operation ID. Only the executor attempt of the thread starts one. */
 export const checkoutMove: Handler<"thread.readCheckoutMove"> = (m, c) => {
   const { threadId, operationId } = m.payload;
   const generation = c.visibility();

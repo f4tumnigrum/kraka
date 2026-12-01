@@ -45,7 +45,6 @@ type Pending = {
   binding: Binding;
   toolUseId: NativeItemId;
   input: Record<string, unknown>;
-  /** The question texts of an AskUserQuestion call, in order. Absent for an approval. */
   questions?: readonly string[];
   finish(result: PermissionResult): void;
 };
@@ -157,7 +156,6 @@ export class ClaudeApprovals {
     if (!p || p.toolUseId !== r.toolUseId || !sameBinding(p.binding, r.binding))
       return rejected("requestExpired");
     if (p.questions) {
-      // Each answer returns to the question it names, on the original callback.
       if (r.answer.kind !== "question") return rejected("unsupported");
       const answers: Record<string, string> = {};
       for (const [index, text] of p.questions.entries()) {

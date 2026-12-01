@@ -23,7 +23,6 @@ import {
 } from "./context";
 
 export const settingsOffer = { minor: SETTING_GENERATION_MINOR } as const satisfies Offer;
-/** A write is authenticated before its payload is parsed, so it is not a plain signed request. */
 export const writeTraits = {
   ...plain,
   executorChannel: "refused",

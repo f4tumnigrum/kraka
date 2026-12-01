@@ -30,7 +30,6 @@ export const forgeIssues: WithServices<"issues"> = {
               (candidate) => candidate.host === host,
             );
             if (!entry) return null;
-            // GitHub Enterprise Server serves GraphQL beside its REST root, not under it.
             const address = new URL(entry.api);
             const root = address.pathname.replace(/\/+$/, "");
             address.pathname = /\/api\/v3$/.test(root)

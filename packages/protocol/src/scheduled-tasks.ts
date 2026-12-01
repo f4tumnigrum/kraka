@@ -23,7 +23,6 @@ const counter = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 const title = v.pipe(v.string(), v.minLength(1), v.maxLength(512));
 const prompt = v.pipe(v.string(), v.minLength(1), v.maxLength(262_144));
 
-/** The environment owns these values. A client shows them and never schedules from its own clock. */
 export const SCHEDULE_LIMITS = {
   minimumIntervalMs: 60_000,
   lateGraceMs: 600_000,
@@ -49,7 +48,6 @@ const interval = v.strictObject({
 });
 const localTime = { hour, minute, weekdays: v.optional(weekdays) };
 
-/** A caller names a local time or an instant. The environment freezes its own zone and stores UTC. */
 export const ScheduleRuleInputSchema = v.variant("kind", [
   interval,
   v.strictObject({ kind: v.literal("calendar"), ...localTime }),
@@ -114,7 +112,6 @@ export const ScheduleTriggerKeySchema = v.variant("kind", [
 ]);
 export type ScheduleTriggerKey = v.InferOutput<typeof ScheduleTriggerKeySchema>;
 
-/** Queue acceptance is a dispatch outcome. What the round did afterwards is read from the round state. */
 export const ScheduleDispatchSchema = v.variant("kind", [
   v.strictObject({
     kind: v.literal("queued"),
@@ -185,7 +182,6 @@ export const ScheduledTriggerSchema = v.strictObject({
 });
 export type ScheduledTrigger = v.InferOutput<typeof ScheduledTriggerSchema>;
 
-/** The version counts changes to the definition and state. Dispatch bookkeeping is ordered by `changed`. */
 export const ScheduledTaskSchema = v.strictObject({
   id: ScheduledTaskIdSchema,
   projectId: ProjectIdSchema,
@@ -264,10 +260,6 @@ const pageFields = {
   tasks: v.array(ScheduledTaskSchema),
   triggers: v.array(ScheduledTriggerSchema),
 };
-/**
- * A subscriber is told that rows it may read changed up to this position. It reads them with
- * `schedule.list` after its installed position, so every page comes from one committed view.
- */
 export const ScheduledTasksChangedSchema = v.strictObject({
   kind: v.literal("schedule.changed"),
   subscriptionId: SubscriptionIdSchema,

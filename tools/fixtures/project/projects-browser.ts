@@ -4,14 +4,9 @@ import { connectPage, type FixtureCredentials } from "../browser/page-client";
 type Client = Awaited<ReturnType<typeof connectPage>>;
 type Watch = { records: ProjectCreation[]; settled: Promise<ProjectCreation> };
 const watches = new Map<string, Watch>();
-/** Every business call of a case goes through this page's signed session. */
 function connect(input: FixtureCredentials) {
   return connectPage(input);
 }
-/**
- * The listener for one operation, keyed by the command that will create it. It is installed
- * before that command is sent: the first read waits on the environment for the record to exist.
- */
 function watch(client: Client, operationId: string) {
   const records: ProjectCreation[] = [];
   const settled = (async () => {
@@ -32,7 +27,6 @@ function watch(client: Client, operationId: string) {
       after = creation.sequence;
     }
   })();
-  // The test awaits it later. Until then a failure must not count as unhandled.
   settled.catch(() => {});
   watches.set(operationId, { records, settled });
 }

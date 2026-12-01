@@ -232,11 +232,9 @@ test("a listed cycle passes, also after files joined it, and is told from one of
   const grown = cycle("typeOnly", "connection.ts", "context.ts", "new-request.ts", "registry.ts");
   expect(findCycleViolations([small], known)).toEqual({ violations: [], listed: [small] });
   expect(findCycleViolations([grown], known)).toEqual({ violations: [], listed: [grown] });
-  // The same files in a cycle at run time are a different, worse thing than the one listed.
   const atRuntime = findCycleViolations([cycle("runtime", "connection.ts", "context.ts")], known);
   expect(atRuntime.listed).toEqual([]);
   expect(atRuntime.violations).toHaveLength(2);
-  // A cycle of another package, or one that does not hold every named file, is not the listed one.
   expect(
     findCycleViolations([{ ...small, package: "q" }], known).violations.some((violation) =>
       violation.startsWith("packages/q/src: 3 files"),

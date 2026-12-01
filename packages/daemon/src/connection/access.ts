@@ -123,7 +123,6 @@ export async function openAccessHost(
       identity,
       access: store,
       claimListener() {
-        // Only the serving process owns live send authority. Local approvals use the main database.
         const lock = new Database(join(dir, "access-listener.sqlite"), { create: true });
         try {
           lock.exec("PRAGMA busy_timeout=0; BEGIN EXCLUSIVE");

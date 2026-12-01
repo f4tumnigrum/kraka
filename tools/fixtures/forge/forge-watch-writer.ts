@@ -8,23 +8,17 @@ const control = v.variant("action", [
   v.object({ action: v.picklist(["release", "now", "poll", "releasePage"]) }),
   v.object({ action: v.literal("holdResult"), step: v.string() }),
   v.object({ action: v.literal("advanceClock"), by: v.number() }),
-  /** Moves the clock without letting anything plan against it. */
   v.object({ action: v.literal("setClock"), at: v.number() }),
   v.object({ action: v.literal("holdPage"), path: v.string() }),
-  /** Starts a scan and answers before it finishes, so a held page does not hold the answer. */
   v.object({ action: v.literal("startPoll") }),
-  /** A person checks one publication again. Resolves once that check has decided. */
   v.object({ action: v.literal("verify"), operation: CommandIdSchema }),
   v.object({ action: v.literal("finish"), attempt: AttemptIdSchema, text: v.string() }),
 ]);
-/** A tool writer whose publication steps and pull request watch the test observes, holds and moves in time. */
 export const forgeWatchWriter: ToolWriterScenario = ({ publish }) => {
   let store: EnvironmentStore | undefined;
-  // A case moves this clock. A restarted writer is told where its case had reached.
   let now = Date.now();
   const armed = new Set<string>();
   const barrier = Promise.withResolvers<void>();
-  /** A page whose path contains this text waits here after it returned and before it is used. */
   let heldPath: string | null = null;
   let page = Promise.withResolvers<void>();
   async function runDue() {

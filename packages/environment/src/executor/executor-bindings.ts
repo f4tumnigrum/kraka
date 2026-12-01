@@ -50,7 +50,6 @@ export function replaceBinding(
     ]).changes === 1
   );
 }
-// A frozen pre-S13 delivery still identifies the conversation created by the last native process.
 export function latestFrozenSession(store: EnvironmentStore, round: Round) {
   const row = store.db
     .query<{ delivery: string }, [string]>(

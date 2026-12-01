@@ -19,7 +19,6 @@ import { standInEntries } from "@kraka/daemon/testing";
 export async function forgeForeground(
   root: string,
   config: GitHubConfig,
-  // The signal stops both daemons when the case is cancelled.
   { stage, cancelled }: { stage?: Stage; cancelled?: AbortSignal } = {},
 ) {
   const pair = await startPairedProject({

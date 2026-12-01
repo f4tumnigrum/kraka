@@ -84,7 +84,6 @@ export function recheckPreviews(peer: FlowPeer, allows: RequestContext["allows"]
       scheduleRestore(entry);
       owned?.delete(id);
     }
-  // Watching needs only thread.view, so a read-only viewer survives every recheck.
   for (const { viewer } of viewers.get(peer)?.values() ?? [])
     if (!allows(viewer.open.address.threadId, "thread.view")) viewer.end("authorizationRevoked");
   const loaded = deviceTabs.get(peer);
@@ -109,7 +108,6 @@ export function closePreviewRequests(peer: FlowPeer) {
   deviceTabs.delete(peer);
 }
 
-/** The page lives in the device's browser, so its tab ends with the connection that opened it. */
 function closeDeviceTab(entry: DeviceTabEntry) {
   entry.revoke();
   void entry.previews.close(entry.address);
@@ -615,10 +613,6 @@ export const preview: Handler<PreviewMethod> = (request, context) => {
   }
 };
 
-/**
- * The asking device loads the service through its own private HTTPS origin.
- * Any tab the environment already loads stays as it is, whatever happens here.
- */
 async function openOnDevice(
   request: Extract<SignedRequest, { method: "preview.open" }>,
   context: RequestContext,
@@ -698,7 +692,6 @@ async function openOnDevice(
     ["workspace.change"],
   );
   if (!tab || !context.active()) {
-    // A replayed command or a refusal leaves the earlier answer standing and this ticket unused.
     route.entry.revoke();
     if (tab) void previews.close(tab.snapshot.address);
     return receipt;

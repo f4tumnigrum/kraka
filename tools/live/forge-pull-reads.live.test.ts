@@ -17,7 +17,6 @@ import { git } from "../fixtures/shared/seed-git";
 const pull = { repository, number: 7 };
 const at = "2026-01-02T03:04:05Z";
 const base64 = (text: string) => Buffer.from(text).toString("base64");
-/** One clean scripted pull request whose head is a real commit published as `refs/pull/7/head`. */
 function seed(f: PullScenario, files: Record<string, string | null>) {
   const head = f.push(7, f.base, files, "Pull request head");
   f.peer.pulls.set(7, {
@@ -140,13 +139,11 @@ test(
       });
       expect(git(done.path, "rev-parse", "HEAD")).toBe(head);
       expect(readFileSync(join(done.path, "src/app.ts"), "utf8")).toBe("export const app = 2;\n");
-      // Only the pull request's own ref was fetched, into the environment's private namespace.
       const refs = git(f.project, "for-each-ref", "--format=%(refname) %(objectname)").split("\n");
       expect(refs.filter((ref) => ref.includes("/pulls/"))).toEqual([
         expect.stringMatching(new RegExp(`^refs/kraka/pulls/w-[^/]+/7 ${head}$`)),
       ]);
       expect(refs.some((ref) => ref.startsWith("refs/remotes/"))).toBe(false);
-      // The same command answers from its receipt. The checkout is not moved a second time.
       git(f.project, "checkout", "--quiet", "--detach", before);
       expect(await checkout()).toEqual(done);
       expect(git(f.project, "rev-parse", "HEAD")).toBe(before);
@@ -198,7 +195,6 @@ test(
         { kind: "awaitingApproval", id: "2", name: "Fork CI" },
         { kind: "placeholder", id: "13", name: "Deploy" },
       ]);
-      // Only the real success counts as passed.
       expect(checks.counts).toEqual({
         passed: 1,
         failed: 0,
@@ -280,9 +276,7 @@ test(
       const script = f.peer.pulls.get(7);
       const large = script?.files?.find((row) => row.filename === "gen/client.ts");
       if (!script || !large) throw Error("Missing scripted files");
-      // The platform sends this patch as null, as it does for a change too large to show.
       large.patch = null;
-      // A file that exists only in the local checkout was never pushed.
       writeFileSync(join(f.project, "local-only.ts"), "never pushed\n");
       const { projectId } = f;
       const files = async (headOid: string, cursor: string | null, refresh = false) =>
@@ -332,7 +326,6 @@ test(
       });
       expect(checkoutHead).toBe(f.base);
 
-      // The first page is still a view of the old head. A refresh finds the new one.
       const { pull: refreshed } = await f.request(
         "forge.pull",
         { projectId, locator: { kind: "number", number: 7 }, refresh: true },
@@ -370,7 +363,6 @@ test(
         patch: { kind: "text", text: "@@ -1 +1 @@\n-first\n\\ No newline at end of file\n+second" },
       });
 
-      // The old key still reads the old head's bytes. The new key reads the new ones.
       const expand = async (headOid: string, path: string) => {
         const { file } = await f.request(
           "forge.pullFile",
@@ -429,7 +421,6 @@ test(
         oid: f.oid(f.author, `${head}:src/app.ts`),
         mode: "100644",
       } as const;
-      // A genuine saved mark, complete except for the head it was made on.
       const legacy = JSON.stringify({
         owner: f.principalId,
         file: key,
@@ -451,7 +442,6 @@ test(
       const opened = await open("src/app.ts");
       expect(opened.key).toEqual({ ...key, headOid: head });
       expect(opened.right.value).toEqual(value);
-      // The legacy evidence reads as no baseline. The fresh full key has no saved mark.
       expect(opened).toMatchObject({
         legacy: "noBaseline",
         mark: { kind: "unmarked" },

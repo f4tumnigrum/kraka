@@ -24,7 +24,6 @@ export type UpgradeDecision =
   | { kind: "reject"; status: 400 | 403 | 404 }
   | { kind: "helloOnly"; nonce: string; origin: string | null };
 
-/** Pass the original HTTP request target and every Origin header. Only authentication can release configuration. */
 export function checkBusinessUpgrade(
   target: string,
   origins: readonly string[],

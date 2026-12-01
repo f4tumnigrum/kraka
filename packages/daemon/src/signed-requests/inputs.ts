@@ -20,8 +20,6 @@ export const editQueue: SourceHandler<
         command: m,
       })
     : null;
-// A held or unknown head moves only on these numbered commands. The pump runs after each accepted
-// one: a release or a drop frees the next row, and a resend files a new attempt in the same place.
 export const queueDecision: SourceHandler<
   "input.releaseQueue" | "input.resendUnknown" | "input.dropUnknown"
 > = (m, { principal, store, schedule }) => {
@@ -53,7 +51,6 @@ export const input: SourceHandler<"input.send"> = (
       if (receipt.kind === "accepted") schedule(m.payload.threadId, m.commandId);
       const deliver = () => {
         if (active()) {
-          // A worktree restore failure carries the whole view, which can outgrow one control frame.
           answerLarge(receipt);
           wake();
         }

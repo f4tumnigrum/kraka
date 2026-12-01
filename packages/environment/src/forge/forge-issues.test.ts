@@ -86,7 +86,6 @@ async function open(dir: string, repositories: PeerRepository[]) {
   const denied = new Set<string>();
   const place = (target: AuthorizationTarget) =>
     target.kind === "thread" ? target.threadId : target.kind === "project" ? target.projectId : "";
-  /** Refusals are named as `right@object`, so one test can take a single right away. */
   const actor: LocalActor = {
     id: v.parse(PrincipalIdSchema, "owner"),
     environmentId: lock.lease.environmentId,
@@ -200,7 +199,6 @@ test("one project failure preserves other issue results", { timeout: 30000 }, ()
       const titles = (page: Awaited<ReturnType<IssueService["searchIssues"]>>) =>
         page.entries.map((entry) => [entry.projectId, entry.issue.title]);
 
-      // Listing by state and assignee reads each repository by its permanent ID.
       const first = await f.issues.searchIssues({ actor: f.actor, projects: null, ...search });
       expect(first.projects).toEqual([a, b]);
       expect(titles(first)).toEqual([
@@ -213,7 +211,6 @@ test("one project failure preserves other issue results", { timeout: 30000 }, ()
       expect(first.nextCursors.map((source) => source.projectId)).toEqual([a]);
       expect(f.calls.some((call) => call.path.startsWith("/repositories/303"))).toBe(false);
 
-      // The second page of A holds only a pull request. It is not an issue, and more follow.
       const second = await f.issues.searchIssues({
         actor: f.actor,
         ...search,
@@ -229,7 +226,6 @@ test("one project failure preserves other issue results", { timeout: 30000 }, ()
       });
       expect(titles(third)).toEqual([[a, "Alpha needle second"]]);
 
-      // B fails. A's page is still returned and B is named with a reason and a cursor to repeat.
       const beta = f.peer.repositories[1];
       if (!beta) throw Error("Missing repository");
       beta.failure = 503;
@@ -251,7 +247,6 @@ test("one project failure preserves other issue results", { timeout: 30000 }, ()
       expect(titles(retried)).toEqual([[b, "Beta needle"]]);
       expect(retried.errors).toEqual([]);
 
-      // A cursor belongs to the filters and projects it was issued for.
       const changed = await f.issues.searchIssues({
         actor: f.actor,
         ...search,
@@ -266,7 +261,6 @@ test("one project failure preserves other issue results", { timeout: 30000 }, ()
         errors: [{ projectId: a, reason: "invalidCursor", cursor: null }],
       });
 
-      // A source the account cannot use, an unknown project and a hidden one stay typed errors.
       f.bindings.set(b, { unavailable: "loginExpired" });
       const unknown = v.parse(ProjectIdSchema, "missing");
       const mixed = await f.issues.searchIssues({
@@ -282,7 +276,6 @@ test("one project failure preserves other issue results", { timeout: 30000 }, ()
       ]);
       f.bindings.set(b, repository(202));
 
-      // A cursor pinned to one repository does not continue in another.
       f.bindings.set(a, repository(303));
       const moved = await f.issues.searchIssues({
         actor: f.actor,
@@ -293,8 +286,6 @@ test("one project failure preserves other issue results", { timeout: 30000 }, ()
       expect(moved.errors).toEqual([{ projectId: a, reason: "repositoryChanged", cursor: null }]);
       f.bindings.set(a, repository(101));
 
-      // Text goes to the search endpoint. Qualifiers typed into it cannot widen the repository:
-      // the peer also returns the other repository's hit, and that page comes back empty.
       const found: unknown[] = [];
       let cursors: { projectId: ProjectId; cursor: string }[] = [];
       let pages = 0;
@@ -387,7 +378,6 @@ test("a readable foreign issue stays read-only", { timeout: 30000 }, () =>
         ["1", "carol", "first"],
         ["2", "dave", "second"],
       ]);
-      // A pull request named both ways is a closing reference.
       expect(detail.pulls).toEqual({
         coverage: "complete",
         items: [
@@ -409,7 +399,6 @@ test("a readable foreign issue stays read-only", { timeout: 30000 }, () =>
           },
         ],
       });
-      // The account administers B, yet the project is bound to A.
       expect(detail.viewer).toEqual({ accountId: "10", role: "admin" });
       expect(detail.writable).toBe(false);
       expect(detail.readOnly).toBe("crossRepository");
@@ -429,7 +418,6 @@ test("a readable foreign issue stays read-only", { timeout: 30000 }, () =>
       ).toEqual({ kind: "refused", reason: "crossRepository" });
       expect(dispatched).toBe(0);
 
-      // The same account in the bound repository may edit, until a right is missing.
       const own = await f.issues.readIssue({ actor: f.actor, projectId: a, issue: key(101, 1) });
       if (own === null || own === "crossRepository" || own.kind !== "issue")
         throw Error("Expected the bound issue");
@@ -468,7 +456,6 @@ test("a readable foreign issue stays read-only", { timeout: 30000 }, () =>
         detail: { writable: false, readOnly: "missingPermission" },
       });
 
-      // Other answers: a pull request, a missing issue, another host, a silent relation read.
       expect(
         await f.issues.readIssue({ actor: f.actor, projectId: a, issue: key(101, 2) }),
       ).toEqual({ kind: "pullRequest", pull: key(101, 2) });
@@ -542,7 +529,6 @@ test("relinking an issue creates one thread link", { timeout: 30000 }, () =>
         return page;
       };
 
-      // The platform must answer before a link exists. A failed read stores no receipt.
       const alpha = f.peer.repositories[0];
       const tracked = alpha?.issues[0];
       if (!alpha || !tracked) throw Error("Missing issue");
@@ -567,7 +553,6 @@ test("relinking an issue creates one thread link", { timeout: 30000 }, () =>
         commandId: firstCommand,
       });
 
-      // The platform moves on. The stored link keeps what was seen when it was made.
       tracked.title = "Title now";
       tracked.state = "closed";
       tracked.reason = "not_planned";
@@ -593,12 +578,10 @@ test("relinking an issue creates one thread link", { timeout: 30000 }, () =>
       });
       const issueSide = fromIssue();
       expect(issueSide.links.map((entry) => entry.link)).toEqual([linked.link]);
-      // Closing the issue settles nothing. The thread keeps its own lifecycle.
       expect(issueSide.links[0]?.thread).toEqual(before);
       expect(before.lifecycle?.state.kind === "settled").toBe(false);
       expect(readThread(f.store.db, thread)).toEqual(before);
 
-      // A second thread joins the same issue. The reverse lookup hides what the caller cannot view.
       accepted(await link(other), "forgeIssueLink");
       expect(
         fromIssue()
@@ -612,7 +595,6 @@ test("relinking an issue creates one thread link", { timeout: 30000 }, () =>
       ).toBeNull();
       f.denied.delete("thread.view@" + other);
 
-      // Unlinking removes the one row both lookups read. Repeats and replays change nothing more.
       const unlinkCommand = command();
       const removed = unlink(thread, unlinkCommand);
       expect(accepted(removed, "forgeIssueUnlinked").target).toEqual({ threadId: thread, issue });
@@ -620,7 +602,6 @@ test("relinking an issue creates one thread link", { timeout: 30000 }, () =>
       expect(fromIssue().links.map((entry) => entry.thread.id)).toEqual([other]);
       expect(unlink(thread, unlinkCommand)).toEqual(removed);
       accepted(unlink(thread), "forgeIssueUnlinked");
-      // The old link command still answers with its first receipt and revives nothing.
       expect(accepted(await link(thread, issue, firstCommand), "forgeIssueLink").outcome).toEqual(
         linked,
       );
@@ -634,7 +615,6 @@ test("relinking an issue creates one thread link", { timeout: 30000 }, () =>
         f.store.db.query("SELECT count(*) AS n FROM thread_issue_links WHERE thread=?").get(thread),
       ).toEqual({ n: 1 });
 
-      // Refusals: a changed payload under an old command, a pull request, another host, no right.
       expect(await link(other, issue, firstCommand)).toMatchObject({
         kind: "rejected",
         failure: { kind: "idConflict" },
@@ -657,7 +637,6 @@ test("relinking an issue creates one thread link", { timeout: 30000 }, () =>
       });
       f.denied.delete("thread.send@" + thread);
 
-      // A thread with more links than one page continues from where the page ended.
       for (let at = 0; at <= THREAD_ISSUE_PAGE_SIZE; at++)
         accepted(await link(thread, key(101, 20 + at)), "forgeIssueLink");
       const firstPage = await fromThread(thread);
@@ -679,7 +658,6 @@ test("relinking an issue creates one thread link", { timeout: 30000 }, () =>
           cursor: firstPage.next,
         }),
       ).toBe("cursorExpired");
-      // When the account cannot be used, the stored links are still returned.
       f.bindings.set(a, { unavailable: "notLoggedIn" });
       const offline = await fromThread(other);
       expect(offline.links.map((entry) => [entry.link.title, entry.current])).toEqual([

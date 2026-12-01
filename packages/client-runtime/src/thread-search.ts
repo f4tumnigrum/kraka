@@ -19,7 +19,6 @@ import * as v from "valibot";
 import { scopeKey, type ThreadCache } from "./thread-pass";
 
 const prefix = "kraka-hit:";
-/** A saved hit names its source item. It belongs to no search session and does not expire. */
 export function formatSearchLocator(locator: SearchLocator) {
   return prefix + encodeURIComponent(canonicalJson(v.parse(SearchLocatorSchema, locator)));
 }
@@ -67,10 +66,6 @@ function hitKey(hit: SearchHit) {
         : [hit.environmentId, hit.threadId, hit.field],
   );
 }
-/**
- * Tracks one query across the environments it was sent to. Each environment keeps its own snapshot,
- * continuation and coverage. The whole query is complete only when every one of them is.
- */
 export class SearchProgress {
   private readonly states = new Map<EnvironmentId, EnvironmentSearch>();
   private readonly found = new Map<EnvironmentId, Map<string, SearchHit>>();
@@ -82,12 +77,10 @@ export class SearchProgress {
     if (!state) throw Error("Search was not requested from this environment");
     return state;
   }
-  /** A fresh query for this environment. Results from its old snapshot are dropped. */
   restart(environmentId: EnvironmentId) {
     this.states.set(environmentId, { status: "pending", checked: 0 });
     this.found.set(environmentId, new Map());
   }
-  /** Installs a page. A page from another snapshot than the one in progress is refused. */
   page(environmentId: EnvironmentId, page: SearchPage) {
     const state = this.state(environmentId);
     const snapshot = "snapshot" in state ? state.snapshot : null;
@@ -114,7 +107,6 @@ export class SearchProgress {
         : { status: "partial", snapshot: page.snapshot, next: page.next, checked },
     );
   }
-  /** The route is gone. What was read stays, and the remaining range stays unexamined. */
   disconnected(environmentId: EnvironmentId) {
     const state = this.state(environmentId);
     if (state.status === "complete" || state.status === "expired") return;
@@ -125,20 +117,17 @@ export class SearchProgress {
       checked: state.checked,
     });
   }
-  /** The environment no longer serves this snapshot. Only an explicit restart reads it again. */
   expired(environmentId: EnvironmentId) {
     this.states.set(environmentId, {
       status: "expired",
       checked: this.state(environmentId).checked,
     });
   }
-  /** What to send next to this environment, or null when it has nothing left to read. */
   continuation(environmentId: EnvironmentId): { continuation: string | null } | null {
     const state = this.state(environmentId);
     if (state.status === "complete" || state.status === "expired") return null;
     return { continuation: "next" in state ? state.next : null };
   }
-  /** The route is back. A read in progress resumes from its saved continuation. */
   reconnected(environmentId: EnvironmentId) {
     const state = this.state(environmentId);
     if (state.status !== "disconnected") return;
@@ -157,7 +146,6 @@ export class SearchProgress {
   environments() {
     return [...this.states].map(([environmentId, state]) => ({ environmentId, ...state }));
   }
-  /** Results in one order: match quality, then environment, then thread. */
   hits(): SearchHit[] {
     const order = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
     return [...this.found.values()]
@@ -172,7 +160,6 @@ export class SearchProgress {
   }
 }
 
-/** The cached copy of a located item. It is verified only by a page or window installed at this head. */
 export function cachedSearchItem(
   cache: ThreadCache,
   locator: SearchLocator,
@@ -198,10 +185,6 @@ export function cachedSearchItem(
   return { row, verified };
 }
 
-/**
- * Resolves a saved hit on a current thread connection. The environment finds the source again and
- * names a fresh history page; installing that page verifies the item at the current head.
- */
 export async function reopenSearchHit(
   client: {
     rpc(method: "thread.locateHit", payload: { locator: SearchLocator }): Promise<CommandReceipt>;

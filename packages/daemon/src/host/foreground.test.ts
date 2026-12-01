@@ -24,7 +24,6 @@ const limit = 60_000;
 const entry = join(import.meta.dir, "../index.ts");
 const hour = 3_600_000;
 
-/** Starts the foreground host the way the desktop does, waits until it is ready, and stops it. */
 async function runForegroundOnce(stateDirectory: string) {
   const child = Bun.spawn(
     [process.execPath, entry, "desktop-start", "--state-dir", stateDirectory],
@@ -45,7 +44,6 @@ async function runForegroundOnce(stateDirectory: string) {
       if (done) throw Error(`The foreground host ended before it was ready: ${await errors}`);
       printed += decoder.decode(value, { stream: true });
     }
-    // The desktop stops the host it owns with this line.
     child.stdin.write("stop-owned\n");
     await child.stdin.end();
     expect(await child.exited).toBe(0);
@@ -57,9 +55,6 @@ async function runForegroundOnce(stateDirectory: string) {
   }
 }
 
-// The foreground host serves the product's three modes. A writer that starts must put its
-// attachment store in order: expire what ran out while it was down, finish an upload whose bytes
-// had all arrived, and remove files no row accounts for.
 test(
   "a foreground host recovers and sweeps attachments when it starts",
   async () => {
@@ -88,17 +83,14 @@ test(
         if (!row?.tempName) throw Error("Missing upload row");
         return join(directory, "attachments", id, row.tempName);
       };
-      // An upload that ran out an hour before the writer went down.
       const stale = crypto.randomUUID();
       const stalePath = upload(stale, Date.now() - 2 * hour);
-      // An upload whose four bytes all arrived, with the writer gone before it was completed.
       const arrived = crypto.randomUUID();
       const arrivedPath = upload(arrived, Date.now());
       writeFileSync(arrivedPath, "data");
       store.db.run("UPDATE attachments SET data=json_set(data,'$.offsetBytes',4) WHERE id=?", [
         arrived,
       ]);
-      // A file that no upload accounts for.
       const orphan = join(directory, "attachments", crypto.randomUUID());
       mkdirSync(orphan);
       writeFileSync(join(orphan, "left.tmp"), "x");

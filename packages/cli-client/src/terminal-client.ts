@@ -123,7 +123,6 @@ export async function terminalClient(
       generation: open.generation,
       subscriptionId,
     };
-    // Another local command reaches this connection, which is the one that holds the viewer and any lease.
     const release = await ownDetach(subscriptionId, detach, (body) =>
       body.kind === "control"
         ? socket.request("terminal.control", viewer, body.commandId)

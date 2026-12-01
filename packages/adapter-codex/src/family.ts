@@ -49,9 +49,6 @@ export const codexFamily: ExecutorFamily = {
               },
             }
           : {}),
-        // The identity a saved session resumes under: who runs it and where its history lives.
-        // The configuration version is left out, so saving the instance again (a new name,
-        // model or permission ceiling) leaves its threads resumable.
         bindingContext: canonicalJson({
           instance: reg.instanceId,
           credential: reg.credential,
@@ -98,7 +95,6 @@ export const codexFamily: ExecutorFamily = {
                     enforcement: "native",
                   };
                 if (p.kind !== "toolActivity") return null;
-                // Only a command has this shape. Other tool items are kept as activity records.
                 const callId = p.callId;
                 if (p.phase === "started") {
                   const input = v.safeParse(v.object({ command: v.string() }), p.input);

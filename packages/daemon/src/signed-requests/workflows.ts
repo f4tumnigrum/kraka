@@ -1,7 +1,6 @@
 import type { CommandReceipt } from "@kraka/protocol";
 import type { Handler, RequestContext } from "./context";
 
-/** An accepted reply carries activity records, so it leaves as a logical reply the thread still allows. */
 function send(c: RequestContext, receipt: CommandReceipt, allowed: () => boolean) {
   if (!c.active()) return;
   const scope = c.visibility();
@@ -17,7 +16,6 @@ export const stopWorkflow: Handler<"thread.stopWorkflow"> = (m, c) => {
   send(c, receipt, () => c.allows(m.payload.threadId, "thread.view"));
 };
 
-/** Answers at once, or at the first committed revision after the one the caller already holds. */
 export const readWorkflows: Handler<"thread.readWorkflows"> = (m, c) => {
   const { threadId, attemptId, afterRevision, waitMs } = m.payload,
     target = { kind: "thread" as const, threadId };

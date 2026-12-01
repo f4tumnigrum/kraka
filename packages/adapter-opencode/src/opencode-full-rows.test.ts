@@ -58,7 +58,6 @@ async function deliver(s: Session, text = "Print seed and confirm the label.") {
   expect(written).toMatchObject({ kind: "ok", value: { kind: "written" } });
   return { deliveryId, itemId: nativeItem(deliveryId) };
 }
-/** Persists the record that names an execution and its user item, then emits the event. */
 async function execution(
   s: Session,
   kind: "started" | "succeeded" | "interrupted" | "failed",
@@ -113,7 +112,6 @@ test("All 46 rows carry a native route, a stated loss or a reason", async () => 
   const external = await site.probe();
   expect(Object.keys(external.declaration.matrix)).toEqual([...CAPABILITY_IDS]);
   expect(CAPABILITY_IDS).toHaveLength(46);
-  // An external service keeps its owner's configuration, environment and feature flags.
   expect(Object.keys(unsupported(external)).sort()).toEqual([
     "configureEnvironment",
     "declareTerms",
@@ -143,7 +141,6 @@ test("All 46 rows carry a native route, a stated loss or a reason", async () => 
   expect(external.quotaAccount).toMatch(/^workspace:[0-9a-f]{16}$/);
   await site.close();
 
-  // A service the environment starts, with its own configuration root and the todo flag.
   site = await openOpenCodeSite({
     owned: true,
     configurationRoot: true,
@@ -153,7 +150,6 @@ test("All 46 rows carry a native route, a stated loss or a reason", async () => 
   expect(Object.keys(unsupported(owned))).toEqual(["declareTerms"]);
   await site.close();
 
-  // An older 2.x service keeps the basic turn and names the version for every other row.
   site = await openOpenCodeSite({ version: "2.1.0", variables: seeded });
   const narrowed = await site.probe();
   const native = Object.entries(narrowed.declaration.matrix).flatMap(([id, support]) =>
@@ -233,7 +229,6 @@ test("Reasoning, tools, the plan, usage, file changes, child work and the end re
     ["ended", null, [{ type: "text", text: "seed" }]],
   ]);
 
-  // A plan exists only as the metadata of a successful todowrite result.
   await peer.emit("session.tool.success", session, {
     assistantMessageID: "msg_reply",
     id: "sample-call-todo",
@@ -251,7 +246,6 @@ test("Reasoning, tools, the plan, usage, file changes, child work and the end re
     { id: "2", text: "Print it", state: "active" },
     { id: "2", text: "Confirm", state: "pending" },
   ]);
-  // A subagent's own session is named by the tool that started it.
   await peer.emit("session.tool.success", session, {
     assistantMessageID: "msg_reply",
     id: "sample-call-subagent",
@@ -324,7 +318,6 @@ test("Reasoning, tools, the plan, usage, file changes, child work and the end re
       nativeReason: "provider.quota",
     },
   });
-  // Each upstream error keeps its own class.
   const kinds = (type: string) => classifyFailure({ type, message: "m", retryAfterMs: 500 });
   expect(kinds("provider.auth")).toMatchObject({ kind: "authentication" });
   expect(kinds("provider.rate-limit")).toEqual({
@@ -335,7 +328,6 @@ test("Reasoning, tools, the plan, usage, file changes, child work and the end re
   expect(kinds("protocol")).toEqual({ kind: "protocolError", message: "m" });
   expect(kinds("something.new")).toEqual({ kind: "unknown", message: "something.new: m" });
 
-  // Session totals come from the service's own record.
   const cost = await s.invoke({
     kind: "service",
     capability: "reportCost",
@@ -402,7 +394,6 @@ test("Images and files travel as stored bytes, and steering reads once", async (
       },
       carriers,
     });
-  // Bytes that no longer match the digest recorded at upload are not sent.
   expect(await send("submitFileInput", [{ ...file, digest: image.digest }])).toMatchObject({
     kind: "rejected",
     reason: "invalidState",
@@ -459,7 +450,6 @@ test("Images and files travel as stored bytes, and steering reads once", async (
     { id: nativeItem(inserted.deliveryId), delivery: "steer", payload: { files: [{}] } },
     { id: nativeItem(queued.deliveryId), delivery: "queue" },
   ]);
-  // Only the inbox event that names the item proves it was read. A replay proves nothing more.
   const read = await peer.emit("session.inbox.delivered", session, {
     inboxID: nativeItem(inserted.deliveryId),
   });
@@ -472,7 +462,6 @@ test("Images and files travel as stored bytes, and steering reads once", async (
   );
   expect(s.payloads().filter((p) => p.kind === "steerRead")).toHaveLength(1);
 
-  // Stop interrupts only an execution this attempt was proved to own.
   const stop = () =>
     s.invoke({
       kind: "stop",
@@ -514,7 +503,6 @@ test("Approvals and forms are answered once, and a live request survives a recon
     );
   };
   const answer = (requestId: string, reply: object) => {
-    // Each answer has an attempt and delivery of its own, as the todo ledger issues them.
     const deliveryId = fresh.delivery(),
       attemptId = fresh.attempt();
     return s.invoke({
@@ -554,7 +542,6 @@ test("Approvals and forms are answered once, and a live request survives a recon
     },
     approval: { permission: "term.input" },
   });
-  // A choice the request never offered is refused before anything is written.
   expect(await answer("per_once", choice("always", "allow", "project"))).toMatchObject({
     kind: "rejected",
     reason: "unsupported",
@@ -565,13 +552,11 @@ test("Approvals and forms are answered once, and a live request survives a recon
     sessionId: session,
     requestId: "per_once" as NativeRequestId,
   });
-  // The same request cannot be answered twice.
   expect(await answer("per_once", choice("once", "allow", "once"))).toMatchObject({
     kind: "rejected",
     reason: "requestExpired",
   });
 
-  // This session only: the exact resource becomes a session rule, then this request is allowed once.
   await ask("per_session", { action: "edit", resources: ["label.txt"] });
   expect(await answer("per_session", choice("session", "allow", "session"))).toMatchObject({
     kind: "ok",
@@ -583,7 +568,6 @@ test("Approvals and forms are answered once, and a live request survives a recon
     { action: "edit", resource: "*", effect: "ask" },
     { action: "external_directory", resource: "*", effect: "ask" },
   ]);
-  // A project grant exists only when the request carries patterns to save.
   expect((await ask("per_always", { save: ["printf *"] })).body).toMatchObject({
     choices: [
       { key: "once" },
@@ -672,7 +656,6 @@ test("Approvals and forms are answered once, and a live request survives a recon
     },
   ]);
 
-  // Two requests are open when the stream ends. One is answered elsewhere meanwhile.
   await ask("per_kept", {});
   await ask("per_gone", {});
   const attached = site.control.journal.items.length;
@@ -710,7 +693,6 @@ test("A request still waiting in the service is restored by its native ID after 
   await peer.set({ permission: { ...request, sessionID: session } });
   await peer.emit("permission.asked", session, request);
   await first.kind("requestOpened");
-  // The environment goes away. The service and its waiting request stay.
   await first.close("restart");
   const again = await site.open(probe, session, { attemptId: first.attemptId }, 1);
   expect(again.session.epoch).toBe(2);
@@ -721,7 +703,6 @@ test("A request still waiting in the service is restored by its native ID after 
     target: root("root-A"),
     deliveryId: input.deliveryId,
   });
-  // The execution has no persisted end, so nothing ends the round.
   expect<unknown>(history).toEqual({
     kind: "ok",
     value: { kind: "history", rows: [], next: null },
@@ -805,7 +786,6 @@ test("A fork copies history before an exclusive boundary, and a rewind leaves fi
       deliveryId: fresh.delivery(),
       target: target === null ? null : root(target),
     });
-  // A running session is not forked.
   await peer.set({ active: { sessionID: session, value: true } });
   expect(await fork("root-2")).toMatchObject({ kind: "rejected", reason: "invalidState" });
   await peer.set({ active: { sessionID: session, value: false } });
@@ -818,7 +798,6 @@ test("A fork copies history before an exclusive boundary, and a rewind leaves fi
     ((await peer.state()).messages[id] ?? []).flatMap((row) =>
       row.type === "user" ? [row.id] : [],
     );
-  // The selected round is included: the boundary is the first user item after it.
   expect(await users(child)).toEqual(items.slice(0, 2));
   const whole = await fork("root-3");
   if (whole.kind !== "ok" || whole.value.kind !== "nativeBinding") throw Error("No fork");
@@ -845,11 +824,9 @@ test("A fork copies history before an exclusive boundary, and a rewind leaves fi
   expect(writes["revert.stage:" + session]).toBe(1);
   expect(writes["revert.stage.files=false:" + session]).toBe(1);
   expect(writes["revert.commit:" + session]).toBe(1);
-  // Reading the result again, or asking again, writes nothing more.
   expect<unknown>(await rewind(1, true)).toMatchObject({ value: { outcome: "succeeded" } });
   expect<unknown>(await rewind(1)).toMatchObject({ value: { outcome: "succeeded" } });
   expect((await peer.state()).writes["revert.stage:" + session]).toBe(1);
-  // The copies made before the rewind keep their history.
   expect(await users(child)).toEqual(items.slice(0, 2));
 }, 60_000);
 
@@ -876,7 +853,6 @@ test("The instance reads its account, models, quota and sessions, and signs in",
     deliveryId,
     request: { kind: "checkAuthentication" },
   });
-  // The credential list can carry the secret. Only the label and integration leave the adapter.
   expect(auth).toMatchObject({
     kind: "ok",
     value: { result: { status: { state: "yes" }, account: "sample:sample" } },
@@ -920,12 +896,10 @@ test("The instance reads its account, models, quota and sessions, and signs in",
       { id: "weekly", durationMinutes: 10080, used: 25, remaining: 75, resetAt: null },
     ],
   });
-  // Each reset is stated as milliseconds from the reading.
   const reset = quota.value.result.windows[0]?.resetAt ?? 0;
   expect(reset).toBeGreaterThanOrEqual(before + 60_000);
   expect(reset).toBeLessThanOrEqual(Date.now() + 60_000);
 
-  // The selected model and variant are written before the session's first prompt.
   const s = await site.open(probe),
     session = s.nativeSessionId;
   await deliver(s);
@@ -948,7 +922,6 @@ test("The instance reads its account, models, quota and sessions, and signs in",
       result: { model: { id: "model-a", options: {} }, effectiveAt: "nextTurn" },
     },
   });
-  // A refused change keeps the value the service last confirmed.
   expect(await change({ id: "model-z", options: {} })).toMatchObject({
     kind: "rejected",
     reason: "operationRejected",
@@ -1023,7 +996,6 @@ test("The instance reads its account, models, quota and sessions, and signs in",
     ["assistant", "Amber."],
   ]);
 
-  // Sign-in: the page goes to the caller, and the attempt is polled until the service settles it.
   const completed = Promise.withResolvers<[string, boolean]>();
   const controller = new AbortController();
   const tracked: Promise<void>[] = [];
@@ -1100,7 +1072,6 @@ test("A provided tool is called through a signed connection of this attempt", as
   const keys = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
   const signer = { kind: "executor", principalId: "executor-principal", keyId: "executor-key" };
   const requests: Record<string, unknown>[] = [];
-  // Stands in for the environment's tool listener: a greeting, then one receipt per signed request.
   const listener = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
@@ -1158,7 +1129,6 @@ test("A provided tool is called through a signed connection of this attempt", as
         tools: ["inspectCheckout", "sendInput"].map((name) => ({ name, configuration })),
       },
     });
-    // Registration and connection are reported apart.
     expect<unknown>(provided).toEqual({
       kind: "ok",
       value: {
@@ -1190,7 +1160,6 @@ test("A provided tool is called through a signed connection of this attempt", as
       "inspectCheckout",
       "sendInput",
     ]);
-    // The receipt is the listener's own answer to a request signed with this attempt's key.
     expect(called.called.result).toEqual({
       structuredContent: { kind: "rejected", commandId, failure: { kind: "notFound" } },
       isError: true,
@@ -1207,7 +1176,6 @@ test("A provided tool is called through a signed connection of this attempt", as
         payload: { threadId: "thread" },
       },
     ]);
-    // A tool that was not provided, or a caller without the registered token, gets nothing.
     const unknown = await peer.control("mcp-call", {
       server: "kraka",
       name: "launchChildren",

@@ -15,7 +15,6 @@ import { TimelineItemSchema } from "./timeline";
 const name = v.pipe(v.string(), v.minLength(1));
 const count = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 const token = v.pipe(v.string(), v.minLength(1), v.maxLength(4096));
-/** Search text is matched literally after case folding. It holds at least one visible character. */
 const text = v.pipe(v.string(), v.regex(/\S/), v.maxLength(512));
 
 export const SearchQuerySchema = v.variant("kind", [
@@ -26,10 +25,6 @@ export const SearchRequestSchema = v.strictObject({
   query: SearchQuerySchema,
   continuation: v.nullable(token),
 });
-/**
- * The durable address of one timeline item. The source thread owns the item; the viewing thread is
- * the one whose history showed it. The anchor only helps a reader open the surrounding page.
- */
 export const SearchLocatorSchema = v.strictObject({
   environmentId: EnvironmentIdSchema,
   viewingThreadId: ThreadIdSchema,
@@ -67,7 +62,6 @@ export const SearchHitSchema = v.variant("kind", [
     locator: SearchLocatorSchema,
   }),
 ]);
-/** The committed position a query reads at. Later commits do not enter its pages. */
 export const SearchSnapshotSchema = v.strictObject({
   environmentId: EnvironmentIdSchema,
   databaseGeneration: name,
@@ -75,7 +69,6 @@ export const SearchSnapshotSchema = v.strictObject({
   through: SyncPositionSchema,
   startedAt: count,
 });
-/** A page is complete only when nothing in the authorized snapshot is left unexamined. */
 export const SearchPageSchema = v.strictObject({
   snapshot: SearchSnapshotSchema,
   hits: v.array(SearchHitSchema),
@@ -98,7 +91,6 @@ export const ThreadPlanSchema = v.strictObject({
   version: ObjectVersionSchema,
 });
 export const SearchLocateRequestSchema = v.strictObject({ locator: SearchLocatorSchema });
-/** A plan is no timeline item variant, so the located source carries its own verified text. */
 export const SearchLocationSchema = v.variant("kind", [
   v.strictObject({
     kind: v.literal("located"),

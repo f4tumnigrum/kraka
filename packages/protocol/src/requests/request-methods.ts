@@ -21,7 +21,6 @@ import { todoMethods } from "./todo-requests";
 import { workspaceMethods } from "./workspace-requests";
 import { worktreeMethods } from "./worktree-requests";
 
-/** Every domain's table, merged. A method is defined in its domain file, never here. */
 export const REQUEST_METHODS = {
   ...accessMethods,
   ...appMethods,
@@ -45,7 +44,6 @@ export const REQUEST_METHODS = {
   ...worktreeMethods,
 } as const satisfies Readonly<Record<string, RequestMethodDefinition>>;
 
-/** Resolve the target and every required permission through the business method, inside the active attempt. */
 export const EXECUTOR_TOOL_METHODS = {
   listBranches: REQUEST_METHODS.listBranches,
   inspectCheckout: REQUEST_METHODS.inspectCheckout,
@@ -84,7 +82,6 @@ export const SignedRequestSchema = v.variant(
   Object.values(REQUEST_METHODS).map((definition) => definition.schema),
 );
 
-/** Each method's request under the method's name, and the union of them all. */
 export const requestSchemas = {
   SignedRequest: SignedRequestSchema,
   ...Object.fromEntries(

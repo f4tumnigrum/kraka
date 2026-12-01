@@ -17,10 +17,6 @@ import { localOwnerState } from "../../testing/local-writer";
 import { startForeground as startService } from "./foreground";
 import { startWriter } from "./writer-host";
 
-// What the two hosts do while they start: the order of their steps, what a second start on a held
-// directory gets, and what a start that fails halfway leaves behind. Recorded before the two
-// starts share their first steps.
-
 const limit = 60_000;
 const entry = join(import.meta.dir, "../index.ts");
 const posix = process.platform !== "win32";
@@ -28,7 +24,6 @@ const stateFiles = (directory: string) => readdirSync(directory).sort();
 const privateDirectory = () => realpathSync.native(mkdtempSync(join(tmpdir(), "kraka-startup-")));
 const remove = (directory: string) => rmSync(directory, { recursive: true, force: true });
 
-/** The names of the steps and of the details in the timing line a start prints, in order. */
 function timingNames(printed: string) {
   const line = printed.split("\n").find((text) => text.startsWith("Writer startup timing "));
   if (!line) throw Error(`No startup timing in: ${printed}`);
@@ -40,7 +35,6 @@ function timingNames(printed: string) {
     details: timing.details.map(([name]) => name),
   };
 }
-/** Starts a durable writer for a local owner and gives what it printed to the error stream. */
 async function startDurable(directory: string) {
   const errors = spyOn(console, "error").mockImplementation(() => {});
   try {
@@ -53,7 +47,6 @@ async function startDurable(directory: string) {
     errors.mockRestore();
   }
 }
-/** A foreground host started the way the desktop starts it. */
 function startForeground(directory: string) {
   const child = Bun.spawn([process.execPath, entry, "desktop-start", "--state-dir", directory], {
     stdin: "pipe",
@@ -69,7 +62,6 @@ function startForeground(directory: string) {
   const expired = setTimeout(() => child.kill(), limit - 10_000);
   return {
     errors,
-    /** Resolves once the host printed a record of this kind. Throws if it ends without one. */
     async printed(kind: string) {
       const record = `"kind":"${kind}"`;
       while (!printed.includes(record)) {
@@ -82,7 +74,6 @@ function startForeground(directory: string) {
       }
       return printed;
     },
-    /** Stops the host with the line the desktop sends, and gives its exit code. */
     async stop() {
       child.stdin.write("stop-owned\n");
       await child.stdin.end();
@@ -96,7 +87,6 @@ function startForeground(directory: string) {
     },
   };
 }
-/** Takes the writer lock of a directory nothing holds, and lets it go. Says what it got. */
 async function lockIsFree(directory: string) {
   const lock = await openWriter(
     directory,
@@ -255,8 +245,6 @@ test(
   limit,
 );
 
-// A directory where the access store keeps its write-ahead log. The access host refuses to open
-// beside it, and nothing before the access host looks at it.
 const unopenable = "access.sqlite-wal";
 
 test(
@@ -295,8 +283,6 @@ test(
   limit,
 );
 
-// A service checks its upgrade state with the lock held and the store not yet open. The check is
-// the only step of a service start that runs here without an installed service.
 test(
   "a service start that fails its upgrade check lets the lock go and makes no store",
   async () => {
@@ -353,11 +339,6 @@ test.skipIf(!posix)(
   limit,
 );
 
-/**
- * Leaves in the directory's store one stop that was sent to its executor an hour ago and has had
- * no answer: the state a writer finds when the one before it went down while a stop was waiting.
- * The stop names a round the store does not hold, so nothing but its own deadline can settle it.
- */
 async function leaveWaitingStop(directory: string) {
   const lock = await openWriter(
     directory,
@@ -416,7 +397,6 @@ test(
       const writer = await startWriter(directory, null);
       if (writer.kind !== "ready") throw Error(writer.kind);
       try {
-        // The deadline is a timer of the writer, so the record follows the start by a turn.
         while (readStop(directory, stop)?.disposition === "pending") await Bun.sleep(10);
       } finally {
         await writer.close();

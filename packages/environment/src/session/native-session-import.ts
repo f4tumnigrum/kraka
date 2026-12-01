@@ -48,23 +48,19 @@ import { projectDirectory } from "../project/project-registration";
 type ImportPayload = Extract<SignedRequest, { method: "executor.importNativeSession" }>["payload"];
 type ListPayload = Extract<SignedRequest, { method: "executor.listNativeSessions" }>["payload"];
 
-/** The current, verified facts of one executor instance in one project directory. */
 export type NativeHistoryInstance = {
   family: AdapterFamily;
   instanceId: ExecutorInstanceId;
   displayName: string;
   enabled: boolean;
-  /** The project's actual directory this instance was probed in. */
   directory: string;
   history: CapabilitySupport;
   resume: CapabilitySupport;
   readiness: ExecutorRefreshed["readiness"];
   permission: InstancePermission;
   model: SessionSetup["model"] | null;
-  /** The identity a later continuation must still match. Null when the family verifies none. */
   identity: { account: string; continuationKey: string } | null;
   startable(requestedMode: PermissionMode | undefined): "yes" | "notReady" | "modeOverCeiling";
-  /** False once the registration, probe or authorization this value was read under has changed. */
   current(): boolean;
   discover(request: {
     cursor: string | null;
@@ -78,14 +74,12 @@ export interface NativeHistoryHost {
     instanceId: ExecutorInstanceId,
   ): Promise<NativeHistoryInstance | null>;
 }
-/** Tests hold both writers here before either opens its write transaction. */
 export type NativeImportHooks = {
   beforeSourceInsert: ((key: string, commandId: CommandId) => Promise<void> | void) | null;
   committed: ((key: string, threadId: ThreadId, version: ObjectVersion) => void) | null;
 };
 export type ImportResult = {
   receipt: CommandReceipt;
-  /** Present when this call or an earlier one committed the source mapping. */
   imported: NativeSessionImported | null;
 };
 export type NativeImportBounds = {
@@ -118,7 +112,6 @@ function actualPath(path: string) {
     return null;
   }
 }
-/** A history source that names a file or directory is compared by its physical location. */
 function physicalSource(value: string) {
   return actualPath(value) ?? value;
 }
@@ -133,7 +126,6 @@ export function nativeSourceKey(source: NativeSessionSource) {
     ]),
   );
 }
-/** Resolve aliases against the actual project directory and history source. */
 export function canonicalNativeSource(
   source: NativeSessionSource,
   projectDirectory: string,
@@ -237,7 +229,6 @@ export class NativeSessionImports {
     };
   }
 
-  /** One call is one scan. It pages the native source until a bound, the end or a repeated cursor. */
   async listNativeSessions({
     principal,
     commandId,
@@ -273,9 +264,7 @@ export class NativeSessionImports {
       let decoded: unknown = null;
       try {
         decoded = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
-      } catch {
-        /* A cursor this environment did not issue is expired. */
-      }
+      } catch {}
       const parsed = v.safeParse(cursorSchema, decoded);
       if (!parsed.success || parsed.output.scope !== scope)
         return { kind: "rejected", commandId, failure: { kind: "cursorExpired" } };
@@ -329,7 +318,6 @@ export class NativeSessionImports {
       offset = 0;
       if (value.next === null)
         return listed({ kind: "available", sessions, coverage: "complete", skipped, next: null });
-      // A source that hands back a cursor it already issued can never finish.
       if (seen.has(value.next))
         return listed({ kind: "available", sessions, coverage: "partial", skipped, next: null });
       seen.add(value.next);
@@ -376,7 +364,6 @@ export class NativeSessionImports {
           continue;
         }
         ids.add(message.id);
-        // A client cannot install a row larger than one subscription page, so such text stays in the native source.
         if (Buffer.byteLength(JSON.stringify(message.text)) > this.bounds.bytesPerMessage) {
           omitted++;
           continue;
@@ -534,7 +521,6 @@ export class NativeSessionImports {
         store.db.run("INSERT INTO threads VALUES(?,?)", [threadId, JSON.stringify(thread)]);
         store.sync.record([{ objectType: "thread", value: thread }]);
       }
-      // The identity of a thread never moves to another source: the key is unique and so is the thread.
       let imported = 0,
         position =
           store.db
@@ -571,7 +557,6 @@ export class NativeSessionImports {
           version: "1",
         });
         store.db.run("INSERT INTO messages VALUES(?,?)", [messageId, JSON.stringify(message)]);
-        // One journal position per message keeps the thread in the native order.
         store.sync.record([{ objectType: "message", value: message }]);
       }
       if (existing && imported)
@@ -588,7 +573,6 @@ export class NativeSessionImports {
         "INSERT INTO native_imports(key,thread,data) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET data=excluded.data",
         [key, threadId, JSON.stringify(mapping)],
       );
-      // A read-only import keeps its source mapping without a resumable identity.
       if (!existing && inst.identity && inst.model && inst.identity.account === canonical.account)
         saveImportedSessionSource(store, threadId, {
           family: inst.family,

@@ -216,7 +216,6 @@ type Membership = {
   members: Record<string, ObjectKey>;
   rollbacks?: Record<string, import("@kraka/protocol").RollbackProgress>;
   publications?: Record<string, import("@kraka/protocol").ForgeProgress>;
-  /** The latest view of each managed checkout this thread is bound to, by worktree ID. */
   worktrees?: Record<string, import("@kraka/protocol").WorktreeView>;
   listRows?: Record<string, ThreadSummary>;
   facts?: Record<string, AttentionFacts>;
@@ -246,7 +245,6 @@ export function scopeKey(head: SyncCursor) {
   return canonicalJson(head.scope);
 }
 export interface ThreadCacheStore {
-  // The host holds one transaction or exclusive namespace lease from reading the value through commit.
   transact<T>(edit: (current: ThreadCache) => { next: ThreadCache; result: T }): Promise<T>;
 }
 export function acceptedInput(

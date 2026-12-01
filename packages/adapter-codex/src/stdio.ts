@@ -114,7 +114,6 @@ export class CodexConnection {
       this.pending.delete(id);
     }
   }
-  /** Experimental methods and fields are off unless the host opts in here. */
   async initialize(experimental = false) {
     const r = object(
       await this.request(

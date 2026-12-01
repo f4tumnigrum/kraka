@@ -1,6 +1,5 @@
 import type { ThreadLifecycle, ThreadChange } from "@kraka/protocol";
 
-/** The caller has already checked idle time or PR evidence and other blockers at this row version. */
 export function settleThread(
   current: ThreadLifecycle,
   reason: "idle" | "merged" | "closed" | "manual",
@@ -14,7 +13,6 @@ export function settleThread(
   return { ...current, state: { kind: "settled", reason, at } };
 }
 
-/** Version and snooze blockers are resolved against the same thread row the writer will conditionally replace. */
 export function changeThreadLifecycle(
   current: ThreadLifecycle,
   change: ThreadChange,

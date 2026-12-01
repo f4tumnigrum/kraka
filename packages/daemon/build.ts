@@ -2,7 +2,6 @@ import { join } from "node:path";
 import { browserAssets } from "./src/connection/browser-listener";
 import manifest from "./package.json";
 
-/** The version of the daemon package, which a release is built and named with. */
 export const daemonVersion: string = manifest.version;
 
 export async function compileDaemon(

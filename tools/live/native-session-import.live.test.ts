@@ -70,7 +70,6 @@ test("1. Four history sources in the selected project (J-1.1)", async () => {
         { projectId: f.projectId, instanceId: instance.id, cursor: null },
         "nativeSessionsListed",
       );
-      // The selections are read back from the receipt.
       expect(listed).toMatchObject({
         projectId: f.projectId,
         directory: f.history.selected,
@@ -79,7 +78,6 @@ test("1. Four history sources in the selected project (J-1.1)", async () => {
         family,
       });
       if (listed.listing.kind !== "available") throw Error(listed.listing.reason);
-      // The other project's record never reaches this listing.
       expect(listed.listing.sessions.map((s) => String(s.source.nativeSessionId))).toEqual([
         selected.id,
       ]);
@@ -90,7 +88,6 @@ test("1. Four history sources in the selected project (J-1.1)", async () => {
       expect(row.source.directory).toBe(f.history.selected);
       const first = selected.messages[0]?.at,
         last = selected.messages.at(-1)?.at;
-      // ACP session info carries no creation time, and file-backed sources report their file time as the update.
       if (family !== "acp") expect(row.createdAt).toBe(first ?? null);
       if (family === "codex" || family === "acp") expect(row.updatedAt).toBe(last ?? null);
       const imported = await f.rpc(
@@ -106,7 +103,6 @@ test("1. Four history sources in the selected project (J-1.1)", async () => {
         history: { coverage: "complete", omitted: 0 },
         source: row.source,
       });
-      // Codex, Pi and the ACP peer that resumes declare a continuation identity. The other imports stay read-only.
       expect(imported.continuation.choice).toEqual(
         family === "codex" || family === "acp" || family === "pi"
           ? { kind: "nativeResume", nativeSessionId: row.source.nativeSessionId }
@@ -119,12 +115,10 @@ test("1. Four history sources in the selected project (J-1.1)", async () => {
         [selected] = seeds[family];
       if (!threadId) throw Error("Missing imported thread");
       const saved = readNativeImportForThread(f.store, threadId);
-      // Native rows keep their IDs, roles and dates. ACP replays carry no time, so none is invented.
       expect(saved?.messages.map((m) => [m.nativeId, m.role, m.at])).toEqual(
         selected.messages.map((m) => [m.id, m.role, family === "acp" ? null : m.at]),
       );
     }
-    // Where the family speaks RPC, the listing call names the selected directory.
     const codexLists = f.codexLedger().filter((row) => row.event === "thread/list");
     expect(codexLists.length).toBeGreaterThan(0);
     for (const row of codexLists) expect(row.cwd).toBe(f.history.selected);
@@ -134,7 +128,6 @@ test("1. Four history sources in the selected project (J-1.1)", async () => {
   } finally {
     final = await f.close();
   }
-  // Through peer EOF: no prompt, no new session and no byte of native history changed.
   expect(final.unchanged).toBe(true);
   const events = final.codex.map((row) => row.event);
   expect(events).not.toContain("turn/start");
@@ -175,7 +168,6 @@ test("2. Two imports, one thread (J-6.3)", async () => {
       payload(alias),
       command("import-alias"),
     );
-    // Both writers reach the barrier before either opens its transaction.
     await f.arrivals.until((a) => a.commandId === "import-canonical");
     await f.arrivals.until((a) => a.commandId === "import-alias");
     expect(new Set(f.arrivals.items.map((a) => a.key)).size).toBe(1);
@@ -207,7 +199,6 @@ test("2. Two imports, one thread (J-6.3)", async () => {
       }));
     expect(committed()).toEqual({ mappings: 1, provenance: 4, messages: 4, threads: 1 });
     await f.restart();
-    // The original command replays its receipt from the reopened store.
     expect(
       await f.receipt(
         0,
@@ -224,7 +215,6 @@ test("2. Two imports, one thread (J-6.3)", async () => {
       "nativeSessionsListed",
     );
     expect(relisted.listing).toMatchObject({ sessions: [{ threadId: first.threadId }] });
-    // Continue once. The preview offers native resume of the imported identity.
     const model = { id: "gpt-5.4", options: { effort: "medium" } };
     const { preview } = await f.rpc(
       0,
@@ -241,7 +231,6 @@ test("2. Two imports, one thread (J-6.3)", async () => {
     );
     if (preview.kind !== "resumeSession") throw Error(JSON.stringify(preview));
     expect(String(preview.nativeSessionId)).toBe(selected.id);
-    // Open that thread first, so the round's end arrives as a change.
     const replica = f.replica(0);
     await (await replica.client.open(first.threadId, null, true)).receipt;
     const rounds = () =>
@@ -268,7 +257,6 @@ test("2. Two imports, one thread (J-6.3)", async () => {
       { threadId: first.threadId, operationId: command("continue") },
       "sessionTransition",
     );
-    // The current binding names the instance, the native session and the new attempt.
     expect(transition).toMatchObject({
       kind: "resumeSession",
       priorBinding: null,
@@ -283,7 +271,6 @@ test("2. Two imports, one thread (J-6.3)", async () => {
     });
     expect(new SessionBindings(f.store, "").get(first.threadId)).toEqual(transition.currentBinding);
     expect(String(round.attempt.phase.root.sessionId)).toBe(selected.id);
-    // The peer saw one resume of that session and one prompt on it.
     const ledger = f.codexLedger();
     expect(
       ledger.filter((row) => row.event === "thread/resume").map((row) => row.threadId),
@@ -311,7 +298,6 @@ test("3. Unsupported history", async () => {
       { projectId: f.projectId, instanceId },
       "executorRefreshed",
     );
-    // Resume and history are separate capabilities with separate reasons.
     if (!refreshed.snapshot) throw Error("Missing ACP snapshot");
     const history = refreshed.snapshot.matrix.readHistory;
     expect(refreshed.snapshot.matrix.resumeSessionAfterProcessExit).toEqual({ kind: "native" });
@@ -328,7 +314,6 @@ test("3. Unsupported history", async () => {
       reason: "resumeOnly",
       detail: history.reason,
     });
-    // No record can be invented for a source that cannot be read.
     expect(
       await f.receipt(0, "executor.importNativeSession", {
         projectId: f.projectId,
@@ -358,7 +343,6 @@ test("3. Unsupported history", async () => {
 
 async function importFixtureSession(f: Awaited<ReturnType<typeof openFixtureImport>>) {
   const sources = await listing(f).list("alpha");
-  // The session seeded in another directory is not offered here.
   expect(sources.map((s) => String(s.nativeSessionId))).toEqual(["native-alpha", "native-second"]);
   const [source] = sources;
   if (!source) throw Error("Missing seeded session");
@@ -384,7 +368,6 @@ test("4. Explicit handoff (J-6.5)", async () => {
       kind: "nativeResume",
       nativeSessionId: source.nativeSessionId,
     });
-    // The matching identity resumes natively. That round is the addressable point a later transfer starts from.
     const resumed = await f.rpc(
       0,
       "thread.previewSession",
@@ -399,7 +382,6 @@ test("4. Explicit handoff (J-6.5)", async () => {
       "sessionTransitionPreview",
     );
     if (resumed.preview.kind !== "resumeSession") throw Error(JSON.stringify(resumed.preview));
-    // The thread is open before the switch, so the round's end arrives as a change.
     const replica = f.replica(0);
     await (await replica.client.open(threadId, null, true)).receipt;
     const rounds = () =>
@@ -427,7 +409,6 @@ test("4. Explicit handoff (J-6.5)", async () => {
       nativeSessionId: "native-alpha",
       epoch: 1,
     });
-    // Same-identity native resume becomes unavailable.
     await f.revise("alpha", { available: false });
     const choices = await f.rpc(
       0,
@@ -464,10 +445,8 @@ test("4. Explicit handoff (J-6.5)", async () => {
     );
     const preview = offer.preview;
     if (preview.kind !== "createWithHandoff") throw Error(JSON.stringify(preview));
-    // The offer is read while no target exists: the peer has created nothing and received nothing.
     expect(await f.ledger("beta")).toEqual([]);
     expect(preview.target).toMatchObject({ instanceId: "beta", account: "account-beta" });
-    // Both long replies cannot fit the history budget. The older one is left out and reported.
     expect(preview.history).toMatchObject({ coverage: "complete", omittedItems: 1 });
     expect(preview.entries.map((e) => [e.role, e.text])).toEqual([
       ["user", "Outline the migration"],
@@ -497,7 +476,6 @@ test("4. Explicit handoff (J-6.5)", async () => {
       currentBinding: { instanceId: "beta", epoch: 2, threadId },
     });
     expect(transition.currentBinding?.nativeSessionId).not.toBe(binding.nativeSessionId);
-    // The original thread and its source history stay readable.
     expect(readNativeImportForThread(f.store, threadId)?.messages).toHaveLength(4);
     expect((await listing(f).list("beta")).map((s) => String(s.nativeSessionId))).toEqual([
       "native-alpha",
@@ -513,7 +491,6 @@ test("4. Explicit handoff (J-6.5)", async () => {
       }),
       beta.find((e) => e.kind === "invoke"),
     );
-    // The first input of the fresh session holds exactly the permitted ordered text.
     expect(injected.cmd.request.entries).toEqual(preview.entries);
     expect(injected.cmd).toMatchObject({
       deliveryId: transition.deliveryId,
@@ -524,7 +501,6 @@ test("4. Explicit handoff (J-6.5)", async () => {
     final = await f.close();
   }
   expect(final.unchanged).toBe(true);
-  // Through EOF by command: one native resume and prompt on the source, one creation and prompt on the target.
   expect(final.alpha.map((e) => [e.kind, e.resume ?? null])).toEqual([
     ["open", "native-alpha"],
     ["subscribe", null],
@@ -573,13 +549,11 @@ test("5. Refused continuation (J-6.5)", async () => {
         )
       ).continuation.choice;
     expect(await preview()).toMatchObject({ kind: "resumeSession" });
-    // A disabled target.
     await f.revise("alpha", { live: true }, false);
     expect(await choice("disabled")).toEqual({ kind: "unavailable", reason: "targetDisabled" });
     expect(await preview()).toMatchObject({ kind: "reject", reason: "targetUnavailable" });
     await f.revise("alpha", { live: true });
     expect(await choice("enabled")).toMatchObject({ kind: "nativeResume" });
-    // A requested mode above the target's ceiling.
     const [, second] = await listing(f).list("alpha");
     if (!second) throw Error("Missing second seeded session");
     const over = await f.rpc(
@@ -593,7 +567,6 @@ test("5. Refused continuation (J-6.5)", async () => {
       target: { permission: { ceiling: "ask", selected: "ask" } },
       choice: { kind: "unavailable", reason: "modeOverCeiling" },
     });
-    // Another account prints the same native ID.
     await f.signIn("alpha", "account-other");
     expect(await choice("account")).toEqual({ kind: "unavailable", reason: "identityChanged" });
     expect(await preview()).toMatchObject({ kind: "reject", reason: "sourceUnavailable" });
@@ -601,7 +574,6 @@ test("5. Refused continuation (J-6.5)", async () => {
     if (!reprinted) throw Error("Missing reprinted session");
     expect(reprinted.nativeSessionId).toBe(source.nativeSessionId);
     expect(reprinted.account).toBe("account-other");
-    // Under the new account the same printed ID is a source of its own and needs a fresh decision.
     const fresh = await f.rpc(
       0,
       "executor.importNativeSession",
@@ -616,7 +588,6 @@ test("5. Refused continuation (J-6.5)", async () => {
   } finally {
     final = await f.close();
   }
-  // After EOF neither peer saw a resume, a new session or a prompt.
   expect(final.unchanged).toBe(true);
   expect(final.alpha).toEqual([]);
   expect(final.beta).toEqual([]);

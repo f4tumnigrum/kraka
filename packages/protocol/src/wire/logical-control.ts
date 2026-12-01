@@ -7,7 +7,6 @@ import { ControlMessageSchema, type ControlMessage, type TransportFrame } from "
 import { TRANSPORT_LIMITS } from "./transport-limits";
 import type { FlowPeer } from "./flow-peer";
 
-/** A signed request or its receipt can exceed a single control frame. */
 export function sendLogicalControl(
   peer: FlowPeer,
   request:

@@ -114,9 +114,6 @@ export function windowsService(spec: ServiceSpec, credentialFile?: string) {
       );
     },
     async start(restart: boolean) {
-      // SCM lets only administrators stop or start a service, and the service account is
-      // usually not one. A writer that asks for its own restart ends here instead: the
-      // dispatcher that SCM started stays up and launches the release that is now active.
       if (restart) {
         const record = await inspect();
         if (record.kind === "owned" && record.process === process.pid) process.exit(0);

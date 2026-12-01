@@ -288,7 +288,6 @@ const draft = v.strictObject({
       v.strictObject({
         kind: v.literal("inherit"),
         context: v.nullable(SettingCheckoutSchema),
-        /** With the context's verified generation, an isolated task starts from that checkout. */
         generation: v.optional(WorktreeGenerationSchema),
       }),
       v.strictObject({ kind: v.literal("shared") }),
@@ -335,7 +334,6 @@ export async function sendFirstTask(
         environmentId: v.parse(EnvironmentIdSchema, environment),
         projectId: v.parse(ProjectIdSchema, input.projectId),
       };
-      // Defaults are read at the checkout the task starts from, never at an arbitrary one.
       const checkout =
         input.checkout?.kind === "inherit"
           ? input.checkout.context
@@ -398,7 +396,6 @@ export async function sendFirstTask(
       : chosen?.kind === "isolated" && chosen.selection
         ? chosen.selection
         : null;
-  // The local command socket is served by this same build, so it always carries the request.
   const prepare =
     worktreeId === null
       ? null

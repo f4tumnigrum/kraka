@@ -96,7 +96,6 @@ async function fixture() {
   const objects = scriptedObjects();
   objects.commit(headA, { "a.ts": source, "gone.ts": "x\n" });
   objects.commit(headB, { "a.ts": source });
-  // The same bytes with the executable bit, and one changed file, at a third head.
   objects.trees.set(headC, [
     { path: "a.ts", mode: "100755", type: "blob", sha: blob(source).oid },
     { path: "gone.ts", mode: "100644", type: "blob", sha: blob("y\n").oid },
@@ -228,7 +227,6 @@ test(
     withFixture(async (f) => {
       const a = f.key(headA),
         b = f.key(headB);
-      // The reviewer saw A. The pull request moves to B before the click arrives.
       const script = f.pulls.pulls.get(7);
       if (!script) throw Error("Missing pull request");
       script.head = headB;
@@ -243,7 +241,6 @@ test(
       expect(read(await f.read(b))).toMatchObject({ version: "0", result: { kind: "unmarked" } });
       expect(f.rows().map((row) => row.head)).toEqual([headA]);
 
-      // A second device of the same owner sees the same row and clears it at version 1.
       const phone = f.device("phone");
       expect(read(await f.read(a, undefined, f.owner, phone))).toMatchObject({ version: "1" });
       const stale = await f.mark(a, "0", { kind: "unmarked" }, command(), phone);
@@ -251,14 +248,11 @@ test(
       const cleared = await f.mark(a, "1", { kind: "unmarked" }, command(), phone);
       expect(reading(cleared)).toMatchObject({ version: "2", result: { kind: "unmarked" } });
 
-      // The first device's original command only answers with its first receipt.
       expect(await f.mark(a, "0", marked(source), first)).toEqual(saved);
       expect(read(await f.read(a))).toMatchObject({ version: "2", result: { kind: "unmarked" } });
-      // The same ID under another head, version or value is a different command.
       expect(failure(await f.mark(b, "0", marked(source), first))).toBe("idConflict");
       expect(failure(await f.mark(a, "2", marked(source), first))).toBe("idConflict");
       expect(failure(await f.mark(a, "0", { kind: "unmarked" }, first))).toBe("idConflict");
-      // A new head starts its own count.
       expect(reading(await f.mark(b, "0", marked(source)))).toMatchObject({
         file: b,
         version: "1",
@@ -269,7 +263,6 @@ test(
         ["owner", headB],
       ]);
 
-      // Another owner and another account each have their own rows.
       const other = v.parse(PrincipalIdSchema, "other");
       expect(read(await f.read(b, undefined, other, f.device("other")))).toMatchObject({
         principalId: other,
@@ -302,21 +295,18 @@ test(
       await f.mark(a, "0", marked(source));
       await f.mark(gone, "0", { kind: "marked", value: blob("x\n") });
       const before = f.rows();
-      // Equal bytes and mode at another head.
       expect(read(await f.read(a, headB))).toMatchObject({
         file: a,
         version: "1",
         comparedHeadOid: headB,
         result: { kind: "equal", before: blob(source), now: blob(source) },
       });
-      // The same blob with another mode is a change.
       expect(read(await f.read(a, headC)).result).toEqual({
         kind: "changed",
         before: blob(source),
         now: blob(source, "100755"),
       });
       expect(read(await f.read(gone, headC)).result).toMatchObject({ kind: "changed" });
-      // A proven deletion is a change. A head the platform cannot show is no answer.
       expect(read(await f.read(gone, headB)).result).toEqual({
         kind: "changed",
         before: blob("x\n"),
@@ -331,7 +321,6 @@ test(
         now: { kind: "deleted" },
       });
       expect(read(await f.read(deleted, unread)).result).toEqual({ kind: "noAnswer" });
-      // The head being compared has no mark of its own, and comparing saved nothing.
       expect(read(await f.read(f.key(headC))).result).toEqual({ kind: "unmarked" });
       expect(f.rows().filter((row) => row.head !== headB)).toEqual(before);
     }),
@@ -364,12 +353,10 @@ test(
       });
       expect(read(await f.read(a, headC)).result).toEqual({ kind: "noBaseline" });
       expect(f.rows()).toEqual([{ owner: "owner", head: "", data: legacy }]);
-      // A fresh explicit mark starts at version 0 and supplies the baseline. The old row stays.
       expect(reading(await f.mark(a, "0", marked(source)))).toMatchObject({ version: "1" });
       expect(read(await f.read(a, headC)).result).toMatchObject({ kind: "changed" });
       expect(f.rows()[0]).toEqual({ owner: "owner", head: "", data: legacy });
 
-      // A row that cannot be read is neither used nor replaced.
       const gone = f.key(headA, "gone.ts");
       insert("gone.ts", headA, '{"owner":');
       expect(read(await f.read(gone))).toMatchObject({
@@ -397,7 +384,6 @@ test(
     withFixture(async (f) => {
       const review = (comments: { anchor: ReturnType<typeof anchor>; body: string }[]) =>
         ({ kind: "review", decision: "requestChanges", body: "Please look.", comments }) as const;
-      // A line the reviewed patch does not show, then a head that moved. Neither sends anything.
       expect(
         await f.write(
           review([
@@ -427,7 +413,6 @@ test(
       });
       expect(f.peer.mutations).toEqual([]);
 
-      // Nothing was reserved for that ID, so the same command goes through once the head is back.
       script.head = headA;
       const first = await f.reviews.submit({
         actor: f.actor,
@@ -473,7 +458,6 @@ test(
       expect(f.peer.reviews[0]?.body).toBe(
         markForgeReviewBody("Please look.", encodeForgeReviewCommand(moved)),
       );
-      // The same ID with other text is another command.
       expect(
         failure(
           await f.reviews.submit({
@@ -488,7 +472,6 @@ test(
           }),
         ),
       ).toBe("idConflict");
-      // Reviewing one's own pull request, or without a word, is refused before anything is sent.
       expect(
         await f.write({ kind: "review", decision: "comment", body: " ", comments: [] }),
       ).toEqual({ kind: "refused", reason: "emptyReview", sent: false });
@@ -509,7 +492,6 @@ test(
     withFixture(async (f) => {
       const id = command();
       const action = { kind: "comment", body: "Looks right to me." } as const;
-      // The peer applies the comment, withholds it from every read and cuts the answer.
       const lost = f.peer.cut(
         (call) => call.method === "POST" && call.path.endsWith("/issues/7/comments"),
         { conceal: true },
@@ -522,7 +504,6 @@ test(
       const applied = () => f.peer.mutations.filter((row) => row.kind === "comment");
       const created = await lost.applied;
       expect(written(await cut)).toEqual({ kind: "deliveryUnknown", platformIds: [] });
-      // Another comment with the same words is not evidence.
       f.pulls.pulls.get(7)?.comments?.push({ id: 77, user: alice, body: action.body, at });
       expect(await f.write(action, id)).toEqual({ kind: "deliveryUnknown", platformIds: [] });
       expect(applied().length).toBe(1);
@@ -565,7 +546,6 @@ test(
         kind: "comment",
         comment: { id, body: "First, edited." },
       });
-      // The edit keeps the marker the comment was published with.
       const stored = f.pulls.pulls.get(7)?.comments?.find((row) => String(row.id) === id);
       expect(readForgeReviewBody(stored?.body ?? "").body).toBe("First, edited.");
       expect(readForgeReviewBody(stored?.body ?? "").marker).not.toBeNull();
@@ -600,7 +580,6 @@ test(
         discussionId: "PRRT_one",
         resolved: true,
       });
-      // Resolving what is already resolved is settled by reading. Nothing is sent.
       const before = f.peer.mutations.length;
       expect(published(await f.write({ kind: "resolve", discussionId: "PRRT_one" })).proof).toBe(
         "reconciled",

@@ -2,7 +2,6 @@ import { getSessionInfo, getSessionMessages, listSessions } from "@anthropic-ai/
 import * as v from "valibot";
 import { runClaudeHistoryAction } from "./history-actions";
 
-/** The SDK reads its account directory from the process environment, so each read runs in a process of its own. */
 export const claudeHistoryCommand = "--internal-claude-history";
 export const claudeHistoryRequest = v.strictObject({
   directory: v.string(),
@@ -35,7 +34,6 @@ export async function runClaudeHistoryWorker(argument: string | undefined) {
   const { directory: dir, offset, limit } = request;
   let reply: v.InferInput<typeof claudeHistoryReply>;
   if (request.session === null) {
-    // One extra row tells whether another page exists without a second pass.
     const rows = await listSessions({ dir, offset, limit: limit + 1, includeWorktrees: false });
     reply = { kind: "sessions", rows: rows.slice(0, limit), more: rows.length > limit };
   } else {

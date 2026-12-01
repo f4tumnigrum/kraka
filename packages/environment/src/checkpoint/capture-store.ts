@@ -148,8 +148,6 @@ export class RoundCaptures {
       await removeTree(path);
     } catch (error) {
       if (process.platform !== "win32" || !removalHeld(error)) throw error;
-      // Still held after the retries. The cleanup row was committed with the boundary, so the
-      // next writer start finishes it.
       console.warn(
         "Checkpoint scratch cleanup deferred",
         error instanceof Error ? error.message : String(error),
@@ -158,8 +156,6 @@ export class RoundCaptures {
     }
     this.store.db.run("DELETE FROM capture_cleanup WHERE path=?", [path]);
   }
-  // A project can register the same physical checkout as a managed worktree.
-  // Read its saved identity here; validation against disk belongs inside the lease.
   private recoveryDirectory(thread: Thread) {
     const identity = thread.worktreeId
       ? readManaged(this.store.db, thread.worktreeId)?.disk?.identity
@@ -521,7 +517,6 @@ export class RoundCaptures {
         this.signal,
       );
     } catch (error) {
-      // A closing writer leaves its existing intent and sealed objects for the next restart.
       if (recover && this.signal?.aborted) return;
       const reason = error instanceof Error ? error.message : "captureFailed";
       if (reason !== "noRepository")

@@ -47,8 +47,6 @@ async function openDurableWriter<H extends object>(
   const probe = base.setup.probe;
   const cleanup = new AsyncDisposableStack();
   let ownedAccess: Awaited<ReturnType<typeof openAccessHost>> | undefined;
-  // Deferred first, closed last. A writer closes its listener and sockets, then its work, then
-  // the features, then the access host it opened itself, then the store, then the lock.
   cleanup.defer(base.releaseLock);
   cleanup.defer(base.closeStore);
   cleanup.defer(() => ownedAccess?.close());
@@ -205,7 +203,6 @@ async function openDurableWriter<H extends object>(
       instance,
       quotaCounts: () => work.accountQuota.refreshes.counts(),
       openThread,
-      /** What this writer gives every source of requests. An identity port in front of it needs it. */
       services: work.services,
       recovered: work.recovered,
       close: () => (closing ??= cleanup.disposeAsync()),

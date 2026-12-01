@@ -35,7 +35,6 @@ export const NativeRootSchema = v.strictObject({
     }),
   ),
 });
-/** These are independently observed UTC Unix milliseconds. Unknown evidence is reserved for older recordings. */
 export const RoundEndTimeEvidenceSchema = v.variant("source", [
   v.strictObject({
     source: v.literal("executorReported"),
@@ -64,7 +63,6 @@ const closed = {
 const written = v.strictObject({ kind: v.literal("handed"), wroteAt: time });
 const armed = v.strictObject({ kind: v.literal("armed") });
 
-/** Only the control plane changes an attempt. A write timestamp proves that bytes left the adapter. */
 export const RoundPhaseSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("filed"), gate }),
   armed,
@@ -145,7 +143,6 @@ export const TodoRouteSchema = v.union([
   v.strictObject({ kind: v.literal("message"), subject: v.literal("question"), ...messageTarget }),
 ]);
 export const AnswerProofSchema = v.strictObject(liveTarget);
-/** For a message answer, the linked message's round owns delivery progress. */
 export const AnswerArrivalSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("viaMessage") }),
   v.strictObject({ kind: v.literal("recorded") }),
@@ -155,7 +152,6 @@ export const AnswerArrivalSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("received"), proof: AnswerProofSchema }),
   v.strictObject({ kind: v.literal("rejected"), reason: v.string() }),
 ]);
-/** A secret answer points to the acceptance receipt in secret storage. Devices can read its status. */
 export const TodoAnswerSchema = v.strictObject({
   authorId: PrincipalIdSchema,
   deviceId: v.optional(DeviceIdSchema),

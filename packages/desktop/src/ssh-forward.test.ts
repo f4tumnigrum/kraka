@@ -162,7 +162,6 @@ async function opened(t: ReturnType<typeof tunnels>, i: number, port: number) {
   return result.forward;
 }
 
-/** The shared route supervisor behind a local session adapter, with a counted device signer. */
 function supervised(clock: Clock) {
   const signed: string[] = [];
   const sockets: Array<{ url: URL; emit(event: SocketEvent): void; closed: number[] }> = [];
@@ -292,7 +291,6 @@ test("a saved profile resolves only for its environment", async () => {
     }).success,
   ).toBe(false);
 
-  // A reference that does not resolve starts no process and opens no epoch.
   const t = tunnels([5001], async () => null);
   expect(await t.manager.open(key)).toEqual({
     kind: "unavailable",
@@ -358,7 +356,6 @@ test("a host key change stops before device signing", async () => {
       ],
     },
   ]);
-  // No other port is tried, no business socket is opened and nothing is signed.
   expect(t.children).toHaveLength(1);
   expect(s.sockets).toHaveLength(0);
   expect(s.signed).toHaveLength(0);
@@ -386,7 +383,6 @@ test("a failed bind retries with a new local port", async () => {
   const open = t.manager.open(key);
   await tick();
   expect(t.manager.status(key)).toEqual({ kind: "opening" });
-  // SSH announces the listener before it reports that the bind failed.
   t.child(0).say(
     "debug1: Local forwarding listening on 127.0.0.1 port 5001.",
     "bind [127.0.0.1]:5001: Address already in use",
@@ -465,7 +461,6 @@ test("an authenticated wrong environment reports its ID without a device proof",
   await tick();
   t.ready(0, 5001);
   await tick();
-  // The identity deadline belongs to the local forward origin, which exists only now.
   expect(s.sockets[0]?.url.origin).toBe("ws://127.0.0.1:5001");
   s.hello(
     0,
@@ -533,7 +528,6 @@ test("a previous forward closes only after its replacement is configured", async
   expect(await routes.connect(saved.id)).toBe("ready");
   expect(t.children).toHaveLength(1);
 
-  // The session is lost. Its epoch ends with its tunnel, and the reconnect gets a new port and epoch.
   view(0).push({ phase: "opening", generation: 2 });
   expect(view(0).closed).toBe(true);
   expect(t.child(0).killed).toBe(true);
@@ -549,7 +543,6 @@ test("a previous forward closes only after its replacement is configured", async
     [2, "ready"],
   ]);
 
-  // A direct replacement keeps the SSH session and tunnel until its own configuration is installed.
   const third = routes.connect(direct.id);
   await tick();
   expect(view(2).route.endpoint).toBe(direct.endpoint);
@@ -559,7 +552,6 @@ test("a previous forward closes only after its replacement is configured", async
   expect([view(1).closed, t.child(1).killed]).toEqual([true, true]);
   expect(owners.at(-1)).toBe(routes.viewer());
 
-  // A replacement that fails is released and the current session stays.
   const fourth = routes.connect(saved.id);
   await tick();
   t.ready(2, 5003);
@@ -596,7 +588,6 @@ test("closing a forward leaves the remote host status unknown", async () => {
 
   await t.manager.close(key);
   s.sockets[0]?.emit({ kind: "closed" });
-  // Only the owned child stopped. No other command ran and no host exit was recorded.
   expect(t.child(0).killed).toBe(true);
   expect(t.children).toHaveLength(1);
   expect(t.events.at(-1)).toEqual({ ...key, kind: "exited", epoch: 1, pid: 7000 });
@@ -620,7 +611,6 @@ test("a browser without a bridge cannot open SSH", async () => {
     ],
   });
   const input = { environmentId: E, routeId: saved.id };
-  // The local result names the route and nothing else: no forward address and no host key.
   expect(await connectSavedRoute({}, catalog, input)).toEqual({ kind: "unsupported", ...input });
   expect(await connectSavedRoute({}, catalog, { environmentId: E, routeId: direct.id })).toEqual({
     kind: "direct",

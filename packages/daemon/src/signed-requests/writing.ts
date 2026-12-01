@@ -9,7 +9,6 @@ export const writing: Handler<"writing.generate"> = (req, c) => {
       ? { kind: "thread", threadId: target.threadId }
       : { kind: "project", projectId: target.projectId };
   const allowed = () => c.principal.allows("thread.send", scope);
-  // The operation is tracked by the writer, so it settles and is stored even if this connection ends first.
   const work = c.executors.track(
     writingOperations(c.store, c.executors).generateForTask({
       actor: c.principal,

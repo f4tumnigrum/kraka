@@ -3,12 +3,6 @@ import type { AdapterAttachment, AdapterInput } from "@kraka/environment";
 type Item =
   | { type: "text"; text: string; text_elements: [] }
   | { type: "localImage"; path: string };
-/**
- * A text item, then one item per claimed attachment in message order. An image is named by its
- * frozen local path, which Codex opens itself. Codex has no input variant for other file bytes: a
- * text file is expanded into the message and any other file is named by its path, which does not
- * prove that it was opened. Bytes that no longer match the digest recorded at upload are not sent.
- */
 export async function codexInput(
   input: Pick<AdapterInput, "text" | "attachments">,
   carriers: readonly AdapterAttachment[] = [],

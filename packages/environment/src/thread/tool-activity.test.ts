@@ -507,7 +507,6 @@ test("reopens the previous storage format with identical wire bytes, versions an
       if (opened.kind !== "ready") throw Error("Missing migrated version");
       expect(opened.version.reference).toMatchObject({ sha256: hash, byteLength: bytes.length });
       expect(opened.version.item).toEqual(item);
-      // Read backwards across storage and UTF-8 boundaries using independent byte ranges.
       const restored = Buffer.alloc(bytes.length);
       for (let end = bytes.length; end > 0; ) {
         const start = Math.max(0, end - 389);

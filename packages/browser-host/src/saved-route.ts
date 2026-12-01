@@ -2,10 +2,6 @@ import { connectSavedRoute } from "@kraka/client-runtime";
 import type { EnvironmentId, RouteId, DesktopBridge } from "@kraka/protocol";
 import { readBrowserCatalog } from "./storage";
 
-/**
- * Open a saved route of this origin's catalog. An ordinary page has no desktop bridge, so a saved
- * SSH route settles as `unsupported` here. Same-origin rows stay on the direct session path.
- */
 export async function openBrowserSavedRoute(input: {
   environmentId: EnvironmentId;
   routeId: RouteId;

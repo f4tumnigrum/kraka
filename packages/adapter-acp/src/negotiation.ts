@@ -7,23 +7,19 @@ import {
 } from "@kraka/protocol";
 import type { CapabilityDeclaration, PayloadKind } from "@kraka/environment";
 
-/** The first-party extension a peer advertises under `agentCapabilities._meta["kraka.dev"].manualCompact`. */
 export const manualCompactMethod = "_kraka.dev/session/compact";
 export const extensionNamespace = "kraka.dev";
 
-/** What one initialize exchange proved. A session can only narrow it. */
 export type AcpNegotiation = {
   list: boolean;
   load: boolean;
   resume: boolean;
   image: boolean;
   embeddedContext: boolean;
-  /** Present when the peer advertised the manual compact extension with a valid object. */
   manualCompact: { instructions: boolean } | null;
   authMethods: readonly string[];
   agent: { name: string; version: string } | null;
 };
-/** What the client side of this package implements and therefore announces. */
 export const clientCapabilities = { session: { compaction: {} } } as const;
 
 const flag = v.optional(v.boolean(), false);
@@ -43,10 +39,8 @@ type Advertised = {
   authMethods: readonly { id: string }[];
 };
 
-/** A missing boolean is false. An object capability counts when a valid object is present, `{}` included. */
 export function negotiate(peer: Advertised): AcpNegotiation {
   const caps = peer.agentCapabilities;
-  // Unregistered metadata never raises a permission, so a malformed extension entry reads as absent.
   const registered = v.safeParse(extension, caps._meta?.[extensionNamespace]);
   return {
     list: caps.sessionCapabilities?.list !== undefined,
@@ -64,7 +58,6 @@ const native = { kind: "native" } as const;
 const substitute = (reason: string): CapabilitySupport => ({ kind: "substitute", reason });
 const unsupported = (reason: string): CapabilitySupport => ({ kind: "unsupported", reason });
 
-/** List, load and resume are separate promises of a peer. History needs both list and load. */
 export function acpHistorySupport(
   n: Pick<AcpNegotiation, "list" | "load" | "resume">,
 ): CapabilitySupport {
@@ -80,7 +73,6 @@ export function acpHistorySupport(
   );
 }
 
-/** Every row for one instance, in `CAPABILITY_IDS` order. Each substitute states its loss and each gap its reason. */
 export function acpMatrix(n: AcpNegotiation | null) {
   if (!n) {
     const down = unsupported("The registered ACP command did not complete a v1 initialize.");
@@ -205,7 +197,6 @@ export function acpMatrix(n: AcpNegotiation | null) {
   return v.parse(CapabilityMatrixSchema, rows);
 }
 
-/** The declaration of one instance, built from what its own initialize exchange proved. */
 export function acpDeclaration(
   n: AcpNegotiation | null,
   checkedAt: number,

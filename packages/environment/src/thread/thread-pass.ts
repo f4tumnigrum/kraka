@@ -72,7 +72,6 @@ function readSources(scope: AuthorizedScope, view: ThreadReadView) {
         item.row.value.id === sourceRoundId,
     );
     if (!forkRound) break;
-    // Ancestor edits stay visible at their original positions. The branch cannot acquire later entries.
     const next = view.rows
       .filter(
         (item) =>

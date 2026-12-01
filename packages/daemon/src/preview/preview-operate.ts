@@ -20,10 +20,8 @@ import {
 } from "@kraka/environment";
 import { previewHostObserver } from "./preview-host-observer";
 
-/** The part of the DevTools connection a tab's operations use. */
 export type DevToolsChannel = {
   command(method: string, params?: Record<string, unknown>, sessionId?: string): Promise<unknown>;
-  /** Writes the command to the socket before returning. */
   post(
     method: string,
     params?: Record<string, unknown>,
@@ -33,10 +31,8 @@ export type DevToolsChannel = {
   subscribe(listener: (message: Record<string, unknown>) => void): () => void;
 };
 
-/** Page scripts cannot see this world, its snapshot or its wait binding. */
 const world = "kraka-preview";
 const binding = "krakaPreviewWait";
-/** A dispatched input may wait on a person, for instance behind a page dialog. */
 const dispatchTimeoutMs = 120_000;
 type Step<T> = { kind: "ready"; value: T } | { kind: "refused"; reason: PreviewRefusalReason };
 const refused = (reason: PreviewRefusalReason) => ({ kind: "refused" as const, reason });
@@ -202,7 +198,6 @@ function pngSize(bytes: Uint8Array) {
   return { width: view.getUint32(16), height: view.getUint32(20) };
 }
 
-/** One tab's page operations over its DevTools session. */
 export class TabOperator implements PreviewOperatingHost {
   readonly gate: PreviewTabGate;
   private readonly waits = new PreviewWaits((event) => previewHostObserver.report?.(event));
@@ -212,7 +207,6 @@ export class TabOperator implements PreviewOperatingHost {
   private dialog: PreviewDialog | null = null;
   private context: Promise<number> | null = null;
   private bound: Promise<unknown> | null = null;
-  /** This host started a navigation whose document has not committed yet. */
   private expecting = false;
   private reading: Promise<unknown> = Promise.resolve();
 
@@ -228,7 +222,6 @@ export class TabOperator implements PreviewOperatingHost {
     this.unsubscribe = channel.subscribe((message) => this.observe(message));
   }
 
-  /** The host is about to load this navigation's document. Earlier elements and waits end here. */
   beginNavigation(navigationId: Parameters<PreviewTabGate["beginNavigation"]>[0]) {
     this.gate.beginNavigation(navigationId);
     this.expecting = true;
@@ -240,7 +233,6 @@ export class TabOperator implements PreviewOperatingHost {
     this.expecting = false;
   }
 
-  /** The browser or the tab is gone. Waits end now and nothing queued can still dispatch. */
   lost() {
     this.gate.invalidate();
     this.waits.hostLost();
@@ -289,7 +281,6 @@ export class TabOperator implements PreviewOperatingHost {
         this.context = null;
         if (this.expecting) this.expecting = false;
         else {
-          // The page replaced its own document, so its elements and listeners went with it.
           this.gate.replaceDocument();
           this.waits.navigationChanged();
         }
@@ -335,7 +326,6 @@ export class TabOperator implements PreviewOperatingHost {
     }
   }
 
-  /** The isolated world of the current document, created on first use after each navigation. */
   private isolated() {
     if (this.context) return this.context;
     const created = (async () => {
@@ -364,7 +354,6 @@ export class TabOperator implements PreviewOperatingHost {
     return created;
   }
 
-  /** Evaluates in the isolated world. A context that a navigation just replaced gets one more try. */
   private async inWorld(expression: string, byValue: boolean) {
     for (let attempt = 0; ; attempt++) {
       const pending = this.isolated();
@@ -411,7 +400,6 @@ export class TabOperator implements PreviewOperatingHost {
   }
 
   read(input: Parameters<PreviewOperatingHost["read"]>[0]) {
-    // One sample at a time, so the page's snapshot is the one the gate issued last.
     const next = this.reading.catch(() => {}).then(() => this.sample(input));
     this.reading = next;
     return next;
@@ -435,7 +423,6 @@ export class TabOperator implements PreviewOperatingHost {
         sample.diagnostics = [...this.diagnostics];
         continue;
       }
-      // An open dialog blocks its document, so nothing in it can be sampled until it is answered.
       if (this.dialog) {
         sample.unavailable.push(part);
         continue;
@@ -554,8 +541,6 @@ export class TabOperator implements PreviewOperatingHost {
               ? ready(objectId)
               : refused("elementUnavailable"),
           dispatch: async (objectId) => {
-            // The page runs the focus and the browser routes the text on separate channels, so
-            // the text is sent only after the page confirmed that this element holds the focus.
             const focused = v.parse(
               remoteSchema,
               await this.channel.post(
@@ -607,7 +592,6 @@ export class TabOperator implements PreviewOperatingHost {
             return to.kind === "ready" ? ready({ from: from.value, to: to.value }) : to;
           },
           prepare: async (objects) => {
-            // The target is measured last, so its point is the one on screen at dispatch.
             const from = await this.point(objects.from);
             if (from.kind !== "ready") return from;
             const to = await this.point(objects.to);
@@ -665,7 +649,6 @@ export class TabOperator implements PreviewOperatingHost {
               );
             } catch (error) {
               const message = error instanceof Error ? error.message : "";
-              // The browser answered that it cannot return this value. The page did run the code.
               if (message.startsWith("Browser ")) throw error;
               return failed("NotSerializable", message);
             }
@@ -687,7 +670,6 @@ export class TabOperator implements PreviewOperatingHost {
     }
   }
 
-  /** The browser hands over the drag it would have started, and the drop is dispatched at the target. */
   private async drag(from: { x: number; y: number }, to: { x: number; y: number }) {
     const session = this.target.session;
     const intercepted = Promise.withResolvers<unknown>();
@@ -707,7 +689,6 @@ export class TabOperator implements PreviewOperatingHost {
         this.mouse("mouseMoved", { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }, true),
         this.mouse("mouseMoved", to, true),
       ]);
-      // An element that is not draggable starts no drag. The pointer then just moved while pressed.
       const data = await Promise.race([
         intercepted.promise,
         new Promise<null>((resolve) => {
@@ -746,7 +727,6 @@ export class TabOperator implements PreviewOperatingHost {
       wait,
       timeoutMs,
       install: async (sample) => {
-        // The page listener has its own ID, so two callers who picked one command ID stay apart.
         const id = crypto.randomUUID();
         this.samplers.set(id, sample);
         try {
@@ -761,7 +741,6 @@ export class TabOperator implements PreviewOperatingHost {
         const installedIn = this.context;
         return () => {
           this.samplers.delete(id);
-          // A document that is gone took its listener along. Only a live one needs the removal.
           if (installedIn && this.context === installedIn)
             void installedIn
               .then((contextId) =>

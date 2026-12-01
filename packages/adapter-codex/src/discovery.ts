@@ -33,11 +33,9 @@ export type CodexProbe = {
   versionAdvisory: string | null;
   retryAt: number;
   transient: boolean;
-  /** Client requests this app-server lists in its own schema. Optional actions are sent only when listed. */
   nativeMethods?: readonly string[];
 };
 const missing = (method: string) => `This Codex version does not advertise ${method}`;
-/** Why each row is unavailable once the instance itself is ready. */
 export const CODEX_UNAVAILABLE: Readonly<Record<CapabilityId, string>> = {
   startSession: "The basic turn protocol was not verified",
   resumeSessionAfterProcessExit: missing("thread/resume"),
@@ -120,7 +118,6 @@ function declaration(
 ): CapabilityDeclaration<"codex"> {
   const layers = ["configured", "installed", "authenticated", "model", "operation"] as const;
   const blocked = layers.find((layer) => readiness[layer].state !== "yes");
-  // A row is judged on its own only after the checks it depends on have passed.
   const unavailable = (id: CapabilityId) =>
     ({
       kind: "unsupported",
@@ -259,7 +256,6 @@ export async function openThread(
   mode: PermissionMode = "ask",
   resume: NativeSessionId | null = null,
   historyRoot: string | null = null,
-  /** Declared only on a new thread, and only after the experimental API was opted into. */
   dynamicTools: readonly object[] | null = null,
 ) {
   const { effort, serviceTier } = model.options;
@@ -363,9 +359,7 @@ async function basicMethods(launch: Launch) {
     async function methods(file: string) {
       const schema = object(JSON.parse(await readFile(join(dir, file), "utf8")));
       const names = new Set<string>();
-      /** Every `type` tag a variant in this file declares, such as an item or input kind. */
       const tags = new Set<string>();
-      /** The input kinds each request accepts in `params.input`. */
       const inputs = new Map<string, Set<string>>();
       function resolveRef(raw: unknown): Record<string, unknown> {
         let node = object(raw);
@@ -634,14 +628,10 @@ export async function probeCodex(
       supported.add("rollbackRounds");
     if (methods.requests.has("thread/fork")) supported.add("forkAtRound");
     if (methods.requests.has("thread/compact/start")) supported.add("compactContext");
-    // A clear is the verified `thread/start` this probe has just exercised.
     supported.add("clearSession");
-    // The directory and the variables the probe itself ran with are the ones a session gets.
     supported.add("configureWorkspace");
     supported.add("configureEnvironment");
-    // Failures are classed from `codexErrorInfo` on the turn end and on a refused request.
     supported.add("classifyErrors");
-    // `turn/start` carries the model and its options, so a change applies from the next turn.
     supported.add("changeModel");
     supported.add("setModelOptions");
     if (reg.driver.configurationRoot && nativeHome === reg.driver.configurationRoot)
@@ -668,7 +658,6 @@ export async function probeCodex(
     if (methods.notices.has("turn/plan/updated")) supported.add("updatePlan");
     if (items.has("collabAgentToolCall") || items.has("subAgentActivity"))
       supported.add("reportChildWork");
-    // Dynamic tools are experimental: declared on `thread/start` and called back as `item/tool/call`.
     if (methods.server.has("item/tool/call")) supported.add("provideTools");
     if (methods.server.has("item/tool/requestUserInput"))
       substitutes.set(

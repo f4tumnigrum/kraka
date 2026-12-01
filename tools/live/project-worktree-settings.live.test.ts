@@ -51,7 +51,6 @@ function suite(
         console.error(f.diagnostics());
         throw error;
       } finally {
-        // Held claims end with the writer. Clients close first, the roots are removed last.
         await f.close();
       }
     });
@@ -71,7 +70,6 @@ async function read(
   return (await f.result(client, "settingRead", "settings.read", query(field, target, checkout)))
     .readback;
 }
-/** A session write. The committed-field signal is armed before the request leaves. */
 async function write(
   f: ProjectSettingsHost,
   field: Field,
@@ -92,7 +90,6 @@ async function write(
   expect(saved).toMatchObject({ field, target, atLayer: change });
   return saved;
 }
-/** A device's own settings runtime: its storage, its command IDs and its installed readbacks. */
 async function runtime<T>(
   f: ProjectSettingsHost,
   name: string,
@@ -140,7 +137,6 @@ test(
       b = f.targets.checkout((await f.startCheckout()).worktreeId);
     const appearance = ["projectName", "projectIcon", "projectActions"] as const;
     const fields = [...appearance, "worktreeBranchNaming"] as const;
-    // Nothing is overridden yet. Every layer is absent and the built-in value has no source version.
     for (const checkout of [a, b])
       for (const field of fields)
         expect(await read(f, f.phone, field, project, checkout)).toMatchObject({
@@ -164,7 +160,6 @@ test(
       projectActions: [actions[1], { id: "lint", label: "Lint", command: "bun run lint" }],
       worktreeBranchNaming: { kind: "fixedPrefix", prefix: "a" },
     };
-    // The owner device writes the project. The command-line identity overrides checkout A only.
     await runtime(f, "desktop", f.owner.deviceId, f.owner.peer, async (desktop) => {
       for (const field of appearance)
         await submit(desktop, field, project, set(projectChoice[field]));
@@ -188,7 +183,6 @@ test(
         atLayer: { kind: "absent" },
         effective: { value: prefix("env").value, source: environment, sourceVersion: "1" },
       });
-      // B has no layer of its own.
       for (const field of fields)
         expect(await phone.read(query(field, b, null))).toMatchObject({
           atLayer: { kind: "absent" },
@@ -209,7 +203,6 @@ test(
       fieldVersion: "2",
       effective: { value: prefix("env").value, source: environment, sourceVersion: "1" },
     });
-    // The same list, decoded separately and sent at a base that is now stale, is not a new choice.
     const before = await read(f, f.phone, "projectActions", project);
     const again = accepted(
       await f.owner.rpc("settings.write", {
@@ -221,7 +214,6 @@ test(
     ).readback;
     expect(again).toMatchObject({ fieldVersion: "1", readVersion: before.readVersion });
     expect(await read(f, f.phone, "projectActions", project)).toEqual(before);
-    // A different order at the same stale base is a different choice and is refused.
     expect(
       await f.owner.rpc("settings.write", {
         ...query("projectActions", project, null),
@@ -266,7 +258,6 @@ test(
       atLayer: { kind: "absent" },
       fieldVersion: "0",
     });
-    // The settings page and the new-task entry of the second device ask for checkout A.
     const page = await runtime(f, "phone", f.phone.deviceId, f.phone.peer, (phone) =>
       phone.read(query("directoryMode", project, a)),
     );
@@ -275,7 +266,6 @@ test(
     const entry = newTaskDefault(request, await f.phone.rpc("settings.read", request));
     expect(entry).toMatchObject(expected);
     expect(entry?.effective).toEqual(page?.effective as never);
-    // A read of the project alone borrows neither checkout's file.
     expect(await read(f, f.phone, "directoryMode", project)).toMatchObject({
       atLayer: { kind: "absent" },
       effective: { value: "local", source: { kind: "builtin" }, sourceVersion: null },
@@ -284,8 +274,6 @@ test(
       kind: "repository",
       worktreeId: b.worktreeId,
     });
-    // The command-line new-task entry starts from A: the inherited mode isolates the task and the
-    // claim records A as the checkout its settings were read at.
     const from = f.events.items.length;
     const task = await sendFirstTask(
       f.cli,
@@ -355,7 +343,6 @@ test(
       worktreeBranchNaming: { kind: "generated" },
       worktreeSubmodules: "recursive",
     });
-    // Git itself reports the commit, the branch and both pinned modules of the new checkout.
     expect(head(path)).toBe(f.repo.feature);
     expect(branch(path)).toBe(generated);
     expect(generated).toMatch(/^kraka\/wt-[0-9a-f]{32}$/);
@@ -382,7 +369,6 @@ test(
       worktreeId,
       directory: { kind: "managedWorktree", worktreeId, ownerThreadId: thread.threadId },
     });
-    // The executor was handed the same directory.
     expect(realpathSync.native(peer(f.state, thread.deliveryId).cwd)).toBe(path);
     expect({ branch: branch(f.repo.path), head: head(f.repo.path) }).toEqual(initial);
   }),
@@ -397,7 +383,6 @@ test(
     const a = f.targets.checkout(source.worktreeId);
     const generation = source.claim.directory.binding.generation;
     const from = { worktreeId: source.worktreeId, generation };
-    // A short root keeps the deepest module path inside the Windows limit.
     const customRoot = join(f.dir, "w");
     mkdirSync(customRoot);
     const custom = { kind: "custom", path: customRoot };
@@ -407,8 +392,6 @@ test(
       join(source.claim.directory.realPath, "kraka.json"),
       JSON.stringify({ worktreeSubmodules: "topLevel" }),
     );
-    // The location belongs to the environment. A checkout cannot carry it. A strict client cannot
-    // even encode the write, so the raw request goes through the command socket.
     const refused = await f.cli.send(
       "settings.write",
       {
@@ -433,7 +416,6 @@ test(
       baseRef: "feature",
       source,
     });
-    // A generation the host never verified selects nothing.
     expect(
       (
         await f.cli.send(
@@ -454,7 +436,6 @@ test(
     expect(await settled(f.cli.send("thread.start", start, startId))).toThrow();
     expect(await f.dropped(startId, since)).toMatchObject({ kind: "accepted" });
     await f.reached("claimed", first, since);
-    // The claim is committed and no Git writer has run for it. Its inputs are already frozen.
     const frozen = f.claim(first);
     const original = f.repo.feature;
     const taskBranch = `task-${first.replaceAll("-", "").slice(-8)}`;
@@ -485,13 +466,11 @@ test(
       },
     });
     const acceptedAt = v.parse(ObjectVersionSchema, frozen.newWork?.snapshotVersion);
-    // While the claim is held the source checkout changes its choice and the source ref moves.
     const none = await write(f, "worktreeSubmodules", a, set("none"));
     expect(BigInt(none.readVersion)).toBeGreaterThan(BigInt(acceptedAt));
     git(f.repo.path, "branch", "-f", "feature", "main");
     const moved = git(f.repo.path, "rev-parse", "refs/heads/feature");
     expect(moved).not.toBe(original);
-    // The reply was lost. The same command returns its first receipt and resolves nothing again.
     const stored = f.receipt(startId)?.receipt;
     const cli = await f.reconnectCli();
     const retried = await cli.send("thread.start", start, startId);
@@ -511,7 +490,6 @@ test(
     expect(branch(path)).toBe(taskBranch);
     expect(readFileSync(join(path, "modules/outer/outer.txt"), "utf8")).toBe("outer\n");
     expect(readdirSync(join(path, "modules/outer/inner"))).toEqual([]);
-    // A new claim with the same selection reads the checkout's new choice and the ref's new commit.
     const next = crypto.randomUUID(),
       later = f.events.items.length;
     accepted(
@@ -541,7 +519,6 @@ test(
     );
     expect(head(freshPath)).toBe(moved);
     expect(readdirSync(join(freshPath, "modules/outer"))).toEqual([]);
-    // The first tree still reports the generation and the settings it was claimed with.
     const reopened = await f.inspect(first);
     expect(reopened.view).toMatchObject({
       availability: "usable",

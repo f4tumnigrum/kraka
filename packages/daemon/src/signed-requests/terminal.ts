@@ -4,7 +4,6 @@ import { TerminalViewer } from "../terminal/terminal-viewer";
 import { recheckTerminalControl, terminalInputs } from "../terminal/terminal-input";
 import { plain, type Handler, type RequestContext } from "./context";
 
-/** A receipt that carries terminal sessions is rechecked before every send. */
 export const sessionTraits = { ...plain, recheck: "beforeEverySend" } as const;
 type TerminalMethod =
   | "terminal.open"

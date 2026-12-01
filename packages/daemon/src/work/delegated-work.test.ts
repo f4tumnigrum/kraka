@@ -93,7 +93,6 @@ async function fixture() {
       permission: { ceiling: "open", selected: "edits" },
     });
     await new WriterExecutorRegistry(store).save(registration, null);
-    // The live registry and the access store are replaced by the values each case sets.
     const defaults = {
       instance: registration.instanceId,
       model: { id: "model-a", options: {} } as NonNullable<Item["model"]>,
@@ -236,7 +235,6 @@ async function fixture() {
           .get(taskId);
         return row ? JSON.parse(row.data) : null;
       },
-      /** Stands in for the owner raising the mode of a thread the owner can already reach. */
       raise(threadId: ThreadId, requestedMode: PermissionMode) {
         const thread = readThread(store.db, threadId);
         if (!thread) throw Error("Missing child thread");
@@ -300,7 +298,6 @@ test("a disallowed item creates zero threads for the batch", async () => {
 test("a retried partial batch keeps each original model and thread", async () => {
   await using f = await fixture();
   const parent = f.parent();
-  // The fixture project is not a Git checkout, so its isolated item is refused at acceptance.
   const explicit = f.item("explicit", {
       instanceId: instance("secondary"),
       model: { id: "model-b", options: { effort: "high" } },
@@ -349,7 +346,6 @@ test("a retried partial batch keeps each original model and thread", async () =>
   f.defaults.model = { id: "model-z", options: {} };
   const threads = f.count("threads");
   expect(parent.launch([explicit, refused, usual], "delegate", batch)).toEqual(first);
-  // A later batch resumes only the command that has no outcome yet.
   const added = f.item("added later"),
     resumed = receipts(parent.launch([usual, added, refused, explicit]));
   expect(resumed.map((receipt) => receipt.childCommandId)).toEqual(
@@ -365,7 +361,6 @@ test("a retried partial batch keeps each original model and thread", async () =>
     instanceId: "primary",
     model: { id: "model-a", options: {} },
   });
-  // The same child command cannot become an independent root, and a changed item is refused.
   expect(receipts(parent.launch([usual], "topLevel"))).toEqual([
     { kind: "rejected", childCommandId: usual.childCommandId, reason: "idConflict" },
   ]);
@@ -426,7 +421,6 @@ test("waiting returns the child approval to the parent without answering it", as
     data: todo,
   });
   expect(readRound(f.store.db, parent.roundId)).toEqual(parentRound);
-  // A real task ID held by another parent names nothing there.
   for (const refusal of [other.read(child.taskId), other.cancel(child.taskId)])
     expect(refusal).toMatchObject({ kind: "rejected", failure: { kind: "notFound" } });
   expect(status(parent.read(child.taskId)).state.kind).toBe("waitingApproval");
@@ -457,7 +451,6 @@ test("a completed result wins over a late cancel", async () => {
   expect(f.child(done.taskId)).toEqual(completed);
   expect(await returns.settle(completed, prepared.value)).toBe("unchanged");
 
-  // The owner raises one child above the parent after launch. Its genuine task ID stops nothing.
   f.raise(raised.threadId, "open");
   const refused = parent.cancel(raised.taskId);
   expect(refused).toEqual({
@@ -471,7 +464,6 @@ test("a completed result wins over a late cancel", async () => {
   });
   expect(status(parent.read(raised.taskId)).state).toEqual({ kind: "queued" });
 
-  // Stopping the parent reaches only the sibling it may still act on.
   expect(
     stopOwnedChildren({
       store: f.store,
@@ -490,7 +482,6 @@ test("a completed result wins over a late cancel", async () => {
   expect(f.count("round_stops")).toBe(0);
   expect(f.count("parent_result_messages")).toBe(1);
 
-  // A parent that lost its own right to send stops nothing either.
   const fresh = acceptedChild(receipts(parent.launch([f.item("after the grant changed")]))[0]);
   f.ceilings.set(parent.threadId, null);
   expect(parent.cancel(fresh.taskId)).toMatchObject({
@@ -521,7 +512,6 @@ test("pending results recover at most eight at once", async () => {
   const reported: unknown[] = [];
   console.error = (...args: unknown[]) => void reported.push(args[1]);
   try {
-    // Only the pending list and the return are read from the store here.
     childReturns.register({
       store: { services: { childTransfers: transfers }, recovery } as never,
       replay: false,

@@ -5,7 +5,6 @@ import type {
   ObjectVersion,
   InputContent,
 } from "@kraka/protocol";
-/** Only the editing device owns this draft. A conflict survives until explicit recovery or dismissal. */
 export type QueueEditDraft = {
   environmentId: EnvironmentId;
   threadId: ThreadId;

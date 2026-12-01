@@ -14,20 +14,10 @@ import { listenBrowserDaemon } from "../connection/browser-daemon";
 import { controlSession } from "../../testing/control-session";
 import { deviceSocket, localOwnerState, ownerAccess } from "../../testing/local-writer";
 
-// What a device gets for the same request on the two sockets an identity port serves: the port's
-// own control session, and a thread socket the port hands to the writer. Two hosts open an
-// identity port, the foreground host and the browser daemon, and each wraps the control session's
-// requests its own way. Recorded before the wrappers become a source of the registry.
-
 const limit = 120_000;
 const entry = join(import.meta.dir, "../index.ts");
 const commandId = () => v.parse(CommandIdSchema, crypto.randomUUID());
 
-/**
- * A state directory with an owner device, and in its store one project and one thread that the
- * access store has not heard of: what a host finds when the store was written by a writer that
- * never asked the access store about them.
- */
 async function seededState() {
   const state = localOwnerState();
   const access = await ownerAccess(state.directory, state.privateKey);
@@ -80,7 +70,6 @@ async function seededState() {
 type Seeded = Awaited<ReturnType<typeof seededState>>;
 type Host = { origin: string; close(): Promise<void> };
 
-/** A foreground host started the way the desktop starts it. */
 async function foregroundHost(directory: string): Promise<Host> {
   const child = Bun.spawn([process.execPath, entry, "desktop-start", "--state-dir", directory], {
     stdin: "pipe",
@@ -140,11 +129,6 @@ const firstInput = (projectId: string) => ({
   worktreeId: null,
   content: { text: "start", references: [], attachments: [] },
 });
-/**
- * The requests, in the order they are sent. Each is sent on a session of its own, because the
- * control session closes the socket where a thread socket answers. A step named `repeat` sends
- * the request of an earlier step again under the same command ID.
- */
 const steps = [
   ["rename unknown", "thread.rename", () => ({ threadId: crypto.randomUUID(), title: "t" })],
   ["rename", "thread.rename", (s: Seeded) => ({ threadId: s.threadId, title: "renamed" })],
@@ -164,10 +148,8 @@ const steps = [
     "project.repositorySource",
     (_: Seeded, made: string) => ({ projectId: made }),
   ],
-  // A host no one is signed in to, so the answer does not depend on this machine's accounts.
   ["forge account", "forge.account", () => ({ host: "forge.invalid" })],
   ["upgrade", "environment.upgrade", () => ({ targetVersion: "9.9.9" })],
-  // The access store is made to say the seeded thread belongs to the new project.
   ["rename after conflict", "repeat", "rename"],
   [
     "rename anew after conflict",
@@ -186,7 +168,6 @@ const summary = (answer: CommandReceipt | { kind: "closed"; code: number }) =>
         ? `rejected ${answer.failure.kind}`
         : answer.kind;
 
-/** Sends every step to one host over one kind of socket. Gives each step's answer and what the access store then holds. */
 async function record(start: (directory: string) => Promise<Host>, socket: "control" | "thread") {
   const state = await seededState();
   const host = await start(state.directory).catch((error) => {
@@ -257,9 +238,6 @@ test(
       control: await record(foregroundHost, "control"),
       thread: await record(foregroundHost, "thread"),
     }).toEqual({
-      // It hands seven methods on. `thread.rename` is not one of them, and neither is
-      // `environment.upgrade` outside a service. A question about a project the access store
-      // has no row for is an error of the program here, and the socket closes.
       control: {
         "rename unknown": "rejected unsupported; access holds nothing",
         rename: "rejected unsupported; access holds nothing",
@@ -311,9 +289,6 @@ test(
       control: await record(browserDaemon, "control"),
       thread: await record(browserDaemon, "thread"),
     }).toEqual({
-      // It hands four methods on: the two forge reads, `project.register` and `thread.rename`.
-      // Before a rename it has the access store take the thread in, and closes the socket when
-      // the access store places the thread in another project.
       control: {
         "rename unknown": "closed 1011; access holds nothing",
         rename: "accepted threadRenamed; access holds seeded project, seeded thread",

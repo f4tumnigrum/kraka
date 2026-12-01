@@ -8,7 +8,6 @@ const invocation = v.strictObject({ argv: v.array(v.string()), overrides: v.arra
 type Helper = { kind: "helper"; at: number } & v.InferOutput<typeof invocation>;
 type Api = {
   kind: "api";
-  // Milliseconds since the fixture started, for reading a slow run.
   at: number;
   host: string;
   path: string;

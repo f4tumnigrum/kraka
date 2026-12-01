@@ -5,15 +5,12 @@ import { PRIVATE_SECRET_METHOD, REQUEST_METHODS } from "@kraka/protocol";
 import { plain } from "./context";
 import { offers, registered, sharedMethods } from "./registry";
 
-/** The methods whose declaration differs from `plain` in one trait, in registry order. */
 function declaring(trait: keyof typeof plain) {
   return [...registered]
     .filter(([, route]) => route.declared[trait] !== plain[trait])
     .map(([method]) => method);
 }
 
-// A method that gains or loses a property changes one of these lists. That is the point: the
-// list is where a reviewer sees it.
 test("the registry holds 157 methods, and these are the ones that are not plain", () => {
   expect(registered.size).toBe(157);
   expect(declaring("needs")).toEqual([
@@ -50,9 +47,6 @@ test("the registry holds 157 methods, and these are the ones that are not plain"
   expect(special.size).toBe(22);
 }, 5000);
 
-// A source other than a thread connection reaches the same handlers as a device for these and
-// for no others. Which of them a source sends is the source's own list. A method joins this
-// list when its handler asks nothing of a thread connection.
 test("twenty-five methods may come from any source", () => {
   expect(sharedMethods()).toEqual([
     "environment.upgrade",
@@ -83,7 +77,6 @@ test("twenty-five methods may come from any source", () => {
   ]);
 }, 5000);
 
-// server.hello is signed and sent as written, so the order is part of what a client receives.
 test("the offers keep the order and the minors server.hello has always sent", () => {
   expect(offers).toEqual([
     { feature: "timelineItems", minor: 0 },
@@ -99,13 +92,8 @@ test("the offers keep the order and the minors server.hello has always sent", ()
   ]);
 }, 5000);
 
-/**
- * The text of every string literal in a source file, and of the fixed parts of every template
- * literal. Comments are skipped. A literal in a type position counts like any other.
- */
 function stringLiterals(source: string) {
   const found: string[] = [];
-  // One entry per open template literal: how deep its current `${` expression is in braces.
   const templates: number[] = [];
   let at = 0;
   function quoted(close: string) {
@@ -171,8 +159,6 @@ test("the scanner reads strings, template parts and nothing from comments", () =
   ]);
 }, 5000);
 
-// The connection asks the registry what a method needs. It names no method itself, in code or
-// in a type. The names it may not write are every method the protocol defines.
 test("the thread connection names no method", () => {
   const methods = new Set<string>([
     ...Object.values(REQUEST_METHODS).map((definition) => definition.method),
@@ -182,7 +168,6 @@ test("the thread connection names no method", () => {
   expect(methods.size).toBeGreaterThan(157);
   const source = readFileSync(join(import.meta.dir, "../connection/thread-connection.ts"), "utf8");
   const literals = stringLiterals(source);
-  // The scan really read this file: these are message kinds and features it does write.
   expect(literals).toContain("server.hello");
   expect(literals).toContain("perStreamFlowControl");
   expect(literals.filter((literal) => methods.has(literal))).toEqual([]);

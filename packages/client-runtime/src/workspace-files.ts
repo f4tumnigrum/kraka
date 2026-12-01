@@ -20,7 +20,6 @@ type Payload<M extends Method> = Extract<SignedRequest, { method: M }>["payload"
 type Rejection = Extract<CommandReceipt, { kind: "rejected" }>["failure"];
 type Result<K extends RequestResult["kind"]> = Extract<RequestResult, { kind: K }>;
 
-/** The host signs and sends one request. Text encoding and hashing stay platform ports. */
 export interface WorkspaceFilePort {
   request(method: Method, payload: unknown, commandId: CommandId): Promise<CommandReceipt>;
   commandId(): CommandId;
@@ -30,21 +29,14 @@ export interface WorkspaceFilePort {
 export type WorkspaceReply<T> =
   | { kind: "result"; commandId: CommandId; value: T }
   | { kind: "rejected"; commandId: CommandId; failure: Rejection }
-  /** The environment answered with something this request cannot produce. */
   | { kind: "unexpected"; commandId: CommandId };
 
-/** What a save may assume about the file it replaces. */
 export type SaveBase = { kind: "absent" } | Extract<WorkspaceFileRead, { kind: "complete" }>;
 
-/**
- * Only a complete read proves the bytes a save replaces. A truncated read carries a prefix and
- * no digest, so it can be shown but never used to overwrite the file.
- */
 export function overwriteBase(read: WorkspaceFileRead): SaveBase | null {
   return read.kind === "complete" ? read : null;
 }
 
-/** Paths are relative to the selected project or thread. The environment resolves the directory. */
 export function workspaceFiles(port: WorkspaceFilePort) {
   async function ask<M extends Method, K extends RequestResult["kind"], T>(
     method: M,
@@ -75,7 +67,6 @@ export function workspaceFiles(port: WorkspaceFilePort) {
       after: string | null = null,
     ) =>
       ask("workspace.search", { target, mode, query, after }, "workspaceMatches", (r) => r.search),
-    /** A retry of the same save reuses its command ID and is answered with the first outcome. */
     async save(
       target: WorkspaceTarget,
       path: string,
@@ -100,7 +91,6 @@ export function workspaceFiles(port: WorkspaceFilePort) {
         commandId,
       );
     },
-    /** Line and column start at 1. An unknown launch is reported as unknown, never as opened. */
     openEditor: (
       target: WorkspaceTarget,
       path: string,

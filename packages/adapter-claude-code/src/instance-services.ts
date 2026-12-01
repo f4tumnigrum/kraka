@@ -10,7 +10,6 @@ import type { QuotaWindow } from "@kraka/protocol";
 import { ok, rejected } from "./approvals";
 
 const deadline = 10000;
-/** An opaque identity for the signed-in account. Null when the CLI names no account at all. */
 export function claudeAccountKey(account: AccountInfo) {
   const identity = [account.email, account.organization, account.apiProvider].filter(Boolean);
   if (!identity.length) {
@@ -26,7 +25,6 @@ export function claudeModelRows(
   selected: string | null,
 ) {
   return models.map((m) => {
-    // Only an effort level the catalog lists can later be selected.
     const options: Offered =
       m.supportsEffort && m.supportedEffortLevels?.length
         ? { effort: { kind: "enum", values: [...m.supportedEffortLevels] } }
@@ -40,7 +38,6 @@ export function claudeModelRows(
     };
   });
 }
-/** Starts the CLI for this instance with no input, asks it one thing, and waits for its exit. */
 async function ask<T>(
   site: { executable: string; cwd: string; environment: Readonly<Record<string, string>> },
   use: (connection: Query) => Promise<T>,
@@ -112,7 +109,6 @@ export async function claudeAuthentication(
 ): Promise<AdapterCallResult<{ kind: "service"; result: AuthenticationResult }>> {
   const account = await ask(site, (q) => q.accountInfo());
   if (authorize && !authorize()) return rejected("invalidState");
-  // No answer leaves the account unknown. Only the CLI's own report says signed in or out.
   const status = !account
     ? ({ state: "unknown", verifiedAt: null } as const)
     : { state: signedIn(account) ? ("yes" as const) : ("no" as const), verifiedAt: Date.now() };
@@ -145,7 +141,6 @@ const windows = [
   ["five_hour", 300],
   ["seven_day", 10080],
 ] as const;
-/** Subscription windows as the account reports them. An account billed by usage has none. */
 export async function claudeQuota(site: Site): Promise<
   AdapterCallResult<{
     kind: "service";

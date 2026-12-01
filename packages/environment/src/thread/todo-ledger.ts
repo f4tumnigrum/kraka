@@ -34,14 +34,9 @@ export type LiveTodo = {
   approval?: ApprovalAuthority;
   available?: () => boolean;
   nativeNode?: import("@kraka/protocol").NativeItemId;
-  /**
-   * Identity of an external service that keeps running, with this request, across a restart of
-   * the environment. Absent for every executor whose requests end with the environment's process.
-   */
   service?: string;
   send: (answer: TodoAnswer, content: TodoReplyContent | null) => Promise<DeliveryId>;
 };
-/** What a rebind was checked against. It is kept beside the request it moved. */
 export type RebindEvidence = { requestId: string; service: string };
 const binding = v.object({
   family: v.optional(AdapterFamilySchema),
@@ -50,7 +45,6 @@ const binding = v.object({
   instanceId: ExecutorInstanceIdSchema,
   attemptId: AttemptIdSchema,
   service: v.optional(v.string()),
-  /** One registered move of this request to the epoch of a session resumed on the same service. */
   rebound: v.optional(
     v.object({
       from: v.number(),
@@ -72,7 +66,6 @@ export const todoTables = `CREATE TABLE IF NOT EXISTS todo_requests(id TEXT PRIM
 
 export class TodoLedger {
   private live = new Map<TodoRequestId, LiveTodo>();
-  /** Open requests kept at startup until the recovery of their round rebinds or expires them. */
   private readonly waiting = new Set<TodoRequestId>();
   constructor(private store: EnvironmentStore) {}
   recover() {
@@ -90,11 +83,6 @@ export class TodoLedger {
       }
     })();
   }
-  /**
-   * Only an unanswered request that its executor recorded on a running external service, in a
-   * round that had started its native root, waits for that round's recovery. Every other live
-   * request ends with the process that held its callback.
-   */
   private mayOutlive(todo: TodoRequest, saved: v.InferOutput<typeof binding>) {
     if (todo.state.kind !== "open" || !saved.service) return false;
     const phase = readRound(this.store.db, todo.roundId)?.attempt.phase;
@@ -102,14 +90,12 @@ export class TodoLedger {
       phase?.kind === "working" || (phase?.kind === "unobserved" && phase.seen.kind === "root")
     );
   }
-  /** The waiting requests of one round, with what each was bound to before the restart. */
   held(roundId: Round["id"]) {
     return [...this.waiting].flatMap((id) => {
       const row = this.get(id);
       return row && row.todo.roundId === roundId && row.todo.state.kind === "open" ? [row] : [];
     });
   }
-  /** Expires waiting requests the way a lost session always has. Without IDs, all of one round. */
   expireHeld(roundId: Round["id"], only?: readonly TodoRequestId[]) {
     const expired = this.held(roundId).filter((row) => !only || only.includes(row.todo.id));
     if (!expired.length) return;
@@ -121,11 +107,6 @@ export class TodoLedger {
     })();
     this.store.sync.notify();
   }
-  /**
-   * Moves one waiting request to the epoch of the session resumed on the same running service.
-   * The instance, family, attempt, native session, request ID and service identity must all be
-   * the ones recorded before the restart. Only the epoch differs, and the move is recorded.
-   */
   rebind(id: TodoRequestId, native: LiveTodo, evidence: RebindEvidence) {
     const moved = this.store.db.transaction(() => {
       const row = this.get(id);
@@ -176,7 +157,6 @@ export class TodoLedger {
     this.live.set(id, native);
     return this.handle(id, native, route.sessionId);
   }
-  /** True when a rebind of this attempt registered exactly this epoch over the frozen one. */
   private rebound(attemptId: LiveTodo["attemptId"], from: number, to: number) {
     return !!this.store.db
       .query(
@@ -187,10 +167,6 @@ export class TodoLedger {
   private handle(id: TodoRequestId, native: LiveTodo, sessionId: string) {
     return {
       evidence: (event: AnswerEvent) => this.observe(id, { kind: "delivery", event }),
-      /**
-       * Drops the callback of a request recorded on a running external service and leaves the
-       * request as it is. The next start decides whether it is rebound or expires.
-       */
       detach: () => {
         if (!native.service || this.live.get(id) !== native) return false;
         this.live.delete(id);

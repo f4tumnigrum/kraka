@@ -442,7 +442,6 @@ export function openSession(
     },
   };
 }
-/** Return the opening handle before discovery or dialing. Callers share the host implementation. */
 export function openBrowserSession(input: BrowserSessionInput): SessionHandle {
   return openSession(input);
 }

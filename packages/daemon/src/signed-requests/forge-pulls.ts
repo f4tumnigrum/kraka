@@ -9,7 +9,6 @@ type Method =
   | "forge.pullPage"
   | "forge.pullFile"
   | "forge.checkoutPull";
-/** Reads need view on the project. A checkout also needs workspace change on its thread. */
 export const forgePulls: Handler<Method> = (req, context) => {
   const { commandId } = req;
   const { principal: actor, store } = context;

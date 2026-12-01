@@ -25,7 +25,6 @@ function sameSource(a: AppSource, b: AppSource) {
     a.serviceId === b.serviceId
   );
 }
-/** Resolve the live runtime from the original item. The host supplies its own digest of the canonical action and rechecks rights before dispatch. */
 export function checkAppCallback(
   callback: AppCallback,
   runtime: AppRuntime | null,
@@ -61,7 +60,6 @@ export function checkAppCallback(
     : "confirmationRequired";
 }
 
-/** A cleared note retains its last version. The store compares and commits that version in one transaction. */
 export function editAppNote(
   key: AppNote["key"],
   prior: AppNote | null,

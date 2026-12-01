@@ -14,7 +14,6 @@ import type { AccessStore, EnvironmentStore, OrdinaryStops } from "@kraka/enviro
 
 type Access = Pick<AccessStore, "ceiling">;
 
-/** The principal that bounded the parent when it accepted this child. */
 function launchOwner(store: EnvironmentStore, record: DelegatedChildRecord) {
   const row = store.db
     .query<{ owner: string }, [string, string]>(
@@ -25,7 +24,6 @@ function launchOwner(store: EnvironmentStore, record: DelegatedChildRecord) {
   return owner.success ? owner.output : null;
 }
 
-/** The mode the parent may still act at on its own thread. An unknown thread or a lost grant leaves none. */
 export function parentAuthority(
   store: EnvironmentStore,
   access: Access,
@@ -44,10 +42,6 @@ export function parentAuthority(
   }
 }
 
-/**
- * Queue a stop for each child the parent still owns, is still running and is still within the
- * parent's authority. Independent roots and results that already completed are left alone.
- */
 export function stopOwnedChildren(options: {
   store: EnvironmentStore;
   access: Access;
@@ -64,7 +58,6 @@ export function stopOwnedChildren(options: {
     if (!round || !owner || !delegation.within(record, parentAuthority(store, access, record)))
       continue;
     const commandId = v.parse(CommandIdSchema, crypto.randomUUID());
-    // One child that cannot be stopped does not undo the parent's own stop or its siblings'.
     const stopped = store.db.transaction(() => {
       if (childTransfers.cancelQueued(record.taskId, parent)) return true;
       return stop(record, round.attempt.attemptId, owner, commandId).kind === "accepted";

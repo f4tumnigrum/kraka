@@ -76,8 +76,6 @@ export function observe(m: Managed): WorktreeObservation {
     setup: { kind: "unobserved" },
     cleanup: { kind: "unreadable" },
   };
-  // The removal writer owns the directory. A Git read whose working directory is the checkout
-  // would keep Windows from deleting it, so report the recorded writer and read nothing.
   if (claim.phase.kind === "removing" && m.active) {
     seen.child = { kind: "alive", process: m.active.process };
     return seen;
@@ -159,7 +157,6 @@ export function observe(m: Managed): WorktreeObservation {
       "HEAD",
     );
     const fields = revParseLines(checkout.stdout);
-    // Fall back to the individual observations for unusual pathnames or a checkout in transition.
     const fast =
       checkout.exitCode === 0 &&
       fields.length === 4 &&

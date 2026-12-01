@@ -8,7 +8,6 @@ declare module "../store/store" {
 }
 
 export const search: WithServices<"search"> = {
-  // After the journal and the worktree and publication tables its reads join.
   schema: {
     order: 60,
     afterJournal: true,

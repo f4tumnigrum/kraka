@@ -39,7 +39,6 @@ export function acceptFirstInput({
   verifiedActor: LocalActor;
   commandId: CommandId;
   threadStart: Start;
-  /** An executor may start work that belongs to no parent. Its message keeps the executor as author. */
   independentRoot?: boolean;
   selected?: (roundId: string) => void;
   validate?: () => "notFound" | "invalidState" | "unsupported" | null;
@@ -106,8 +105,6 @@ export function acceptFirstInput({
             ? { kind: "projectRoot", directoryId: root.directoryId, generation: root.generation }
             : allocateScratch(transaction.db, transaction.writer, project, threadId);
       if (!directory) return reject(commandId, "invalidState");
-      // Only the thread that claims a new checkout waits for its preparation. A Scratch thread
-      // owns its temporary directory too, and that directory needs none.
       const held =
         directory.kind === "managedWorktree" &&
         "ownerThreadId" in directory &&

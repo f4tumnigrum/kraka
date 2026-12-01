@@ -13,7 +13,6 @@ function gitDirectory(path: string) {
   }
 }
 
-/** HEAD and index can live outside a linked checkout. The TTL also covers missed filesystem events. */
 export function watchGitDirectory(path: string, invalidate: () => void) {
   const watchers: FSWatcher[] = [];
   const observe = (root: string, recursive: boolean) => {
@@ -27,9 +26,7 @@ export function watchGitDirectory(path: string, invalidate: () => void) {
         invalidate();
       });
       watchers.push(w);
-    } catch {
-      /* The periodic probe remains available when watching is unsupported. */
-    }
+    } catch {}
   };
   observe(path, true);
   try {
@@ -40,9 +37,7 @@ export function watchGitDirectory(path: string, invalidate: () => void) {
       if (existsSync(commonFile))
         observe(join(resolve(admin, readFileSync(commonFile, "utf8").trimEnd()), "refs"), true);
     }
-  } catch {
-    /* Recheck physical identity when reading the next observation. */
-  }
+  } catch {}
   return () => {
     for (const w of watchers) w.close();
   };

@@ -188,7 +188,6 @@ test("an orderly environment shutdown can also replace its shell without erasing
 
 const command = (id: string) => v.parse(CommandIdSchema, id);
 const subscription = (id: string) => v.parse(SubscriptionIdSchema, id);
-/** One shell generation with an in-memory ledger and a PTY that records its native calls. */
 function shell(open: TerminalGrid = { cols: 120, rows: 24 }, address: TerminalAddress = addr) {
   let session: TerminalSession = v.parse(TerminalSessionSchema, {
     ...address,

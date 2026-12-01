@@ -28,7 +28,6 @@ type Options = {
   launch: AcpLaunchSpec;
   declaration: CapabilityDeclaration<"acp">;
   previousEpoch: number;
-  /** How long a held control reply may stay open before its operation counts as unknown. */
   controlWait?: number;
 };
 const listing = v.object({
@@ -153,7 +152,6 @@ export function createAcpAdapter(
           controlWait: options?.controlWait ?? 10000,
         };
         if (clear && resume !== null) {
-          // A clear needs no old session. It asks this connection for a new one and binds that.
           const handle = new AcpSessionHandle(
             rpc,
             instance,
@@ -173,7 +171,6 @@ export function createAcpAdapter(
           owned.add(handle);
           return { kind: "ok", value: { ...instance, epoch, nativeSessionId: resume, handle } };
         }
-        // Resume, load and a new session are separate promises. Resume needs no replay.
         const method =
           resume === null
             ? "session/new"
@@ -192,7 +189,6 @@ export function createAcpAdapter(
           mcpServers: [bridge.server()],
           ...(resume ? { sessionId: resume } : {}),
         });
-        // Replayed frames are history. No handle exists yet, so none of them can open a live request.
         const history = { replayed: 0, cursor: null as string | null };
         if (method === "session/load")
           rpc.onNotice = (kind, params, cursor) => {

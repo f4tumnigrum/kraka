@@ -25,12 +25,6 @@ import { dispatchShared } from "../signed-requests/registry";
 import { writerProbe, type WriterProbe } from "../work/writer-probe";
 import { localOwnerReadMethods, type localOwnerReads } from "./local-owner-reads";
 
-// The local owner's command socket: the second source of requests, beside a device's thread
-// connection. It carries one signed JSON request per message and answers each with one receipt.
-// Its commands go through the registry of signed requests, to the handlers a device reaches.
-// What this source does differently from a device is written here, each under its own name.
-
-/** `local-owner.json`: who the local owner is, the key it signs with, and what it may do. */
 export const localOwnerSchema = v.strictObject({
   principalId: PrincipalIdSchema,
   signer: RequestSignerSchema.options[0],
@@ -39,7 +33,6 @@ export const localOwnerSchema = v.strictObject({
 });
 export type LocalOwner = v.InferOutput<typeof localOwnerSchema>;
 
-/** The five reads this socket answers in its own framing. The registry does not handle them. */
 const reads = new Set<string>(localOwnerReadMethods.map((definition) => definition.method));
 const settings = new Set<string>([
   REQUEST_METHODS.readSetting.method,
@@ -47,7 +40,6 @@ const settings = new Set<string>([
 ]);
 const inputs = new Set<string>(inputMethods.map((definition) => definition.method));
 
-/** Everything the socket parses: fourteen commands, the eight input commands and the five reads. */
 const requests = v.variant("method", [
   REQUEST_METHODS.stopRound.schema,
   REQUEST_METHODS.readStop.schema,
@@ -68,13 +60,8 @@ const requests = v.variant("method", [
 ]);
 type LocalRequest = v.InferOutput<typeof requests>;
 
-/**
- * The highest protocol minor a request may carry: 2 for the two setting methods, whose receipts
- * are shaped by it, and 1 for everything else. A request above it closes the socket.
- */
 const minorLimit = (method: string) => (settings.has(method) ? SETTING_GENERATION_MINOR : 1);
 
-/** One command socket's challenge and the number of the last request it took. */
 export type CommandSession = {
   connectionId: string;
   challengeId: string;
@@ -95,28 +82,22 @@ export function localOwnerSocket(input: {
   key: KeyObject;
   instanceId: string;
   services: WriterServices;
-  /** Starts a thread for the local owner. No ceiling from the access store applies to its mode. */
   startThread: WriterServices["startThread"];
   executors: ExecutorInstances;
-  /** The sockets that asked for a round, which get that round's updates. */
   recipients: Map<RoundId, Pick<Socket, "readyState" | "send">>;
   reads: ReturnType<typeof localOwnerReads>;
-  /** The writer's probe. Only `committed` is called from here. */
   probe: WriterProbe;
   accepting(): boolean;
 }) {
   const { store, owner, key, services, executors, recipients } = input;
   const granted = new Set(owner.permissions);
-  /** The local owner's permissions are this list. It names no target and is not in the access store. */
   const actor: LocalActor = {
     id: owner.principalId,
     environmentId: store.writer.environmentId,
     allows: (permission) => granted.has(permission),
   };
-  // The points a fixture holds on a device's connection are not on this socket's path.
   const quiet = writerProbe();
 
-  /** What a handler sees of this source for one request. `answered` settles with its receipt. */
   function context(answered: ReturnType<typeof Promise.withResolvers<CommandReceipt>>) {
     const answer = (receipt: CommandReceipt) => answered.resolve(receipt);
     return {
@@ -127,8 +108,6 @@ export function localOwnerSocket(input: {
       allows: (threadId, permission) => actor.allows(permission, { kind: "thread", threadId }),
       scopedTo: () => actor.allows,
       owner: actor.id,
-      // It negotiates nothing. Of the features handlers ask about, its methods reach two:
-      // queueEditing and startFromCheckout.
       has: () => true,
       active: () => true,
       wake() {},
@@ -137,20 +116,11 @@ export function localOwnerSocket(input: {
       answerLarge: answer,
       disclose: answer,
       settle: answer,
-      // Nothing is pushed to this socket, so no setting file is followed.
       watch: { update() {} },
       projectRegistered() {},
     } satisfies SourceContext;
   }
 
-  /**
-   * What follows an accepted receipt on this socket, after it was sent.
-   *
-   * The socket that started a round or queued an input for a thread with an executor instance
-   * gets that round's updates. Every accepted input command but a steer asks for a dispatch,
-   * including the three that edit the queue; a device connection asks only after the commands
-   * that add to the queue or move its head.
-   */
   function afterAccepted(request: LocalRequest, receipt: CommandReceipt, socket: Socket) {
     if (receipt.kind !== "accepted") return;
     const result = receipt.result;
@@ -178,7 +148,6 @@ export function localOwnerSocket(input: {
   }
 
   return {
-    /** The challenge a new socket is given. */
     begin(): CommandSession {
       return {
         connectionId: crypto.randomUUID(),
@@ -196,7 +165,6 @@ export function localOwnerSocket(input: {
         }),
       );
     },
-    /** Takes one message. A throw means the message was malformed; the caller closes with 1007. */
     async message(socket: Socket, session: CommandSession, frame: string | Buffer) {
       if (!input.accepting() || typeof frame !== "string") {
         socket.close(1008);
@@ -230,16 +198,13 @@ export function localOwnerSocket(input: {
       }
       const answered = Promise.withResolvers<CommandReceipt>();
       const returned = dispatchShared(request, context(answered));
-      // Every method this socket parses has a handler any source may call.
       if (returned === null) throw Error("No handler for a local command");
       if (returned) answered.resolve(returned);
       const receipt = await answered.promise;
-      // A setting receipt goes straight out: the probe and what follows a receipt do not apply.
       if (settings.has(request.method)) {
         socket.send(JSON.stringify(receipt));
         return;
       }
-      // Before the receipt leaves, a fixture may drop the reply by closing the socket instead.
       if (input.probe.committed(request as SignedRequest, receipt) === "disconnect")
         socket.close(1011);
       else socket.send(JSON.stringify(receipt));

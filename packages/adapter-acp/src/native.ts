@@ -12,7 +12,6 @@ export const initialized = v.object({
   authMethods: v.optional(v.array(v.object({ id: text })), []),
 });
 export const newSession = v.object({ sessionId: NativeSessionIdSchema });
-/** A fresh session's reply is read leniently so that an unusable ID becomes a typed failure, not a lost connection. */
 export const freshSession = v.object({ sessionId: v.optional(v.unknown()) });
 const command = v.object({ name: text, description: v.optional(v.string()) });
 export type AcpCommand = v.InferOutput<typeof command>;
@@ -28,7 +27,6 @@ const summaryChunk = v.object({
   compactionId: text,
   content: v.object({ type: v.literal("text"), text: v.string() }),
 });
-/** The result of the manual compact extension. It names its compaction and may already be terminal. */
 export const compactResult = v.object({
   compactionId: text,
   status: v.optional(v.picklist(["accepted", "in_progress", "completed", "failed"]), "accepted"),

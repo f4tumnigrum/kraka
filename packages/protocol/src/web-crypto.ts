@@ -1,6 +1,5 @@
 import { base64url } from "./canonical-json";
 
-/** Host-side Web Crypto operations. The wire encoding uses raw SEC1 points and P1363 signatures. */
 function bytes(text: string) {
   return Uint8Array.from(atob(text.replaceAll("-", "+").replaceAll("_", "/")), (c) =>
     c.charCodeAt(0),

@@ -1,5 +1,3 @@
-// The value types the adapter's commands, services and events are written in. This file imports
-// none of them, so they can all import it: types <- commands, services, events <- contract.
 import type {
   AdapterFamily,
   CapabilityId,
@@ -34,18 +32,14 @@ export type SessionSetup = {
   environment: Readonly<Record<string, string>>;
   model: { id: string; options: Readonly<Record<string, string | number | boolean>> };
   permission: InstancePermission;
-  /** Set when the session is opened only to replace its binding with a fresh native session. */
   purpose?: "clear";
 };
-/** Text has already been expanded. References identify its sources and must not be expanded a second time. */
 export type AdapterInput = Pick<Message, "id" | "text" | "attachments" | "references">;
-/** One claimed attachment as frozen for a delivery: where its bytes are on this machine and what they were. */
 export type AdapterAttachment = {
   reference: Message["attachments"][number];
   path: string;
   mediaType: string;
   byteLength: number;
-  /** The digest recorded at upload. An adapter sends nothing whose bytes no longer match it. */
   digest: string;
 };
 export type AdapterJsonValue =
@@ -55,7 +49,6 @@ export type AdapterJsonValue =
   | string
   | readonly AdapterJsonValue[]
   | { readonly [key: string]: AdapterJsonValue };
-/** Only the environment resolves this reference to secret material. */
 export type CredentialBinding = {
   ownerId: PrincipalId;
   namespace: string;

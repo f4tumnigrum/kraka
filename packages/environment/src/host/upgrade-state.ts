@@ -42,7 +42,6 @@ export const UpgradeStateSchema = v.variant("phase", [
   v.strictObject({ phase: v.literal("rolledBack"), ...plan, reason: text }),
 ]);
 export type UpgradeState = v.InferOutput<typeof UpgradeStateSchema>;
-/** Reconnect reads the actual active pointer. Paths, the backup and the database journal remain host-local. */
 export function upgradeView(
   state: UpgradeState,
   activeVersion: ActiveReleasePointer["version"],
@@ -131,7 +130,6 @@ export type ReleaseVerifier = {
   }): Promise<{ release: Release }>;
 };
 
-/** Read persisted facts after every crash. An already committed new format always goes forward with its compatible binary. */
 export function recoverUpgrade(
   state: UpgradeState,
   observation: UpgradeObservation,
@@ -197,7 +195,6 @@ export function recoverUpgrade(
 export type UpgradeTransition =
   | { kind: "ok"; state: UpgradeState }
   | { kind: "rejected"; reason: "wrongWriter" | "wrongOperation" | "invalidState" };
-/** The coordinator persists each returned phase before carrying out its next external action. */
 export function transitionUpgrade(
   writer: DirectoryWriter,
   state: UpgradeState,
@@ -294,7 +291,6 @@ export function transitionUpgrade(
   }
 }
 
-/** The object owner applies this step's row changes with this header under the same transaction and base marker. */
 export function planMigrationTransaction(
   writer: DirectoryWriter,
   state: MigrationState,

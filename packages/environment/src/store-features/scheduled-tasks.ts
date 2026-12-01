@@ -6,7 +6,6 @@ declare module "../store/store" {
     scheduledTasks: ScheduledTasks;
   }
 }
-// The task, trigger and due-index tables are created by one hook of the store transaction.
 export const scheduledTasks = {
   schema: {
     order: 37,

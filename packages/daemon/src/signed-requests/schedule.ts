@@ -14,10 +14,6 @@ export const scheduleOffer = {
 } as const satisfies FeatureOffer;
 
 const watchers = new WeakMap<FlowPeer, Map<SubscriptionId, () => void>>();
-/**
- * Reads need thread.view and management needs thread.send, both on the task's real target:
- * its bound thread, or the project that a dispatch starts a thread in.
- */
 export const schedule: Handler<
   | "schedule.create"
   | "schedule.delete"
@@ -40,13 +36,11 @@ export const schedule: Handler<
     commandId,
     failure: { kind },
   });
-  // A page is shown only while the reader's visible scope is the one it was read under.
   const scope = c.visibility();
   const disclose = (receipt: CommandReceipt) => {
     c.disclose(receipt, () => scope === c.visibility());
     c.wake();
   };
-  // A receipt that carries a task is larger than one control frame.
   const settle = (work: Promise<CommandReceipt>) =>
     void work
       .then((receipt) => {
@@ -55,9 +49,7 @@ export const schedule: Handler<
         c.wake();
       })
       .catch(() => c.failed(commandId));
-  /** Probes the executor outside the write transaction, then answers on this connection. */
   const after = (probe: Promise<void> | undefined, run: () => CommandReceipt) =>
-    // A failed probe is answered by the command itself, which refuses the unusable selection.
     settle((probe ?? Promise.resolve()).catch(() => {}).then(run));
   switch (m.method) {
     case "schedule.list":

@@ -16,7 +16,6 @@ export type AcpContentBlock =
         | { uri: string; mimeType: string; blob: string };
     };
 
-/** A prompt line carries at most 16 MiB. Base64 needs four bytes for every three. */
 const embeddedLimit = 11 * 1024 * 1024;
 const textual = (mediaType: string) =>
   mediaType.startsWith("text/") || /^application\/(json|xml|yaml|toml)\b/.test(mediaType);
@@ -29,10 +28,6 @@ function utf8(bytes: Uint8Array) {
   }
 }
 
-/**
- * The carrier this peer will receive for one claimed attachment. Embedded bytes are recorded by
- * digest. A link records the path that was sent, which is never proof that the peer read it.
- */
 export function acpAttachmentCarrier(attachment: AdapterAttachment, negotiated: Input): Carrier {
   const { reference, mediaType, byteLength, digest, path } = attachment;
   if (reference.kind === "image") {
@@ -49,10 +44,6 @@ export function acpAttachmentCarrier(attachment: AdapterAttachment, negotiated: 
   return { kind: "executorPath", path, digest };
 }
 
-/**
- * Turns the claimed attachments of one input into prompt blocks, or refuses the whole input.
- * Nothing is written before every attachment has a carrier and its stored bytes match the upload.
- */
 export async function acpAttachmentBlocks(
   input: Pick<AdapterInput, "attachments">,
   carriers: readonly AdapterAttachment[],
@@ -91,7 +82,6 @@ export async function acpAttachmentBlocks(
       blocks.push({ type: "image", mimeType: attachment.mediaType, data: data() });
       continue;
     }
-    // Text that is not valid UTF-8 travels as bytes, so the peer never receives altered content.
     const text = textual(attachment.mediaType) ? utf8(bytes) : null;
     const resource = { uri, mimeType: attachment.mediaType };
     blocks.push({

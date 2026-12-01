@@ -33,10 +33,6 @@ const call = v.object({
 function known(name: string): name is keyof typeof EXECUTOR_TOOL_METHODS {
   return Object.hasOwn(EXECUTOR_TOOL_METHODS, name);
 }
-/**
- * Dynamic tools are declared when a native thread starts, before the environment grants any.
- * Every tool takes the same two arguments, so the declaration needs no grant.
- */
 export const codexDynamicTools = Object.keys(EXECUTOR_TOOL_METHODS)
   .filter(known)
   .map((name) => ({
@@ -48,7 +44,6 @@ export const codexDynamicTools = Object.keys(EXECUTOR_TOOL_METHODS)
       required: ["commandId", "payload"],
     },
   }));
-/** The body of a `DynamicToolCallResponse`. */
 export type ToolCallResponse = {
   contentItems: { type: "inputText"; text: string }[];
   success: boolean;
@@ -58,7 +53,6 @@ export const toolRefusal = (text: string): ToolCallResponse => ({
   success: false,
 });
 
-/** One signed connection to the environment's tool listener, under the grant of this attempt. */
 function signedClient(settings: v.InferOutput<typeof configuration>) {
   const key = createPrivateKey(settings.privateKey);
   const pending = new Map<string, ReturnType<typeof Promise.withResolvers<CommandReceipt>>>();
@@ -106,7 +100,6 @@ function signedClient(settings: v.InferOutput<typeof configuration>) {
     return opened.promise;
   }
   return {
-    /** Requests leave in sequence order. The receipt is the listener's own signed-path result. */
     send(method: string, payload: unknown, commandId: CommandReceipt["commandId"]) {
       const result = queue.then(async () => {
         const proof = await connect();
@@ -145,7 +138,6 @@ function signedClient(settings: v.InferOutput<typeof configuration>) {
   };
 }
 
-/** Answers Codex `item/tool/call` requests with the environment's signed receipt for the same call. */
 export function codexToolBridge(tools: readonly { name: string; configuration: unknown }[]) {
   const first = v.safeParse(configuration, tools[0]?.configuration);
   if (

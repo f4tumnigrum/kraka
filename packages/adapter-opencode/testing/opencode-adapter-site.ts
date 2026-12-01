@@ -42,7 +42,6 @@ export const peerNote = v.object({
 });
 export type PeerNote = v.InferOutput<typeof peerNote>;
 type Hold = { match: (note: PeerNote) => boolean; gate: Promise<void>; open: () => void };
-/** The control endpoint a peer reports to. A held note keeps its native request unanswered. */
 export function peerControl() {
   const journal = new Journal<PeerNote>();
   const holds = new Set<Hold>();
@@ -58,7 +57,6 @@ export function peerControl() {
       return new Response("ok");
     },
   });
-  /** Releases every held native request. Nothing is held afterwards. */
   const release = () => {
     draining = true;
     for (const hold of holds) hold.open();
@@ -68,7 +66,6 @@ export function peerControl() {
     journal,
     url: server.url.href,
     release,
-    /** Holds every later note the predicate accepts until the returned function runs. */
     hold(match: (note: PeerNote) => boolean) {
       const gate = Promise.withResolvers<void>();
       const hold = { match, gate: gate.promise, open: gate.resolve };
@@ -92,7 +89,6 @@ const peerPath = openCodePeerEntry;
 type Fields = Record<string, unknown>;
 type PeerClient = ReturnType<typeof connectPeer>;
 const clients = new Map<string, PeerClient>();
-/** One client per running peer, so native event IDs stay unique for that peer's lifetime. */
 export function peerClient(url: string): PeerClient {
   const known = clients.get(url);
   if (known) return known;
@@ -100,9 +96,7 @@ export function peerClient(url: string): PeerClient {
   clients.set(url, created);
   return created;
 }
-// Event IDs are unique across every peer of this process, including one restarted on its address.
 let seq = 0;
-/** Emits native frames and sets native state on one running peer. */
 function connectPeer(url: string) {
   const emitted = new Map<string, object>();
   const control = async (suffix: string, body?: unknown) => {
@@ -117,7 +111,6 @@ function connectPeer(url: string) {
     url,
     control,
     set: (body: Fields) => control("set", body),
-    /** Sends one SSE frame. Reusing an ID replays the identical frame. */
     async emit(type: string, sessionID: string, fields: Fields = {}, id = "evt_" + ++seq) {
       const durable = !/\.(delta|progress)$|^permission\.|^form\./.test(type);
       const frame = emitted.get(id) ?? {
@@ -169,10 +162,6 @@ export const fresh = {
 };
 export const nativeItem = (delivery: string) => "msg_" + delivery.replaceAll("-", "");
 
-/**
- * The production OpenCode family against the first-party peer, without a daemon. The peer runs
- * from source under this Bun, either started here (an external service) or by the family itself.
- */
 export async function openOpenCodeSite(
   options: {
     owned?: boolean;
@@ -257,7 +246,6 @@ export async function openOpenCodeSite(
         seen,
         nativeSessionId: session.nativeSessionId as NativeSessionId,
         payloads: () => seen.map((e) => e.payload),
-        /** Reads events until one satisfies the caller. Every event read is kept in `seen`. */
         async until<P extends AdapterEventPayload>(
           match: (payload: AdapterEventPayload) => payload is P,
           label: string,
@@ -319,13 +307,11 @@ export async function openOpenCodeSite(
         if (!url) throw Error("Peer is not running");
         return peerClient(url);
       },
-      /** Stops the external peer and starts another on the same port. */
       async restartPeer(replace: Record<string, string> = {}) {
         if (!external || !endpoint) throw Error("No external peer");
         const port = Number(new URL(endpoint).port);
         const pid = external.pid;
         await terminate(external);
-        // A terminated Windows process cannot report its own exit.
         if (process.platform !== "win32")
           await control.journal.until((n) => n.kind === "exit" && n.pid === pid);
         Object.assign(environment, replace);

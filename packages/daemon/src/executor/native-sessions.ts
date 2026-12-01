@@ -7,7 +7,6 @@ import {
 import { DeliveryIdSchema } from "@kraka/protocol";
 import type { ExecutorInstances } from "./executor-instances";
 
-/** Reads each fact from the instance's current registration, probe and published snapshot. */
 export function nativeHistoryHost(instances: ExecutorInstances): NativeHistoryHost {
   return {
     async instance(actor, projectId, instanceId) {

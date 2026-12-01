@@ -18,7 +18,6 @@ import {
 } from "@kraka/protocol";
 import type { GitHubAccountContext, GitHubResponse } from "./forge-account";
 
-/** A platform read that did not produce an answer. The reason is the only detail that leaves the driver. */
 export class ForgeReadFailure extends Error {
   constructor(readonly reason: ForgeUnavailableReason) {
     super(reason);
@@ -83,7 +82,6 @@ export type PullFacts = {
   counts: ForgePullDetail["counts"];
   requestedReviewers: readonly string[];
 };
-/** Every pull request answer must name the repository this operation already verified. */
 function pullFacts(context: GitHubAccountContext, raw: unknown): PullFacts {
   const pull = decode(pullBody, raw);
   const { repository } = context;
@@ -133,7 +131,6 @@ export async function listOpenPulls(context: GitHubAccountContext, page: number)
     more: found.next !== null,
   };
 }
-/** Resolves a repository named in a pasted address to its permanent ID. */
 export async function repositoryId(context: GitHubAccountContext, owner: string, name: string) {
   const found = await get(context, `/repos/${owner}/${name}`);
   return String(decode(v.object({ id }), found.body).id);
@@ -293,7 +290,6 @@ async function graphql(context: GitHubAccountContext, query: string, variables: 
   return answer.data;
 }
 type Revision = { number: number; headOid: GitObjectId; baseOid: GitObjectId };
-/** The revision comes from the same answer as the threads, so the two cannot disagree. */
 export async function readReviewThreads(
   context: GitHubAccountContext,
   number: number,
@@ -334,7 +330,6 @@ export async function readReviewThreads(
     next: pageInfo.hasNextPage ? (pageInfo.endCursor ?? null) : null,
   };
 }
-/** Null when the ID is not a review thread of this repository. */
 export async function readReviewThread(
   context: GitHubAccountContext,
   threadId: string,
@@ -413,7 +408,6 @@ const treeBody = v.object({
     }),
   ),
 });
-/** A source that cannot answer for one path leaves that path unanswered. Losing the login fails the whole read. */
 const unanswered: readonly ForgeUnavailableReason[] = [
   "forbidden",
   "notVisible",
@@ -423,10 +417,6 @@ export type FileAnswer =
   | (Extract<ForgeFileValue, { kind: "blob" }> & { file: boolean; size: number | null })
   | { kind: "deleted" }
   | { kind: "noAnswer" };
-/**
- * Walks the commit's trees one path segment at a time. Only a fully listed tree without
- * the next segment proves the path is absent at that commit.
- */
 export async function readFileAnswer(
   context: GitHubAccountContext,
   commit: GitObjectId,
@@ -461,7 +451,6 @@ export async function readFileAnswer(
   }
   return { kind: "noAnswer" };
 }
-/** Bytes are returned only when they hash to the object ID that was asked for. */
 export async function readBlob(context: GitHubAccountContext, oid: GitObjectId) {
   let body: unknown;
   try {
@@ -487,7 +476,6 @@ const CHECK_PAGE = 100;
 const CHECK_PAGES = 5;
 type Coverage = Extract<ForgePullChecks, { kind: "checks" }>["sources"]["runs"];
 type Source<T> = { rows: T[]; coverage: Coverage };
-/** Reads one source to its end or to the page limit. A source the account cannot list is reported, not guessed. */
 async function source<S extends v.GenericSchema>(
   context: GitHubAccountContext,
   path: string,
@@ -539,7 +527,6 @@ const runConclusion: Record<
 };
 const optionalLink = v.nullish(v.string());
 const url = (value: string | null | undefined) => (value && v.is(link, value) ? value : null);
-/** Check results belong to the commit. Runs, commit statuses, approvals and empty suites are read apart. */
 export async function readCheckSources(context: GitHubAccountContext, headOid: GitObjectId) {
   const base = `${repositoryPath(context)}/commits/${headOid}`;
   const runs = await source(

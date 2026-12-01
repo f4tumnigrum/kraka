@@ -14,7 +14,6 @@ const exitRecord = v.strictObject({
 });
 export type WriterExit = Pick<v.InferOutput<typeof exitRecord>, "code" | "stopped">;
 const outputRecord = v.strictObject({ truncated: v.boolean(), text: v.string() });
-/** Writers this daemon started and can still reach over their permission pipe. */
 const live = new Map<string, { cancel(): boolean }>();
 type Active = NonNullable<Managed["active"]>;
 function paths(state: string, token: string) {
@@ -37,18 +36,15 @@ export function checkoutLease(state: string, directoryId: string) {
 export function outcome(state: string, active: Active) {
   return exitEvidence(state, active)?.code ?? null;
 }
-/** The setup helper writes its output tail before the exit record. */
 export function writerOutput(state: string, token: string) {
   const path = paths(state, token).log;
   if (!exists(path)) return null;
   const parsed = v.safeParse(outputRecord, JSON.parse(readFileSync(path, "utf8")));
   return parsed.success ? parsed.output : null;
 }
-/** Ask one identified writer to stop. A replaced or exited process is never signalled. */
 export async function cancelWriter(active: Active) {
   const handle = live.get(active.token);
   if (handle) return handle.cancel();
-  // Windows ends orphaned writers with the daemon's job. POSIX orphans keep their own group.
   if (process.platform === "win32") return false;
   const started = await writerStart(active.process.pid).catch(() => null);
   if (started !== active.process.startedAt) return false;
@@ -94,7 +90,6 @@ export async function runWriter(
   input: Buffer,
   register: (active: Active) => void,
   env?: Record<string, string>,
-  /** Keep the tail of the command's output. Setup always does. */
   capture = kind === "setup",
 ) {
   const token = crypto.randomUUID(),
@@ -145,7 +140,6 @@ export async function runWriter(
         }
       },
     });
-    // The pipe stays open after the permit so this daemon can cancel the same writer.
     child.stdin.write(`${JSON.stringify({ token, input: input.toString("base64") })}\n`);
     child.stdin.flush();
     const status = await child.exited;

@@ -1,4 +1,3 @@
-// One open Codex session: its connection, its event queue, and the commands a session takes.
 import { historyUsage } from "./usage-history";
 import * as v from "valibot";
 import { codexInput } from "./input";
@@ -48,17 +47,13 @@ export class CodexSessionHandle {
   private early: Frame[] = [];
   readonly callbacks = new Callbacks();
   state: CodexTurnState | null = null;
-  /** One manual compact at a time, kept until the handle closes so late proof finds its delivery. */
   readonly compactions = new Map<DeliveryId, { watch: CompactionWatch; reported: Compact }>();
   policyState: CodexPolicyState;
-  /** Installed by the environment for this attempt. Calls before that are refused, not dropped. */
   tools: CodexToolBridge | null = null;
-  /** What `turn/start` may carry besides text, from this instance's published rows. */
   accepts = { image: false, file: false };
   busy = false;
   closed = false;
   lost: Error | null = null;
-  /** Set once by open. It owns the app-server child this session started. */
   owner: OwnedChild | null = null;
   readonly binding: ChildBinding;
   constructor(
@@ -103,7 +98,6 @@ export class CodexSessionHandle {
       if (!frame) return;
       const entry = { frame, ordinal, observedAt };
       if (frame.threadId !== nativeSessionId) {
-        // A native child reports on its own thread. Only the roots of threads this turn named count.
         if ("turn" in frame && this.state?.children?.has(frame.threadId)) this.accept(entry);
         return;
       }
@@ -117,18 +111,13 @@ export class CodexSessionHandle {
       if (method === "item/tool/call") {
         if (capabilities.provideTools.kind !== "native") return false;
         const call = object(params);
-        // The reply is the environment's own receipt. A call for another thread or turn gets none.
         const answer =
           call.threadId !== nativeSessionId || !this.state || call.turnId !== this.state.root
             ? Promise.resolve(toolRefusal("The call does not belong to this turn"))
             : this.tools
               ? this.tools.call(call)
               : Promise.resolve(toolRefusal("No tools are installed for this attempt"));
-        void answer
-          .then((result) => this.rpc.respond(id, result))
-          .catch(() => {
-            /* The connection reports its own loss. */
-          });
+        void answer.then((result) => this.rpc.respond(id, result)).catch(() => {});
         return true;
       }
       const capability =
@@ -180,7 +169,6 @@ export class CodexSessionHandle {
     this.publish(ordinal, events);
     if (result.lookup) void this.lookup(this.state.root).catch(() => {});
   }
-  /** Maintenance frames settle only their compact delivery. The business root is translated separately. */
   private maintenance({ frame, ordinal }: Frame) {
     for (const entry of this.compactions.values()) {
       const before = entry.watch,
@@ -230,7 +218,6 @@ export class CodexSessionHandle {
       this.publish(ordinal, [{ kind: "contextOperation", result: entry.reported }], "c");
     }
   }
-  /** `thread/compact/start` answers with an empty object. That reply is acceptance, never completion. */
   async compact(
     deliveryId: DeliveryId,
     threadId: ThreadId | undefined,
@@ -262,7 +249,6 @@ export class CodexSessionHandle {
         state: { kind: "accepted", acceptedAt: accepted },
       } as Compact,
     };
-    // Registered before the write so a maintenance frame that overtakes the reply still pairs.
     this.compactions.set(deliveryId, entry);
     try {
       object(await this.rpc.request("thread/compact/start", { threadId: this.nativeSessionId }));
@@ -279,7 +265,6 @@ export class CodexSessionHandle {
     }
     return ok({ kind: "contextOperation", result: entry.reported } as const);
   }
-  /** A selected mode is submitted and verified when the next turn opens. Issued requests keep theirs. */
   selectPermission(selected: string) {
     const next = policySelected(this.policyState, selected, {
       turnActive: !!this.state && !this.state.ended,
@@ -299,7 +284,6 @@ export class CodexSessionHandle {
     return next.effectiveAt;
   }
   private noticed = 0;
-  /** Reports that follow a host command have no native frame of their own. */
   notice(events: AdapterEventPayload[]) {
     this.publish(++this.noticed, events, "h");
   }
@@ -375,7 +359,6 @@ export class CodexSessionHandle {
           threadId: this.nativeSessionId,
           clientUserMessageId: command.deliveryId,
           input,
-          // A model selected after the thread opened overrides it from this turn on.
           ...(this.openedModel !== model.id && { model: model.id }),
           ...model.options,
         }),
@@ -417,7 +400,6 @@ export class CodexSessionHandle {
       if (entry) {
         offset++;
         if (entry.payload.kind === "roundEnded" && this.history && this.state) {
-          // Fold the independent history stream from its own baseline, then replace the same native records.
           const clean = { ...this.state, ended: false, terminal: null };
           delete clean.usage;
           let scan: CodexTurnState = clean;
@@ -428,9 +410,7 @@ export class CodexSessionHandle {
               this.state.root,
             ))
               scan = translateCodexFrame(frame, scan).state;
-          } catch {
-            /* Native history can disappear while a session is open. */
-          }
+          } catch {}
           const historyTotal = scan.usage?.total.total,
             liveTotal = this.state.usage?.total.total;
           if (

@@ -1,4 +1,3 @@
-/** RFC 8785 serialization for validated JSON protocol values. */
 export function canonicalJson(value: unknown): string {
   if (typeof value === "string" && /[\uD800-\uDFFF]/u.test(value))
     throw Error("Malformed Unicode in signed JSON");
@@ -21,7 +20,6 @@ export function canonicalJson(value: unknown): string {
   );
 }
 
-// Available in every supported JavaScript host.
 declare function btoa(data: string): string;
 export function base64url(data: Uint8Array): string {
   return btoa(String.fromCharCode(...data))

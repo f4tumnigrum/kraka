@@ -34,7 +34,6 @@ type Replica = Awaited<ReturnType<Fixture["replica"]>>;
 const allow = { kind: "approval", choiceKey: "allow", decision: "allow", scope: "once" } as const;
 const deny = { kind: "approval", choiceKey: "deny", decision: "deny", scope: "once" } as const;
 async function pending(replica: Replica) {
-  // The signed todo follows dispatch, including the mandatory before checkpoint.
   const data = await replica.step(replica.target + " pending approval", () =>
     replica.snapshots.until(
       (p) => p.todos.some((t) => t.state.kind === "open"),

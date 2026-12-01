@@ -118,7 +118,6 @@ test("a second viewer keeps its own progress through a takeover and a handback",
     reader.pump();
     expect(stalled.frames().map((frame) => frame.frameNumber as string)).toEqual(["1"]);
     expect(reader.frames().map((frame) => frame.frameNumber as string)).toEqual(["1"]);
-    // Only the reader acknowledges. The other viewer's unanswered frame is its own affair.
     expect(reader.ack("1")).toBe(true);
 
     for (const snapshot of [tab("2", humanControl), tab("3", { ...executorControl, epoch: "3" })]) {
@@ -131,7 +130,6 @@ test("a second viewer keeps its own progress through a takeover and a handback",
     expect(reader.frames().map((frame) => frame.frameNumber as string)).toEqual(["1", "2"]);
     expect(stalled.frames().map((frame) => frame.frameNumber as string)).toEqual(["1"]);
 
-    // A picture a read named by reference goes out as the reader's next frame, never dropped.
     const promised = reader.viewer.deliver({ bytes: Uint8Array.of(9, 9, 9), sampledAt: 99 });
     expect(reader.ack("2")).toBe(true);
     reader.pump();
@@ -143,7 +141,6 @@ test("a second viewer keeps its own progress through a takeover and a handback",
     });
     expect(reader.ack("3")).toBe(true);
 
-    // The stalled viewer still holds frame 1 and takes up from the latest picture once it answers.
     expect(stalled.ack("2")).toBe(false);
     expect(stalled.ack("1")).toBe(true);
     stalled.pump();

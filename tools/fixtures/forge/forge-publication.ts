@@ -32,7 +32,6 @@ export const repository = v.parse(ForgeRepositorySchema, {
   host: forgeHost,
   id: "101",
 });
-/** Long enough for a full publication on the slowest CI host. */
 const waitMs = 120_000;
 type Pull = {
   number: number;
@@ -40,12 +39,10 @@ type Pull = {
   title: string;
   body: string;
   head: string;
-  /** Null follows the branch on the bare remote. */
   sha: string | null;
   base: string;
 };
 const posix = (path: string) => path.replaceAll("\\", "/");
-/** The reply is cut off after its first byte. The caller cannot tell whether its write was applied. */
 function dropped() {
   return new Response("{", { headers: { "content-type": "application/json" } });
 }
@@ -55,12 +52,10 @@ async function startPeer(root: string, extra?: Routes) {
   const peer = {
     bare: "",
     pulls: [] as Pull[],
-    /** Numbers GitHub holds but no listing shows yet. */
     hidden: new Set<number>(),
     nextNumber: 42,
     pageSize: 100,
     dropCreate: false,
-    /** Drops the reply to the next PATCH, then answers 503 to this many reads of that pull request. */
     dropEdit: null as { failReads: number } | null,
     failReads: 0,
     patches: [] as unknown[],
@@ -85,7 +80,6 @@ async function startPeer(root: string, extra?: Routes) {
     base: { ref: pull.base, repo },
     user: { id: 10 },
   });
-  /** The login gh hands out for the host. A case may replace it to act as another account. */
   const accounts: Record<string, FixtureAccount> = {
     [forgeHost]: { id: 10, login: "alice", credential: "synthetic-publish-private" },
   };
@@ -93,7 +87,6 @@ async function startPeer(root: string, extra?: Routes) {
     root,
     accounts,
     async routes(call, requestBody) {
-      // The ledger already holds this call. Wake anyone waiting for it.
       const waiting = answer;
       answer = Promise.withResolvers<void>();
       waiting.resolve();
@@ -183,7 +176,6 @@ async function startPeer(root: string, extra?: Routes) {
     peer,
     calls,
     posts: () => calls("POST", /\/pulls$/),
-    /** Resolves once the peer has answered this many matching requests. */
     async answered(method: string, path: RegExp, count: number) {
       const deadline = performance.now() + waitMs;
       while (calls(method, path) < count) {
@@ -201,7 +193,6 @@ async function open(tool: ToolScenario, github: Awaited<ReturnType<typeof startP
   const { peer } = github;
   peer.bare = bare;
   fixtureGit(root, "init", "--bare", bare);
-  // Git reaches the GitHub-style remote through this command, which serves the local bare repository.
   writeFileSync(
     shim,
     `#!/bin/sh\ncase "$2" in\n  "git-upload-pack "*) exec git upload-pack '${posix(bare)}' ;;\n  "git-receive-pack "*) exec git receive-pack '${posix(bare)}' ;;\nesac\nexit 1\n`,
@@ -232,7 +223,6 @@ async function open(tool: ToolScenario, github: Awaited<ReturnType<typeof startP
     github,
     peer,
     bare,
-    /** Ref updates the bare remote accepted, as its hook recorded them. */
     acceptedUpdates() {
       const log = join(bare, "accepted.log");
       return existsSync(log)
@@ -258,7 +248,6 @@ async function open(tool: ToolScenario, github: Awaited<ReturnType<typeof startP
       );
       return read.exitCode === 0 ? read.stdout.toString().trim() : null;
     },
-    /** A thread on its own managed checkout. */
     async checkout(text: string) {
       const started = await tool.start(text, true);
       const seen = accepted(
@@ -296,7 +285,6 @@ async function open(tool: ToolScenario, github: Awaited<ReturnType<typeof startP
         git: (...args: string[]) => fixtureGit(seen.path, ...args),
       };
     },
-    /** A signed thread connection with the thread's subscription already installed. */
     async device(threadId: ThreadId, which: "owner" | "mobile" = "owner") {
       const states = new Journal<ForgeProgress>();
       const last = new Map<string, string>();
@@ -322,12 +310,10 @@ async function open(tool: ToolScenario, github: Awaited<ReturnType<typeof startP
         states,
         rpc,
         close: socket.close,
-        /** Waits for an installed progress of this operation that satisfies the predicate. */
         progress(operation: CommandId, matches: (progress: ForgeProgress) => boolean, since = 0) {
           return states
             .until((item) => item.commandId === operation && matches(item), since, waitMs)
             .catch((cause) => {
-              // Every state this device's own subscription installed for the operation, in order.
               const installed = states.items
                 .filter((item) => item.commandId === operation)
                 .map((item) =>
@@ -350,7 +336,6 @@ async function open(tool: ToolScenario, github: Awaited<ReturnType<typeof startP
         },
       };
     },
-    /** A committed step transition the daemon signalled for this operation. */
     signal(operation: CommandId, step: string, kind: string, since = 0) {
       return tool.log
         .until(
@@ -376,7 +361,6 @@ async function open(tool: ToolScenario, github: Awaited<ReturnType<typeof startP
         waitMs,
       );
     },
-    /** Gives the second device one more right on the project. */
     async grantMobile(projectId: ProjectId, permission: "workspace.change") {
       const mobile = tool.pairing.clients[0];
       if (!mobile) throw Error("Missing second device");
@@ -400,7 +384,6 @@ async function open(tool: ToolScenario, github: Awaited<ReturnType<typeof startP
 export type PublicationScenario = Awaited<ReturnType<typeof open>>;
 export const settled = (progress: ForgeProgress) =>
   Object.values(progress.steps).every((step) => step.kind === "done" || step.kind === "skipped");
-/** A fresh state directory, project, bare remote and HTTPS peer for one case. */
 export async function publicationScenario(
   run: (f: PublicationScenario) => Promise<void>,
   options: { routes?: Routes; writer?: ToolWriterName } = {},

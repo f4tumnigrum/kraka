@@ -6,9 +6,7 @@ const control = v.variant("op", [
   v.object({ op: v.literal("hold"), key: v.string() }),
   v.object({ op: v.literal("release"), key: v.string() }),
 ]);
-/** Reports every preparation point over IPC. The test can hold a claim or a dispatch without blocking the writer. */
 export const worktreeLifecycle: Scenario = (options) => {
-  // The "peer" wrappers record each real delivery with its working directory and attempt.
   const base = faults({ ...options, point: "peer" }).setup.probe ?? {};
   const holds = new Map<string, ReturnType<typeof Promise.withResolvers<void>>>();
   process.on("message", (raw) => {

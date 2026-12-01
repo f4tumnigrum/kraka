@@ -3,7 +3,6 @@ import { readReceipt } from "../store/store";
 import type { TerminalInputJournal } from "./terminal-input";
 import type { TerminalLogStore } from "./terminal-store";
 
-/** Terminal sessions come from the terminal log. Input commands share the ledger of every signed command. */
 export function terminalInputJournal(store: {
   db: Database;
   services: { terminals: TerminalLogStore };

@@ -11,7 +11,6 @@ import type {
 } from "@kraka/environment";
 import type { PiLaunch } from "./launch";
 
-// The session file layout written by the Pi 1.6.0 SessionManager: one JSON header line, then a tree of entries.
 const header = v.object({
   type: v.literal("session"),
   version: v.optional(v.number()),
@@ -91,7 +90,6 @@ async function summary(path: string, head: v.InferOutput<typeof header>, title: 
   return { session, size: info.size };
 }
 
-/** Read-only listing and reading of this instance's session directory. The files are never opened for writing. */
 export async function discoverPiHistory(
   launch: PiLaunch,
   request: NativeDiscoveryRequest,
@@ -122,7 +120,6 @@ export async function discoverPiHistory(
         skipped++;
         continue;
       }
-      // The header names the directory the session ran in. Other projects stay out of this listing.
       if (!(await samePlace(head.cwd, launch.cwd))) continue;
       const row = await summary(path, head, null);
       scannedBytes += row.size;
@@ -167,7 +164,6 @@ export async function discoverPiHistory(
       leaf = parsed.output.id;
       if (parsed.output.type === "session_info" && parsed.output.name) title = parsed.output.name;
     }
-    // Entries append in write order and can include abandoned branches. The active branch runs from the last entry to the root.
     const branch: v.InferOutput<typeof entry>[] = [];
     const visited = new Set<string>();
     for (let id = leaf; id && !visited.has(id); id = entries.get(id)?.parentId ?? null) {

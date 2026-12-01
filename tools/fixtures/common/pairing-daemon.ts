@@ -1,6 +1,3 @@
-// The main program paired-project.ts starts. It opens an access host and listens on the identity
-// port, and a test steers it over IPC: who is present, which pairing reply is lost, which identity
-// it shows. It runs no writer, except the outbox peer when its options ask for one.
 import { join } from "node:path";
 import * as v from "valibot";
 import { createReplayAdapter, parseReplayRecording } from "@kraka/adapter-replay";
@@ -261,7 +258,6 @@ async function act(raw: unknown) {
       await running;
       return true;
     case "stop": {
-      // Stop peers before releasing the deliberately held reply.
       const closing = listener.close();
       silent.resolve();
       gate.resolve();

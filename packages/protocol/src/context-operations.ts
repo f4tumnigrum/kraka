@@ -32,7 +32,6 @@ const failed = v.strictObject({
 });
 const uncertain = v.omit(unknown, ["acceptedAt"]);
 
-/** Receipt and subscription identify the same delivery. A clear completes after the fresh binding commits. */
 export const ContextOperationSchema = v.variant("action", [
   v.strictObject({
     ...operation,

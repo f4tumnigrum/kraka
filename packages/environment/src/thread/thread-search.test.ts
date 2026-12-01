@@ -106,7 +106,6 @@ function fixture() {
           : []),
       ]);
     },
-    /** One claimed checkout of the thread. A thread that moved its checkout holds several. */
     branch(threadId: string, branch: string, claim = "worktree-" + threadId) {
       db.run("INSERT INTO managed_worktrees VALUES(?,?,?)", [
         claim,
@@ -165,7 +164,6 @@ const timelineHits = (page: SearchPage) =>
   page.hits.flatMap((hit) => (hit.kind === "timeline" ? [hit] : []));
 const threadsOf = (hits: SearchHit[]): string[] =>
   hits.map((hit) => (hit.kind === "timeline" ? hit.locator.viewingThreadId : hit.threadId));
-/** Identifiers are branded strings. The seeds they are compared with are plain text. */
 const same = (actual: unknown, expected: unknown) => expect(actual).toEqual(expected);
 const within = (threadId: string, text: string): SearchQuery => ({
   kind: "timeline",
@@ -190,7 +188,6 @@ test("two messages with the same words reopen different source items", () => {
     expect(second.item).toMatchObject({ kind: "message", message: { id: "second" } });
     expect(first.position).not.toBe(second.position);
     expect(first.locator.anchor).not.toBe(second.locator.anchor);
-    // A locator that names the other item's position no longer describes one source.
     expect(f.locate({ ...first.locator, createdPosition: second.position })).toEqual({
       kind: "stale",
     });
@@ -205,7 +202,6 @@ test("an index rebuild cannot turn an incomplete scan into no matches", () => {
     f.thread("old", "Old thread");
     f.message("old", "old-message", "the lantern protocol is here");
     const head = f.search.advance();
-    // The reader is held at the position it had proven before the rebuild.
     f.search.rebuild();
     f.search.hold = v.parse(SyncPositionSchema, "0");
     const empty = f.read(across("lantern"));
@@ -233,7 +229,6 @@ test("a changed PR link disappears from a fresh query", () => {
     f.thread("gamma");
     f.link("alpha", "101", 7, "team/widget");
     f.link("beta", "101", 7, "team/widget");
-    // The same number in another repository on the same host.
     f.link("gamma", "202", 7, "team/gadget");
     const byRepository = (page: SearchPage) =>
       page.hits.flatMap((hit) =>
@@ -252,13 +247,11 @@ test("a changed PR link disappears from a fresh query", () => {
     expect(byRepository(f.read(across("https://ONE.example/team/gadget/pull/7")))).toEqual([
       ["202", "gamma", "url"],
     ]);
-    // A hidden thread is filtered before the page counts or returns it.
     f.hidden.add("beta");
     const visible = f.read(across(widget));
     expect(byRepository(visible)).toEqual([["101", "alpha", "url"]]);
     expect(visible.checked).toBe(2);
     f.hidden.clear();
-    // The repository was renamed. The link keeps its key and answers to the new address only.
     for (const id of ["alpha", "beta"])
       refreshThreadPullLink(
         f.db,
@@ -282,7 +275,6 @@ test("a changed PR link disappears from a fresh query", () => {
     expect(renamed.hits.every((hit) => hit.kind === "pull" && hit.link.title === "Renamed")).toBe(
       true,
     );
-    // An unlinked pair is gone from the next query.
     f.db.run("DELETE FROM thread_pull_links WHERE thread='alpha'");
     expect(byRepository(f.read(across("#7")))).toEqual([
       ["101", "beta", "number"],
@@ -331,7 +323,6 @@ test("a fork reads its parent's text up to the fork and nothing after it", () =>
     const parent = timelineHits(f.read(within("parent", "after the fork")))[0];
     if (!parent) throw Error("Expected the parent's later message");
     expect(f.locate(parent.locator).kind).toBe("located");
-    // The same source is outside the fork's authorized timeline.
     expect(f.locate({ ...parent.locator, viewingThreadId: thread("fork") })).toEqual({
       kind: "unavailable",
     });
@@ -358,7 +349,6 @@ test("a fork reads its parent's text up to the fork and nothing after it", () =>
         item.objectType === "message" ? [item.value.id] : [],
       ),
     ).toContain("before");
-    // A parent the caller cannot read hides the inherited sources.
     f.hidden.add("parent");
     expect(threadsOf(f.read(within("fork", "harbor")).hits)).toEqual(["fork"]);
     expect(f.locate(plan.locator)).toEqual({ kind: "unavailable" });
@@ -373,7 +363,6 @@ test("every claimed branch of a thread finds it, and the thread is listed once",
     f.project("project", "/work/atlas-notes");
     f.thread("moved");
     f.thread("other");
-    // The thread claimed one checkout, then moved to a second. Both claims stay on record.
     f.branch("moved", "kraka/harbor-first", "claim-1");
     f.branch("moved", "kraka/lantern-second", "claim-2");
     f.branch("other", "kraka/harbor-elsewhere");
@@ -386,7 +375,6 @@ test("every claimed branch of a thread finds it, and the thread is listed once",
           .read(across(term))
           .hits.map((hit) => (hit.kind === "thread" ? [hit.threadId, hit.field, hit.matched] : [])),
       ).toEqual([["moved", "branch", name]]);
-    // A term both of its branches hold lists the thread once, under one branch hit.
     f.branch("moved", "kraka/harbor-third", "claim-3");
     const shared = f.read(across("harbor"));
     expect(threadsOf(shared.hits)).toEqual(["moved", "other"]);
@@ -427,7 +415,6 @@ test("cross-thread results keep one best body hit per thread in the seeded order
       ["prefix", "a-prefix", "title"],
       ["substring", "e-branch", "branch"],
     ]);
-    // Equal quality prefers the person's message, then the newer one.
     expect(timelineHits(page)[0]?.locator.itemId).toBe("c-person-new");
     expect(threadsOf(f.read(across("quiet-gar")).hits)).toEqual(["d-project"]);
     expect(threadsOf(f.read(across("atlas")).hits)).toEqual([
@@ -455,7 +442,6 @@ test("a continuation stays at its snapshot, binds its caller and expires", () =>
     const first = f.read(query);
     expect(first.hits).toHaveLength(searchPageSize);
     expect(first.coverage).toBe("partial");
-    // A match committed after the first page is outside its snapshot.
     f.thread("thread-late");
     f.message("thread-late", "message-late", "the quartz ledger entry");
     const rest = f.read(query, first.next);
@@ -499,7 +485,6 @@ test("short terms scan in bounded steps and report every unexamined range", () =
     expect(timelineHits(f.read(across("重试策略"))).map((hit) => hit.locator.itemId)).toEqual([
       "cjk-message",
     ]);
-    // An edit replaces the indexed text. The superseded words stop matching.
     f.message("cjk", "cjk-message", "改成别的内容", { version: "2" });
     expect(f.read(across("重试")).hits).toEqual([]);
     expect(
@@ -566,7 +551,6 @@ test("a located working item keeps its identity and position while its outcome c
         at: 2,
       }),
     ).toBe("stored");
-    // The saved hit still carries the first anchor and version. Both are only reading aids now.
     const after = f.locate(before.locator);
     if (after.kind !== "located" || after.item.kind !== "timelineItem") throw Error("Expected W");
     expect(after.item.item).toMatchObject({ id: locator.itemId, phase: "ended" });
@@ -580,7 +564,6 @@ test("a located working item keeps its identity and position while its outcome c
         (item) => item.objectType === "timelineItem" && item.value.id === locator.itemId,
       ),
     ).toBe(true);
-    // A reader without timeline items cannot open it, and a removed plan says so.
     expect(f.locate(locator, false)).toEqual({ kind: "unavailable" });
     const plan = f.search.commitPlan({
       threadId: thread("work"),

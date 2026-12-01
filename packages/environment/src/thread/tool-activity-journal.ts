@@ -1,5 +1,3 @@
-// Reads one tool activity for an actor and records what an adapter reports, through the thread
-// journal. The journal imports tool-activity.ts for the versions themselves, so these stay apart.
 import { promoteSessionObservation } from "../session/session-observations";
 import type {
   EnvironmentId,

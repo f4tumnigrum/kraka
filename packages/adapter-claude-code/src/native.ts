@@ -131,7 +131,6 @@ function body(raw: Record<string, unknown>) {
         kind: "outputs" as const,
         blocks: message.content.map(block),
         structured: raw.tool_use_result === undefined ? null : json(raw.tool_use_result),
-        // A result that carries an error names no running workflow.
         workflow:
           launched.success && launched.output.error == null
             ? { taskId: launched.output.taskId, name: launched.output.workflowName ?? null }
@@ -144,7 +143,6 @@ function body(raw: Record<string, unknown>) {
       return { kind: "result" as const, ...v.parse(result, raw) };
     case "rate_limit_event": {
       const info = v.parse(rateLimit, raw).rate_limit_info;
-      // The native reset is in seconds. A notice that still allows requests refuses nothing.
       return {
         kind: "limit" as const,
         refused: info.status === "rejected",
@@ -182,7 +180,6 @@ export function decodeClaudeCodeFrame(value: unknown, observedAt: number) {
       firstAnswered: ["stream_event", "assistant", "result"].includes(base.type)
         ? (base.user_message_uuids?.[0] ?? base.user_message_uuid ?? null)
         : null,
-      // Every input the reply says it picked up. Only the first can anchor the root.
       answered: ["stream_event", "assistant", "result"].includes(base.type)
         ? (base.user_message_uuids ?? [])
         : [],
@@ -233,7 +230,6 @@ function taskState(subtype: unknown, frame: v.InferOutput<typeof taskFrame>) {
   if (subtype === "task_updated") return frame.patch?.status === "running" ? "active" : null;
   return settledTask.find((state) => state === frame.status) ?? null;
 }
-/** Session-level frames have their own lifetime. None of them answers the parent round. */
 export function decodeClaudeSessionFrame(value: unknown, observedAt: number) {
   const raw = v.parse(object, value);
   const system = raw.type === "system" ? raw.subtype : null;

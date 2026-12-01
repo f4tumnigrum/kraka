@@ -1,6 +1,5 @@
 import type { AttemptId, NativeSessionId } from "@kraka/protocol";
 
-/** The generation separates a replacement child from the one it replaced, even when the PID repeats. */
 export type ChildIdentity = { pid: number; startedAt: number; generation: number };
 export type ChildBinding = { sessionId: NativeSessionId; attemptId: AttemptId };
 export type ForceDisposition =
@@ -8,7 +7,6 @@ export type ForceDisposition =
   | { kind: "releasing" }
   | { kind: "released"; releasedAt: number }
   | { kind: "killed"; exitedAt: number; code: number | null; signal: string | null };
-/** The first answer is immediate. A pending release or exit settles later. */
 export type ForceAction = {
   process: ChildIdentity;
   disposition: ForceDisposition;
@@ -23,7 +21,6 @@ type Child = {
   kill(signal?: NodeJS.Signals): void;
 };
 
-/** Owns one spawned native child and the sessions bound to it. Only the live handle may end the process. */
 export class OwnedChild {
   readonly identity: ChildIdentity;
   private readonly bindings = new Set<ChildBinding>();
@@ -51,11 +48,9 @@ export class OwnedChild {
     this.bindings.add(binding);
     return () => this.bindings.delete(binding);
   }
-  /** The owner began its ordinary close. A later force call waits for that release. */
   release() {
     this.releasing = true;
   }
-  /** Returns null when the claim names another child, generation or binding. */
   force(claim: ForceClaim): ForceAction | null {
     const { pid, startedAt, generation } = this.identity;
     const bound = [...this.bindings].find(

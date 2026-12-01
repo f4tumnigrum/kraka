@@ -18,7 +18,6 @@ test(
     withScheduledTasks(async (f) => {
       const t = await f.startThread();
       await f.peer.delivered(t.deliveryId);
-      // B subscribes before A edits anything.
       const opened = await f.b.subscribe(f.project.id);
       expect(opened.tasks).toEqual([]);
       const created = accepted(
@@ -77,7 +76,6 @@ test(
         nextDueAt: null,
       });
 
-      // A paused task still runs once when asked, on a trigger of its own.
       const manual = commandId();
       const run = () => f.a.rpc("schedule.runNow", { taskId: created.task.id }, manual);
       const receipt = await run();
@@ -112,7 +110,6 @@ test(
       expect(resumed.task).toMatchObject({ enabled: true, nextDueAt: U + 80_000, version: "4" });
       await f.b.at(resumed.position);
       expect(f.b.task(created.task.id).nextDueAt).toBe(U + 80_000);
-      // The same manual command returns its first receipt and files nothing more.
       expect(await run()).toEqual(receipt);
       expect((await f.history(t.threadId)).rounds).toHaveLength(2);
       expect((await f.snapshot(created.task.id)).triggerKeys).toHaveLength(1);
@@ -120,7 +117,6 @@ test(
   limit,
 );
 
-/** A thread whose first round the peer keeps working, with B subscribed and one interval task on it. */
 async function busyThread(f: Parameters<Parameters<typeof withScheduledTasks>[0]>[0]) {
   const t = await f.startThread();
   await f.peer.delivered(t.deliveryId);
@@ -164,7 +160,6 @@ test(
       const [trigger] = f.b.triggers(task.id);
       if (trigger?.dispatch.kind !== "queued") throw Error("Expected a queued trigger");
       const { dispatch } = trigger;
-      // The dispatch succeeded. Its round is only queued: unheld, with no start time.
       expect(trigger).toMatchObject({
         taskId: task.id,
         source: "timer",
@@ -201,15 +196,12 @@ test(
         kind: "accepted",
         result: { kind: "inputScheduled", roundId: dispatch.roundId },
       });
-      // The task update and the thread facts share one commit order: the thread head that
-      // shows R is at or past the position of the task row that records its dispatch.
       await thread.until(
         () => BigInt(thread.head() ?? "0") >= BigInt(f.b.task(task.id).changed),
         "the thread head past the task update",
       );
       expect(thread.round(dispatch.roundId).id).toBe(dispatch.roundId);
 
-      // R is still pending at the next slot, so that slot merges and sends nothing.
       const second = await f.advanceTo(U + 120_000);
       expect(second.results).toEqual([
         { taskId: task.id, dueAt: U + 120_000, outcome: "coalesced" },
@@ -242,7 +234,6 @@ test(
         deliveryIds: [dispatch.deliveryId],
       });
 
-      // A device that may only view is refused, and the settled state has no new entry.
       const refused = await f.b.rpc("schedule.runNow", { taskId: task.id });
       expect(refused).toMatchObject({
         kind: "rejected",
@@ -270,7 +261,6 @@ test(
       const [queued] = f.b.triggers(task.id);
       if (queued?.dispatch.kind !== "queued") throw Error("Expected a queued trigger");
       const { dispatch } = queued;
-      // An ordinary input filed later waits behind the timer's row.
       const later = await f.send(t.threadId, "And summarize the diff.");
       expect(phases((await f.history(t.threadId)).rounds)).toEqual([
         ["1", "working", null],
@@ -279,7 +269,6 @@ test(
       ]);
 
       await f.peer.finish(t.deliveryId, U + 61_000);
-      // The lowest eligible place starts first, on the input the trigger recorded.
       const handed = await f.peer.delivered(dispatch.deliveryId);
       expect(handed).toMatchObject({
         attemptId: dispatch.attemptId,
@@ -295,7 +284,6 @@ test(
       await thread.until(() => thread.phase(dispatch.roundId)?.kind === "working", "R working");
       const working = thread.round(dispatch.roundId).attempt.phase;
       if (working.kind !== "working") throw Error("Expected the working phase");
-      // The start time is the peer's own root start, not the dispatch time.
       expect(working.root).toMatchObject({ id: started.root, beganAt: startedAt });
       await f.b.until(
         () => f.b.triggers(task.id)[0]?.round?.state === "working",
@@ -312,7 +300,6 @@ test(
         () => f.b.triggers(task.id)[0]?.round?.state === "failed",
         "the failed outcome of R",
       );
-      // B reads three separate facts: the dispatch was accepted, R failed, the item still runs.
       const failed = f.b.triggers(task.id)[0];
       expect(failed?.dispatch).toEqual(dispatch);
       expect(failed?.round).toMatchObject({ state: "failed", startedAt, endedAt });
@@ -342,7 +329,6 @@ test(
       const deliveries = f.peer.deliveries.items.length;
       const rounds = (await f.history(t.threadId)).rounds.length;
       expect((await f.advanceTo(U + 240_000)).results).toEqual([]);
-      // The deleted timer is gone from the active list. Its trigger still opens R.
       expect(f.b.active()).toEqual([]);
       const listed = accepted(
         await f.b.rpc("schedule.list", { projectId: f.project.id }),
@@ -369,7 +355,6 @@ test(
   limit,
 );
 
-/** Runs one crash point: a busy thread, a held human row and one due slot the writer stops in. */
 async function crashAt(
   f: Parameters<Parameters<typeof withScheduledTasks>[0]>[0],
   stop: "beforeCommit" | "afterCommit",
@@ -394,7 +379,6 @@ async function crashAt(
     "Scheduled task crash boots",
     JSON.stringify({ stop, boots: [first, second.bootId, third.bootId] }),
   );
-  // Each device takes a fresh snapshot. Nothing from the stopped boot was ever announced.
   const page = await f.b.subscribe(f.project.id);
   return { t, task, human, stopped, second, third, page };
 }
@@ -405,7 +389,6 @@ test(
     withScheduledTasks(async (f) => {
       const { t, task, human, stopped, second, third, page } = await crashAt(f, "beforeCommit");
       expect(stopped.trigger).toBeUndefined();
-      // Nothing was committed, so the saved slot is still due and the first restart sends it once.
       expect(second.first.results).toEqual([
         { taskId: task.id, dueAt: U + 60_000, outcome: "queued" },
       ]);
@@ -428,8 +411,6 @@ test(
         roundIds: [dispatch.roundId],
         deliveryIds: [dispatch.deliveryId],
       });
-      // The peer was handed the first round once and nothing since. Its outcome stays unobserved,
-      // the human row behind it stays held, and the timer's own row waits as an unknown delivery.
       const history = await f.history(t.threadId);
       expect(history.rounds.map((round) => round.id)).toEqual([
         t.roundId,
@@ -444,7 +425,6 @@ test(
       expect(trigger.round).toMatchObject({ place: "3", held: false, state: "unknown" });
       expect(f.peer.deliveries.items.map((row) => row.deliveryId)).toEqual([t.deliveryId]);
       expect(f.peer.ledger().map((row) => row.step)).toEqual(["delivered", "start"]);
-      // The next slot merges behind the unknown row. The held human head is not released.
       expect((await f.advanceTo(U + 120_000)).results).toEqual([
         { taskId: task.id, dueAt: U + 120_000, outcome: "coalesced" },
       ]);
@@ -462,7 +442,6 @@ test(
       const committed = stopped.trigger;
       if (committed?.dispatch.kind !== "queued") throw Error("Expected the committed dispatch");
       const { dispatch } = committed;
-      // The slot was consumed by the stopped boot. Neither restart sends it again.
       expect(second.first.results).toEqual([]);
       expect(third.first.results).toEqual([]);
       expect(page.triggers).toHaveLength(1);
@@ -536,7 +515,6 @@ test(
       const { task } = created;
       expect(task).toMatchObject({ rule: { kind: "once", at }, nextDueAt: at });
       await f.b.at(created.position);
-      // The daemon is down across the slot and comes back an hour late.
       await f.stop();
       f.setClock(U + 3_600_000);
       const second = await f.boot({ holdDispatch: true });
@@ -545,7 +523,6 @@ test(
       const [queued] = early.triggers;
       if (queued?.dispatch.kind !== "queued") throw Error("Expected the overdue dispatch");
       const { dispatch } = queued;
-      // The actual round is first read as queued, in a new thread of the selected project.
       expect(queued).toMatchObject({
         taskId: task.id,
         source: "timer",
@@ -576,7 +553,6 @@ test(
         ),
       );
       expect(row).toMatchObject([{ text: taskPrompt, author: { kind: "person", id: f.owner } }]);
-      // The restart had no proof that the row never left, so the owner sends it again.
       expect(thread.round(dispatch.roundId).attempt.phase).toEqual({
         kind: "uncertain",
         next: "inspectInput",
@@ -595,7 +571,6 @@ test(
       await f.peer.start(resent.deliveryId, U + 3_601_000);
       await f.peer.finish(resent.deliveryId, U + 3_602_000);
       await f.b.until(() => f.b.task(task.id).state === "retired", "the retired one-time task");
-      // Only the scheduled round's own success hides the task. Its trigger still reads the outcome.
       expect(f.b.active()).toEqual([]);
       expect(f.b.task(task.id)).toMatchObject({ lastResult: "succeeded", nextDueAt: null });
       const kept = accepted(

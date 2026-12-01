@@ -24,7 +24,6 @@ import {
   type WorktreeId,
 } from "@kraka/protocol";
 
-/** One committed view. Each (target, field) has at most one current row, including a reset tombstone. */
 export interface SettingsSnapshot {
   environmentId: EnvironmentId;
   version: ObjectVersion;
@@ -75,7 +74,6 @@ const precedence = {
   number
 >;
 
-/** Resolve at a single environment version. A stored default and an absent row have distinct provenance. */
 export function readSetting(
   snapshot: SettingsSnapshot,
   query: SettingRead,
@@ -129,7 +127,6 @@ export function readSetting(
   });
 }
 
-/** The authorized command owner commits this snapshot and receipt together, and reuses the receipt on retry. */
 export function applySettingWrite(
   snapshot: SettingsSnapshot,
   commandId: CommandId,
@@ -211,7 +208,6 @@ export function applySettingWrite(
 export type WorktreeSettings = {
   [K in "worktreeLocation" | "worktreeBranchNaming" | "worktreeSubmodules"]: SettingValue<K>;
 };
-/** The three choices of a new claim, read from one snapshot. Location belongs to the environment. Naming and submodules follow the project and the selected source checkout. */
 export function readWorktreeSettings(
   snapshot: SettingsSnapshot,
   source: { projectId: ProjectId; checkout?: WorktreeId | null },

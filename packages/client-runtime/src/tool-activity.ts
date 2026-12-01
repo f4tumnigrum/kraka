@@ -8,7 +8,6 @@ import {
   type Utf8,
 } from "@kraka/protocol";
 
-// Web Crypto is present in each supported host. Keep the DOM out of the shared runtime.
 declare const crypto: {
   subtle: { digest(algorithm: "SHA-256", bytes: Uint8Array<ArrayBuffer>): Promise<ArrayBuffer> };
 };

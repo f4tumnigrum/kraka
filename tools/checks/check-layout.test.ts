@@ -23,7 +23,6 @@ afterEach(async () => {
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
 });
 
-/** A repository with one package, `packages/sample`, holding the given files. */
 async function sample(files: Record<string, string>): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "kraka-layout-"));
   roots.push(root);
@@ -43,11 +42,9 @@ const layout: PackageLayout = {
   barrels: "perDomain",
 };
 
-// The root entry of a package without domain indexes: every name, from its module file.
 const namedRoot =
   'export { openStore } from "./store/store";\nexport { queue } from "./thread/queue";\n';
 
-// A package that follows every rule. Each failing case below changes one thing in it.
 const sound: Record<string, string> = {
   "src/index.ts": 'export * from "./store";\nexport * from "./thread";\n',
   "src/testing.ts": 'export { openStore } from "./store/store";\n',
@@ -112,7 +109,6 @@ test("a directory under src/ is a listed domain or a registry directory", async 
   expect(await checkLayouts(root, [{ ...layout, barrels: "none" }])).toEqual([
     "packages/sample/src/misc/ is neither a listed domain nor a registry directory.",
   ]);
-  // The same directory passes once it is a domain; commands/ passes without being listed.
   expect(
     await checkLayouts(root, [
       { ...layout, barrels: "none", domains: [...layout.domains, "misc"] },
@@ -132,15 +128,11 @@ test("with barrels per domain, each domain directory has an index.ts", async () 
 test("a file inside the package does not import one of its index files", async () => {
   const root = await sample({
     ...sound,
-    // Another domain's index, by directory.
     "src/thread/queue.ts":
       'import { openStore } from "../store";\nexport const queue = openStore;\n',
-    // Its own domain's index, and the package root index.
     "src/store/reader.ts":
       'import { openStore } from "./index";\nimport type { Root } from "../index";\nexport const reader: Root = openStore;\n',
-    // The package by its own name.
     "test/outside.test.ts": 'import { queue } from "@kraka/sample";\nexport const seen = queue;\n',
-    // An entry file other than the root index gets no exemption.
     "src/testing.ts": 'export { openStore } from "./store";\n',
   });
   expect(await checkLayouts(root, [layout])).toEqual([
@@ -153,10 +145,8 @@ test("a file inside the package does not import one of its index files", async (
 });
 
 test("a file under testing/ may load the root index, and no other index", async () => {
-  // Passing: a stand-in main program runs the real one after its own setup.
   const standIn = { ...sound, "testing/entry.ts": 'await import("../src/index");\n' };
   expect(await checkLayouts(await sample(standIn), [layout])).toEqual([]);
-  // Failing: a domain index from testing/, and the root index from a file under src/.
   const root = await sample({
     ...standIn,
     "testing/entry.ts":
@@ -170,9 +160,7 @@ test("a file under testing/ may load the root index, and no other index", async 
 });
 
 test("the root index imports domain indexes, and nothing else may", async () => {
-  // Passing: `sound` has src/index.ts importing ./store and ./thread.
   expect(await checkLayouts(await sample(sound), [layout])).toEqual([]);
-  // Failing: the index of a registry directory is not a domain index.
   const root = await sample({
     ...sound,
     "src/commands/index.ts": 'export { run } from "./registry";\n',
@@ -259,7 +247,6 @@ describe("a file name is used once inside a package", () => {
       ...packageLayouts.map((entry) => `packages/${entry.package}`),
       "tools",
     ]);
-    // Each package's registry directories are the ones the layout allows under its src/.
     expect(nameScopes[0]?.registries).toContain("src/store-features");
     expect(nameScopes.at(-1)?.registries).toEqual([]);
     expect(await checkNames(repositoryRoot)).toEqual([]);
@@ -299,8 +286,6 @@ describe("a file name is used once inside a package", () => {
     ).toEqual([]);
   });
 
-  // The two are the request side and the writer side of one thing. The daemon has fifteen such
-  // names, and two of them are also the name of a domain file.
   test("two registry directories may each have a file of one name", () => {
     expect(
       findNameViolations(daemon, ["src/signed-requests/forge.ts", "src/writer-features/forge.ts"]),
@@ -333,7 +318,6 @@ describe("a file name is used once inside a package", () => {
         "testing/README.md",
       ]),
     ).toEqual([]);
-    // Two tests of one name are a repeat like any other.
     expect(
       findNameViolations(daemon, ["src/work/queue.test.ts", "src/terminal/queue.test.ts"]),
     ).toHaveLength(1);

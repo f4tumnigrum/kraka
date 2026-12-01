@@ -185,7 +185,6 @@ export async function openBrowserThread(input: BrowserSessionInput, threadId: Th
   };
   let acknowledged: import("@kraka/protocol").SyncCursor | null = null;
   let error: string | undefined;
-  // The answer to the current connection's open request, for link resolution.
   let openReceipt: "accepted" | { rejected: string } | null = null;
   async function flush() {
     clearTimeout(timer);
@@ -430,7 +429,6 @@ export async function openBrowserThread(input: BrowserSessionInput, threadId: Th
         permissions: installation?.state.permissions,
         subscriptionId: installation?.state.request.payload.subscriptionId,
         receipt: openReceipt,
-        /** The head of the copy saved on this device. It is readable without a connection. */
         cached: cache.scopes[stateKey]?.cursor ?? null,
       };
     },

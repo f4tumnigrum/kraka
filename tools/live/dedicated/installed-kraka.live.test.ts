@@ -30,11 +30,7 @@ import { buildPeer } from "../../fixtures/codex/codex-turn";
 import { accepted } from "../../fixtures/common/writer-fixture";
 import { removeFixtureState } from "../../fixtures/shared/replay-process";
 let dir: string, opener: string, peer: string, artifact: Awaited<ReturnType<typeof hostRelease>>;
-// A refresh probes the executor: it runs the peer for its version, starts its app server and
-// has it write its schema. The environment allows each of those three starts 10 s, and the peer
-// was copied into place a moment earlier, so its first run is the slow one.
 const probeMs = 30000;
-// One slow start of up to 45 s, then the case itself, then removal of its directory.
 const caseTimeout = 120000;
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), "kraka-release-test-"));

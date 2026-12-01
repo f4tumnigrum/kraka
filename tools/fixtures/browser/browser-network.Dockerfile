@@ -1,7 +1,5 @@
 FROM mcr.microsoft.com/playwright:v1.56.1-noble@sha256:f1e7e01021efd65dd1a2c56064be399f3e4de00fd021ac561325f2bfbb2b837a
 ARG TARGETARCH
-# An unreachable package source must fail the build within minutes. apt gives each file three
-# attempts of 20 s, and apt-get-bounded stops any one apt-get command after 300 s.
 RUN printf '%s\n' 'Acquire::Retries "2";' 'Acquire::http::Timeout "20";' 'Acquire::https::Timeout "20";' > /etc/apt/apt.conf.d/80-kraka-fetch && \
     printf '%s\n' '#!/bin/sh' 'timeout --kill-after=10 300 apt-get "$@" && exit 0' 'echo "apt-get $1 failed or passed 300 s: the package source is unreachable or too slow" >&2' 'exit 1' > /usr/local/bin/apt-get-bounded && \
     chmod 755 /usr/local/bin/apt-get-bounded

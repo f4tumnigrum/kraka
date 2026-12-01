@@ -1,5 +1,4 @@
 // Live cases 4; required groups []
-// Live env KRAKA_REQUIRED_PAIRING_CASES=1
 import { afterAll, beforeAll, describe, expect, onTestFinished, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";

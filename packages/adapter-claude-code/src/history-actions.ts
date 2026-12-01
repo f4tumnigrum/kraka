@@ -3,7 +3,6 @@ import * as v from "valibot";
 
 const id = v.pipe(v.string(), v.minLength(1));
 const target = { directory: v.string(), session: id };
-/** Session-scoped history actions. Like every SDK history read, each runs in a process of its own. */
 export const claudeHistoryAction = v.variant("action", [
   v.strictObject({ action: v.literal("fork"), ...target, root: id }),
   v.strictObject({
@@ -16,13 +15,11 @@ export const claudeHistoryAction = v.variant("action", [
 export const claudeHistoryActionReply = v.variant("kind", [
   v.strictObject({
     kind: v.literal("fork"),
-    /** Null when the source round or its closing entry is not on the session's chain. */
     sessionId: v.nullable(v.string()),
     verified: v.boolean(),
   }),
   v.strictObject({
     kind: v.literal("boundary"),
-    /** The last kept entry, read from the chain while the first dropped round is still on it. */
     boundary: v.nullable(v.string()),
     kept: v.boolean(),
     remaining: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
@@ -32,7 +29,6 @@ const prompt = v.object({
   type: v.literal("user"),
   message: v.object({ content: v.union([v.string(), v.array(v.object({ type: v.string() }))]) }),
 });
-/** A new round begins at a user entry that carries a prompt, not a tool result. */
 function opensRound(entry: unknown) {
   const parsed = v.safeParse(prompt, entry);
   if (!parsed.success) return false;
@@ -46,7 +42,6 @@ export async function runClaudeHistoryAction(raw: unknown) {
   let reply: v.InferInput<typeof claudeHistoryActionReply>;
   if (request.action === "fork") {
     const start = chain.findIndex((entry) => entry.uuid === request.root);
-    // The round closes at the last entry before the next prompt.
     const following = chain.findIndex((entry, at) => at > start && opensRound(entry));
     const last = start < 0 ? undefined : chain[(following < 0 ? chain.length : following) - 1];
     if (!last || !opensRound(chain[start]))

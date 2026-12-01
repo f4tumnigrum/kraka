@@ -1,6 +1,5 @@
 import { measureGit } from "./git-timing";
 import { physicalDirectory } from "../project/project-directory";
-/** Git for Windows accepts drive/UNC paths with forward slashes in config and environment values. */
 export function gitPath(path: string, platform: NodeJS.Platform = process.platform) {
   if (platform !== "win32") return path;
   const normalized = path.replaceAll("\\", "/");

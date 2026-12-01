@@ -272,7 +272,6 @@ async function measureClosure(base: ReportBase, root: string) {
   return measured(base, { external: 1, native: 1 });
 }
 async function checkCommandSurface(root: string) {
-  // Probe the executable in the selected root before declaring an endpoint unavailable.
   return withState(async (dir) => {
     const r = Bun.spawnSync(
       [process.execPath, join(root, entry), "probe-unknown-command", "--state-dir", dir],

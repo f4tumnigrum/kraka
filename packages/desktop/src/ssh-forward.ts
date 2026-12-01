@@ -9,48 +9,34 @@ import {
 export type ForwardKey = { environmentId: EnvironmentId; routeId: RouteId };
 export type SshHostKeyFailure = Extract<RouteDiagnostic["detail"], { stage: "sshHostKey" }>;
 
-/** One owned `ssh` process. The host starts it from an argument vector, never through a shell. */
 export type SshChild = {
   pid: number;
-  /** Diagnostic output, one line per call, in arrival order. */
   lines(listener: (line: string) => void): void;
   exited: Promise<void>;
   kill(): void;
 };
-/** Private host observations. They carry IDs, a process identity and a loopback port only. */
 export type SshForwardEvent = ForwardKey & { epoch: number; pid: number } & (
     | { kind: "spawned"; attempt: number }
     | { kind: "bound"; localPort: number }
     | { kind: "exited" }
   );
 export type SshForwardHost = {
-  /** Null unless the route is a saved SSH route of this environment whose profile resolves locally. */
   profile(key: ForwardKey): Promise<SshProfile | null>;
   freePort(): Promise<number>;
-  /** Starts ssh with these arguments. The desktop gives spawnSystemSsh; a test gives a stand-in. */
   launch(args: readonly string[]): SshChild;
   after(milliseconds: number, callback: () => void): () => void;
-  /** One new route epoch per opened tunnel. */
   epoch(): number;
-  /** An SSH configuration file to use in place of the user's default one. */
   configFile?: string;
   observe?(event: SshForwardEvent): void;
 };
 
 export type SshForward = ForwardKey & {
   readonly epoch: number;
-  /** Process identity of the owned child. */
   readonly pid: number;
-  /** The loopback port that SSH reported as bound. */
   readonly localPort: number;
   readonly origin: string;
-  /** The host key that matched the user's known hosts, as SSH reported it. */
   readonly hostKey: { algorithm: string; fingerprint: string } | null;
   readonly exited: Promise<void>;
-  /**
-   * Call before dialing through the forward. `closed` settles a local connection that ended without
-   * a reply: it resolves once SSH reports how the remote connect ended.
-   */
   watch(): { closed(): Promise<"connectionRefused" | undefined> };
 };
 export type SshForwardOpen =
@@ -114,7 +100,6 @@ export function sshForwardArguments(
     "ExitOnForwardFailure=yes",
     "-o",
     "StrictHostKeyChecking=yes",
-    // The client reports the verified host key, the bound listener and refused channels here.
     "-o",
     "LogLevel=DEBUG1",
     "-L",
@@ -124,7 +109,6 @@ export function sshForwardArguments(
   ];
 }
 
-/** Owns every desktop SSH forward. Closing one stops its `ssh` child and nothing on the remote host. */
 export class SshForwardManager {
   private readonly entries = new Map<string, Entry>();
   constructor(private readonly host: SshForwardHost) {}
@@ -139,7 +123,6 @@ export class SshForwardManager {
     return entry;
   }
 
-  /** Repeated calls share the attempt in flight. Each completed call starts a new tunnel and epoch. */
   open(key: ForwardKey): Promise<SshForwardOpen> {
     const entry = this.entry(key);
     entry.cancelled = false;
@@ -197,7 +180,6 @@ export class SshForwardManager {
         await child.exited;
       },
     };
-    // The child is registered before any readiness is reported.
     entry.live.add(live);
     host.observe?.({ ...key, kind: "spawned", epoch, pid: child.pid, attempt });
     const expire = host.after(ROUTE_LIMITS.sshReadyTimeoutMs, () => {
@@ -238,7 +220,6 @@ export class SshForwardManager {
       else if (LOGIN_DENIED.test(line)) failure ??= { kind: "failed", reason: "login" };
       else if (BIND_FAILED.test(line)) failure ??= { kind: "failed", reason: "bindFailed" };
       else if (LISTENER.test(line) && announced !== null && !failure && !entry.cancelled) {
-        // SSH created the listener only after host key and login checks passed.
         ready = true;
         expire();
         const forward: SshForward = {
@@ -281,7 +262,6 @@ export class SshForwardManager {
     return settled.promise;
   }
 
-  /** The newest tunnel of this route. It never describes the remote host. */
   status(key: ForwardKey): SshForwardStatus {
     const entry = this.entry(key);
     const ready = [...entry.live].reverse().find((live) => live.forward && !live.exited)?.forward;
@@ -291,13 +271,11 @@ export class SshForwardManager {
       : { kind: "closed" };
   }
 
-  /** Keep this tunnel and stop every older one of the same route. */
   async accept(forward: SshForward) {
     const stale = [...this.entry(forward).live].filter((live) => live.forward !== forward);
     await Promise.all(stale.map((live) => live.close()));
   }
 
-  /** Stop one tunnel, for example a replacement that did not reach its configuration. */
   async release(forward: SshForward) {
     await Promise.all(
       [...this.entry(forward).live]
@@ -306,7 +284,6 @@ export class SshForwardManager {
     );
   }
 
-  /** Stop the owned children of this route and wait for each exit. */
   async close(key: ForwardKey) {
     const entry = this.entry(key);
     entry.cancelled = true;

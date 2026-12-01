@@ -8,8 +8,6 @@ function errorCode(error: unknown) {
     ? error.code
     : null;
 }
-// Bun's recursive rm stops at the first entry it cannot delete and reports the top directory.
-// Deleting the remaining files one by one names the entries that are really held.
 async function blockedFiles(dir: string) {
   const blocked: { path: string; code: string }[] = [];
   for (const name of await readdir(dir, { recursive: true }).catch(() => [])) {
@@ -24,7 +22,6 @@ async function blockedFiles(dir: string) {
   }
   return blocked;
 }
-// Windows only: the processes whose image or command line names this fixture directory.
 async function fixtureProcesses(dir: string) {
   if (process.platform !== "win32") return "not collected on " + process.platform;
   try {
@@ -59,13 +56,9 @@ async function fixtureProcesses(dir: string) {
   }
 }
 type RemovalOptions = {
-  // How long to keep retrying a transient failure, in milliseconds.
   patience?: number;
   remove?: (dir: string) => Promise<void>;
 };
-// Bun 1.4.5 ignores the maxRetries and retryDelay options of rm, so the retry lives here.
-// Windows keeps an executable image and its directory busy for a short time after the
-// process exit event, and nothing reports the release, so removal itself is the signal.
 export async function removeFixtureState(dir: string, options: RemovalOptions = {}) {
   const patience = options.patience ?? (process.platform === "win32" ? 15000 : 0);
   const remove = options.remove ?? ((path) => rm(path, { recursive: true, force: true }));

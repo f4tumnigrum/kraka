@@ -220,7 +220,6 @@ async function atPhoneSeal(
             );
             if (row?.objectType !== "todoRequest") return;
             finish();
-            // Invoke in this notification. Another pass can start before a second page.evaluate.
             const todoRequestId = row.value.id,
               threadId = row.value.threadId;
             const receipt: unknown = await (selection.kind === "readAnswer"

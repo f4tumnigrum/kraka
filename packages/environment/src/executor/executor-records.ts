@@ -49,17 +49,14 @@ export type InstanceProbe = AdapterInstance & {
   binaryVersion: string | null;
   declaration: CapabilityDeclaration;
 };
-/** Store the probe and publish its snapshot only while the configuration and credential binding still match. */
 export interface ExecutorRegistry {
   read(instanceId: AdapterInstance["instanceId"]): Promise<ExecutorRegistration | null>;
   save(registration: ExecutorRegistration, expectedVersion: ObjectVersion | null): Promise<boolean>;
   readProbe(instanceId: AdapterInstance["instanceId"]): Promise<InstanceProbe | null>;
   snapshot(instanceId: AdapterInstance["instanceId"]): Promise<ExecutorInstanceSnapshot | null>;
-  /** Derive the published view from this declaration and the matching registration, or discard a stale probe. */
   publish(probe: InstanceProbe): Promise<ExecutorInstanceSnapshot | null>;
 }
 
-/** One current binding per thread. Preserve the previous binding in history in the same conditional write. */
 export type ThreadSessionBinding = AdapterSessionBinding & {
   threadId: ThreadId;
   attemptId: AttemptId;
@@ -67,7 +64,6 @@ export type ThreadSessionBinding = AdapterSessionBinding & {
 export interface ThreadBindingStore {
   current(threadId: ThreadId): Promise<ThreadSessionBinding | null>;
   history(threadId: ThreadId): Promise<readonly ThreadSessionBinding[]>;
-  /** Match the full current identity, keep the thread, and advance its epoch when replacing a binding. */
   replace(expected: ThreadSessionBinding | null, next: ThreadSessionBinding): Promise<boolean>;
 }
 
@@ -82,7 +78,6 @@ type DeliveredPart = FrozenSource & {
     | { kind: "marker"; text: string }
     | { kind: "omitted"; reason: string };
 };
-/** Retain immutable content by digest for byte carriers. A path records what was sent, never proof of a read. */
 export type FrozenDelivery = {
   deliveryId: DeliveryId;
   attemptId: AttemptId;
@@ -96,11 +91,9 @@ export type FrozenDelivery = {
 };
 export interface DeliveryStore {
   read(deliveryId: DeliveryId): Promise<FrozenDelivery | null>;
-  /** Compare the entire frozen record on retry. A conflict must leave the original intact. */
   record(delivery: FrozenDelivery): Promise<"stored" | "unchanged" | "conflict">;
 }
 
-/** Child completion and its pending parent return are committed as one durable result. */
 export interface ChildResultTransferStore {
   read(taskId: DelegatedChildRecord["taskId"]): Promise<DelegatedChildRecord | null>;
   readTransfer(transferId: ChildResultTransfer["id"]): Promise<ChildResultTransfer | null>;

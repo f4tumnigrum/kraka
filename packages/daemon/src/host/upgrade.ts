@@ -508,7 +508,6 @@ async function fixtureBarrier(
   );
 }
 
-/** In a fixture build the controller can hold a thread before it claims its queue head. */
 export function fixtureDispatchGate(stateDirectory: string) {
   if (!upgradeFixture) return {};
   return {

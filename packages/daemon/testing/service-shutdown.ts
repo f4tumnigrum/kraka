@@ -3,8 +3,6 @@ import { watch, type FSWatcher } from "node:fs";
 import { serviceSpec } from "../src/service/host";
 import { dispatchWindowsService, serviceControlHandler } from "../src/service/windows-dispatch";
 
-// ControlService cannot send SERVICE_CONTROL_SHUTDOWN. Only the fixture executable
-// can deliver it to the registered native callback without shutting down the VM.
 export async function runShutdownFixture(directory: string) {
   let watcher: FSWatcher | undefined;
   try {

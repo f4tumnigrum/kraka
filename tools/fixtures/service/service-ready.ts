@@ -20,7 +20,6 @@ export async function waitForServiceReady(input: {
   identity: EnvironmentIdentity;
   principal: Principal;
   expectedVersion: string;
-  /** Set only when a restart is certain: the writer that the awaited one replaces. */
   replacedInstanceId?: string;
   deadlineMs?: number;
 }) {
@@ -29,7 +28,6 @@ export async function waitForServiceReady(input: {
     configuration: Awaited<ReturnType<typeof connectDevice>>["configuration"];
   }>();
   const began = performance.now();
-  // What each look found and when, for the failure message.
   const trail: { atMs: number; cause: string; saw: unknown }[] = [];
   const note = (cause: string, saw: unknown) => {
     trail.push({ atMs: Math.round(performance.now() - began), cause, saw });
@@ -83,9 +81,6 @@ export async function waitForServiceReady(input: {
     for (let next: string | null = cause; next; next = queued) {
       queued = null;
       try {
-        // Verifying a publication that a terminated writer left behind can take seconds, and on
-        // Windows longer. A look that outlasts its bound is left to finish on its own so that a
-        // later signal is still examined.
         await within(look(next), 12000, "Service readiness look");
       } catch (error) {
         diagnostic = String(error);
@@ -94,9 +89,6 @@ export async function waitForServiceReady(input: {
     }
     looking = false;
   };
-  // The writer replaces instance.json when it publishes, and the fixture entry then appends its
-  // published event to writer-events.jsonl: two signals for the same fact. An unnamed event
-  // means the system dropped names, so anything may have changed.
   const watcher = watch(input.stateDirectory, (_event, filename) => {
     const name = filename?.toString();
     if (!name || name === "instance.json" || name === "writer-events.jsonl")

@@ -72,10 +72,7 @@ export type ReplayWriter<H extends object> = {
 export function threadWork<H extends object>(
   transaction: EnvironmentStore,
   authHost: Awaited<ReturnType<typeof openAccessHost>>,
-  // A writer started for a local owner passes that owner's own permissions. The other writers
-  // pass only the owner's identity, and every permission comes from the access store.
   actor: Pick<LocalActor, "id"> & Partial<Pick<LocalActor, "allows">>,
-  // What the writer features built on this store. The work uses them and does not build them.
   features: {
     executors: ExecutorInstances;
     stops: OrdinaryStops;
@@ -83,7 +80,6 @@ export function threadWork<H extends object>(
   },
   replay: ReplayWriter<H>,
   setup?: WriterSetup,
-  // The durable writer's own read subscriptions follow the queue. No one else passes this.
   queueChanged?: (threadId: ThreadId) => void,
 ) {
   const { executors, stops, portDiscovery } = features;
@@ -140,14 +136,7 @@ export function threadWork<H extends object>(
     return run;
   }
   const recovering = new Map<ThreadId, Promise<boolean>>();
-  /** Sessions resumed on a service that still runs the round and still holds a request of it. */
   const reattached = new Map<RoundId, { session: ExecutorSession; selection: ExecutorSelection }>();
-  /**
-   * Decides whether a resumed session takes its round back. Every waiting request must be one the
-   * family declares live-only, recorded on the same running external service, for the same
-   * instance, family, attempt and native session, and still listed by that service. A request
-   * that fails any of these expires as it always has.
-   */
   function takeBack(round: Round, selection: ExecutorSelection, session: ExecutorSession) {
     const held = transaction.services.todos.held(round.id),
       service = session.view.service?.() ?? null,
@@ -202,7 +191,6 @@ export function threadWork<H extends object>(
           ))
         );
       } finally {
-        // A request whose round was not taken back ends with the session that held its callback.
         if (!reattached.has(roundId)) transaction.services.todos.expireHeld(roundId);
       }
     };
@@ -267,7 +255,6 @@ export function threadWork<H extends object>(
         const head = firstPending(queue.rows);
         if (head?.attempt.phase.kind === "unobserved") {
           if (!(await recoverRoot(threadId, head.id))) {
-            // A round taken back on its running service continues on the thread's own turn.
             if (reattached.has(head.id)) schedule(threadId, command.commandId);
             return refuse();
           }
@@ -322,7 +309,6 @@ export function threadWork<H extends object>(
     preparedAttempt?: import("@kraka/protocol").AttemptId,
   ) => {
     const { threadId } = command.payload;
-    // A removed Scratch directory comes back empty, in a new generation, before the queue reads it.
     if (
       actor.allows("thread.send", { kind: "thread", threadId }) &&
       restoreScratch(transaction.db, threadId, (thread) =>
@@ -345,7 +331,6 @@ export function threadWork<H extends object>(
   };
   let accepting = true;
   const steers: ActiveSteers = new Map();
-  // What every dispatch of this writer is given. Only the round and its session differ.
   const dispatching: DispatchWriter = {
     store: transaction,
     signal: controller.signal,
@@ -401,9 +386,7 @@ export function threadWork<H extends object>(
             continue;
           try {
             await inspectOriginalInput(transaction, round, replay);
-          } catch {
-            /* A failed lookup leaves the original delivery pending. */
-          }
+          } catch {}
         }
       while (accepting) {
         const queue = loadQueue(transaction, threadId);
@@ -426,7 +409,6 @@ export function threadWork<H extends object>(
             await live.session.close("restart");
             return;
           }
-          // The same attempt and delivery continue. Nothing is dispatched again.
           await dispatchExecutor({
             ...dispatching,
             round,
@@ -441,7 +423,6 @@ export function threadWork<H extends object>(
             resumed: live.session,
           });
           const after = readRound(transaction.db, head.id)?.attempt.phase;
-          // A round that is still unobserved was not continued. It is not offered again here.
           if (after?.kind === "unobserved") return;
           continue;
         }
@@ -563,9 +544,6 @@ export function threadWork<H extends object>(
       () => turns.delete(threadId),
       (error) => {
         turns.delete(threadId);
-        // An input nobody claimed has not reached an executor. Leaving it filed would stall the
-        // thread with nothing to show for it, so it ends here and the next input can go. A
-        // closing writer leaves the input for the next start instead.
         try {
           const head = firstPending(loadQueue(transaction, threadId).rows);
           const round = head && readRound(transaction.db, head.id);
@@ -600,10 +578,6 @@ export function threadWork<H extends object>(
       },
     );
   }
-  /**
-   * Starts a thread and then prepares its worktree or asks for its dispatch. `modeCeiling` is the
-   * highest permission mode the requester may choose; without one, none applies.
-   */
   async function startThenSchedule(
     principal: LocalActor,
     req: Extract<SignedRequest, { method: "thread.start" }>,
@@ -621,7 +595,6 @@ export function threadWork<H extends object>(
     }
     return receipt;
   }
-  /** A device's mode is capped by what the access store grants it on the project. */
   const startAndSchedule = (
     principal: LocalActor,
     req: Extract<SignedRequest, { method: "thread.start" }>,
@@ -736,7 +709,6 @@ export function threadWork<H extends object>(
         startupRecoveryPending = false;
       });
 
-    // The caller can print readiness before recovery or preparation starts synchronous Git.
     void startupRecovery.catch((error) => console.error("Writer dispatch recovery failed", error));
   }
   const timer = setInterval(sweep, selectionSweepMs);
@@ -746,7 +718,6 @@ export function threadWork<H extends object>(
     services,
     accountQuota,
     startAndSchedule,
-    /** For the local owner, who is not in the access store: no ceiling applies to its mode. */
     startUncapped: (
       principal: LocalActor,
       req: Extract<SignedRequest, { method: "thread.start" }>,

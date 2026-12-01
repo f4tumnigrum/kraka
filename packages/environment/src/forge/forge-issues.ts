@@ -96,20 +96,17 @@ type Account = { accountId: string; repository: ForgeRepository };
 type Options = {
   store: EnvironmentStore;
   accounts: Pick<GitHubAccounts, "withGitHubAccount">;
-  /** The GraphQL address of a configured host, on the same origin as its REST root. */
   graphqlUrl(host: string): string | null;
   now?: () => number;
 };
 type Caller = { actor: LocalActor };
 
-/** Issue reads go to GitHub under the project's account. Links live only in this environment. */
 export class IssueService {
   private readonly now: () => number;
   constructor(private readonly options: Options) {
     this.now = options.now ?? Date.now;
   }
 
-  /** Borrows the project's account for one read. A failed platform call becomes a typed reason. */
   private async under<T>(
     scope: Caller & { projectId: ProjectId; repository?: ForgeRepository },
     read: (reader: IssueReader, account: Account) => Promise<T>,
@@ -144,10 +141,6 @@ export class IssueService {
       .filter((projectId) => actor.allows("thread.view", { kind: "project", projectId }));
   }
 
-  /**
-   * One page per project. The project list and filters are fixed by the first page: every cursor
-   * carries their digest, and a cursor from another query is refused for its own project only.
-   */
   async searchIssues(input: Caller & ForgeIssueSearchRequest): Promise<ForgeIssueSearchPage> {
     const { actor } = input;
     const projects = [...new Set(input.projects ?? this.viewableProjects(actor))];
@@ -217,7 +210,6 @@ export class IssueService {
         ...(await listIssues(reader, account.repository, filters, at.page, this.now)),
       }),
     );
-    // A page from another repository cannot continue this listing. The query starts again.
     if (read.kind === "repositoryChanged") return fail("repositoryChanged", null);
     if (read.kind === "notFound") return fail("notFound", retry);
     if (read.kind === "unavailable") return fail(read.reason, retry);
@@ -225,10 +217,6 @@ export class IssueService {
     return { issues, next: more ? encode({ ...at, repository, page: at.page + 1 }) : null };
   }
 
-  /**
-   * Current content of one issue, read through a project on the same host. Null hides a project the
-   * caller cannot view. An issue on another host cannot be read with this project's login.
-   */
   async readIssue(
     input: Caller & { projectId: ProjectId; issue: ForgeIssueKey },
   ): Promise<ForgeIssueRead | "crossRepository" | null> {
@@ -273,7 +261,6 @@ export class IssueService {
     return read.kind === "repositoryChanged" ? unavailable("notVisible") : read.value;
   }
 
-  /** The thread's stored links, each beside the issue as the platform shows it now. */
   async readThreadIssues(
     input: Caller & { threadId: ThreadId; cursor: string | null },
   ): Promise<ThreadIssuePage | "cursorExpired" | null> {
@@ -325,7 +312,6 @@ export class IssueService {
     };
   }
 
-  /** Threads linked to the issue that this caller can view, most recently active first. */
   readIssueThreads(
     input: Caller & { projectId: ProjectId; issue: ForgeIssueKey; cursor: string | null },
   ): IssueThreadPage | "cursorExpired" | null {
@@ -357,7 +343,6 @@ export class IssueService {
           (row.lastActivityAt === after.activityAt && row.thread.id <= after.threadId))
       )
         continue;
-      // View rights are resolved again for every thread on every page.
       if (!actor.allows("thread.view", { kind: "thread", threadId: row.thread.id })) continue;
       if (links.length === ISSUE_THREAD_PAGE_SIZE) {
         const last = links[links.length - 1];
@@ -375,10 +360,6 @@ export class IssueService {
     return { issue, links, next };
   }
 
-  /**
-   * Links the issue once. The title and source are read from GitHub under the thread's project, never
-   * taken from the device. The row and the command's receipt commit together.
-   */
   async linkIssue(input: Caller & { commandId: CommandId } & ThreadIssueTarget) {
     const { actor, commandId, threadId, issue } = input;
     const { db } = this.options.store;
@@ -403,7 +384,6 @@ export class IssueService {
             : readIssueContent(reader, issue, this.now),
       );
       if (read.kind === "notFound") return reject(commandId, "notFound");
-      // Nothing was linked. No receipt is stored, so the same command may be sent again.
       if (read.kind !== "completed")
         return outcome({
           kind: "forgeIssueLink",
@@ -421,7 +401,6 @@ export class IssueService {
     }
     return recordCommand(context, operation, payload, target, () => {
       if (!readThread(db, threadId)) return reject(commandId, "notFound");
-      // A link another command made meanwhile is the link. Its title and time stay.
       const kept = readThreadIssueLink(db, threadId, issue);
       if (!kept && !seen) return reject(commandId, "invalidState");
       const link =
@@ -440,7 +419,6 @@ export class IssueService {
     });
   }
 
-  /** Removes the link row and nothing on the platform. Removing an absent link succeeds. */
   unlinkIssue(input: Caller & { commandId: CommandId } & ThreadIssueTarget) {
     const { actor, commandId, threadId, issue } = input;
     const { db } = this.options.store;

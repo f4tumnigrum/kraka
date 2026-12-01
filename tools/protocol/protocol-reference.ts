@@ -27,7 +27,6 @@ export function generateProtocolReference(
     errorMode: "throw",
     ignoreActions: ["brand"],
     overrideSchema({ jsonSchema }) {
-      // Draft 2020-12 forbids an empty prefixItems. items still constrains the whole array.
       if (jsonSchema.prefixItems?.length === 0) {
         const { prefixItems, ...schema } = jsonSchema;
         return schema;

@@ -22,7 +22,6 @@ export function claudePeerControl() {
       data: null as null,
       message(ws, raw) {
         const e = v.parse(row, JSON.parse(String(raw)));
-        // The last word of a closing CLI must not take the conversation from the one that follows it.
         if (e.kind !== "eof") peers.set(e.session, ws);
         events.push(e);
         recent.push({
@@ -46,7 +45,6 @@ export function claudePeerControl() {
       return events.items.filter((e) => e.kind === kind && e.session === session && e.key === key)
         .length;
     },
-    /** Asks the peer of one conversation to emit a held frame or call a provided tool. */
     command(session: string, name: string, detail: object | null = null) {
       const peer = peers.get(session);
       if (!peer) throw Error("No fixture CLI for session " + session);
@@ -60,7 +58,6 @@ export function claudePeerControl() {
         e.kind === kind && e.session === session ? [e.detail] : [],
       );
     },
-    /** Waits for the event of one conversation whose detail the caller recognizes. */
     where(kind: string, session: string, match: (detail: unknown) => boolean) {
       return events.until((e) => e.kind === kind && e.session === session && match(e.detail));
     },

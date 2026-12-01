@@ -195,7 +195,6 @@ test("a repeated page queues one wake and same-time runs stay distinct", () => {
   });
   const first = f.commit(page);
   if (first.kind !== "committed" || !first.wake) throw Error("Expected a wake");
-  // The failure from before the start is the baseline. The running check wakes nobody.
   expect(first.wake.keys).toHaveLength(2);
   expect(new Set(first.wake.keys).size).toBe(2);
   expect(first.wake).toMatchObject({ source: "monitor", threadId, place: "2" });
@@ -231,7 +230,6 @@ test("a stopped or replaced generation cannot wake", () => {
   expect(readWatch(f.db, f.id)?.record.state).toMatchObject({ kind: "ended", reason: "stopped" });
   expect(f.commit(page, "second")).toMatchObject({ kind: "discarded" });
   expect(f.filed).toHaveLength(0);
-  // Starting again retires the generation that was still running.
   watch(f.db, "third", start + 70);
   expect(readWatch(f.db, next)?.record.state).toMatchObject({ kind: "ended", reason: "restarted" });
 }, 30000);
@@ -257,7 +255,6 @@ test("a repaired gap keeps its notice and only new keys wake", () => {
   });
   expect(f.view().streams.checks.through).toBe(start);
   expect(f.view().streams.timeline.through).toBe(start + 60);
-  // The same gap read again later extends it and sends nothing.
   const again = f.commit(
     reads(start + 90, {
       checks: [passed],
@@ -360,7 +357,6 @@ test("a conflict change needs the platform's dated record", () => {
       (batch) => batch.source === "timeline" && batch.through === start + 30,
     );
   expect(timeline(true)).toMatchObject([{ coverage: { kind: "complete" }, events: [event] }]);
-  // A session that cannot decode the variant is told the interval is not represented.
   expect(timeline(false)).toMatchObject([
     { coverage: { kind: "gap", reason: "unrepresentable" }, events: [] },
   ]);
@@ -379,7 +375,6 @@ test("the watch ends on the tenth comment-only wake, the eighth failure, or a cl
   };
   for (let wake = 1; wake <= 3; wake++) expect(talk()).toMatchObject({ ended: null });
   expect(f.view().commentOnlyWakes).toBe(3);
-  // A check outcome is progress and starts the count again.
   at += 100;
   f.commit(reads(at, { checks: [check("run-1", at - 1, "failed")] }));
   expect(f.view().commentOnlyWakes).toBe(0);

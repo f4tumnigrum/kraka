@@ -105,7 +105,6 @@ export const TerminalResizeSchema = v.strictObject({ ...viewer, grid: TerminalGr
 export const TerminalDetachSchema = v.strictObject(viewer);
 export const TerminalAckSchema = v.strictObject({ ...viewer, through: TerminalOffsetSchema });
 export const TerminalControlRequestSchema = v.strictObject(viewer);
-/** The control grant belongs to the authenticated connection and viewer. Changing shell generation invalidates it. */
 export const TerminalControlSchema = v.strictObject({
   ...viewer,
   environmentSessionId: EnvironmentSessionIdSchema,

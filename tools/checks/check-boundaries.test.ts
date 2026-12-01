@@ -298,7 +298,6 @@ describe("relative imports across packages", () => {
     ).toEqual([
       "tools/case.test.ts:2 imports ../packages/environment/src/store by relative path. packages/environment/src/store.ts belongs to packages/environment; import it by package name, through an entry its package.json declares.",
     ]);
-    // A package may not reach into tools/ or into another package either.
     expect(
       check({
         "packages/daemon/src/case.test.ts":
@@ -407,7 +406,6 @@ describe("relative imports across packages", () => {
         'import { openAccessHost } from "../../packages/daemon/src/connection/access";\n',
     };
     expect(check(sources, [exception])).toEqual({ violations: [], unused: [] });
-    // Another file of the same package is not covered.
     expect(
       check(
         {
@@ -418,7 +416,6 @@ describe("relative imports across packages", () => {
         [exception],
       ).violations.map((violation) => violation.split(" ")[0]),
     ).toEqual(["tools/fixtures/writer.ts:1"]);
-    // Neither is another importer.
     expect(
       check(
         {
@@ -428,7 +425,6 @@ describe("relative imports across packages", () => {
         [exception],
       ).violations,
     ).toHaveLength(1);
-    // "packages" stands for an importer in any package.
     expect(
       check(
         {
@@ -551,14 +547,12 @@ describe("relative imports across packages", () => {
         "packages/adapter-pi/testing/site.ts",
       ])
         expect(scan({ [file]: lines })).toEqual([`${file}:2 imports @kraka/cli-client,`]);
-      // A package's own name and a type-only import are judged the same way.
       expect(
         scan({
           "packages/environment/src/case.test.ts":
             'import { openStore } from "@kraka/environment";\nimport type { Site } from "@kraka/adapter-pi";\n',
         }),
       ).toEqual(["packages/environment/src/case.test.ts:2 imports @kraka/adapter-pi,"]);
-      // Source files answer to the role rules, and tools/ may import any package.
       expect(
         scan({
           "packages/adapter-pi/src/adapter.ts": lines,
@@ -586,7 +580,6 @@ describe("relative imports across packages", () => {
     expect(unused).toEqual([]);
     expect(violations).toEqual([]);
     expect(crossPackageExceptions.every((entry) => /\S/.test(entry.removal))).toBe(true);
-    // Step 4 emptied the list. A new entry has to be argued for here as well.
     expect(crossPackageExceptions).toEqual([]);
   });
 });

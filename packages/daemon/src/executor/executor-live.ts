@@ -1,32 +1,20 @@
-// What is put up for a live session so that the rest of the daemon can reach it, and how each
-// of those is taken away again. A dispatch puts them up at three moments and takes all of them
-// away at its end.
 import { DeliveryIdSchema, type DeliveryId, type NativeRootTurnId } from "@kraka/protocol";
 import { recordSteerSubmission } from "@kraka/environment";
 import * as v from "valibot";
 import { attachmentCarriers, type Live } from "./executor-dispatch";
 import { workflowStopEndpoint } from "./workflow-stops";
 
-/** The moments at which an endpoint may be put up, with what is known at each. */
 type Moments = {
-  /** The session is bound and its tools are installed. */
   bound: [];
-  /** The input is written and no root was observed. The session may name the root it expects. */
   written: [pending: NativeRootTurnId | null];
   rootStarted: [root: NativeRootTurnId];
 };
-/** One way to reach a live session. It is put up at any of the moments it names. */
 type LiveEndpoint = {
   readonly [M in keyof Moments]?: (live: Live, ...known: Moments[M]) => void;
 } & {
-  /**
-   * Takes away what is up for this dispatch. It runs at the end of every dispatch, whether the
-   * endpoint was put up or not: a dispatch that failed half way does not know how far it got.
-   */
   readonly close: (live: Live) => void;
 };
 
-/** An ordinary stop interrupts the round. */
 const interrupt = (live: Live) => {
   const { session, attemptId } = live;
   const { snapshot } = live.selection;
@@ -42,7 +30,6 @@ const interrupt = (live: Live) => {
     : null;
 };
 const ordinaryStop: LiveEndpoint = {
-  // A root the session already names can be stopped before any of its events arrives.
   written(live, pending) {
     const stop = interrupt(live);
     if (pending && stop)
@@ -52,7 +39,6 @@ const ordinaryStop: LiveEndpoint = {
         inspect: async () => {},
       });
   },
-  // Once the root has started, a stop can also read its history to see how it ended.
   rootStarted(live, root) {
     const { session } = live;
     const { snapshot } = live.selection;
@@ -82,7 +68,6 @@ const ordinaryStop: LiveEndpoint = {
   },
 };
 
-/** A force stop ends the round's native child. Every started root has an owner to ask for it. */
 const forceStop: LiveEndpoint = {
   rootStarted(live, root) {
     const { store, session } = live;
@@ -116,7 +101,6 @@ const forceStop: LiveEndpoint = {
   },
 };
 
-/** A steer inserts text into the running round, for an executor that takes it natively. */
 const steer: LiveEndpoint = {
   rootStarted(live) {
     const { store, session, selection, steers, roundId, attemptId } = live;
@@ -163,7 +147,6 @@ const steer: LiveEndpoint = {
   },
 };
 
-/** A named workflow stop, for an executor that reports coordinated child work. */
 const workflowStop: LiveEndpoint = {
   bound(live) {
     const { store, session, selection, threadId, attemptId, isCurrent, signal } = live;
@@ -181,14 +164,12 @@ const workflowStop: LiveEndpoint = {
   },
 };
 
-/** The executor's grant to call tools for its own thread. dispatchExecutor installs it itself. */
 const tools: LiveEndpoint = {
   close(live) {
     live.revokeTools?.();
   },
 };
 
-/** Compaction of the session's context. It is kept by thread, so only this binding's is taken away. */
 const context: LiveEndpoint = {
   bound(live) {
     const { store, session, binding, threadId, isCurrent } = live;
@@ -232,16 +213,6 @@ const context: LiveEndpoint = {
   },
 };
 
-/**
- * Every endpoint of a live session, in the order they are taken away. The order is the one the
- * teardown always had, and it is kept rather than argued about. One part of it is visible: the
- * compaction is last, and it is closed before the session's todos are (see closeLive's caller).
- * Both write the journal, so their order is the order other readers receive the two changes in.
- * The five before it only remove entries held in memory, with nothing run in between.
- *
- * An endpoint added here is put up at its moments and taken away at the end without a change to
- * dispatchExecutor or to an event handler.
- */
 const endpoints: readonly LiveEndpoint[] = [
   ordinaryStop,
   forceStop,
@@ -251,20 +222,15 @@ const endpoints: readonly LiveEndpoint[] = [
   context,
 ];
 
-/** Puts up every endpoint that goes up at this moment. */
 export function openLive<M extends keyof Moments>(live: Live, moment: M, ...known: Moments[M]) {
   for (const endpoint of endpoints) {
-    // LiveEndpoint holds that a moment's function takes what is known at that moment. The
-    // compiler does not carry that from the key to the value, so it is stated once here.
     const open = endpoint[moment] as ((live: Live, ...known: Moments[M]) => void) | undefined;
     open?.(live, ...known);
   }
 }
-/** Takes every endpoint away. Safe at any point after the session is bound. */
 export function closeLive(live: Live) {
   for (const endpoint of endpoints) endpoint.close(live);
 }
-/** Takes the tool grant back ahead of the rest: at an abort, and when the round has ended. */
 export function revokeLiveTools(live: Live) {
   tools.close(live);
 }

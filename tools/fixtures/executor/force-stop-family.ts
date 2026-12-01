@@ -41,10 +41,8 @@ type Handle = {
   events: ReturnType<typeof eventQueue<AdapterEventEnvelope<"codex">["payload"]>>;
   unbind: () => void;
 };
-/** A stand-in family whose sessions all run in one native child, owned through the product process owner. */
 export const sharedChildFamily: ExecutorFamily = {
   family: "codex",
-  // Stands in for Codex, so it is treated as Codex is.
   traits: codexFamily.traits,
   supports: () => true,
   async probe(reg, _cwd, env) {
@@ -173,7 +171,6 @@ export const sharedChildFamily: ExecutorFamily = {
           if (owner.sessions.get(handle.binding.sessionId) === handle)
             owner.sessions.delete(handle.binding.sessionId);
           if (!owner.sessions.size) {
-            // The last session releases the child. A later session starts the next generation.
             if (shared === owner) shared = null;
             owner.owned.release();
             await owner.child.stdin.end();

@@ -1,5 +1,4 @@
 // Live cases 4; required groups ["outbox 1.", "outbox 2.", "outbox 3.", "outbox 4."]
-// Live shell bash
 import { beforeAll, afterAll, describe, expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -272,7 +271,6 @@ describe.skipIf(!!skip)("persistent browser outbox", () => {
     expect(retry.position).toBe(commit.position);
     await Promise.all([ready(phone, messageId), ready(other, messageId)]);
     const attempts = [phone, other].map(async (page) => {
-      // Install the promise in each tab before the peer releases the numbered reply.
       await page.evaluate(async (path) => {
         const t = (await import(path)).pageThread;
         Reflect.set(globalThis, "outboxFlush", t.flush());

@@ -31,7 +31,6 @@ export const run = (kind: Kind) => async (args: string[]) => {
     return;
   }
   if (kind === "control" || kind === "write" || kind === "resize") {
-    // The attach process owns the viewer, so it signs these on its connection.
     const commandId = values["command-id"];
     const receipt = await requestTerminal(
       values.subscription ?? "",
