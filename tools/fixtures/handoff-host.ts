@@ -15,8 +15,8 @@ import {
   ThreadIdSchema,
   SubscriptionIdSchema,
 } from "@kraka/protocol";
-import type { InstalledThread } from "../../packages/client-runtime/hosts/native-thread";
-import { openDeviceCredentials } from "../../packages/cli-client/src";
+import type { InstalledThread } from "@kraka/client-runtime/native-thread";
+import { openDeviceCredentials } from "@kraka/cli-client";
 import { installedDirectory, startInstalled, pairingRecord } from "./installed";
 import { commandId, connectDevice, beginApplication, invite, approve } from "./paired-project";
 import { buildPeer } from "./codex-turn";

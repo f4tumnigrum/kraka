@@ -28,7 +28,7 @@ import {
   type ProviderAdapter,
   type SessionInvocationResult,
 } from "@kraka/environment";
-import { readLines } from "../../packages/adapter-codex/src/stdio";
+import { readLines } from "@kraka/adapter-codex/testing";
 
 const ended = v.object({
   event: v.literal("ended"),

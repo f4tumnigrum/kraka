@@ -15,8 +15,8 @@ import {
   type MessageId,
 } from "@kraka/protocol";
 import type { Page } from "playwright";
-import { openDeviceCredentials } from "../../packages/cli-client/src";
-import type { InputOutbox, ThreadCache } from "../../packages/client-runtime/src";
+import { openDeviceCredentials } from "@kraka/cli-client";
+import type { InputOutbox, ThreadCache } from "@kraka/client-runtime";
 import {
   startTestHost,
   connectDevice,

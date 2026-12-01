@@ -1,8 +1,8 @@
-import { connectGitClient, type GitClientIdentity } from "../../packages/cli-client/src/git-client";
+import { connectGitClient, type GitClientIdentity } from "@kraka/cli-client";
 import { signP256 } from "@kraka/protocol/web-crypto";
 import { CommandIdSchema } from "@kraka/protocol";
 import * as v from "valibot";
-import { overwriteBase, workspaceFiles } from "../../packages/client-runtime/src";
+import { overwriteBase, workspaceFiles } from "@kraka/client-runtime";
 
 export type FixtureCredentials = Omit<GitClientIdentity, "sign"> & {
   url: string;

@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import * as v from "valibot";
 import { DevicePrincipalSchema, EnvironmentIdentitySchema, canonicalJson } from "@kraka/protocol";
-import { openDeviceCredentials } from "../packages/cli-client/src";
+import { openDeviceCredentials } from "@kraka/cli-client";
 import { connectDevice, commandId, type Client } from "./fixtures/paired-project";
 import { entry, terminate, within } from "./fixtures/replay-process";
 

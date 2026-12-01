@@ -26,7 +26,7 @@ import {
   type SignedRequest,
   type ThreadId,
 } from "@kraka/protocol";
-import { SqliteThreadCache } from "../../packages/cli-client/src/thread-cache";
+import { SqliteThreadCache } from "@kraka/cli-client";
 import { startWriter } from "../../packages/daemon/src/first-send";
 import { claudePeerControl } from "./claude-peer-control";
 import { buildPeer } from "./codex-turn";

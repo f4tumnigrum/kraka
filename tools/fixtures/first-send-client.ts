@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import * as v from "valibot";
 import { InstancePublicationSchema, type InstancePublication } from "@kraka/environment";
-import { connectCommands } from "../../packages/cli-client/src/first-send";
+import { connectCommands } from "@kraka/cli-client";
 import { RequestSignerSchema, type ExecutorTurnUpdate } from "@kraka/protocol";
 export const fixtureSigner = {
   kind: "device",

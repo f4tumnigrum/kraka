@@ -28,9 +28,9 @@ import {
   type SignedRequest,
   type ThreadId,
 } from "@kraka/protocol";
-import { connectGitClient, ownedDirectory } from "../../packages/cli-client/src";
-import type { PortObservationUpdate, PreviewUpdate } from "../../packages/client-runtime/src";
-import { connectCommands } from "../../packages/cli-client/src/first-send";
+import { connectGitClient, ownedDirectory } from "@kraka/cli-client";
+import type { PortObservationUpdate, PreviewUpdate } from "@kraka/client-runtime";
+import { connectCommands } from "@kraka/cli-client";
 import { browserAssets } from "../../packages/daemon/src/browser-listener";
 import { executorPublicKey } from "../../packages/daemon/src/executor-tool-host";
 import { PREVIEW_BROWSER_SHUTDOWN_MS } from "../../packages/daemon/src/preview-host";

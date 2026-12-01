@@ -10,11 +10,7 @@ import {
   ThreadIdSchema,
   type SyncCursor,
 } from "@kraka/protocol";
-import {
-  scopeKey,
-  cachedHistory,
-  installHistoryPage,
-} from "../../packages/client-runtime/src/thread-pass";
+import { scopeKey, cachedHistory, installHistoryPage } from "@kraka/client-runtime";
 import { threadFixture, turnRows } from "../fixtures/thread-resume";
 import { parseScenario } from "../fixtures/scenario";
 const scenario = parseScenario(

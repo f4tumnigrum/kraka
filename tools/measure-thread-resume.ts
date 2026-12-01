@@ -1,8 +1,8 @@
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { openLocalInputs } from "../packages/client-runtime/hosts/sqlite";
+import type { openLocalInputs } from "@kraka/client-runtime/sqlite";
 import { readReceipt, openReceiptReader } from "@kraka/environment";
-import { scopeKey } from "../packages/client-runtime/src";
+import { scopeKey } from "@kraka/client-runtime";
 import type { SyncCursor, SubscriptionPage } from "@kraka/protocol";
 import { threadFixture, turnRows } from "./fixtures/thread-resume";
 import { within } from "./fixtures/replay-process";

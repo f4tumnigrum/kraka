@@ -90,14 +90,13 @@ test.skipIf(Boolean(skipReason))(
               const handle = m.openBrowserSession(input);
               const states: string[] = [];
               try {
-                const snapshot = await new Promise<
-                  import("../../client-runtime/src").SessionSnapshot
-                >((resolve) =>
-                  handle.subscribe((s: import("../../client-runtime/src").SessionSnapshot) => {
-                    states.push(s.phase);
-                    if (s.phase === "failed" || s.phase === "sendable" || s.phase === "unpaired")
-                      resolve(s);
-                  }),
+                const snapshot = await new Promise<import("@kraka/client-runtime").SessionSnapshot>(
+                  (resolve) =>
+                    handle.subscribe((s: import("@kraka/client-runtime").SessionSnapshot) => {
+                      states.push(s.phase);
+                      if (s.phase === "failed" || s.phase === "sendable" || s.phase === "unpaired")
+                        resolve(s);
+                    }),
                 );
                 if (snapshot.phase !== "sendable")
                   await handle.read({

@@ -12,7 +12,7 @@ import {
   type ProjectId,
 } from "@kraka/protocol";
 import { startPairedProject, invite, approve, pendingFor } from "./paired-project";
-import type { SessionSnapshot, OnlineReadResult } from "../../packages/client-runtime/src";
+import type { SessionSnapshot, OnlineReadResult } from "@kraka/client-runtime";
 import { CommandReceiptSchema } from "@kraka/protocol";
 
 export const modulePath = "/assets/browser-host.js";

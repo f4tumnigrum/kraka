@@ -15,7 +15,7 @@ import {
   type NativeSessionId,
 } from "@kraka/protocol";
 import type { AdapterAttachment, AdapterEventPayload } from "@kraka/environment";
-import { createClaudeCodeAdapter } from "../../packages/adapter-claude-code/src/adapter";
+import { createClaudeCodeAdapter } from "@kraka/adapter-claude-code";
 import { claudePeerControl } from "./claude-peer-control";
 import { Journal } from "./route-network";
 

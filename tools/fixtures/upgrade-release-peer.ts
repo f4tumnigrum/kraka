@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { releaseExecutable } from "../release-archive";
 import { readArtifact } from "../package-release";
 import { canonicalJson } from "@kraka/protocol";
-import { ReleaseSchema } from "../../packages/environment/src/migrations";
+import { ReleaseSchema } from "@kraka/environment";
 import * as v from "valibot";
 
 export async function startUpgradeReleasePeer(input: {

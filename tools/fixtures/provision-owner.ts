@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { openDeviceCredentials } from "../../packages/cli-client/src";
+import { openDeviceCredentials } from "@kraka/cli-client";
 import { openAccessHost } from "../../packages/daemon/src/access";
 
 const dir = process.argv[2];

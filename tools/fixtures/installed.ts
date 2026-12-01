@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import * as v from "valibot";
 import { InstancePublicationSchema, readInstancePublication } from "@kraka/environment";
 import { openAccessHost } from "../../packages/daemon/src/access";
-import { openDeviceCredentials } from "../../packages/cli-client/src";
+import { openDeviceCredentials } from "@kraka/cli-client";
 import {
   DeviceIdSchema,
   DeviceKeyIdSchema,

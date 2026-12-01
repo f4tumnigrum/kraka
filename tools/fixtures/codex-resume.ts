@@ -10,7 +10,7 @@ import {
   type PermissionMode,
 } from "@kraka/protocol";
 
-import { SqliteThreadCache } from "../../packages/cli-client/src/thread-cache";
+import { SqliteThreadCache } from "@kraka/cli-client";
 import { startPairedProject } from "./paired-project";
 import { connectReplica } from "./thread-resume";
 import { codexFixture } from "./codex-turn";

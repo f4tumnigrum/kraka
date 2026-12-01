@@ -1,4 +1,4 @@
-import { CAPTURE_BOUNDARY_TIMEOUT_MS } from "../../packages/environment/src/checkpoints";
+import { CAPTURE_BOUNDARY_TIMEOUT_MS } from "@kraka/environment";
 import { within } from "./replay-process";
 const observationMs = 4500;
 // A round is sealed only after its checkpoint capture, and the environment allows that capture

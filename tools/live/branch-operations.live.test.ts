@@ -9,7 +9,7 @@ import { accepted } from "../fixtures/first-send";
 import { fixtureGit, id, toolScenario } from "../fixtures/executor-tools-scenario";
 import { Journal } from "../fixtures/route-network";
 import type { ToolScenario } from "../fixtures/executor-tools-scenario";
-import type { GitStatusUpdate } from "../../packages/client-runtime/src";
+import type { GitStatusUpdate } from "@kraka/client-runtime";
 
 function git(directory: string, ...args: string[]) {
   const result = Bun.spawnSync(["git", "-C", directory, ...args], {

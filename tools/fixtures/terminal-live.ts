@@ -23,14 +23,14 @@ import {
   type TerminalSession,
   type ThreadId,
 } from "@kraka/protocol";
-import { connectGitClient, ownedDirectory } from "../../packages/cli-client/src";
+import { connectGitClient, ownedDirectory } from "@kraka/cli-client";
 import { browserAssets } from "../../packages/daemon/src/browser-listener";
 import { commandId, startPairedProject } from "./paired-project";
 import { installedDirectory, pairingRecord, startInstalled, ownerPrompt } from "./installed";
 import { accepted } from "./first-send";
 import { Journal } from "./route-network";
 import { within, terminate, sampleRequest } from "./replay-process";
-import type { TerminalUpdate } from "../../packages/client-runtime/src";
+import type { TerminalUpdate } from "@kraka/client-runtime";
 const eventSchema = v.object({
   kind: v.string(),
   session: v.optional(TerminalSessionSchema),

@@ -16,7 +16,8 @@ import {
   type FlowWindow,
   type TerminalOutput,
 } from "@kraka/protocol";
-import { TerminalLogStore, terminalSchema } from "../../packages/environment/src/terminal-store";
+import { TerminalLogStore } from "@kraka/environment";
+import { terminalSchema } from "@kraka/environment/testing";
 import { TerminalViewer } from "../../packages/daemon/src/terminal-viewer";
 import { utf8 } from "../../packages/daemon/src/flow-socket";
 import fixture from "../../fixtures/scenarios/a-lagging-terminal-viewer-gets-an-exact-byte-gap.json";

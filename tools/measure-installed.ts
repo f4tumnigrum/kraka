@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { confirmWriter } from "@kraka/environment";
-import { openDeviceCredentials } from "../packages/cli-client/src";
+import { openDeviceCredentials } from "@kraka/cli-client";
 import { commandId, connectDevice } from "./fixtures/paired-project";
 import {
   releaseForRoot,

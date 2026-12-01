@@ -4,11 +4,7 @@ import { join } from "node:path";
 import { releaseExecutable } from "./release-archive";
 import { tmpdir } from "node:os";
 import { parseInstalledCommand } from "../packages/daemon/src";
-import {
-  DeviceRouteDirectory,
-  openDeviceCredentials,
-  verifiedIdentity,
-} from "../packages/cli-client/src";
+import { DeviceRouteDirectory, openDeviceCredentials, verifiedIdentity } from "@kraka/cli-client";
 import { openAccessHost } from "../packages/daemon/src/access";
 import { hostRelease } from "./fixtures/installed";
 import { buildArtifact, hostTarget, inspectArchive, installArtifact } from "./package-release";

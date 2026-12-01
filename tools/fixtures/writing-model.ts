@@ -13,7 +13,7 @@ import {
   type WritingTarget,
   type WritingTask,
 } from "@kraka/protocol";
-import { SqliteThreadCache } from "../../packages/cli-client/src/thread-cache";
+import { SqliteThreadCache } from "@kraka/cli-client";
 import { accepted, configureLocalOwner } from "./first-send";
 import { git, seedGit } from "./isolated-start";
 import { commandId, startPairedProject } from "./paired-project";

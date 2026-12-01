@@ -8,7 +8,7 @@ import {
   type LocalActor,
 } from "@kraka/environment";
 import { startWriter } from "../../packages/daemon/src/first-send";
-import { SqliteThreadCache } from "../../packages/cli-client/src/thread-cache";
+import { SqliteThreadCache } from "@kraka/cli-client";
 import { startPairedProject } from "./paired-project";
 import { connectFirstSend } from "./first-send-client";
 import { connectReplica } from "./thread-resume";

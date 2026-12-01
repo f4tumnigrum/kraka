@@ -12,7 +12,7 @@ import {
   type TodoState,
   type CommandReceipt,
 } from "@kraka/protocol";
-import { SqliteThreadCache } from "../../packages/cli-client/src/thread-cache";
+import { SqliteThreadCache } from "@kraka/cli-client";
 import { connectReplica } from "../fixtures/thread-resume";
 import { startPairedProject, type Client } from "../fixtures/paired-project";
 import { configureLocalOwner } from "../fixtures/first-send";

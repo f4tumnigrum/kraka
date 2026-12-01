@@ -1,6 +1,6 @@
-import { connectGitClient, type GitClientIdentity } from "../../packages/cli-client/src/git-client";
+import { connectGitClient, type GitClientIdentity } from "@kraka/cli-client";
 import { signP256 } from "@kraka/protocol/web-crypto";
-import type { GitStatusUpdate } from "../../packages/client-runtime/src";
+import type { GitStatusUpdate } from "@kraka/client-runtime";
 
 export type FixtureCredentials = Omit<GitClientIdentity, "sign"> & {
   url: string;

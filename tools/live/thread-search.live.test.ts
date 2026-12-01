@@ -19,7 +19,7 @@ import {
   type ThreadId,
   type ThreadPullLink,
 } from "@kraka/protocol";
-import { SearchProgress, formatSearchLocator } from "../../packages/client-runtime/src";
+import { SearchProgress, formatSearchLocator } from "@kraka/client-runtime";
 import { accepted } from "../fixtures/first-send";
 import { command, publicationScenario, settled } from "../fixtures/forge-publication";
 import { hostRelease } from "../fixtures/installed";

@@ -23,8 +23,8 @@ import {
   noteTaskChange,
   owedTaskRead,
   type ScheduledTaskView,
-} from "../../packages/client-runtime/src";
-import { SqliteThreadCache } from "../../packages/cli-client/src/thread-cache";
+} from "@kraka/client-runtime";
+import { SqliteThreadCache } from "@kraka/cli-client";
 import { accepted, productRoot, startFirstSendFixture, waitFile } from "./first-send";
 import { observation } from "./observation";
 import { commandId, startPairedProject, type Client } from "./paired-project";

@@ -22,9 +22,9 @@ import {
   deviceSettingsStore,
   readDeviceSetting,
   type SettingsPeer,
-} from "../../packages/client-runtime/src";
-import { sendFirstTask } from "../../packages/cli-client/src/first-send";
-import { SqliteSettingsStorage } from "../../packages/cli-client/src/settings";
+} from "@kraka/client-runtime";
+import { sendFirstTask } from "@kraka/cli-client";
+import { SqliteSettingsStorage } from "@kraka/cli-client";
 import { openReceiptReader, readReceipt } from "@kraka/environment";
 import { accepted } from "../fixtures/first-send";
 import { readClaim, seedGit } from "../fixtures/isolated-start";

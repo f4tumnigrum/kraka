@@ -1,5 +1,5 @@
 import { listWireProfile } from "./list-wire-profile";
-import { installedList } from "../packages/client-runtime/src";
+import { installedList } from "@kraka/client-runtime";
 import { threadFixture, turnRows } from "./fixtures/thread-resume";
 import { within } from "./fixtures/replay-process";
 import type { ReportBase } from "./perf";

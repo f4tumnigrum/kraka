@@ -11,11 +11,8 @@ import {
   type ThreadId,
 } from "@kraka/protocol";
 import * as v from "valibot";
-import { openDeviceCredentials, SqliteThreadCache } from "../../packages/cli-client/src";
-import {
-  observeNativeThread,
-  type InstalledThread,
-} from "../../packages/client-runtime/hosts/native-thread";
+import { openDeviceCredentials, SqliteThreadCache } from "@kraka/cli-client";
+import { observeNativeThread, type InstalledThread } from "@kraka/client-runtime/native-thread";
 import { buildPeer } from "./codex-turn";
 import { accepted, productRoot } from "./first-send";
 import { handoffHost, type Site } from "./handoff-host";

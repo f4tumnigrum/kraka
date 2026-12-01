@@ -1,4 +1,4 @@
-import { activateRelease } from "../packages/client-runtime/hosts/installed-release";
+import { activateRelease } from "@kraka/client-runtime/installed-release";
 import { productionClosure, type DependencyObservation } from "./perf-dependencies";
 import { releaseExecutable } from "./release-archive";
 import { Database } from "bun:sqlite";

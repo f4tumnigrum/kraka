@@ -1,4 +1,4 @@
-import { CAPTURE_BOUNDARY_TIMEOUT_MS } from "../../packages/environment/src/checkpoints";
+import { CAPTURE_BOUNDARY_TIMEOUT_MS } from "@kraka/environment";
 import { join, resolve } from "node:path";
 import * as v from "valibot";
 import {

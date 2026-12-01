@@ -1,11 +1,11 @@
 import { watch } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { openDeviceCredentials } from "../../packages/cli-client/src";
+import { openDeviceCredentials } from "@kraka/cli-client";
 import {
   InstancePublicationSchema,
   inspectInstancePublication,
   type readInstancePublication,
-} from "../../packages/environment/src";
+} from "@kraka/environment";
 import type { EnvironmentIdentity } from "@kraka/protocol";
 import type { DevicePrincipalSchema } from "@kraka/protocol";
 import * as v from "valibot";

@@ -9,7 +9,7 @@ import { git, terminalBuild, terminalSite, verifyGone } from "../fixtures/termin
 import { accepted } from "../fixtures/first-send";
 import { Journal } from "../fixtures/route-network";
 import type { TerminalSession } from "@kraka/protocol";
-import type { TerminalUpdate } from "../../packages/client-runtime/src";
+import type { TerminalUpdate } from "@kraka/client-runtime";
 import { exactGap } from "../fixtures/terminal-gap";
 let root: string, bin: string, origin: string;
 beforeAll(async () => {

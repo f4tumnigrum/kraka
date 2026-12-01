@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import * as v from "valibot";
-import { createCodexAdapter, probeCodex } from "../packages/adapter-codex/src";
+import { createCodexAdapter, probeCodex } from "@kraka/adapter-codex";
 import type { ActionPermit, LoginObserver, LoginFlow } from "@kraka/environment";
 import { CommandIdSchema, DeliveryIdSchema, EnvironmentSessionIdSchema } from "@kraka/protocol";
 import { withState, within } from "./fixtures/replay-process";

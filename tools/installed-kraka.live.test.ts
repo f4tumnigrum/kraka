@@ -13,7 +13,7 @@ import {
   PairingInviteIdSchema,
   ProjectIdSchema,
 } from "@kraka/protocol";
-import { openDeviceCredentials } from "../packages/cli-client/src";
+import { openDeviceCredentials } from "@kraka/cli-client";
 import { beginApplication, commandId, connectDevice } from "./fixtures/paired-project";
 import {
   hostRelease,

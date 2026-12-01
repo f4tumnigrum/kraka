@@ -12,16 +12,9 @@ import {
   EnvironmentIdSchema,
   ProjectIdSchema,
 } from "@kraka/protocol";
-import {
-  desktopOpenEndpoint,
-  submitDesktopOpen,
-} from "../packages/client-runtime/hosts/desktop-open";
-import { openDirectory, physicalOpenTarget } from "../packages/cli-client/src/desktop-open";
-import {
-  desktopOpenReceiver,
-  listenDesktopOpen,
-  type ProjectOpened,
-} from "../packages/desktop/src/open-receiver";
+import { desktopOpenEndpoint, submitDesktopOpen } from "@kraka/client-runtime/desktop-open";
+import { openDirectory, physicalOpenTarget } from "@kraka/cli-client";
+import { desktopOpenReceiver, listenDesktopOpen, type ProjectOpened } from "@kraka/desktop/testing";
 import { openRelay, submitOpenBytes } from "./fixtures/open-relay";
 import { removeFixtureState } from "./fixtures/replay-process";
 import { settled } from "./fixtures/settled";

@@ -18,7 +18,7 @@ import type {
   ExecutorSession,
   SessionSetup,
 } from "@kraka/environment";
-import { codexFamily } from "../../packages/adapter-codex/src";
+import { codexFamily } from "@kraka/adapter-codex";
 import type { AdvertisedActions } from "./codex-session-peer";
 import { buildPeer, peerLedger } from "./codex-turn";
 import { fixture } from "./replay-process";

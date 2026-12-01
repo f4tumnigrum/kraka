@@ -11,12 +11,8 @@ import {
   type RouteId,
 } from "@kraka/protocol";
 import { verifyP256 } from "@kraka/protocol/web-crypto";
-import {
-  selectRoute,
-  type RouteEvent,
-  type RouteSelector,
-} from "../../packages/client-runtime/src";
-import { DeviceRouteDirectory, dialRoute, routeClock } from "../../packages/cli-client/src";
+import { selectRoute, type RouteEvent, type RouteSelector } from "@kraka/client-runtime";
+import { DeviceRouteDirectory, dialRoute, routeClock } from "@kraka/cli-client";
 import { validateNamed } from "../reference-client";
 import { withState, within } from "../fixtures/replay-process";
 import {
