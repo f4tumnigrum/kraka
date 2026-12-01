@@ -221,6 +221,7 @@ export const crossPackageExceptions: readonly CrossPackageException[] = [
   { from: "packages", target: "tools/fixtures/claude-peer-control.ts", removal: sharedFixtures },
   { from: "packages", target: "tools/fixtures/claude-workflow-peer.ts", removal: sharedFixtures },
   { from: "packages", target: "tools/fixtures/codex-adapter-site.ts", removal: sharedFixtures },
+  { from: "packages", target: "tools/fixtures/executor-tool-family.ts", removal: sharedFixtures },
   { from: "packages", target: "tools/fixtures/flow-session.ts", removal: sharedFixtures },
   { from: "packages", target: "tools/fixtures/forge-issue-peer.ts", removal: sharedFixtures },
   { from: "packages", target: "tools/fixtures/forge-pull-peer.ts", removal: sharedFixtures },
@@ -229,6 +230,7 @@ export const crossPackageExceptions: readonly CrossPackageException[] = [
   { from: "packages", target: "tools/fixtures/isolated-start.ts", removal: sharedFixtures },
   { from: "packages", target: "tools/fixtures/opencode-adapter-site.ts", removal: sharedFixtures },
   { from: "packages", target: "tools/fixtures/pi-rpc.ts", removal: sharedFixtures },
+  { from: "packages", target: "tools/fixtures/preview-actions-page.ts", removal: sharedFixtures },
   { from: "packages", target: "tools/fixtures/quota-clock.ts", removal: sharedFixtures },
   { from: "packages", target: "tools/fixtures/replay-process.ts", removal: sharedFixtures },
   { from: "packages", target: "tools/fixtures/route-network.ts", removal: sharedFixtures },
@@ -254,12 +256,6 @@ export const crossPackageExceptions: readonly CrossPackageException[] = [
     target: "packages/daemon/src/connection/browser-listener.ts",
     removal: daemonInternals,
   },
-  { from: "tools", target: "packages/daemon/src/commands/registry.ts", removal: daemonInternals },
-  {
-    from: "tools",
-    target: "packages/daemon/src/executor-families/registry.ts",
-    removal: daemonInternals,
-  },
   {
     from: "tools",
     target: "packages/daemon/src/executor/executor-tool-host.ts",
@@ -281,11 +277,6 @@ export const crossPackageExceptions: readonly CrossPackageException[] = [
   },
   {
     from: "tools",
-    target: "packages/daemon/src/preview/preview-host-observer.ts",
-    removal: daemonInternals,
-  },
-  {
-    from: "tools",
     target: "packages/daemon/src/preview/preview-host.ts",
     removal: daemonInternals,
   },
@@ -299,11 +290,6 @@ export const crossPackageExceptions: readonly CrossPackageException[] = [
   {
     from: "tools",
     target: "packages/daemon/src/connection/subscription-writer.ts",
-    removal: daemonInternals,
-  },
-  {
-    from: "tools",
-    target: "packages/daemon/src/terminal/terminal-input.ts",
     removal: daemonInternals,
   },
   {

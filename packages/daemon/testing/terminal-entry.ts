@@ -1,9 +1,9 @@
 import { createConnection } from "node:net";
 import { createInterface } from "node:readline";
 import { readFileSync } from "node:fs";
-import { runCommand } from "../../packages/daemon/src/commands/registry";
-import { terminalObserver } from "../../packages/daemon/src/terminal/terminal-supervisor";
-import { terminalInputObserver } from "../../packages/daemon/src/terminal/terminal-input";
+import { runCommand } from "../src/commands/registry";
+import { terminalObserver } from "../src/terminal/terminal-supervisor";
+import { terminalInputObserver } from "../src/terminal/terminal-input";
 import { writerStart } from "@kraka/environment";
 import * as v from "valibot";
 const pipe = process.env.KRAKA_FIXTURE_PIPE;

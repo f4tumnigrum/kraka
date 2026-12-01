@@ -2,12 +2,12 @@ import { createConnection } from "node:net";
 import { createInterface } from "node:readline";
 import * as v from "valibot";
 import { AttemptIdSchema } from "@kraka/protocol";
-import { runCommand } from "../../packages/daemon/src/commands/registry";
-import { terminalObserver } from "../../packages/daemon/src/terminal/terminal-supervisor";
-import { nativeEvent } from "./executor-tool-family";
+import { runCommand } from "../src/commands/registry";
+import { terminalObserver } from "../src/terminal/terminal-supervisor";
+import { nativeEvent } from "../../../tools/fixtures/executor-tool-family";
 import { previewFamilyEvents } from "./preview-family";
 import { installPreviewHostControls, previewHostOrders } from "./preview-actions-control";
-import { previewActionsPage } from "./preview-actions-page";
+import { previewActionsPage } from "../../../tools/fixtures/preview-actions-page";
 
 const pipe = process.env.KRAKA_FIXTURE_PIPE;
 const [verb, ...rest] = process.argv.slice(2);

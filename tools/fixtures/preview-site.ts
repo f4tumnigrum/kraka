@@ -76,9 +76,9 @@ const observationMs = 30_000;
 /** Compile the product commands with the fixture entry and the fixture executor family. */
 export async function previewBuild(dir: string) {
   const bin = join(dir, process.platform === "win32" ? "kraka.exe" : "kraka");
-  const registry = join(import.meta.dir, "preview-registry.ts");
+  const registry = join(import.meta.dir, "../../packages/daemon/testing/preview-registry.ts");
   const result = await Bun.build({
-    entrypoints: [join(import.meta.dir, "preview-entry.ts")],
+    entrypoints: [join(import.meta.dir, "../../packages/daemon/testing/preview-entry.ts")],
     compile: { outfile: bin },
     define: {
       KRAKA_BROWSER_JS: JSON.stringify(await browserAssets()),
@@ -90,7 +90,9 @@ export async function previewBuild(dir: string) {
         setup(build) {
           // The fixture registry re-exports the real one, so its own import must pass through.
           build.onResolve({ filter: /executor-families\/registry$/ }, (args) =>
-            args.importer.replaceAll("\\", "/").endsWith("/tools/fixtures/preview-registry.ts")
+            args.importer
+              .replaceAll("\\", "/")
+              .endsWith("/packages/daemon/testing/preview-registry.ts")
               ? undefined
               : { path: registry },
           );

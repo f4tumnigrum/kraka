@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { previewHostObserver } from "../../packages/daemon/src/preview/preview-host-observer";
+import { previewHostObserver } from "../src/preview/preview-host-observer";
 
 export const previewHostOrders = [
   v.object({ op: v.literal("barrier"), commandId: v.string() }),

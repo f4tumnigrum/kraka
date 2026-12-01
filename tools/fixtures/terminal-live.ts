@@ -62,7 +62,7 @@ export function git(cwd: string, ...args: string[]) {
 export async function terminalBuild(dir: string) {
   const bin = join(dir, process.platform === "win32" ? "kraka.exe" : "kraka");
   const result = await Bun.build({
-    entrypoints: [join(import.meta.dir, "terminal-entry.ts")],
+    entrypoints: [join(import.meta.dir, "../../packages/daemon/testing/terminal-entry.ts")],
     compile: { outfile: bin },
     define: {
       KRAKA_BROWSER_JS: JSON.stringify(await browserAssets()),
