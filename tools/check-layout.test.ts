@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { checkLayouts, packageLayouts, type PackageLayout } from "./check-layout";
+import { checkLayouts, type PackageLayout } from "./check-layout";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -45,8 +45,7 @@ const sound: Record<string, string> = {
     'import { queue } from "../src/thread/queue";\nexport const seen = queue;\n',
 };
 
-test("no package is listed yet, so the repository passes as it is", async () => {
-  expect(packageLayouts).toEqual([]);
+test("every listed package of this repository passes", async () => {
   expect(await checkLayouts(resolve(import.meta.dir, ".."))).toEqual([]);
 });
 
