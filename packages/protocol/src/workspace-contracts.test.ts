@@ -1,24 +1,20 @@
 import { expect, test } from "bun:test";
 import * as v from "valibot";
+import { DiffRequestSchema, DiffResultSchema, RollbackProgressSchema } from "./checkpoints";
+import { DESKTOP_IPC } from "./desktop-ipc";
+import { AppNoteReadSchema } from "./executor-tools";
+import { PROTOCOL_FEATURES } from "./handshake";
+import { hasMethodPermissions } from "./requests/define";
 import {
-  SignedRequestSchema,
-  PrivateSecretRequestSchema,
-  readPrivateSecretRequest,
-  REQUEST_METHODS,
-  hasMethodPermissions,
   EXECUTOR_TOOL_METHODS,
-  DataMessageSchema,
-  DESKTOP_IPC,
-  DiffRequestSchema,
-  DiffResultSchema,
-  CommandReceiptSchema,
-  PROTOCOL_FEATURES,
-  RollbackProgressSchema,
-  AppNoteReadSchema,
-  WorkspaceFileReadSchema,
-  WorkspaceSearchResultSchema,
-  EarlierSettledPageSchema,
-} from "./index";
+  REQUEST_METHODS,
+  SignedRequestSchema,
+} from "./requests/request-methods";
+import { CommandReceiptSchema } from "./requests/request-results";
+import { PrivateSecretRequestSchema, readPrivateSecretRequest } from "./requests/todo-requests";
+import { EarlierSettledPageSchema } from "./thread-list";
+import { DataMessageSchema } from "./wire/transport";
+import { WorkspaceFileReadSchema, WorkspaceSearchResultSchema } from "./workspace";
 const signed = {
   kind: "signedRequest",
   protocolVersion: { major: 1, minor: 0 },

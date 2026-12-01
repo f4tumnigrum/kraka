@@ -1,14 +1,13 @@
 import { expect, test } from "bun:test";
 import * as v from "valibot";
+import { RouteDiagnosticSchema } from "./route-diagnostics";
 import {
   BUSINESS_CLOSE_CODES,
   BUSINESS_WEBSOCKET_PATH,
   ROUTE_LIMITS,
-  RouteDiagnosticSchema,
-  SshProfileSchema,
   migrateRouteCatalog,
-  sshRemoteOrigin,
-} from "./index";
+} from "./routes";
+import { SshProfileSchema, sshRemoteOrigin } from "./ssh-profiles";
 
 const first = {
   id: "first",

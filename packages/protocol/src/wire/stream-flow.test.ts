@@ -1,22 +1,13 @@
 import { expect, test } from "bun:test";
 import * as v from "valibot";
-import {
-  FlowPeer,
-  FlowSender,
-  FlowReceiver,
-  applyWindow,
-  binarySource,
-  ConnectionIdSchema,
-  SubscriptionIdSchema,
-  ContentTransferIdSchema,
-  SubscriptionPageSchema,
-  PreviewFrameAckSchema,
-  decodeFrame,
-  encodeFrame,
-  TRANSPORT_LIMITS,
-  wireBytes,
-  type FlowWindow,
-} from "../index";
+import { ConnectionIdSchema, ContentTransferIdSchema, SubscriptionIdSchema } from "../ids";
+import { PreviewFrameAckSchema } from "../preview";
+import { FlowPeer } from "./flow-peer";
+import { binarySource, decodeFrame, encodeFrame, wireBytes } from "./stream-codec";
+import { FlowSender, applyWindow } from "./stream-flow";
+import { FlowReceiver } from "./stream-receiver";
+import { type FlowWindow, SubscriptionPageSchema } from "./transport";
+import { TRANSPORT_LIMITS } from "./transport-limits";
 const epoch = v.parse(ConnectionIdSchema, "epoch"),
   sub = v.parse(SubscriptionIdSchema, "a"),
   transferId = v.parse(ContentTransferIdSchema, "x");
