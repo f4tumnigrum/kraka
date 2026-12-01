@@ -1,4 +1,4 @@
-import { connectGitClient, type GitClientIdentity } from "@kraka/cli-client";
+import { connectGitClient, type GitClientIdentity } from "@kraka/cli-client/testing";
 import { signP256 } from "@kraka/protocol/web-crypto";
 import type { GitStatusUpdate } from "@kraka/client-runtime";
 
