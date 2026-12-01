@@ -17,7 +17,8 @@ import {
   type LocalActor,
   type ExecutorSession,
 } from "@kraka/environment";
-import { resumeBinding, type PreparedSession } from "./durable-executor";
+import { resumeBinding } from "./durable-executor";
+import type { PreparedSession } from "./executor-dispatch";
 import type { ExecutorSelection } from "./executor-instances";
 
 /**

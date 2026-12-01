@@ -1,8 +1,7 @@
 import { join } from "node:path";
 import * as v from "valibot";
-import { createReplayAdapter } from "@kraka/adapter-replay";
+import { adapterInvoke, eventQueue, replayDeclaration } from "@kraka/adapter-replay/testing";
 import {
-  ExecutorInstanceIdSchema,
   NativeRootTurnIdSchema,
   NativeSessionIdSchema,
   type AttemptId,
@@ -12,21 +11,11 @@ import {
 import {
   bindExecutorAdapter,
   OwnedChild,
-  type ActionPermit,
-  type AdapterCallResult,
-  type AdapterCapability,
-  type AdapterCommand,
   type AdapterEventEnvelope,
-  type AdapterInstance,
-  type AdapterSession,
   type ChildBinding,
   type ExecutorFamily,
   type FamilyProbe,
-  type InstanceServiceCommand,
-  type InstanceServiceResult,
-  type InvocationResult,
   type ProviderAdapter,
-  type SessionInvocationResult,
 } from "@kraka/environment";
 import { codexFamily } from "@kraka/adapter-codex";
 import { readLines } from "@kraka/adapter-codex/testing";
@@ -49,12 +38,9 @@ type Handle = {
   attemptId: AttemptId;
   binding: ChildBinding;
   root: NativeRootTurnId | null;
-  events: AdapterEventEnvelope<"codex">["payload"][];
-  wake: ReturnType<typeof Promise.withResolvers<void>>;
-  closed: boolean;
+  events: ReturnType<typeof eventQueue<AdapterEventEnvelope<"codex">["payload"]>>;
   unbind: () => void;
 };
-type Session = AdapterSession<"codex", Handle>;
 /** A stand-in family whose sessions all run in one native child, owned through the product process owner. */
 export const sharedChildFamily: ExecutorFamily = {
   family: "codex",
@@ -62,17 +48,13 @@ export const sharedChildFamily: ExecutorFamily = {
   traits: codexFamily.traits,
   supports: () => true,
   async probe(reg, _cwd, env) {
-    const fixture = await createReplayAdapter().capabilities({
-      family: "replay",
-      instanceId: v.parse(ExecutorInstanceIdSchema, "replay"),
-    });
-    if (fixture.kind !== "ok") throw Error("No base capability declaration");
+    const base = await replayDeclaration();
     const instance = { family: "codex" as const, instanceId: reg.instanceId };
     const native = { kind: "native" as const };
     const declaration = {
-      ...fixture.value,
+      ...base,
       family: instance.family,
-      matrix: { ...fixture.value.matrix, stopRound: native },
+      matrix: { ...base.matrix, stopRound: native },
     };
     let shared: Shared | null = null,
       generation = 0;
@@ -105,7 +87,6 @@ export const sharedChildFamily: ExecutorFamily = {
             },
             outcome: { reason: frame.outcome, nativeReason: frame.outcome },
           });
-          handle.wake.resolve();
         }).catch(() => {}),
       };
       shared = next;
@@ -116,23 +97,7 @@ export const sharedChildFamily: ExecutorFamily = {
       return handle.shared.child.stdin.flush();
     };
     function driver(epoch: number) {
-      async function invoke<C extends InstanceServiceCommand>(
-        i: AdapterInstance<"codex">,
-        p: ActionPermit<"codex", C["capability"]>,
-        c: C,
-      ): Promise<AdapterCallResult<InstanceServiceResult<C>>>;
-      async function invoke<C extends AdapterCommand>(
-        s: Session,
-        p: ActionPermit<"codex", C["capability"]>,
-        c: C,
-      ): Promise<AdapterCallResult<SessionInvocationResult<C>>>;
-      async function invoke(
-        target: Session | AdapterInstance<"codex">,
-        _permit: ActionPermit<"codex", AdapterCapability>,
-        cmd: AdapterCommand,
-      ): Promise<
-        AdapterCallResult<InvocationResult | InstanceServiceResult<InstanceServiceCommand>>
-      > {
+      const invoke = adapterInvoke<"codex", Handle>(async (target, cmd) => {
         const denied = (reason: "unsupported" | "invalidState") =>
           ({ kind: "rejected", reason, message: null }) as const;
         if (!("handle" in target)) return denied("unsupported");
@@ -150,7 +115,7 @@ export const sharedChildFamily: ExecutorFamily = {
             ? { kind: "ok", value: { kind: "forceStop", action } }
             : denied("invalidState");
         }
-        if (handle.closed) return denied("invalidState");
+        if (handle.events.closed) return denied("invalidState");
         if (cmd.kind === "deliverInput") {
           handle.root = v.parse(NativeRootTurnIdSchema, crypto.randomUUID());
           await send(handle, { op: "turn", session, root: handle.root, text: cmd.input.text });
@@ -160,7 +125,6 @@ export const sharedChildFamily: ExecutorFamily = {
             nativeRootTurnId: handle.root,
             at: Date.now(),
           });
-          handle.wake.resolve();
           return { kind: "ok", value: { kind: "written", deliveryId: cmd.deliveryId } };
         }
         if (cmd.kind === "stop" && handle.root) {
@@ -168,7 +132,7 @@ export const sharedChildFamily: ExecutorFamily = {
           return { kind: "ok", value: { kind: "written", deliveryId: cmd.deliveryId } };
         }
         return denied("unsupported");
-      }
+      });
       const adapter: ProviderAdapter<"codex", Handle> = {
         invoke,
         capabilities: async () => ({ kind: "ok", value: declaration }),
@@ -182,41 +146,28 @@ export const sharedChildFamily: ExecutorFamily = {
             attemptId,
             binding,
             root: null,
-            events: [],
-            wake: Promise.withResolvers<void>(),
-            closed: false,
+            events: eventQueue(),
             unbind: owner.owned.bind(binding),
           };
           owner.sessions.set(nativeSessionId, handle);
           return { kind: "ok", value: { ...instance, nativeSessionId, epoch: epoch + 1, handle } };
         },
         async *events(session) {
-          const { handle } = session;
           if (!session.nativeSessionId) return;
-          for (let offset = 0; ; ) {
-            const payload = handle.events[offset];
-            if (payload) {
-              offset++;
-              yield {
-                ...instance,
-                sessionId: session.nativeSessionId,
-                epoch: session.epoch,
-                eventId: String(offset),
-                payload,
-              };
-              if (payload.kind === "roundEnded") return;
-              continue;
-            }
-            if (handle.closed) return;
-            await handle.wake.promise;
-            handle.wake = Promise.withResolvers<void>();
-          }
+          for await (const { position, payload } of session.handle.events.read())
+            yield {
+              ...instance,
+              sessionId: session.nativeSessionId,
+              epoch: session.epoch,
+              eventId: String(position),
+              payload,
+            };
         },
         async close(session) {
           const { handle } = session;
-          if (handle.closed) return { kind: "rejected", reason: "alreadyClosed", message: null };
-          handle.closed = true;
-          handle.wake.resolve();
+          if (handle.events.closed)
+            return { kind: "rejected", reason: "alreadyClosed", message: null };
+          handle.events.close();
           handle.unbind();
           const owner = handle.shared;
           if (owner.sessions.get(handle.binding.sessionId) === handle)

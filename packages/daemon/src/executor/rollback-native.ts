@@ -7,6 +7,8 @@ import {
   replaceBinding,
   type RollbackOperationStore,
   type EnvironmentStore,
+  projectDirectory,
+  threadDirectory,
 } from "@kraka/environment";
 import type { NativeItemId, PrincipalId } from "@kraka/protocol";
 import { resumeBinding } from "./durable-executor";
@@ -36,7 +38,7 @@ export function rollbackRuntime(
       const thread = readThread(store.db, target.threadId),
         binding = savedBinding(store, target.threadId);
       if (!thread || !binding) return "unknown";
-      const cwd = store.directory(thread) ?? store.projectDirectory(thread.projectId);
+      const cwd = threadDirectory(store, thread) ?? projectDirectory(store, thread.projectId);
       const entry = cwd ? executors.current(binding.instanceId, owner.id, cwd) : null;
       if (!entry) return "unknown";
       // A substitute states its loss in the published capability row of the instance.

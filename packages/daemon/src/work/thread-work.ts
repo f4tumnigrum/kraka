@@ -11,12 +11,8 @@ import { wireDrivers } from "./writer-drivers";
 import { writerProbe } from "./writer-probe";
 import type { WriterSetup } from "./writer-setup";
 import type { ExecutorInstances, ExecutorSelection } from "../executor/executor-instances";
-import {
-  dispatchExecutor,
-  reconcileExecutor,
-  resumeBinding,
-  type PreparedSession,
-} from "../executor/durable-executor";
+import { dispatchExecutor, reconcileExecutor, resumeBinding } from "../executor/durable-executor";
+import type { DispatchWriter, PreparedSession } from "../executor/executor-dispatch";
 import {
   acceptFirstInput,
   type OrdinaryStops,
@@ -43,6 +39,9 @@ import {
   readRound,
   readThread,
   GitStatusCache,
+  projectDirectory,
+  setRoundPhase,
+  threadDirectory,
 } from "@kraka/environment";
 import {
   InstancePermissionSchema,
@@ -122,7 +121,7 @@ export function threadWork<H extends object>(
   const gitStatusCache = new GitStatusCache(Date.now, probe.gitProcess);
   const turns = new Map<string, Promise<void>>();
   const controller = new AbortController();
-  transaction.captures.signal = controller.signal;
+  transaction.services.captures.signal = controller.signal;
   const sweep = () =>
     transaction.db.run("DELETE FROM worktree_selections WHERE expires<=?", [Date.now()]);
   sweep();
@@ -150,7 +149,7 @@ export function threadWork<H extends object>(
    * that fails any of these expires as it always has.
    */
   function takeBack(round: Round, selection: ExecutorSelection, session: ExecutorSession) {
-    const held = transaction.todos.held(round.id),
+    const held = transaction.services.todos.held(round.id),
       service = session.view.service?.() ?? null,
       declared = selection.probe.declaration.requests;
     const live = held.filter(({ todo, binding }) => {
@@ -169,7 +168,7 @@ export function threadWork<H extends object>(
         session.view.requestOpen?.(route.requestId) === true
       );
     });
-    transaction.todos.expireHeld(
+    transaction.services.todos.expireHeld(
       round.id,
       held.flatMap((row) => (live.includes(row) ? [] : [row.todo.id])),
     );
@@ -197,14 +196,14 @@ export function threadWork<H extends object>(
               accepting &&
               executors.current(selection.reg.instanceId, actor.id, selection.cwd)?.snapshot ===
                 selection.snapshot &&
-              transaction.directory(thread) === selection.cwd,
+              threadDirectory(transaction, thread) === selection.cwd,
             stops,
             (session) => takeBack(round, selection, session),
           ))
         );
       } finally {
         // A request whose round was not taken back ends with the session that held its callback.
-        if (!reattached.has(roundId)) transaction.todos.expireHeld(roundId);
+        if (!reattached.has(roundId)) transaction.services.todos.expireHeld(roundId);
       }
     };
     const work = recover().finally(() => recovering.delete(threadId));
@@ -278,7 +277,7 @@ export function threadWork<H extends object>(
         }
         if (
           queue.rows.some((r) => r.attempt.phase.kind !== "closing") ||
-          !transaction.directory(thread)
+          !threadDirectory(transaction, thread)
         )
           return fileInput(sender, command);
         const s = await executors.resolve(reg, actor.id, thread);
@@ -290,7 +289,7 @@ export function threadWork<H extends object>(
         try {
           if (
             !accepting ||
-            transaction.directory(thread) !== s.cwd ||
+            threadDirectory(transaction, thread) !== s.cwd ||
             !Bun.deepEquals(savedBinding(transaction, threadId), prior) ||
             executors.current(s.reg.instanceId, actor.id, s.cwd)?.snapshot !== s.snapshot
           )
@@ -346,6 +345,17 @@ export function threadWork<H extends object>(
   };
   let accepting = true;
   const steers: ActiveSteers = new Map();
+  // What every dispatch of this writer is given. Only the round and its session differ.
+  const dispatching: DispatchWriter = {
+    store: transaction,
+    signal: controller.signal,
+    stops,
+    steers,
+    now: setup?.clocks?.quota?.clock.now,
+    quota: accountQuota,
+    usageCommitted: probe.usageCommitted,
+    toolHost,
+  };
   function steerInput(actor: LocalActor, cmd: Extract<SignedRequest, { method: "input.steer" }>) {
     const prior = readReceipt(transaction.db, actor.id, cmd.commandId);
     const receipt = applyInputCommand({
@@ -376,7 +386,7 @@ export function threadWork<H extends object>(
     if (turns.has(threadId) || !accepting) return;
     const pump = async () => {
       await probe.beforeDispatch(threadId);
-      await transaction.captures.waitForRecovery(threadId);
+      await transaction.services.captures.waitForRecovery(threadId);
       const pendingInspections = inspections.get(threadId);
       inspections.delete(threadId);
       if (replay && pendingInspections)
@@ -403,7 +413,7 @@ export function threadWork<H extends object>(
         if (phase.kind === "closing") {
           const round = readRound(transaction.db, head.id);
           if (!round) return;
-          await transaction.captures.finish(round, true);
+          await transaction.services.captures.finish(round, true);
           continue;
         }
         if (phase.kind === "unobserved" && phase.seen.kind === "root") {
@@ -417,27 +427,19 @@ export function threadWork<H extends object>(
             return;
           }
           // The same attempt and delivery continue. Nothing is dispatched again.
-          await dispatchExecutor(
-            transaction,
+          await dispatchExecutor({
+            ...dispatching,
             round,
-            live.selection,
-            () =>
+            selection: live.selection,
+            isCurrent: () =>
               executors.current(live.selection.reg.instanceId, actor.id, live.selection.cwd)
                 ?.snapshot === live.selection.snapshot,
-            (event: ExecutorTurnUpdate) => {
+            emit: (event: ExecutorTurnUpdate) => {
               const recipient = recipients.get(round.id);
               if (recipient?.readyState === 1) recipient.send(JSON.stringify(event));
             },
-            controller.signal,
-            stops,
-            steers,
-            undefined,
-            setup?.clocks?.quota?.clock.now,
-            accountQuota,
-            probe.usageCommitted,
-            toolHost,
-            live.session,
-          );
+            resumed: live.session,
+          });
           const after = readRound(transaction.db, head.id)?.attempt.phase;
           // A round that is still unobserved was not continued. It is not offered again here.
           if (after?.kind === "unobserved") return;
@@ -463,7 +465,11 @@ export function threadWork<H extends object>(
             discardPrepared(round.id);
             const reason = "Saved executor configuration unavailable";
             transaction.db.transaction(() => {
-              transaction.setPhase(current, { kind: "notDelivered", reason, lateReceipt: null });
+              setRoundPhase(transaction, current, {
+                kind: "notDelivered",
+                reason,
+                lateReceipt: null,
+              });
               advanceQueue(transaction, threadId);
             })();
             const recipient = recipients.get(round.id);
@@ -509,7 +515,7 @@ export function threadWork<H extends object>(
                 current,
               ));
             if (!candidate) {
-              transaction.setPhase(round, {
+              setRoundPhase(transaction, round, {
                 kind: "notDelivered",
                 reason: "Fork context unavailable or unconfirmed",
                 lateReceipt: null,
@@ -519,26 +525,19 @@ export function threadWork<H extends object>(
             ready = candidate;
           }
           prepared.delete(round.id);
-          await dispatchExecutor(
-            transaction,
+          await dispatchExecutor({
+            ...dispatching,
             round,
             selection,
-            () =>
+            isCurrent: () =>
               executors.current(selection.reg.instanceId, actor.id, selection.cwd)?.snapshot ===
               selection.snapshot,
-            (event: ExecutorTurnUpdate) => {
+            emit: (event: ExecutorTurnUpdate) => {
               const recipient = recipients.get(round.id);
               if (recipient?.readyState === 1) recipient.send(JSON.stringify(event));
             },
-            controller.signal,
-            stops,
-            steers,
-            ready,
-            setup?.clocks?.quota?.clock.now,
-            accountQuota,
-            probe.usageCommitted,
-            toolHost,
-          );
+            prepared: ready,
+          });
         } else if (pendingFork(transaction, threadId)?.state === "pending") return;
         else if (replay) {
           await dispatchReplay(
@@ -553,7 +552,7 @@ export function threadWork<H extends object>(
         } else return;
         const ended = readRound(transaction.db, round.id);
         if (ended?.attempt.phase.kind === "closing")
-          await transaction.captures.finish(ended, false);
+          await transaction.services.captures.finish(ended, false);
         recipients.delete(round.id);
         if (readRound(transaction.db, head.id)?.version === round.version) return;
       }
@@ -579,7 +578,7 @@ export function threadWork<H extends object>(
           console.error(reason, { threadId, roundId: round.id }, error);
           discardPrepared(round.id);
           transaction.db.transaction(() => {
-            transaction.setPhase(round, { kind: "notDelivered", reason, lateReceipt: null });
+            setRoundPhase(transaction, round, { kind: "notDelivered", reason, lateReceipt: null });
             advanceQueue(transaction, threadId);
           })();
           const recipient = recipients.get(round.id);
@@ -664,7 +663,7 @@ export function threadWork<H extends object>(
   ) {
     const { projectId } = req.payload;
     const id = req.payload.instanceId ?? executors.registry.defaultFor(projectId);
-    const cwd = id ? transaction.projectDirectory(projectId) : null;
+    const cwd = id ? projectDirectory(transaction, projectId) : null;
     let entry = id && cwd ? executors.current(id, actor.id, cwd) : null;
     if (
       id &&

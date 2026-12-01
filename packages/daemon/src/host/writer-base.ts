@@ -61,7 +61,7 @@ export async function openWriterBase(
     const store = openStore(lock.lease, input.recovery);
     input.mark("databaseAndQueues");
     closeStore = () => store.db.close(true);
-    if (probe.capture) store.captures.hook = probe.capture;
+    if (probe.capture) store.services.captures.hook = probe.capture;
     probe.opened(store);
     markStartupDetail("owner.openedHook");
     if (input.stored) await input.stored(store);

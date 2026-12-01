@@ -2,7 +2,9 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { createReplayAdapter, parseReplayRecording } from "@kraka/adapter-replay";
 import { startWriter } from "@kraka/daemon/testing";
-import { accepted, configureLocalOwner, productRoot } from "../fixtures/common/writer-fixture";
+import { accepted } from "../fixtures/common/writer-fixture";
+import { configureLocalOwner } from "../fixtures/common/local-owner";
+import { repositoryRoot } from "../fixtures/shared/repository";
 import { connectLocalOwner } from "../fixtures/common/local-owner-client";
 import { withState } from "../fixtures/shared/replay-process";
 import { fixture, sampleRequest } from "../fixtures/replay/replay-launch";
@@ -11,7 +13,7 @@ test("a dispatch that fails before the input is claimed ends that round as not d
   await withState(async (dir) => {
     const state = join(dir, "state");
     await configureLocalOwner(state);
-    const recording = parseReplayRecording(await Bun.file(join(productRoot, fixture)).text());
+    const recording = parseReplayRecording(await Bun.file(join(repositoryRoot, fixture)).text());
     let failures = 1;
     const logged: unknown[][] = [];
     const report = console.error;

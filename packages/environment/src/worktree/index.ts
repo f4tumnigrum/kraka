@@ -1,4 +1,5 @@
 export { selectWorktreeBase, selectWorktreeSource } from "./isolated-start";
+export { threadDirectory } from "./thread-directory";
 export { cancelPreparation, cleanWorktree, inspectWorktree } from "./worktree-cleanup";
 export { managedView } from "./worktree-git";
 export { commitMove, moveProgress, readWorkspaceMove, unsettledMoves } from "./worktree-move";

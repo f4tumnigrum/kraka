@@ -8,8 +8,10 @@ import {
   type RemoteSettingTarget,
 } from "@kraka/protocol";
 import { SqliteThreadCache } from "@kraka/cli-client";
-import { startPairedProject, commandId, type Client } from "../common/paired-project";
-import { accepted, startWriterFixture, configureLocalOwner } from "../common/writer-fixture";
+import { startPairedProject, type Client } from "../common/paired-project";
+import { commandId } from "../shared/command-id";
+import { accepted, startWriterFixture } from "../common/writer-fixture";
+import { configureLocalOwner } from "../common/local-owner";
 import { connectReplica } from "../common/thread-resume";
 import { seedGit } from "../shared/seed-git";
 import { Journal } from "../shared/journal";

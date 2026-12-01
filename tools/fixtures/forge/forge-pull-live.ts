@@ -17,17 +17,14 @@ import {
 import { githubConfigFile } from "@kraka/environment";
 import { openAccessHost } from "@kraka/daemon/testing";
 import { launchBrowser } from "../shared/browser-selection";
-import {
-  accepted,
-  configureLocalOwner,
-  productRoot,
-  startWriterFixture,
-} from "../common/writer-fixture";
+import { accepted, startWriterFixture } from "../common/writer-fixture";
+import { configureLocalOwner } from "../common/local-owner";
 import { startForgeFixture } from "../shared/forge";
 import { pullPeer, type FileScript, type PeerObjects } from "../shared/forge-pull-peer";
 import { reviewPeer } from "../shared/forge-review-peer";
 import { git, seedGit } from "../shared/seed-git";
-import type { FixtureCredentials } from "../worktree/local-diff-browser";
+import { bundlePage, type PageEntry } from "../browser/page-bundle";
+import type { FixtureCredentials } from "../browser/page-client";
 import { withState, within } from "../shared/replay-process";
 import { Journal } from "../shared/journal";
 import { dispatchObservationMs } from "../common/observation";
@@ -139,7 +136,7 @@ async function browserClient(
   return { page, client, request, receipt };
 }
 
-async function open(dir: string, entry = "tools/fixtures/worktree/local-diff-browser.ts") {
+async function open(dir: string, entry: PageEntry = "localDiff") {
   const project = seedGit(dir);
   const parent = dirname(project.path);
   const remote = join(parent, "remote.git"),
@@ -192,14 +189,7 @@ async function open(dir: string, entry = "tools/fixtures/worktree/local-diff-bro
     // one that anything else made first, because that directory's owner is not this user.
     await configureLocalOwner(state);
     writeFileSync(join(state, githubConfigFile), JSON.stringify(forge.config));
-    const built = await Bun.build({
-      entrypoints: [join(productRoot, entry)],
-      format: "iife",
-      target: "browser",
-      outdir: state,
-      naming: "s15-client.js",
-    });
-    if (!built.success) throw Error(built.logs.join("\n"));
+    await bundlePage(entry, state, "s15-client.js");
     const completed = new Journal<{ roundId: string; threadId: string }>();
     const daemon = await startWriterFixture({
       stateDir: state,
@@ -371,7 +361,7 @@ async function open(dir: string, entry = "tools/fixtures/worktree/local-diff-bro
 }
 export type PullScenario = Awaited<ReturnType<typeof open>>;
 /** Drains the peer and closes the browser, the daemon and the HTTPS peer before the case root is removed. */
-export function pullScenario(run: (f: PullScenario) => Promise<void>, entry?: string) {
+export function pullScenario(run: (f: PullScenario) => Promise<void>, entry?: PageEntry) {
   return withState(async (dir) => {
     const f = await open(dir, entry);
     try {

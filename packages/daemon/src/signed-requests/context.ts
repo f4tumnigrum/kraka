@@ -138,8 +138,14 @@ export interface SourceContext extends WriterServices {
   scopedTo(check: LocalActor["allows"]): LocalActor["allows"];
   /** Whose executor instances the requester acts on: a device's owner, or the local owner itself. */
   owner: import("@kraka/protocol").PrincipalId;
-  /** The requester's session, for flows that last only as long as it does. */
-  loginSession: import("../executor/instance-login").LoginSession;
+  /**
+   * The requester's session, when the source has one that can end while a request is under way.
+   * A device's thread connection has one. The local owner's socket and an identity port's
+   * control session give none: no method they hand to a handler starts a flow that lasts as
+   * long as a session, and both answer permission questions themselves (see `scopedTo`), so no
+   * handler's check asks them whether a session still stands.
+   */
+  loginSession?: import("../executor/instance-login").LoginSession;
   /**
    * Whether the requester may use a feature. A device may use what its session negotiated. The
    * local owner negotiates nothing and may use every feature its methods ask about.
@@ -184,6 +190,8 @@ export type SourceHandler<M extends Request["method"]> = (
 ) => CommandReceipt | null | void;
 /** What a device's thread connection adds, for handlers of methods only a device sends. */
 export interface RequestContext extends SourceContext {
+  /** The device's session. A login flow lasts as long as it does. */
+  loginSession: import("../executor/instance-login").LoginSession;
   quotaViews: Map<string, () => void>;
   allowsEnvironmentView(): boolean;
   quotaSignal(): AbortSignal;

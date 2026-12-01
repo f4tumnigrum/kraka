@@ -6,8 +6,10 @@ import { InstancePublicationSchema, confirmWriter, openReceiptReader } from "@kr
 import { ProjectIdSchema, type CommandId } from "@kraka/protocol";
 import { SqliteThreadCache } from "@kraka/cli-client";
 import { loginPeer, type Profile } from "../shared/login-control";
-import { accepted, configureLocalOwner } from "../common/writer-fixture";
-import { commandId, startPairedProject, type Client } from "../common/paired-project";
+import { accepted } from "../common/writer-fixture";
+import { configureLocalOwner } from "../common/local-owner";
+import { startPairedProject, type Client } from "../common/paired-project";
+import { commandId } from "../shared/command-id";
 import { Journal } from "../shared/journal";
 import { connectReplica } from "../common/thread-resume";
 import { terminate, within, withState } from "../shared/replay-process";

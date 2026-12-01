@@ -1,31 +1,19 @@
 import { readFileSync } from "node:fs";
 import * as v from "valibot";
 import { codexFamily } from "@kraka/adapter-codex";
-import { createReplayAdapter } from "@kraka/adapter-replay";
-import {
-  ExecutorInstanceIdSchema,
-  NativeRootTurnIdSchema,
-  NativeSessionIdSchema,
-  type AttemptId,
-} from "@kraka/protocol";
+import { adapterInvoke, replayDeclaration } from "@kraka/adapter-replay/testing";
+import { NativeSessionIdSchema } from "@kraka/protocol";
 import {
   bindExecutorAdapter,
-  type ActionPermit,
   type AdapterCallResult,
-  type AdapterCapability,
-  type AdapterCommand,
-  type AdapterInstance,
-  type AdapterSession,
   type ExecutorFamily,
   type FamilyProbe,
   type InstanceServiceCommand,
-  type InstanceServiceResult,
-  type InvocationResult,
   type NativeDiscoveryPage,
   type ProviderAdapter,
-  type SessionInvocationResult,
 } from "@kraka/environment";
 import { stateSchema, type PeerCall } from "@kraka/environment/testing";
+import { peerSession, type PeerHandle } from "./peer-session";
 
 const seedSchema = v.object({
   sessions: v.array(
@@ -65,12 +53,7 @@ export function historyPeerFamily(
     traits: codexFamily.traits,
     supports: () => true,
     async probe(reg, cwd) {
-      const base = await createReplayAdapter().capabilities({
-        family: "replay",
-        instanceId: v.parse(ExecutorInstanceIdSchema, "replay"),
-      });
-      if (base.kind !== "ok") throw Error("No base capability declaration");
-      const declared = base.value;
+      const declared = await replayDeclaration();
       const instance = { instanceId: reg.instanceId, family: "codex" as const };
       const native = { kind: "native" as const };
       async function discover(): Promise<FamilyProbe> {
@@ -89,11 +72,6 @@ export function historyPeerFamily(
           },
           permission: { ...declared.permission, modes: ["ask"] },
         };
-        type Handle = {
-          attemptId: AttemptId;
-          sent: ReturnType<typeof Promise.withResolvers<boolean>>;
-        };
-        type Session = AdapterSession<"codex", Handle>;
         function history(
           request: Extract<InstanceServiceCommand, { capability: "readHistory" }>["request"],
         ): AdapterCallResult<NativeDiscoveryPage> {
@@ -133,23 +111,7 @@ export function historyPeerFamily(
             : { kind: "rejected", reason: "notFound", message: null };
         }
         function driver(epoch: number) {
-          async function invoke<C extends InstanceServiceCommand>(
-            i: AdapterInstance<"codex">,
-            p: ActionPermit<"codex", C["capability"]>,
-            c: C,
-          ): Promise<AdapterCallResult<InstanceServiceResult<C>>>;
-          async function invoke<C extends AdapterCommand>(
-            s: Session,
-            p: ActionPermit<"codex", C["capability"]>,
-            c: C,
-          ): Promise<AdapterCallResult<SessionInvocationResult<C>>>;
-          async function invoke(
-            target: Session | AdapterInstance<"codex">,
-            _p: ActionPermit<"codex", AdapterCapability>,
-            cmd: AdapterCommand,
-          ): Promise<
-            AdapterCallResult<InvocationResult | InstanceServiceResult<InstanceServiceCommand>>
-          > {
+          const invoke = adapterInvoke<"codex", PeerHandle>(async (target, cmd) => {
             if (!("handle" in target)) {
               if (cmd.kind !== "service" || cmd.request.kind !== "discover")
                 return { kind: "rejected", reason: "unsupported", message: null };
@@ -179,63 +141,16 @@ export function historyPeerFamily(
                 },
               };
             return { kind: "rejected", reason: "unsafeToRetry", message: null };
-          }
-          const adapter: ProviderAdapter<"codex", Handle> = {
+          });
+          const adapter: ProviderAdapter<"codex", PeerHandle> = {
             invoke,
             capabilities: async () => ({ kind: "ok", value: declaration }),
-            async open({ attemptId, resume, setup }) {
-              const id = await call(reg.instanceId, {
-                kind: "open",
-                resume,
-                model: setup.model.id,
-                account,
-              });
-              return {
-                kind: "ok",
-                value: {
-                  ...instance,
-                  nativeSessionId: v.parse(NativeSessionIdSchema, id),
-                  epoch: epoch + 1,
-                  handle: { attemptId, sent: Promise.withResolvers<boolean>() },
-                },
-              };
-            },
-            async *events(session) {
-              if (!session.nativeSessionId) return;
-              await call(reg.instanceId, {
-                kind: "subscribe",
-                nativeSessionId: session.nativeSessionId,
-              });
-              if (!(await session.handle.sent.promise)) return;
-              const root = v.parse(NativeRootTurnIdSchema, `root-${session.handle.attemptId}`),
-                common = { ...instance, sessionId: session.nativeSessionId, epoch: session.epoch },
-                attemptId = session.handle.attemptId;
-              yield {
-                ...common,
-                eventId: "1",
-                payload: { kind: "roundStarted", attemptId, nativeRootTurnId: root, at: 1 },
-              };
-              yield {
-                ...common,
-                eventId: "2",
-                payload: {
-                  kind: "roundEnded",
-                  attemptId,
-                  nativeRootTurnId: root,
-                  endedAt: 2,
-                  endTimeEvidence: {
-                    source: "executorReported",
-                    executorEndedAt: 2,
-                    environmentObservedAt: null,
-                  },
-                  outcome: { reason: "completed", nativeReason: null },
-                },
-              };
-            },
-            async close(s) {
-              s.handle.sent.resolve(false);
-              return { kind: "ok", value: undefined };
-            },
+            ...peerSession(call, instance, epoch, (resume, model) => ({
+              kind: "open",
+              resume,
+              model,
+              account,
+            })),
           };
           return bindExecutorAdapter(instance, adapter);
         }

@@ -7,7 +7,7 @@ import {
 import { CommandIdSchema, type CommandId, type RoundId, type ThreadId } from "@kraka/protocol";
 import * as v from "valibot";
 import type { openAccessHost } from "../connection/access";
-import type { PreparedSession } from "../executor/durable-executor";
+import type { PreparedSession } from "../executor/executor-dispatch";
 import type { ExecutorInstances } from "../executor/executor-instances";
 import { ExecutorToolHost } from "../executor/executor-tool-host";
 import { rollbackRuntime } from "../executor/rollback-native";

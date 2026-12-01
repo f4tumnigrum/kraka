@@ -2,7 +2,7 @@
 import { expect, test } from "bun:test";
 import { WRITING_TASKS, type WritingTarget, type WritingTask } from "@kraka/protocol";
 import { accepted } from "../fixtures/common/writer-fixture";
-import { commandId } from "../fixtures/common/paired-project";
+import { commandId } from "../fixtures/shared/command-id";
 import {
   writingCase,
   writingCatalogs,

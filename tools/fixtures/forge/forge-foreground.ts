@@ -9,13 +9,9 @@ import {
   InstancePublicationSchema,
 } from "@kraka/environment";
 import type { GitHubConfig } from "@kraka/environment";
-import {
-  startPairedProject,
-  connectDevice,
-  commandId,
-  type Client,
-} from "../common/paired-project";
-import { accepted, productRoot } from "../common/writer-fixture";
+import { startPairedProject, connectDevice, type Client } from "../common/paired-project";
+import { commandId } from "../shared/command-id";
+import { accepted } from "../common/writer-fixture";
 import { terminate, within } from "../shared/replay-process";
 import type { Stage } from "./case-stages";
 import { standInEntries } from "@kraka/daemon/testing";

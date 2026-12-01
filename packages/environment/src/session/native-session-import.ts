@@ -42,6 +42,8 @@ import { readProject, readThread, type EnvironmentStore } from "../store/store";
 import { physicalDirectory } from "../project/project-directory";
 import { SessionBindings } from "./session-binding";
 import { readImportedSessionSource, saveImportedSessionSource } from "./session-source";
+import { threadDirectory } from "../worktree/thread-directory";
+import { projectDirectory } from "../project/project-registration";
 
 type ImportPayload = Extract<SignedRequest, { method: "executor.importNativeSession" }>["payload"];
 type ListPayload = Extract<SignedRequest, { method: "executor.listNativeSessions" }>["payload"];
@@ -204,7 +206,7 @@ export class NativeSessionImports {
     return project &&
       project.environmentId === actor.environmentId &&
       actor.environmentId === this.store.writer.environmentId
-      ? this.store.projectDirectory(projectId)
+      ? projectDirectory(this.store, projectId)
       : null;
   }
   private scope(inst: NativeHistoryInstance, projectId: ProjectId) {
@@ -528,7 +530,7 @@ export class NativeSessionImports {
             generation: project.root.generation,
           },
         });
-        if (store.directory(thread) !== directory) return reject(commandId, "invalidState");
+        if (threadDirectory(store, thread) !== directory) return reject(commandId, "invalidState");
         store.db.run("INSERT INTO threads VALUES(?,?)", [threadId, JSON.stringify(thread)]);
         store.sync.record([{ objectType: "thread", value: thread }]);
       }

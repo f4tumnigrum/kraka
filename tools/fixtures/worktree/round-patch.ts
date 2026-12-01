@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { type CheckpointCapture, type Round, type CaptureId, type ThreadId } from "@kraka/protocol";
 import { openReceiptReader } from "@kraka/environment";
 import { CaptureBarriers, runCodexCase } from "../codex/codex-resume";
-import { accepted, productRoot } from "../common/writer-fixture";
+import { accepted } from "../common/writer-fixture";
+import { repositoryRoot } from "../shared/repository";
 import { git } from "../shared/seed-git";
 import { dispatchObservationMs } from "../common/observation";
 export type PatchHost = Parameters<Parameters<typeof runCodexCase>[1]>[0];
@@ -12,7 +13,7 @@ export type Reader = Awaited<ReturnType<PatchHost["patchReader"]>>;
 export function patchCase(
   run: (s: PatchHost, b: CaptureBarriers) => Promise<void>,
   repo = true,
-  root = productRoot,
+  root = repositoryRoot,
 ) {
   const b = new CaptureBarriers();
   return runCodexCase(
@@ -159,7 +160,7 @@ export function retainedCaptureBytes(repo: string, state: string) {
     scratchBytes: size(join(state, "capture-scratch")),
   };
 }
-export async function interruptedCapture(stage: "sealed" | "published", root = productRoot) {
+export async function interruptedCapture(stage: "sealed" | "published", root = repositoryRoot) {
   let reading:
     | { elapsedMs: number; retained: ReturnType<typeof retainedCaptureBytes>; id: string }
     | undefined;

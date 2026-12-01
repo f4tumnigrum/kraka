@@ -1,7 +1,4 @@
 import { runCommand } from "./commands/registry";
-export { parseInstalledCommand } from "./commands/installed-arguments";
-export type { IdentityPort } from "./connection/identity";
-export { listenIdentity } from "./connection/identity";
 declare const KRAKA_DAEMON_ENTRY: boolean;
 if ((typeof KRAKA_DAEMON_ENTRY !== "undefined" && KRAKA_DAEMON_ENTRY) || import.meta.main) {
   try {

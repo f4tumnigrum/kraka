@@ -3,6 +3,7 @@ import {
   readThread,
   type ScheduleAuthorization,
   type ScheduleExecutorDriver,
+  projectDirectory,
 } from "@kraka/environment";
 import {
   ChildModelSchema,
@@ -24,7 +25,7 @@ export const scheduledTasks = {
     const driver: ScheduleExecutorDriver = {
       async prepare(projectId, selection, owner) {
         const id = selection.instanceId ?? executors.registry.defaultFor(projectId);
-        const cwd = id ? store.projectDirectory(projectId) : null;
+        const cwd = id ? projectDirectory(store, projectId) : null;
         if (id && cwd && !executors.current(id, owner, cwd))
           await executors.lookup(id, owner, projectId);
       },
@@ -44,7 +45,7 @@ export const scheduledTasks = {
               }
             : null;
         }
-        const cwd = store.projectDirectory(projectId);
+        const cwd = projectDirectory(store, projectId);
         const entry = cwd ? executors.current(id, owner, cwd) : null;
         const chosen = executors.select(
           entry,

@@ -1,3 +1,7 @@
+// One of three ways a test gets a running environment. This one builds the release archive,
+// installs it into a prefix and runs the installed kraka: use it when a case is about the
+// packaged product, its command line or its startup. A case about what a writer does starts one
+// from source with writer-fixture.ts; devices are paired through paired-project.ts.
 import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
 import { existsSync } from "node:fs";

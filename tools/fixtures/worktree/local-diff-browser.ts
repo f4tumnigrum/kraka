@@ -1,20 +1,8 @@
-import { connectGitClient, type GitClientIdentity } from "@kraka/cli-client/testing";
-import { signP256 } from "@kraka/protocol/web-crypto";
 import type { GitStatusUpdate } from "@kraka/client-runtime";
+import { connectPage, type FixtureCredentials } from "../browser/page-client";
 
-export type FixtureCredentials = Omit<GitClientIdentity, "sign"> & {
-  url: string;
-  privateKey: { kty: "EC"; crv: "P-256"; x: string; y: string; d: string };
-};
-async function connect(input: FixtureCredentials) {
-  const key = await crypto.subtle.importKey(
-    "jwk",
-    input.privateKey,
-    { name: "ECDSA", namedCurve: "P-256" },
-    false,
-    ["sign"],
-  );
-  return connectGitClient(input.url, { ...input, sign: (s) => signP256(key, s) }, (update) => {
+function connect(input: FixtureCredentials) {
+  return connectPage(input, (update) => {
     state.statuses.push(update);
     for (const notify of listeners) notify();
   });

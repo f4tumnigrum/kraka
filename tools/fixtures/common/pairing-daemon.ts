@@ -1,3 +1,6 @@
+// The main program paired-project.ts starts. It opens an access host and listens on the identity
+// port, and a test steers it over IPC: who is present, which pairing reply is lost, which identity
+// it shows. It runs no writer, except the outbox peer when its options ask for one.
 import { join } from "node:path";
 import * as v from "valibot";
 import { createReplayAdapter, parseReplayRecording } from "@kraka/adapter-replay";
@@ -14,8 +17,7 @@ import {
   P256PublicKeySchema,
 } from "@kraka/protocol";
 import { openAccessHost } from "@kraka/daemon/testing";
-import { browserAssets, preflight } from "@kraka/daemon/testing";
-import { listenIdentity, type IdentityPort } from "@kraka/daemon";
+import { browserAssets, listenIdentity, preflight } from "@kraka/daemon/testing";
 import { fixture, sampleRequest } from "../replay/replay-launch";
 
 const stateDir = process.argv[2] ?? "";
@@ -112,7 +114,7 @@ const peerPort = {
       await gate.promise;
     }
   },
-} satisfies IdentityPort;
+} satisfies Parameters<typeof listenIdentity>[0];
 const listener = listenIdentity(
   peerPort,
   browser?.binding.port ?? 0,

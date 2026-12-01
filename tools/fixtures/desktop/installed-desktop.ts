@@ -1,10 +1,10 @@
 import { cp, readFile, access } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { createRequire } from "node:module";
 import { once } from "node:events";
 import { _electron } from "playwright";
 import * as v from "valibot";
 import type { EnvironmentId, ThreadId } from "@kraka/protocol";
+import { desktopRequire } from "./electron-package";
 import { installedRecord } from "./handoff-host";
 import { dispatchObservationMs } from "../common/observation";
 import { Journal } from "../shared/journal";
@@ -12,8 +12,7 @@ import { within } from "../shared/replay-process";
 
 export async function installDesktop(prefix: string) {
   if (process.env.CI !== "true") throw Error("Electron 只在 CI 运行");
-  const require = createRequire(join(import.meta.dir, "../../../packages/desktop/package.json"));
-  const pkg = resolve(require.resolve("electron/package.json"), "..");
+  const pkg = resolve(desktopRequire.resolve("electron/package.json"), "..");
   const path = (await readFile(join(pkg, "path.txt"), "utf8")).trim();
   await cp(join(pkg, "dist"), join(prefix, "electron"), {
     recursive: true,

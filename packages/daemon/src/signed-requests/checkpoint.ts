@@ -35,7 +35,7 @@ async function readDiff(
   const diff = !directory
     ? unavailable("invalidated")
     : query.kind === "round" || query.kind === "roundRange"
-      ? await store.captures.readCaptureRange({
+      ? await store.services.captures.readCaptureRange({
           thread: query.threadId,
           worktree: directory,
           fromCaptureId: query.kind === "round" ? query.captureId : query.fromCaptureId,
@@ -75,6 +75,6 @@ export const checkpoint: Handler<"checkpoint.diff"> = (m, context) => {
       wake();
     })
     .catch(() => failed(m.commandId));
-  store.diffReads.add(work);
-  void work.finally(() => store.diffReads.delete(work));
+  store.services.diffReads.add(work);
+  void work.finally(() => store.services.diffReads.delete(work));
 };

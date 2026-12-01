@@ -23,7 +23,7 @@ import { SqliteSettingsStorage } from "@kraka/cli-client";
 import { accepted } from "../fixtures/common/writer-fixture";
 import { fixtureSigner } from "../fixtures/common/local-owner-client";
 import { peer } from "../fixtures/worktree/isolated-start";
-import { commandId } from "../fixtures/common/paired-project";
+import { commandId } from "../fixtures/shared/command-id";
 import {
   projectSettingsHost,
   type ProjectSettingsHost,

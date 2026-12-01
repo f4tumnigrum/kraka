@@ -26,28 +26,21 @@ import {
   runIdentity,
 } from "../fixtures/common/installed";
 import { browserSocketFactory } from "@kraka/browser-host/testing";
-import { connectDevice, commandId } from "../fixtures/common/paired-project";
+import { connectDevice } from "../fixtures/common/paired-project";
+import { commandId } from "../fixtures/shared/command-id";
 import { connectReplica } from "../fixtures/common/thread-resume";
 import { accepted } from "../fixtures/common/writer-fixture";
+import { compileExecutable } from "../fixtures/shared/compile-executable";
 let root: string, executable: string, artifact: Awaited<ReturnType<typeof hostRelease>>;
 beforeAll(async () => {
   expect(Bun.version).toBe("1.4.5");
   root = await mkdtemp(join(tmpdir(), "kraka-acp-release-"));
   artifact = await hostRelease(root);
-  executable = join(root, process.platform === "win32" ? "acp-peer.exe" : "acp-peer");
-  const build = Bun.spawn(
-    [
-      process.execPath,
-      "build",
-      "--compile",
-      join(import.meta.dir, "../fixtures/acp/acp-peer.ts"),
-      "--outfile",
-      executable,
-    ],
-    { stdout: "ignore", stderr: "pipe" },
+  executable = await compileExecutable(
+    join(import.meta.dir, "../fixtures/acp/acp-peer.ts"),
+    root,
+    "acp-peer",
   );
-  const [code, err] = await Promise.all([build.exited, new Response(build.stderr).text()]);
-  if (code) throw Error(err);
 }, 120000);
 afterAll(async () => {
   if (root) await rm(root, { recursive: true, force: true });

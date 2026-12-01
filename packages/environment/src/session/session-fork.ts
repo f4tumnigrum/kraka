@@ -11,6 +11,8 @@ import {
 } from "@kraka/protocol";
 import { type CommandContext, recordCommand, reject } from "../store/command-receipts";
 import { type EnvironmentStore, readProject, readRound, readThread } from "../store/store";
+import { threadDirectory } from "../worktree/thread-directory";
+import { projectDirectory } from "../project/project-registration";
 
 export function pendingFork(store: EnvironmentStore, threadId: ThreadId) {
   const row = store.db
@@ -43,7 +45,7 @@ export function forkAtRound(
       if (
         !project?.root ||
         project.environmentId !== actor.environmentId ||
-        !store.projectDirectory(project.id)
+        !projectDirectory(store, project.id)
       )
         return reject(commandId, "invalidState");
       const child = v.parse(ThreadSchema, {
@@ -59,7 +61,7 @@ export function forkAtRound(
         },
         lineage: { kind: "fork", sideChat: false, parentThreadId: sourceThreadId, sourceRoundId },
       });
-      if (!store.directory(child)) return reject(commandId, "invalidState");
+      if (!threadDirectory(store, child)) return reject(commandId, "invalidState");
       const fork = v.parse(ForkTransferSchema, {
         source: {
           environmentId: actor.environmentId,

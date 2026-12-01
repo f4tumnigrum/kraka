@@ -34,7 +34,7 @@ export const roundEnded: EventHandler<"roundEnded"> = async (
       ...(p.outcome.reason === "completed"
         ? ({
             outcome: "completed",
-            captureId: store.captures.id(initial),
+            captureId: store.services.captures.id(initial),
           } as const)
         : { outcome: p.outcome.reason }),
     });

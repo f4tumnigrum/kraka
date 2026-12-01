@@ -21,7 +21,7 @@ import {
 import { branches } from "./branches";
 import { answerTraits, secretOffer, secretTraits, todo } from "./todos";
 import { attachment, attachmentOffer, namesAttachment, uploadTraits } from "./attachments";
-import { executor, loginTraits, startTraits } from "./executor";
+import { executor, executorLogin, loginTraits, startTraits } from "./executor";
 import { forceStop } from "./force-stop";
 import { forgeIssues } from "./forge-issues";
 import { nativeSessions } from "./native-sessions";
@@ -146,15 +146,15 @@ const routes = new Map<Request["method"], Route>([
   route("checkpoint.rollback", rollback, plain),
   route("checkpoint.rollbackDialogue", rollback, plain),
   shared("environment.upgrade", upgrade, upgradeTraits),
-  route("executor.cancelLogin", executor, loginTraits),
+  route("executor.cancelLogin", executorLogin, loginTraits),
   shared("executor.configure", executor, plain),
   route("executor.importNativeSession", nativeSessions, plain),
   route("executor.listNativeSessions", nativeSessions, plain),
-  route("executor.readLogin", executor, loginTraits),
+  route("executor.readLogin", executorLogin, loginTraits),
   route("executor.readQuota", accountQuota, quotaTraits),
   shared("executor.refresh", executor, plain),
   route("executor.refreshQuota", accountQuota, quotaTraits),
-  route("executor.startLogin", executor, loginTraits),
+  route("executor.startLogin", executorLogin, loginTraits),
   route("forge.issue.link", forgeIssues, plain),
   route("forge.issue.read", forgeIssues, plain),
   route("forge.issue.unlink", forgeIssues, plain),

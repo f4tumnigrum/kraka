@@ -8,6 +8,8 @@ import {
   type LoginFlow,
   type ExecutorDriver,
   type ExecutorRegistration,
+  type Readiness,
+  type WriterExecutorRegistry,
 } from "@kraka/environment";
 import {
   DeliveryIdSchema,
@@ -17,10 +19,44 @@ import {
   type CommandReceipt,
   type EnvironmentSessionId,
   type ExecutorInstanceId,
+  type ExecutorRefreshed,
   type PrincipalId,
   type SignedRequest,
 } from "@kraka/protocol";
-import type { ExecutorInstances, InstanceEntry } from "./executor-instances";
+import type { InstanceEntry } from "./instance-entry";
+
+/**
+ * What the login controller asks of the instances it signs in. ExecutorInstances is the one
+ * implementation; it is stated here so that this file does not import the class that builds it.
+ */
+export interface LoginInstances {
+  readonly registry: Pick<WriterExecutorRegistry, "current">;
+  track<T>(work: Promise<T>): Promise<T>;
+  serialize<T>(reg: ExecutorRegistration, run: () => Promise<T>): Promise<T>;
+  supports(
+    reg: ExecutorRegistration,
+    capability: "startLogin" | "checkAuthentication" | "listModels",
+  ): boolean;
+  profileDirectory(reg: ExecutorRegistration): string;
+  current(id: ExecutorInstanceId, owner: PrincipalId, cwd: string): InstanceEntry | null;
+  probe(
+    reg: ExecutorRegistration,
+    directory: () => string | null,
+    cwd: string,
+    actor: PrincipalId | undefined,
+    authorize?: () => boolean,
+  ): Promise<InstanceEntry | null>;
+  discover(
+    reg: ExecutorRegistration,
+    directory: () => string | null,
+    cwd: string,
+    actor: PrincipalId | undefined,
+    authorize?: () => boolean,
+    expectedAccount?: string,
+    verifiedCatalog?: ExecutorRefreshed["models"],
+  ): Promise<InstanceEntry | null>;
+  failedAuthentication(reg: ExecutorRegistration, status: Readiness, reason: string): Promise<void>;
+}
 
 export interface LoginClock {
   now(): number;
@@ -74,7 +110,7 @@ export class LoginController {
   private readonly ledger;
   constructor(
     store: EnvironmentStore,
-    private instances: ExecutorInstances,
+    private instances: LoginInstances,
     private clock: LoginClock,
   ) {
     this.ledger = store.services.logins;

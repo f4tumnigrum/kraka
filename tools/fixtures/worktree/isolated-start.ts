@@ -1,12 +1,14 @@
 import { join } from "node:path";
 import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
-import { accepted, productRoot, startWriterFixture, type Fault } from "../common/writer-fixture";
+import { accepted, startWriterFixture } from "../common/writer-fixture";
+import { type Fault } from "../writer/replay-writer-scenarios";
+import { repositoryRoot } from "../shared/repository";
 import { fixtureSigner } from "../common/local-owner-client";
 import { seedGit } from "../shared/seed-git";
 import { readManaged, openReceiptReader, hashId, confirmWriter } from "@kraka/environment";
 import * as v from "valibot";
 import { CommandReceiptSchema, REQUEST_METHODS } from "@kraka/protocol";
-export async function isolatedFixture(dir: string, point: Fault = "peer", root = productRoot) {
+export async function isolatedFixture(dir: string, point: Fault = "peer", root = repositoryRoot) {
   const repo = seedGit(dir),
     opts = {
       stateDir: join(dir, "state"),
@@ -78,9 +80,9 @@ export async function cli(
 ) {
   const state = f.instance.stateDirectory;
   const child = Bun.spawn(
-    [process.execPath, join(productRoot, "packages/cli-client/src/command-client.ts")],
+    [process.execPath, join(repositoryRoot, "packages/cli-client/src/command-client.ts")],
     {
-      cwd: productRoot,
+      cwd: repositoryRoot,
       stdin: "pipe",
       stdout: "pipe",
       stderr: "pipe",

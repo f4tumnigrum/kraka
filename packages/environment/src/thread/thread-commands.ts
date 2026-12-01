@@ -25,6 +25,7 @@ import {
 } from "../store/command-receipts";
 import { acceptIsolatedStart } from "../worktree/isolated-start";
 import { selection } from "../worktree/worktree-storage";
+import { threadDirectory } from "../worktree/thread-directory";
 type Start = Extract<SignedRequest, { method: "thread.start" }>["payload"];
 export function acceptFirstInput({
   verifiedActor,
@@ -136,7 +137,7 @@ export function acceptFirstInput({
         },
         directory,
       });
-      if (!held && !transaction.directory(thread)) return reject(commandId, "invalidState");
+      if (!held && !threadDirectory(transaction, thread)) return reject(commandId, "invalidState");
 
       claim.commit();
       const message = v.parse(MessageSchema, {
@@ -260,7 +261,7 @@ export function applyThreadChange(
       if (
         lifecycle.archivedAt === null &&
         lifecycle.state.kind === "active" &&
-        store.services.rollbacks.reserves(store.directory(thread), thread.id)
+        store.services.rollbacks.reserves(threadDirectory(store, thread), thread.id)
       )
         return reject(commandId, "invalidState");
       const updated = v.parse(ThreadSchema, {

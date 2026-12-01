@@ -1,8 +1,8 @@
 import * as v from "valibot";
 import type { EnvironmentStore } from "@kraka/environment";
 import { settingPeer } from "../setting-peer";
-import type { Scenario } from "./fixture";
-import { worktreeLifecycle } from "./worktree-lifecycle";
+import type { Scenario } from "./writer-scenario";
+import { worktreeLifecycle } from "./worktree-lifecycle-scenario";
 
 const control = v.object({ op: v.literal("drop"), key: v.string() });
 /** The worktree lifecycle points, a committed-field signal for every session write, and one reply the test can lose. */

@@ -9,7 +9,8 @@ import type { ReportBase } from "./perf";
 import { certificate } from "../fixtures/shared/browser-cert";
 import { currentFootprint, noChildren } from "./measure-replay";
 import { within, withState, terminate } from "../fixtures/shared/replay-process";
-import { connectDevice, commandId } from "../fixtures/common/paired-project";
+import { connectDevice } from "../fixtures/common/paired-project";
+import { commandId } from "../fixtures/shared/command-id";
 import { startWriterFixture, accepted } from "../fixtures/common/writer-fixture";
 import { entry } from "../fixtures/replay/replay-launch";
 

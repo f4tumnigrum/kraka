@@ -26,6 +26,8 @@ import { checkCommand, recordCommand, type LocalActor } from "../store/command-r
 import type { ForgeLookupDriver } from "../forge/forge";
 import { privateHooks } from "./private-git";
 import { readManaged, saveManaged } from "../worktree/worktree-storage";
+import { threadDirectory } from "../worktree/thread-directory";
+import { projectDirectory } from "../project/project-registration";
 
 type WorkspaceTargetValue = v.InferOutput<typeof WorkspaceTargetSchema>;
 type WorkspaceTarget = WorkspaceTargetValue;
@@ -77,7 +79,7 @@ function resolveCheckout(
       .get(project.id);
     if (!row) return null;
     const binding = v.parse(DirectoryRecordSchema, JSON.parse(row.directory));
-    const directory = store.projectDirectory(project.id);
+    const directory = projectDirectory(store, project.id);
     return directory && binding.realPath === directory ? { binding, directory } : null;
   }
 
@@ -92,7 +94,7 @@ function resolveCheckout(
     thread.directory.generation !== target.generation
   )
     return null;
-  const directory = store.directory(thread);
+  const directory = threadDirectory(store, thread);
   if (!directory) return null;
   if (thread.worktreeId) {
     const managed = readManaged(store.db, thread.worktreeId);
@@ -350,7 +352,7 @@ async function withCheckoutLeaseForStore<T>(
     generation: binding.binding.generation,
     operationId,
   };
-  return store.captures.writers.withDirectoryLease(key, async (lease) => {
+  return store.services.captures.writers.withDirectoryLease(key, async (lease) => {
     const current = resolveCheckout(store, target);
     if (
       !actor.allows("workspace.change", authorizationTarget) ||
@@ -425,7 +427,7 @@ export class BranchOperations {
     const checkout = resolveCheckout(this.store, parsed);
     if (!checkout) return rejected(commandId, { kind: "notFound" });
     try {
-      const locations = await this.store.captures.writers.withDirectoryLease(
+      const locations = await this.store.services.captures.writers.withDirectoryLease(
         {
           environmentId: this.store.writer.environmentId,
           directoryId: checkout.binding.binding.directoryId,

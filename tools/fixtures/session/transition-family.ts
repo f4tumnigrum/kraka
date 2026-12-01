@@ -1,31 +1,15 @@
 import * as v from "valibot";
 import { codexFamily } from "@kraka/adapter-codex";
-import { createReplayAdapter } from "@kraka/adapter-replay";
-import {
-  NativeSessionIdSchema,
-  NativeRootTurnIdSchema,
-  ExecutorInstanceIdSchema,
-  type AttemptId,
-  type NativeSessionId,
-} from "@kraka/protocol";
+import { adapterInvoke, replayDeclaration } from "@kraka/adapter-replay/testing";
+import { NativeSessionIdSchema } from "@kraka/protocol";
 import {
   bindExecutorAdapter,
-  type AdapterCommand,
-  type AdapterCallResult,
-  type AdapterSession,
-  type AdapterInstance,
-  type AdapterCapability,
-  type ActionPermit,
-  type InstanceServiceCommand,
-  type InstanceServiceResult,
-  type SessionInvocationResult,
-  type InvocationResult,
   type ExecutorFamily,
-  type ExecutorSession,
   type FamilyProbe,
   type ProviderAdapter,
 } from "@kraka/environment";
 import { stateSchema, type PeerCall } from "@kraka/environment/testing";
+import { peerSession, type PeerHandle } from "./peer-session";
 import { tid } from "@kraka/environment/testing";
 export function peerFamily(call: PeerCall): ExecutorFamily {
   return {
@@ -34,12 +18,7 @@ export function peerFamily(call: PeerCall): ExecutorFamily {
     traits: codexFamily.traits,
     supports: () => true,
     async probe(reg, cwd) {
-      const fixture = await createReplayAdapter().capabilities({
-        family: "replay",
-        instanceId: v.parse(ExecutorInstanceIdSchema, "replay"),
-      });
-      if (fixture.kind !== "ok") throw Error("No base capability declaration");
-      const base = fixture.value;
+      const base = await replayDeclaration();
       async function discover(): Promise<FamilyProbe> {
         const state = v.parse(stateSchema, await call(reg.instanceId, { kind: "declare" }));
         const instance = { instanceId: reg.instanceId, family: "codex" as const };
@@ -62,29 +41,8 @@ export function peerFamily(call: PeerCall): ExecutorFamily {
             clearSession: native,
           },
         };
-        type Handle = {
-          attemptId: AttemptId;
-          sent: ReturnType<typeof Promise.withResolvers<boolean>>;
-        };
-        type Session = AdapterSession<"codex", Handle>;
         function driver(epoch: number, live = false) {
-          async function invoke<C extends InstanceServiceCommand>(
-            i: AdapterInstance<"codex">,
-            p: ActionPermit<"codex", C["capability"]>,
-            c: C,
-          ): Promise<AdapterCallResult<InstanceServiceResult<C>>>;
-          async function invoke<C extends AdapterCommand>(
-            s: Session,
-            p: ActionPermit<"codex", C["capability"]>,
-            c: C,
-          ): Promise<AdapterCallResult<SessionInvocationResult<C>>>;
-          async function invoke(
-            target: Session | AdapterInstance<"codex">,
-            _p: ActionPermit<"codex", AdapterCapability>,
-            cmd: AdapterCommand,
-          ): Promise<
-            AdapterCallResult<InvocationResult | InstanceServiceResult<InstanceServiceCommand>>
-          > {
+          const invoke = adapterInvoke<"codex", PeerHandle>(async (target, cmd) => {
             if (!("handle" in target))
               return { kind: "rejected", reason: "unsupported", message: null };
             const nativeSessionId = target.nativeSessionId;
@@ -138,62 +96,15 @@ export function peerFamily(call: PeerCall): ExecutorFamily {
                 },
               };
             return { kind: "rejected", reason: "unsafeToRetry", message: null };
-          }
-          const adapter: ProviderAdapter<"codex", Handle> = {
+          });
+          const adapter: ProviderAdapter<"codex", PeerHandle> = {
             invoke,
             capabilities: async () => ({ kind: "ok", value: declaration }),
-            async open({ attemptId, resume, setup }) {
-              const id = await call(reg.instanceId, {
-                kind: live ? "handle" : "open",
-                resume,
-                model: setup.model.id,
-              });
-              return {
-                kind: "ok",
-                value: {
-                  ...instance,
-                  nativeSessionId: v.parse(NativeSessionIdSchema, id),
-                  epoch: epoch + 1,
-                  handle: { attemptId, sent: Promise.withResolvers<boolean>() },
-                },
-              };
-            },
-            async *events(session) {
-              if (!session.nativeSessionId) return;
-              await call(reg.instanceId, {
-                kind: "subscribe",
-                nativeSessionId: session.nativeSessionId,
-              });
-              if (!(await session.handle.sent.promise)) return;
-              const root = v.parse(NativeRootTurnIdSchema, "root-" + session.handle.attemptId),
-                common = { ...instance, sessionId: session.nativeSessionId, epoch: session.epoch },
-                attemptId = session.handle.attemptId;
-              yield {
-                ...common,
-                eventId: "1",
-                payload: { kind: "roundStarted", attemptId, nativeRootTurnId: root, at: 1 },
-              };
-              yield {
-                ...common,
-                eventId: "2",
-                payload: {
-                  kind: "roundEnded",
-                  attemptId,
-                  nativeRootTurnId: root,
-                  endedAt: 2,
-                  endTimeEvidence: {
-                    source: "executorReported",
-                    executorEndedAt: 2,
-                    environmentObservedAt: null,
-                  },
-                  outcome: { reason: "completed", nativeReason: null },
-                },
-              };
-            },
-            async close(s) {
-              s.handle.sent.resolve(false);
-              return { kind: "ok", value: undefined };
-            },
+            ...peerSession(call, instance, epoch, (resume, model) => ({
+              kind: live ? "handle" : "open",
+              resume,
+              model,
+            })),
           };
           return bindExecutorAdapter(instance, adapter);
         }

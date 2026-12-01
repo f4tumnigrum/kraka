@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { accepted } from "../fixtures/common/writer-fixture";
 import { hostRelease } from "../fixtures/common/installed";
 import { buildPiPeer } from "@kraka/adapter-pi/testing";
-import { commandId } from "../fixtures/common/paired-project";
+import { commandId } from "../fixtures/shared/command-id";
 import { withQueueDaemon } from "../fixtures/thread/queue-release";
 import { removeFixtureState } from "../fixtures/shared/replay-process";
 

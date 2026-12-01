@@ -30,6 +30,7 @@ import {
   type OrdinaryStops,
   type ThreadSessionBinding,
   writerStart,
+  threadDirectory,
 } from "@kraka/environment";
 import type { ExecutorInstances, ExecutorSelection } from "./executor-instances";
 import { delegatedWork } from "../work/delegated-work";
@@ -609,7 +610,7 @@ export class ExecutorToolHost {
     };
     const intent = commandIntent(actor, request.method, authTarget, { target });
     const previous = readReceipt(this.store.db, grant.principal.id, commandId);
-    if (!this.store.directory(thread)) return refuse("notFound");
+    if (!threadDirectory(this.store, thread)) return refuse("notFound");
     if (previous) return previous.intent === intent ? previous.receipt : refuse("idConflict");
     const result = await this.store.services.branches.listBranches({
       actor,
@@ -621,7 +622,7 @@ export class ExecutorToolHost {
         if (
           !this.store.services.executorTools.isCurrent(grant) ||
           !allowed() ||
-          !this.store.directory(thread)
+          !threadDirectory(this.store, thread)
         )
           return refuse("expired");
         const winner = readReceipt(this.store.db, grant.principal.id, commandId);

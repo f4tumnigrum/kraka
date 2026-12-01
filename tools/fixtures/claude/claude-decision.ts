@@ -17,6 +17,7 @@ import {
   type AdapterEventEnvelope,
   type AdapterSession,
   type ProviderAdapter,
+  freezeDelivery,
 } from "@kraka/environment";
 import { scenario, round, thread, message } from "../thread/todo";
 
@@ -52,7 +53,7 @@ export async function claudeDecisionStore<H extends object>(
         current.attempt.deliveryId,
         current.id,
       ]);
-      store.freeze({
+      freezeDelivery(store, {
         attemptId,
         deliveryId: current.attempt.deliveryId,
         target: { family, instanceId, nativeSessionId, epoch },
@@ -61,7 +62,13 @@ export async function claudeDecisionStore<H extends object>(
         parts: [],
       });
     })();
-    const live = bindTodoSession(store.todos, current, session, adapter, declaration.value);
+    const live = bindTodoSession(
+      store.services.todos,
+      current,
+      session,
+      adapter,
+      declaration.value,
+    );
     if (!live.event(event)) throw Error("Unbound request");
     const todoRequestId = v.parse(
       TodoRequestIdSchema,

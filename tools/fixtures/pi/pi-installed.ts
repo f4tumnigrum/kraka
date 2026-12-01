@@ -11,7 +11,8 @@ import {
 } from "@kraka/protocol";
 import { openDeviceCredentials } from "@kraka/cli-client";
 import { SqliteThreadCache } from "@kraka/cli-client";
-import { connectDevice, commandId } from "../common/paired-project";
+import { connectDevice } from "../common/paired-project";
+import { commandId } from "../shared/command-id";
 import { accepted } from "../common/writer-fixture";
 import { connectReplica } from "../common/thread-resume";
 import {

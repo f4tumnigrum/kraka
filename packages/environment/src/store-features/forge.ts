@@ -1,5 +1,6 @@
 import { readProject, type WithServices } from "../store/store";
 import { GitHubAccounts, readGitHubConfig } from "../forge/forge-account";
+import { projectDirectory } from "../project/project-registration";
 
 declare module "../store/store" {
   interface StoreServices {
@@ -17,7 +18,7 @@ export const forge: WithServices<"forge"> = {
           project(id) {
             const project = readProject(store.db, id);
             return project?.environmentId === store.writer.environmentId
-              ? { project, directory: store.projectDirectory(id) }
+              ? { project, directory: projectDirectory(store, id) }
               : null;
           },
         }),

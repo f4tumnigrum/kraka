@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import type { InstanceEntry } from "./instance-entry";
 import { LoginController, systemLoginClock, type LoginClock } from "./instance-login";
 import * as registered from "../executor-families/registry";
 import type { ExecutorFamily, FamilyProbe } from "@kraka/environment";
@@ -11,6 +12,8 @@ import {
   type EnvironmentStore,
   type ExecutorRegistration,
   type SessionSetup,
+  projectDirectory,
+  threadDirectory,
 } from "@kraka/environment";
 import {
   InstancePermissionSchema,
@@ -23,20 +26,11 @@ import {
   type ThreadId,
   type CommandReceipt,
   type ExecutorInstanceId,
-  type ExecutorInstanceSnapshot,
   type ExecutorRefreshed,
   type PrincipalId,
   type ProjectId,
   type SignedRequest,
 } from "@kraka/protocol";
-export type InstanceEntry = {
-  reg: ExecutorRegistration;
-  cwd: string;
-  probe: FamilyProbe;
-  snapshot: ExecutorInstanceSnapshot;
-  /** How the instance's family has its sessions treated. Read these, never the family's name. */
-  traits: ExecutorFamily["traits"];
-};
 const entryKey = (id: ExecutorInstanceId, cwd: string) => JSON.stringify([id, cwd]);
 /** The permission policy a declaration states for its sessions: the modes, and who enforces them. */
 export function declaredSessionPolicy(declaration: FamilyProbe["declaration"]) {
@@ -112,7 +106,7 @@ export class ExecutorInstances {
       actor,
       thread.projectId,
       thread.worktreeId || thread.directory?.kind === "temporary"
-        ? () => this.store.directory(thread)
+        ? () => threadDirectory(this.store, thread)
         : undefined,
     );
     const choice = this.select(
@@ -153,7 +147,7 @@ export class ExecutorInstances {
     id: ExecutorInstanceId,
     actor: PrincipalId,
     projectId: ProjectId,
-    directory = () => this.store.projectDirectory(projectId),
+    directory = () => projectDirectory(this.store, projectId),
   ) {
     const cwd = directory(),
       reg = visibleRegistration(this.registry.current(id), actor);
@@ -392,7 +386,7 @@ export class ExecutorInstances {
         visibleRegistration(this.registry.current(instanceId), actor.id) ??
         visibleRegistration(this.registry.current(instanceId), owner),
       project = readProject(this.store.db, projectId);
-    const cwd = this.store.projectDirectory(projectId);
+    const cwd = projectDirectory(this.store, projectId);
     let entry =
       reg && cwd && project?.environmentId === actor.environmentId
         ? this.current(instanceId, owner, cwd)
@@ -400,7 +394,7 @@ export class ExecutorInstances {
     if ((!entry || payload.force) && reg && cwd && project?.environmentId === actor.environmentId)
       entry = await this.probe(
         reg,
-        () => this.store.projectDirectory(projectId),
+        () => projectDirectory(this.store, projectId),
         cwd,
         owner,
         () => actor.allows(operation.permission, target),

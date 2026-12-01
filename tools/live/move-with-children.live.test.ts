@@ -1,14 +1,14 @@
 // Live cases 1; required groups ["1."]
 import { expect, test } from "bun:test";
-import { join } from "node:path";
 import * as v from "valibot";
 import { DelegatedChildRecordSchema } from "@kraka/protocol";
 import { readRound, readThread } from "@kraka/environment";
 import { accepted } from "../fixtures/common/writer-fixture";
-import { id, toolScenario } from "../fixtures/executor/executor-tools-scenario";
+import { toolScenario } from "../fixtures/executor/executor-tools-scenario";
+import { commandId as id } from "../fixtures/shared/command-id";
 import { sealObservationMs } from "../fixtures/common/observation";
 
-const writer = join(import.meta.dir, "../fixtures/worktree/worktree-move-writer.ts");
+const writer = "worktree-move";
 
 test(
   "1. Moving a parent's checkout leaves its delegated child running (S-THREAD-038)",

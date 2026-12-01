@@ -29,7 +29,7 @@ import {
 import sample from "../../../../fixtures/executors/codex/basic-turn.jsonl" with { type: "text" };
 import * as registered from "../executor-families/registry";
 import { AccountQuota } from "./account-quota";
-import type { dispatchExecutor } from "./durable-executor";
+import type { DispatchRequest } from "./executor-dispatch";
 import {
   dispatchSite,
   scriptedRoot,
@@ -646,7 +646,7 @@ describe("each kind of event", () => {
       const revoked: number[] = [];
       const toolHost = {
         install: async () => () => revoked.push(revoked.length),
-      } as unknown as NonNullable<Parameters<typeof dispatchExecutor>[12]>;
+      } as unknown as NonNullable<DispatchRequest["toolHost"]>;
       const done = await play(
         { events: (c) => [started(c), ended(c)] },
         { dispatch: { toolHost } },
@@ -1589,7 +1589,7 @@ describe("each way out of the preparation", () => {
           controller.abort();
           return () => revoked++;
         },
-      } as unknown as NonNullable<Parameters<typeof dispatchExecutor>[12]>;
+      } as unknown as NonNullable<DispatchRequest["toolHost"]>;
       const run = await play(
         { declare: withWorkflow },
         { dispatch: { signal: controller.signal, toolHost } },
@@ -1750,7 +1750,7 @@ describe("each way out of the preparation", () => {
       let revoked = 0;
       const toolHost = {
         install: async () => () => revoked++,
-      } as unknown as NonNullable<Parameters<typeof dispatchExecutor>[12]>;
+      } as unknown as NonNullable<DispatchRequest["toolHost"]>;
       const run = await play(
         {
           events: async function* (c) {

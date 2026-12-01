@@ -23,8 +23,9 @@ import {
   type AcpSessionActions,
 } from "../fixtures/acp/acp-session-actions";
 import { authenticationMarker, manualCompact, type AcpProfile } from "../fixtures/acp/acp-profiles";
-import { commandId } from "../fixtures/common/paired-project";
+import { commandId } from "../fixtures/shared/command-id";
 import { removeFixtureState } from "../fixtures/shared/replay-process";
+import { frozenDelivery } from "@kraka/environment";
 
 let root: string, peer: string;
 beforeAll(async () => {
@@ -232,7 +233,7 @@ test(
       // The delivery records the carrier that was actually used.
       const delivery = f.round(0, shown.roundId)?.attempt.deliveryId;
       if (!delivery) throw Error("Missing delivery");
-      expect(v.parse(frozen, f.store.frozen(delivery)).parts).toEqual([
+      expect(v.parse(frozen, frozenDelivery(f.store, delivery)).parts).toEqual([
         {
           kind: "attachment",
           carrier: { kind: "bytes", digest: uploaded.digest, byteLength: png.length },

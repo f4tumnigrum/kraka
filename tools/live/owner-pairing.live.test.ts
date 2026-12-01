@@ -25,13 +25,13 @@ import { pairingDisplay, pairingConnection, openDeviceCredentials } from "@kraka
 import { withState, within, removeFixtureState } from "../fixtures/shared/replay-process";
 import {
   startPairedProject,
-  commandId,
   invite,
   pendingFor,
   approve,
   beginApplication,
   type Client,
 } from "../fixtures/common/paired-project";
+import { commandId } from "../fixtures/shared/command-id";
 import { standInEntries } from "@kraka/daemon/testing";
 export { startPairedProject } from "../fixtures/common/paired-project";
 function testProject(stateDir: string, requests: PermissionItem[][] = []) {

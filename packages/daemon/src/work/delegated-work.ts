@@ -27,6 +27,7 @@ import {
   type EnvironmentStore,
   type LocalActor,
   type OrdinaryStops,
+  projectDirectory,
 } from "@kraka/environment";
 import { parentAuthority } from "./child-authority";
 
@@ -68,7 +69,7 @@ export function delegatedWork(options: {
   function choose(item: Item) {
     if (item.projectId !== parent.projectId) return null;
     const id = item.instanceId ?? executors.defaultFor(item.projectId) ?? selection.reg.instanceId;
-    const cwd = store.projectDirectory(item.projectId);
+    const cwd = projectDirectory(store, item.projectId);
     const choice = cwd ? executors.choose(id, owner, cwd, item.model) : null;
     const project = ceiling("thread.send"),
       change = item.checkout === "isolated" ? ceiling("workspace.change") : project;

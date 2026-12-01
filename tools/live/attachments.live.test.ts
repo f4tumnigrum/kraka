@@ -21,7 +21,8 @@ import { ThreadReplica } from "@kraka/client-runtime";
 import { accepted } from "../fixtures/common/writer-fixture";
 import { openLocalInputs } from "@kraka/client-runtime/sqlite";
 import type { OutboxConnection } from "@kraka/client-runtime";
-import { id, toolScenario, type ToolScenario } from "../fixtures/executor/executor-tools-scenario";
+import { toolScenario, type ToolScenario } from "../fixtures/executor/executor-tools-scenario";
+import { commandId as id } from "../fixtures/shared/command-id";
 import { removeFixtureState } from "../fixtures/shared/replay-process";
 import { settled } from "../fixtures/shared/settled";
 

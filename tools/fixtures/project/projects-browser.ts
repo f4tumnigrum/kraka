@@ -1,21 +1,12 @@
 import { isSettledProjectCreation, type ProjectCreation } from "@kraka/protocol";
-import { signP256 } from "@kraka/protocol/web-crypto";
-import { connectGitClient } from "@kraka/cli-client/testing";
-import type { FixtureCredentials } from "../worktree/local-diff-browser";
+import { connectPage, type FixtureCredentials } from "../browser/page-client";
 
-type Client = Awaited<ReturnType<typeof connectGitClient>>;
+type Client = Awaited<ReturnType<typeof connectPage>>;
 type Watch = { records: ProjectCreation[]; settled: Promise<ProjectCreation> };
 const watches = new Map<string, Watch>();
 /** Every business call of a case goes through this page's signed session. */
-async function connect(input: FixtureCredentials) {
-  const key = await crypto.subtle.importKey(
-    "jwk",
-    input.privateKey,
-    { name: "ECDSA", namedCurve: "P-256" },
-    false,
-    ["sign"],
-  );
-  return connectGitClient(input.url, { ...input, sign: (s) => signP256(key, s) }, () => {});
+function connect(input: FixtureCredentials) {
+  return connectPage(input);
 }
 /**
  * The listener for one operation, keyed by the command that will create it. It is installed

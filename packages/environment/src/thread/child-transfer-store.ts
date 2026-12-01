@@ -13,6 +13,7 @@ import {
 import type { ChildResultTransferStore } from "../executor/executor-records";
 import { prepareChildResultTransfer, transitionChildResultReturn } from "./child-results";
 import { readMessage, readRound, type EnvironmentStore } from "../store/store";
+import { setRoundPhase } from "./round-phase";
 
 type TransferId = ChildResultTransfer["id"];
 type TaskId = DelegatedChildRecord["taskId"];
@@ -110,7 +111,7 @@ export class ChildTransfers implements ChildResultTransferStore {
     if (!record || record.parentThreadId !== parent || record.state.kind !== "queued") return false;
     const round = readRound(this.store.db, record.childRoundId);
     if (round?.attempt.phase.kind !== "filed") return false;
-    this.store.setPhase(round, {
+    setRoundPhase(this.store, round, {
       kind: "notDelivered",
       reason: "Parent cancelled",
       lateReceipt: null,

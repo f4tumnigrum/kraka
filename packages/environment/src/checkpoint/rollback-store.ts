@@ -32,6 +32,7 @@ import {
   targetIdentity,
 } from "./rollback-target";
 import { publicationEffects, visibleEffects } from "./rollback-publications";
+import { threadDirectory } from "../worktree/thread-directory";
 
 type Start = Extract<
   SignedRequest,
@@ -103,7 +104,7 @@ export class RollbackOperationStore {
       if (op.progress.target.threadId === threadId) return true;
       if (op.progress.files.kind !== "running" && op.progress.files.kind !== "pending") continue;
       const thread = readThread(this.store.db, op.progress.target.threadId);
-      const current = thread && this.store.directory(thread);
+      const current = thread && threadDirectory(this.store, thread);
       if (!current || (path && overlaps(current, path))) return true;
     }
     return false;

@@ -10,10 +10,10 @@ import { readThread, readRound } from "@kraka/environment";
 import { accepted } from "../fixtures/common/writer-fixture";
 import {
   fixtureGit,
-  id,
   toolScenario,
   type ToolScenario,
 } from "../fixtures/executor/executor-tools-scenario";
+import { commandId as id } from "../fixtures/shared/command-id";
 import { sealObservationMs } from "../fixtures/common/observation";
 
 type Parent = Awaited<ReturnType<ToolScenario["start"]>>;

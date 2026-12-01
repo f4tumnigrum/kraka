@@ -20,7 +20,7 @@ import { accepted } from "../fixtures/common/writer-fixture";
 import type { connectReplica } from "../fixtures/common/thread-resume";
 import type { startWriterFixture } from "../fixtures/common/writer-fixture";
 import type { startPairedProject } from "../fixtures/common/paired-project";
-import { commandId } from "../fixtures/common/paired-project";
+import { commandId } from "../fixtures/shared/command-id";
 import { message as seedMessage, round as seedRound } from "../fixtures/thread/todo";
 import { hostRelease } from "../fixtures/common/installed";
 import { installArtifact } from "../release/package-release";

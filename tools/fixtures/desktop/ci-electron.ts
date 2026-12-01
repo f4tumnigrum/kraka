@@ -1,12 +1,11 @@
-import { createRequire } from "node:module";
 import { join, dirname } from "node:path";
 import { readFileSync, statSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { desktopRequire } from "./electron-package";
 
 if (process.env.CI !== "true") throw Error("Electron 只在 CI 运行");
-const require = createRequire(join(import.meta.dir, "../../../packages/desktop/package.json"));
-const dir = dirname(require.resolve("electron/package.json"));
-if (require("electron/package.json").version !== "38.0.0")
+const dir = dirname(desktopRequire.resolve("electron/package.json"));
+if (desktopRequire("electron/package.json").version !== "38.0.0")
   throw Error("Unexpected locked Electron version");
 const env = { ...process.env };
 delete env.ELECTRON_SKIP_BINARY_DOWNLOAD;

@@ -18,15 +18,11 @@ import {
 import type { InstalledThread } from "@kraka/client-runtime/native-thread";
 import { openDeviceCredentials } from "@kraka/cli-client";
 import { installedDirectory, startInstalled, pairingRecord } from "../common/installed";
-import {
-  commandId,
-  connectDevice,
-  beginApplication,
-  invite,
-  approve,
-} from "../common/paired-project";
+import { connectDevice, beginApplication, invite, approve } from "../common/paired-project";
+import { commandId } from "../shared/command-id";
 import { buildPeer } from "../codex/codex-turn";
-import { accepted, productRoot } from "../common/writer-fixture";
+import { accepted } from "../common/writer-fixture";
+import { repositoryRoot } from "../shared/repository";
 import { dispatchObservationMs } from "../common/observation";
 import { Journal } from "../shared/journal";
 import { captureStderr, terminate } from "../shared/replay-process";
@@ -101,7 +97,7 @@ export async function handoffHost(site: Site, dir: string, publicOrigin?: string
     const exe = await buildPeer(dir),
       name = basename(exe);
     await copyFile(exe, join(site.cwd, name));
-    const recordings = join(productRoot, "fixtures/executors/codex");
+    const recordings = join(repositoryRoot, "fixtures/executors/codex");
     await cp(recordings, site.cwd, { recursive: true });
     await copyFile(join(recordings, "basic-turn.jsonl"), join(site.cwd, "frames"));
     const instanceId = v.parse(ExecutorInstanceIdSchema, "peer");

@@ -19,9 +19,11 @@ import {
 } from "@kraka/environment";
 import { SqliteThreadCache } from "@kraka/cli-client";
 import { scopeKey } from "@kraka/client-runtime";
-import { accepted, configureLocalOwner, startWriterFixture } from "../common/writer-fixture";
+import { accepted, startWriterFixture } from "../common/writer-fixture";
+import { configureLocalOwner } from "../common/local-owner";
 import { git as fixtureGit, seedGit } from "../shared/seed-git";
-import { commandId, startPairedProject } from "../common/paired-project";
+import { startPairedProject } from "../common/paired-project";
+import { commandId } from "../shared/command-id";
 import { sampleRequest } from "../replay/replay-launch";
 import { Journal } from "../shared/journal";
 import { connectReplica } from "../common/thread-resume";

@@ -114,7 +114,7 @@ export function restoreWorkspace(
       "--no-replace-objects",
       "--literal-pathspecs",
       "-c",
-      privateHooks(store.gitPaths.state),
+      privateHooks(store.services.gitPaths.state),
     ];
   const run = (args: string[]) => runGit(root, [...config, ...args]);
   const read = (...args: string[]) => {
@@ -140,7 +140,7 @@ export function restoreWorkspace(
       threadId: target.threadId,
       id: target.captureId,
       environmentId: store.writer.environmentId,
-      writer: store.gitPaths.writer,
+      writer: store.services.gitPaths.writer,
     },
     target.boundary,
     !original.writer,
@@ -149,7 +149,7 @@ export function restoreWorkspace(
   function verify() {
     if (
       lease.revalidate(lease.key) !== "current" ||
-      (original.writer && original.writer !== store.gitPaths.writer) ||
+      (original.writer && original.writer !== store.services.gitPaths.writer) ||
       !Bun.deepEquals(original.repo, gitRepositoryIdentity(root)) ||
       line("rev-parse", "--verify", ref) !== commit
     )
@@ -246,7 +246,7 @@ export function restoreWorkspace(
     validate(plan);
     preflight();
     if (!exclusive()) throw new RestoreFailure("failed", "sharedWorkspace");
-    const scratch = join(store.gitPaths.state, "rollback-scratch");
+    const scratch = join(store.services.gitPaths.state, "rollback-scratch");
     privateDirectory(scratch);
     const dir = mkdtempSync(join(scratch, "replace-"));
     let wrote = false;

@@ -1,5 +1,5 @@
-import type { Scenario } from "./fixture";
-import { faults } from "./faults";
+import type { Scenario } from "./writer-scenario";
+import { faults } from "./faults-scenario";
 import * as v from "valibot";
 
 const control = v.variant("op", [

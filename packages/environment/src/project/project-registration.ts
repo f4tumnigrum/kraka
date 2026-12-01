@@ -164,6 +164,24 @@ export function allocateScratch(
   );
   return binding;
 }
+/**
+ * The directory a project of this environment was registered with, while the path is still that
+ * same directory. Null when the project is unknown here, or the path now holds another directory.
+ */
+export function projectDirectory(
+  store: { readonly db: Database; readonly writer: Pick<Writer, "environmentId"> },
+  id: string,
+): string | null {
+  const row = store.db
+    .query<{ path: string; identity: string }, [string, string]>(
+      "SELECT path,identity FROM projects WHERE id=? AND environment=?",
+    )
+    .get(id, store.writer.environmentId);
+  const physical = row ? physicalDirectory(row.path) : null;
+  return physical && physical.identity === row?.identity && physical.realPath === row.path
+    ? physical.realPath
+    : null;
+}
 /** The directory a temporary binding resolves to, or null when it is missing, replaced or owned by another thread. */
 export function scratchDirectory(db: Database, thread: Thread, project: Project) {
   const row = scratchRow(db, thread.id);

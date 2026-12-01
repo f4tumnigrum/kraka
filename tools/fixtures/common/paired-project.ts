@@ -1,3 +1,8 @@
+// One of three ways a test gets a running environment. This one starts pairing-daemon.ts, which
+// serves the environment's identity and no writer, and pairs devices with it: use it when a case
+// needs devices that connect through a route with their own credentials. A case that then needs
+// work done starts a writer (writer-fixture.ts) or the installed daemon (installed.ts) in the
+// same state directory's host/.
 import { join } from "node:path";
 import { mkdtemp } from "node:fs/promises";
 import * as v from "valibot";
@@ -7,7 +12,6 @@ import {
   EnvironmentIdentitySchema,
   ProjectIdSchema,
   ThreadIdSchema,
-  CommandIdSchema,
   canonicalJson,
   type EnvironmentIdentity,
   type PermissionItem,
@@ -36,8 +40,8 @@ import { route } from "../route/route-network";
 import { Journal } from "../shared/journal";
 import { executorProbeMs } from "./refresh-executor";
 import { removeFixtureState, terminate, within } from "../shared/replay-process";
+import { commandId } from "../shared/command-id";
 
-export const commandId = () => v.parse(CommandIdSchema, crypto.randomUUID());
 export const principalKey = v.object({
   principal: DevicePrincipalSchema,
   deviceKey: DeviceKeySchema,

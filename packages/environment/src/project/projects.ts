@@ -39,7 +39,7 @@ import { nextVersion } from "../thread/input-store";
 import { privateHooks } from "../git/private-git";
 import { cloneExitSchema } from "./project-clone-worker";
 import { physicalDirectory, projectRoot } from "./project-directory";
-import { installProject, scratchProject } from "./project-registration";
+import { installProject, scratchProject, projectDirectory } from "./project-registration";
 import { removeTree } from "../store/remove-tree";
 import { worktreeWorkerCommand, writerStart } from "../worktree/worktree-worker";
 
@@ -295,7 +295,7 @@ export class ProjectCreations {
       const { db, writer } = this.store;
       if (this.load(ctx.commandId)) return reject(ctx.commandId, "idConflict");
       const project = readProject(db, p.projectId);
-      const path = project?.root ? this.store.projectDirectory(project.id) : null;
+      const path = project?.root ? projectDirectory(this.store, project.id) : null;
       if (!project?.root || !path || project.environmentId !== writer.environmentId)
         return reject(ctx.commandId, "notFound");
       if (
@@ -312,7 +312,7 @@ export class ProjectCreations {
       const top = runGit(path, ["rev-parse", "--show-toplevel"]);
       const checkout =
         top.exitCode === 0 ? physicalDirectory(revParseLines(top.stdout)[0] ?? "") : null;
-      if (checkout?.realPath !== path || this.store.projectDirectory(project.id) !== path)
+      if (checkout?.realPath !== path || projectDirectory(this.store, project.id) !== path)
         return fail("verifying", "verificationFailed");
       // The root keeps its directory identity. Only what Git now reports about it changes.
       const { repository, origin, relativeToCheckout } = projectRoot(path);

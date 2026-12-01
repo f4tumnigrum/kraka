@@ -21,7 +21,8 @@ import {
   PrincipalIdSchema,
 } from "@kraka/protocol";
 import * as v from "valibot";
-import { accepted, startWriterFixture, waitFile } from "../fixtures/common/writer-fixture";
+import { accepted, startWriterFixture } from "../fixtures/common/writer-fixture";
+import { waitFile } from "../fixtures/common/file-signal";
 import { connectLocalOwner, fixtureActor } from "../fixtures/common/local-owner-client";
 import { withState } from "../fixtures/shared/replay-process";
 import { fixture } from "../fixtures/replay/replay-launch";

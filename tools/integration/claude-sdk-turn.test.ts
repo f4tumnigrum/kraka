@@ -1,5 +1,5 @@
 import { test, expect, beforeAll, afterAll } from "bun:test";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { mkdtemp, mkdir, writeFile, readFile } from "node:fs/promises";
 import * as v from "valibot";
@@ -15,18 +15,13 @@ import { claudePeerControl } from "../fixtures/shared/claude-peer-control";
 import { Journal } from "../fixtures/shared/journal";
 import { createClaudeCodeAdapter } from "@kraka/adapter-claude-code";
 import { removeFixtureState } from "../fixtures/shared/replay-process";
+import { compileExecutable } from "../fixtures/shared/compile-executable";
 import { claudeCliPeerEntry } from "@kraka/adapter-claude-code/testing";
 
 let dir: string, executable: string;
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), "kraka-claude-sdk-"));
-  executable = join(dir, process.platform === "win32" ? "peer.exe" : "peer");
-  const child = Bun.spawn(
-    [process.execPath, "build", "--compile", claudeCliPeerEntry, "--outfile", executable],
-    { stdout: "ignore", stderr: "pipe" },
-  );
-  const [code, error] = await Promise.all([child.exited, new Response(child.stderr).text()]);
-  if (code !== 0) throw Error(error);
+  executable = await compileExecutable(claudeCliPeerEntry, dir, "peer");
 }, 60000);
 afterAll(async () => {
   if (dir) await removeFixtureState(dir);

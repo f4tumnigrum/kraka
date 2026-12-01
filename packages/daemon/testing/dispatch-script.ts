@@ -37,7 +37,6 @@ import {
   type SessionSetup,
 } from "@kraka/environment";
 import {
-  CommandIdSchema,
   ExecutorInstanceIdSchema,
   HostInstanceIdSchema,
   MessageSchema,
@@ -56,7 +55,9 @@ import {
 } from "@kraka/protocol";
 import type { ActiveSteers } from "../src/executor/durable-replay";
 import { dispatchExecutor } from "../src/executor/durable-executor";
+import type { DispatchRequest } from "../src/executor/executor-dispatch";
 import { ExecutorInstances } from "../src/executor/executor-instances";
+import { commandId as command } from "../../../tools/fixtures/shared/command-id";
 
 /** What a script knows about the session it plays on. */
 export type ScriptContext = {
@@ -103,7 +104,6 @@ export type Script = {
 export type OwnFamily = { family: ExecutorFamily; instance: string };
 
 const instanceId = (id: string) => v.parse(ExecutorInstanceIdSchema, id);
-const command = () => v.parse(CommandIdSchema, crypto.randomUUID());
 export const scriptedSession = v.parse(NativeSessionIdSchema, "scripted-session");
 export const scriptedRoot = v.parse(NativeRootTurnIdSchema, "scripted-root");
 
@@ -245,16 +245,19 @@ export async function scriptedFamily(script: Script, log: ScriptLog): Promise<Ex
   };
 }
 
-type DispatchOptions = {
-  isCurrent?: () => boolean;
-  signal?: AbortSignal;
-  prepared?: Parameters<typeof dispatchExecutor>[8];
-  now?: () => number;
-  quota?: Parameters<typeof dispatchExecutor>[10];
-  usageCommitted?: Parameters<typeof dispatchExecutor>[11];
-  toolHost?: Parameters<typeof dispatchExecutor>[12];
-  resumed?: Parameters<typeof dispatchExecutor>[13];
-};
+type DispatchOptions = Partial<
+  Pick<
+    DispatchRequest,
+    | "isCurrent"
+    | "signal"
+    | "prepared"
+    | "now"
+    | "quota"
+    | "usageCommitted"
+    | "toolHost"
+    | "resumed"
+  >
+>;
 
 /**
  * A writer with one project and one configured instance of the family. `start` files a thread's
@@ -369,22 +372,22 @@ export async function dispatchSite(
   ) {
     const emitted: ExecutorTurnUpdate[] = [];
     const selected = await selection(started.threadId);
-    await dispatchExecutor(
+    await dispatchExecutor({
       store,
-      round(started.roundId),
-      selected,
-      options.isCurrent ?? (() => true),
-      (update) => emitted.push(update),
-      options.signal ?? new AbortController().signal,
+      round: round(started.roundId),
+      selection: selected,
+      isCurrent: options.isCurrent ?? (() => true),
+      emit: (update) => emitted.push(update),
+      signal: options.signal ?? new AbortController().signal,
       stops,
       steers,
-      options.prepared,
-      options.now,
-      options.quota,
-      options.usageCommitted,
-      options.toolHost,
-      options.resumed,
-    );
+      prepared: options.prepared,
+      now: options.now,
+      quota: options.quota,
+      usageCommitted: options.usageCommitted,
+      toolHost: options.toolHost,
+      resumed: options.resumed,
+    });
     return emitted;
   }
   return {

@@ -4,6 +4,8 @@ import { readProject, readThread, type EnvironmentStore } from "../store/store";
 import type { GitGranularity } from "./git-status";
 import type { GitStatusCache } from "./git-status";
 import type { ResolvedDiffDirectory } from "../checkpoint/local-diff";
+import { threadDirectory } from "../worktree/thread-directory";
+import { projectDirectory } from "../project/project-registration";
 
 type WorkspaceTarget = v.InferOutput<typeof WorkspaceTargetSchema>;
 
@@ -27,7 +29,7 @@ export function resolveWorkspaceTarget(
       root.generation !== target.generation
     )
       return null;
-    const directory = store.projectDirectory(project.id);
+    const directory = projectDirectory(store, project.id);
     if (!directory || directory !== root.realPath) return null;
     return { directory };
   }
@@ -43,7 +45,7 @@ export function resolveWorkspaceTarget(
     binding.generation !== target.generation
   )
     return null;
-  const directory = store.directory(thread);
+  const directory = threadDirectory(store, thread);
   return directory ? { directory } : null;
 }
 
@@ -54,7 +56,7 @@ export function resolveDiffDirectory(
 ): ResolvedDiffDirectory | null {
   const thread = readThread(store.db, query.threadId);
   if (!thread?.directory) return null;
-  const directory = store.directory(thread);
+  const directory = threadDirectory(store, thread);
   if (!directory) return null;
   if ("worktreeId" in query) {
     if (thread.worktreeId !== query.worktreeId || thread.directory.kind !== "managedWorktree")

@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import * as v from "valibot";
 import {
   MessageSchema,
@@ -11,12 +10,12 @@ import {
 } from "@kraka/protocol";
 import { readRound, watchWakes } from "@kraka/environment";
 import {
-  command,
   forgeHost,
   publicationScenario,
   repository,
   type PublicationScenario,
 } from "./forge-publication";
+import { commandId as command } from "../shared/command-id";
 
 /** Long enough for one scan on the slowest CI host. */
 const waitMs = 120_000;
@@ -346,6 +345,6 @@ export async function watchScenario(run: (f: WatchScenario) => Promise<void>) {
   const hub = watchHub();
   await publicationScenario((publication) => run(open(publication, hub)), {
     routes: (call) => hub.routes(call),
-    writer: join(import.meta.dir, "forge-watch-writer.ts"),
+    writer: "forge-watch",
   });
 }

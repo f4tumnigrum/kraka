@@ -1,9 +1,9 @@
 import type { WriterFeature } from "./types";
 export const diff = {
   register({ store }) {
-    store.diffCleanup.registerRecovery(store.recovery);
+    store.services.diffCleanup.registerRecovery(store.recovery);
   },
   draining(store) {
-    return store.diffReads;
+    return store.services.diffReads;
   },
 } satisfies WriterFeature;

@@ -15,7 +15,9 @@ import { startPairedProject } from "../common/paired-project";
 import { connectReplica } from "../common/thread-resume";
 import { codexFixture } from "./codex-turn";
 import { connectLocalOwner } from "../common/local-owner-client";
-import { accepted, launchWriter, productRoot } from "../common/writer-fixture";
+import { accepted } from "../common/writer-fixture";
+import { launchWriter } from "../writer/writer-process";
+import { repositoryRoot } from "../shared/repository";
 import { dispatchObservationMs } from "../common/observation";
 import { Journal } from "../shared/journal";
 import { within, withState } from "../shared/replay-process";
@@ -364,7 +366,7 @@ type Setup = Awaited<ReturnType<typeof setup>>;
 export function runCodexCase(
   mode: PermissionMode,
   fn: (s: Setup) => Promise<void>,
-  root = productRoot,
+  root = repositoryRoot,
   patch?: { git: boolean; barriers: CaptureBarriers },
 ) {
   return withState(async (dir) => {

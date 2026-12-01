@@ -18,7 +18,6 @@ import {
   type LocalActor,
 } from "@kraka/environment";
 import {
-  CommandIdSchema,
   type CommandId,
   type ObjectVersion,
   type ProjectId,
@@ -30,7 +29,9 @@ import { SqliteThreadCache } from "@kraka/cli-client";
 import { startWriter } from "@kraka/daemon/testing";
 import { claudePeerControl } from "../shared/claude-peer-control";
 import { buildPeer } from "../codex/codex-turn";
-import { accepted, configureLocalOwner, productRoot } from "../common/writer-fixture";
+import { accepted } from "../common/writer-fixture";
+import { configureLocalOwner } from "../common/local-owner";
+import { repositoryRoot } from "../shared/repository";
 import { acpHistoryControl, seedNativeHistory } from "./native-history";
 import { historyPeerFamily, type FixtureHistoryCall } from "./native-import-family";
 import { launchPeer } from "./session-transition-daemon";
@@ -40,21 +41,11 @@ import { buildPiPeer } from "@kraka/adapter-pi/testing";
 import { removeFixtureState, within } from "../shared/replay-process";
 import { fixture as codexRecording } from "../replay/replay-launch";
 import { Journal } from "../shared/journal";
+import { compileExecutable } from "../shared/compile-executable";
 import { connectReplica } from "../common/thread-resume";
 import { claudeCliPeerEntry } from "@kraka/adapter-claude-code/testing";
+import { commandId as command } from "../shared/command-id";
 
-export const command = (id: string) => v.parse(CommandIdSchema, id);
-async function compile(entry: string, directory: string, name: string) {
-  mkdirSync(directory, { recursive: true });
-  const executable = join(directory, process.platform === "win32" ? `${name}.exe` : name);
-  const build = Bun.spawn(
-    [process.execPath, "build", "--compile", entry, "--outfile", executable],
-    { stdout: "ignore", stderr: "pipe" },
-  );
-  const [code, errors] = await Promise.all([build.exited, new Response(build.stderr).text()]);
-  if (code !== 0) throw Error(`Building ${entry} failed: ${errors}`);
-  return executable;
-}
 /** Each first-party peer is compiled into a prefix of its own. */
 export async function buildNativePeers(root: string) {
   const prefix = (name: string) => {
@@ -64,9 +55,9 @@ export async function buildNativePeers(root: string) {
   };
   const [codex, claude, pi, acp] = await Promise.all([
     buildPeer(prefix("codex")),
-    compile(claudeCliPeerEntry, prefix("claude"), "claude-peer"),
+    compileExecutable(claudeCliPeerEntry, prefix("claude"), "claude-peer"),
     buildPiPeer(prefix("pi")),
-    compile(join(import.meta.dir, "../acp/acp-peer.ts"), prefix("acp"), "acp-peer"),
+    compileExecutable(join(import.meta.dir, "../acp/acp-peer.ts"), prefix("acp"), "acp-peer"),
   ]);
   return { codex, claude, pi, acp };
 }
@@ -274,7 +265,7 @@ export async function openNativeImport(
         variables: {
           PEER_LEDGER: literal(codexLedger),
           PEER_PROFILE: literal("ready"),
-          PEER_RECORDING: literal(join(productRoot, codexRecording)),
+          PEER_RECORDING: literal(join(repositoryRoot, codexRecording)),
           PEER_VERSION: literal("0.156.0"),
           PEER_GATE: literal(""),
           PEER_NATIVE_HISTORY: literal(history.codexSeed),

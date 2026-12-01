@@ -71,6 +71,7 @@ export type {
 export { visibleRegistration, WriterExecutorRegistry } from "./executor-registry";
 export { invokeExecutorTool } from "./executor-tools";
 export type { ExecutorToolGrant } from "./executor-tools";
+export { freezeDelivery, frozenDelivery } from "./frozen-delivery";
 export { QuotaRefresh } from "./quota-refresh";
 export type { QuotaClock, QuotaSignal, QuotaTarget } from "./quota-refresh";
 export { runReplayTurn } from "./replay-turn";

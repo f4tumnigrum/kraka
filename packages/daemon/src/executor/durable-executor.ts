@@ -1,9 +1,7 @@
 import { MessageSchema } from "@kraka/protocol";
 import * as v from "valibot";
 
-import type { ExecutorToolHost } from "./executor-tool-host";
-import type { ActiveSteers } from "./durable-replay";
-import type { Round, ExecutorTurnUpdate } from "@kraka/protocol";
+import type { Round } from "@kraka/protocol";
 import {
   matchesAdapterEvent,
   turnContent,
@@ -23,6 +21,8 @@ import {
   type ExecutorSession,
   type RoundReport,
   type ThreadSessionBinding,
+  setRoundPhase,
+  threadDirectory,
 } from "@kraka/environment";
 import {
   bindSession,
@@ -33,7 +33,7 @@ import {
   type OpenedSession,
   type Preparation,
 } from "./executor-delivery";
-import type { Dispatch, Live } from "./executor-dispatch";
+import type { Dispatch, DispatchRequest, Live, PreparedSession } from "./executor-dispatch";
 import { eventSource, handleEvent } from "./executor-events";
 import type { ExecutorSelection } from "./executor-instances";
 import { closeLive, openLive, revokeLiveTools } from "./executor-live";
@@ -57,7 +57,6 @@ export async function resumeBinding(
   });
   return { opened };
 }
-export type PreparedSession = Awaited<ReturnType<typeof resumeBinding>> & { installed?: true };
 export async function reconcileExecutor(
   store: EnvironmentStore,
   initial: Round,
@@ -177,7 +176,7 @@ export async function reconcileExecutor(
       ...(p.outcome.reason === "completed"
         ? ({
             outcome: "completed",
-            captureId: store.captures.id(initial),
+            captureId: store.services.captures.id(initial),
           } as const)
         : { outcome: p.outcome.reason }),
     });
@@ -197,7 +196,7 @@ async function openForDelivery(
 ): Promise<OpenedSession | null> {
   const { store, thread, selection, isCurrent, signal, instance } = p;
   const { reg } = selection;
-  const cwd = store.directory(thread);
+  const cwd = threadDirectory(store, thread);
   if (!cwd || cwd !== selection.cwd || !isCurrent() || signal.aborted) {
     if (prepared?.opened.kind === "ok") await prepared.opened.value.close("restart");
     p.fail("invalidState", "Project directory or instance changed");
@@ -242,26 +241,23 @@ async function openForDelivery(
     installed: !!prepared?.installed,
   };
 }
-export async function dispatchExecutor(
-  store: EnvironmentStore,
-  initial: Round,
-  selection: ExecutorSelection,
-  isCurrent: () => boolean,
-  emit: (update: ExecutorTurnUpdate) => void,
-  signal: AbortSignal,
-  stops: OrdinaryStops,
-  steers: ActiveSteers,
-  prepared?: PreparedSession,
-  now: () => number = Date.now,
-  quota?: import("./account-quota").AccountQuota,
-  usageCommitted?: (thread: Round["threadId"], round: Round["id"]) => void,
-  toolHost?: ExecutorToolHost,
-  /**
-   * A session resumed on the service that still runs this attempt's root. The same attempt and
-   * delivery continue on it: nothing is claimed and no input is written again.
-   */
-  resumed?: ExecutorSession,
-) {
+export async function dispatchExecutor(request: DispatchRequest) {
+  const {
+    store,
+    round: initial,
+    selection,
+    isCurrent,
+    emit,
+    signal,
+    stops,
+    steers,
+    now = Date.now,
+    quota,
+    usageCommitted,
+    toolHost,
+    resumed,
+  } = request;
+  let { prepared } = request;
   const thread = readThread(store.db, initial.threadId),
     message = readMessage(store.db, initial.messageId);
   if (!thread || !message) throw Error("Missing committed executor input");
@@ -301,7 +297,7 @@ export async function dispatchExecutor(
           ? { kind: "notDelivered" as const, reason: message ?? reason, lateReceipt: null }
           : recoverInputDelivery(current, "person", "none");
       store.db.transaction(() => {
-        store.setPhase(round, next);
+        setRoundPhase(store, round, next);
         advanceQueue(store, round.threadId);
       })();
     }
@@ -327,7 +323,7 @@ export async function dispatchExecutor(
   if (!opened) return;
   const { session } = opened;
   const content = turnContent(store, initial, reg.instanceId);
-  const todos = session.todos(store.todos, initial, selection.probe.declaration);
+  const todos = session.todos(store.services.todos, initial, selection.probe.declaration);
   // Set once the session is bound. Until then nothing is up for it.
   let live: Live | undefined;
   let closing: ReturnType<typeof session.close> | undefined;
@@ -365,9 +361,9 @@ export async function dispatchExecutor(
     bindingLive.revokeTools = await toolHost?.install(session, bound.binding, initial, selection);
     recordDeclaredPolicy(preparation, sessionId);
     openLive(bindingLive, "bound");
-    if (!resumed) await store.captures.before(initial);
+    if (!resumed) await store.services.captures.before(initial);
     signal.throwIfAborted();
-    if (!isCurrent() || store.directory(thread) !== opened.cwd)
+    if (!isCurrent() || threadDirectory(store, thread) !== opened.cwd)
       return failed("invalidState", "Directory changed before delivery");
     const childSession = store.services.childTransfers.byRound(initial.id);
     const dispatch: Dispatch = {

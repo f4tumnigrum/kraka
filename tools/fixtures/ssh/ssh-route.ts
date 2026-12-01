@@ -17,13 +17,8 @@ import { openDeviceCredentials } from "@kraka/cli-client";
 import { openDesktopProfile } from "@kraka/desktop/testing";
 import type { CatalogRoute } from "@kraka/desktop/testing";
 import { startInstalled } from "../common/installed";
-import {
-  approve,
-  beginApplication,
-  commandId,
-  connectDevice,
-  invite,
-} from "../common/paired-project";
+import { approve, beginApplication, connectDevice, invite } from "../common/paired-project";
+import { commandId } from "../shared/command-id";
 import { Journal } from "../shared/journal";
 import { seed } from "../service/service-client";
 import { sshHostAlias } from "./ssh-host";

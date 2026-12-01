@@ -56,7 +56,7 @@ if (mode === "peer") {
         void written.promise.catch(() => {});
         const offered = Promise.withResolvers<void>();
         opened = offered.promise;
-        let live: ReturnType<typeof s.todos.open> | undefined;
+        let live: ReturnType<typeof s.services.todos.open> | undefined;
         const peer = Bun.spawn([process.execPath, import.meta.filename, "peer", dir, kind], {
           stdin: "ignore",
           stdout: "ignore",
@@ -65,7 +65,7 @@ if (mode === "peer") {
             const { event } = v.parse(v.object({ event: v.string() }), raw);
             if (event === "offered") {
               const request = v.parse(v.object({ todo: TodoRequestSchema }), raw).todo;
-              live = s.todos.open(request, {
+              live = s.services.todos.open(request, {
                 ...native,
                 attemptId: round.attempt.attemptId,
                 ...(kind === "approval" ? { approval: { permission: "term.input", choices } } : {}),

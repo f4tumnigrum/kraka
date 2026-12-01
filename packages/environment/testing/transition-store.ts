@@ -1,6 +1,5 @@
 import * as v from "valibot";
 import {
-  CommandIdSchema,
   HostInstanceIdSchema,
   PrincipalIdSchema,
   ThreadIdSchema,
@@ -23,6 +22,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { removeFixtureState } from "../../../tools/fixtures/shared/replay-process";
+import { commandId } from "../../../tools/fixtures/shared/command-id";
 export const tid = v.parse(ThreadIdSchema, "thread-A"),
   rid = v.parse(RoundIdSchema, "round-R");
 export const original = v.parse(SessionBindingSchema, {
@@ -33,7 +33,8 @@ export const original = v.parse(SessionBindingSchema, {
   nativeSessionId: "native-alpha",
   epoch: 1,
 });
-export const command = (s: string) => v.parse(CommandIdSchema, s);
+/** A command id from a text. The name is the one `@kraka/environment/testing` exports. */
+export const command = (text: string) => commandId(text);
 export const input = { text: "  next\nquestion  ", references: [], attachments: [] };
 export function seedTransition(store: EnvironmentStore, cwd: string, actor: LocalActor) {
   if (readThread(store.db, tid)) return;

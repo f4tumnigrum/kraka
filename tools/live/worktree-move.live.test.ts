@@ -16,12 +16,12 @@ import { hashId, readManaged, readRound, readThread, savedBinding } from "@kraka
 import { accepted } from "../fixtures/common/writer-fixture";
 import {
   fixtureGit as git,
-  id,
   toolScenario,
   type ToolScenario,
 } from "../fixtures/executor/executor-tools-scenario";
+import { commandId as id } from "../fixtures/shared/command-id";
 
-const writer = join(import.meta.dir, "../fixtures/worktree/worktree-move-writer.ts");
+const writer = "worktree-move";
 type Signed = Awaited<ReturnType<ToolScenario["gitClient"]>>;
 const sessions = new WeakMap<ToolScenario, Promise<Signed>>();
 /** The paired owner's signed session for diffs. */

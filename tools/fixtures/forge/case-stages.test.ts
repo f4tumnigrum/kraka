@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import { boundedCase } from "./case-stages";
-import { Journal } from "../shared/journal";
 import { rejection, settled } from "../shared/settled";
 
 const limits = { budgetMs: 2000, unwindMs: 2000 };
@@ -53,17 +52,4 @@ test("a case that ignores cancellation is reported as still running", async () =
     return new Promise<void>(() => {});
   });
   expect(await settled(outcome)).toThrow(/the case body was still running 30 ms later\.$/);
-}, 30000);
-test("a route observation that runs out names what it awaited and what arrived", async () => {
-  const events = new Journal<object>();
-  events.push({ kind: "route", status: { kind: "reachable" } });
-  events.push({ kind: "sender" });
-  const start = events.items.length;
-  events.push({ kind: "receipt", receipt: { kind: "accepted", commandId: "other" } });
-  expect(
-    await settled(events.until(() => false, start, 30, "the receipt for forge.account")),
-  ).toThrow(
-    'Route observation deadline exceeded after 30 ms waiting for the receipt for forge.account. Observed 1 items since the wait began; the last ones: ["receipt:accepted"]',
-  );
-  expect(await events.until((e) => "kind" in e && e.kind === "sender")).toEqual({ kind: "sender" });
 }, 30000);

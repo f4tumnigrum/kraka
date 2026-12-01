@@ -34,6 +34,7 @@ import { commandIntent, type LocalActor } from "../store/command-receipts";
 import { ownerForUpload } from "../thread/attachments";
 import { moveExecutorCheckout, readWorkspaceMove } from "../worktree/worktree-move";
 import type { ThreadBindingStore, ThreadSessionBinding } from "./executor-records";
+import { threadDirectory } from "../worktree/thread-directory";
 
 const bindingSchema = v.object({
   family: AdapterFamilySchema,
@@ -415,7 +416,7 @@ export function invokeExecutorTool({
         ]);
         return receipt;
       }
-      const path = store.directory(thread);
+      const path = threadDirectory(store, thread);
       if (prior) {
         const original = prior.receipt;
         if (original.kind !== "accepted" || original.result.kind !== "checkoutObserved")

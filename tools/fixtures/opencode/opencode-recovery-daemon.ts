@@ -16,21 +16,12 @@ import {
 import { importHarness } from "../session/native-import-daemon";
 import { peerClient, peerControl } from "@kraka/adapter-opencode/testing";
 import { removeFixtureState, terminate, within } from "../shared/replay-process";
+import { compileExecutable } from "../shared/compile-executable";
 import { openCodePeerEntry } from "@kraka/adapter-opencode/testing";
 
 /** Compiles the first-party peer once. The path is absolute and ends in .exe on Windows. */
-export async function buildOpenCodePeer(root: string) {
-  const executable = join(
-    root,
-    process.platform === "win32" ? "opencode-peer.exe" : "opencode-peer",
-  );
-  const build = Bun.spawn(
-    [process.execPath, "build", "--compile", openCodePeerEntry, "--outfile", executable],
-    { stdout: "ignore", stderr: "pipe" },
-  );
-  const [code, errors] = await Promise.all([build.exited, new Response(build.stderr).text()]);
-  if (code !== 0) throw Error("Building the OpenCode peer failed: " + errors);
-  return executable;
+export function buildOpenCodePeer(root: string) {
+  return compileExecutable(openCodePeerEntry, root, "opencode-peer");
 }
 export const models = {
   a: { id: "model-a", options: {} },

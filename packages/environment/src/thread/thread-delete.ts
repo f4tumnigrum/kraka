@@ -20,6 +20,7 @@ import {
   worktreeUsers,
   type Managed,
 } from "../worktree/worktree-storage";
+import { setRoundPhase } from "./round-phase";
 
 type Delete = Extract<SignedRequest, { method: "thread.delete" }>["payload"];
 export type ThreadDeletion = {
@@ -60,7 +61,7 @@ export function deleteThread(ctx: CommandContext, p: Delete): ThreadDeletion {
         const round = phase.kind === "filed" ? readRound(db, row.id) : null;
         if (round) {
           // Nothing was handed to an executor. The round ends here.
-          store.setPhase(round, {
+          setRoundPhase(store, round, {
             kind: "notDelivered",
             reason: "threadDeleted",
             lateReceipt: null,

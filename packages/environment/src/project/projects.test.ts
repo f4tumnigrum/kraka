@@ -38,6 +38,7 @@ import { releaseScratch, restoreScratch } from "./project-registration";
 import { removeFixtureState, within } from "../../../../tools/fixtures/shared/replay-process";
 import { Journal } from "../../../../tools/fixtures/shared/journal";
 import { startRelayController } from "../../../../tools/fixtures/shared/upload-pack-relay";
+import { threadDirectory } from "../worktree/thread-directory";
 
 const testing = resolve(import.meta.dir, "../../testing");
 const helper = [process.execPath, join(testing, "project-clone-entry.ts")];
@@ -661,8 +662,8 @@ test(
       };
       const a = start(),
         b = start();
-      const pathA = store.directory(a),
-        pathB = store.directory(b);
+      const pathA = threadDirectory(store, a),
+        pathB = threadDirectory(store, b);
       if (!pathA || !pathB) throw Error("Scratch directory unavailable");
       expect(pathA).not.toBe(pathB);
       for (const [thread, path] of [
@@ -681,8 +682,8 @@ test(
       expect(readFileSync(join(pathA, "marker.txt"), "utf8")).toBe(a.id);
       expect(readFileSync(join(pathB, "marker.txt"), "utf8")).toBe(b.id);
       // A thread cannot resolve through another thread's binding, or through the project root.
-      expect(store.directory({ ...a, directory: b.directory })).toBeNull();
-      expect(store.directory({ ...b, id: a.id })).toBeNull();
+      expect(threadDirectory(store, { ...a, directory: b.directory })).toBeNull();
+      expect(threadDirectory(store, { ...b, id: a.id })).toBeNull();
       // Scratch offers no isolated worktree, and the registered project is unchanged beside it.
       expect(
         acceptFirstInput({
@@ -703,8 +704,8 @@ test(
       rmSync(join(pathA, "marker.txt"));
       expect(releaseScratch(store.db, a.id)).toBe("removed");
       expect(existsSync(pathA)).toBe(false);
-      expect(store.directory(a)).toBeNull();
-      expect(store.directory(b)).toBe(pathB);
+      expect(threadDirectory(store, a)).toBeNull();
+      expect(threadDirectory(store, b)).toBe(pathB);
       // The next message gets an empty directory in a new generation. The old binding stays dead.
       const changed: string[] = [];
       expect<unknown>(
@@ -717,9 +718,9 @@ test(
       if (!restored) throw Error("Missing restored thread");
       expect(restored).toMatchObject({ version: "2", directory: { generation: "2" } });
       expect(changed).toEqual(["2"]);
-      expect(store.directory(restored)).toBe(pathA);
+      expect(threadDirectory(store, restored)).toBe(pathA);
       expect(readdirSync(pathA)).toEqual([]);
-      expect(store.directory(a)).toBeNull();
+      expect(threadDirectory(store, a)).toBeNull();
       expect(restoreScratch(store.db, a.id, () => {})).toBeNull();
       expect(readFileSync(join(pathB, "marker.txt"), "utf8")).toBe(b.id);
     }),

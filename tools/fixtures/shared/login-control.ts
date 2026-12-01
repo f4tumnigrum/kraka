@@ -1,6 +1,7 @@
 import { Journal } from "./journal";
 import { join } from "node:path";
 import { mkdir } from "node:fs/promises";
+import { compileExecutable } from "./compile-executable";
 import { StoredRegistrationSchema } from "@kraka/protocol";
 import * as v from "valibot";
 
@@ -19,23 +20,11 @@ function script() {
 }
 export async function loginPeer(dir: string) {
   if (Bun.version !== "1.4.5") throw Error("Login fixture requires Bun 1.4.5");
-  const binary = join(
+  const binary = await compileExecutable(
+    join(import.meta.dir, "codex-login-peer.ts"),
     dir,
-    process.platform === "win32" ? "codex-login-peer.exe" : "codex-login-peer",
+    "codex-login-peer",
   );
-  const build = Bun.spawn(
-    [
-      process.execPath,
-      "build",
-      "--compile",
-      join(import.meta.dir, "codex-login-peer.ts"),
-      "--outfile",
-      binary,
-    ],
-    { stdout: "ignore", stderr: "pipe" },
-  );
-  const [exit, error] = await Promise.all([build.exited, new Response(build.stderr).text()]);
-  if (exit !== 0) throw Error(error);
   const profiles = { A: script(), B: script() };
   const ledger = new Journal<{ method: string; instance: Profile; at: number }>();
   let time = 1710000000000;

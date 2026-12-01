@@ -3,11 +3,15 @@ import { join } from "node:path";
 import * as v from "valibot";
 import { Journal } from "../shared/journal";
 import type { ExecutorTurnUpdate } from "@kraka/protocol";
-import { configureLocalOwner, launchWriter, accepted, productRoot } from "../common/writer-fixture";
+import { accepted } from "../common/writer-fixture";
+import { configureLocalOwner } from "../common/local-owner";
+import { launchWriter } from "../writer/writer-process";
+import { repositoryRoot } from "../shared/repository";
 import { connectLocalOwner, fixtureActor } from "../common/local-owner-client";
 import { refreshExecutor } from "../common/refresh-executor";
 import { fixture, sampleRequest } from "../replay/replay-launch";
 import { dispatchObservationMs } from "../common/observation";
+import { compileExecutable } from "../shared/compile-executable";
 export type Profile = {
   kind?: "ready" | "early" | "history" | "logged-out" | "denied" | "mismatch";
   version?: string;
@@ -17,24 +21,11 @@ export type Profile = {
   capture?: (raw: unknown) => void;
   historyDirectory?: string;
 };
-export async function buildPeer(dir: string, root = productRoot) {
+export async function buildPeer(dir: string, root = repositoryRoot) {
   const exe = join(dir, process.platform === "win32" ? "codex-peer.exe" : "codex-peer");
-  if (!existsSync(exe)) {
-    const p = Bun.spawn(
-      [
-        process.execPath,
-        "build",
-        "--compile",
-        join(root, "tools/fixtures/codex/codex-peer.ts"),
-        "--outfile",
-        exe,
-      ],
-      { cwd: root, stdout: "ignore", stderr: "pipe" },
-    );
-    const [code, err] = await Promise.all([p.exited, new Response(p.stderr).text()]);
-    if (code !== 0) throw new Error(err);
-  }
-  return exe;
+  // A fixture asks again for a directory it has already compiled into.
+  if (existsSync(exe)) return exe;
+  return compileExecutable(join(root, "tools/fixtures/codex/codex-peer.ts"), dir, "codex-peer");
 }
 const rowSchema = v.looseObject({
   handle: v.number(),
@@ -83,7 +74,7 @@ export function peerSignals(hold?: string) {
 export async function codexFixture(
   dir: string,
   profile: Profile = {},
-  root = productRoot,
+  root = repositoryRoot,
   hostSecret = true,
   installedBinary?: string,
   stateDir = join(dir, "state"),

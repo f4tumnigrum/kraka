@@ -13,10 +13,8 @@ import {
   type RequestResult,
   REQUEST_METHODS,
   type SignedRequest,
-  type SubscriptionId,
   type ThreadId,
   withinPrincipalCeiling,
-  matchesPreviewAddress,
 } from "@kraka/protocol";
 import {
   navigatePreview,
@@ -29,12 +27,14 @@ import {
   type ExecutorToolGrant,
   readThread,
   type LocalActor,
+  threadDirectory,
 } from "@kraka/environment";
 import type { DevelopmentPortDiscovery } from "../preview/port-discovery";
 import type { PreviewHostManager } from "../preview/preview-host";
 import { PreviewViewer, sendPreviewNotice } from "../preview/preview-viewer";
 import type { Handler, RequestContext } from "./context";
 import { executorPreviewAction } from "./preview-actions";
+import { viewers } from "./preview-viewers";
 
 type PreviewMethod =
   | "port.observe"
@@ -46,7 +46,6 @@ type PreviewMethod =
   | "preview.releaseControl"
   | "preview.watch"
   | "preview.ackFrame";
-type ViewerEntry = { viewer: PreviewViewer; detach(): void; commandId: string };
 type PortEntry = { close(): void };
 type ControlEntry = {
   address: PreviewAddress;
@@ -55,7 +54,6 @@ type ControlEntry = {
   previews: DevelopmentPreviews;
   store: EnvironmentStore;
 };
-const viewers = new WeakMap<FlowPeer, Map<SubscriptionId, ViewerEntry>>();
 const ports = new WeakMap<FlowPeer, Map<ThreadId, PortEntry>>();
 const controls = new WeakMap<FlowPeer, Map<string, ControlEntry>>();
 type DeviceTabEntry = { address: PreviewAddress; previews: DevelopmentPreviews; revoke(): void };
@@ -115,13 +113,6 @@ export function closePreviewRequests(peer: FlowPeer) {
 function closeDeviceTab(entry: DeviceTabEntry) {
   entry.revoke();
   void entry.previews.close(entry.address);
-}
-
-/** The subscription this connection holds on a tab, whose stream can carry a picture to it. */
-export function previewViewerFor(peer: FlowPeer, address: PreviewAddress) {
-  for (const entry of viewers.get(peer)?.values() ?? [])
-    if (matchesPreviewAddress(entry.viewer.open.address, address)) return entry.viewer;
-  return null;
 }
 
 export const preview: Handler<PreviewMethod> = (request, context) => {
@@ -789,7 +780,7 @@ export async function executorPreviewTool(
         checkout?.kind !== "available" ||
         !thread ||
         !Bun.deepEquals(thread.directory, checkout.binding) ||
-        store.directory(thread) !== checkout.path
+        threadDirectory(store, thread) !== checkout.path
       )
         return fail("invalidState");
       if (!hosts.supports(request.payload.host)) return fail("unsupported");
