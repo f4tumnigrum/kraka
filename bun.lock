@@ -118,9 +118,6 @@
     "packages/daemon": {
       "name": "@kraka/daemon",
       "version": "0.1.0",
-      "bin": {
-        "kraka": "./src/index.ts",
-      },
       "dependencies": {
         "@kraka/adapter-acp": "workspace:*",
         "@kraka/adapter-antigravity": "workspace:*",

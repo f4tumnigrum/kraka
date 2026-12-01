@@ -11,9 +11,6 @@
     ],
     "role": "daemon"
   },
-  "bin": {
-    "kraka": "./src/index.ts"
-  },
   "exports": {
     ".": "./src/index.ts",
     "./build": "./build.ts",
