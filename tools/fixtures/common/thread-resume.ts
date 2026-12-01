@@ -3,7 +3,7 @@ import { join } from "node:path";
 import * as v from "valibot";
 import { ThreadReplica, type ThreadCacheStore } from "@kraka/client-runtime";
 import { SqliteThreadCache } from "@kraka/cli-client";
-import { utf8 } from "@kraka/daemon/testing";
+import { utf8 } from "@kraka/protocol/utf8";
 import {
   base64url,
   canonicalJson,

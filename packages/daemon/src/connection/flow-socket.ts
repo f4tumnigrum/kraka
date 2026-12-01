@@ -8,6 +8,7 @@ import {
   type WireMessage,
   TRANSPORT_LIMITS,
 } from "@kraka/protocol";
+import { utf8 } from "@kraka/protocol/utf8";
 
 export interface SocketApplication {
   epoch: ConnectionId;
@@ -15,13 +16,6 @@ export interface SocketApplication {
   write?(data: WireMessage, send: (data: WireMessage) => number): number;
   attach(peer: FlowPeer, wake: () => void): FrameSink & { close(): void };
 }
-
-const encoder = new TextEncoder();
-const decoder = new TextDecoder("utf-8", { fatal: true });
-export const utf8 = {
-  encode: (s: string) => encoder.encode(s),
-  decode: (b: Uint8Array) => decoder.decode(b),
-};
 
 export function attachFlow(
   app: SocketApplication,

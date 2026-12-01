@@ -15,6 +15,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./utf8": "./src/wire/utf8.ts",
     "./web-crypto": "./src/web-crypto.ts"
   },
   "scripts": {

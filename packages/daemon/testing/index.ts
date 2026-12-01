@@ -8,7 +8,6 @@ export { browserAssets } from "../src/connection/browser-listener";
 export { preflight } from "../src/connection/browser-listener";
 export { listenFlow } from "../src/connection/flow-socket";
 export type { SocketApplication } from "../src/connection/flow-socket";
-export { utf8 } from "../src/connection/flow-socket";
 export { SubscriptionWriter } from "../src/connection/subscription-writer";
 export type { FixtureSettingReply } from "../src/connection/thread-connection";
 export { executorPublicKey } from "../src/executor/executor-tool-host";

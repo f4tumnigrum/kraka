@@ -17,7 +17,7 @@ import { begin, flowFixture, Gate, slow, type Remote } from "../fixtures/route/f
 import { parseScenario } from "../fixtures/replay/scenario";
 import { fixtureSession } from "../fixtures/shared/flow-session";
 import { SubscriptionSession } from "@kraka/client-runtime";
-import { utf8 } from "@kraka/daemon/testing";
+import { utf8 } from "@kraka/protocol/utf8";
 import { terminate, within, withState } from "../fixtures/shared/replay-process";
 import { entry } from "../fixtures/replay/replay-launch";
 import { transfer } from "../perf/stream-flow-bench";
