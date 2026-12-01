@@ -108,7 +108,7 @@ describe("workspace package boundaries", () => {
     ];
 
     expect(findBoundaryViolations(packages, clientRuntimeOptions)).toContain(
-      "@kraka/web-interface may depend only on @kraka/protocol and @kraka/client-runtime. Found @kraka/environment.",
+      "@kraka/web-interface may depend only on @kraka/protocol, @kraka/client-runtime and @kraka/interface-core. Found @kraka/environment.",
     );
   });
 
@@ -278,6 +278,31 @@ test("only browser-only interface packages compile with DOM, and shared packages
   expect(
     findBoundaryViolations([...validPackages, shared], clientRuntimeOptions, {}, [], configs),
   ).toEqual(["@kraka/web must compile without DOM libraries."]);
+});
+
+test("the interface core stands alone: no workspace package and no interface framework", () => {
+  const core = (dependencies: Record<string, string>): WorkspacePackage => ({
+    name: "@kraka/interface-core",
+    kraka: { kind: "library", role: "interface-core", runtime: ["browser", "electron-main"] },
+    dependencies,
+  });
+  const page: WorkspacePackage = {
+    name: "@kraka/web",
+    kraka: { kind: "application", role: "interface", runtime: ["browser"] },
+    dependencies: { "@kraka/interface-core": "workspace:*" },
+  };
+  expect(findBoundaryViolations([...validPackages, core({}), page], clientRuntimeOptions)).toEqual(
+    [],
+  );
+  expect(
+    findBoundaryViolations(
+      [...validPackages, core({ "@kraka/protocol": "workspace:*", react: "19.3.1" })],
+      clientRuntimeOptions,
+    ),
+  ).toEqual([
+    "@kraka/interface-core must not depend on another workspace package. Found @kraka/protocol.",
+    "@kraka/interface-core must not depend on interface frameworks. Found react.",
+  ]);
 });
 
 test("applications live in apps/ and libraries in packages/, each under its own name", () => {

@@ -1,13 +1,19 @@
-"use client";
-
 import { PreviewCard as PreviewCardPrimitive } from "@base-ui/react/preview-card";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 
-function HoverCard({ ...props }: PreviewCardPrimitive.Root.Props) {
+type HoverCardHandle<Payload> = PreviewCardPrimitive.Handle<Payload>;
+
+function createHoverCardHandle<Payload>(): HoverCardHandle<Payload> {
+  return PreviewCardPrimitive.createHandle<Payload>();
+}
+
+function HoverCard<Payload = unknown>({ ...props }: PreviewCardPrimitive.Root.Props<Payload>) {
   return <PreviewCardPrimitive.Root data-slot="hover-card" {...props} />;
 }
 
-function HoverCardTrigger({ ...props }: PreviewCardPrimitive.Trigger.Props) {
+function HoverCardTrigger<Payload = unknown>({
+  ...props
+}: PreviewCardPrimitive.Trigger.Props<Payload>) {
   return <PreviewCardPrimitive.Trigger data-slot="hover-card-trigger" {...props} />;
 }
 
@@ -27,6 +33,8 @@ function HoverCardContent({
         alignOffset={alignOffset}
         side={side}
         sideOffset={sideOffset}
+        collisionPadding={8}
+        collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "end" }}
         className="isolate z-50"
       >
         <PreviewCardPrimitive.Popup
@@ -42,4 +50,10 @@ function HoverCardContent({
   );
 }
 
-export { HoverCard, HoverCardTrigger, HoverCardContent };
+export {
+  HoverCard,
+  HoverCardTrigger,
+  HoverCardContent,
+  createHoverCardHandle,
+  type HoverCardHandle,
+};

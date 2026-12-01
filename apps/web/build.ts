@@ -1,16 +1,36 @@
-import { rm } from "node:fs/promises";
+import { cp, rm } from "node:fs/promises";
 import { join } from "node:path";
-import tailwind from "bun-plugin-tailwind";
+import tailwind from "./tailwind-plugin";
+import { fontPackageDirectory, fontPackages } from "./font-files";
 
 const out = join(import.meta.dir, "../../.build/web");
+const define = { "process.env.NODE_ENV": JSON.stringify("production") };
 await rm(out, { recursive: true, force: true });
-const result = await Bun.build({
+const page = await Bun.build({
   entrypoints: [join(import.meta.dir, "src/index.html")],
   outdir: out,
   target: "browser",
   minify: true,
   sourcemap: "linked",
-  define: { "process.env.NODE_ENV": JSON.stringify("production") },
+  publicPath: "/",
+  define,
   plugins: [tailwind],
 });
-if (!result.success) throw new AggregateError(result.logs, "Web build failed");
+if (!page.success) throw new AggregateError(page.logs, "Web build failed");
+const worker = await Bun.build({
+  entrypoints: [join(import.meta.dir, "src/shared/highlight/worker.ts")],
+  outdir: out,
+  naming: "highlight-worker.js",
+  target: "browser",
+  format: "esm",
+  minify: true,
+  define,
+});
+if (!worker.success) throw new AggregateError(worker.logs, "Highlighter worker build failed");
+for (const name of fontPackages) {
+  const directory = fontPackageDirectory(name);
+  await cp(directory, join(out, "fonts", name), {
+    recursive: true,
+    filter: (source) => !source.slice(directory.length).includes("node_modules"),
+  });
+}

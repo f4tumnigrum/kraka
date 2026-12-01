@@ -75,6 +75,7 @@ test("every listed package of this repository passes", async () => {
     "apps/daemon",
     "apps/desktop",
     "packages/environment",
+    "packages/interface-core",
     "packages/protocol",
     "apps/web",
   ]);

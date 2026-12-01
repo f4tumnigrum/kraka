@@ -1,11 +1,11 @@
-import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
-import { App } from "./app";
+import { mount } from "./app/mount";
+import { loadBaseFonts } from "./design-system/appearance/appearance-fonts";
+import { webPlatform } from "./platform/web-platform";
 
 const root = document.getElementById("root");
-if (!root) throw new Error("index.html has no #root element.");
-createRoot(root).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+if (root !== null) {
+  void loadBaseFonts();
+  void webPlatform().then((platform) => {
+    mount(root, platform);
+  });
+}

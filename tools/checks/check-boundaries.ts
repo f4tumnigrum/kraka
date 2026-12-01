@@ -126,11 +126,16 @@ export function findBoundaryViolations(
       }
     }
     if (manifest.kraka.role === "interface" || manifest.kraka.role === "cli-client") {
-      const allowed = new Set(["@kraka/client-runtime", "@kraka/protocol"]);
+      const names =
+        manifest.kraka.role === "interface"
+          ? ["@kraka/protocol", "@kraka/client-runtime", "@kraka/interface-core"]
+          : ["@kraka/protocol", "@kraka/client-runtime"];
+      const allowed = new Set(names);
+      const listed = `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
       const forbidden = workspaceDependencies(manifest).filter((name) => !allowed.has(name));
       if (forbidden.length > 0) {
         violations.push(
-          `${manifest.name} may depend only on @kraka/protocol and @kraka/client-runtime. Found ${forbidden.join(", ")}.`,
+          `${manifest.name} may depend only on ${listed}. Found ${forbidden.join(", ")}.`,
         );
       }
       const forbiddenImports = (sourceImports[manifest.name] ?? []).filter(
@@ -138,7 +143,7 @@ export function findBoundaryViolations(
       );
       if (forbiddenImports.length > 0) {
         violations.push(
-          `${manifest.name} source may import only @kraka/protocol and @kraka/client-runtime. Found ${forbiddenImports.join(", ")}.`,
+          `${manifest.name} source may import only ${listed}. Found ${forbiddenImports.join(", ")}.`,
         );
       }
     }
@@ -174,6 +179,22 @@ export function findBoundaryViolations(
 
   if (protocolPackage && workspaceDependencies(protocolPackage).length > 0) {
     violations.push("@kraka/protocol must not depend on another workspace package.");
+  }
+
+  const interfaceCore = packages.find((manifest) => manifest.kraka.role === "interface-core");
+  if (interfaceCore) {
+    const dependencies = workspaceDependencies(interfaceCore);
+    if (dependencies.length > 0) {
+      violations.push(
+        `@kraka/interface-core must not depend on another workspace package. Found ${dependencies.join(", ")}.`,
+      );
+    }
+    const frameworks = allDependencies(interfaceCore).filter((name) => uiFrameworkNames.has(name));
+    if (frameworks.length > 0) {
+      violations.push(
+        `@kraka/interface-core must not depend on interface frameworks. Found ${frameworks.join(", ")}.`,
+      );
+    }
   }
 
   if (clientRuntime) {
