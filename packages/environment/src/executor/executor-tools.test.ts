@@ -25,7 +25,8 @@ import {
 import { verifyP256 } from "@kraka/protocol/web-crypto";
 import { replaceBinding } from "./executor-bindings";
 import { openWriter } from "../store/writer";
-import { openStore, readMessage } from "../store/store";
+import { readMessage } from "../store/store";
+import { openStore } from "../store-features/composition";
 import { acceptFirstInput } from "../thread/thread-commands";
 import { registerProject } from "../project/project-register-command";
 import { invokeExecutorTool } from "./executor-tools";

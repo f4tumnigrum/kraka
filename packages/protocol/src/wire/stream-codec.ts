@@ -1,4 +1,4 @@
-import { subscriptionWirePage } from "./list-wire";
+import { subscriptionWirePage } from "./list-wire-writer";
 import * as v from "valibot";
 import {
   type ContentChunkHeader,

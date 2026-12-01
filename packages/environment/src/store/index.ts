@@ -14,13 +14,14 @@ export type { DirectoryWriter, InstancePublication, Migration, Release } from ".
 export {
   EnvironmentStore,
   openReceiptReader,
-  openStore,
   readMessage,
   readProject,
   readReceipt,
   readRound,
   readThread,
 } from "./store";
+export type { RecoveryScope } from "./store";
+export { openStore } from "../store-features/composition";
 export {
   confirmWriter,
   inspectInstancePublication,

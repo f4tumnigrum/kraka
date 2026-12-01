@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import { NativeSessionIdSchema, NativeRootTurnIdSchema, NativeItemIdSchema } from "@kraka/protocol";
-import { normalizedTokens, unixSeconds } from "./account-usage";
+import { normalizedTokens, unixSeconds } from "./native-numbers";
 import { requestKey, type Callback } from "./requests";
 import type { RoundEnd } from "@kraka/environment";
 

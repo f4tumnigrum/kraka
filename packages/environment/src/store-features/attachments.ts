@@ -1,7 +1,13 @@
 import { AttachmentStore, attachmentTables } from "../thread/attachments";
-import type { WithServices } from "./types";
+import type { WithServices } from "../store/store";
 
-export const attachments: WithServices<{ attachments: AttachmentStore }> = {
+declare module "../store/store" {
+  interface StoreServices {
+    attachments: AttachmentStore;
+  }
+}
+
+export const attachments: WithServices<"attachments"> = {
   schema: {
     order: 34,
     run(db) {

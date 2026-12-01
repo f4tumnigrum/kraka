@@ -4,7 +4,7 @@ import {
   NativeSessionIdSchema,
   type NativeRootTurnId,
 } from "@kraka/protocol";
-import type { CodexSessionHandle } from "./adapter";
+import type { CodexSessionHandle } from "./session-handle";
 import { NativeError } from "./native";
 import { forkBoundary, revertBoundary, type NativeTurnRow } from "./translate";
 

@@ -15,10 +15,6 @@ export {
   worktreeUsers,
 } from "./worktree-storage";
 export type { Managed } from "./worktree-storage";
-export {
-  ownDaemonDescendants,
-  runWorktreeWorker,
-  worktreeWorkerCommand,
-  writerStart,
-} from "./worktree-worker";
+export { ownDaemonDescendants, worktreeWorkerCommand, writerStart } from "./worktree-worker";
+export { runWorktreeWorker } from "./worktree-worker-entry";
 export { transitionWorktree } from "./worktrees";

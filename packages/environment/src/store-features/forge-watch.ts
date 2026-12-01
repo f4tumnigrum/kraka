@@ -1,8 +1,14 @@
 import { forgeWatchTables } from "../forge/forge-watch-store";
 import { ForgeWatches } from "../forge/forge-watches";
-import type { WithServices } from "./types";
+import type { WithServices } from "../store/store";
 
-export const forgeWatch: WithServices<{ forgeWatch: ForgeWatches }> = {
+declare module "../store/store" {
+  interface StoreServices {
+    forgeWatch: ForgeWatches;
+  }
+}
+
+export const forgeWatch: WithServices<"forgeWatch"> = {
   // After the publication feature, which creates the link and rate-limit tables.
   schema: {
     order: 56,

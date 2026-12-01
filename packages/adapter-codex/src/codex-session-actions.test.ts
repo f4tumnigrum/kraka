@@ -13,7 +13,7 @@ import {
   type ContextOperationObservation,
 } from "@kraka/protocol";
 import { transitionContextOperation } from "@kraka/environment";
-import { CodexSessionHandle } from "./adapter";
+import { CodexSessionHandle } from "./session-handle";
 import { CODEX_UNAVAILABLE } from "./discovery";
 import { notification } from "./native";
 import { forkCodex, revertCodex } from "./session-actions";

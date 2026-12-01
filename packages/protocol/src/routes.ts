@@ -2,8 +2,10 @@ import * as v from "valibot";
 import { P256PublicKeySchema, SessionRejectionReasonSchema } from "./access";
 import { EnvironmentIdSchema, HostInstanceIdSchema, RouteIdSchema } from "./ids";
 
-import type { OriginParser } from "./origins";
-
+/** The host supplies its WHATWG URL parser. No DNS lookup participates in origin comparisons. */
+export type OriginParser = new (
+  url: string,
+) => { origin: string; hostname: string; protocol: string };
 // Both browser and Bun hosts provide WHATWG URL. The client core has no DOM types.
 declare const URL: OriginParser;
 

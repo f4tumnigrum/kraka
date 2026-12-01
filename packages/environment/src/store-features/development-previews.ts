@@ -1,9 +1,15 @@
 import { EnvironmentGenerationSchema } from "@kraka/protocol";
 import * as v from "valibot";
 import { DevelopmentPreviews } from "../preview/development-preview";
-import type { WithServices } from "./types";
+import type { WithServices } from "../store/store";
 
-export const developmentPreviews: WithServices<{ developmentPreviews: DevelopmentPreviews }> = {
+declare module "../store/store" {
+  interface StoreServices {
+    developmentPreviews: DevelopmentPreviews;
+  }
+}
+
+export const developmentPreviews: WithServices<"developmentPreviews"> = {
   services: {
     order: 60,
     create(store) {

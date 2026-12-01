@@ -1,9 +1,13 @@
 import { AccountUsageStore, accountUsageTables } from "../executor/account-usage";
-import type { WithServices } from "./types";
-export const accountUsage: WithServices<{
-  accountUsage: AccountUsageStore;
-  quotaReads: Set<Promise<unknown>>;
-}> = {
+import type { WithServices } from "../store/store";
+
+declare module "../store/store" {
+  interface StoreServices {
+    accountUsage: AccountUsageStore;
+    quotaReads: Set<Promise<unknown>>;
+  }
+}
+export const accountUsage: WithServices<"accountUsage" | "quotaReads"> = {
   schema: {
     order: 25,
     run(db) {

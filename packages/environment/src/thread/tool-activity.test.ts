@@ -17,13 +17,12 @@ import {
   type ThreadId,
 } from "@kraka/protocol";
 import { ThreadJournal } from "./thread-journal";
+import { evolveToolActivity, type ToolActivityEvent } from "./tool-activity";
 import {
   recordAdapterActivity,
-  evolveToolActivity,
   readActivity,
   type ToolActivityActor,
-  type ToolActivityEvent,
-} from "./tool-activity";
+} from "./tool-activity-journal";
 
 const environmentId = v.parse(EnvironmentIdSchema, "environment");
 const actor = (canRead: (threadId: ThreadId) => boolean): ToolActivityActor => ({

@@ -40,7 +40,7 @@ export type TransitionChannel = {
   adapter: Pick<ProviderAdapter<AdapterFamily, object>, "events" | "close"> & {
     invoke(
       session: AdapterSession<AdapterFamily, object>,
-      permit: import("../executor/adapter-contract").ActionPermit<
+      permit: import("../executor/adapter-types").ActionPermit<
         AdapterFamily,
         | "startSession"
         | "changeModel"
@@ -59,6 +59,11 @@ export type TransitionChannel = {
   declaration: Pick<CapabilityDeclaration, "version" | "matrix">;
   context: string;
 };
+/** Where a clear opens the fresh native session that replaces a thread's binding. */
+export interface ClearTarget {
+  current(): boolean;
+  open(binding: ThreadSessionBinding): Promise<TransitionChannel | null>;
+}
 export interface TransitionHost {
   authorized?(actor: LocalActor, payload: PreviewInput): boolean;
   prepare?(
@@ -66,7 +71,7 @@ export interface TransitionHost {
     threadId: ThreadId,
     target: ThreadSessionBinding["instanceId"] | null,
   ): Promise<void>;
-  clearTarget(actor: LocalActor, threadId: ThreadId): import("./session-clear").ClearTarget | null;
+  clearTarget(actor: LocalActor, threadId: ThreadId): ClearTarget | null;
   facts(actor: LocalActor, payload: PreviewInput): TransitionFacts;
   open(
     preview: ApprovedPreview,

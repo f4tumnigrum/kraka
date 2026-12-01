@@ -1,9 +1,15 @@
 import { readGitHubConfig } from "../forge/forge-account";
 import { issueLinkTables } from "../forge/forge-issue-links";
 import { IssueService } from "../forge/forge-issues";
-import type { WithServices } from "./types";
+import type { WithServices } from "../store/store";
 
-export const forgeIssues: WithServices<{ issues: IssueService }> = {
+declare module "../store/store" {
+  interface StoreServices {
+    issues: IssueService;
+  }
+}
+
+export const forgeIssues: WithServices<"issues"> = {
   schema: {
     order: 37,
     run(db) {

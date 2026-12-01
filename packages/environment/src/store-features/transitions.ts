@@ -1,5 +1,12 @@
 import type { TransitionHost } from "../session/session-transition";
-import type { StoreFeature } from "./types";
+import type { WithServices } from "../store/store";
+
+declare module "../store/store" {
+  interface StoreServices {
+    transitionDriver: { current: TransitionHost | null };
+    transitionJobs: Set<Promise<void>>;
+  }
+}
 export const transitions = {
   services: {
     order: 35,
@@ -26,4 +33,4 @@ export const transitions = {
   `);
     },
   },
-} satisfies StoreFeature;
+} satisfies WithServices<"transitionDriver" | "transitionJobs">;

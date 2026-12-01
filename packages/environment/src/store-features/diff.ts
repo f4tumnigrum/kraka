@@ -1,13 +1,16 @@
 import { markStartupDetail } from "../store/writer-startup-timing";
 import { DiffCleanup, diffCleanupTables } from "../checkpoint/diff-cleanup";
 import { writerGitPaths } from "../git/private-git";
-import type { WithServices } from "./types";
-type Services = {
-  gitPaths: ReturnType<typeof writerGitPaths>;
-  diffCleanup: DiffCleanup;
-  diffReads: Set<Promise<void>>;
-};
-export const diff: WithServices<Services> = {
+import type { WithServices } from "../store/store";
+
+declare module "../store/store" {
+  interface StoreServices {
+    gitPaths: ReturnType<typeof writerGitPaths>;
+    diffCleanup: DiffCleanup;
+    diffReads: Set<Promise<void>>;
+  }
+}
+export const diff: WithServices<"gitPaths" | "diffCleanup" | "diffReads"> = {
   schema: {
     order: 40,
     run(db) {

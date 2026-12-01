@@ -11,12 +11,9 @@ import {
   type InstanceLoginResult,
   type LoginInteraction,
 } from "@kraka/protocol";
-import type {
-  AuthenticationResult,
-  CredentialBinding,
-  ExecutorRegistration,
-  LoginFlow,
-} from "./executor-records";
+import type { ExecutorRegistration } from "./executor-records";
+import type { CredentialBinding } from "./adapter-types";
+import type { AuthenticationResult, LoginFlow } from "./adapter-services";
 
 const recordSchema = v.strictObject({
   flowId: CommandIdSchema,

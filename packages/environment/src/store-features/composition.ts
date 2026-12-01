@@ -1,25 +1,29 @@
 import * as registry from "./registry";
-import type { EnvironmentStore } from "../store/store";
-import type { StoreFeature } from "./types";
-const features = Object.values(registry);
+import type { DirectoryWriter } from "../store/migrations";
+import {
+  openStoreWith,
+  type RecoveryScope,
+  type StoreFeature,
+  type StoreServices,
+} from "../store/store";
 
-function hooks<K extends keyof StoreFeature>(key: K) {
-  const all: readonly StoreFeature[] = features;
-  return all
-    .flatMap((feature) => {
-      const hook = feature[key];
-      return hook ? [hook] : [];
-    })
-    .sort((a, b) => a.order - b.order);
+// The store runs hooks of the same `order` in the order of this list, and this list is in the
+// order of the features' export names, compared by code unit. Renaming a feature can therefore
+// change the order of two hooks that share an `order`. store-open-order.test.ts holds the whole
+// order as it is.
+const features: readonly StoreFeature[] = Object.entries(registry)
+  .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  .map(([, feature]) => feature);
+
+type Registered = (typeof registry)[keyof typeof registry];
+type Created = ReturnType<Extract<Registered, { services: object }>["services"]["create"]>;
+type NamesOf<T> = T extends unknown ? keyof T : never;
+/** Names declared on StoreServices that no registered feature creates. Must be never. */
+type Uncreated = Exclude<keyof StoreServices, NamesOf<Created>>;
+const everyServiceIsCreated: [Uncreated] extends [never] ? true : Uncreated = true;
+void everyServiceIsCreated;
+
+/** Opens the environment store with every registered feature. */
+export function openStore(writer: DirectoryWriter, recovery?: RecoveryScope) {
+  return openStoreWith(writer, features, recovery);
 }
-export const schema = hooks("schema");
-const services = hooks("services");
-type Part = ReturnType<
-  Extract<(typeof registry)[keyof typeof registry], { services: object }>["services"]["create"]
->;
-type Keys<T> = T extends object ? keyof T : never;
-type Services = { readonly [K in Keys<Part>]: Extract<Part, Record<K, unknown>>[K] };
-export function createServices(store: EnvironmentStore): Services {
-  return Object.assign({}, ...services.map((hook) => hook.create(store)));
-}
-export const initializers = hooks("initialize");

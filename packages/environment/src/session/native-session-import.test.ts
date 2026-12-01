@@ -15,7 +15,8 @@ import {
 import type { NativeDiscoveredMessage, NativeDiscoveryPage } from "../executor/adapter-services";
 import type { LocalActor } from "../store/command-receipts";
 import { registerProject } from "../project/project-register-command";
-import { openStore, type EnvironmentStore } from "../store/store";
+import { type EnvironmentStore } from "../store/store";
+import { openStore } from "../store-features/composition";
 import {
   NativeSessionImports,
   nativeSourceKey,

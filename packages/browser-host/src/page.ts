@@ -25,7 +25,7 @@ import {
   readBrowserCatalog,
 } from "./storage";
 import { browserSocketFactory } from "./control-socket";
-import { openBrowserSession } from "./platform";
+import { openBrowserSession } from "./session";
 
 import { browserInputs, openBrowserThread } from "./thread";
 import { openBrowserTerminal } from "./terminal";

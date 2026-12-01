@@ -44,6 +44,7 @@ import {
   type PairingState,
   type PairingStore,
   type TrustedHostPairing,
+  type UpgradeInput,
 } from "./pairing";
 
 type Principal = v.InferOutput<typeof DevicePrincipalSchema>;
@@ -52,12 +53,6 @@ type Target = AuthorizationTarget;
 type Change = v.InferOutput<typeof AccessChangeSchema>;
 type GrantActor = Extract<PermissionGrant["grantedBy"], { kind: "device" }>;
 type HostInput = Parameters<TrustedHostPairing["confirm"]>[0];
-export type UpgradeInput = {
-  environmentId: EnvironmentIdentity["id"];
-  deviceId: DeviceId;
-  keyId: DeviceKeyId;
-  commandId: CommandId;
-};
 type Decision = (detail: {
   operation: "bootstrap" | "recover" | "environment.upgrade";
   environment: EnvironmentIdentity;

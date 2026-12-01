@@ -1,6 +1,6 @@
 import { markStartupDetail } from "../store/writer-startup-timing";
 import { executorTables } from "../executor/executor-registry";
-import type { StoreFeature } from "./types";
+import type { StoreFeature } from "../store/store";
 export const executors = {
   initialize: {
     order: 30,

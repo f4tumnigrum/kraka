@@ -7,9 +7,14 @@ import {
   type DeliveryId,
 } from "@kraka/protocol";
 import { transitionContextOperation } from "../session/context-operations";
-import type { EnvironmentStore } from "../store/store";
+import type { EnvironmentStore, WithServices } from "../store/store";
 import type { ThreadSessionBinding } from "../executor/executor-records";
-import type { StoreFeature } from "./types";
+
+declare module "../store/store" {
+  interface StoreServices {
+    context: ContextServices;
+  }
+}
 export type ContextEndpoint = {
   binding: ThreadSessionBinding;
   support: CapabilitySupport;
@@ -88,4 +93,4 @@ export const context = {
       }
     },
   },
-} satisfies StoreFeature;
+} satisfies WithServices<"context">;

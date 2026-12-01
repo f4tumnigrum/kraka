@@ -1,11 +1,7 @@
 import * as v from "valibot";
-import { BUSINESS_WEBSOCKET_PATH } from "./routes";
+import { BUSINESS_WEBSOCKET_PATH, type OriginParser } from "./routes";
 import { ConnectionChallengeSchema } from "./handshake";
 
-/** The host supplies its WHATWG URL parser. No DNS lookup participates in origin comparisons. */
-export type OriginParser = new (
-  url: string,
-) => { origin: string; hostname: string; protocol: string };
 export function canonicalHttpOrigin(raw: string, parser: OriginParser): string | null {
   if (
     !/^https?:\/\/(?:\[[0-9a-f:.\d]+\]|[^/\\@?#:%*\s]+)(?::(?!0+(?:\/?$))\d+)?\/?$/i.test(raw) ||

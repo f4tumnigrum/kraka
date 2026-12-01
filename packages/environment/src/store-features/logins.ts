@@ -1,7 +1,13 @@
 import { WriterExecutorRegistry } from "../executor/executor-registry";
 import { InstanceLogins, loginTable } from "../executor/instance-login";
-import type { WithServices } from "./types";
-export const logins: WithServices<{ logins: InstanceLogins }> = {
+import type { WithServices } from "../store/store";
+
+declare module "../store/store" {
+  interface StoreServices {
+    logins: InstanceLogins;
+  }
+}
+export const logins: WithServices<"logins"> = {
   initialize: {
     order: 32,
     run(store) {

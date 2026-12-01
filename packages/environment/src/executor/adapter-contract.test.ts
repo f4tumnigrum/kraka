@@ -1,4 +1,4 @@
-import type { ModelCatalog } from "./executor-records";
+import type { ModelCatalog } from "./adapter-services";
 import { describe, expect, test, expectTypeOf } from "bun:test";
 import {
   ExecutorCapabilitiesSchema,
@@ -16,9 +16,8 @@ import {
   validateSessionFamily,
   matchesAdapterEvent,
   type ProviderAdapter,
-  type AdapterInstance,
-  type ActionPermit,
 } from "./adapter-contract";
+import { type AdapterInstance, type ActionPermit } from "./adapter-types";
 import { type AdapterEventEnvelope } from "./adapter-events";
 import { type InstanceServiceCommand } from "./adapter-services";
 

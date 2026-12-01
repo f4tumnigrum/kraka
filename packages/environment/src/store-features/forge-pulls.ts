@@ -1,7 +1,13 @@
 import { forgeMarkTables, PullReads, readForgeMarkRows } from "../forge/forge-pull-reads";
-import type { WithServices } from "./types";
+import type { WithServices } from "../store/store";
 
-export const forgePulls: WithServices<{ pulls: PullReads }> = {
+declare module "../store/store" {
+  interface StoreServices {
+    pulls: PullReads;
+  }
+}
+
+export const forgePulls: WithServices<"pulls"> = {
   schema: {
     order: 36,
     run(db) {

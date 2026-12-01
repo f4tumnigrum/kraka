@@ -1,7 +1,7 @@
 export { ControlStream } from "./control-stream";
 export { FlowPeer } from "./flow-peer";
 export type { FlowPort, FrameSink } from "./flow-peer";
-export { listWireChange, subscriptionWirePage } from "./list-wire";
+export { listWireChange, subscriptionWirePage } from "./list-wire-writer";
 export {
   ControlContentReceiver,
   RequestUploads,

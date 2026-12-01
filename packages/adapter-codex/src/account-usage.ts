@@ -1,8 +1,8 @@
 import * as v from "valibot";
 import { canonicalJson, type NativeSessionId, type QuotaWindow } from "@kraka/protocol";
+import { nonnegative, optionalField, unixSeconds } from "./native-numbers";
 import { CodexConnection, type Launch } from "./stdio";
 
-const optionalField = v.optional(v.unknown());
 const windowSchema = v.object({
   usedPercent: optionalField,
   windowDurationMins: optionalField,
@@ -17,13 +17,6 @@ const limitsSchema = v.object({
   rateLimits: groupSchema,
   rateLimitsByLimitId: v.nullish(v.record(v.string(), groupSchema)),
 });
-function nonnegative(value: unknown) {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
-}
-export function unixSeconds(raw: unknown) {
-  const seconds = nonnegative(raw);
-  return seconds === null ? null : nonnegative(seconds * 1000);
-}
 export function quotaWindows(raw: unknown): QuotaWindow[] {
   const { rateLimits, rateLimitsByLimitId } = v.parse(limitsSchema, raw);
   const groups = rateLimitsByLimitId ?? { [rateLimits.limitId ?? "codex"]: rateLimits };
@@ -110,29 +103,4 @@ export async function readSessionFee(rpc: CodexConnection, id: NativeSessionId) 
     if (micros !== null) amounts.push({ amount: micros / 1000000, currency, priceSource });
   }
   return { scope: "session" as const, nativeSessionId: id, amounts };
-}
-const tokens = v.object({
-  inputTokens: optionalField,
-  cachedInputTokens: optionalField,
-  cacheWriteInputTokens: optionalField,
-  outputTokens: optionalField,
-  reasoningOutputTokens: optionalField,
-  totalTokens: optionalField,
-});
-export function normalizedTokens(value: unknown) {
-  const t = v.parse(tokens, value),
-    input = nonnegative(t.inputTokens),
-    cached = nonnegative(t.cachedInputTokens),
-    write = t.cacheWriteInputTokens === undefined ? 0 : nonnegative(t.cacheWriteInputTokens);
-  return {
-    uncachedInput:
-      input !== null && cached !== null && write !== null && cached + write <= input
-        ? input - cached - write
-        : null,
-    cacheRead: cached !== null && (input === null || cached <= input) ? cached : null,
-    cacheWrite: write,
-    output: nonnegative(t.outputTokens),
-    reasoning: nonnegative(t.reasoningOutputTokens),
-    total: nonnegative(t.totalTokens),
-  };
 }

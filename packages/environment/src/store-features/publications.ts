@@ -1,12 +1,16 @@
 import { ForgePullEdits } from "../forge/forge-edits";
 import { forgePublicationTables } from "../forge/forge-publication-store";
 import { ForgePublications } from "../forge/forge-publications";
-import type { WithServices } from "./types";
+import type { WithServices } from "../store/store";
 
-export const publications: WithServices<{
-  publications: ForgePublications;
-  pullEdits: ForgePullEdits;
-}> = {
+declare module "../store/store" {
+  interface StoreServices {
+    publications: ForgePublications;
+    pullEdits: ForgePullEdits;
+  }
+}
+
+export const publications: WithServices<"publications" | "pullEdits"> = {
   // After the rollback feature, which creates the book and step history tables.
   schema: {
     order: 55,

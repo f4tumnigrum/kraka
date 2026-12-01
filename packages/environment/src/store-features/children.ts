@@ -1,7 +1,13 @@
 import { childTables, ChildTransfers } from "../thread/child-transfer-store";
-import type { WithServices } from "./types";
+import type { WithServices } from "../store/store";
 
-export const children: WithServices<{ childTransfers: ChildTransfers }> = {
+declare module "../store/store" {
+  interface StoreServices {
+    childTransfers: ChildTransfers;
+  }
+}
+
+export const children: WithServices<"childTransfers"> = {
   schema: {
     order: 35,
     run(db) {

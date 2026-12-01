@@ -11,6 +11,14 @@ export type {
   PreviewLoadingHost,
   RegisteredDevelopmentService,
 } from "./development-preview";
+export type {
+  PreviewHostEffect,
+  PreviewHostEvent,
+  PreviewHostSample,
+  PreviewOperatingHost,
+  PreviewOperation,
+  PreviewRefusalReason,
+} from "./preview-host";
 export {
   actOnPreview,
   PreviewDispatchRefused,
@@ -19,13 +27,4 @@ export {
   readPreview,
   waitForPreview,
 } from "./preview-operations";
-export type {
-  PreviewActOutcome,
-  PreviewHostEffect,
-  PreviewHostEvent,
-  PreviewHostSample,
-  PreviewOperatingHost,
-  PreviewOperation,
-  PreviewReadOutcome,
-  PreviewRefusalReason,
-} from "./preview-operations";
+export type { PreviewActOutcome, PreviewReadOutcome } from "./preview-operations";

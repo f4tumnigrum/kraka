@@ -1,7 +1,13 @@
 import { ExecutorTools } from "../executor/executor-tools";
-import type { WithServices } from "./types";
+import type { WithServices } from "../store/store";
 
-export const executorTools: WithServices<{ executorTools: ExecutorTools }> = {
+declare module "../store/store" {
+  interface StoreServices {
+    executorTools: ExecutorTools;
+  }
+}
+
+export const executorTools: WithServices<"executorTools"> = {
   schema: {
     order: 35,
     run(db) {
