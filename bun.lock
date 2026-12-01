@@ -14,6 +14,7 @@
         "@kraka/browser-host": "workspace:*",
         "@kraka/cli-client": "workspace:*",
         "@kraka/client-runtime": "workspace:*",
+        "@kraka/daemon": "workspace:*",
         "@kraka/desktop": "workspace:*",
         "@kraka/environment": "workspace:*",
         "@kraka/protocol": "workspace:*",
