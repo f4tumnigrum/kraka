@@ -39,7 +39,7 @@ import { commitMove, moveExecutorCheckout, moveProgress, unsettledMoves } from "
 import { applyWorktreeEvent } from "./worktree-prepare";
 import { readManaged, saveManaged } from "./worktree-storage";
 import { openWriter } from "../store/writer";
-import { removeFixtureState } from "../../../../tools/fixtures/replay-process";
+import { removeFixtureState } from "../../../../tools/fixtures/shared/replay-process";
 
 function git(cwd: string, ...args: string[]) {
   const run = Bun.spawnSync(["git", "-C", cwd, ...args], { stdout: "pipe", stderr: "pipe" });

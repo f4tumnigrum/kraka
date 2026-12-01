@@ -8,13 +8,13 @@ import {
   rid,
   input,
   command,
-} from "../../../../tools/fixtures/transition-store";
+} from "../../testing/transition-store";
 import {
   fixtureTransitionHost,
   peerState,
   proposal,
   type PeerCall,
-} from "../../../../tools/fixtures/transition-host";
+} from "../../testing/transition-host";
 import { SessionBindings } from "./session-binding";
 import { clearThreadSession } from "./session-clear";
 import { previewSessionTransition } from "./session-preview";

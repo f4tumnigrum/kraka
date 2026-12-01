@@ -1,10 +1,10 @@
 // Live cases 4; required groups ["1.", "2.", "3.", "4."]
 import { expect, test } from "bun:test";
 import type { ThreadId } from "@kraka/protocol";
-import { accepted } from "../fixtures/first-send";
-import { runForceCase, type ForceCase } from "../fixtures/force-stop";
-import { settled } from "../fixtures/settled";
-import { dispatchObservationMs } from "../fixtures/observation";
+import { accepted } from "../fixtures/common/first-send";
+import { runForceCase, type ForceCase } from "../fixtures/executor/force-stop";
+import { settled } from "../fixtures/shared/settled";
+import { dispatchObservationMs } from "../fixtures/common/observation";
 
 type Client = ForceCase["client"];
 type Started = Awaited<ReturnType<ForceCase["start"]>>;

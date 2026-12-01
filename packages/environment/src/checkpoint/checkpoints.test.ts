@@ -1,4 +1,4 @@
-import { git, seedGit } from "../../../../tools/fixtures/seed-git";
+import { git, seedGit } from "../../../../tools/fixtures/shared/seed-git";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { Database } from "bun:sqlite";
 import { writerGitPaths } from "../git/private-git";
@@ -51,8 +51,8 @@ import {
   type CaptureState,
   type RollbackEvent,
 } from "./checkpoints";
-import { removeFixtureState } from "../../../../tools/fixtures/replay-process";
-import { settled } from "../../../../tools/fixtures/settled";
+import { removeFixtureState } from "../../../../tools/fixtures/shared/replay-process";
+import { settled } from "../../../../tools/fixtures/shared/settled";
 const key = {
   id: v.parse(CaptureIdSchema, "first capture"),
   attemptId: v.parse(AttemptIdSchema, "first attempt"),

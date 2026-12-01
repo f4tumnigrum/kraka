@@ -1,9 +1,9 @@
 // Live cases 6; required groups ["1.", "2.", "3.", "4.", "5.", "6."]
 import { expect, test } from "bun:test";
-import { withSessionDaemon } from "../fixtures/session-transition-daemon";
-import { original, tid, rid, input } from "../fixtures/transition-store";
-import { proposal } from "../fixtures/transition-host";
-import { accepted } from "../fixtures/first-send";
+import { withSessionDaemon } from "../fixtures/session/session-transition-daemon";
+import { original, tid, rid, input } from "../../packages/environment/testing/transition-store";
+import { proposal } from "../../packages/environment/testing/transition-host";
+import { accepted } from "../fixtures/common/first-send";
 import {
   SessionBindings,
   HandoffDeliveries,

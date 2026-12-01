@@ -27,7 +27,7 @@ import { planSession } from "./session-preview";
 import { orderRows, visibleThreadRows } from "../thread/thread-pass";
 import { readImportedSessionSource } from "./session-source";
 import { openWriter } from "../store/writer";
-import { settled } from "../../../../tools/fixtures/settled";
+import { settled } from "../../../../tools/fixtures/shared/settled";
 
 const instanceId = v.parse(ExecutorInstanceIdSchema, "codex-main");
 const command = (id: string) => v.parse(CommandIdSchema, id);

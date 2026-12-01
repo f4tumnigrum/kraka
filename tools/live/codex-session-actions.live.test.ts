@@ -9,12 +9,12 @@ import {
   nativeHistory,
   sessionDevice,
   shareInstance,
-} from "../fixtures/codex-session-actions";
-import { accepted } from "../fixtures/first-send";
-import { commandId } from "../fixtures/paired-project";
-import { readPart, settled } from "../fixtures/rollback";
-import { address, finished, patchCase } from "../fixtures/round-patch";
-import { dispatchObservationMs } from "../fixtures/observation";
+} from "../fixtures/codex/codex-session-actions";
+import { accepted } from "../fixtures/common/first-send";
+import { commandId } from "../fixtures/common/paired-project";
+import { readPart, settled } from "../fixtures/worktree/rollback";
+import { address, finished, patchCase } from "../fixtures/worktree/round-patch";
+import { dispatchObservationMs } from "../fixtures/common/observation";
 
 const text = (value: string) => ({ text: value, attachments: [], references: [] });
 

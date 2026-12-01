@@ -1,14 +1,19 @@
 // Live cases 6; required groups []
-import { finishedCapture } from "../fixtures/first-send-client";
+import { finishedCapture } from "../fixtures/common/first-send-client";
 import { test, expect } from "bun:test";
 import { Database } from "bun:sqlite";
 import { CommandIdSchema, GitObjectIdSchema } from "@kraka/protocol";
 import * as v from "valibot";
 import { join } from "node:path";
 import { rmSync, existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { accepted, waitFile, productRoot, startFirstSendFixture } from "../fixtures/first-send";
-import { codexFixture } from "../fixtures/codex-turn";
-import { withState } from "../fixtures/replay-process";
+import {
+  accepted,
+  waitFile,
+  productRoot,
+  startFirstSendFixture,
+} from "../fixtures/common/first-send";
+import { codexFixture } from "../fixtures/codex/codex-turn";
+import { withState } from "../fixtures/shared/replay-process";
 import {
   isolatedFixture,
   idle,
@@ -16,8 +21,8 @@ import {
   readClaim,
   setupPolicy,
   cli,
-} from "../fixtures/isolated-start";
-import { seedGit, git } from "../fixtures/seed-git";
+} from "../fixtures/worktree/isolated-start";
+import { seedGit, git } from "../fixtures/shared/seed-git";
 import {
   openReceiptReader,
   transitionWorktree,

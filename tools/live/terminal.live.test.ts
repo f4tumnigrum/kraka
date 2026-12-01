@@ -4,13 +4,13 @@ import { expect, test, beforeAll, afterAll } from "bun:test";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { mkdtemp, rm, realpath, writeFile } from "node:fs/promises";
-import { captureManifest } from "../fixtures/terminal-manifest";
-import { git, terminalBuild, terminalSite, verifyGone } from "../fixtures/terminal-live";
-import { accepted } from "../fixtures/first-send";
-import { Journal } from "../fixtures/journal";
+import { captureManifest } from "../fixtures/terminal/terminal-manifest";
+import { git, terminalBuild, terminalSite, verifyGone } from "../fixtures/terminal/terminal-live";
+import { accepted } from "../fixtures/common/first-send";
+import { Journal } from "../fixtures/shared/journal";
 import type { TerminalSession } from "@kraka/protocol";
 import type { TerminalUpdate } from "@kraka/client-runtime";
-import { exactGap } from "../fixtures/terminal-gap";
+import { exactGap } from "../fixtures/terminal/terminal-gap";
 let root: string, bin: string, origin: string;
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), "kraka-s27-"));

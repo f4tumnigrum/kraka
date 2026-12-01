@@ -18,9 +18,13 @@ import {
   type ForgeReviewWrite,
   type RequestResult,
 } from "@kraka/protocol";
-import { blobId, pullPeer, scriptedObjects } from "../../../../tools/fixtures/forge-pull-peer";
-import { reviewAccounts, reviewPeer } from "../../../../tools/fixtures/forge-review-peer";
-import { removeFixtureState } from "../../../../tools/fixtures/replay-process";
+import {
+  blobId,
+  pullPeer,
+  scriptedObjects,
+} from "../../../../tools/fixtures/shared/forge-pull-peer";
+import { reviewAccounts, reviewPeer } from "../../../../tools/fixtures/shared/forge-review-peer";
+import { removeFixtureState } from "../../../../tools/fixtures/shared/replay-process";
 import { acceptFirstInput, registerProject } from "../thread/first-send";
 import { openStore } from "../store/store";
 import { ForgeReviews } from "./forge-review";

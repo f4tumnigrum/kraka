@@ -13,7 +13,7 @@ import {
   validateBranchRef,
 } from "./branch-operations";
 import { privateHooks } from "./private-git";
-import { removeFixtureState } from "../../../../tools/fixtures/replay-process";
+import { removeFixtureState } from "../../../../tools/fixtures/shared/replay-process";
 
 function git(directory: string, ...args: string[]) {
   const result = Bun.spawnSync(["git", "-C", directory, ...args], {

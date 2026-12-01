@@ -3,12 +3,12 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { accepted } from "../fixtures/first-send";
-import { hostRelease } from "../fixtures/installed";
-import { buildPiPeer } from "../fixtures/pi-rpc";
-import { commandId } from "../fixtures/paired-project";
-import { withQueueDaemon } from "../fixtures/queue-release";
-import { removeFixtureState } from "../fixtures/replay-process";
+import { accepted } from "../fixtures/common/first-send";
+import { hostRelease } from "../fixtures/common/installed";
+import { buildPiPeer } from "../../packages/adapter-pi/testing/pi-rpc";
+import { commandId } from "../fixtures/common/paired-project";
+import { withQueueDaemon } from "../fixtures/thread/queue-release";
+import { removeFixtureState } from "../fixtures/shared/replay-process";
 
 let dir: string, peer: string, archive: Awaited<ReturnType<typeof hostRelease>>;
 beforeAll(async () => {

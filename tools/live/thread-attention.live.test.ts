@@ -11,11 +11,11 @@ import {
   returnsForInput,
   type ListReading,
 } from "@kraka/client-runtime";
-import { threadFixture, turnRows } from "../fixtures/thread-resume";
-import { choices, todoFor } from "../fixtures/todo";
-import { browserProfiles, type AttentionFixture } from "../fixtures/attention-browser";
-import { within } from "../fixtures/replay-process";
-import { settled } from "../fixtures/settled";
+import { threadFixture, turnRows } from "../fixtures/common/thread-resume";
+import { choices, todoFor } from "../fixtures/thread/todo";
+import { browserProfiles, type AttentionFixture } from "../fixtures/browser/attention-browser";
+import { within } from "../fixtures/shared/replay-process";
+import { settled } from "../fixtures/shared/settled";
 
 async function cli(f: AttentionFixture): Promise<ListReading> {
   const child = Bun.spawn(

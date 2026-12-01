@@ -17,7 +17,7 @@ import {
   nativeItem,
   openOpenCodeSite,
   type OpenCodeSite,
-} from "../../../tools/fixtures/opencode-adapter-site";
+} from "../testing/opencode-adapter-site";
 import { classifyFailure } from "./translate";
 
 let site: OpenCodeSite | undefined;

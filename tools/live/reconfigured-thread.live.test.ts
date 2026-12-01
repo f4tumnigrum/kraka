@@ -1,8 +1,8 @@
 // Live cases 1; required groups ["1."]
 // Live shell bash
 import { expect, test } from "bun:test";
-import { runCodexCase } from "../fixtures/codex-resume";
-import { accepted } from "../fixtures/first-send";
+import { runCodexCase } from "../fixtures/codex/codex-resume";
+import { accepted } from "../fixtures/common/first-send";
 
 test(
   "1. a Codex thread continues on its native session after the instance is reconfigured",

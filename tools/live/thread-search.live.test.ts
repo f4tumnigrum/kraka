@@ -20,17 +20,17 @@ import {
   type ThreadPullLink,
 } from "@kraka/protocol";
 import { SearchProgress, formatSearchLocator } from "@kraka/client-runtime";
-import { accepted } from "../fixtures/first-send";
-import { command, publicationScenario, settled } from "../fixtures/forge-publication";
-import { hostRelease } from "../fixtures/installed";
-import { removeFixtureState } from "../fixtures/replay-process";
-import { threadFixture } from "../fixtures/thread-resume";
+import { accepted } from "../fixtures/common/first-send";
+import { command, publicationScenario, settled } from "../fixtures/forge/forge-publication";
+import { hostRelease } from "../fixtures/common/installed";
+import { removeFixtureState } from "../fixtures/shared/replay-process";
+import { threadFixture } from "../fixtures/common/thread-resume";
 import type {
   CompletedSearchPage,
   IndexCoverage,
   SearchControl,
-} from "../fixtures/thread-search-controls";
-import { installArtifact } from "../package-release";
+} from "../fixtures/common/thread-search-controls";
+import { installArtifact } from "../release/package-release";
 
 let installedCliDirectory: string;
 let installedCli: string;
@@ -308,7 +308,7 @@ test("1. Search metadata and confirmed links (J-6.3)", async () => {
       expect(f.pullThreads(gadget.pull)).toHaveLength(1);
       await Promise.all([owner.close(), mobile.close()]);
     },
-    { writer: join(import.meta.dir, "../fixtures/thread-search-writer.ts") },
+    { writer: join(import.meta.dir, "../fixtures/thread/thread-search-writer.ts") },
   );
 }, 480000);
 

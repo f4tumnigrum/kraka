@@ -18,10 +18,10 @@ import {
   buildAcpPeer,
   openAcpSessionActions,
   type AcpSessionActions,
-} from "../fixtures/acp-session-actions";
-import { authenticationMarker, manualCompact, type AcpProfile } from "../fixtures/acp-profiles";
-import { commandId } from "../fixtures/paired-project";
-import { removeFixtureState } from "../fixtures/replay-process";
+} from "../fixtures/acp/acp-session-actions";
+import { authenticationMarker, manualCompact, type AcpProfile } from "../fixtures/acp/acp-profiles";
+import { commandId } from "../fixtures/common/paired-project";
+import { removeFixtureState } from "../fixtures/shared/replay-process";
 
 let root: string, peer: string;
 beforeAll(async () => {

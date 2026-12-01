@@ -29,7 +29,7 @@ import {
   translateCompactionFrame,
   type CodexTurnState,
 } from "./translate";
-import { settled } from "../../../tools/fixtures/settled";
+import { settled } from "../../../tools/fixtures/shared/settled";
 
 const id = (text: string) => v.parse(NativeRootTurnIdSchema, text);
 const session = v.parse(NativeSessionIdSchema, "thread-source"),

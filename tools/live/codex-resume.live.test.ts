@@ -1,11 +1,11 @@
 // Live cases 4; required groups ["1.", "2.", "3.", "4."]
 // Live shell bash
-import { finishedCapture } from "../fixtures/first-send-client";
+import { finishedCapture } from "../fixtures/common/first-send-client";
 import { test, expect } from "bun:test";
 import { readRound, openReceiptReader } from "@kraka/environment";
-import { runCodexCase as run } from "../fixtures/codex-resume";
-import { accepted } from "../fixtures/first-send";
-import { dispatchObservationMs } from "../fixtures/observation";
+import { runCodexCase as run } from "../fixtures/codex/codex-resume";
+import { accepted } from "../fixtures/common/first-send";
+import { dispatchObservationMs } from "../fixtures/common/observation";
 const decide = (choiceKey: string) => ({
   kind: "approval",
   choiceKey,

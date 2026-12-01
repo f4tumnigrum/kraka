@@ -13,15 +13,15 @@ import {
   type SignedRequest,
   type SyncCursor,
 } from "@kraka/protocol";
-import { begin, flowFixture, Gate, slow, type Remote } from "../fixtures/flow-socket";
-import { parseScenario } from "../fixtures/scenario";
-import { fixtureSession } from "../fixtures/flow-session";
+import { begin, flowFixture, Gate, slow, type Remote } from "../fixtures/route/flow-socket";
+import { parseScenario } from "../fixtures/replay/scenario";
+import { fixtureSession } from "../fixtures/shared/flow-session";
 import { SubscriptionSession } from "@kraka/client-runtime";
 import { utf8 } from "@kraka/daemon/testing";
-import { terminate, within, withState } from "../fixtures/replay-process";
-import { entry } from "../fixtures/replay-launch";
-import { transfer } from "../stream-flow-bench";
-import { rejection } from "../fixtures/settled";
+import { terminate, within, withState } from "../fixtures/shared/replay-process";
+import { entry } from "../fixtures/replay/replay-launch";
+import { transfer } from "../perf/stream-flow-bench";
+import { rejection } from "../fixtures/shared/settled";
 
 const root = join(import.meta.dir, "../..");
 test("the business client distinguishes expired, unknown and revoked keys", () => {

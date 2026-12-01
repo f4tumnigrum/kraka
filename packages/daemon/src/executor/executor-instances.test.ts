@@ -18,7 +18,7 @@ import {
   PrincipalIdSchema,
   StoredRegistrationSchema,
 } from "@kraka/protocol";
-import { removeFixtureState } from "../../../../tools/fixtures/replay-process";
+import { removeFixtureState } from "../../../../tools/fixtures/shared/replay-process";
 import { ExecutorInstances } from "./executor-instances";
 
 const instanceId = v.parse(ExecutorInstanceIdSchema, "shared");

@@ -30,19 +30,19 @@ import type { WorkspaceFileEvent } from "@kraka/environment";
 import type { WorkspaceReply } from "@kraka/client-runtime";
 import { openAccessHost } from "@kraka/daemon/testing";
 import { hostEditorFile } from "@kraka/daemon/testing";
-import { launchBrowser } from "../fixtures/browser-selection";
+import { launchBrowser } from "../fixtures/shared/browser-selection";
 import {
   accepted,
   configureLocalOwner,
   productRoot,
   startFirstSendFixture,
-} from "../fixtures/first-send";
-import { readClaim } from "../fixtures/isolated-start";
-import { git, seedGit } from "../fixtures/seed-git";
-import { withState, within } from "../fixtures/replay-process";
-import { Journal } from "../fixtures/journal";
-import type { BrowserFiles, FixtureCredentials } from "../fixtures/workspace-files-browser";
-import { settled } from "../fixtures/settled";
+} from "../fixtures/common/first-send";
+import { readClaim } from "../fixtures/worktree/isolated-start";
+import { git, seedGit } from "../fixtures/shared/seed-git";
+import { withState, within } from "../fixtures/shared/replay-process";
+import { Journal } from "../fixtures/shared/journal";
+import type { BrowserFiles, FixtureCredentials } from "../fixtures/project/workspace-files-browser";
+import { settled } from "../fixtures/shared/settled";
 
 /** Every wait names what it waits for and outlasts a slow runner's process start. */
 const observationMs = 30_000;
@@ -126,7 +126,7 @@ async function prepare(dir: string) {
     await configureLocalOwner(state);
     stage = "bundling the browser client into the state directory";
     const build = await Bun.build({
-      entrypoints: [join(productRoot, "tools/fixtures/workspace-files-browser.ts")],
+      entrypoints: [join(productRoot, "tools/fixtures/project/workspace-files-browser.ts")],
       format: "iife",
       target: "browser",
       outdir: state,
@@ -162,7 +162,7 @@ async function prepare(dir: string) {
       JSON.stringify({
         command: [
           process.execPath,
-          join(productRoot, "tools/fixtures/workspace-editor.ts"),
+          join(productRoot, "tools/fixtures/project/workspace-editor.ts"),
           "--ledger",
           ledger,
           "--signal",
@@ -477,7 +477,7 @@ test(
       const writer = Bun.spawn(
         [
           process.execPath,
-          join(productRoot, "tools/fixtures/workspace-file-writer.ts"),
+          join(productRoot, "tools/fixtures/project/workspace-file-writer.ts"),
           "large.txt",
           String(total),
           "TRUE-END",

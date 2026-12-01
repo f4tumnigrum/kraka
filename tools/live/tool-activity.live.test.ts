@@ -7,16 +7,21 @@ import { decodeFrame, ThreadIdSchema, type SyncCursor } from "@kraka/protocol";
 import { SqliteThreadCache } from "@kraka/cli-client";
 import { cachedHistory, installHistoryPage, scopeKey } from "@kraka/client-runtime";
 import { utf8 } from "@kraka/daemon/testing";
-import { accepted, productRoot } from "../fixtures/first-send";
-import { codexFixture } from "../fixtures/codex-turn";
-import { connectReplica, threadFixture, turnRows } from "../fixtures/thread-resume";
-import { startPairedProject, commandId } from "../fixtures/paired-project";
-import { Journal } from "../fixtures/journal";
-import { withState, within } from "../fixtures/replay-process";
-import { fixture } from "../fixtures/replay-launch";
-import { installedTool, expand, toolFact, type ActivityClient } from "../fixtures/tool-activity";
-import { settled } from "../fixtures/settled";
-import { dispatchObservationMs } from "../fixtures/observation";
+import { accepted, productRoot } from "../fixtures/common/first-send";
+import { codexFixture } from "../fixtures/codex/codex-turn";
+import { connectReplica, threadFixture, turnRows } from "../fixtures/common/thread-resume";
+import { startPairedProject, commandId } from "../fixtures/common/paired-project";
+import { Journal } from "../fixtures/shared/journal";
+import { withState, within } from "../fixtures/shared/replay-process";
+import { fixture } from "../fixtures/replay/replay-launch";
+import {
+  installedTool,
+  expand,
+  toolFact,
+  type ActivityClient,
+} from "../fixtures/thread/tool-activity";
+import { settled } from "../fixtures/shared/settled";
+import { dispatchObservationMs } from "../fixtures/common/observation";
 
 test(
   "1. Live output while the recorded parent is running",

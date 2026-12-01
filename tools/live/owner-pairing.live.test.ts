@@ -22,7 +22,7 @@ import {
 } from "@kraka/protocol";
 import { verifyP256 } from "@kraka/protocol/web-crypto";
 import { pairingDisplay, pairingConnection, openDeviceCredentials } from "@kraka/cli-client";
-import { withState, within, removeFixtureState } from "../fixtures/replay-process";
+import { withState, within, removeFixtureState } from "../fixtures/shared/replay-process";
 import {
   startPairedProject,
   commandId,
@@ -31,8 +31,8 @@ import {
   approve,
   beginApplication,
   type Client,
-} from "../fixtures/paired-project";
-export { startPairedProject } from "../fixtures/paired-project";
+} from "../fixtures/common/paired-project";
+export { startPairedProject } from "../fixtures/common/paired-project";
 function testProject(stateDir: string, requests: PermissionItem[][] = []) {
   const lifetime = new AbortController();
   onTestFinished(() => lifetime.abort());

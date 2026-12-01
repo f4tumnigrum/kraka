@@ -12,9 +12,9 @@ import {
   type ThreadId,
   type WorkflowActivityResult,
 } from "@kraka/protocol";
-import { buildClaudePeer, openClaudeWorkflow } from "../fixtures/claude-workflow-daemon";
-import { claudeWorkflowIds as ids } from "../fixtures/claude-workflow-peer";
-import { removeFixtureState } from "../fixtures/replay-process";
+import { buildClaudePeer, openClaudeWorkflow } from "../fixtures/claude/claude-workflow-daemon";
+import { claudeWorkflowIds as ids } from "../../packages/adapter-claude-code/testing/claude-workflow-peer";
+import { removeFixtureState } from "../fixtures/shared/replay-process";
 
 let root: string, peer: string;
 beforeAll(async () => {

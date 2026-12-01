@@ -67,7 +67,7 @@ If the PR base fails to install, lacks a workload, or differs in scope, CI recor
 
 The PR job alternates the two revisions after each fresh/reused launch pair, idle PID, verified restart or recovery, rename round, and complete transfer. Each role owns its own state. The switch happens after timing ends. The dependency closure and whole test suite each produce one observation per revision, so each runs once on the base followed by once on the candidate. `budget-sampling.jsonl` records the order.
 
-Open the macOS job's `daemon-budget-reports` artifact for the raw reports and `budget-comparison.jsonl`. Each matched threshold lists its unit, base and candidate values, signed difference, tolerance, and decision. To replay the PR decision locally, run `bun tools/perf-compare.ts budget-baseline.jsonl budget-candidate.jsonl`.
+Open the macOS job's `daemon-budget-reports` artifact for the raw reports and `budget-comparison.jsonl`. Each matched threshold lists its unit, base and candidate values, signed difference, tolerance, and decision. To replay the PR decision locally, run `bun tools/perf/perf-compare.ts budget-baseline.jsonl budget-candidate.jsonl`.
 
 ## Protocol reference
 
@@ -81,7 +81,7 @@ Generated files live in `docs/generated/protocol/`. Regenerate them after changi
 
 ### Install and start the foreground daemon
 
-Build the host archive with Bun 1.4.5 using `bun tools/package-release.ts --host --out .build/release`. The archive contains one program. Its adjacent JSON manifest records the target, compressed and executable sizes and both SHA-256 digests. To install a verified archive, run `bun tools/package-release.ts --install ARCHIVE --prefix DIR` from this checkout. Add the directory containing the printed executable to PATH. The installed program needs Git and runs independently of Bun and the checkout.
+Build the host archive with Bun 1.4.5 using `bun tools/release/package-release.ts --host --out .build/release`. The archive contains one program. Its adjacent JSON manifest records the target, compressed and executable sizes and both SHA-256 digests. To install a verified archive, run `bun tools/release/package-release.ts --install ARCHIVE --prefix DIR` from this checkout. Add the directory containing the printed executable to PATH. The installed program needs Git and runs independently of Bun and the checkout.
 
 From the working directory you want to register, run `kraka start --state-dir DIR --print-pairing`. The launching terminal receives the live instance record followed by a one-use URL. Keep this output private. Use `--open-browser` to open the URL once in the system browser. On first use, verify the local CLI key in the terminal and enter the displayed `register CODE` command. For a launcher using pipes, first confirm that same CLI key from a local terminal with `kraka access confirm --state-dir DIR --device DEVICE --key KEY --public-key PUBLIC_KEY`, using the identifiers in the owner confirmation record. On the new device, confirm the host identity and submit its pairing request. Compare its six-digit code with the pending request in the terminal, then enter `approve REQUEST_ID CODE`.
 

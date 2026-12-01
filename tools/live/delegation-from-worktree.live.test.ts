@@ -1,9 +1,9 @@
 // Live cases 1; required groups ["1."]
 import { expect, test } from "bun:test";
 import { readRound, readThread } from "@kraka/environment";
-import { accepted } from "../fixtures/first-send";
-import { id, toolScenario } from "../fixtures/executor-tools-scenario";
-import { sealObservationMs } from "../fixtures/observation";
+import { accepted } from "../fixtures/common/first-send";
+import { id, toolScenario } from "../fixtures/executor/executor-tools-scenario";
+import { sealObservationMs } from "../fixtures/common/observation";
 
 test(
   "1. A parent in its own worktree delegates on an instance never probed in the project directory",

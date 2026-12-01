@@ -29,12 +29,12 @@ import { openStore, readRound, readThread } from "../store/store";
 import { acceptFirstInput, registerProject } from "../thread/first-send";
 import { classifyStarterFiles, cloneProgress, type ProjectCreationPoint } from "./projects";
 import { releaseScratch, restoreScratch } from "./project-registration";
-import { removeFixtureState, within } from "../../../../tools/fixtures/replay-process";
-import { Journal } from "../../../../tools/fixtures/journal";
-import { startRelayController } from "../../../../tools/fixtures/upload-pack-relay";
+import { removeFixtureState, within } from "../../../../tools/fixtures/shared/replay-process";
+import { Journal } from "../../../../tools/fixtures/shared/journal";
+import { startRelayController } from "../../../../tools/fixtures/shared/upload-pack-relay";
 
-const fixtures = resolve(import.meta.dir, "../../../../tools/fixtures");
-const helper = [process.execPath, join(fixtures, "project-clone-entry.ts")];
+const testing = resolve(import.meta.dir, "../../testing");
+const helper = [process.execPath, join(testing, "project-clone-entry.ts")];
 const id = () => v.parse(CommandIdSchema, crypto.randomUUID());
 function git(directory: string, ...args: string[]) {
   const result = Bun.spawnSync(["git", "-C", directory, ...args], {
@@ -479,7 +479,7 @@ async function crash(
   const owner = Bun.spawn(
     [
       process.execPath,
-      join(fixtures, "project-clone-crash.ts"),
+      join(testing, "project-clone-crash.ts"),
       JSON.stringify({
         ...options,
         operationId,

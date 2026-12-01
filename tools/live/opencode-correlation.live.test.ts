@@ -4,8 +4,8 @@ import { beforeAll, afterAll, test, expect } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { hostRelease, disposableRelease } from "../fixtures/installed";
-import { openOpenCodeFixture } from "../fixtures/opencode-live";
+import { hostRelease, disposableRelease } from "../fixtures/common/installed";
+import { openOpenCodeFixture } from "../fixtures/opencode/opencode-live";
 
 type Fixture = Awaited<ReturnType<typeof openOpenCodeFixture>>;
 let root: string, peer: string, archive: Awaited<ReturnType<typeof hostRelease>>;
@@ -19,7 +19,7 @@ beforeAll(async () => {
       process.execPath,
       "build",
       "--compile",
-      join(import.meta.dir, "../fixtures/opencode-peer.ts"),
+      join(import.meta.dir, "../../packages/adapter-opencode/testing/opencode-peer.ts"),
       "--outfile",
       peer,
     ],

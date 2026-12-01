@@ -5,10 +5,10 @@ import { dirname, join } from "node:path";
 import * as v from "valibot";
 import { CommandIdSchema, WorkspaceTargetSchema, type GitStatus } from "@kraka/protocol";
 import { readThread } from "@kraka/environment";
-import { accepted } from "../fixtures/first-send";
-import { fixtureGit, id, toolScenario } from "../fixtures/executor-tools-scenario";
-import { Journal } from "../fixtures/journal";
-import type { ToolScenario } from "../fixtures/executor-tools-scenario";
+import { accepted } from "../fixtures/common/first-send";
+import { fixtureGit, id, toolScenario } from "../fixtures/executor/executor-tools-scenario";
+import { Journal } from "../fixtures/shared/journal";
+import type { ToolScenario } from "../fixtures/executor/executor-tools-scenario";
 import type { GitStatusUpdate } from "@kraka/client-runtime";
 
 function git(directory: string, ...args: string[]) {

@@ -17,7 +17,7 @@ import { openStore, readMessage, readReceipt, readThread } from "../store/store"
 import { acceptFirstInput, registerProject } from "./first-send";
 import { applyInputCommand } from "./input-command";
 import { ownerForUpload } from "./attachments";
-import { removeFixtureState } from "../../../../tools/fixtures/replay-process";
+import { removeFixtureState } from "../../../../tools/fixtures/shared/replay-process";
 
 const signed = {
   kind: "signedRequest",

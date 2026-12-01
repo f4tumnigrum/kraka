@@ -16,9 +16,9 @@ import {
   delivery,
   instance,
   permit,
-} from "../../../tools/fixtures/claude-adapter-site";
-import { removeFixtureState } from "../../../tools/fixtures/replay-process";
-import { settled } from "../../../tools/fixtures/settled";
+} from "../testing/claude-adapter-site";
+import { removeFixtureState } from "../../../tools/fixtures/shared/replay-process";
+import { settled } from "../../../tools/fixtures/shared/settled";
 
 let dir: string, executable: string;
 beforeAll(async () => {

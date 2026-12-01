@@ -12,7 +12,7 @@ import {
   RoundIdSchema,
   ThreadIdSchema,
 } from "@kraka/protocol";
-import { removeFixtureState } from "../../../../tools/fixtures/replay-process";
+import { removeFixtureState } from "../../../../tools/fixtures/shared/replay-process";
 import type { AdapterCallResult } from "../executor/adapter-contract";
 import type { LocalActor } from "../store/command-receipts";
 import { openStore } from "../store/store";

@@ -15,15 +15,15 @@ import {
   type ThreadId,
   type ThreadPageQuery,
 } from "@kraka/protocol";
-import { threadFixture } from "../fixtures/thread-resume";
-import { accepted } from "../fixtures/first-send";
-import type { connectReplica } from "../fixtures/thread-resume";
-import type { startFirstSendFixture } from "../fixtures/first-send";
-import type { startPairedProject } from "../fixtures/paired-project";
-import { commandId } from "../fixtures/paired-project";
-import { message as seedMessage, round as seedRound } from "../fixtures/todo";
-import { hostRelease } from "../fixtures/installed";
-import { installArtifact } from "../package-release";
+import { threadFixture } from "../fixtures/common/thread-resume";
+import { accepted } from "../fixtures/common/first-send";
+import type { connectReplica } from "../fixtures/common/thread-resume";
+import type { startFirstSendFixture } from "../fixtures/common/first-send";
+import type { startPairedProject } from "../fixtures/common/paired-project";
+import { commandId } from "../fixtures/common/paired-project";
+import { message as seedMessage, round as seedRound } from "../fixtures/thread/todo";
+import { hostRelease } from "../fixtures/common/installed";
+import { installArtifact } from "../release/package-release";
 import {
   formatThreadLink,
   parseThreadLink,
@@ -31,7 +31,7 @@ import {
   type ThreadCache,
   type ThreadReplica,
 } from "@kraka/client-runtime";
-import { removeFixtureState } from "../fixtures/replay-process";
+import { removeFixtureState } from "../fixtures/shared/replay-process";
 
 type Fixture = {
   f: Awaited<ReturnType<typeof startFirstSendFixture>>;

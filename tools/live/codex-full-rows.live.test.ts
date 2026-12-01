@@ -4,10 +4,10 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import * as v from "valibot";
 import { AttachmentIdSchema, EXECUTOR_TOOL_METHODS } from "@kraka/protocol";
-import { fullActions } from "../fixtures/codex-adapter-site";
-import { sessionDevice, shareInstance } from "../fixtures/codex-session-actions";
-import { accepted } from "../fixtures/first-send";
-import { patchCase } from "../fixtures/round-patch";
+import { fullActions } from "../fixtures/codex/codex-adapter-site";
+import { sessionDevice, shareInstance } from "../fixtures/codex/codex-session-actions";
+import { accepted } from "../fixtures/common/first-send";
+import { patchCase } from "../fixtures/worktree/round-patch";
 
 const text = (value: string) => ({ text: value, attachments: [], references: [] });
 // The daemon's fixture registers no configuration directory, so the peer keeps its recorded home.

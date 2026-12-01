@@ -5,13 +5,13 @@ import { join } from "node:path";
 import { realpathSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { installArtifact } from "../package-release";
-import { hostRelease } from "../fixtures/installed";
-import { installedClaude } from "../fixtures/claude-installed";
-import { accepted } from "../fixtures/first-send";
-import { git } from "../fixtures/seed-git";
-import { removeFixtureState } from "../fixtures/replay-process";
-import { dispatchObservationMs } from "../fixtures/observation";
+import { installArtifact } from "../release/package-release";
+import { hostRelease } from "../fixtures/common/installed";
+import { installedClaude } from "../fixtures/claude/claude-installed";
+import { accepted } from "../fixtures/common/first-send";
+import { git } from "../fixtures/shared/seed-git";
+import { removeFixtureState } from "../fixtures/shared/replay-process";
+import { dispatchObservationMs } from "../fixtures/common/observation";
 
 let root: string, peer: string, binary: string;
 beforeAll(async () => {
@@ -24,7 +24,7 @@ beforeAll(async () => {
       process.execPath,
       "build",
       "--compile",
-      join(import.meta.dir, "../fixtures/claude-cli-peer.ts"),
+      join(import.meta.dir, "../../packages/adapter-claude-code/testing/claude-cli-peer.ts"),
       "--outfile",
       peer,
     ],

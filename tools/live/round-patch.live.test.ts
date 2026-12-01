@@ -5,10 +5,10 @@ import { test, expect } from "bun:test";
 import assert from "node:assert/strict";
 import { dirname, join } from "node:path";
 import { mkdirSync, readdirSync, writeFileSync, readFileSync, symlinkSync } from "node:fs";
-import { accepted } from "../fixtures/first-send";
-import { within } from "../fixtures/replay-process";
-import { git, seedGit } from "../fixtures/seed-git";
-import { finishedCapture } from "../fixtures/first-send-client";
+import { accepted } from "../fixtures/common/first-send";
+import { within } from "../fixtures/shared/replay-process";
+import { git, seedGit } from "../fixtures/shared/seed-git";
+import { finishedCapture } from "../fixtures/common/first-send-client";
 import {
   address,
   comparison,
@@ -16,8 +16,8 @@ import {
   finished,
   interruptedCapture,
   patchCase,
-} from "../fixtures/round-patch";
-import { dispatchObservationMs } from "../fixtures/observation";
+} from "../fixtures/worktree/round-patch";
+import { dispatchObservationMs } from "../fixtures/common/observation";
 
 test(
   "1. two clients see the native end before the matching checkpoint settles",

@@ -11,8 +11,8 @@ import {
   pullScenario,
   repository,
   type PullScenario,
-} from "../fixtures/forge-pull-live";
-import { git } from "../fixtures/seed-git";
+} from "../fixtures/forge/forge-pull-live";
+import { git } from "../fixtures/shared/seed-git";
 
 const pull = { repository, number: 7 };
 const at = "2026-01-02T03:04:05Z";

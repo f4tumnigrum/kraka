@@ -5,7 +5,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "playwright";
-import { launchBrowser } from "../fixtures/browser-selection";
+import { launchBrowser } from "../fixtures/shared/browser-selection";
 import * as v from "valibot";
 import {
   DeviceIdSchema,
@@ -22,14 +22,19 @@ import { signP256 } from "@kraka/protocol/web-crypto";
 import { connectGitClient } from "@kraka/cli-client";
 import { openAccessHost } from "@kraka/daemon/testing";
 import { openReceiptReader } from "@kraka/environment";
-import { accepted, startFirstSendFixture, launchWriter, productRoot } from "../fixtures/first-send";
-import { cli, idle, readClaim } from "../fixtures/isolated-start";
-import { git, seedGit } from "../fixtures/seed-git";
-import { cliObserver } from "../fixtures/local-diff-cli";
-import { Journal } from "../fixtures/journal";
-import { withState } from "../fixtures/replay-process";
-import type { FixtureCredentials } from "../fixtures/local-diff-browser";
-import { dispatchObservationMs } from "../fixtures/observation";
+import {
+  accepted,
+  startFirstSendFixture,
+  launchWriter,
+  productRoot,
+} from "../fixtures/common/first-send";
+import { cli, idle, readClaim } from "../fixtures/worktree/isolated-start";
+import { git, seedGit } from "../fixtures/shared/seed-git";
+import { cliObserver } from "../fixtures/worktree/local-diff-cli";
+import { Journal } from "../fixtures/shared/journal";
+import { withState } from "../fixtures/shared/replay-process";
+import type { FixtureCredentials } from "../fixtures/worktree/local-diff-browser";
+import { dispatchObservationMs } from "../fixtures/common/observation";
 
 type BrowserAPI = typeof globalThis & {
   S15Client: {
@@ -92,7 +97,7 @@ async function prepare(dir: string, repo = seedGit(dir)) {
   const state = join(dir, "state");
   mkdirSync(state, { recursive: true, mode: 0o700 });
   const build = await Bun.build({
-    entrypoints: [join(productRoot, "tools/fixtures/local-diff-browser.ts")],
+    entrypoints: [join(productRoot, "tools/fixtures/worktree/local-diff-browser.ts")],
     format: "iife",
     target: "browser",
     outdir: state,

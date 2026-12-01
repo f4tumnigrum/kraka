@@ -6,9 +6,9 @@ import { join } from "node:path";
 import type { PermissionItem, TerminalGrid, TerminalSession } from "@kraka/protocol";
 import { connectGitClient } from "@kraka/cli-client";
 import type { TerminalUpdate } from "@kraka/client-runtime";
-import { accepted } from "../fixtures/first-send";
-import { removeFixtureState } from "../fixtures/replay-process";
-import { Journal } from "../fixtures/journal";
+import { accepted } from "../fixtures/common/first-send";
+import { removeFixtureState } from "../fixtures/shared/replay-process";
+import { Journal } from "../fixtures/shared/journal";
 import {
   childGrid,
   desktopTerminal,
@@ -21,9 +21,9 @@ import {
   plainText,
   settled,
   type Site,
-} from "../fixtures/shared-terminal";
-import { git, terminalBuild, terminalSite } from "../fixtures/terminal-live";
-import { captureManifest } from "../fixtures/terminal-manifest";
+} from "../fixtures/terminal/shared-terminal";
+import { git, terminalBuild, terminalSite } from "../fixtures/terminal/terminal-live";
+import { captureManifest } from "../fixtures/terminal/terminal-manifest";
 
 const desktopGrid = { cols: 120, rows: 24 },
   phoneGrid = { cols: 80, rows: 40 },

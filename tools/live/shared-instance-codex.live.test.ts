@@ -1,9 +1,9 @@
 // Live cases 1; required groups ["1."]
 // Live shell bash
 import { expect, test } from "bun:test";
-import { accepted } from "../fixtures/first-send";
-import { patchCase } from "../fixtures/round-patch";
-import { dispatchObservationMs } from "../fixtures/observation";
+import { accepted } from "../fixtures/common/first-send";
+import { patchCase } from "../fixtures/worktree/round-patch";
+import { dispatchObservationMs } from "../fixtures/common/observation";
 
 test(
   "1. Codex threads in the shared checkout and in a worktree start together on one instance",

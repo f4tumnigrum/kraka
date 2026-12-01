@@ -14,7 +14,7 @@ import {
 } from "@kraka/protocol";
 import { AccountUsageStore, accountUsageTables, type AccountBinding } from "./account-usage";
 import { QuotaRefresh, type QuotaReply, type QuotaTarget, type QuotaSignal } from "./quota-refresh";
-import { CaseQuotaClock } from "../../../../tools/fixtures/quota-clock";
+import { CaseQuotaClock } from "../../../../tools/fixtures/shared/quota-clock";
 const version = v.parse(ObjectVersionSchema, "1"),
   instanceId = v.parse(ExecutorInstanceIdSchema, "fixture");
 const binding: AccountBinding = {
