@@ -6,9 +6,9 @@ import {
   type CapabilitySupport,
   type DeliveryId,
 } from "@kraka/protocol";
-import { transitionContextOperation } from "../context-operations";
-import type { FirstSendStore } from "../first-send-store";
-import type { ThreadSessionBinding } from "../executor-records";
+import { transitionContextOperation } from "../session/context-operations";
+import type { FirstSendStore } from "../store/first-send-store";
+import type { ThreadSessionBinding } from "../executor/executor-records";
 import type { StoreFeature } from "./types";
 export type ContextEndpoint = {
   binding: ThreadSessionBinding;

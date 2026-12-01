@@ -8,7 +8,7 @@ The client runtime has no DOM types or interface-framework dependencies. Interfa
 
 The command-line client lives in `packages/cli-client/`. Keep its workspace dependencies limited to `@kraka/protocol` and `@kraka/client-runtime`. Do not import `@kraka/environment` from command-line client code.
 
-The environment owns executor delivery IDs, attempts, todo state, native-session bindings, and capability snapshots. Each adapter implements the five calls in `packages/environment/src/adapter-contract.ts`. Keep each adapter's `src/translate.ts` pure and limited to type-only imports. Adapter packages must not depend on peer adapters. `@kraka/adapter-antigravity` may use the shared ACP transport in `@kraka/adapter-acp`.
+The environment owns executor delivery IDs, attempts, todo state, native-session bindings, and capability snapshots. Each adapter implements the five calls in `packages/environment/src/executor/adapter-contract.ts`. Keep each adapter's `src/translate.ts` pure and limited to type-only imports. Adapter packages must not depend on peer adapters. `@kraka/adapter-antigravity` may use the shared ACP transport in `@kraka/adapter-acp`.
 
 Adapter packages may depend on `@kraka/environment` and `@kraka/protocol`. They may not import peer adapters. `@kraka/adapter-antigravity` may also use the shared ACP transport from `@kraka/adapter-acp`.
 

@@ -1,5 +1,5 @@
-import { markStartupDetail } from "../capture-timing";
-import { executorTables } from "../executor-registry";
+import { markStartupDetail } from "../checkpoint/capture-timing";
+import { executorTables } from "../executor/executor-registry";
 import type { StoreFeature } from "./types";
 export const executors = {
   initialize: {

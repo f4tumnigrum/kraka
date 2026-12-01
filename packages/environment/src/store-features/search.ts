@@ -1,4 +1,4 @@
-import { ThreadSearch, threadSearchTables } from "../thread-search-store";
+import { ThreadSearch, threadSearchTables } from "../thread/thread-search-store";
 import type { WithServices } from "./types";
 
 export const search: WithServices<{ search: ThreadSearch }> = {

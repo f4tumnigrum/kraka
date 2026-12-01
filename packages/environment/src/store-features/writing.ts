@@ -1,4 +1,4 @@
-import { recoverWritingOperations, writingTables } from "../writing";
+import { recoverWritingOperations, writingTables } from "../executor/writing";
 import type { StoreFeature } from "./types";
 export const writing = {
   schema: {

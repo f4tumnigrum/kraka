@@ -1,6 +1,6 @@
-import { markStartupDetail } from "../capture-timing";
-import { RoundCaptures } from "../capture-store";
-import { openCaptureStorage } from "../capture-storage";
+import { markStartupDetail } from "../checkpoint/capture-timing";
+import { RoundCaptures } from "../checkpoint/capture-store";
+import { openCaptureStorage } from "../checkpoint/capture-storage";
 import type { WithServices } from "./types";
 type Services = { captures: RoundCaptures };
 export const captures: WithServices<Services> = {

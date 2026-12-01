@@ -1,5 +1,5 @@
-import { readProject } from "../first-send-store";
-import { GitHubAccounts, readGitHubConfig } from "../forge-account";
+import { readProject } from "../store/first-send-store";
+import { GitHubAccounts, readGitHubConfig } from "../forge/forge-account";
 import type { WithServices } from "./types";
 
 export const forge: WithServices<{ forge: GitHubAccounts }> = {

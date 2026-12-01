@@ -1,4 +1,4 @@
-import { childTables, ChildTransfers } from "../child-transfer-store";
+import { childTables, ChildTransfers } from "../thread/child-transfer-store";
 import type { WithServices } from "./types";
 
 export const children: WithServices<{ childTransfers: ChildTransfers }> = {

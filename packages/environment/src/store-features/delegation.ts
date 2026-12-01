@@ -1,4 +1,4 @@
-import { delegationTables, LocalDelegation } from "../local-delegation";
+import { delegationTables, LocalDelegation } from "../thread/local-delegation";
 import type { WithServices } from "./types";
 
 export const delegation: WithServices<{ delegation: LocalDelegation }> = {

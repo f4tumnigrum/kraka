@@ -43,8 +43,11 @@ test("a missing source throws with its name and every path that was tried", asyn
     expect(error).toMatchObject({
       source: "worktreePrepare",
       root,
-      paths: ["packages/environment/src/worktree-prepare.ts"],
-      message: `${root} has no worktreePrepare source (looked for packages/environment/src/worktree-prepare.ts)`,
+      paths: [
+        "packages/environment/src/worktree/worktree-prepare.ts",
+        "packages/environment/src/worktree-prepare.ts",
+      ],
+      message: `${root} has no worktreePrepare source (looked for packages/environment/src/worktree/worktree-prepare.ts, packages/environment/src/worktree-prepare.ts)`,
     });
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -59,7 +62,7 @@ test("a probe that does not apply says why, once", async () => {
     expect(await perfSourcePresent(root, "listPass", "P5 thread list", report)).toBe(false);
     expect(await perfSourcePresent(root, "listPass", "P5 thread list", report)).toBe(false);
     expect(lines).toEqual([
-      `P5 thread list: ${root} has no listPass source (looked for packages/environment/src/list-pass.ts)`,
+      `P5 thread list: ${root} has no listPass source (looked for packages/environment/src/thread/list-pass.ts, packages/environment/src/list-pass.ts)`,
     ]);
   } finally {
     await rm(root, { recursive: true, force: true });

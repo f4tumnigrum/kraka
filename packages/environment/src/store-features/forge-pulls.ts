@@ -1,4 +1,4 @@
-import { forgeMarkTables, PullReads, readForgeMarkRows } from "../forge-pull-reads";
+import { forgeMarkTables, PullReads, readForgeMarkRows } from "../forge/forge-pull-reads";
 import type { WithServices } from "./types";
 
 export const forgePulls: WithServices<{ pulls: PullReads }> = {

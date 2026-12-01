@@ -1,4 +1,4 @@
-import { ForgeReviews, forgeReviewTables } from "../forge-review";
+import { ForgeReviews, forgeReviewTables } from "../forge/forge-review";
 import type { WithServices } from "./types";
 
 export const forgeReview: WithServices<{ reviews: ForgeReviews }> = {

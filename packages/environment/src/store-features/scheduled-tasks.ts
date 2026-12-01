@@ -1,4 +1,4 @@
-import { ScheduledTasks, scheduledTaskTables } from "../scheduled-tasks";
+import { ScheduledTasks, scheduledTaskTables } from "../schedule/scheduled-tasks";
 import type { StoreFeature } from "./types";
 // The task, trigger and due-index tables are created by one hook of the store transaction.
 export const scheduledTasks = {

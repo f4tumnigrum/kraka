@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-import type { FirstSendStore } from "../first-send-store";
-import type { RecoveryScope } from "../input-store";
+import type { FirstSendStore } from "../store/first-send-store";
+import type { RecoveryScope } from "../thread/input-store";
 
 // Schema and initialization hooks run inside the single openStore transaction.
 export interface StoreFeature {

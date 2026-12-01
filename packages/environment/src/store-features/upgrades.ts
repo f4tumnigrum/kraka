@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
-import type { FirstSendStore } from "../first-send-store";
-import { UpgradeCoordinator } from "../upgrade-coordinator";
+import type { FirstSendStore } from "../store/first-send-store";
+import { UpgradeCoordinator } from "../host/upgrade-coordinator";
 import type { WithServices } from "./types";
 
 declare const KRAKA_UPGRADE_FIXTURE: "A" | "B" | false;
