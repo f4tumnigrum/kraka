@@ -14,7 +14,7 @@ import {
   HostInstanceIdSchema,
   PairingPendingSchema,
 } from "@kraka/protocol";
-import { openAccessHost } from "../../packages/daemon/src/connection/access";
+import { openAccessHost } from "@kraka/daemon/testing";
 import { openDeviceCredentials, ownedDirectory } from "@kraka/cli-client";
 import { connectDevice, commandId, invite, approve } from "./paired-project";
 import { pin, phase, modulePath } from "./browser";

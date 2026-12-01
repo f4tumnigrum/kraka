@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { startWriter } from "../../packages/daemon/src/host/writer-host";
+import { startWriter } from "@kraka/daemon/testing";
 import { worktreeWorkerCommand, runWorktreeWorker } from "@kraka/environment";
 import { AttemptIdSchema } from "@kraka/protocol";
 import { toolFamily, nativeEvent } from "./executor-tool-family";

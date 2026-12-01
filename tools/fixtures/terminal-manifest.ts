@@ -1,6 +1,6 @@
 import { release } from "node:os";
 import { join } from "node:path";
-import { accountShell } from "../../packages/daemon/src/terminal/account-shell";
+import { accountShell } from "@kraka/daemon/testing";
 export async function captureManifest(path: string) {
   const windows = process.platform === "win32";
   const shell = windows

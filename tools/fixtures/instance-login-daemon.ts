@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { startWriter } from "../../packages/daemon/src/host/writer-host";
+import { startWriter } from "@kraka/daemon/testing";
 import { WriterExecutorRegistry, registerProject } from "@kraka/environment";
 import {
   CommandIdSchema,
@@ -7,7 +7,7 @@ import {
   PrincipalIdSchema,
   CredentialBindingSchema,
 } from "@kraka/protocol";
-import type { LoginClock } from "../../packages/daemon/src/executor/instance-login";
+import type { LoginClock } from "@kraka/daemon/testing";
 const [state, project, owner, initial] = process.argv.slice(2);
 if (!state || !project || !owner || !initial || !process.send)
   throw Error("Expected private fixture IPC");

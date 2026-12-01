@@ -2,12 +2,8 @@ import { observation } from "./observation";
 import { join } from "node:path";
 import * as v from "valibot";
 import { SubscriptionSession } from "@kraka/client-runtime";
-import {
-  listenFlow,
-  utf8,
-  type SocketApplication,
-} from "../../packages/daemon/src/connection/flow-socket";
-import { SubscriptionWriter } from "../../packages/daemon/src/connection/subscription-writer";
+import { listenFlow, utf8, type SocketApplication } from "@kraka/daemon/testing";
+import { SubscriptionWriter } from "@kraka/daemon/testing";
 import {
   ControlMessageSchema,
   SignedRequestSchema,

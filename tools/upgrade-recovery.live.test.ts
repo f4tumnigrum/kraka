@@ -28,12 +28,12 @@ import { seed } from "./fixtures/service-client";
 import { removeFixtureState, sampleRequest, terminate, within } from "./fixtures/replay-process";
 import { Journal } from "./fixtures/route-network";
 import { manifest, down, windowsFixture, specFor } from "./service-fixture";
-import { nativeService } from "../packages/daemon/src/service/host";
+import { nativeService } from "@kraka/daemon/testing";
 import daemonPackage from "../packages/daemon/package.json";
 import { activateRelease, readActiveRelease } from "@kraka/client-runtime/installed-release";
 import { startUpgradeReleasePeer } from "./fixtures/upgrade-release-peer";
 import { openDeviceCredentials, ownedDirectory } from "@kraka/cli-client";
-import { openAccessHost } from "../packages/daemon/src/connection/access";
+import { openAccessHost } from "@kraka/daemon/testing";
 import { waitForServiceReady } from "./fixtures/service-ready";
 import { framedDial, installEvidencePeer, startUpgradeEvidence } from "./fixtures/upgrade-evidence";
 

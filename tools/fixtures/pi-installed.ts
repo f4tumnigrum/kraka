@@ -24,7 +24,7 @@ import {
 import { Journal } from "./route-network";
 
 import type { RouteDial } from "@kraka/client-runtime";
-import { utf8 } from "../../packages/daemon/src/connection/flow-socket";
+import { utf8 } from "@kraka/daemon/testing";
 const flowDial: RouteDial = (url, receive) => {
   const socket = new WebSocket(url, "kraka.flow.v1");
   socket.binaryType = "arraybuffer";

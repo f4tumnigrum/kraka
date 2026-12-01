@@ -1,7 +1,7 @@
 import * as v from "valibot";
 import { acceptFirstInput, openStore, openWriter } from "@kraka/environment";
 import { CommandIdSchema, HostInstanceIdSchema } from "@kraka/protocol";
-import { openAccessHost } from "../../packages/daemon/src/connection/access";
+import { openAccessHost } from "@kraka/daemon/testing";
 import { disposableRelease, type hostRelease, startInstalled } from "./installed";
 import { seed } from "./service-client";
 

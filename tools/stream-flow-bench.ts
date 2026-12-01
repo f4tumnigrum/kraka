@@ -85,7 +85,7 @@ class Link {
 async function modules(root: string) {
   const load = (path: string) => import(pathToFileURL(join(root, path)).href);
   const protocol: typeof import("@kraka/protocol") = await load("packages/protocol/src/index.ts");
-  const daemon: typeof import("../packages/daemon/src/connection/flow-socket") = await load(
+  const daemon: typeof import("@kraka/daemon/testing") = await load(
     "packages/daemon/src/connection/flow-socket.ts",
   );
   return { protocol, daemon };

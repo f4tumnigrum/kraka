@@ -14,7 +14,10 @@
   "bin": {
     "kraka": "./src/index.ts"
   },
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./testing/index.ts"
+  },
   "scripts": {
     "build": "bun build.ts"
   },

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { createReplayAdapter, parseReplayRecording } from "@kraka/adapter-replay";
-import { startWriter } from "../packages/daemon/src/host/writer-host";
+import { startWriter } from "@kraka/daemon/testing";
 import { accepted, configureLocalOwner, productRoot } from "./fixtures/first-send";
 import { connectFirstSend } from "./fixtures/first-send-client";
 import { fixture, sampleRequest, withState } from "./fixtures/replay-process";

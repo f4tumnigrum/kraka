@@ -15,7 +15,7 @@ import {
   type RequestResult,
 } from "@kraka/protocol";
 import { githubConfigFile } from "@kraka/environment";
-import { openAccessHost } from "../../packages/daemon/src/connection/access";
+import { openAccessHost } from "@kraka/daemon/testing";
 import { launchBrowser } from "./browser-selection";
 import { accepted, configureLocalOwner, productRoot, startFirstSendFixture } from "./first-send";
 import { startForgeFixture } from "./forge";

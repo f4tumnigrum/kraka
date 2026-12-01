@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { openDeviceCredentials } from "@kraka/cli-client";
-import { openAccessHost } from "../../packages/daemon/src/connection/access";
+import { openAccessHost } from "@kraka/daemon/testing";
 
 const dir = process.argv[2];
 if (!dir) throw Error("Expected disposable P1 state directory");

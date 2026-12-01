@@ -97,5 +97,5 @@ if (
   const { runShutdownFixture } = await import("./service-shutdown");
   await runShutdownFixture(directory);
 } else {
-  await import("../../packages/daemon/src/index");
+  await import("@kraka/daemon");
 }

@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import { HistoryPageSchema } from "@kraka/protocol";
-import { startWriter } from "../../packages/daemon/src/host/writer-host";
+import { startWriter } from "@kraka/daemon/testing";
 import { worktreeWorkerCommand, runWorktreeWorker, type FirstSendStore } from "@kraka/environment";
 import { toolFamily } from "./executor-tool-family";
 import { persist } from "./thread-seed";

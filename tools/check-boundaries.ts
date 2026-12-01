@@ -208,8 +208,10 @@ const sharedFixtures =
   "Step 4 removes it: shared test support moves to tools/fixtures/shared and gets an import path of its own.";
 const crossPackageTest =
   "Step 4 removes it: this test spans two packages and moves to tools/integration.";
-const daemonInternals =
-  "Removed when the daemon's test entry is decided: tools/ takes more than twenty internal names from it.";
+const daemonBuild =
+  "Removed when the daemon's build function and version get an entry: @kraka/daemon/testing is full at twenty names.";
+const serviceStandIn =
+  "Removed when the service stand-in moves into packages/daemon/testing. It loads the daemon's own index.ts, which the layout check forbids from inside the package.";
 
 // The list may only shrink. An entry that no import uses any more fails the check.
 export const crossPackageExceptions: readonly CrossPackageException[] = [
@@ -243,71 +245,19 @@ export const crossPackageExceptions: readonly CrossPackageException[] = [
     target: "packages/cli-client/src/routes.ts",
     removal: crossPackageTest,
   },
-  { from: "tools", target: "packages/daemon/build.ts", removal: daemonInternals },
-  { from: "tools", target: "packages/daemon/package.json", removal: daemonInternals },
-  { from: "tools", target: "packages/daemon/src/connection/access.ts", removal: daemonInternals },
-  {
-    from: "tools",
-    target: "packages/daemon/src/terminal/account-shell.ts",
-    removal: daemonInternals,
-  },
-  {
-    from: "tools",
-    target: "packages/daemon/src/connection/browser-listener.ts",
-    removal: daemonInternals,
-  },
-  {
-    from: "tools",
-    target: "packages/daemon/src/executor/executor-tool-host.ts",
-    removal: daemonInternals,
-  },
-  { from: "tools", target: "packages/daemon/src/host/writer-host.ts", removal: daemonInternals },
-  {
-    from: "tools",
-    target: "packages/daemon/src/connection/flow-socket.ts",
-    removal: daemonInternals,
-  },
-  { from: "tools", target: "packages/daemon/src/host/host-editor.ts", removal: daemonInternals },
-  { from: "tools", target: "packages/daemon/src/connection/identity.ts", removal: daemonInternals },
-  { from: "tools", target: "packages/daemon/src/index.ts", removal: daemonInternals },
-  {
-    from: "tools",
-    target: "packages/daemon/src/executor/instance-login.ts",
-    removal: daemonInternals,
-  },
-  {
-    from: "tools",
-    target: "packages/daemon/src/preview/preview-host.ts",
-    removal: daemonInternals,
-  },
-  { from: "tools", target: "packages/daemon/src/service/host.ts", removal: daemonInternals },
-  { from: "tools", target: "packages/daemon/src/service/native.ts", removal: daemonInternals },
+  { from: "tools", target: "packages/daemon/build.ts", removal: daemonBuild },
+  { from: "tools", target: "packages/daemon/package.json", removal: daemonBuild },
+  { from: "tools", target: "packages/daemon/src/service/host.ts", removal: serviceStandIn },
   {
     from: "tools",
     target: "packages/daemon/src/service/windows-dispatch.ts",
-    removal: daemonInternals,
-  },
-  {
-    from: "tools",
-    target: "packages/daemon/src/connection/subscription-writer.ts",
-    removal: daemonInternals,
+    removal: serviceStandIn,
   },
   {
     from: "tools",
     target: "packages/daemon/src/terminal/terminal-supervisor.ts",
-    removal: daemonInternals,
+    removal: serviceStandIn,
   },
-  {
-    from: "tools",
-    target: "packages/daemon/src/terminal/terminal-viewer.ts",
-    removal: daemonInternals,
-  },
-  {
-    from: "tools",
-    target: "packages/daemon/src/connection/thread-connection.ts",
-    removal: daemonInternals,
-  },
-  { from: "tools", target: "packages/daemon/src/work/thread-work.ts", removal: daemonInternals },
 ];
 
 /** The package a path belongs to: "packages/<name>", "tools", or null for shared data. */

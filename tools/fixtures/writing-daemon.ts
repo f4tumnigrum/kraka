@@ -15,7 +15,7 @@ import {
   WritingTargetSchema,
   WritingTaskSchema,
 } from "@kraka/protocol";
-import { startWriter } from "../../packages/daemon/src/host/writer-host";
+import { startWriter } from "@kraka/daemon/testing";
 import { nativeEvent } from "./executor-tool-family";
 import { writingFamily } from "./writing-family";
 

@@ -3,7 +3,7 @@ import * as v from "valibot";
 import type { CommandId, CommandReceipt } from "@kraka/protocol";
 import { openReceiptReader, readReceipt, readThread } from "@kraka/environment";
 import { openDeviceCredentials } from "@kraka/cli-client";
-import { openAccessHost } from "../packages/daemon/src/connection/access";
+import { openAccessHost } from "@kraka/daemon/testing";
 import type { RouteDial } from "@kraka/client-runtime";
 import type { ReportBase } from "./perf";
 import { certificate } from "./fixtures/browser-cert";
