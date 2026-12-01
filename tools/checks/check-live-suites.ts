@@ -9,7 +9,10 @@ import { liveDeclarations, liveSuites, ordinarySuites } from "../live/live-cases
 // - every live suite is run exactly one way: discovered by run-live, or named in a
 //   `run-live.ts suite <file>` command of a workflow, of a composite action, or of an entry
 //   script under tools/live/ that one of them calls.
-// A suite neither discovered nor named would never run in CI, and nothing else would say so.
+//   A suite neither discovered nor named would never run in CI, and nothing else would say so.
+// - a `bun test` command that names no test file, and so runs the whole workspace, leaves every
+//   live suite out. Such a run would repeat the suites run-live verifies and load the named
+//   ones without what they need, and nothing would hold its outcome to a declaration.
 
 /** The repository paths written out in `text`: those that start with one of the root directories. */
 export function namedPaths(text: string, roots: readonly string[]): string[] {
@@ -25,6 +28,23 @@ export function namedPaths(text: string, roots: readonly string[]): string[] {
 export function namedSuites(text: string): string[] {
   const call = /run-live\.ts["'\s,]+suite["'\s,]+(?:\.\/)?([\w./-]+\.live\.test\.ts)/g;
   return [...new Set(Array.from(text.matchAll(call), ([, suite]) => suite ?? ""))];
+}
+
+/** What a whole-workspace run passes to leave the live suites out. */
+export const withoutLiveSuites = '--path-ignore-patterns "**/*.live.test.ts"';
+
+/** The `bun test` commands in `text` that name no test file and do not leave the live suites out. */
+export function workspaceRunsWithLiveSuites(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => {
+      const run = /\bbun test\b(.*)$/.exec(line);
+      if (!run) return false;
+      const ignores = /--path-ignore-patterns[=\s]+(?:"[^"]*"|'[^']*'|\S+)/g;
+      const named = /\.test\.ts\b/.test((run[1] ?? "").replace(ignores, ""));
+      return !named && !line.includes(withoutLiveSuites);
+    });
 }
 
 async function kind(path: string): Promise<"file" | "directory" | undefined> {
@@ -71,6 +91,10 @@ export async function checkLiveSuites(rootDirectory: string): Promise<string[]> 
       else if (/^tools\/live\/.*(?<!\.test)\.ts$/.test(found)) scripts.push(found);
     }
     for (const suite of namedSuites(text)) named.set(suite, caller);
+    for (const line of workspaceRunsWithLiveSuites(text))
+      violations.push(
+        `${caller} runs the whole workspace without leaving the live suites out: \`${line}\`. Add ${withoutLiveSuites}.`,
+      );
     for (const script of scripts)
       for (const suite of namedSuites(await read(script))) {
         named.set(suite, script);

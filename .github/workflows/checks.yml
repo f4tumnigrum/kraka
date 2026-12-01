@@ -130,7 +130,8 @@ jobs:
         run: |
           set -euo pipefail
           cp "$RUNNER_TEMP/live-suites/stream-flow.log" "$RUNNER_TEMP/flow-tests.log"
-          NO_COLOR=1 bun test --path-ignore-patterns "**/live/*.live.test.ts" --path-ignore-patterns "**/browser-https.live.test.ts" 2>&1 | tee -a "$RUNNER_TEMP/flow-tests.log"
+          # Every live suite has run above or runs in a job of its own. This is everything else.
+          NO_COLOR=1 bun test --path-ignore-patterns "**/*.live.test.ts" 2>&1 | tee -a "$RUNNER_TEMP/flow-tests.log"
 
       - run: bun run build
       - run: bun run protocol:reference:check

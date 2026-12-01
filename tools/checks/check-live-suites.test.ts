@@ -2,7 +2,12 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { checkLiveSuites, namedPaths, namedSuites } from "./check-live-suites";
+import {
+  checkLiveSuites,
+  namedPaths,
+  namedSuites,
+  workspaceRunsWithLiveSuites,
+} from "./check-live-suites";
 import { repositoryRoot } from "../fixtures/shared/repository";
 
 const roots: string[] = [];
@@ -158,6 +163,31 @@ test("a suite is named when an entry script the workflow calls hands it to run-l
   });
   expect(await checkLiveSuites(stale)).toEqual([
     "tools/live/dedicated/fixture.ts names tools/live/dedicated/renamed.live.test.ts, which does not exist.",
+  ]);
+});
+
+test("a whole-workspace run must leave every live suite out", async () => {
+  const text = [
+    'NO_COLOR=1 bun test --path-ignore-patterns "**/*.live.test.ts" 2>&1 | tee log',
+    "bun test",
+    'bun test --path-ignore-patterns "**/live/*.live.test.ts" --path-ignore-patterns "**/browser-https.live.test.ts"',
+    // Runs that name a test file are not whole-workspace runs.
+    "bun test tools/live/stream-flow.live.test.ts --test-name-pattern x",
+    "bun test packages/daemon/src/host/upgrade.test.ts",
+    "bun tools/live/run-live.ts default",
+  ].join("\n");
+  expect(workspaceRunsWithLiveSuites(text)).toEqual([
+    "bun test",
+    'bun test --path-ignore-patterns "**/live/*.live.test.ts" --path-ignore-patterns "**/browser-https.live.test.ts"',
+  ]);
+  const root = await repository({
+    ".github/workflows/checks.yml": workflow(
+      "bun tools/live/run-live.ts suite tools/live/dedicated/routed.live.test.ts",
+      "bun test --timeout 1000",
+    ),
+  });
+  expect(await checkLiveSuites(root)).toEqual([
+    '.github/workflows/checks.yml runs the whole workspace without leaving the live suites out: `- run: bun test --timeout 1000`. Add --path-ignore-patterns "**/*.live.test.ts".',
   ]);
 });
 
