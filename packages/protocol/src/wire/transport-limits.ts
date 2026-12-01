@@ -34,3 +34,5 @@ export const TransportLimitsSchema = v.pipe(
   ),
 );
 export type TransportLimits = v.InferOutput<typeof TransportLimitsSchema>;
+
+export const transportLimitSchemas = { TransportLimits: TransportLimitsSchema } as const;

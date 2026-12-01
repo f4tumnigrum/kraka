@@ -130,9 +130,6 @@ export const TerminalInputReceiptSchema = v.strictObject({
   outcome: v.picklist(["accepted", "confirmed", "unknown"]),
 });
 export const terminalSchemas = {
-  TerminalId: TerminalIdSchema,
-  TerminalGeneration: TerminalGenerationSchema,
-  TerminalOffset: TerminalOffsetSchema,
   TerminalAddress: TerminalAddressSchema,
   TerminalGrid: TerminalGridSchema,
   TerminalControl: TerminalControlSchema,

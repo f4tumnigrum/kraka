@@ -7,6 +7,7 @@ import { attentionSchemas } from "./attention";
 import { checkpointSchemas } from "./checkpoints";
 import { contextOperationSchemas } from "./context-operations";
 import { desktopOpenSchemas } from "./desktop-open";
+import { devicePairingSchemas } from "./device-pairing";
 import { deviceRegistrationSchemas } from "./device-registration";
 import { executorCapabilitySchemas } from "./executor-capabilities";
 import { executorInstanceSchemas } from "./executor-instance";
@@ -18,6 +19,7 @@ import { forgeReviewSchemas } from "./forge-review";
 import { forgeWatchSchemas } from "./forge-watch";
 import { gitBranchSchemas } from "./git-branches";
 import { handoffSchemas } from "./handoffs";
+import { handshakeSchemas } from "./handshake";
 import { idSchemas } from "./ids";
 import { lifecycleSchemas } from "./lifecycle";
 import { nativeSessionSchemas } from "./native-sessions";
@@ -28,6 +30,7 @@ import { privateSecretSchemas } from "./private-secrets";
 import { projectSchemas } from "./projects";
 import { queueChangeSchemas } from "./queue-changes";
 import { requestSchemas } from "./requests/request-methods";
+import { requestResultSchemas } from "./requests/request-results";
 import { todoRequestSchemas } from "./requests/todo-requests";
 import { routeDiagnosticSchemas } from "./route-diagnostics";
 import { RouteSchemas } from "./routes";
@@ -44,6 +47,7 @@ import { toolActivitySchemas } from "./tool-activity";
 import { upgradeSchemas } from "./upgrades";
 import { replaySchemas } from "./wire/replay";
 import { TransportSchema } from "./wire/transport";
+import { transportLimitSchemas } from "./wire/transport-limits";
 import { workflowSchemas } from "./workflows";
 import { workspaceSchemas } from "./workspace";
 import { workspaceMoveSchemas } from "./workspace-moves";
@@ -86,6 +90,7 @@ export const protocolSchemas: SchemaTable = {
     checkpointSchemas,
     contextOperationSchemas,
     desktopOpenSchemas,
+    devicePairingSchemas,
     deviceRegistrationSchemas,
     executorCapabilitySchemas,
     executorInstanceSchemas,
@@ -97,6 +102,7 @@ export const protocolSchemas: SchemaTable = {
     forgeWatchSchemas,
     gitBranchSchemas,
     handoffSchemas,
+    handshakeSchemas,
     idSchemas,
     lifecycleSchemas,
     nativeSessionSchemas,
@@ -106,6 +112,7 @@ export const protocolSchemas: SchemaTable = {
     privateSecretSchemas,
     projectSchemas,
     queueChangeSchemas,
+    requestResultSchemas,
     todoRequestSchemas,
     routeDiagnosticSchemas,
     RouteSchemas,
@@ -122,13 +129,14 @@ export const protocolSchemas: SchemaTable = {
     upgradeSchemas,
     replaySchemas,
     TransportSchema,
+    transportLimitSchemas,
     workflowSchemas,
     workspaceSchemas,
     workspaceMoveSchemas,
     worktreeSchemas,
     writingSchemas,
   ]),
-  // One entry per request method, under the method's name, such as "thread.start". The names
-  // contain a dot, so none can be a name from the tables above.
+  // The signed request, and one entry per request method under the method's name, such as
+  // "thread.start". A method name contains a dot, so it cannot be a name from the tables above.
   ...requestSchemas,
 };

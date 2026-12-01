@@ -429,11 +429,6 @@ export function previewActionElements(action: PreviewAction): PreviewElementRefe
 }
 
 export const previewSchemas = {
-  EnvironmentGeneration: EnvironmentGenerationSchema,
-  PreviewTabId: PreviewTabIdSchema,
-  PreviewNavigationId: PreviewNavigationIdSchema,
-  PreviewSnapshotId: PreviewSnapshotIdSchema,
-  BrowserProfileId: BrowserProfileIdSchema,
   PreviewStateVersion: PreviewStateVersionSchema,
   PreviewControlEpoch: PreviewControlEpochSchema,
   PreviewFrameNumber: PreviewFrameNumberSchema,

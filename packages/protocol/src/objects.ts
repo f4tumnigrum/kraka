@@ -273,4 +273,5 @@ export const objectSchemas = {
   CheckpointCapture: CheckpointCaptureSchema,
   TodoRequest: TodoRequestSchema,
   WorkRelationship: WorkRelationshipSchema,
+  ObjectKey: ObjectKeySchema,
 } as const;

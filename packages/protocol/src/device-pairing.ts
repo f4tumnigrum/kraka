@@ -102,3 +102,11 @@ export const DevicePairingResultSchema = v.variant("kind", [
 ]);
 
 export type DevicePairingResult = v.InferOutput<typeof DevicePairingResultSchema>;
+
+export const devicePairingSchemas = {
+  PairingRequest: PairingRequestSchema,
+  PairingPending: PairingPendingSchema,
+  PairingChallenge: PairingChallengeSchema,
+  PairingExchange: PairingExchangeSchema,
+  DevicePairingResult: DevicePairingResultSchema,
+} as const;

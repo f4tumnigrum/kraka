@@ -212,7 +212,6 @@ export const WorktreeDetailSchema = v.strictObject({
 export type WorktreeDetail = v.InferOutput<typeof WorktreeDetailSchema>;
 export const worktreeSchemas = {
   WorktreeView: WorktreeViewSchema,
-  WorktreeGeneration: WorktreeGenerationSchema,
   WorktreeOrigin: WorktreeOriginSchema,
   WorktreePhase: WorktreePhaseSchema,
   WorktreeAddress: WorktreeAddressSchema,
