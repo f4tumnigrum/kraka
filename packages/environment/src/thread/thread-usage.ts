@@ -6,7 +6,8 @@ import {
   type ThreadId,
   type UsageBucket,
 } from "@kraka/protocol";
-import { matchesAdapterEvent, type AdapterEventEnvelope } from "../executor/adapter-contract";
+import { matchesAdapterEvent } from "../executor/adapter-contract";
+import { type AdapterEventEnvelope } from "../executor/adapter-events";
 import type { ThreadSessionBinding } from "../executor/executor-records";
 import type { EnvironmentStore } from "../store/store";
 import { settingsSnapshot } from "../settings/setting-store";

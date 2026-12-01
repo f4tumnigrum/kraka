@@ -10,11 +10,11 @@ import {
 } from "@kraka/protocol";
 import {
   matchesAdapterEvent,
-  type AdapterEventEnvelope,
   type AdapterSession,
   type ProviderAdapter,
   type CapabilityDeclaration,
 } from "../executor/adapter-contract";
+import { type AdapterEventEnvelope } from "../executor/adapter-events";
 import type { TodoLedger } from "./todo-ledger";
 
 // Each callback and all of its evidence belong to this exact opened adapter handle.

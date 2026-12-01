@@ -7,6 +7,12 @@ import { within } from "./session";
 
 export const claudeCodeFamily: ExecutorFamily = {
   family: "claude-code",
+  traits: {
+    sessionPolicy: "reported",
+    storedText: "final",
+    failureText: "nativeReason",
+    publishesPermissionChange: false,
+  },
   supports: (reg) => reg.driver.endpoint === null,
   async probe(reg, cwd, variables) {
     const environment = {

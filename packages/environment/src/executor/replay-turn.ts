@@ -24,14 +24,13 @@ import {
 } from "@kraka/protocol";
 import * as v from "valibot";
 import {
-  type AdapterEventEnvelope,
-  type AdapterEventPayload,
   type AdapterInput,
   type CloseReason,
   type DeliveryGuarantee,
   matchesAdapterEvent,
   type ProviderAdapter,
 } from "./adapter-contract";
+import { type AdapterEventEnvelope, type AdapterEventPayload } from "./adapter-events";
 import type { FrozenDelivery, ThreadSessionBinding } from "./executor-records";
 import { type InputQueue, transitionInputQueue } from "../thread/queue";
 import type { TransitionResult } from "../store/result";

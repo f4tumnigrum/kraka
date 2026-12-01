@@ -42,6 +42,12 @@ export function selectedModel(
 }
 export const opencodeFamily: ExecutorFamily = {
   family: "opencode",
+  traits: {
+    sessionPolicy: "declared",
+    storedText: "streamed",
+    failureText: "nativeReason",
+    publishesPermissionChange: false,
+  },
   supports: (r) =>
     !!(r.driver.endpoint || r.driver.executable) &&
     !(r.driver.endpoint && (r.driver.executable || r.driver.args?.length)),

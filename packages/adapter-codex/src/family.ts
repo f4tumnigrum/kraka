@@ -6,6 +6,12 @@ import { probeCodex, selectedModel, type CodexProbe } from "./discovery";
 
 export const codexFamily: ExecutorFamily = {
   family: "codex",
+  traits: {
+    sessionPolicy: "reported",
+    storedText: "final",
+    failureText: "nativeReason",
+    publishesPermissionChange: true,
+  },
   supports: (reg) => reg.driver.endpoint === null && !reg.driver.args?.length,
   async probe(reg, cwd, env, scope) {
     const executable = reg.driver.executable ?? "codex";

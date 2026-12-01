@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { codexFamily } from "@kraka/adapter-codex";
 import { createReplayAdapter } from "@kraka/adapter-replay";
 import {
   NativeSessionIdSchema,
@@ -29,6 +30,8 @@ import { tid } from "@kraka/environment/testing";
 export function peerFamily(call: PeerCall): ExecutorFamily {
   return {
     family: "codex",
+    // Stands in for Codex, so it is treated as Codex is.
+    traits: codexFamily.traits,
     supports: () => true,
     async probe(reg, cwd) {
       const fixture = await createReplayAdapter().capabilities({

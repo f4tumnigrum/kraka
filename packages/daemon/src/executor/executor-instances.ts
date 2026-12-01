@@ -34,8 +34,17 @@ export type InstanceEntry = {
   cwd: string;
   probe: FamilyProbe;
   snapshot: ExecutorInstanceSnapshot;
+  /** How the instance's family has its sessions treated. Read these, never the family's name. */
+  traits: ExecutorFamily["traits"];
 };
 const entryKey = (id: ExecutorInstanceId, cwd: string) => JSON.stringify([id, cwd]);
+/** The permission policy a declaration states for its sessions: the modes, and who enforces them. */
+export function declaredSessionPolicy(declaration: FamilyProbe["declaration"]) {
+  return {
+    supportedModes: v.parse(v.array(PermissionModeSchema), declaration.permission.modes),
+    enforcement: declaration.permission.enforcement,
+  };
+}
 export class ExecutorInstances {
   readonly registry;
   // A probe result belongs to one instance in one working directory. Threads of one instance in
@@ -333,6 +342,7 @@ export class ExecutorInstances {
       cwd,
       probe,
       snapshot,
+      traits: family.traits,
     };
     // Results of an earlier configuration, and ones past their reuse time, are not used again.
     for (const [key, other] of this.entries)
@@ -418,18 +428,10 @@ export class ExecutorInstances {
           instanceId,
           snapshot,
           readiness: { ...probe.declaration.readiness },
-          ...(registration.family === "acp" || registration.family === "opencode"
-            ? {
-                sessionPolicy: {
-                  supportedModes: v.parse(
-                    v.array(PermissionModeSchema),
-                    probe.declaration.permission.modes,
-                  ),
-                  enforcement: probe.declaration.permission.enforcement,
-                },
-              }
+          ...(entry.traits.sessionPolicy === "declared"
+            ? { sessionPolicy: declaredSessionPolicy(probe.declaration) }
             : {}),
-          ...(registration.family === "codex"
+          ...(entry.traits.publishesPermissionChange
             ? { permissionChange: probe.declaration.permission.changeEffective }
             : {}),
           models: probe.models,

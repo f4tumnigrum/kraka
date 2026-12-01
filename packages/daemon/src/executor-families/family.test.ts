@@ -37,7 +37,7 @@ import {
   type AttemptId,
   type MessageId,
 } from "@kraka/protocol";
-import { codex } from "./registry";
+import { codex, pi } from "./registry";
 import { ExecutorInstances } from "../executor/executor-instances";
 import { openAccessHost } from "../connection/access";
 import { threadWork } from "../work/thread-work";
@@ -79,6 +79,7 @@ async function testFamily(log: string[], steer?: ReturnType<typeof steerProbe>) 
   };
   const family: ExecutorFamily = {
     family: name,
+    traits: steer ? codex.traits : pi.traits,
     supports: (r) => r.driver.endpoint === null,
     async probe(reg) {
       const probe: FamilyProbe = {

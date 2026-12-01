@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import * as v from "valibot";
+import { codexFamily } from "@kraka/adapter-codex";
 import { createReplayAdapter } from "@kraka/adapter-replay";
 import {
   ExecutorInstanceIdSchema,
@@ -60,6 +61,8 @@ export function historyPeerFamily(
 ): ExecutorFamily {
   return {
     family: "codex",
+    // Stands in for Codex, so it is treated as Codex is.
+    traits: codexFamily.traits,
     supports: () => true,
     async probe(reg, cwd) {
       const base = await createReplayAdapter().capabilities({

@@ -6,7 +6,7 @@ import {
   NativeObservationRelationshipSchema,
   NativeSessionIdSchema,
 } from "@kraka/protocol";
-import type { AdapterEventPayload } from "../executor/adapter-contract";
+import type { AdapterEventPayload } from "../executor/adapter-events";
 import { promoteSessionObservation } from "./session-observations";
 
 const observation = v.parse(ExecutorSessionObservationSchema, {

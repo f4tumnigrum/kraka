@@ -19,6 +19,8 @@ import {
   StoredRegistrationSchema,
 } from "@kraka/protocol";
 import { removeFixtureState } from "../../../../tools/fixtures/shared/replay-process";
+import * as registered from "../executor-families/registry";
+import { dispatchSite } from "../../testing/dispatch-script";
 import { ExecutorInstances } from "./executor-instances";
 
 const instanceId = v.parse(ExecutorInstanceIdSchema, "shared");
@@ -50,6 +52,7 @@ async function instancesFixture(
   const probed: string[] = [];
   const family: ExecutorFamily = {
     family: "pi",
+    traits: registered.pi.traits,
     supports: () => true,
     async probe(reg, cwd) {
       const probe: FamilyProbe = {
@@ -189,3 +192,37 @@ test(
     }),
   60000,
 );
+
+test("F4 F5 a refresh publishes the session policy for ACP and OpenCode, and the permission change for Codex", async () => {
+  const published: Record<string, { sessionPolicy: unknown; permissionChange: unknown }> = {};
+  for (const [name, base] of Object.entries(registered)) {
+    const site = await dispatchSite({ base });
+    try {
+      const receipt = await site.instances.refresh(
+        {
+          actor: site.actor,
+          commandId: v.parse(CommandIdSchema, crypto.randomUUID()),
+          transaction: site.store,
+        },
+        { projectId: site.projectId, instanceId: site.instance },
+      );
+      if (receipt.kind !== "accepted" || receipt.result.kind !== "executorRefreshed")
+        throw Error("Refresh refused");
+      published[name] = {
+        sessionPolicy: receipt.result.sessionPolicy ?? null,
+        permissionChange: receipt.result.permissionChange ?? null,
+      };
+    } finally {
+      await site.close();
+    }
+  }
+  // The scripted declaration states one mode, enforced by the adapter, effective at once.
+  const policy = { supportedModes: ["ask"], enforcement: "adapter" };
+  expect(published).toEqual({
+    acp: { sessionPolicy: policy, permissionChange: null },
+    claudeCode: { sessionPolicy: null, permissionChange: null },
+    codex: { sessionPolicy: null, permissionChange: "now" },
+    opencode: { sessionPolicy: policy, permissionChange: null },
+    pi: { sessionPolicy: null, permissionChange: null },
+  });
+}, 60000);

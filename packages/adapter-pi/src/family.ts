@@ -7,6 +7,12 @@ import type { PiLaunch } from "./launch";
 
 export const piFamily: ExecutorFamily = {
   family: "pi",
+  traits: {
+    sessionPolicy: "reported",
+    storedText: "final",
+    failureText: "nativeReason",
+    publishesPermissionChange: false,
+  },
   supports: (reg) =>
     reg.driver.endpoint === null &&
     !!reg.driver.configurationRoot &&

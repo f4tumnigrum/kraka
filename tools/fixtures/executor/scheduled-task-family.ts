@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { codexFamily } from "@kraka/adapter-codex";
 import { createReplayAdapter } from "@kraka/adapter-replay";
 import {
   ExecutorInstanceIdSchema,
@@ -50,6 +51,8 @@ export const taskPeerModel = { id: "task-peer-model", options: {} };
  */
 export const taskPeerFamily: ExecutorFamily = {
   family: "codex",
+  // Stands in for Codex, so it is treated as Codex is.
+  traits: codexFamily.traits,
   supports: () => true,
   async probe(reg, _cwd, env) {
     const origin = env[taskPeerVariable];

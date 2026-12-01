@@ -15,12 +15,12 @@ import {
   parseCapabilityMatrix,
   validateSessionFamily,
   matchesAdapterEvent,
-  type AdapterEventEnvelope,
   type ProviderAdapter,
   type AdapterInstance,
   type ActionPermit,
-  type InstanceServiceCommand,
 } from "./adapter-contract";
+import { type AdapterEventEnvelope } from "./adapter-events";
+import { type InstanceServiceCommand } from "./adapter-services";
 
 describe("executor adapter contract", () => {
   test("names all 46 capability rows once and assigns each to a group", () => {

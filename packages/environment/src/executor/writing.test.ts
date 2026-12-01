@@ -28,7 +28,8 @@ import {
   type WritingTarget,
   type WritingTask,
 } from "@kraka/protocol";
-import type { AdapterCallResult, InstanceServiceResult } from "./adapter-contract";
+import type { AdapterCallResult } from "./adapter-contract";
+import type { InstanceServiceResult } from "./adapter-services";
 import type { LocalActor } from "../store/command-receipts";
 import type { FrozenDelivery } from "./executor-records";
 import { renameThread } from "../thread/thread-commands";
