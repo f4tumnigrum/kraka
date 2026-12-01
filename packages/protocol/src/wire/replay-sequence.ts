@@ -1,4 +1,4 @@
-import type { AttemptId, RoundId } from "./ids";
+import type { AttemptId, RoundId } from "../ids";
 import type { ReplayTurnUpdate } from "./replay";
 
 const stages = [

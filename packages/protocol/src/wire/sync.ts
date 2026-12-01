@@ -1,6 +1,6 @@
 import * as v from "valibot";
-import type { SyncCursor } from "./ids";
-import { ObjectKeySchema } from "./objects";
+import type { SyncCursor } from "../ids";
+import { ObjectKeySchema } from "../objects";
 import type { HistoryPage, SubscriptionPage } from "./transport";
 
 export type ObjectChange = SubscriptionPage["changes"][number];

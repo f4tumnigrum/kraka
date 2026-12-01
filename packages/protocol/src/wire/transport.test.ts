@@ -5,14 +5,14 @@ import {
   SessionAuthorizedSchema,
   SessionConfigurationSchema,
   SignedRequestSchema,
-} from "./requests";
+} from "../requests";
 import {
   PrincipalIdSchema,
   DeviceKeyIdSchema,
   ConnectionIdSchema,
   EnvironmentIdSchema,
   SyncCursorSchema,
-} from "./ids";
+} from "../ids";
 import { TRANSPORT_LIMITS } from "./transport-limits";
 import {
   ContentChunkHeaderSchema,

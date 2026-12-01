@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { PermissionModeSchema } from "./access";
+import { PermissionModeSchema } from "../access";
 import {
   AttemptIdSchema,
   CommandIdSchema,
@@ -7,8 +7,8 @@ import {
   NativeRootTurnIdSchema,
   NativeSessionIdSchema,
   RoundIdSchema,
-} from "./ids";
-import { InputContentSchema } from "./requests";
+} from "../ids";
+import { InputContentSchema } from "../requests";
 
 export const ReplayRunRequestSchema = v.strictObject({
   kind: v.literal("replay.run"),

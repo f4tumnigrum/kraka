@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import type { ConnectionId, SubscriptionId } from "./ids";
+import type { ConnectionId, SubscriptionId } from "../ids";
 import {
   encodeFrame,
   wireBytes,

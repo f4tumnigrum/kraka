@@ -10,7 +10,7 @@ import {
   UploadedAttachmentSchema,
   WorkspaceAssetSourceSchema,
 } from "./attachments";
-import { ReplayRunRequestSchema, ReplayTurnUpdateSchema } from "./replay";
+import { ReplayRunRequestSchema, ReplayTurnUpdateSchema } from "./wire/replay";
 import { DeviceRegistrationSchema } from "./device-registration";
 import { AccessChangeSchema, UnusedInviteSchema } from "./access-management";
 import { portSchemas } from "./ports";
@@ -151,7 +151,7 @@ import { requestSchemas, PrivateSecretRequestSchema } from "./requests";
 import { RouteSchemas } from "./routes";
 import { desktopOpenSchemas } from "./desktop-open";
 import { sshProfileSchemas } from "./ssh-profiles";
-import { TransportSchema } from "./transport";
+import { TransportSchema } from "./wire/transport";
 import {
   CheckpointCaptureSchema,
   AttachmentReferenceSchema,

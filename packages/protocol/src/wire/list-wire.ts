@@ -1,18 +1,18 @@
 import * as v from "valibot";
-import { AttentionFactsSchema, type AttentionFacts } from "./attention";
+import { AttentionFactsSchema, type AttentionFacts } from "../attention";
 import {
   NativeRootSchema,
   ReceiptProofSchema,
   RoundPhaseSchema,
   type RoundPhase,
-} from "./lifecycle";
+} from "../lifecycle";
 import {
   ThreadSummarySchema,
   ListCountsSchema,
   ThreadLifecycleSchema,
   type ThreadSummary,
-} from "./thread-list";
-import { ThreadIdSchema } from "./ids";
+} from "../thread-list";
+import { ThreadIdSchema } from "../ids";
 import type { SubscriptionPage } from "./transport";
 
 const [active, settled] = ThreadLifecycleSchema.entries.state.options;

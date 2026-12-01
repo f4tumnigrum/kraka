@@ -295,7 +295,7 @@ import {
   UploadedAttachmentSchema,
 } from "./attachments";
 import { ExecutorCapabilitiesSchema } from "./executor-capabilities";
-import { TransportLimitsSchema } from "./transport-limits";
+import { TransportLimitsSchema } from "./wire/transport-limits";
 
 const unixMilliseconds = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 const safeCounter = v.pipe(v.number(), v.safeInteger(), v.minValue(0));

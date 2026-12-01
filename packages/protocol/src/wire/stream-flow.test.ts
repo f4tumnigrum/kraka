@@ -16,7 +16,7 @@ import {
   TRANSPORT_LIMITS,
   wireBytes,
   type FlowWindow,
-} from "./index";
+} from "../index";
 const epoch = v.parse(ConnectionIdSchema, "epoch"),
   sub = v.parse(SubscriptionIdSchema, "a"),
   transferId = v.parse(ContentTransferIdSchema, "x");

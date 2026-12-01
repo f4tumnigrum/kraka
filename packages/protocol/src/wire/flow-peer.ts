@@ -1,4 +1,4 @@
-import type { ConnectionId } from "./ids";
+import type { ConnectionId } from "../ids";
 import {
   decodeFrame,
   InvalidStreamFrame,
