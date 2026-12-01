@@ -5,12 +5,12 @@ import { join } from "node:path";
 import { publishMarker, withPublishMarker } from "@kraka/environment";
 import { accepted } from "../fixtures/common/writer-fixture";
 import {
-  command,
   forgeHost,
   publicationScenario,
   repository,
   settled,
 } from "../fixtures/forge/forge-publication";
+import { commandId as command } from "../fixtures/shared/command-id";
 
 const pullRequest = { title: "Publish the selected file", body: "First line\r\n" };
 /** Git prints plain strings. The compared proofs carry the same text under a branded type. */

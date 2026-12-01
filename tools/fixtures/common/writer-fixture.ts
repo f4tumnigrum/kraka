@@ -1,3 +1,8 @@
+// One of three ways a test gets a running environment. This one starts a real writer and talks
+// to it as the local owner over the command socket, without pairing: use it when a case is about
+// what the writer does. A case that also needs paired devices pairs them first through
+// paired-project.ts and then starts this writer in that state directory's host/. A case about the
+// packaged product uses installed.ts.
 import { mkdirSync, realpathSync } from "node:fs";
 import { openReceiptReader, readReceipt } from "@kraka/environment";
 import {
@@ -10,10 +15,9 @@ import * as v from "valibot";
 import { connectLocalOwner, fixtureActor } from "./local-owner-client";
 import { sampleRequest } from "../replay/replay-launch";
 import { configureLocalOwner } from "./local-owner";
-import { launchWriter, productRoot, type Fault } from "../writer/writer-process";
-export { configureLocalOwner } from "./local-owner";
-export { launchWriter, productRoot, type Fault } from "../writer/writer-process";
-export { waitFile } from "./file-signal";
+import { launchWriter } from "../writer/writer-process";
+import { type Fault } from "../writer/replay-writer-scenarios";
+import { repositoryRoot } from "../shared/repository";
 export function accepted<K extends RequestResult["kind"]>(
   receipt: CommandReceipt,
   kind: K,
@@ -26,7 +30,7 @@ export async function startWriterFixture({
   stateDir,
   projectDirectory,
   adapter,
-  root = productRoot,
+  root = repositoryRoot,
   point,
   executable,
   recording,

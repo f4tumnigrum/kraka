@@ -13,6 +13,7 @@ import type {
   AdapterEventEnvelope,
   AdapterEventPayload,
   EnvironmentStore,
+  ExecutorDriver,
   ExecutorSession,
   FrozenDelivery,
   OrdinaryStops,
@@ -23,6 +24,50 @@ import type {
 import type { AccountQuota } from "./account-quota";
 import type { ActiveSteers } from "./durable-replay";
 import type { ExecutorSelection } from "./executor-instances";
+import type { ExecutorToolHost } from "./executor-tool-host";
+
+/**
+ * A session opened ahead of its dispatch, as resumeBinding returns it. `installed` says the
+ * session already carries the attempt: its binding is saved and nothing is installed again.
+ */
+export type PreparedSession = {
+  opened: Awaited<ReturnType<ExecutorDriver["open"]>>;
+  installed?: true;
+};
+
+/**
+ * The part of a dispatch that is the same for every round a writer runs. The writer builds it
+ * once, when its work starts.
+ */
+export type DispatchWriter = {
+  readonly store: EnvironmentStore;
+  /** Aborted when the writer stops its work. */
+  readonly signal: AbortSignal;
+  readonly stops: OrdinaryStops;
+  readonly steers: ActiveSteers;
+  /** The clock usage and quota are recorded by. Date.now when the writer gives none. */
+  readonly now: (() => number) | undefined;
+  readonly quota: AccountQuota | undefined;
+  readonly usageCommitted: ((thread: ThreadId, round: RoundId) => void) | undefined;
+  readonly toolHost: ExecutorToolHost | undefined;
+};
+
+/** What dispatchExecutor is given: the writer's part, and what belongs to this one round. */
+export type DispatchRequest = DispatchWriter & {
+  /** The round to run, as it is when the dispatch begins. */
+  readonly round: Round;
+  readonly selection: ExecutorSelection;
+  /** False once the instance was probed again and the selection is no longer its current one. */
+  readonly isCurrent: () => boolean;
+  readonly emit: (update: ExecutorTurnUpdate) => void;
+  /** A session already opened for the round. Without one the dispatch opens its own. */
+  readonly prepared?: PreparedSession | undefined;
+  /**
+   * A session resumed on the service that still runs this attempt's root. The same attempt and
+   * delivery continue on it: nothing is claimed and no input is written again.
+   */
+  readonly resumed?: ExecutorSession | undefined;
+};
 
 /** The bound session of one dispatch, and where its endpoints are kept. */
 export type Live = {

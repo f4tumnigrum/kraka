@@ -5,6 +5,7 @@ import {
   recordSteerRead,
   recordUsageEvent,
   type AdapterEventEnvelope,
+  setRoundPhase,
 } from "@kraka/environment";
 import {
   foreignEvent,
@@ -62,7 +63,8 @@ const permissionApplied: EventHandler<"permissionApplied"> = (dispatch, p) => {
     current.attempt.attemptId === attemptId &&
     p.mode === selection.sessionPermission.selected
   )
-    store.setPhase(
+    setRoundPhase(
+      store,
       {
         ...current,
         executor: {

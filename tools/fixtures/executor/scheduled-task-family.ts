@@ -1,8 +1,7 @@
 import * as v from "valibot";
 import { codexFamily } from "@kraka/adapter-codex";
-import { createReplayAdapter } from "@kraka/adapter-replay";
+import { adapterInvoke, eventQueue, replayDeclaration } from "@kraka/adapter-replay/testing";
 import {
-  ExecutorInstanceIdSchema,
   NativeItemIdSchema,
   NativeRootTurnIdSchema,
   NativeSessionIdSchema,
@@ -10,20 +9,10 @@ import {
 } from "@kraka/protocol";
 import {
   bindExecutorAdapter,
-  type ActionPermit,
-  type AdapterCallResult,
-  type AdapterCapability,
-  type AdapterCommand,
   type AdapterEventEnvelope,
-  type AdapterInstance,
-  type AdapterSession,
   type ExecutorFamily,
   type FamilyProbe,
-  type InstanceServiceCommand,
-  type InstanceServiceResult,
-  type InvocationResult,
   type ProviderAdapter,
-  type SessionInvocationResult,
 } from "@kraka/environment";
 
 const step = v.variant("kind", [
@@ -37,12 +26,10 @@ const step = v.variant("kind", [
 ]);
 type Handle = {
   attemptId: AttemptId;
-  events: AdapterEventEnvelope<"codex">["payload"][];
-  wake: ReturnType<typeof Promise.withResolvers<void>>;
+  events: ReturnType<typeof eventQueue<AdapterEventEnvelope<"codex">["payload"]>>;
   closed: AbortController;
   following: Promise<void> | null;
 };
-type Session = AdapterSession<"codex", Handle>;
 export const taskPeerVariable = "KRAKA_TASK_PEER";
 export const taskPeerModel = { id: "task-peer-model", options: {} };
 /**
@@ -57,17 +44,11 @@ export const taskPeerFamily: ExecutorFamily = {
   async probe(reg, _cwd, env) {
     const origin = env[taskPeerVariable];
     if (!origin) throw Error("Missing task peer origin");
-    const base = await createReplayAdapter().capabilities({
-      family: "replay",
-      instanceId: v.parse(ExecutorInstanceIdSchema, "replay"),
-    });
-    if (base.kind !== "ok") throw Error("No base capability declaration");
+    const base = await replayDeclaration();
     const instance = { family: "codex" as const, instanceId: reg.instanceId };
-    const declaration = { ...base.value, family: instance.family };
-    const push = (handle: Handle, payload: Handle["events"][number]) => {
+    const declaration = { ...base, family: instance.family };
+    const push = (handle: Handle, payload: AdapterEventEnvelope<"codex">["payload"]) =>
       handle.events.push(payload);
-      handle.wake.resolve();
-    };
     /** Follows the peer's steps for one root until it ends or the session closes. */
     async function follow(handle: Handle, deliveryId: string, root: string) {
       const nativeRootTurnId = v.parse(NativeRootTurnIdSchema, root);
@@ -115,23 +96,7 @@ export const taskPeerFamily: ExecutorFamily = {
       }
     }
     function driver(epoch: number) {
-      async function invoke<C extends InstanceServiceCommand>(
-        i: AdapterInstance<"codex">,
-        p: ActionPermit<"codex", C["capability"]>,
-        c: C,
-      ): Promise<AdapterCallResult<InstanceServiceResult<C>>>;
-      async function invoke<C extends AdapterCommand>(
-        s: Session,
-        p: ActionPermit<"codex", C["capability"]>,
-        c: C,
-      ): Promise<AdapterCallResult<SessionInvocationResult<C>>>;
-      async function invoke(
-        target: Session | AdapterInstance<"codex">,
-        _permit: ActionPermit<"codex", AdapterCapability>,
-        cmd: AdapterCommand,
-      ): Promise<
-        AdapterCallResult<InvocationResult | InstanceServiceResult<InstanceServiceCommand>>
-      > {
+      const invoke = adapterInvoke<"codex", Handle>(async (target, cmd) => {
         const denied = (reason: "unsupported" | "invalidState") =>
           ({ kind: "rejected", reason, message: null }) as const;
         if (!("handle" in target) || cmd.kind !== "deliverInput") return denied("unsupported");
@@ -160,7 +125,7 @@ export const taskPeerFamily: ExecutorFamily = {
         });
         handle.following = follow(handle, cmd.deliveryId, root).catch(() => {});
         return { kind: "ok", value: { kind: "written", deliveryId: cmd.deliveryId } };
-      }
+      });
       const adapter: ProviderAdapter<"codex", Handle> = {
         invoke,
         capabilities: async () => ({ kind: "ok", value: declaration }),
@@ -169,41 +134,29 @@ export const taskPeerFamily: ExecutorFamily = {
             resume ?? v.parse(NativeSessionIdSchema, "task-" + crypto.randomUUID());
           const handle: Handle = {
             attemptId,
-            events: [],
-            wake: Promise.withResolvers<void>(),
+            events: eventQueue(),
             closed: new AbortController(),
             following: null,
           };
           return { kind: "ok", value: { ...instance, nativeSessionId, epoch: epoch + 1, handle } };
         },
         async *events(session) {
-          const { handle } = session;
           if (!session.nativeSessionId) return;
-          for (let offset = 0; ; ) {
-            const payload = handle.events[offset];
-            if (payload) {
-              offset++;
-              yield {
-                ...instance,
-                sessionId: session.nativeSessionId,
-                epoch: session.epoch,
-                eventId: String(offset),
-                payload,
-              };
-              if (payload.kind === "roundEnded") return;
-              continue;
-            }
-            if (handle.closed.signal.aborted) return;
-            await handle.wake.promise;
-            handle.wake = Promise.withResolvers<void>();
-          }
+          for await (const { position, payload } of session.handle.events.read())
+            yield {
+              ...instance,
+              sessionId: session.nativeSessionId,
+              epoch: session.epoch,
+              eventId: String(position),
+              payload,
+            };
         },
         async close(session) {
           const { handle } = session;
           if (handle.closed.signal.aborted)
             return { kind: "rejected", reason: "alreadyClosed", message: null };
           handle.closed.abort();
-          handle.wake.resolve();
+          handle.events.close();
           await handle.following;
           return { kind: "ok", value: undefined };
         },

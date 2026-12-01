@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import * as v from "valibot";
 import type { ScheduleClock } from "@kraka/environment";
 import { taskPeerFamily } from "../../executor/scheduled-task-family";
-import type { Scenario } from "./fixture";
+import type { Scenario } from "./writer-scenario";
 
 const settings = v.object({ wall: v.number(), zone: v.string(), holdDispatch: v.boolean() });
 const command = v.object({

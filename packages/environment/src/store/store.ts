@@ -1,4 +1,3 @@
-import { isTerminalRoundPhase } from "@kraka/protocol";
 import { markStartupDetail } from "./writer-startup-timing";
 import { WriterRecovery } from "./writer-recovery";
 import { ThreadJournal } from "../thread/thread-journal";
@@ -6,23 +5,16 @@ import { Database } from "bun:sqlite";
 import { join } from "node:path";
 import {
   type CommandId,
-  type CheckpointCapture,
   CommandReceiptSchema,
-  canonicalJson,
-  type DeliveryId,
-  DirectoryRecordSchema,
   MessageSchema,
   type PrincipalId,
   ProjectSchema,
-  type Round,
-  type RoundPhase,
   RoundSchema,
   type Thread,
   ThreadSchema,
 } from "@kraka/protocol";
 import * as v from "valibot";
 import type { AdapterSessionBinding, DeliveryGuarantee } from "../executor/adapter-contract";
-import type { FrozenDelivery } from "../executor/executor-records";
 import {
   DatabaseHeaderSchema,
   ENVIRONMENT_MIGRATION_CATALOG,
@@ -30,12 +22,6 @@ import {
   type DirectoryWriter,
   inspectDatabase,
 } from "./migrations";
-import { physicalDirectory } from "../project/project-directory";
-import { scratchDirectory } from "../project/project-registration";
-import { directoryForThread } from "../worktree/worktrees";
-
-import { readManaged } from "../worktree/worktree-storage";
-import { managedView } from "../worktree/worktree-git";
 const step = INPUT_ATTEMPTS_MIGRATION;
 const catalog = ENVIRONMENT_MIGRATION_CATALOG;
 const latestFormat = catalog.steps.at(-1)?.to ?? catalog.initial;
@@ -233,24 +219,19 @@ export function readReceipt(db: Database, actor: PrincipalId, command: CommandId
       }
     : null;
 }
+/**
+ * The handle of an open store. It holds the database, the writer that owns it, the journal, the
+ * services the features created, the recovery state, and two callbacks: onQueueChanged, which
+ * the writer's work sets, and beforeCommit, which a test sets to stop a command at its commit.
+ *
+ * It is not a place for methods. What a domain does with the store is a function of that
+ * domain that takes the store first (threadDirectory, setRoundPhase, freezeDelivery), or a
+ * service a feature creates under its own name. Either way this file does not import the
+ * domain.
+ */
 export class EnvironmentStore {
   readonly recovery = new WriterRecovery();
   readonly services: StoreServices;
-  get captures(): StoreServices["captures"] {
-    return this.services.captures;
-  }
-  get todos(): StoreServices["todos"] {
-    return this.services.todos;
-  }
-  get gitPaths(): StoreServices["gitPaths"] {
-    return this.services.gitPaths;
-  }
-  get diffCleanup(): StoreServices["diffCleanup"] {
-    return this.services.diffCleanup;
-  }
-  get diffReads(): StoreServices["diffReads"] {
-    return this.services.diffReads;
-  }
   onQueueChanged?: (thread: Thread["id"]) => void;
   beforeCommit?: (method: string) => void;
   constructor(
@@ -265,109 +246,5 @@ export class EnvironmentStore {
       {},
       ...hooks(features, "services").map((hook) => hook.create(this)),
     );
-  }
-  projectDirectory(id: string) {
-    const row = this.db
-      .query<{ path: string; identity: string }, [string, string]>(
-        "SELECT path,identity FROM projects WHERE id=? AND environment=?",
-      )
-      .get(id, this.writer.environmentId);
-    const physical = row ? physicalDirectory(row.path) : null;
-    return physical && physical.identity === row?.identity && physical.realPath === row.path
-      ? physical.realPath
-      : null;
-  }
-  directory(thread: Thread) {
-    const project = readProject(this.db, thread.projectId);
-    if (thread.directory?.kind === "temporary")
-      return project?.environmentId === this.writer.environmentId
-        ? scratchDirectory(this.db, thread, project)
-        : null;
-    if (thread.worktreeId && project) {
-      const managed = readManaged(this.db, thread.worktreeId);
-      return managed
-        ? directoryForThread(thread, project, managed.directory, managedView(managed))
-        : null;
-    }
-    const saved = this.db
-      .query<{ identity: string; directory: string }, [string]>(
-        "SELECT identity,directory FROM projects WHERE id=?",
-      )
-      .get(thread.projectId);
-    if (!project || !saved || project.environmentId !== this.writer.environmentId) return null;
-    const record = v.parse(DirectoryRecordSchema, JSON.parse(saved.directory));
-    const path = directoryForThread(thread, project, record, null);
-    const physical = path ? physicalDirectory(path) : null;
-    return physical?.identity === saved.identity && physical.realPath === path ? path : null;
-  }
-  setPhase(round: Round, phase: RoundPhase, capture?: CheckpointCapture) {
-    if (phase.kind === "filed" && phase.gate === "eligible") {
-      const thread = readThread(this.db, round.threadId);
-      if (thread?.worktreeId) {
-        const managed = readManaged(this.db, thread.worktreeId);
-        if (
-          !managed ||
-          (managed.roundId === round.id && managed.claim.operationId !== managed.firstCommand) ||
-          !this.directory(thread)
-        )
-          phase = { kind: "filed", gate: "held" };
-      }
-    }
-    const updated = {
-      ...round,
-      version: String(BigInt(round.version) + 1n),
-      attempt: { ...round.attempt, phase },
-    };
-    if (updated.attempts)
-      updated.attempts = updated.attempts.map((a) =>
-        a.attemptId === updated.attempt.attemptId ? { ...a, phase } : a,
-      );
-    const saved = v.parse(RoundSchema, updated);
-    this.db.transaction(() => {
-      this.sync.record(
-        [
-          { objectType: "round", value: saved },
-          ...(capture ? [{ objectType: "checkpointCapture" as const, value: capture }] : []),
-        ],
-        { captureThread: round.threadId },
-      );
-      this.db.run("UPDATE rounds SET data=? WHERE id=?", [JSON.stringify(saved), round.id]);
-      if (isTerminalRoundPhase(phase))
-        this.db.run("DELETE FROM capture_intents WHERE round=? AND attempt=?", [
-          round.id,
-          saved.attempt.attemptId,
-        ]);
-      if (phase.kind !== "filed" || phase.gate !== "eligible")
-        this.db.run("DELETE FROM ready_dispatch WHERE round=?", [round.id]);
-      const pending =
-        phase.kind === "armed" ||
-        phase.kind === "handed" ||
-        phase.kind === "working" ||
-        phase.kind === "received" ||
-        phase.kind === "recovering" ||
-        (phase.kind === "filed" && phase.gate === "eligible");
-      this.db.run("UPDATE deliveries SET pending=? WHERE id=?", [
-        Number(pending),
-        round.attempt.deliveryId,
-      ]);
-    })();
-    this.sync.notify();
-    return saved;
-  }
-  freeze(delivery: FrozenDelivery) {
-    const bytes = canonicalJson(delivery);
-    const row = this.db
-      .query<{ frozen: string | null }, [string]>("SELECT frozen FROM deliveries WHERE id=?")
-      .get(delivery.deliveryId);
-    if (!row) throw new Error("Unknown delivery");
-    if (row.frozen !== null) return row.frozen === bytes ? "unchanged" : "conflict";
-    this.db.run("UPDATE deliveries SET frozen=? WHERE id=?", [bytes, delivery.deliveryId]);
-    return "stored";
-  }
-  frozen(id: DeliveryId): unknown {
-    const row = this.db
-      .query<{ frozen: string | null }, [string]>("SELECT frozen FROM deliveries WHERE id=?")
-      .get(id);
-    return row?.frozen ? JSON.parse(row.frozen) : null;
   }
 }

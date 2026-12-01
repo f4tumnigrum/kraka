@@ -23,6 +23,7 @@ export { firstPending } from "./queue";
 export type { QueueRow } from "./queue";
 export { recoverInputDelivery, transitionRound } from "./round";
 export type { DeliveryRecovery, RoundReport } from "./round";
+export { setRoundPhase } from "./round-phase";
 export { acceptFirstInput, applyThreadChange, renameThread } from "./thread-commands";
 export { deleteThread } from "./thread-delete";
 export { planThreadPass } from "./thread-pass";

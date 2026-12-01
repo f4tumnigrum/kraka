@@ -10,6 +10,7 @@ import {
 } from "@kraka/protocol";
 import type { EnvironmentStore } from "@kraka/environment";
 import { parseScenario } from "../replay/scenario";
+import { freezeDelivery } from "@kraka/environment";
 export const scenario = parseScenario(
   await Bun.file(
     join(import.meta.dir, "../../../fixtures/scenarios/first-answer-wins.json"),
@@ -65,7 +66,7 @@ export function seedRound(store: EnvironmentStore) {
     store.db.run("INSERT INTO rounds VALUES(?,?,'person')", [round.id, JSON.stringify(round)]);
     store.db.run("INSERT INTO messages VALUES(?,?)", [message.id, JSON.stringify(message)]);
     store.db.run("INSERT INTO deliveries VALUES(?,?,1,NULL)", [round.attempt.deliveryId, round.id]);
-    store.freeze({
+    freezeDelivery(store, {
       ...round.attempt,
       target: native,
       messageVersion: message.version,

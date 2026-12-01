@@ -1,4 +1,4 @@
-import type { Scenario } from "./fixture";
+import type { Scenario } from "./writer-scenario";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { scenarioInput, serveSeed, recordFixtureFrame } from "../../thread/thread-seed";

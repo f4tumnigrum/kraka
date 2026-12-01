@@ -45,7 +45,8 @@ export const todo: Handler<
       disclosures.set(m.commandId, { stream, allowed: () => allows(thread, right) });
     } else if (result.kind === "rejected" && result.failure.kind === "todoChanged") {
       const required = m.method === "todo.answer" ? "thread.reply" : "owner.decide";
-      const action = store.todos.get(result.failure.current.id)?.binding.approval?.permission;
+      const action = store.services.todos.get(result.failure.current.id)?.binding.approval
+        ?.permission;
       disclosures.set(m.commandId, {
         stream,
         allowed: () =>
@@ -55,7 +56,7 @@ export const todo: Handler<
       });
     }
     if (result.kind === "accepted" && result.result.kind === "todoAnswerStored") {
-      const todo = store.todos.get(result.result.todoRequestId)?.todo;
+      const todo = store.services.todos.get(result.result.todoRequestId)?.todo;
       if (todo?.state.kind === "answered" && todo.state.route.kind === "message")
         schedule(todo.threadId, m.commandId);
     }

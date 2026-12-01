@@ -14,7 +14,7 @@ import {
   ToolActivityFileChangeSchema,
 } from "@kraka/protocol";
 import { seedRound, round as requestRound, todoFor, choices, native } from "./todo";
-import { type EnvironmentStore, readRound } from "@kraka/environment";
+import { type EnvironmentStore, readRound, setRoundPhase } from "@kraka/environment";
 import { searchControl, serveSearchControls } from "../common/thread-search-controls";
 const schema = HistoryPageSchema.entries.rows.item;
 export function persist(store: EnvironmentStore, rows: HistoryRow[]) {
@@ -144,7 +144,7 @@ const seedCommand = v.union([
 export function serveSeed(store: EnvironmentStore) {
   if (!process.send) throw Error("Seed writer requires a private IPC channel");
   const reply = process.send.bind(process);
-  const callbacks = new Map<string, ReturnType<typeof store.todos.open>>();
+  const callbacks = new Map<string, ReturnType<typeof store.services.todos.open>>();
   const search = serveSearchControls(store);
   process.on("message", (message: unknown) => {
     const { id, command } = v.parse(v.object({ id: v.string(), command: v.unknown() }), message);
@@ -167,14 +167,15 @@ export function serveSeed(store: EnvironmentStore) {
       else if ("floor" in op) store.db.run("UPDATE sync_meta SET floor=?", [op.floor]);
       else if ("requests" in op) {
         seedRound(store);
-        store.setPhase(requestRound, { kind: "filed", gate: "eligible" });
+        setRoundPhase(store, requestRound, { kind: "filed", gate: "eligible" });
       } else if ("offer" in op) {
         const round = readRound(store.db, requestRound.id);
         if (!round) throw Error("Missing request source");
-        if (round.attempt.phase.kind === "filed") store.setPhase(round, requestRound.attempt.phase);
+        if (round.attempt.phase.kind === "filed")
+          setRoundPhase(store, round, requestRound.attempt.phase);
         callbacks.set(
           op.offer,
-          store.todos.open(todoFor(op.offer), {
+          store.services.todos.open(todoFor(op.offer), {
             ...native,
             attemptId: round.attempt.attemptId,
             ...(op.offer === "approval"
@@ -196,7 +197,7 @@ export function serveSeed(store: EnvironmentStore) {
       } else {
         const round = readRound(store.db, "round-heading");
         if (!round) throw Error("Missing test round");
-        store.setPhase(round, op.phase);
+        setRoundPhase(store, round, op.phase);
       }
     } catch (e) {
       error = String(e);

@@ -24,7 +24,7 @@ import { git } from "../fixtures/shared/seed-git";
 const pull = { repository, number: 7 };
 const at = "2026-01-02T03:04:05Z";
 const accountId = String(forgeAccount.id);
-const entry = "tools/fixtures/forge/forge-review-browser.ts";
+const entry = "forgeReview";
 const source = "line one\nline two\nline three\n";
 type Device = PullScenario["first"];
 

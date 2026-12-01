@@ -14,10 +14,12 @@ import * as v from "valibot";
 import { openDeviceCredentials, SqliteThreadCache } from "@kraka/cli-client";
 import { observeNativeThread, type InstalledThread } from "@kraka/client-runtime/native-thread";
 import { buildPeer } from "../codex/codex-turn";
-import { accepted, productRoot } from "../common/writer-fixture";
+import { accepted } from "../common/writer-fixture";
+import { repositoryRoot } from "../shared/repository";
 import { handoffHost, type Site } from "./handoff-host";
 import { hostRelease, installedDirectory } from "../common/installed";
-import { approve, beginApplication, commandId, invite } from "../common/paired-project";
+import { approve, beginApplication, invite } from "../common/paired-project";
+import { commandId } from "../shared/command-id";
 import { installArtifact } from "../../release/package-release";
 
 function git(cwd: string, ...args: string[]) {
@@ -99,7 +101,7 @@ export async function linkHost(dir: string, publicOrigin?: string) {
     const projectB = await register(clones.B);
     // The same native peer serves a thread of B from B's own directory.
     const peer = await buildPeer(dir);
-    const recordings = join(productRoot, "fixtures/executors/codex");
+    const recordings = join(repositoryRoot, "fixtures/executors/codex");
     await copyFile(peer, join(clones.B, basename(peer)));
     await cp(recordings, clones.B, { recursive: true });
     await copyFile(join(recordings, "basic-turn.jsonl"), join(clones.B, "frames"));

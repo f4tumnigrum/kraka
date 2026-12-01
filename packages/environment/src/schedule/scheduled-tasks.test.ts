@@ -29,6 +29,7 @@ import { openStore } from "../store-features/composition";
 import { inputHistory, recoverQueues } from "../thread/input-store";
 import { dispatchDue, runNow, type ScheduleExecutorDriver } from "./scheduled-tasks";
 import { openWriter } from "../store/writer";
+import { setRoundPhase } from "../thread/round-phase";
 
 const limit = 30_000;
 const start = Date.UTC(2026, 0, 5, 14, 0);
@@ -173,7 +174,7 @@ async function open() {
     settle(roundId: string, phase: RoundPhase) {
       const round = readRound(store.db, roundId);
       if (!round) throw Error("Missing round");
-      store.setPhase(round, phase);
+      setRoundPhase(store, round, phase);
     },
     rounds: (threadId: ThreadId) => inputHistory(store, threadId).rounds,
     /** A task's triggers in the order they were recorded. */

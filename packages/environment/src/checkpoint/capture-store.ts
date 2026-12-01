@@ -55,6 +55,9 @@ import {
 } from "./local-diff";
 import { resolveDiffDirectory } from "../git/git-workspace";
 import { gitRepositoryIdentity, gitProcessError, runGit } from "../git/git-process";
+import { setRoundPhase } from "../thread/round-phase";
+import { projectDirectory } from "../project/project-registration";
+import { threadDirectory } from "../worktree/thread-directory";
 
 const version = v.parse(ObjectVersionSchema, "1");
 const sourceSchema = v.object({
@@ -106,7 +109,7 @@ export class RoundCaptures {
       )
       .get(key.directoryId, key.generation);
     const t = thread && readThread(this.store.db, thread.id);
-    const path = t && this.store.directory(t);
+    const path = t && threadDirectory(this.store, t);
     if (path) return physicalDirectory(path);
     const project = this.store.db
       .query<{ id: string; directory: string }, [string, string, string]>(
@@ -116,7 +119,7 @@ export class RoundCaptures {
     if (!project) return null;
     const record = v.parse(DirectoryRecordSchema, JSON.parse(project.directory));
     if (record.binding.kind !== "projectRoot") return null;
-    const projectPath = this.store.projectDirectory(project.id);
+    const projectPath = projectDirectory(this.store, project.id);
     return projectPath === record.realPath ? physicalDirectory(projectPath) : null;
   }
   id(round: Round) {
@@ -130,7 +133,7 @@ export class RoundCaptures {
   }
   private initial(round: Round, binding: DirectoryBinding, id: CaptureId) {
     return beginCapture({
-      writer: this.store.gitPaths.writer,
+      writer: this.store.services.gitPaths.writer,
       environmentId: this.store.writer.environmentId,
       id,
       roundId: round.id,
@@ -271,7 +274,7 @@ export class RoundCaptures {
       capture,
     });
     if (next.kind !== "ok") throw Error(next.reason);
-    this.store.setPhase(current, next.value, capture);
+    setRoundPhase(this.store, current, next.value, capture);
     advanceQueue(this.store, current.threadId);
   }
   private observations(round: Round, directory: string): PathObservation[] {
@@ -319,7 +322,7 @@ export class RoundCaptures {
     let state = this.initial(round, binding, v.parse(CaptureIdSchema, row.id));
     const key = state.key;
     const ids = { id: key.id, attemptId: key.attemptId };
-    const scratch = this.store.gitPaths.captureScratch;
+    const scratch = this.store.services.gitPaths.captureScratch;
     let tmp = join(scratch, captureDirectory(key, boundary));
     const queueCleanup = () => db.run("INSERT OR IGNORE INTO capture_cleanup VALUES(?)", [tmp]);
     const settled = (capture: CheckpointCapture, owners?: Map<string, FileOwnership>) => {
@@ -348,7 +351,7 @@ export class RoundCaptures {
       const layout = captureLayout(scratch, key, boundary, seal);
       if (layout === "legacy") tmp = join(scratch, captureDirectory(key, boundary, layout));
       if (!Bun.deepEquals(binding, thread.directory)) throw Error("directoryLost");
-      const path = this.store.directory(thread);
+      const path = threadDirectory(this.store, thread);
       if (!path) throw Error("directoryLost");
       if (!enclosingCheckout(path)) throw Error("noRepository");
       const operationId = row.id + "/" + boundary;
@@ -360,7 +363,7 @@ export class RoundCaptures {
           operationId,
         },
         async (lease) => {
-          if (this.store.directory(readThread(db, thread.id) ?? thread) !== lease.path)
+          if (threadDirectory(this.store, readThread(db, thread.id) ?? thread) !== lease.path)
             throw Error("directoryLost");
           if (boundary === "after") {
             if (
@@ -415,7 +418,7 @@ export class RoundCaptures {
               }),
             bindSource: (repo) => {
               if (!row.repo) {
-                const saved = { ...repo, writer: this.store.gitPaths.writer };
+                const saved = { ...repo, writer: this.store.services.gitPaths.writer };
                 row.source = bindCaptureSource(db, binding, saved);
                 row.repo = JSON.stringify(saved);
                 db.run("UPDATE capture_intents SET source=? WHERE round=? AND attempt=?", [
@@ -624,7 +627,7 @@ export class RoundCaptures {
       if (!row?.repo || !data) return null;
       const source = captureSource(row.repo);
       if (
-        (source.writer && source.writer !== this.store.gitPaths.writer) ||
+        (source.writer && source.writer !== this.store.services.gitPaths.writer) ||
         !Bun.deepEquals(physicalRepo, source.repo)
       )
         return null;
@@ -632,7 +635,7 @@ export class RoundCaptures {
       const ref = storedCheckpointRef(
         worktree.path,
         {
-          writer: this.store.gitPaths.writer,
+          writer: this.store.services.gitPaths.writer,
           environmentId: this.store.writer.environmentId,
           threadId: thread,
           id,

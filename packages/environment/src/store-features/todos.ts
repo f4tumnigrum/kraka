@@ -24,7 +24,7 @@ export const todos: WithServices<"todos"> = {
   initialize: {
     order: 10,
     run(store) {
-      store.todos.recover();
+      store.services.todos.recover();
       markStartupDetail("db.todos");
     },
   },

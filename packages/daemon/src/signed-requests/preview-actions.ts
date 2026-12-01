@@ -23,7 +23,7 @@ import {
   type PreviewReadOutcome,
 } from "@kraka/environment";
 import type { Handler } from "./context";
-import { previewViewerFor } from "./preview";
+import { previewViewerFor } from "./preview-viewers";
 
 type ActionMethod = "preview.read" | "preview.act" | "preview.wait";
 type ActionRequest = Extract<SignedRequest, { method: ActionMethod }>;

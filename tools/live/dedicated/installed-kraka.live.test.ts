@@ -15,7 +15,8 @@ import {
   ProjectIdSchema,
 } from "@kraka/protocol";
 import { openDeviceCredentials } from "@kraka/cli-client";
-import { beginApplication, commandId, connectDevice } from "../../fixtures/common/paired-project";
+import { beginApplication, connectDevice } from "../../fixtures/common/paired-project";
+import { commandId } from "../../fixtures/shared/command-id";
 import {
   hostRelease,
   disposableRelease,

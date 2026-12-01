@@ -22,7 +22,7 @@ import { codexFamily } from "@kraka/adapter-codex";
 import type { AdvertisedActions } from "./codex-session-peer";
 import { buildPeer, peerLedger } from "./codex-turn";
 import { fixture } from "../replay/replay-launch";
-import { productRoot } from "../common/writer-fixture";
+import { repositoryRoot } from "../shared/repository";
 import { Journal } from "../shared/journal";
 
 const observation = v.looseObject({ event: v.string(), session: v.string(), root: v.string() });
@@ -110,7 +110,7 @@ export async function codexAdapterSite(
     PEER_HISTORY_DIRECTORY: root,
     PEER_LEDGER: ledgerPath,
     PEER_PROFILE: "ready",
-    PEER_RECORDING: join(productRoot, fixture),
+    PEER_RECORDING: join(repositoryRoot, fixture),
     PEER_VERSION: "0.159.0",
     SYNTHETIC_ROWS: "site-variable",
     ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),

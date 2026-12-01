@@ -42,6 +42,7 @@ import { applyWorktreeEvent } from "./worktree-prepare";
 import { readManaged, saveManaged } from "./worktree-storage";
 import { openWriter } from "../store/writer";
 import { removeFixtureState } from "../../../../tools/fixtures/shared/replay-process";
+import { threadDirectory } from "./thread-directory";
 
 function git(cwd: string, ...args: string[]) {
   const run = Bun.spawnSync(["git", "-C", cwd, ...args], { stdout: "pipe", stderr: "pipe" });
@@ -296,7 +297,7 @@ test("retrying a move returns the same binding", async () => {
   });
   const thread = readThread(f.store.db, a.threadId);
   expect(thread).toMatchObject({ worktreeId: payload.worktreeId, directory: binding });
-  expect(thread && f.store.directory(thread)).toBe(target.directory.realPath);
+  expect(thread && threadDirectory(f.store, thread)).toBe(target.directory.realPath);
   expect(savedBinding(f.store, a.threadId)).toEqual({
     ...a.binding,
     epoch: 2,
@@ -363,7 +364,7 @@ test("a concurrent move cannot replace a newer binding", async () => {
   });
   const thread = readThread(f.store.db, a.threadId);
   expect(thread?.directory).toEqual(winner.directory.binding);
-  expect(thread && f.store.directory(thread)).toBe(winner.directory.realPath);
+  expect(thread && threadDirectory(f.store, thread)).toBe(winner.directory.realPath);
   expect(savedBinding(f.store, a.threadId)?.epoch).toBe(2);
   for (const target of [winner, loser]) {
     expect(readFileSync(join(target.directory.realPath, "tracked.txt"), "utf8")).toBe("base\n");

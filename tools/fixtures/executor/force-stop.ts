@@ -8,7 +8,9 @@ import {
 } from "@kraka/environment";
 import type { ExecutorTurnUpdate, ThreadId } from "@kraka/protocol";
 import { buildPeer } from "../codex/codex-turn";
-import { accepted, configureLocalOwner, productRoot } from "../common/writer-fixture";
+import { accepted } from "../common/writer-fixture";
+import { configureLocalOwner } from "../common/local-owner";
+import { repositoryRoot } from "../shared/repository";
 import { connectLocalOwner } from "../common/local-owner-client";
 import { refreshExecutor } from "../common/refresh-executor";
 import { captureStderr, terminate, within, withState } from "../shared/replay-process";
@@ -38,13 +40,13 @@ function launch(state: string, rate: number, mode: Mode, timeouts: Journal<strin
   const child = Bun.spawn(
     [
       process.execPath,
-      join(productRoot, "tools/fixtures/executor/force-stop-writer.ts"),
+      join(repositoryRoot, "tools/fixtures/executor/force-stop-writer.ts"),
       state,
       String(rate),
       mode,
     ],
     {
-      cwd: productRoot,
+      cwd: repositoryRoot,
       stdin: "pipe",
       stdout: "pipe",
       stderr: "pipe",
@@ -145,7 +147,7 @@ async function setup(dir: string, rate: number, mode: Mode) {
       projectDirectory = join(dir, "project"),
       ledgerPath = join(dir, "peer.jsonl");
     mkdirSync(projectDirectory, { recursive: true });
-    const executable = mode === "shared" ? null : await buildPeer(dir, productRoot);
+    const executable = mode === "shared" ? null : await buildPeer(dir, repositoryRoot);
     await configureLocalOwner(state, [
       "workspace.change",
       "thread.send",
@@ -187,7 +189,7 @@ async function setup(dir: string, rate: number, mode: Mode) {
                 PEER_CONTROL: literal("ws://127.0.0.1:" + server.port),
                 PEER_LEDGER: literal(ledgerPath),
                 PEER_PROFILE: literal("ready"),
-                PEER_RECORDING: literal(join(productRoot, fixture)),
+                PEER_RECORDING: literal(join(repositoryRoot, fixture)),
                 PEER_VERSION: literal("0.156.0"),
                 PEER_GATE: literal(""),
               },

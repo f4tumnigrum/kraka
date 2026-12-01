@@ -7,7 +7,6 @@ import {
 } from "@kraka/environment";
 import {
   canonicalJson,
-  EnvironmentSessionIdSchema,
   InboundSettingWriteSchema,
   PermissionItemSchema,
   PrincipalIdSchema,
@@ -118,10 +117,7 @@ export function localOwnerSocket(input: {
   const quiet = writerProbe();
 
   /** What a handler sees of this source for one request. `answered` settles with its receipt. */
-  function context(
-    session: CommandSession,
-    answered: ReturnType<typeof Promise.withResolvers<CommandReceipt>>,
-  ) {
+  function context(answered: ReturnType<typeof Promise.withResolvers<CommandReceipt>>) {
     const answer = (receipt: CommandReceipt) => answered.resolve(receipt);
     return {
       ...services,
@@ -131,12 +127,6 @@ export function localOwnerSocket(input: {
       allows: (threadId, permission) => actor.allows(permission, { kind: "thread", threadId }),
       scopedTo: () => actor.allows,
       owner: actor.id,
-      loginSession: {
-        id: v.parse(EnvironmentSessionIdSchema, session.connectionId),
-        owner: actor.id,
-        signal: new AbortController().signal,
-        active: () => true,
-      },
       // It negotiates nothing. Of the features handlers ask about, its methods reach two:
       // queueEditing and startFromCheckout.
       has: () => true,
@@ -239,7 +229,7 @@ export function localOwnerSocket(input: {
         return;
       }
       const answered = Promise.withResolvers<CommandReceipt>();
-      const returned = dispatchShared(request, context(session, answered));
+      const returned = dispatchShared(request, context(answered));
       // Every method this socket parses has a handler any source may call.
       if (returned === null) throw Error("No handler for a local command");
       if (returned) answered.resolve(returned);

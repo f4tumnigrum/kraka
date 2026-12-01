@@ -1,13 +1,16 @@
-import type { Scenario } from "./fixture";
+import type { Scenario } from "./writer-scenario";
 import { readRound, type EnvironmentStore } from "@kraka/environment";
 import { join } from "node:path";
-export const localDiff: Scenario = ({ state }) => {
+/** Report each write boundary and editor spawn to the test, in the order the environment reached them. */
+export const workspaceFiles: Scenario = ({ state }) => {
   let openedStore: EnvironmentStore | undefined;
   return {
     setup: {
       probe: {
         opened(store) {
           openedStore = store;
+          store.services.workspaceFiles.observe = (event) =>
+            process.send?.({ event: "workspaceFile", record: event });
         },
         update(event) {
           if (event.kind === "round.ended")
@@ -18,12 +21,12 @@ export const localDiff: Scenario = ({ state }) => {
             });
         },
         browserFixture(path: string) {
-          if (path === "/s15")
-            return new Response('<!doctype html><script src="/s15-client.js"></script>', {
+          if (path === "/s58")
+            return new Response('<!doctype html><script src="/s58-client.js"></script>', {
               headers: { "Content-Type": "text/html" },
             });
-          if (path === "/s15-client.js")
-            return new Response(Bun.file(join(state, "s15-client.js")), {
+          if (path === "/s58-client.js")
+            return new Response(Bun.file(join(state, "s58-client.js")), {
               headers: { "Content-Type": "application/javascript" },
             });
           return null;

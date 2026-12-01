@@ -14,6 +14,8 @@ import {
   recordSteerRead,
   recoverInputDelivery,
   runReplayTurn,
+  setRoundPhase,
+  threadDirectory,
 } from "@kraka/environment";
 import type { CommandId, DeliveryId, Message, ReplayTurnUpdate, Round } from "@kraka/protocol";
 export type ActiveSteers = Map<
@@ -38,7 +40,7 @@ export async function dispatchReplay<H extends object>(
   const frozen = frozenInput(store, initial.attempt.deliveryId);
   const input = frozen?.input ?? message;
   const directory = () => {
-    const path = store.directory(thread);
+    const path = threadDirectory(store, thread);
     if (!path) throw Error("Registered directory unavailable");
     return path;
   };
@@ -55,9 +57,9 @@ export async function dispatchReplay<H extends object>(
       workingDirectory: directory(),
       signal,
       persisted: {
-        todos: store.todos,
-        baseline: () => store.captures.before(initial),
-        captureId: () => store.captures.id(initial),
+        todos: store.services.todos,
+        baseline: () => store.services.captures.before(initial),
+        captureId: () => store.services.captures.id(initial),
         thread,
         round: initial,
         directory,
@@ -136,7 +138,7 @@ export async function dispatchReplay<H extends object>(
           }
         : recoverInputDelivery(phase, "person", "none");
     store.db.transaction(() => {
-      store.setPhase(round, next);
+      setRoundPhase(store, round, next);
       advanceQueue(store, thread.id);
     })();
   } finally {
@@ -158,7 +160,7 @@ export async function inspectOriginalInput<H extends object>(
   const old = frozenInput(store, deliveryId),
     scope = replay.recovery;
   const thread = readThread(store.db, round.threadId);
-  const path = thread ? store.directory(thread) : null;
+  const path = thread ? threadDirectory(store, thread) : null;
   if (!old || !path || !old.target.nativeSessionId || old.target.family !== "replay" || !scope)
     return;
   const instance = { family: "replay" as const, instanceId: old.target.instanceId };

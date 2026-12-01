@@ -15,6 +15,7 @@ import { installedClaude } from "../fixtures/claude/claude-installed";
 import { accepted } from "../fixtures/common/writer-fixture";
 import { git } from "../fixtures/shared/seed-git";
 import { removeFixtureState } from "../fixtures/shared/replay-process";
+import { compileExecutable } from "../fixtures/shared/compile-executable";
 import { dispatchObservationMs } from "../fixtures/common/observation";
 import { claudeCliPeerEntry } from "@kraka/adapter-claude-code/testing";
 
@@ -23,13 +24,7 @@ beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), "kraka-s23-build-"));
   console.log(git(root, "--version"));
   binary = await installArtifact(await hostRelease(join(root, "release")), join(root, "prefix"));
-  peer = join(root, process.platform === "win32" ? "peer.exe" : "peer");
-  const child = Bun.spawn(
-    [process.execPath, "build", "--compile", claudeCliPeerEntry, "--outfile", peer],
-    { stdout: "ignore", stderr: "pipe" },
-  );
-  const [code, errors] = await Promise.all([child.exited, new Response(child.stderr).text()]);
-  if (code !== 0) throw Error(errors);
+  peer = await compileExecutable(claudeCliPeerEntry, root, "peer");
 }, 120000);
 afterAll(async () => {
   if (root) await removeFixtureState(root);

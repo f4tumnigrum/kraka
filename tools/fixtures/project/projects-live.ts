@@ -16,14 +16,11 @@ import {
 import { hashId, openReceiptReader, writerStart } from "@kraka/environment";
 import { openAccessHost } from "@kraka/daemon/testing";
 import { launchBrowser } from "../shared/browser-selection";
-import {
-  accepted,
-  configureLocalOwner,
-  productRoot,
-  startWriterFixture,
-} from "../common/writer-fixture";
+import { accepted, startWriterFixture } from "../common/writer-fixture";
+import { configureLocalOwner } from "../common/local-owner";
 import { git } from "../shared/seed-git";
-import type { FixtureCredentials } from "../worktree/local-diff-browser";
+import { bundlePage } from "../browser/page-bundle";
+import type { FixtureCredentials } from "../browser/page-client";
 import { within } from "../shared/replay-process";
 import { Journal } from "../shared/journal";
 import { startRelayController } from "../shared/upload-pack-relay";
@@ -194,14 +191,7 @@ export async function startProjectsCase(dir: string) {
   const state = join(root, "state");
   // The product's private-directory entry creates the state directory, so its owner check holds.
   await configureLocalOwner(state);
-  const build = await Bun.build({
-    entrypoints: [join(productRoot, "tools/fixtures/project/projects-browser.ts")],
-    format: "iife",
-    target: "browser",
-    outdir: state,
-    naming: "s53-client.js",
-  });
-  if (!build.success) throw Error(build.logs.join("\n"));
+  await bundlePage("projects", state, "s53-client.js");
   const relay = await startRelayController(root);
   writeFileSync(join(state, "clone-options.json"), JSON.stringify(relay.options));
   const events = new Journal<ProjectsEvent>();

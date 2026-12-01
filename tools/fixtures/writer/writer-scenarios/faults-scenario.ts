@@ -1,8 +1,23 @@
-import type { Scenario } from "./fixture";
+import type { Scenario } from "./writer-scenario";
 import { Worker } from "node:worker_threads";
 import { existsSync, writeFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import * as v from "valibot";
+/**
+ * The points a test can stop the writer at. Given one of these names, the writer writes
+ * `entered-<name>` into its state directory when it gets there and waits for `release-<name>`.
+ */
+export const faultPoints = [
+  "locked",
+  "beforeCommit",
+  "afterCommit",
+  "externalWrite",
+  "peer",
+  "claimed",
+  "registered",
+  "beforeSetup",
+  "setupExited",
+] as const;
 export const faults: Scenario = ({ state, root, point, adapter }) => {
   function barrier(name: string, data = "entered") {
     if (point !== name) return;

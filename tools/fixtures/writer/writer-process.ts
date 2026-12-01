@@ -1,31 +1,10 @@
 import { existsSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { InstancePublicationSchema, readInstancePublication } from "@kraka/environment";
 import * as v from "valibot";
 import { captureStderr, stopConnectedChild, terminate, within } from "../shared/replay-process";
 import { entry, fixture } from "../replay/replay-launch";
-import { repositoryRoot } from "../shared/repository";
-export const productRoot = repositoryRoot;
-export type Fault =
-  | "locked"
-  | "beforeCommit"
-  | "afterCommit"
-  | "externalWrite"
-  | "peer"
-  | "local-diff"
-  | "projects"
-  | "claimed"
-  | "registered"
-  | "beforeSetup"
-  | "setupExited"
-  | "activity-ledger"
-  | "resume"
-  | "recovery"
-  | "scheduled-tasks"
-  | "settings"
-  | "project-settings"
-  | "workspace-files"
-  | "worktree-lifecycle";
+import type { Fault } from "./replay-writer-scenarios";
 export function launchWriter(
   stateDir: string,
   root: string,

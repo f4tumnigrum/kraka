@@ -14,7 +14,7 @@ import {
   shareInstance,
 } from "../fixtures/codex/codex-session-actions";
 import { accepted } from "../fixtures/common/writer-fixture";
-import { commandId } from "../fixtures/common/paired-project";
+import { commandId } from "../fixtures/shared/command-id";
 import { readPart, settled } from "../fixtures/worktree/rollback";
 import { address, finished, patchCase } from "../fixtures/worktree/round-patch";
 import { dispatchObservationMs } from "../fixtures/common/observation";

@@ -17,6 +17,7 @@ import {
   type TransitionHost,
   type TransitionChannel,
   type TransitionFacts,
+  threadDirectory,
 } from "../src/index";
 import type { PreviewInput } from "../src/session/session-preview";
 import { original, tid, rid, input } from "./transition-store";
@@ -68,7 +69,7 @@ export function fixtureTransitionHost(
       t = states.get(p.targetInstanceId),
       s = old && states.get(old.instanceId),
       thread = readThread(store.db, p.threadId),
-      checkout = thread && store.directory(thread);
+      checkout = thread && threadDirectory(store, thread);
     const identity = (state: PeerState) => ({
       family: "codex" as const,
       instanceId: v.parse(ExecutorInstanceIdSchema, state.instance),

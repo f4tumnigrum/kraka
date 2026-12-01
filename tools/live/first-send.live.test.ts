@@ -12,14 +12,11 @@ import {
   readMessage,
   readRound,
 } from "@kraka/environment";
-import {
-  startWriterFixture,
-  configureLocalOwner,
-  launchWriter,
-  accepted,
-  waitFile,
-  productRoot,
-} from "../fixtures/common/writer-fixture";
+import { startWriterFixture, accepted } from "../fixtures/common/writer-fixture";
+import { waitFile } from "../fixtures/common/file-signal";
+import { configureLocalOwner } from "../fixtures/common/local-owner";
+import { launchWriter } from "../fixtures/writer/writer-process";
+import { repositoryRoot } from "../fixtures/shared/repository";
 import { withState } from "../fixtures/shared/replay-process";
 import { validateNamed } from "../protocol/reference-client";
 import document from "../../docs/generated/protocol/protocol.schema.json";
@@ -98,7 +95,7 @@ test(
         f = await startWriterFixture({ ...options, point: "peer" });
       try {
         const cli = Bun.spawn(
-          [process.execPath, join(productRoot, "tools/fixtures/common/local-owner-client.ts")],
+          [process.execPath, join(repositoryRoot, "tools/fixtures/common/local-owner-client.ts")],
           {
             stdin: Buffer.from(
               JSON.stringify({
@@ -231,10 +228,10 @@ test("4 competing launchers follow the lock holder and an ambiguous write stays 
   await withState(async (dir) => {
     const { stateDir } = opts(dir);
     await configureLocalOwner(stateDir);
-    const holder = launchWriter(stateDir, productRoot, "locked");
+    const holder = launchWriter(stateDir, repositoryRoot, "locked");
     try {
       await waitFile(join(stateDir, "entered-locked"));
-      const contender = launchWriter(stateDir, productRoot);
+      const contender = launchWriter(stateDir, repositoryRoot);
       try {
         expect(
           await openWriter(
@@ -254,7 +251,7 @@ test("4 competing launchers follow the lock holder and an ambiguous write stays 
           kind: "existingInstance",
           publication: incumbent.publication,
         });
-        const after = launchWriter(stateDir, productRoot);
+        const after = launchWriter(stateDir, repositoryRoot);
         try {
           expect(await after.ready()).toEqual({
             kind: "existingInstance",

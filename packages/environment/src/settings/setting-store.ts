@@ -35,6 +35,7 @@ import { type CommandContext, recordCommand, reject } from "../store/command-rec
 import { physicalDirectory } from "../project/project-directory";
 import { readManaged, registeredRoot } from "../worktree/worktree-storage";
 import { applySettingWrite, readSetting, type SettingsSnapshot } from "./settings";
+import { threadDirectory } from "../worktree/thread-directory";
 
 export const settingTables = `
 CREATE TABLE IF NOT EXISTS setting_version(singleton INTEGER PRIMARY KEY CHECK(singleton=1), version TEXT NOT NULL);
@@ -71,7 +72,7 @@ function checkoutDirectory(store: EnvironmentStore, project: Project, target: Ch
   )
     return null;
   const thread = readThread(store.db, m.claim.threadId);
-  const path = thread && store.directory(thread);
+  const path = thread && threadDirectory(store, thread);
   return path && m.disk
     ? { path, disk: m.disk, binding: m.directory.binding, checkout: target }
     : null;

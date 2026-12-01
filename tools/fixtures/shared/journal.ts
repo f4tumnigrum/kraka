@@ -1,13 +1,27 @@
 import { within } from "./replay-process";
 
+/** A signal that fires any number of times. */
+export function pulse() {
+  let waiting = Promise.withResolvers<void>();
+  return {
+    fire() {
+      const fired = waiting;
+      waiting = Promise.withResolvers<void>();
+      fired.resolve();
+    },
+    /** The next firing. Rejects with `${description} deadline exceeded` once `deadline` has passed. */
+    next(deadline: number, description: string) {
+      return within(waiting.promise, Math.max(0, deadline - performance.now()), description);
+    },
+  };
+}
 export const journalObservationMs = 7000;
 export class Journal<T> {
   readonly items: T[] = [];
-  private changed = Promise.withResolvers<void>();
+  private readonly changed = pulse();
   push(item: T) {
     this.items.push(item);
-    this.changed.resolve();
-    this.changed = Promise.withResolvers<void>();
+    this.changed.fire();
   }
   async until(
     predicate: (item: T) => boolean,
@@ -21,11 +35,7 @@ export class Journal<T> {
       const match = this.items.slice(since).find(predicate);
       if (match !== undefined) return match;
       try {
-        await within(
-          this.changed.promise,
-          Math.max(0, deadline - performance.now()),
-          "Route observation",
-        );
+        await this.changed.next(deadline, "Route observation");
       } catch (cause) {
         const seen = this.items.slice(since);
         throw Error(

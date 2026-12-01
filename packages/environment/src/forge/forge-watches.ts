@@ -83,6 +83,7 @@ import {
   type WatchRow,
 } from "./forge-watch-store";
 import { advanceQueue, fileInputRound, loadQueue } from "../thread/input-store";
+import { threadDirectory } from "../worktree/thread-directory";
 
 /** A link's state may select it for unlinking this long after it was verified. */
 export const LINK_STATUS_FRESH_MS = 60_000;
@@ -683,7 +684,10 @@ export class ForgeWatches {
               // A reserved checkout takes no new work. The same boundaries are read again later.
               if (
                 thread &&
-                this.store.services.rollbacks.reserves(this.store.directory(thread), thread.id)
+                this.store.services.rollbacks.reserves(
+                  threadDirectory(this.store, thread),
+                  thread.id,
+                )
               )
                 return "postpone";
               return this.invalid(now);

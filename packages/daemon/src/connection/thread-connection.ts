@@ -146,7 +146,7 @@ export async function threadConnection(
         allowsTarget({ kind: "thread", threadId }, permission);
       const allowsWorkspace = (target: WorkspaceTarget) =>
         allowsTarget(workspaceAuthorizationTarget(target), "thread.view");
-      const diffService = new LocalDiffService(store.diffCleanup);
+      const diffService = new LocalDiffService(store.services.diffCleanup);
       let refused = false;
       function accept(
         m: SignedRequest | InboundSettingWrite | PrivateSecretRequest | ClientAuthentication,
@@ -277,11 +277,11 @@ export async function threadConnection(
               canAnswer: (todo) => {
                 if (
                   todo.state.kind !== "open" ||
-                  (todo.state.route.kind === "live" && !store.todos.isLive(todo))
+                  (todo.state.route.kind === "live" && !store.services.todos.isLive(todo))
                 )
                   return false;
                 if (todo.body.kind === "approval") {
-                  const right = store.todos.get(todo.id)?.binding.approval?.permission;
+                  const right = store.services.todos.get(todo.id)?.binding.approval?.permission;
                   return (
                     !!right && allows(todo.threadId, right) && allows(todo.threadId, "owner.decide")
                   );

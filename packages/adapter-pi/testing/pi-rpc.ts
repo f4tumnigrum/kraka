@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { mkdtemp, mkdir, readFile, realpath } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { tmpdir } from "node:os";
 import * as v from "valibot";
 import {
@@ -15,28 +15,11 @@ import {
 import { createPiAdapter } from "../src/adapter";
 import { probePi } from "../src/discovery";
 import type { PiLaunch } from "../src/launch";
+import { compileExecutable } from "../../../tools/fixtures/shared/compile-executable";
 import { Journal } from "../../../tools/fixtures/shared/journal";
 import { removeFixtureState } from "../../../tools/fixtures/shared/replay-process";
-export async function buildPiPeer(dir: string) {
-  const exe = resolve(dir, process.platform === "win32" ? "pi-peer.exe" : "pi-peer");
-  const p = Bun.spawn(
-    [
-      process.execPath,
-      "build",
-      "--compile",
-      join(import.meta.dir, "pi-rpc-peer.ts"),
-      "--outfile",
-      exe,
-    ],
-    { stdout: "pipe", stderr: "pipe" },
-  );
-  const [code, , err] = await Promise.all([
-    p.exited,
-    new Response(p.stdout).text(),
-    new Response(p.stderr).text(),
-  ]);
-  if (code !== 0) throw Error(`Pi fixture build failed: ${err}`);
-  return exe;
+export function buildPiPeer(dir: string) {
+  return compileExecutable(join(import.meta.dir, "pi-rpc-peer.ts"), dir, "pi-peer");
 }
 const signalSchema = v.looseObject({ event: v.string(), pid: v.number(), epoch: v.number() });
 /** What the peer does at a held step once released: drop, repeat, cancel, or report an automatic run. */

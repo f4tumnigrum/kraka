@@ -22,18 +22,16 @@ import { signP256 } from "@kraka/protocol/web-crypto";
 import { connectGitClient } from "@kraka/cli-client";
 import { openAccessHost } from "@kraka/daemon/testing";
 import { openReceiptReader } from "@kraka/environment";
-import {
-  accepted,
-  startWriterFixture,
-  launchWriter,
-  productRoot,
-} from "../fixtures/common/writer-fixture";
+import { accepted, startWriterFixture } from "../fixtures/common/writer-fixture";
+import { launchWriter } from "../fixtures/writer/writer-process";
+import { repositoryRoot } from "../fixtures/shared/repository";
 import { cli, idle, readClaim } from "../fixtures/worktree/isolated-start";
 import { git, seedGit } from "../fixtures/shared/seed-git";
 import { cliObserver } from "../fixtures/worktree/local-diff-cli";
 import { Journal } from "../fixtures/shared/journal";
 import { withState } from "../fixtures/shared/replay-process";
-import type { FixtureCredentials } from "../fixtures/worktree/local-diff-browser";
+import { bundlePage } from "../fixtures/browser/page-bundle";
+import type { FixtureCredentials } from "../fixtures/browser/page-client";
 import { dispatchObservationMs } from "../fixtures/common/observation";
 
 type BrowserAPI = typeof globalThis & {
@@ -96,14 +94,7 @@ async function prepare(dir: string, repo = seedGit(dir)) {
   git(repo.path, "config", "core.autocrlf", "false");
   const state = join(dir, "state");
   mkdirSync(state, { recursive: true, mode: 0o700 });
-  const build = await Bun.build({
-    entrypoints: [join(productRoot, "tools/fixtures/worktree/local-diff-browser.ts")],
-    format: "iife",
-    target: "browser",
-    outdir: state,
-    naming: "s15-client.js",
-  });
-  if (!build.success) throw Error(build.logs.join("\n"));
+  await bundlePage("localDiff", state, "s15-client.js");
   const completed = new Journal<Ended>();
   const probes = new Journal<{ directory: string; granularity: string }>();
   const daemon = await startWriterFixture({
@@ -663,7 +654,7 @@ test(
           expect(existsSync(own.scratch)).toBe(true);
           expect(git(cwd, "rev-parse", own.pair + "/to")).toBe(first.to.tree);
 
-          const restarted = launchWriter(f.state, productRoot);
+          const restarted = launchWriter(f.state, repositoryRoot);
           try {
             const { publication } = await restarted.ready();
             await idle({ instance: publication });

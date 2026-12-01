@@ -20,6 +20,9 @@ import { acceptFirstInput } from "../thread/thread-commands";
 import { registerProject } from "../project/project-register-command";
 import { removeFixtureState } from "../../../../tools/fixtures/shared/replay-process";
 import { settled } from "../../../../tools/fixtures/shared/settled";
+import { setRoundPhase } from "../thread/round-phase";
+import { threadDirectory } from "../worktree/thread-directory";
+import { freezeDelivery, frozenDelivery } from "../executor/frozen-delivery";
 
 async function withWriter(run: (f: Awaited<ReturnType<typeof create>>) => Promise<void>) {
   const dir = mkdtempSync(join(tmpdir(), "kraka-first-"));
@@ -183,12 +186,12 @@ test(
       if (!thread) throw new Error("Missing thread");
       renameSync(f.path, `${f.path}-old`);
       mkdirSync(f.path);
-      expect(f.store.directory(thread)).toBeNull();
+      expect(threadDirectory(f.store, thread)).toBeNull();
       const { directory, ...legacy } = thread;
       f.store.db.run("UPDATE threads SET data=? WHERE id=?", [JSON.stringify(legacy), thread.id]);
       const old = readThread(f.store.db, thread.id);
       expect(old?.title).toBe("hello");
-      expect(old && f.store.directory(old)).toBeNull();
+      expect(old && threadDirectory(f.store, old)).toBeNull();
       expect(acceptFirstInput(f.input)).toEqual(receipt);
       expect(
         acceptFirstInput({ ...f.input, commandId: v.parse(CommandIdSchema, "new") }),
@@ -219,7 +222,7 @@ test(
           environmentObservedAt: 105,
         },
       });
-      f.store.setPhase(round, phase);
+      setRoundPhase(f.store, round, phase);
       const handoff = v.parse(HandoffContextSchema, {
         transferId: "transfer",
         source: {
@@ -255,7 +258,7 @@ test(
         parts: [],
         handoff,
       };
-      expect(f.store.freeze(frozen)).toBe("stored");
+      expect(freezeDelivery(f.store, frozen)).toBe("stored");
       f.store.db.run("UPDATE messages SET data=? WHERE id=?", [
         JSON.stringify({ ...message, text: "later edit" }),
         message.id,
@@ -263,9 +266,13 @@ test(
       f.stop();
       const next = await create(f.dir);
       try {
-        expect(next.store.frozen(ids.deliveryId)).toEqual(frozen);
+        expect(frozenDelivery(next.store, ids.deliveryId)).toEqual(frozen);
         expect(
-          next.store.freeze({ ...frozen, parts: [], handoff: { ...handoff, messageIds: [] } }),
+          freezeDelivery(next.store, {
+            ...frozen,
+            parts: [],
+            handoff: { ...handoff, messageIds: [] },
+          }),
         ).toBe("conflict");
         expect(readRound(next.store.db, ids.roundId)?.attempt.phase).toEqual(phase);
         if (!("endedAt" in phase)) throw new Error("Expected end evidence");

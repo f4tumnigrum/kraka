@@ -27,7 +27,8 @@ import { connectGitClient } from "@kraka/cli-client";
 import { ownedDirectory } from "@kraka/client-runtime/private-directory";
 import { browserAssets } from "@kraka/daemon/testing";
 import { standInEntries } from "@kraka/daemon/testing";
-import { commandId, startPairedProject } from "../common/paired-project";
+import { startPairedProject } from "../common/paired-project";
+import { commandId } from "../shared/command-id";
 import {
   installedDirectory,
   pairingRecord,

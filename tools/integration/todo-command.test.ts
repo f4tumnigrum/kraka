@@ -64,7 +64,7 @@ test("Only one reply commits, retries keep the first receipt, and the round and 
       const command = { ...request, environmentId: actor.environmentId };
       const todo = todoFor("question");
       const writes: TodoAnswer[] = [];
-      const live = store.todos.open(todo, {
+      const live = store.services.todos.open(todo, {
         ...native,
         attemptId: round.attempt.attemptId,
         async send(a) {
@@ -96,12 +96,12 @@ test("Only one reply commits, retries keep the first receipt, and the round and 
         throw Error("rollback");
       };
       expect(() => submit()).toThrow("rollback");
-      expect(store.todos.get(todo.id)?.todo.state.kind).toBe("open");
+      expect(store.services.todos.get(todo.id)?.todo.state.kind).toBe("open");
       expect(writes).toHaveLength(0);
       delete store.beforeCommit;
       const approval = todoFor("approval");
       const attempts: TodoAnswer[] = [];
-      const callback = store.todos.open(approval, {
+      const callback = store.services.todos.open(approval, {
         ...native,
         attemptId: round.attempt.attemptId,
         approval: { permission: "term.input", choices },
@@ -137,7 +137,7 @@ test("Only one reply commits, retries keep the first receipt, and the round and 
       const original = attempts[0];
       if (!original || approval.state.kind !== "open" || approval.state.route.kind !== "live")
         throw Error("Missing approval delivery");
-      expect(store.todos.get(approval.id)?.todo.state).toMatchObject({
+      expect(store.services.todos.get(approval.id)?.todo.state).toMatchObject({
         arrival: { kind: "uncertain" },
       });
       const redo = {
@@ -154,7 +154,7 @@ test("Only one reply commits, retries keep the first receipt, and the round and 
       await Promise.resolve();
       expect(callback.evidence(redo)).toBe(true);
       expect(attempts).toHaveLength(2);
-      expect(store.todos.get(approval.id)?.todo.state).toMatchObject({
+      expect(store.services.todos.get(approval.id)?.todo.state).toMatchObject({
         previousAttempts: [
           {
             attemptId: original.attemptId,
@@ -202,7 +202,7 @@ test("Only one reply commits, retries keep the first receipt, and the round and 
       await Promise.resolve();
       expect(writes).toHaveLength(1);
       live.close();
-      const unconfirmed = store.todos.get(todo.id)?.todo;
+      const unconfirmed = store.services.todos.get(todo.id)?.todo;
       expect(unconfirmed?.state).toMatchObject({
         kind: "answered",
         arrival: { kind: "uncertain" },
@@ -256,7 +256,7 @@ test("Only one reply commits, retries keep the first receipt, and the round and 
           },
         },
       });
-      const path = store.todos.open(fallback, {
+      const path = store.services.todos.open(fallback, {
         ...native,
         attemptId: round.attempt.attemptId,
         async send() {
@@ -272,7 +272,7 @@ test("Only one reply commits, retries keep the first receipt, and the round and 
           payload: { ...command.payload, todoRequestId: fallback.id },
         }).kind,
       ).toBe("accepted");
-      const state = store.todos.get(fallback.id)?.todo.state;
+      const state = store.services.todos.get(fallback.id)?.todo.state;
       if (state?.kind !== "answered" || state.answer.content.kind !== "message")
         throw Error("Missing fallback");
       expect(state.arrival.kind).toBe("viaMessage");
@@ -299,7 +299,7 @@ test("Only one reply commits, retries keep the first receipt, and the round and 
       store.db.transaction(() => store.sync.record([], { returns: [returned] }))();
       store.db.close();
       store = openStore(lock.lease);
-      expect(store.todos.get(todo.id)?.todo).toEqual(unconfirmed);
+      expect(store.services.todos.get(todo.id)?.todo).toEqual(unconfirmed);
       expect(readRound(store.db, round.id)?.attempt.phase).toMatchObject({
         kind: "closing",
         endedAt: 1200,

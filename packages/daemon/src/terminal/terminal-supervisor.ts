@@ -6,6 +6,7 @@ import {
   writerStart,
   type EnvironmentStore,
   type CommandContext,
+  threadDirectory,
 } from "@kraka/environment";
 import {
   REQUEST_METHODS,
@@ -64,7 +65,7 @@ class TerminalSupervisor {
   }
   directory(a: Pick<TerminalAddress, "threadId">) {
     const thread = readThread(this.store.db, a.threadId);
-    return thread && this.store.directory(thread);
+    return thread && threadDirectory(this.store, thread);
   }
   async open(
     ctx: CommandContext,

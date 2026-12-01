@@ -25,14 +25,17 @@ import {
   type ScheduledTaskView,
 } from "@kraka/client-runtime";
 import { SqliteThreadCache } from "@kraka/cli-client";
-import { accepted, productRoot, startWriterFixture, waitFile } from "../common/writer-fixture";
+import { accepted, startWriterFixture } from "../common/writer-fixture";
+import { waitFile } from "../common/file-signal";
+import { repositoryRoot } from "../shared/repository";
 import { observation } from "../common/observation";
-import { commandId, startPairedProject, type Client } from "../common/paired-project";
+import { startPairedProject, type Client } from "../common/paired-project";
+import { commandId } from "../shared/command-id";
 import { terminate, within, withState } from "../shared/replay-process";
 import { Journal } from "../shared/journal";
 import { taskPeerModel, taskPeerVariable } from "./scheduled-task-family";
 import { connectReplica } from "../common/thread-resume";
-import { boundaryFile, clockFile } from "../writer/writer-scenarios/scheduled-tasks";
+import { boundaryFile, clockFile } from "../writer/writer-scenarios/scheduled-tasks-scenario";
 
 export const taskInstance = v.parse(ExecutorInstanceIdSchema, "task-peer");
 export const taskModel = taskPeerModel;
@@ -79,7 +82,11 @@ async function startPeer(dir: string) {
     ReturnType<typeof Promise.withResolvers<Record<string, unknown>>>
   >();
   const child = Bun.spawn(
-    [process.execPath, join(productRoot, "tools/fixtures/executor/scheduled-task-peer.ts"), ledger],
+    [
+      process.execPath,
+      join(repositoryRoot, "tools/fixtures/executor/scheduled-task-peer.ts"),
+      ledger,
+    ],
     {
       stdin: "ignore",
       stdout: "ignore",

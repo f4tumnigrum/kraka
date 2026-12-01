@@ -14,11 +14,11 @@ import { readNativeImportForThread, SessionBindings } from "@kraka/environment";
 import type { NativeSessionSource, ThreadId } from "@kraka/protocol";
 import {
   buildNativePeers,
-  command,
   openFixtureImport,
   openNativeImport,
   type NativePeers,
 } from "../fixtures/session/native-import-daemon";
+import { commandId as command } from "../fixtures/shared/command-id";
 import { seeds, type Family } from "../fixtures/session/native-history";
 import { removeFixtureState } from "../fixtures/shared/replay-process";
 import { sampleRequest } from "../fixtures/replay/replay-launch";

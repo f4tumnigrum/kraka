@@ -6,6 +6,7 @@ import {
   registerProject,
   savedBinding,
   type EnvironmentStore,
+  frozenDelivery,
 } from "@kraka/environment";
 import {
   AttemptIdSchema,
@@ -73,7 +74,7 @@ function conversation(db: EnvironmentStore, threadId: v.InferOutput<typeof Threa
       .all(threadId)
       .map((row) => JSON.parse(row.data)),
     attempts: rounds.map((round) => round && { roundId: round.id, ...round.attempt }),
-    deliveries: rounds.map((round) => round && db.frozen(round.attempt.deliveryId)),
+    deliveries: rounds.map((round) => round && frozenDelivery(db, round.attempt.deliveryId)),
   };
 }
 process.on("message", async (raw) => {

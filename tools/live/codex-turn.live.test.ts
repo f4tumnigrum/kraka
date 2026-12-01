@@ -8,7 +8,7 @@ import { accepted } from "../fixtures/common/writer-fixture";
 import { codexFixture, buildPeer, peerSignals, type Profile } from "../fixtures/codex/codex-turn";
 import { within, withState } from "../fixtures/shared/replay-process";
 import { fixture } from "../fixtures/replay/replay-launch";
-import { productRoot } from "../fixtures/common/writer-fixture";
+import { repositoryRoot } from "../fixtures/shared/repository";
 export async function startCodexPeer({
   recording,
   profile,
@@ -119,7 +119,11 @@ test("1. signed configuration persists scoped references and refresh redacts var
 }, 60000);
 test("2. installation, compatibility and existing-login probe; interactive login belongs to S41", async () => {
   await withState(async (cwd) => {
-    const peer = await startCodexPeer({ recording: join(productRoot, fixture), cwd, profile: {} });
+    const peer = await startCodexPeer({
+      recording: join(repositoryRoot, fixture),
+      cwd,
+      profile: {},
+    });
     try {
       peer.child.stdin.write(`${JSON.stringify({ id: 1, method: "initialize", params: {} })}\n`);
       await peer.child.stdin.flush();

@@ -50,6 +50,8 @@ import {
   type WriterExit,
 } from "./worktree-runner";
 import type { AttemptId, WorktreeChild } from "@kraka/protocol";
+import { setRoundPhase } from "../thread/round-phase";
+import { threadDirectory } from "./thread-directory";
 export type PreparationPoint =
   | "claimed"
   | "registered"
@@ -140,9 +142,9 @@ export async function prepareClaim({
         round?.attempt.phase.kind === "filed" &&
         round.attempt.phase.gate === "held" &&
         thread &&
-        transaction.directory(thread)
+        threadDirectory(transaction, thread)
       ) {
-        transaction.setPhase(round, { kind: "filed", gate: "eligible" });
+        setRoundPhase(transaction, round, { kind: "filed", gate: "eligible" });
         advanceQueue(transaction, m.claim.threadId);
         db.run("INSERT INTO ready_dispatch VALUES(?,?,?)", [
           round.id,

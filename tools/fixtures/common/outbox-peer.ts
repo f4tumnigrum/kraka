@@ -11,7 +11,8 @@ import {
 } from "@kraka/protocol";
 import { startWriter } from "@kraka/daemon/testing";
 import type { openAccessHost } from "@kraka/daemon/testing";
-import { accepted, configureLocalOwner } from "./writer-fixture";
+import { accepted } from "./writer-fixture";
+import { configureLocalOwner } from "./local-owner";
 import { fixture } from "../replay/replay-launch";
 import { seedRound, todoFor, thread, round, choices, native } from "../thread/todo";
 
@@ -51,7 +52,7 @@ export async function outboxPeer(
             projectId = thread.projectId;
             threadId = thread.id;
             const todo = todoFor("approval");
-            s.todos.open(todo, {
+            s.services.todos.open(todo, {
               ...native,
               attemptId: round.attempt.attemptId,
               approval: { permission: "term.input", choices },

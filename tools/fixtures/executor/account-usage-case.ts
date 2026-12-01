@@ -6,32 +6,32 @@ import { Readable } from "node:stream";
 import * as v from "valibot";
 import { InstancePublicationSchema, readInstancePublication } from "@kraka/environment";
 import type { ExecutorTurnUpdate } from "@kraka/protocol";
-import { accepted, configureLocalOwner, productRoot } from "../common/writer-fixture";
+import { accepted } from "../common/writer-fixture";
+import { configureLocalOwner } from "../common/local-owner";
 import { connectLocalOwner, fixtureActor } from "../common/local-owner-client";
-import { commandId, startPairedProject } from "../common/paired-project";
+import { startPairedProject } from "../common/paired-project";
+import { commandId } from "../shared/command-id";
 import { connectReplica } from "../common/thread-resume";
 import { Journal } from "../shared/journal";
 import { SqliteThreadCache } from "@kraka/cli-client";
 import { within, terminate, captureStderr, removeFixtureState } from "../shared/replay-process";
 import { sampleRequest } from "../replay/replay-launch";
 import { seedGit } from "../shared/seed-git";
+import { compileExecutable } from "../shared/compile-executable";
 
 export async function usageBinaries(dir: string) {
   if (Bun.version !== "1.4.5") throw Error("S42 requires Bun 1.4.5");
-  async function compile(name: string, source: string) {
-    const path = join(dir, name + (process.platform === "win32" ? ".exe" : ""));
-    const p = Bun.spawn([process.execPath, "build", "--compile", source, "--outfile", path], {
-      cwd: productRoot,
-      stdout: "ignore",
-      stderr: "pipe",
-    });
-    const [code, err] = await Promise.all([p.exited, new Response(p.stderr).text()]);
-    if (code !== 0) throw Error(err);
-    return path;
-  }
   return {
-    peer: await compile("codex-usage-peer", join(import.meta.dir, "../codex/codex-usage-peer.ts")),
-    daemon: await compile("account-usage-daemon", join(import.meta.dir, "account-usage-daemon.ts")),
+    peer: await compileExecutable(
+      join(import.meta.dir, "../codex/codex-usage-peer.ts"),
+      dir,
+      "codex-usage-peer",
+    ),
+    daemon: await compileExecutable(
+      join(import.meta.dir, "account-usage-daemon.ts"),
+      dir,
+      "account-usage-daemon",
+    ),
   };
 }
 const callSchema = v.object({

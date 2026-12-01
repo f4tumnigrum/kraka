@@ -2,7 +2,8 @@
 import { expect, test } from "bun:test";
 import { readRound, readThread } from "@kraka/environment";
 import { accepted } from "../fixtures/common/writer-fixture";
-import { id, toolScenario } from "../fixtures/executor/executor-tools-scenario";
+import { toolScenario } from "../fixtures/executor/executor-tools-scenario";
+import { commandId as id } from "../fixtures/shared/command-id";
 import { sealObservationMs } from "../fixtures/common/observation";
 
 test(

@@ -3,7 +3,8 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { confirmWriter } from "@kraka/environment";
 import { openDeviceCredentials } from "@kraka/cli-client";
-import { commandId, connectDevice } from "../fixtures/common/paired-project";
+import { connectDevice } from "../fixtures/common/paired-project";
+import { commandId } from "../fixtures/shared/command-id";
 import {
   releaseForRoot,
   installedDirectory,

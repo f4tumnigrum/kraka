@@ -20,7 +20,7 @@ import {
 } from "@kraka/protocol";
 import { accepted } from "../../fixtures/common/writer-fixture";
 import { nativeBrowserSkipReason } from "../../fixtures/shared/browser-selection";
-import { commandId } from "../../fixtures/common/paired-project";
+import { commandId } from "../../fixtures/shared/command-id";
 import { actionsPatch } from "../../fixtures/shared/preview-actions-page";
 import {
   cleanPreviewCases,

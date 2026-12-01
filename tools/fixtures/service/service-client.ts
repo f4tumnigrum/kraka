@@ -17,7 +17,8 @@ import {
 import { openAccessHost } from "@kraka/daemon/testing";
 import { openDeviceCredentials } from "@kraka/cli-client";
 import { ownedDirectory } from "@kraka/client-runtime/private-directory";
-import { connectDevice, commandId, invite, approve } from "../common/paired-project";
+import { connectDevice, invite, approve } from "../common/paired-project";
+import { commandId } from "../shared/command-id";
 import { pin, phase, modulePath } from "../browser/browser";
 import { installedDirectory } from "../common/installed";
 

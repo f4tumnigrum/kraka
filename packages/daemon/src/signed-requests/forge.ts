@@ -33,7 +33,7 @@ export const forgeRead: SourceHandler<ForgeRead["method"]> = (req, c) => {
   const object = target(req, c.host.identity.id);
   const allows = c.scopedTo(
     (permission, asked) =>
-      c.loginSession.active() &&
+      c.loginSession?.active() !== false &&
       !!ceilingOn(c.host.store, c.store, c.principal.id, asked, permission),
   );
   const allowed = () => allows("thread.view", object);

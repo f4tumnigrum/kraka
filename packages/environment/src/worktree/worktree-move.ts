@@ -40,6 +40,7 @@ import {
   type Managed,
 } from "./worktree-storage";
 import { reserveWorktree } from "./worktrees";
+import { threadDirectory } from "./thread-directory";
 
 /** Claims created before a thread could hold several get the table without the single-owner rule. */
 export function workspaceMoveSchema(db: Database) {
@@ -181,7 +182,7 @@ export function moveExecutorCheckout({
             (held.kind === "managedWorktree" && held.ownerThreadId === threadId)
           )
             return refuse("invalidState");
-          const sourcePath = transaction.directory(thread);
+          const sourcePath = threadDirectory(transaction, thread);
           if (!sourcePath || !v.is(uuid, worktreeId)) return refuse("invalidState");
           if (readManaged(db, worktreeId)) return refuse("idConflict");
           const snapshot = settingsSnapshot(transaction, {

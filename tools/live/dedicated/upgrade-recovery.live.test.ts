@@ -30,7 +30,8 @@ import {
   HostInstanceIdSchema,
   type CommandReceipt,
 } from "@kraka/protocol";
-import { connectDevice, commandId } from "../../fixtures/common/paired-project";
+import { connectDevice } from "../../fixtures/common/paired-project";
+import { commandId } from "../../fixtures/shared/command-id";
 import { seed } from "../../fixtures/service/service-client";
 import { removeFixtureState, terminate, within } from "../../fixtures/shared/replay-process";
 import { sampleRequest } from "../../fixtures/replay/replay-launch";

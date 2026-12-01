@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { hostRelease, disposableRelease } from "../fixtures/common/installed";
 import { openOpenCodeFixture } from "../fixtures/opencode/opencode-live";
+import { compileExecutable } from "../fixtures/shared/compile-executable";
 import { openCodePeerEntry } from "@kraka/adapter-opencode/testing";
 
 type Fixture = Awaited<ReturnType<typeof openOpenCodeFixture>>;
@@ -18,13 +19,7 @@ beforeAll(async () => {
   expect(Bun.version).toBe("1.4.5");
   root = await mkdtemp(join(tmpdir(), "kraka-opencode-"));
   archive = await hostRelease(root);
-  peer = join(root, process.platform === "win32" ? "opencode-peer.exe" : "opencode-peer");
-  const child = Bun.spawn(
-    [process.execPath, "build", "--compile", openCodePeerEntry, "--outfile", peer],
-    { stdout: "ignore", stderr: "pipe" },
-  );
-  const [code, error] = await Promise.all([child.exited, new Response(child.stderr).text()]);
-  if (code !== 0) throw Error(error);
+  peer = await compileExecutable(openCodePeerEntry, root, "opencode-peer");
 }, 120000);
 afterAll(async () => {
   if (root) await rm(root, { recursive: true, force: true });

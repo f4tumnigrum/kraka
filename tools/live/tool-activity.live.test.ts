@@ -7,10 +7,12 @@ import { decodeFrame, ThreadIdSchema, type SyncCursor } from "@kraka/protocol";
 import { SqliteThreadCache } from "@kraka/cli-client";
 import { cachedHistory, installHistoryPage, scopeKey } from "@kraka/client-runtime";
 import { utf8 } from "@kraka/protocol/utf8";
-import { accepted, productRoot } from "../fixtures/common/writer-fixture";
+import { accepted } from "../fixtures/common/writer-fixture";
+import { repositoryRoot } from "../fixtures/shared/repository";
 import { codexFixture } from "../fixtures/codex/codex-turn";
 import { connectReplica, threadFixture, turnRows } from "../fixtures/common/thread-resume";
-import { startPairedProject, commandId } from "../fixtures/common/paired-project";
+import { startPairedProject } from "../fixtures/common/paired-project";
+import { commandId } from "../fixtures/shared/command-id";
 import { Journal } from "../fixtures/shared/journal";
 import { withState, within } from "../fixtures/shared/replay-process";
 import { fixture } from "../fixtures/replay/replay-launch";
@@ -50,7 +52,7 @@ test(
         const f = await codexFixture(
           dir,
           {},
-          productRoot,
+          repositoryRoot,
           true,
           undefined,
           join(pair.stateDir, "host"),
@@ -143,7 +145,9 @@ test(
           gates.get(19)!.resolve();
           await f.events.until((e) => e.kind === "round.ended");
           const recording = join(dir, "failed-command.jsonl");
-          const lines = (await Bun.file(join(productRoot, fixture)).text()).trimEnd().split("\n");
+          const lines = (await Bun.file(join(repositoryRoot, fixture)).text())
+            .trimEnd()
+            .split("\n");
           const failed = lines.map((line) => {
             const row = JSON.parse(line);
             if (row.seq === 12 || row.seq === 14) {
@@ -470,7 +474,7 @@ test(
         });
         expect(deniedFrames).toBeEmpty();
       },
-      productRoot,
+      repositoryRoot,
       undefined,
       true,
     ),

@@ -26,7 +26,8 @@ import {
 } from "@kraka/protocol";
 import { verifyP256 } from "@kraka/protocol/web-crypto";
 import { startPairedProject, type Client } from "./paired-project";
-import { startWriterFixture, productRoot } from "./writer-fixture";
+import { startWriterFixture } from "./writer-fixture";
+import { repositoryRoot } from "../shared/repository";
 import { within, withState } from "../shared/replay-process";
 import type { SearchControl } from "./thread-search-controls";
 
@@ -327,7 +328,7 @@ export async function connectReplica(
 }
 export async function threadFixture<T>(
   body: (f: Awaited<ReturnType<typeof setup>>) => Promise<T>,
-  root = productRoot,
+  root = repositoryRoot,
   onStage?: (name: string) => void,
   recordSentBytes = false,
 ) {

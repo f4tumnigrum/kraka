@@ -25,6 +25,8 @@ import {
   type latestFrozenSession,
   type readMessage,
   type readThread,
+  setRoundPhase,
+  threadDirectory,
 } from "@kraka/environment";
 import { attachmentCarriers, type Live } from "./executor-dispatch";
 import { declaredSessionPolicy, type ExecutorSelection } from "./executor-instances";
@@ -80,7 +82,7 @@ export function bindSession(p: Preparation, opened: OpenedSession) {
     (installed && previous?.attemptId !== attemptId) ||
     !isCurrent() ||
     signal.aborted ||
-    store.directory(thread) !== cwd
+    threadDirectory(store, thread) !== cwd
   ) {
     p.fail("invalidState", "Session binding changed");
     return null;
@@ -181,7 +183,8 @@ export function recordDeclaredPolicy(p: Preparation, sessionId: NativeSessionId)
   if (selection.traits.sessionPolicy !== "declared") return;
   const current = readRound(store.db, p.ids.roundId);
   if (current)
-    store.setPhase(
+    setRoundPhase(
+      store,
       {
         ...current,
         executor: {

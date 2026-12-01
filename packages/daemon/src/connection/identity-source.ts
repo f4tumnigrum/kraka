@@ -1,6 +1,5 @@
 import { readProject, readThread, type LocalActor } from "@kraka/environment";
-import { EnvironmentSessionIdSchema, type CommandReceipt } from "@kraka/protocol";
-import * as v from "valibot";
+import type { CommandReceipt } from "@kraka/protocol";
 import type { Request, SourceContext, WriterServices } from "../signed-requests/context";
 import { dispatchShared, traitsOf } from "../signed-requests/registry";
 import { writerProbe } from "../work/writer-probe";
@@ -28,9 +27,6 @@ export function identityRequests(input: {
   const handed = new Set<string>(input.methods);
   // The points a fixture holds on a device's thread connection are not on this session's path.
   const quiet = writerProbe();
-  // No signal reaches a request from its session, so a flow that outlives it is never cut short.
-  // None of the methods handed on starts one.
-  const unending = new AbortController().signal;
   return (device, request) => {
     if (!services.accepting() && traitsOf(request).whileNotAccepting === "refused")
       return { kind: "rejected", commandId: request.commandId, failure: { kind: "invalidState" } };
@@ -69,12 +65,6 @@ export function identityRequests(input: {
       // A handler's own check gives a project its row before it asks. This source does not.
       scopedTo: () => allows,
       owner: device.principal.ownerId,
-      loginSession: {
-        id: v.parse(EnvironmentSessionIdSchema, crypto.randomUUID()),
-        owner: device.principal.ownerId,
-        signal: unending,
-        active: () => true,
-      },
       // The session negotiated the transport's two features and none a handler asks about.
       has: () => false,
       // The port looks at the session itself before it sends what this returns.

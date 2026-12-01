@@ -31,17 +31,16 @@ import type { WorkspaceReply } from "@kraka/client-runtime";
 import { openAccessHost } from "@kraka/daemon/testing";
 import { hostEditorFile } from "@kraka/daemon/testing";
 import { launchBrowser } from "../fixtures/shared/browser-selection";
-import {
-  accepted,
-  configureLocalOwner,
-  productRoot,
-  startWriterFixture,
-} from "../fixtures/common/writer-fixture";
+import { accepted, startWriterFixture } from "../fixtures/common/writer-fixture";
+import { configureLocalOwner } from "../fixtures/common/local-owner";
+import { repositoryRoot } from "../fixtures/shared/repository";
 import { readClaim } from "../fixtures/worktree/isolated-start";
 import { git, seedGit } from "../fixtures/shared/seed-git";
 import { withState, within } from "../fixtures/shared/replay-process";
 import { Journal } from "../fixtures/shared/journal";
-import type { BrowserFiles, FixtureCredentials } from "../fixtures/project/workspace-files-browser";
+import { bundlePage } from "../fixtures/browser/page-bundle";
+import type { FixtureCredentials } from "../fixtures/browser/page-client";
+import type { BrowserFiles } from "../fixtures/project/workspace-files-browser";
 import { settled } from "../fixtures/shared/settled";
 
 /** Every wait names what it waits for and outlasts a slow runner's process start. */
@@ -125,14 +124,7 @@ async function prepare(dir: string) {
     stage = "creating the state directory through the product";
     await configureLocalOwner(state);
     stage = "bundling the browser client into the state directory";
-    const build = await Bun.build({
-      entrypoints: [join(productRoot, "tools/fixtures/project/workspace-files-browser.ts")],
-      format: "iife",
-      target: "browser",
-      outdir: state,
-      naming: "s58-client.js",
-    });
-    if (!build.success) throw Error(build.logs.join("\n"));
+    await bundlePage("workspaceFiles", state, "s58-client.js");
     const daemon = await startWriterFixture({
       stateDir: state,
       projectDirectory: repo.path,
@@ -162,7 +154,7 @@ async function prepare(dir: string) {
       JSON.stringify({
         command: [
           process.execPath,
-          join(productRoot, "tools/fixtures/project/workspace-editor.ts"),
+          join(repositoryRoot, "tools/fixtures/project/workspace-editor.ts"),
           "--ledger",
           ledger,
           "--signal",
@@ -477,7 +469,7 @@ test(
       const writer = Bun.spawn(
         [
           process.execPath,
-          join(productRoot, "tools/fixtures/project/workspace-file-writer.ts"),
+          join(repositoryRoot, "tools/fixtures/project/workspace-file-writer.ts"),
           "large.txt",
           String(total),
           "TRUE-END",

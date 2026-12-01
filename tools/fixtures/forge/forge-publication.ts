@@ -2,7 +2,6 @@ import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import * as v from "valibot";
 import {
-  CommandIdSchema,
   ForgeRepositorySchema,
   type CommandId,
   type CommandReceipt,
@@ -20,10 +19,12 @@ import {
   readThreadPullLinks,
 } from "@kraka/environment";
 import { fixtureGit, toolScenario, type ToolScenario } from "../executor/executor-tools-scenario";
+import type { ToolWriterName } from "../executor/tool-writer-scenarios";
 import { accepted } from "../common/writer-fixture";
 import { startForgeFixture, type FixtureAccount } from "../shared/forge";
 import { withState } from "../shared/replay-process";
 import { Journal } from "../shared/journal";
+import { commandId as command } from "../shared/command-id";
 
 export const forgeHost = "one.example";
 export const repository = v.parse(ForgeRepositorySchema, {
@@ -33,7 +34,6 @@ export const repository = v.parse(ForgeRepositorySchema, {
 });
 /** Long enough for a full publication on the slowest CI host. */
 const waitMs = 120_000;
-export const command = () => v.parse(CommandIdSchema, crypto.randomUUID());
 type Pull = {
   number: number;
   state: "open" | "closed";
@@ -403,7 +403,7 @@ export const settled = (progress: ForgeProgress) =>
 /** A fresh state directory, project, bare remote and HTTPS peer for one case. */
 export async function publicationScenario(
   run: (f: PublicationScenario) => Promise<void>,
-  options: { routes?: Routes; writer?: string } = {},
+  options: { routes?: Routes; writer?: ToolWriterName } = {},
 ) {
   await withState(async (peerRoot) => {
     const github = await startPeer(peerRoot, options.routes);
@@ -411,7 +411,7 @@ export async function publicationScenario(
       await toolScenario(
         async (tool) => run(await open(tool, github)),
         "",
-        options.writer ?? join(import.meta.dir, "forge-publication-writer.ts"),
+        options.writer ?? "forge-publication",
       );
     } finally {
       await github.close();

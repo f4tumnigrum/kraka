@@ -22,6 +22,7 @@ import { acceptFirstInput } from "../thread/thread-commands";
 import { registerProject } from "../project/project-register-command";
 import { beginRollback } from "./checkpoints";
 import type { RollbackOperation } from "./rollback-store";
+import { setRoundPhase } from "../thread/round-phase";
 async function fixture(run: (f: Awaited<ReturnType<typeof setup>>) => void) {
   const dir = mkdtempSync(join(tmpdir(), "rollback-store-"));
   try {
@@ -95,7 +96,7 @@ async function setup(dir: string) {
     receipt: null,
     captureId: capture.id,
   });
-  store.setPhase(round, phase, capture);
+  setRoundPhase(store, round, phase, capture);
   const target = v.parse(RollbackTargetSchema, {
     threadId,
     roundId,

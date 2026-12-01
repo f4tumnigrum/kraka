@@ -8,13 +8,19 @@ import {
   type Round,
   type TodoRequest,
 } from "@kraka/protocol";
-import { openStore, openWriter, readRound, type EnvironmentStore } from "@kraka/environment";
+import {
+  openStore,
+  openWriter,
+  readRound,
+  type EnvironmentStore,
+  freezeDelivery,
+} from "@kraka/environment";
 import { withState } from "../fixtures/shared/replay-process";
 import { message, native, round, source, thread, todoFor } from "../fixtures/thread/todo";
 
 const lostReason = "native session closed: not resumable";
 const service = JSON.stringify(["instance", "http://127.0.0.1:4096/", 4242, "service-token"]);
-type Native = Parameters<EnvironmentStore["todos"]["open"]>[1];
+type Native = Parameters<EnvironmentStore["services"]["todos"]["open"]>[1];
 /** The round of the shared fixture, delivered to one family at epoch 1. */
 function seed(store: EnvironmentStore, family: AdapterFamily, phase?: Round["attempt"]["phase"]) {
   const seeded = phase ? { ...round, attempt: { ...round.attempt, phase } } : round;
@@ -26,7 +32,7 @@ function seed(store: EnvironmentStore, family: AdapterFamily, phase?: Round["att
       seeded.attempt.deliveryId,
       seeded.id,
     ]);
-    store.freeze({
+    freezeDelivery(store, {
       ...seeded.attempt,
       target: { ...native, family },
       messageVersion: message.version,
@@ -69,7 +75,8 @@ async function withStore(body: (open: () => EnvironmentStore) => Promise<void> |
     }
   });
 }
-const saved = (store: EnvironmentStore, todo: TodoRequest) => store.todos.get(todo.id)?.todo;
+const saved = (store: EnvironmentStore, todo: TodoRequest) =>
+  store.services.todos.get(todo.id)?.todo;
 
 for (const family of ["replay", "codex", "opencode"] as const)
   test(`A ${family} request with no recorded running service expires at restart as before`, async () => {
@@ -79,8 +86,8 @@ for (const family of ["replay", "codex", "opencode"] as const)
       const approval = todoFor("approval"),
         question = todoFor("question");
       // Neither family records a service that outlives the environment's own process.
-      store.todos.open(approval, callback(family, 1));
-      store.todos.open(question, callback(family, 1));
+      store.services.todos.open(approval, callback(family, 1));
+      store.services.todos.open(question, callback(family, 1));
       store = open();
       for (const todo of [approval, question]) {
         expect(saved(store, todo)).toEqual({
@@ -88,12 +95,12 @@ for (const family of ["replay", "codex", "opencode"] as const)
           version: v.parse(TodoRequestSchema.entries.version, "2"),
           state: { kind: "expired", reason: lostReason },
         });
-        expect(store.todos.isLive(todo)).toBe(false);
+        expect(store.services.todos.isLive(todo)).toBe(false);
       }
-      expect(store.todos.held(round.id)).toEqual([]);
+      expect(store.services.todos.held(round.id)).toEqual([]);
       // Nothing can move an expired request, whatever evidence is offered.
       expect(
-        store.todos.rebind(approval.id, callback(family, 2, { service }), {
+        store.services.todos.rebind(approval.id, callback(family, 2, { service }), {
           requestId: "native-approval",
           service,
         }),
@@ -109,19 +116,19 @@ test("A request on a running external service waits, and only its registered reb
     const approval = todoFor("approval"),
       question = todoFor("question"),
       secret = todoFor("secret");
-    store.todos.open(approval, callback("opencode", 1, { service }));
-    store.todos.open(question, callback("opencode", 1, { service }));
+    store.services.todos.open(approval, callback("opencode", 1, { service }));
+    store.services.todos.open(question, callback("opencode", 1, { service }));
     // The same round also holds a request its executor did not record on that service.
-    store.todos.open(secret, callback("opencode", 1));
+    store.services.todos.open(secret, callback("opencode", 1));
     store = open();
     expect(saved(store, secret)?.state).toEqual({ kind: "expired", reason: lostReason });
     // The two recorded requests are untouched, and nobody can answer them yet.
     for (const todo of [approval, question]) {
       expect(saved(store, todo)).toEqual(todo);
-      expect(store.todos.isLive(todo)).toBe(false);
+      expect(store.services.todos.isLive(todo)).toBe(false);
     }
     expect(
-      store.todos
+      store.services.todos
         .held(round.id)
         .map((row) => row.todo.id)
         .sort(),
@@ -142,24 +149,24 @@ test("A request on a running external service waits, and only its registered reb
       [callback("opencode", 1, { service }), evidence],
       [callback("opencode", 2), evidence],
     ] as const)
-      expect(store.todos.rebind(approval.id, native, proof)).toBeNull();
+      expect(store.services.todos.rebind(approval.id, native, proof)).toBeNull();
     expect(saved(store, approval)).toEqual(approval);
-    expect(store.todos.get(approval.id)?.binding.rebound).toBeUndefined();
-    expect(store.todos.isLive(approval)).toBe(false);
+    expect(store.services.todos.get(approval.id)?.binding.rebound).toBeUndefined();
+    expect(store.services.todos.isLive(approval)).toBe(false);
 
-    const handle = store.todos.rebind(approval.id, resumed, evidence);
+    const handle = store.services.todos.rebind(approval.id, resumed, evidence);
     expect(handle).not.toBeNull();
     // The request itself is unchanged: same ID, same version, still open.
     expect(saved(store, approval)).toEqual(approval);
-    expect(store.todos.get(approval.id)?.binding).toMatchObject({
+    expect(store.services.todos.get(approval.id)?.binding).toMatchObject({
       epoch: 2,
       service,
       rebound: { from: 1, to: 2, requestId: "native-approval", service },
     });
-    expect(store.todos.isLive(approval)).toBe(true);
-    expect(store.todos.held(round.id).map((row) => row.todo.id)).toEqual([question.id]);
+    expect(store.services.todos.isLive(approval)).toBe(true);
+    expect(store.services.todos.held(round.id).map((row) => row.todo.id)).toEqual([question.id]);
     // A second rebind of the same request finds nothing waiting.
-    expect(store.todos.rebind(approval.id, resumed, evidence)).toBeNull();
+    expect(store.services.todos.rebind(approval.id, resumed, evidence)).toBeNull();
 
     // The registered epoch is the only one recognised. Any other epoch is refused as before.
     const later = v.parse(TodoRequestSchema, {
@@ -167,19 +174,19 @@ test("A request on a running external service waits, and only its registered reb
       id: "todo-later",
       state: { kind: "open", route: { ...source, subject: "approval", requestId: "native-later" } },
     });
-    expect(() => store.todos.open(later, callback("opencode", 3, { service }))).toThrow(
+    expect(() => store.services.todos.open(later, callback("opencode", 3, { service }))).toThrow(
       "Unbound todo request",
     );
-    expect(() => store.todos.open(later, callback("codex", 2, { service }))).toThrow(
+    expect(() => store.services.todos.open(later, callback("codex", 2, { service }))).toThrow(
       "Unbound todo request",
     );
-    store.todos.open(later, callback("opencode", 2, { service }));
-    expect(store.todos.isLive(later)).toBe(true);
+    store.services.todos.open(later, callback("opencode", 2, { service }));
+    expect(store.services.todos.isLive(later)).toBe(true);
 
     // What the recovery does not take back expires with the usual reason.
-    store.todos.expireHeld(round.id);
+    store.services.todos.expireHeld(round.id);
     expect(saved(store, question)?.state).toEqual({ kind: "expired", reason: lostReason });
-    expect(store.todos.held(round.id)).toEqual([]);
+    expect(store.services.todos.held(round.id)).toEqual([]);
     expect(saved(store, approval)?.state.kind).toBe("open");
 
     // The rebound request is answered and closed through the handle of the resumed session.
@@ -207,10 +214,10 @@ test("A recorded request whose round had no native root does not wait", async ()
       ),
     );
     const approval = todoFor("approval");
-    store.todos.open(approval, callback("opencode", 1, { service }));
+    store.services.todos.open(approval, callback("opencode", 1, { service }));
     store = open();
     expect(saved(store, approval)?.state).toEqual({ kind: "expired", reason: lostReason });
-    expect(store.todos.held(round.id)).toEqual([]);
+    expect(store.services.todos.held(round.id)).toEqual([]);
   });
 }, 30_000);
 
@@ -220,14 +227,14 @@ test("A stopping environment leaves only a request on a running external service
     seed(store, "opencode");
     const kept = todoFor("approval"),
       ended = todoFor("question");
-    const outliving = store.todos.open(kept, callback("opencode", 1, { service })),
-      local = store.todos.open(ended, callback("opencode", 1));
+    const outliving = store.services.todos.open(kept, callback("opencode", 1, { service })),
+      local = store.services.todos.open(ended, callback("opencode", 1));
     // A callback of this process cannot be detached. It ends the way it always has.
     expect(local.detach()).toBe(false);
     local.close();
     expect(saved(store, ended)?.state).toEqual({ kind: "expired", reason: lostReason });
     expect(outliving.detach()).toBe(true);
     expect(saved(store, kept)).toEqual(kept);
-    expect(store.todos.isLive(kept)).toBe(false);
+    expect(store.services.todos.isLive(kept)).toBe(false);
   });
 }, 30_000);

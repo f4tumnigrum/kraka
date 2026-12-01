@@ -5,7 +5,6 @@ import { join } from "node:path";
 import * as v from "valibot";
 import { registerProject, type EnvironmentStore, type LocalActor } from "@kraka/environment";
 import {
-  CommandIdSchema,
   ExecutorInstanceIdSchema,
   type ContextOperation,
   type DeliveryId,
@@ -19,33 +18,20 @@ import {
 import { SqliteThreadCache } from "@kraka/cli-client";
 import { startWriter } from "@kraka/daemon/testing";
 import { acpProfiles, type AcpProfile } from "./acp-profiles";
-import { accepted, configureLocalOwner } from "../common/writer-fixture";
+import { accepted } from "../common/writer-fixture";
+import { configureLocalOwner } from "../common/local-owner";
 import { startPairedProject } from "../common/paired-project";
 import { removeFixtureState } from "../shared/replay-process";
 import { Journal } from "../shared/journal";
+import { compileExecutable } from "../shared/compile-executable";
 import { connectReplica } from "../common/thread-resume";
+import { commandId as command } from "../shared/command-id";
 
 type Method = SignedRequest["method"];
-const command = (id: string) => v.parse(CommandIdSchema, id);
 
 /** Compiles the first-party ACP peer once. The registered path is absolute and ends in `.exe` on Windows. */
-export async function buildAcpPeer(root: string) {
-  mkdirSync(root, { recursive: true });
-  const executable = join(root, process.platform === "win32" ? "acp-peer.exe" : "acp-peer");
-  const build = Bun.spawn(
-    [
-      process.execPath,
-      "build",
-      "--compile",
-      join(import.meta.dir, "acp-peer.ts"),
-      "--outfile",
-      executable,
-    ],
-    { stdout: "ignore", stderr: "pipe" },
-  );
-  const [code, errors] = await Promise.all([build.exited, new Response(build.stderr).text()]);
-  if (code !== 0) throw Error("Building the ACP peer failed: " + errors);
-  return executable;
+export function buildAcpPeer(root: string) {
+  return compileExecutable(join(import.meta.dir, "acp-peer.ts"), root, "acp-peer");
 }
 
 export const acpInstances = {

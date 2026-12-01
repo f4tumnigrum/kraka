@@ -4,7 +4,8 @@ import { join } from "node:path";
 import type { AttemptId, DeliveryId } from "@kraka/protocol";
 import { entrySchema, type PeerEntry, type PeerCommand } from "./input-peer-control";
 import * as v from "valibot";
-import { accepted, productRoot, startWriterFixture } from "../common/writer-fixture";
+import { accepted, startWriterFixture } from "../common/writer-fixture";
+import { repositoryRoot } from "../shared/repository";
 import { connectLocalOwner } from "../common/local-owner-client";
 import { terminate, within, withState } from "../shared/replay-process";
 
@@ -35,7 +36,7 @@ async function setup(dir: string, holds: string[]) {
   const peer = Bun.spawn(
     [
       process.execPath,
-      join(productRoot, "tools/fixtures/thread/input-peer.ts"),
+      join(repositoryRoot, "tools/fixtures/thread/input-peer.ts"),
       stateDir,
       ...holds,
     ],

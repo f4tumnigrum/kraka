@@ -1,7 +1,7 @@
 // Live cases 6; required groups ["1.", "2.", "3.", "4.", "5.", "6."]
 import { expect, test } from "bun:test";
 import { accepted } from "../fixtures/common/writer-fixture";
-import { commandId } from "../fixtures/common/paired-project";
+import { commandId } from "../fixtures/shared/command-id";
 import {
   taskInstance,
   taskModel,

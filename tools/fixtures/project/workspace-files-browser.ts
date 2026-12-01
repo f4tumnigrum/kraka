@@ -1,27 +1,11 @@
-import { connectGitClient, type GitClientIdentity } from "@kraka/cli-client/testing";
-import { signP256 } from "@kraka/protocol/web-crypto";
 import { CommandIdSchema } from "@kraka/protocol";
 import * as v from "valibot";
 import { overwriteBase, workspaceFiles } from "@kraka/client-runtime";
+import { connectPage, type FixtureCredentials } from "../browser/page-client";
 
-export type FixtureCredentials = Omit<GitClientIdentity, "sign"> & {
-  url: string;
-  privateKey: { kty: "EC"; crv: "P-256"; x: string; y: string; d: string };
-};
 /** One signed browser session whose every file request goes through the shared client runtime. */
 async function connect(input: FixtureCredentials) {
-  const key = await crypto.subtle.importKey(
-    "jwk",
-    input.privateKey,
-    { name: "ECDSA", namedCurve: "P-256" },
-    false,
-    ["sign"],
-  );
-  const client = await connectGitClient(
-    input.url,
-    { ...input, sign: (s) => signP256(key, s) },
-    () => {},
-  );
+  const client = await connectPage(input);
   const files = workspaceFiles({
     request: (method, payload, commandId) => client.request(method, payload, commandId),
     commandId: () => v.parse(CommandIdSchema, crypto.randomUUID()),

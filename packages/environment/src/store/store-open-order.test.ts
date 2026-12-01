@@ -238,11 +238,6 @@ test(
         // word. No two features create the same name: every created name is one of the store's.
         expect(created).toEqual(serviceNames);
         expect(new Set(created).size).toBe(created.length);
-        expect(store.captures).toBe(store.services.captures);
-        expect(store.todos).toBe(store.services.todos);
-        expect(store.gitPaths).toBe(store.services.gitPaths);
-        expect(store.diffCleanup).toBe(store.services.diffCleanup);
-        expect(store.diffReads).toBe(store.services.diffReads);
         expect(store.db.query("PRAGMA user_version").get()).toEqual({ user_version: 2 });
         expect(header(store.db)).toEqual({
           format: 2,

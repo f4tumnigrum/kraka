@@ -12,6 +12,7 @@ import { readRound, readThread, type EnvironmentStore } from "../store/store";
 import { physicalDirectory } from "../project/project-directory";
 import { frozenInput } from "../thread/input-store";
 import { savedBinding } from "../executor/executor-bindings";
+import { threadDirectory } from "../worktree/thread-directory";
 
 export function activeRounds(store: EnvironmentStore, thread: ThreadId) {
   return store.db
@@ -85,7 +86,7 @@ export function overlaps(left: string, right: string) {
   return contains(left, right) || contains(right, left);
 }
 export function exclusiveCheckout(store: EnvironmentStore, thread: Thread) {
-  const directory = store.directory(thread);
+  const directory = threadDirectory(store, thread);
   if (!directory) return false;
   const path = physicalDirectory(directory);
   if (!path) return false;
@@ -105,7 +106,7 @@ export function exclusiveCheckout(store: EnvironmentStore, thread: Thread) {
     const other = readThread(store.db, row.id);
     if (!other?.directory) continue;
     if (other.directory.directoryId === thread.directory?.directoryId) return false;
-    const otherPath = store.directory(other);
+    const otherPath = threadDirectory(store, other);
     if (!otherPath) return false;
     const physical = physicalDirectory(otherPath);
     if (

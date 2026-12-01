@@ -6,14 +6,11 @@ import { CommandIdSchema, GitObjectIdSchema } from "@kraka/protocol";
 import * as v from "valibot";
 import { join } from "node:path";
 import { rmSync, existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import {
-  accepted,
-  waitFile,
-  productRoot,
-  startWriterFixture,
-} from "../fixtures/common/writer-fixture";
+import { accepted, startWriterFixture } from "../fixtures/common/writer-fixture";
+import { waitFile } from "../fixtures/common/file-signal";
 import { codexFixture } from "../fixtures/codex/codex-turn";
 import { withState } from "../fixtures/shared/replay-process";
+import { compileExecutable } from "../fixtures/shared/compile-executable";
 import {
   isolatedFixture,
   idle,
@@ -448,12 +445,7 @@ test(
   () =>
     withState(async (dir) => {
       const repo = seedGit(dir);
-      const executable = join(dir, process.platform === "win32" ? "kraka.exe" : "kraka");
-      const build = Bun.spawnSync(
-        [process.execPath, "build", "--compile", standInEntries.daemon, "--outfile", executable],
-        { cwd: dir, timeout: 60000 },
-      );
-      if (build.exitCode !== 0) throw Error(build.stderr.toString());
+      const executable = await compileExecutable(standInEntries.daemon, dir, "kraka", 60000);
       const stateDir = join(dir, "state");
       const writer = await startWriterFixture({
         stateDir,

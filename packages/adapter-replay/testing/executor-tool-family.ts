@@ -1,24 +1,13 @@
 import * as v from "valibot";
-import { createReplayAdapter } from "../src/index";
+import { adapterInvoke, replayDeclaration } from "./stand-in-family";
 import {
   bindExecutorAdapter,
-  type AdapterCommand,
-  type AdapterCallResult,
-  type AdapterSession,
-  type AdapterInstance,
   type AdapterEventPayload,
-  type ActionPermit,
-  type AdapterCapability,
   type ExecutorFamily,
-  type InstanceServiceCommand,
-  type InstanceServiceResult,
-  type SessionInvocationResult,
   type ProviderAdapter,
-  type InvocationResult,
   type FamilyProbe,
 } from "@kraka/environment";
 import {
-  ExecutorInstanceIdSchema,
   NativeSessionIdSchema,
   NativeRootTurnIdSchema,
   NativeItemIdSchema,
@@ -107,20 +96,16 @@ export function nativeEvent(
 }
 
 export async function toolFamily(publish: (data: object) => void): Promise<ExecutorFamily> {
-  const sample = await createReplayAdapter().capabilities({
-    family: "replay",
-    instanceId: v.parse(ExecutorInstanceIdSchema, "replay"),
-  });
-  if (sample.kind !== "ok") throw Error("Missing replay sample");
+  const sample = await replayDeclaration();
   const declaration = {
-    ...sample.value,
+    ...sample,
     matrix: {
-      ...sample.value.matrix,
+      ...sample.matrix,
       provideTools: { kind: "native" as const },
       answerApprovalChoices: { kind: "native" as const },
       stopRound: { kind: "native" as const },
     },
-    permission: { ...sample.value.permission, modes: ["ask", "edits", "open"] as const },
+    permission: { ...sample.permission, modes: ["ask", "edits", "open"] as const },
   };
   return {
     family: "replay",
@@ -147,24 +132,7 @@ export async function toolFamily(publish: (data: object) => void): Promise<Execu
         refresh: async () => probe,
         driver(epoch) {
           const instance = { family: "replay" as const, instanceId: reg.instanceId };
-          type Session = AdapterSession<"replay", Handle>;
-          async function invoke<C extends InstanceServiceCommand>(
-            target: AdapterInstance<"replay">,
-            permit: ActionPermit<"replay", C["capability"]>,
-            cmd: C,
-          ): Promise<AdapterCallResult<InstanceServiceResult<C>>>;
-          async function invoke<C extends AdapterCommand>(
-            target: Session,
-            permit: ActionPermit<"replay", C["capability"]>,
-            cmd: C,
-          ): Promise<AdapterCallResult<SessionInvocationResult<C>>>;
-          async function invoke(
-            target: Session | AdapterInstance<"replay">,
-            _permit: ActionPermit<"replay", AdapterCapability>,
-            cmd: AdapterCommand,
-          ): Promise<
-            AdapterCallResult<InvocationResult | InstanceServiceResult<InstanceServiceCommand>>
-          > {
+          const invoke = adapterInvoke<"replay", Handle>(async (target, cmd) => {
             if ("handle" in target) {
               const h = target.handle;
               if (cmd.kind === "service" && cmd.capability === "provideTools") {
@@ -214,7 +182,7 @@ export async function toolFamily(publish: (data: object) => void): Promise<Execu
               }
             }
             return { kind: "rejected", reason: "unsupported", message: null };
-          }
+          });
           const adapter: ProviderAdapter<"replay", Handle> = {
             async capabilities() {
               return { kind: "ok", value: declaration };

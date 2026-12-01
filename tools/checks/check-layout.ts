@@ -274,7 +274,7 @@ export const packageLayouts: readonly PackageLayout[] = [
     // foreground process, the upgrade at boot, the writer start) is in host/.
     rootFiles: ["index.ts"],
     domains: ["host", "connection", "executor", "work", "preview", "terminal"],
-    // The package exports five names, so its domains have no index files.
+    // The root entry exports nothing, so its domains have no index files.
     barrels: "none",
     // src/index.ts is the command line of the kraka executable.
     entry: "program",

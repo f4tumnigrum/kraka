@@ -4,16 +4,9 @@ import { startWriter } from "@kraka/daemon/testing";
 import { CredentialBindingSchema, ExecutorInstanceIdSchema } from "@kraka/protocol";
 import * as v from "valibot";
 import { fixtureActor } from "../common/local-owner-client";
-import {
-  WriterExecutorRegistry,
-  markStartupDetail,
-  worktreeWorkerCommand,
-  runWorktreeWorker,
-} from "@kraka/environment";
-if (process.argv[2] === worktreeWorkerCommand) {
-  await runWorktreeWorker(process.argv[3]);
-  process.exit(0);
-}
+import { WriterExecutorRegistry, markStartupDetail } from "@kraka/environment";
+import { runIfWorktreeWorker } from "./writer-reentry";
+await runIfWorktreeWorker();
 const state = process.argv[2];
 if (!state) throw new Error("Missing state directory");
 let publicationCalls = () => 0;

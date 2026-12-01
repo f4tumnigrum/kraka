@@ -143,7 +143,7 @@ async function execute(operations: RollbackOperationStore, op: RollbackOperation
   }
   if (binding && (op.progress.files.kind === "running" || op.progress.files.kind === "pending")) {
     try {
-      await store.captures.writers.withDirectoryLease(
+      await store.services.captures.writers.withDirectoryLease(
         {
           environmentId: store.writer.environmentId,
           directoryId: binding.directoryId,

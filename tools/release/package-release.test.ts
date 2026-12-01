@@ -3,7 +3,7 @@ import { mkdtemp, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { releaseExecutable } from "./release-archive";
 import { tmpdir } from "node:os";
-import { parseInstalledCommand } from "@kraka/daemon";
+import { parseInstalledCommand } from "@kraka/daemon/testing";
 import { DeviceRouteDirectory, openDeviceCredentials, verifiedIdentity } from "@kraka/cli-client";
 import { openAccessHost } from "@kraka/daemon/testing";
 import { hostRelease } from "../fixtures/common/installed";

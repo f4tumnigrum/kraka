@@ -2,8 +2,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as v from "valibot";
 import { readManaged, readRound, readThread, type EnvironmentStore } from "@kraka/environment";
-import { faults } from "./faults";
-import type { Scenario } from "./fixture";
+import { faults } from "./faults-scenario";
+import type { Scenario } from "./writer-scenario";
 
 /**
  * The replay peer records the directory of every delivery. This scenario also reports, in order,

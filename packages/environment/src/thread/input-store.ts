@@ -32,6 +32,8 @@ import {
 } from "./queue";
 import { reject } from "../store/result";
 import type { DeliveryRecovery, RoundReport } from "./round";
+import { setRoundPhase } from "./round-phase";
+import { freezeDelivery, frozenDelivery } from "../executor/frozen-delivery";
 
 export function fileInputRound(
   transaction: EnvironmentStore,
@@ -94,7 +96,7 @@ const sameBinding = (a: AdapterSessionBinding, b: AdapterSessionBinding) =>
   a.nativeSessionId === b.nativeSessionId &&
   a.epoch === b.epoch;
 export function frozenInput(store: EnvironmentStore, id: DeliveryId) {
-  const raw = store.frozen(id);
+  const raw = frozenDelivery(store, id);
   return raw === null ? null : v.parse(frozenHeader, raw);
 }
 export function queueVersion(store: EnvironmentStore, thread: ThreadId) {
@@ -184,7 +186,8 @@ export function persistQueue(
       store.db.run("UPDATE deliveries SET pending=0 WHERE id=?", [prior.attempt.deliveryId]);
       store.db.run("INSERT INTO deliveries VALUES(?,?,1,NULL)", [row.attempt.deliveryId, row.id]);
     }
-    store.setPhase(
+    setRoundPhase(
+      store,
       { ...round, place: row.place, attempt: row.attempt, attempts },
       row.attempt.phase,
     );
@@ -284,7 +287,7 @@ export function claimNext(
         .get(head.messageId);
       if (!message || JSON.parse(message.data).version !== delivery.messageVersion)
         return reject("invalidState");
-      store.freeze(delivery);
+      freezeDelivery(store, delivery);
     }
     store.db.run("INSERT OR IGNORE INTO input_guarantees VALUES(?,?)", [
       delivery.deliveryId,

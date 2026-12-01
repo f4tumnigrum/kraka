@@ -24,6 +24,7 @@ import { readRound, readMessage, readThread, type EnvironmentStore } from "../st
 import { frozenInput, nextVersion } from "./input-store";
 import { transitionTodo, type TodoEvent, type AnswerEvent } from "./todo";
 import type { ApprovalAuthority } from "../executor/adapter-events";
+import { threadDirectory } from "../worktree/thread-directory";
 
 export type LiveTodo = {
   instanceId: SecretTarget["instanceId"];
@@ -303,7 +304,7 @@ export class TodoLedger {
       !resolved &&
       thread &&
       (!original ||
-        (this.store.directory(thread) &&
+        (threadDirectory(this.store, thread) &&
           node &&
           fallback.kind === "asMessage" &&
           node.node === original &&

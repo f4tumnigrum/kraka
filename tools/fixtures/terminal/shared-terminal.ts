@@ -15,7 +15,8 @@ import {
   type TerminalGrid,
   type TerminalSession,
 } from "@kraka/protocol";
-import { commandId, connectDevice } from "../common/paired-project";
+import { connectDevice } from "../common/paired-project";
+import { commandId } from "../shared/command-id";
 import { terminate, within } from "../shared/replay-process";
 import { Journal } from "../shared/journal";
 import type { terminalSite } from "./terminal-live";

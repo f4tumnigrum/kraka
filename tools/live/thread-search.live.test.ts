@@ -21,7 +21,8 @@ import {
 } from "@kraka/protocol";
 import { SearchProgress, formatSearchLocator } from "@kraka/client-runtime";
 import { accepted } from "../fixtures/common/writer-fixture";
-import { command, publicationScenario, settled } from "../fixtures/forge/forge-publication";
+import { publicationScenario, settled } from "../fixtures/forge/forge-publication";
+import { commandId as command } from "../fixtures/shared/command-id";
 import { hostRelease } from "../fixtures/common/installed";
 import { removeFixtureState } from "../fixtures/shared/replay-process";
 import { threadFixture } from "../fixtures/common/thread-resume";
@@ -308,7 +309,7 @@ test("1. Search metadata and confirmed links (J-6.3)", async () => {
       expect(f.pullThreads(gadget.pull)).toHaveLength(1);
       await Promise.all([owner.close(), mobile.close()]);
     },
-    { writer: join(import.meta.dir, "../fixtures/thread/thread-search-writer.ts") },
+    { writer: "thread-search" },
   );
 }, 480000);
 

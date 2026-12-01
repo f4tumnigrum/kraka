@@ -1,4 +1,4 @@
-import type { Scenario } from "./fixture";
+import type { Scenario } from "./writer-scenario";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import * as v from "valibot";
@@ -8,7 +8,13 @@ import {
   HandoffContextSchema,
   PrincipalIdSchema,
 } from "@kraka/protocol";
-import { type EnvironmentStore, readMessage, readReceipt, readRound } from "@kraka/environment";
+import {
+  type EnvironmentStore,
+  readMessage,
+  readReceipt,
+  readRound,
+  freezeDelivery,
+} from "@kraka/environment";
 import { attachPeer } from "../input-adapter";
 export const recovery: Scenario = ({ state, recording, adapter }) => {
   let openedStore: EnvironmentStore | undefined;
@@ -41,7 +47,7 @@ export const recovery: Scenario = ({ state, recording, adapter }) => {
             const round = readRound(openedStore.db, input.roundId);
             const message = round && readMessage(openedStore.db, round.messageId);
             if (!round || !message) throw Error("Missing handoff source");
-            openedStore.freeze({
+            freezeDelivery(openedStore, {
               attemptId: round.attempt.attemptId,
               deliveryId: round.attempt.deliveryId,
               target: {

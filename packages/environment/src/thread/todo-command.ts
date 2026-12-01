@@ -30,6 +30,7 @@ import { commandIntent, checkCommand, type LocalActor } from "../store/command-r
 import { advanceQueue, fileInputRound, loadQueue } from "./input-store";
 import { transitionTodo } from "./todo";
 import { ownerForUpload } from "./attachments";
+import { threadDirectory } from "../worktree/thread-directory";
 type TodoCommand =
   | Extract<
       SignedRequest,
@@ -157,7 +158,7 @@ export function acceptTodoReply({
         !actor.allows(cmd.method === "todo.readAnswer" ? "thread.view" : "thread.reply", target)
       )
         return denied(cmd.method === "todo.readAnswer" ? "thread.view" : "thread.reply");
-      const row = writer.todos.get(ids.todoRequestId);
+      const row = writer.services.todos.get(ids.todoRequestId);
       if (!row || row.todo.threadId !== ids.threadId || !readThread(writer.db, ids.threadId))
         return fail("notFound");
       const { todo, binding } = row;
@@ -183,7 +184,7 @@ export function acceptTodoReply({
           todo.state.answer.content.kind !== "message"
         )
           return fail("notFound");
-        const record = writer.todos.reply(todo.state.answer.content.messageId);
+        const record = writer.services.todos.reply(todo.state.answer.content.messageId);
         if (!record) return fail("notFound");
         if (!actor.executor) return accepted(record);
         const intent = commandIntent(actor, cmd.method, target, cmd.payload);
@@ -263,7 +264,7 @@ export function acceptTodoReply({
         return receipt;
       };
       if (privateRequest) {
-        const actual = writer.todos.secretTarget(todo);
+        const actual = writer.services.todos.secretTarget(todo);
         if (
           todo.state.kind !== "open" ||
           !actual ||
@@ -292,16 +293,16 @@ export function acceptTodoReply({
       const route = todo.state.route;
       if (route.kind === "message" && binding.nativeNode) {
         const thread = readThread(writer.db, todo.threadId);
-        if (!thread || !writer.directory(thread)) return fail("invalidState");
+        if (!thread || !threadDirectory(writer, thread)) return fail("invalidState");
       }
-      if (route.kind === "live" && !writer.todos.isLive(todo)) return fail("invalidState");
+      if (route.kind === "live" && !writer.services.todos.isLive(todo)) return fail("invalidState");
       const content =
         cmd.method === "todo.answer"
           ? { kind: "question" as const, answers: cmd.payload.answers }
           : cmd.payload.decision;
       if (content.kind === "secret") {
         const receipt = secretReceipt(writer, content.receiptCommandId);
-        const live = writer.todos.secretTarget(todo);
+        const live = writer.services.todos.secretTarget(todo);
         if (
           !live ||
           !receipt ||
@@ -375,7 +376,7 @@ export function acceptTodoReply({
           });
         claim.commit();
       }
-      writer.todos.save(
+      writer.services.todos.save(
         todo,
         next.value,
         record ? storePublicReply(writer, todo, record, answer) : [],
@@ -388,7 +389,7 @@ export function acceptTodoReply({
     writer.sync.notify();
     if (deliver) {
       const send = () => {
-        void writer.todos.dispatch(ids.todoRequestId);
+        void writer.services.todos.dispatch(ids.todoRequestId);
       };
       if (writer.db.inTransaction) queueMicrotask(send);
       else send();

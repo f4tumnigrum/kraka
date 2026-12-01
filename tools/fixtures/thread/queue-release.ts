@@ -20,7 +20,8 @@ import {
   pairingRecord,
   startInstalled,
 } from "../common/installed";
-import { commandId, connectDevice } from "../common/paired-project";
+import { connectDevice } from "../common/paired-project";
+import { commandId } from "../shared/command-id";
 import { Journal } from "../shared/journal";
 import { connectReplica } from "../common/thread-resume";
 

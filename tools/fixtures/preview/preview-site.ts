@@ -44,7 +44,8 @@ import {
   startInstalled,
 } from "../common/installed";
 import { git } from "../shared/seed-git";
-import { commandId, connectDevice, startPairedProject } from "../common/paired-project";
+import { connectDevice, startPairedProject } from "../common/paired-project";
+import { commandId } from "../shared/command-id";
 import { terminate, within, removeFixtureState } from "../shared/replay-process";
 import { Journal } from "../shared/journal";
 import { verifyGone } from "../terminal/terminal-live";

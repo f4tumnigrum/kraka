@@ -1,19 +1,13 @@
 import { createInterface } from "node:readline";
 import * as v from "valibot";
 import { CredentialBindingSchema, ExecutorInstanceIdSchema } from "@kraka/protocol";
-import {
-  worktreeWorkerCommand,
-  runWorktreeWorker,
-  WriterExecutorRegistry,
-} from "@kraka/environment";
+import { WriterExecutorRegistry } from "@kraka/environment";
 import { startWriter } from "@kraka/daemon/testing";
 import { CaseQuotaClock } from "../shared/quota-clock";
+import { runIfWorktreeWorker } from "../writer/writer-reentry";
 
+await runIfWorktreeWorker();
 const state = process.argv[2];
-if (state === worktreeWorkerCommand) {
-  await runWorktreeWorker(process.argv[3]);
-  process.exit(0);
-}
 if (!state) throw Error("Expected a case state directory");
 const clock = new CaseQuotaClock();
 const emit = (message: unknown) => console.log(JSON.stringify(message));

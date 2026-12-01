@@ -17,9 +17,11 @@ import {
   type ExecutorSession,
   type EnvironmentStore,
   type TransitionFacts,
+  threadDirectory,
 } from "@kraka/environment";
 import type { ExecutorInstances, ExecutorSelection } from "./executor-instances";
-import { resumeBinding, type PreparedSession } from "./durable-executor";
+import { resumeBinding } from "./durable-executor";
+import type { PreparedSession } from "./executor-dispatch";
 export function executorTransitions(
   store: EnvironmentStore,
   instances: ExecutorInstances,
@@ -34,7 +36,7 @@ export function executorTransitions(
     model: Parameters<ExecutorInstances["select"]>[1],
   ) {
     const thread = readThread(store.db, threadId),
-      cwd = thread && store.directory(thread);
+      cwd = thread && threadDirectory(store, thread);
     if (!cwd) return null;
     const entry = instances.current(id, actor, cwd);
     return entry?.reg.enabled ? instances.select(entry, model) : null;
@@ -60,7 +62,9 @@ export function executorTransitions(
       const ids = new Set([instance, bindings.get(threadId)?.instanceId]);
       for (const id of ids)
         if (id)
-          await instances.lookup(id, actor.id, thread.projectId, () => store.directory(thread));
+          await instances.lookup(id, actor.id, thread.projectId, () =>
+            threadDirectory(store, thread),
+          );
     },
     authorized(actor, p) {
       return !!visibleRegistration(instances.registry.current(p.targetInstanceId), actor.id);

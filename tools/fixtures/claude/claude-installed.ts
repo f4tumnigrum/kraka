@@ -25,7 +25,8 @@ import {
   runIdentity,
   pairingRecord,
 } from "../common/installed";
-import { beginApplication, commandId, connectDevice, type Client } from "../common/paired-project";
+import { beginApplication, connectDevice, type Client } from "../common/paired-project";
+import { commandId } from "../shared/command-id";
 import { claudePeerControl } from "../shared/claude-peer-control";
 import { connectReplica } from "../common/thread-resume";
 import { accepted } from "../common/writer-fixture";

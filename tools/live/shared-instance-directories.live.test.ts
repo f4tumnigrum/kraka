@@ -1,13 +1,12 @@
 // Live cases 2; required groups ["1.", "2."]
 import { expect, test } from "bun:test";
-import { join } from "node:path";
 import { readRound, readThread } from "@kraka/environment";
 import type { RequestResult } from "@kraka/protocol";
 import { accepted } from "../fixtures/common/writer-fixture";
 import { toolScenario, type ToolScenario } from "../fixtures/executor/executor-tools-scenario";
 import { sealObservationMs } from "../fixtures/common/observation";
 
-const gatedWriter = join(import.meta.dir, "../fixtures/executor/gated-dispatch-writer.ts");
+const gatedWriter = "gated-dispatch";
 const settled = ["notDelivered", "uncertain", "interrupted", "endedEarly", "finished"];
 // Between its release and the executor's first event a round takes its checkpoint before the
 // input is delivered, and between the executor's end and "finished" it takes the one after. The

@@ -16,8 +16,10 @@ import * as v from "valibot";
 import type { RouteDial } from "@kraka/client-runtime";
 import { SqliteThreadCache } from "@kraka/cli-client";
 import { buildPeer, peerLedger } from "../codex/codex-turn";
-import { accepted, productRoot } from "../common/writer-fixture";
-import { commandId, type Client } from "../common/paired-project";
+import { accepted } from "../common/writer-fixture";
+import { repositoryRoot } from "../shared/repository";
+import { type Client } from "../common/paired-project";
+import { commandId } from "../shared/command-id";
 import { within } from "../shared/replay-process";
 import { fixture } from "../replay/replay-launch";
 import { Journal } from "../shared/journal";
@@ -90,7 +92,7 @@ export async function installEvidencePeer(prefix: string) {
   await mkdir(directory, { recursive: true });
   const executable = await buildPeer(directory);
   const recordings = join(directory, "recordings");
-  await cp(join(productRoot, dirname(fixture)), recordings, { recursive: true });
+  await cp(join(repositoryRoot, dirname(fixture)), recordings, { recursive: true });
   return { directory, executable, recording: join(recordings, basename(fixture)) };
 }
 

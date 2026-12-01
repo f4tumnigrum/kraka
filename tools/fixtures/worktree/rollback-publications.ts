@@ -5,7 +5,8 @@ import { AttemptIdSchema, ForgeProofSchema, type ForgeProof } from "@kraka/proto
 import { PublicationBookSchema } from "@kraka/environment";
 import type { PatchHost } from "./round-patch";
 import type { Seed } from "./rollback";
-import { commandId, invite, approve, beginApplication } from "../common/paired-project";
+import { invite, approve, beginApplication } from "../common/paired-project";
+import { commandId } from "../shared/command-id";
 export async function pairRollbackReader(s: PatchHost) {
   const { pair } = s,
     project = s.f.project.id;

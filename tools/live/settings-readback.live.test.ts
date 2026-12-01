@@ -29,7 +29,7 @@ import { openReceiptReader, readReceipt } from "@kraka/environment";
 import { accepted } from "../fixtures/common/writer-fixture";
 import { readClaim } from "../fixtures/worktree/isolated-start";
 import { seedGit } from "../fixtures/shared/seed-git";
-import { commandId } from "../fixtures/common/paired-project";
+import { commandId } from "../fixtures/shared/command-id";
 import { withState } from "../fixtures/shared/replay-process";
 import { settingsHost, modeQuery } from "../fixtures/executor/settings-host";
 import { parseScenario } from "../fixtures/replay/scenario";

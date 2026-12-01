@@ -6,7 +6,7 @@ import type { CommandId, RollbackProgress } from "@kraka/protocol";
 import { accepted } from "../common/writer-fixture";
 import { git } from "../shared/seed-git";
 import { address, finished, type PatchHost } from "./round-patch";
-import { commandId } from "../common/paired-project";
+import { commandId } from "../shared/command-id";
 export async function twoTurns(s: PatchHost) {
   console.log(
     "Rollback runner",

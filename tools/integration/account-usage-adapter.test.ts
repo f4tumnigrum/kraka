@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { settingsHost } from "../fixtures/executor/settings-host";
 import { withState } from "../fixtures/shared/replay-process";
+import { compileExecutable } from "../fixtures/shared/compile-executable";
 import { accepted } from "../fixtures/common/writer-fixture";
 import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -104,20 +105,11 @@ test("A compiled Codex peer reports account windows without opening a turn and k
     },
   });
   try {
-    const executable = join(dir, process.platform === "win32" ? "peer.exe" : "peer");
-    const compile = Bun.spawn(
-      [
-        process.execPath,
-        "build",
-        "--compile",
-        resolve(import.meta.dir, "../fixtures/codex/codex-usage-peer.ts"),
-        "--outfile",
-        executable,
-      ],
-      { stdout: "ignore", stderr: "pipe" },
+    const executable = await compileExecutable(
+      resolve(import.meta.dir, "../fixtures/codex/codex-usage-peer.ts"),
+      dir,
+      "peer",
     );
-    const [code, errors] = await Promise.all([compile.exited, new Response(compile.stderr).text()]);
-    if (code !== 0) throw Error(errors);
     const deliveryId = v.parse(DeliveryIdSchema, "delivery");
     for (const label of ["A", "B"]) {
       const home = join(dir, label);

@@ -170,22 +170,7 @@ export type KnownCycle = {
 
 // Cycles that exist and are waiting for someone. A cycle that is not listed fails the check, and
 // so does an entry whose cycle is gone: delete it then.
-export const knownCycles: readonly KnownCycle[] = [
-  {
-    package: "daemon",
-    kind: "runtime",
-    through: ["signed-requests/preview-actions.ts", "signed-requests/preview.ts"],
-    reason:
-      "Each file takes a function of the other. The daemon package is being rearranged on another line; after that merges, move the shared function to a third file.",
-  },
-  {
-    package: "daemon",
-    kind: "typeOnly",
-    through: ["executor/executor-instances.ts", "executor/instance-login.ts"],
-    reason:
-      "instance-login.ts takes a type of executor-instances.ts, which imports it. The daemon package is being rearranged on another line; after that merges, move the type to the file that needs it.",
-  },
-];
+export const knownCycles: readonly KnownCycle[] = [];
 
 const words = { runtime: "at run time", typeOnly: "through type-only imports" } as const;
 

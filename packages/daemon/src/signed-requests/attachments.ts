@@ -14,7 +14,7 @@ import {
   type RequestResult,
   type WorkspaceAssetSource,
 } from "@kraka/protocol";
-import { ownerForUpload, readThread } from "@kraka/environment";
+import { ownerForUpload, readThread, threadDirectory } from "@kraka/environment";
 import {
   plain,
   type FeatureOffer,
@@ -172,7 +172,7 @@ function release(
 
 function workspaceBytes(context: RequestContext, threadId: string, source: WorkspaceAssetSource) {
   const thread = readThread(context.store.db, threadId);
-  const root = thread && context.store.directory(thread);
+  const root = thread && threadDirectory(context.store, thread);
   if (
     !thread ||
     !root ||
@@ -222,7 +222,7 @@ function workspaceBytes(context: RequestContext, threadId: string, source: Works
       afterRead.mtimeMs !== opened.mtimeMs ||
       !current ||
       !Bun.deepEquals(current.directory, source.binding) ||
-      context.store.directory(current) !== root
+      threadDirectory(context.store, current) !== root
     )
       return null;
     return bytes;

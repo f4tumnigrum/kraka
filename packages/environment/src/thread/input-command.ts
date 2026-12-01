@@ -22,6 +22,7 @@ import {
   type UnknownDeliveryDecision,
 } from "./queue";
 import { ownerForUpload } from "./attachments";
+import { threadDirectory } from "../worktree/thread-directory";
 
 export const inputMethods = [
   REQUEST_METHODS.sendInput,
@@ -71,7 +72,7 @@ export function applyInputCommand({
     () => {
       const thread = readThread(transaction.db, threadId);
       if (!thread) return refuse("notFound");
-      if (transaction.services.rollbacks.reserves(transaction.directory(thread), thread.id))
+      if (transaction.services.rollbacks.reserves(threadDirectory(transaction, thread), thread.id))
         return refuse("invalidState");
       const queue = loadQueue(transaction, threadId);
       const head = firstPending(queue.rows);
@@ -125,7 +126,7 @@ export function applyInputCommand({
             .get(threadId, threadId)
         )
           return refuse("invalidState");
-        if (!transaction.directory(thread)) return refuse("invalidState");
+        if (!threadDirectory(transaction, thread)) return refuse("invalidState");
         const { content } = command.payload;
         if (
           content.references.some((ref) => ref.kind !== "mention") ||
@@ -227,7 +228,7 @@ export function applyInputCommand({
       }
       let event: UnknownDeliveryDecision | { kind: "release" };
       if (command.method === "input.releaseQueue") {
-        if (thread.worktreeId && !transaction.directory(thread)) return refuse("queueHeld");
+        if (thread.worktreeId && !threadDirectory(transaction, thread)) return refuse("queueHeld");
         event = { kind: "release" };
       } else {
         const target = command.payload.attemptId;

@@ -17,16 +17,13 @@ import {
 import { githubConfigFile } from "@kraka/environment";
 import { openAccessHost } from "@kraka/daemon/testing";
 import { launchBrowser } from "../shared/browser-selection";
-import {
-  accepted,
-  configureLocalOwner,
-  productRoot,
-  startWriterFixture,
-} from "../common/writer-fixture";
+import { accepted, startWriterFixture } from "../common/writer-fixture";
+import { configureLocalOwner } from "../common/local-owner";
 import { startForgeFixture } from "../shared/forge";
 import { issuePeer, type PeerRepository } from "../shared/forge-issue-peer";
 import { git, seedGit } from "../shared/seed-git";
-import type { FixtureCredentials } from "../worktree/local-diff-browser";
+import { bundlePage } from "../browser/page-bundle";
+import type { FixtureCredentials } from "../browser/page-client";
 import { withState, within } from "../shared/replay-process";
 import { Journal } from "../shared/journal";
 import { dispatchObservationMs } from "../common/observation";
@@ -124,14 +121,7 @@ async function open(dir: string, repositories: PeerRepository[], single: boolean
     await configureLocalOwner(state);
     stage = "writing the GitHub host configuration and the browser bundle";
     writeFileSync(join(state, githubConfigFile), JSON.stringify(forge.config));
-    const built = await Bun.build({
-      entrypoints: [join(productRoot, "tools/fixtures/worktree/local-diff-browser.ts")],
-      format: "iife",
-      target: "browser",
-      outdir: state,
-      naming: "s15-client.js",
-    });
-    if (!built.success) throw Error(built.logs.join("\n"));
+    await bundlePage("localDiff", state, "s15-client.js");
     const completed = new Journal<{ roundId: string; threadId: string }>();
     const daemon = await startWriterFixture({
       stateDir: state,
