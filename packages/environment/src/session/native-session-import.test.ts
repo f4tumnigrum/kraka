@@ -12,7 +12,7 @@ import {
   type NativeSessionSource,
   type ProjectId,
 } from "@kraka/protocol";
-import type { NativeDiscoveredMessage, NativeDiscoveryPage } from "../executor/adapter-contract";
+import type { NativeDiscoveredMessage, NativeDiscoveryPage } from "../executor/adapter-services";
 import type { LocalActor } from "../store/command-receipts";
 import { registerProject } from "../project/project-register-command";
 import { openStore, type EnvironmentStore } from "../store/store";

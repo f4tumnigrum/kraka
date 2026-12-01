@@ -18,7 +18,8 @@ import {
   type WorkflowStop,
   type WorkflowTarget,
 } from "@kraka/protocol";
-import type { AdapterCallResult, AdapterEventPayload } from "../executor/adapter-contract";
+import type { AdapterCallResult } from "../executor/adapter-contract";
+import type { AdapterEventPayload } from "../executor/adapter-events";
 import { recordCommand, type CommandContext } from "../store/command-receipts";
 import type { EnvironmentStore } from "../store/store";
 

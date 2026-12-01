@@ -28,6 +28,7 @@ import {
   type ProviderAdapter,
   type SessionInvocationResult,
 } from "@kraka/environment";
+import { codexFamily } from "@kraka/adapter-codex";
 import { readLines } from "@kraka/adapter-codex/testing";
 
 const ended = v.object({
@@ -57,6 +58,8 @@ type Session = AdapterSession<"codex", Handle>;
 /** A stand-in family whose sessions all run in one native child, owned through the product process owner. */
 export const sharedChildFamily: ExecutorFamily = {
   family: "codex",
+  // Stands in for Codex, so it is treated as Codex is.
+  traits: codexFamily.traits,
   supports: () => true,
   async probe(reg, _cwd, env) {
     const fixture = await createReplayAdapter().capabilities({

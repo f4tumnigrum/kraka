@@ -14,19 +14,18 @@ import {
 } from "@kraka/protocol";
 import type {
   ProviderAdapter,
-  AdapterEventEnvelope,
-  AdapterCommand,
   AdapterSession,
   AdapterInstance,
   ActionPermit,
   AdapterCapability,
   AdapterCallResult,
-  InstanceServiceCommand,
   SessionInvocationResult,
-  InvocationResult,
   CloseReason,
   CapabilityDeclaration,
 } from "./adapter-contract";
+import type { AdapterEventEnvelope } from "./adapter-events";
+import type { AdapterCommand, InvocationResult } from "./adapter-commands";
+import type { InstanceServiceCommand } from "./adapter-services";
 import { runReplayTurn } from "./replay-turn";
 import { settled } from "../../../../tools/fixtures/shared/settled";
 

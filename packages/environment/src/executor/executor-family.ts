@@ -11,18 +11,16 @@ import type {
 import type {
   ActionPermit,
   AdapterCallResult,
-  AdapterCommand,
-  AdapterEventEnvelope,
-  AdapterEventPayload,
   AdapterSessionBinding,
   CapabilityDeclaration,
   CloseReason,
-  InstanceServiceCommand,
-  InstanceServiceResult,
   ProviderAdapter,
   SessionInvocationResult,
   SessionSetup,
 } from "./adapter-contract";
+import type { AdapterEventEnvelope, AdapterEventPayload } from "./adapter-events";
+import type { AdapterCommand } from "./adapter-commands";
+import type { InstanceServiceCommand, InstanceServiceResult } from "./adapter-services";
 import type { ExecutorRegistration } from "./executor-records";
 import type { Round } from "@kraka/protocol";
 import type { TodoLedger } from "../thread/todo-ledger";
@@ -176,6 +174,27 @@ export type ProbeScope = {
 };
 export interface ExecutorFamily {
   family: AdapterFamily;
+  /** How the environment treats every session of this family. Each says what is done, never who does it. */
+  traits: {
+    /**
+     * "declared": a session runs under the permission modes and enforcement its declaration
+     * states. They are recorded on the round before its input is delivered, and published with
+     * the instance. "reported": the executor reports them while the round runs.
+     */
+    sessionPolicy: "declared" | "reported";
+    /**
+     * "streamed": assistant text is stored as each part of it arrives. "final": only the final
+     * text of an item is stored, and the parts before it only reach the connection.
+     */
+    storedText: "streamed" | "final";
+    /**
+     * "message": the message a failure carries is kept with the round's end and shown as the
+     * reason. "nativeReason": the native reason is shown and no message is kept.
+     */
+    failureText: "message" | "nativeReason";
+    /** The instance's refresh result says when a changed permission mode takes effect. */
+    publishesPermissionChange: boolean;
+  };
   supports(registration: Omit<ExecutorRegistration, "version">): boolean;
   probe(
     registration: ExecutorRegistration,

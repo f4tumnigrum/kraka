@@ -124,6 +124,13 @@ export async function toolFamily(publish: (data: object) => void): Promise<Execu
   };
   return {
     family: "replay",
+    // No registered family is replay. These are the values most registered families take.
+    traits: {
+      sessionPolicy: "reported",
+      storedText: "final",
+      failureText: "nativeReason",
+      publishesPermissionChange: false,
+    },
     supports: () => true,
     async probe(reg) {
       const probe: FamilyProbe = {

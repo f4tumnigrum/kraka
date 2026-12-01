@@ -32,12 +32,11 @@ import {
 import type {
   ActionPermit,
   AdapterCallResult,
-  InstanceServiceCommand,
-  InstanceServiceResult,
   Readiness,
   ReadinessLayer,
   SessionSetup,
 } from "./adapter-contract";
+import type { InstanceServiceCommand, InstanceServiceResult } from "./adapter-services";
 import { checkCommand, commandIntent, reject, type LocalActor } from "../store/command-receipts";
 import type { ModelCatalog } from "./executor-records";
 import { type EnvironmentStore, readProject, readThread } from "../store/store";

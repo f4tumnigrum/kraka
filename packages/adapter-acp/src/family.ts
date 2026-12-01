@@ -8,6 +8,12 @@ import { createAcpTransport } from "./transport";
 import { createAcpAdapter, initializeAcp } from "./adapter";
 export const acpFamily: ExecutorFamily = {
   family: "acp",
+  traits: {
+    sessionPolicy: "declared",
+    storedText: "streamed",
+    failureText: "message",
+    publishesPermissionChange: false,
+  },
   supports: (r) =>
     !!r.driver.executable &&
     r.driver.endpoint === null &&

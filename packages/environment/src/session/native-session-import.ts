@@ -30,13 +30,12 @@ import {
   type SignedRequest,
   type ThreadId,
 } from "@kraka/protocol";
+import type { AdapterCallResult, SessionSetup } from "../executor/adapter-contract";
 import type {
-  AdapterCallResult,
   NativeDiscoveredMessage,
   NativeDiscoveredSession,
   NativeDiscoveryPage,
-  SessionSetup,
-} from "../executor/adapter-contract";
+} from "../executor/adapter-services";
 import { checkCommand, recordCommand, reject, type LocalActor } from "../store/command-receipts";
 import { readProject, readThread, type EnvironmentStore } from "../store/store";
 import { physicalDirectory } from "../project/project-directory";

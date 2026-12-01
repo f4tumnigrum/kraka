@@ -1,14 +1,11 @@
-import { recordSessionCost } from "./session-cost";
-import { workflowStopEndpoint } from "./workflow-stops";
-import { MessageSchema, PermissionModeSchema } from "@kraka/protocol";
+import { MessageSchema } from "@kraka/protocol";
 import * as v from "valibot";
 
 import type { ExecutorToolHost } from "./executor-tool-host";
 import type { ActiveSteers } from "./durable-replay";
-import { DeliveryIdSchema, type Round, type ExecutorTurnUpdate } from "@kraka/protocol";
+import type { Round, ExecutorTurnUpdate } from "@kraka/protocol";
 import {
   matchesAdapterEvent,
-  prepareChildResultTransfer,
   turnContent,
   savedBinding,
   replaceBinding,
@@ -16,41 +13,31 @@ import {
   type OrdinaryStops,
   type ExecutorBinding,
   frozenInput,
-  recordAdapterActivity,
-  recordUsageEvent,
   readThread,
   readRound,
   readMessage,
   recoverInputDelivery,
-  claimNext,
   recordInputEvidence,
-  recordSteerSubmission,
-  recordSteerRead,
   advanceQueue,
   type EnvironmentStore,
-  type AdapterAttachment,
   type ExecutorSession,
-  type FrozenDelivery,
   type RoundReport,
   type ThreadSessionBinding,
 } from "@kraka/environment";
+import {
+  bindSession,
+  freezeAndClaim,
+  recordDeclaredPolicy,
+  reattachedStart,
+  writeInput,
+  type OpenedSession,
+  type Preparation,
+} from "./executor-delivery";
+import type { Dispatch, Live } from "./executor-dispatch";
+import { eventSource, handleEvent } from "./executor-events";
 import type { ExecutorSelection } from "./executor-instances";
+import { closeLive, openLive, revokeLiveTools } from "./executor-live";
 
-/** Where each claimed attachment of a message is stored, with the digest recorded at its upload. */
-function attachmentCarriers(
-  store: EnvironmentStore,
-  threadId: Round["threadId"],
-  attachments: FrozenDelivery["input"]["attachments"],
-): AdapterAttachment[] | null {
-  const carriers: AdapterAttachment[] = [];
-  for (const reference of attachments) {
-    const saved = store.services.attachments.read(reference, threadId);
-    if (!saved) return null;
-    const { mediaType, byteLength, digest } = saved.attachment;
-    carriers.push({ reference, path: saved.path, mediaType, byteLength, digest });
-  }
-  return carriers;
-}
 export async function resumeBinding(
   s: ExecutorSelection,
   savedThreadId: ExecutorBinding["nativeSessionId"] | null,
@@ -200,6 +187,61 @@ export async function reconcileExecutor(
     if (!kept) await opened.value.close("finished");
   }
 }
+/**
+ * Opens the session a round will be delivered on, once the thread is found to be where it was
+ * and bound to whom it was. Null when the dispatch ends here.
+ */
+async function openForDelivery(
+  p: Preparation,
+  prepared: PreparedSession | undefined,
+): Promise<OpenedSession | null> {
+  const { store, thread, selection, isCurrent, signal, instance } = p;
+  const { reg } = selection;
+  const cwd = store.directory(thread);
+  if (!cwd || cwd !== selection.cwd || !isCurrent() || signal.aborted) {
+    if (prepared?.opened.kind === "ok") await prepared.opened.value.close("restart");
+    p.fail("invalidState", "Project directory or instance changed");
+    return null;
+  }
+  const previous = savedBinding(store, thread.id);
+  if (
+    previous &&
+    (previous.family !== reg.family ||
+      previous.instanceId !== reg.instanceId ||
+      previous.context !== selection.probe.bindingContext)
+  ) {
+    if (prepared?.opened.kind === "ok") await prepared.opened.value.close("restart");
+    p.fail("invalidState", "Saved executor account, history or directory changed");
+    return null;
+  }
+  const legacy = previous ? null : latestFrozenSession(store, p.round);
+  const saved = previous?.nativeSessionId ?? legacy?.nativeSessionId ?? null;
+  if (legacy && (legacy.family !== reg.family || legacy.instanceId !== instance.instanceId)) {
+    p.fail("invalidState", "Saved executor changed");
+    return null;
+  }
+  const { opened } =
+    prepared ??
+    (await resumeBinding(
+      selection,
+      saved,
+      previous?.epoch ?? legacy?.epoch ?? 0,
+      p.ids.attemptId,
+      thread.title,
+    ));
+  if (opened.kind === "rejected") {
+    p.fail(opened.reason, opened.message);
+    return null;
+  }
+  return {
+    session: opened.value,
+    cwd,
+    previous,
+    legacy,
+    saved,
+    installed: !!prepared?.installed,
+  };
+}
 export async function dispatchExecutor(
   store: EnvironmentStore,
   initial: Round,
@@ -232,7 +274,7 @@ export async function dispatchExecutor(
     return;
   }
   if (resumed) prepared = { opened: { kind: "ok", value: resumed }, installed: true };
-  const { reg, snapshot } = selection;
+  const { reg } = selection;
   const { attemptId, deliveryId } = initial.attempt,
     roundId = initial.id,
     ids = { roundId, attemptId },
@@ -265,586 +307,110 @@ export async function dispatchExecutor(
     }
     emit({ kind: "executor.failed", ...ids, reason, message });
   };
-  const cwd = store.directory(thread);
-  if (!cwd || cwd !== selection.cwd || !isCurrent() || signal.aborted) {
-    if (prepared?.opened.kind === "ok") await prepared.opened.value.close("restart");
-    return failed("invalidState", "Project directory or instance changed");
-  }
-  const previous = savedBinding(store, thread.id);
-  if (
-    previous &&
-    (previous.family !== reg.family ||
-      previous.instanceId !== reg.instanceId ||
-      previous.context !== selection.probe.bindingContext)
-  ) {
-    if (prepared?.opened.kind === "ok") await prepared.opened.value.close("restart");
-    return failed("invalidState", "Saved executor account, history or directory changed");
-  }
-  const legacy = previous ? null : latestFrozenSession(store, initial);
-  const saved = previous?.nativeSessionId ?? legacy?.nativeSessionId ?? null;
-  if (legacy && (legacy.family !== reg.family || legacy.instanceId !== instance.instanceId))
-    return failed("invalidState", "Saved executor changed");
-  const { opened } =
-    prepared ??
-    (await resumeBinding(
-      selection,
-      saved,
-      previous?.epoch ?? legacy?.epoch ?? 0,
-      attemptId,
-      thread.title,
-    ));
-  if (opened.kind === "rejected") return failed(opened.reason, opened.message);
-  const session = opened.value;
+  const preparation: Preparation = {
+    store,
+    round: initial,
+    thread,
+    message,
+    selection,
+    isCurrent,
+    signal,
+    ids,
+    ticket,
+    instance,
+    resumed,
+    seenRoot,
+    report,
+    fail: failed,
+  };
+  const opened = await openForDelivery(preparation, prepared);
+  if (!opened) return;
+  const { session } = opened;
   const content = turnContent(store, initial, reg.instanceId);
   const todos = session.todos(store.todos, initial, selection.probe.declaration);
-  let revokeTools: (() => void) | undefined;
+  // Set once the session is bound. Until then nothing is up for it.
+  let live: Live | undefined;
   let closing: ReturnType<typeof session.close> | undefined;
   const release = () => {
-    revokeTools?.();
+    if (live) revokeLiveTools(live);
     closing ??= session.close("shutdown");
     void closing.catch(() => {});
   };
   signal.addEventListener("abort", release, { once: true });
   try {
-    const sessionId = session.nativeSessionId;
-    if (
-      !sessionId ||
-      (saved !== null && saved !== sessionId) ||
-      session.epoch !== (previous?.epoch ?? legacy?.epoch ?? 0) + (prepared?.installed ? 0 : 1) ||
-      (prepared?.installed && previous?.attemptId !== attemptId) ||
-      !isCurrent() ||
-      signal.aborted ||
-      store.directory(thread) !== cwd
-    )
-      return failed("invalidState", "Session binding changed");
-    binding = {
-      ...instance,
-      epoch: session.epoch,
-      nativeSessionId: sessionId,
+    const bound = bindSession(preparation, opened);
+    if (!bound) return;
+    binding = bound.binding;
+    const { sessionId } = bound;
+    const bindingLive: Live = {
+      store,
+      session,
+      selection,
+      binding: bound.binding,
       threadId: thread.id,
+      roundId,
       attemptId,
+      stops,
+      steers,
+      isCurrent,
+      signal,
+      revokeTools: undefined,
     };
-    // An executor that advertises image or file input receives the stored bytes with their digest.
-    const wanted = message.attachments.some((a) => a.kind === "image")
-      ? "submitImageInput"
-      : message.attachments.length
-        ? "submitFileInput"
-        : "submitTextInput";
-    const capability = snapshot.matrix[wanted].kind !== "unsupported" ? wanted : "submitTextInput";
-    const carriers =
-      capability === "submitTextInput" || resumed
-        ? []
-        : attachmentCarriers(store, thread.id, message.attachments);
-    if (!carriers) return failed("invalidState", "Attachment is no longer available");
-    const delivery: FrozenDelivery = {
-      ...ticket,
-      target: binding,
-      messageVersion: message.version,
-      input: {
-        id: message.id,
-        text: message.text,
-        references: message.references,
-        attachments: message.attachments,
-      },
-      parts: carriers.map((carrier) => ({
-        kind: "attachment",
-        attachment: carrier.reference,
-        carrier: session.view.attachmentCarrier?.(carrier) ?? {
-          kind: "executorPath",
-          path: carrier.path,
-          digest: carrier.digest,
-        },
-      })),
-    };
-    const support = snapshot.matrix[capability];
-    // A substitute carrier is delivered too. Its published row says what the executor receives.
-    if (support.kind === "unsupported" || snapshot.matrix.submitTextInput.kind !== "native")
-      return failed("unsupported", null);
-    const nextBinding = {
-      ...binding,
-      family: reg.family,
-      nativeSessionId: sessionId,
-      context: selection.probe.bindingContext,
-    };
-    const claim = resumed
-      ? null
-      : store.db.transaction(() => {
-          if (!Bun.deepEquals(savedBinding(store, thread.id), previous))
-            return { kind: "rejected" } as const;
-          const claim = claimNext(store, thread.id, delivery, selection.probe.declaration.input);
-          if (
-            claim.kind === "ok" &&
-            !prepared?.installed &&
-            !replaceBinding(store, previous, nextBinding, legacy?.epoch)
-          )
-            throw Error("executor binding changed");
-          return claim;
-        })();
-    if (claim?.kind === "rejected") return;
+    live = bindingLive;
+    const delivery = freezeAndClaim(preparation, opened, bound.binding, sessionId);
+    if (!delivery) return;
     // A continued attempt is working again before anything is installed for it. Its tool grant
     // and its requests are valid only for an attempt whose root is being observed.
     if (resumed && seenRoot) report({ kind: "rootStarted", ...ticket, root: seenRoot });
-    revokeTools = await toolHost?.install(session, binding, initial, selection);
-    if (reg.family === "acp" || reg.family === "opencode") {
-      const current = readRound(store.db, roundId);
-      if (current)
-        store.setPhase(
-          {
-            ...current,
-            executor: {
-              nativeSessionId: sessionId,
-              selectedMode: selection.sessionPermission.selected,
-              supportedModes: v.parse(
-                v.array(PermissionModeSchema),
-                selection.probe.declaration.permission.modes,
-              ),
-              enforcement: selection.probe.declaration.permission.enforcement,
-            },
-          },
-          current.attempt.phase,
-        );
-    }
-    const compact = snapshot.matrix.compactContext;
-    store.services.context.live.set(thread.id, {
-      binding,
-      support: compact,
-      current: isCurrent,
-      async invoke(id, instructions) {
-        if (compact.kind === "unsupported") throw Error("Compact unavailable");
-        const result = await session.invoke(
-          { support: compact, capabilityVersion: snapshot.version },
-          {
-            kind: "service",
-            capability: "compactContext",
-            deliveryId: id,
-            request: { kind: "compact", threadId: thread.id, instructions },
-          },
-        );
-        if (result.kind === "ok") return result.value.result;
-        return {
-          action: "compact",
-          threadId: thread.id,
-          deliveryId: id,
-          state:
-            result.reason === "unsafeToRetry"
-              ? { kind: "unknown", observedAt: Date.now() }
-              : { kind: "failed", failedAt: Date.now(), reason: result.reason },
-        };
-      },
-    });
-    const workflowStops = workflowStopEndpoint(
-      session,
-      selection,
-      thread.id,
-      attemptId,
-      () => isCurrent() && !signal.aborted,
-    );
-    if (workflowStops) store.services.workflows.live.set(attemptId, workflowStops);
+    bindingLive.revokeTools = await toolHost?.install(session, bound.binding, initial, selection);
+    recordDeclaredPolicy(preparation, sessionId);
+    openLive(bindingLive, "bound");
     if (!resumed) await store.captures.before(initial);
     signal.throwIfAborted();
-    if (!isCurrent() || store.directory(thread) !== cwd)
+    if (!isCurrent() || store.directory(thread) !== opened.cwd)
       return failed("invalidState", "Directory changed before delivery");
     const childSession = store.services.childTransfers.byRound(initial.id);
-    const events = session.events()[Symbol.asyncIterator]();
-    const activeBinding = binding;
-    const read = async () => {
-      let next = await events.next();
-      while (!next.done && next.value.payload.kind === "sessionObservation") {
-        recordAdapterActivity(store.sync, activeBinding, roundId, next.value, null);
-        next = await events.next();
-      }
-      return next;
+    const dispatch: Dispatch = {
+      store,
+      round: initial,
+      selection,
+      session,
+      binding: bound.binding,
+      sessionId,
+      ids,
+      ticket,
+      content,
+      todos,
+      childSession,
+      live: bindingLive,
+      quota,
+      isCurrent,
+      now,
+      emit,
+      report,
+      fail: failed,
+      usageCommitted,
+      root: null,
     };
-    let primed: ReturnType<typeof read> | null = null;
-    const nextEvent = () => {
-      const pending = primed ?? read();
-      primed = null;
-      return pending;
-    };
-    const first = nextEvent();
+    const source = eventSource(dispatch);
+    const first = source.next();
     void first.catch(() => {});
-    let root: import("@kraka/protocol").NativeRootTurnId | null = null;
-    let next: Awaited<ReturnType<typeof read>>;
+    let next: Awaited<typeof first>;
+    const { claim } = delivery;
     if (!claim) {
       if (!seenRoot) throw Error("Missing observed root");
       // The root this attempt had already started is observed again, on the resumed session.
-      primed = first;
-      next = {
-        done: false,
-        value: {
-          ...instance,
-          sessionId,
-          epoch: session.epoch,
-          eventId: JSON.stringify(["reattached", attemptId, session.epoch]),
-          payload: {
-            kind: "roundStarted",
-            attemptId,
-            nativeRootTurnId: seenRoot.id,
-            at: seenRoot.beganAt,
-          },
-        },
-      };
+      source.prime(first);
+      next = reattachedStart(preparation, session, sessionId, seenRoot);
     } else {
-      const written = await session.invoke(
-        { capabilityVersion: snapshot.version, support },
-        {
-          kind: "deliverInput",
-          capability,
-          ...ticket,
-          input: claim.value.input,
-          ...(carriers.length && { carriers }),
-        },
-      );
-      if (written.kind === "rejected")
-        return failed(written.reason, written.message, written.resetAt);
-      if (
-        written.value.kind === "service" &&
-        Bun.deepEquals(written.value.result, { disposition: "handled" })
-      ) {
-        report({ kind: "handled", ...ticket, at: Date.now() });
-        return;
-      }
-      if (written.value.kind !== "written" || written.value.deliveryId !== deliveryId)
-        throw new Error("Unmatched delivery");
-      report({ kind: "written", ...ticket, at: Date.now() });
-      const pendingRoot = session.view.pendingRoot?.();
-      const stopSupport = snapshot.matrix.stopRound;
-      if (pendingRoot && stopSupport.kind === "native")
-        stops.endpoints.set(attemptId, {
-          root: pendingRoot,
-          interrupt: async (id) =>
-            (
-              await session.invoke(
-                { capabilityVersion: snapshot.version, support: stopSupport },
-                { kind: "stop", capability: "stopRound", deliveryId: id, attemptId },
-              )
-            ).kind === "ok",
-          inspect: async () => {},
-        });
+      if (!(await writeInput(preparation, bindingLive, { ...delivery, claim }))) return;
       next = await first;
     }
     while (!next.done) {
-      const event = next.value,
-        p = event.payload;
-      if (
-        p.kind === "sessionLost" &&
-        p.failure.kind === "usageLimit" &&
-        matchesAdapterEvent(binding, event)
-      )
-        store.sync.observeQuota(initial, { resetAt: p.failure.resetAt });
-      if (
-        p.kind === "sessionLost" &&
-        p.observedAt !== undefined &&
-        matchesAdapterEvent(binding, event) &&
-        (p.failure.kind === "unexpectedExit" ||
-          p.failure.kind === "transportError" ||
-          p.failure.kind === "protocolError")
-      ) {
-        if (root) {
-          report({ kind: "sessionLost", ...ticket, at: p.observedAt, failure: p.failure });
-          emit({
-            kind: "executor.failed",
-            ...ids,
-            reason: p.failure.kind,
-            message: "Executor session lost",
-          });
-        } else failed("unsafeToRetry", "Executor session lost before root evidence");
-        return;
-      }
-      if (p.kind === "contextOperation" && matchesAdapterEvent(binding, event)) {
-        const endpoint = store.services.context.live.get(thread.id);
-        if (endpoint?.binding === binding) store.services.context.observe(p.result, endpoint);
-        next = await nextEvent();
-        continue;
-      }
-      if (todos.event(event)) {
-        next = await nextEvent();
-        continue;
-      }
-      if (p.kind === "sessionObservationLinked" || p.kind === "fileChanged") {
-        recordAdapterActivity(store.sync, binding, roundId, event, root);
-        next = await nextEvent();
-        continue;
-      }
-      if (
-        !matchesAdapterEvent(binding, event) ||
-        !("attemptId" in p) ||
-        p.attemptId !== attemptId ||
-        ("deliveryId" in p && p.deliveryId !== deliveryId)
-      )
-        throw new Error("Foreign executor event");
-      switch (p.kind) {
-        case "permissionApplied": {
-          const current = readRound(store.db, roundId);
-          if (
-            current &&
-            current.attempt.attemptId === attemptId &&
-            p.mode === selection.sessionPermission.selected
-          )
-            store.setPhase(
-              {
-                ...current,
-                executor: {
-                  supportedModes: [...selection.probe.declaration.permission.modes].filter(
-                    (m): m is "ask" | "edits" | "open" =>
-                      m === "ask" || m === "edits" || m === "open",
-                  ),
-                  selectedMode: selection.sessionPermission.selected,
-                  enforcement: p.enforcement,
-                  nativeSessionId: sessionId,
-                },
-              },
-              current.attempt.phase,
-            );
-          break;
-        }
-        case "quotaUpdated": {
-          const target = isCurrent() && quota?.target(reg.instanceId);
-          if (target) quota?.refreshes.observe(target, p.account, p.windows);
-          break;
-        }
-        case "usageUpdated":
-          if (
-            isCurrent() &&
-            recordUsageEvent(store, binding, initial, selection.model.id, event, now())
-          )
-            usageCommitted?.(thread.id, roundId);
-          break;
-        case "steerRead":
-          recordSteerRead(store, thread.id, p.attemptId, p.messageId);
-          break;
-        case "childChanged":
-          store.services.workflows.observe({ threadId: thread.id, attemptId, roundId }, p);
-          break;
-        case "deliveryReceived":
-          if (p.receipt.kind === "input")
-            report({
-              kind: "received",
-              ...ticket,
-              proof: { sessionId: p.receipt.sessionId, itemId: p.receipt.itemId },
-            });
-          break;
-        case "roundStarted": {
-          root = p.nativeRootTurnId;
-          const update = session.view.update?.(p, ids);
-          const policy =
-            update?.kind === "round.started" && update.enforcement === "adapter"
-              ? {
-                  toolPolicy: {
-                    selectedMode: update.selectedMode,
-                    effectiveMode: update.effectiveMode,
-                    supportedModes: update.supportedModes,
-                    enforcement: update.enforcement,
-                  },
-                }
-              : {};
-          report({
-            kind: "rootStarted",
-            ...ticket,
-            root: { id: p.nativeRootTurnId, sessionId, beganAt: p.at, ...policy },
-          });
-          const stopSupport = snapshot.matrix.stopRound,
-            readSupport = snapshot.matrix.readHistory;
-          if (stopSupport.kind === "native")
-            stops.endpoints.set(attemptId, {
-              root: p.nativeRootTurnId,
-              interrupt: async (id) =>
-                (
-                  await session.invoke(
-                    { capabilityVersion: snapshot.version, support: stopSupport },
-                    { kind: "stop", capability: "stopRound", deliveryId: id, attemptId },
-                  )
-                ).kind === "ok",
-              inspect: async () => {
-                if (readSupport.kind === "native")
-                  await session.invoke(
-                    { capabilityVersion: snapshot.version, support: readSupport },
-                    {
-                      kind: "nativeAction",
-                      capability: "readHistory",
-                      deliveryId: v.parse(DeliveryIdSchema, crypto.randomUUID()),
-                      action: "readHistory",
-                      target: p.nativeRootTurnId,
-                    },
-                  );
-              },
-            });
-          store.services.forceStops.live.set(attemptId, {
-            root: p.nativeRootTurnId,
-            identity: () =>
-              stopSupport.kind === "native" ? (session.view.childIdentity?.() ?? null) : null,
-            async act(reservation) {
-              if (stopSupport.kind !== "native") return null;
-              const result = await session.invoke(
-                { capabilityVersion: snapshot.version, support: stopSupport },
-                {
-                  kind: "forceStop",
-                  capability: "stopRound",
-                  deliveryId: reservation.dispatchId,
-                  attemptId: reservation.attemptId,
-                  root: reservation.root,
-                  process: reservation.process,
-                },
-              );
-              return result.kind === "ok" && result.value.kind === "forceStop"
-                ? result.value.action
-                : null;
-            },
-          });
-          const steer = selection.probe.declaration.steering.insertCurrent;
-          if (steer.support.kind === "native" && steer.accepts.includes("text")) {
-            const support = steer.support;
-            const attached = snapshot.matrix.steerCurrentWithAttachments;
-            steers.set(attemptId, async (input, id) => {
-              const carriers =
-                input.attachments.length && attached.kind === "native"
-                  ? attachmentCarriers(store, thread.id, input.attachments)
-                  : null;
-              const submission = await session.invoke(
-                { capabilityVersion: snapshot.version, support },
-                {
-                  kind: "steer",
-                  capability: carriers?.length
-                    ? "steerCurrentWithAttachments"
-                    : "steerCurrentRound",
-                  attemptId,
-                  deliveryId: id,
-                  mode: "insertCurrent",
-                  input,
-                  ...(carriers?.length && { carriers }),
-                },
-              );
-              recordSteerSubmission(
-                store,
-                roundId,
-                attemptId,
-                input.id,
-                submission.kind === "ok" &&
-                  submission.value.kind === "written" &&
-                  submission.value.deliveryId === id
-                  ? "submitted"
-                  : submission.kind === "rejected" && submission.reason !== "unsafeToRetry"
-                    ? "rejected"
-                    : "unknown",
-              );
-            });
-          }
-          if (update) emit(update);
-          break;
-        }
-        case "toolActivity": {
-          const activity = recordAdapterActivity(store.sync, binding, roundId, event, root);
-          if (activity === "conflict") throw Error("Conflicting tool event");
-          if (activity === "unchanged") break;
-          const update = session.view.update?.(p, ids);
-          if (update) emit(update);
-          break;
-        }
-        case "planChanged":
-          // One attempt reports one plan. Each report replaces the whole list.
-          store.services.search.commitPlan({
-            threadId: initial.threadId,
-            planId: attemptId,
-            roundId,
-            items: p.items,
-          });
-          break;
-        case "contentDelta":
-          if (
-            p.role === "assistant" &&
-            (childSession ||
-              reg.family === "acp" ||
-              reg.family === "opencode" ||
-              p.finalText !== null)
-          )
-            content(p.itemId, p.text, p.finalText);
-          emit({
-            kind: p.finalText === null ? "assistant.delta" : "assistant.final",
-            ...ids,
-            itemId: p.itemId,
-            text: p.finalText ?? p.text,
-          });
-          break;
-
-        case "roundEnded": {
-          const root = { id: p.nativeRootTurnId, sessionId, beganAt: null };
-          const finishRound = () => {
-            if (p.outcome.reason === "failed" && p.outcome.failure.kind === "usageLimit")
-              store.sync.observeQuota(initial, { resetAt: p.outcome.failure.resetAt });
-            report({
-              kind: "rootEnded",
-              ...ticket,
-              root,
-              endedAt: p.endedAt,
-              endTimeEvidence: p.endTimeEvidence,
-              nativeReason: p.outcome.nativeReason,
-              ...(reg.family === "acp" &&
-              p.outcome.reason === "failed" &&
-              "message" in p.outcome.failure
-                ? { failure: { kind: p.outcome.failure.kind, message: p.outcome.failure.message } }
-                : {}),
-              ...(p.outcome.reason === "completed"
-                ? ({
-                    outcome: "completed",
-                    captureId: store.captures.id(initial),
-                  } as const)
-                : { outcome: p.outcome.reason }),
-            });
-          };
-          revokeTools?.();
-          const child = p.outcome.reason === "completed" && childSession;
-          if (child) {
-            const completed = {
-              ...child,
-              state: {
-                kind: "completed" as const,
-                result: content.text(),
-              },
-            };
-            const prepared = prepareChildResultTransfer(completed);
-            if (
-              prepared.kind !== "ok" ||
-              (await store.services.childTransfers.settle(
-                completed,
-                prepared.value,
-                finishRound,
-              )) === "conflict"
-            )
-              throw Error("Conflicting child completion");
-            await store.services.childTransfers.returnToParent(prepared.value.id);
-          } else store.db.transaction(finishRound)();
-          stops.ended(attemptId);
-          await recordSessionCost(
-            store,
-            session,
-            selection,
-            initial,
-            deliveryId,
-            isCurrent,
-            now,
-          ).catch(() => {});
-          if (p.outcome.reason === "failed")
-            emit({
-              kind: "executor.failed",
-              ...ids,
-              reason: p.outcome.failure.kind,
-              message:
-                reg.family === "acp" && "message" in p.outcome.failure
-                  ? p.outcome.failure.message
-                  : p.outcome.nativeReason,
-            });
-          emit({
-            kind: "round.ended",
-            ...ids,
-            nativeRootTurnId: root.id,
-            endedAt: p.endedAt,
-            endTimeEvidence: p.endTimeEvidence,
-            outcome: p.outcome.reason,
-          });
-          return;
-        }
-      }
-      next = await nextEvent();
+      // Only a handler that waits is waited for, so the others read their next event at once.
+      const outcome = handleEvent(dispatch, next.value);
+      if ((outcome instanceof Promise ? await outcome : outcome) === "ended") return;
+      next = await source.next();
     }
     throw new Error("executor session ended before its root");
   } catch {
@@ -854,16 +420,7 @@ export async function dispatchExecutor(
       interrupted?.message ?? "Executor delivery outcome could not be confirmed",
     );
   } finally {
-    stops.endpoints.delete(attemptId);
-    store.services.forceStops.live.delete(attemptId);
-    steers.delete(attemptId);
-    store.services.workflows.live.delete(attemptId);
-    revokeTools?.();
-    const endpoint = store.services.context.live.get(thread.id);
-    if (endpoint && endpoint.binding === binding) {
-      store.services.context.detach(endpoint);
-      store.services.context.live.delete(thread.id);
-    }
+    if (live) closeLive(live);
     todos.close(signal.aborted);
     signal.removeEventListener("abort", release);
     await (closing ?? session.close("finished"));

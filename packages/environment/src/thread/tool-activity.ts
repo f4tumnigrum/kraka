@@ -16,7 +16,7 @@ import {
   ExecutorSessionObservationSchema,
   type NativeRootTurnId,
 } from "@kraka/protocol";
-import type { AdapterEventEnvelope } from "../executor/adapter-contract";
+import type { AdapterEventEnvelope } from "../executor/adapter-events";
 import { matchesAdapterEvent } from "../executor/adapter-contract";
 import type { ThreadSessionBinding } from "../executor/executor-records";
 

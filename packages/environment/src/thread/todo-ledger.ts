@@ -23,7 +23,7 @@ import {
 import { readRound, readMessage, readThread, type EnvironmentStore } from "../store/store";
 import { frozenInput, nextVersion } from "./input-store";
 import { transitionTodo, type TodoEvent, type AnswerEvent } from "./todo";
-import type { ApprovalAuthority } from "../executor/adapter-contract";
+import type { ApprovalAuthority } from "../executor/adapter-events";
 
 export type LiveTodo = {
   instanceId: SecretTarget["instanceId"];

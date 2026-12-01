@@ -32,9 +32,8 @@ import {
   type AdapterSession,
   type ProviderAdapter,
   type CapabilityDeclaration,
-  type AdapterCommand,
-  type InvocationResult,
 } from "../executor/adapter-contract";
+import { type AdapterCommand, type InvocationResult } from "../executor/adapter-commands";
 import { fileInputRound, loadQueue, advanceQueue } from "../thread/input-store";
 import type { ThreadSessionBinding } from "../executor/executor-records";
 export type TransitionChannel = {
