@@ -12,3 +12,5 @@ function findRepositoryRoot(from: string): string {
 }
 
 export const repositoryRoot = findRepositoryRoot(import.meta.dir);
+
+export const workspaceRoots: readonly string[] = ["apps", "packages"];

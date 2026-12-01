@@ -5,10 +5,10 @@ export const perfSources = {
     "packages/environment/src/thread/input-command.ts",
     "packages/environment/src/input-command.ts",
   ],
-  durableWriter: ["packages/daemon/src/host/writer-host.ts", "packages/daemon/src/first-send.ts"],
+  durableWriter: ["apps/daemon/src/host/writer-host.ts", "apps/daemon/src/first-send.ts"],
   threadSubscriptions: [
-    "packages/daemon/src/connection/thread-connection.ts",
-    "packages/daemon/src/thread-connection.ts",
+    "apps/daemon/src/connection/thread-connection.ts",
+    "apps/daemon/src/thread-connection.ts",
   ],
   toolActivity: ["packages/protocol/src/tool-activity.ts"],
   captureBoundary: [
@@ -17,8 +17,8 @@ export const perfSources = {
   ],
   codexBindings: ["packages/environment/src/codex-bindings.ts"],
   browserDaemon: [
-    "packages/daemon/src/connection/browser-daemon.ts",
-    "packages/daemon/src/browser-daemon.ts",
+    "apps/daemon/src/connection/browser-daemon.ts",
+    "apps/daemon/src/browser-daemon.ts",
   ],
   worktreePrepare: [
     "packages/environment/src/worktree/worktree-prepare.ts",
@@ -29,14 +29,11 @@ export const perfSources = {
     "packages/environment/src/list-pass.ts",
   ],
   localInputs: ["packages/client-runtime/hosts/sqlite.ts"],
-  codexInstances: ["packages/daemon/src/codex-instances.ts"],
-  flowSocket: [
-    "packages/daemon/src/connection/flow-socket.ts",
-    "packages/daemon/src/flow-socket.ts",
-  ],
+  codexInstances: ["apps/daemon/src/codex-instances.ts"],
+  flowSocket: ["apps/daemon/src/connection/flow-socket.ts", "apps/daemon/src/flow-socket.ts"],
   releasePackager: ["tools/release/package-release.ts", "tools/package-release.ts"],
   ownerProvisioner: ["tools/perf/provision-owner.ts", "tools/fixtures/provision-owner.ts"],
-  daemonManifest: ["packages/daemon/package.json"],
+  daemonManifest: ["apps/daemon/package.json"],
   protocolEntry: ["packages/protocol/src/index.ts"],
 } as const satisfies Record<string, readonly string[]>;
 

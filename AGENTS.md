@@ -4,9 +4,13 @@ Use paths and commands that exist in this repository. Keep generated protocol fi
 
 Write no comments in code or configuration. The only comments are ones a tool reads: `@ts-expect-error` and `biome-ignore` directives, and the live case declaration that opens each live suite.
 
+Put applications in `apps/` (`daemon`, `desktop`, `web`) and libraries in `packages/`, each in a directory named after its package.
+
 Keep client-local state in `@kraka/client-runtime`. Keep environment state in `@kraka/environment`. Put shared wire schemas in `@kraka/protocol`.
 
 The client runtime has no DOM types or interface-framework dependencies. Interface packages may depend only on `@kraka/protocol` and `@kraka/client-runtime`. Keep `@kraka/protocol` independent of other workspace packages.
+
+Only browser-only interface packages, `@kraka/browser-host` and `@kraka/web`, compile with DOM types. `apps/web/src/components/ui/` holds shadcn components on Base UI as `shadcn add` writes them. Add one with `bunx shadcn@latest add <name>` in `apps/web/`, then run `bunx biome format --write apps/web` and pin any new dependency to the locked version.
 
 The command-line client lives in `packages/cli-client/`. Keep its workspace dependencies limited to `@kraka/protocol` and `@kraka/client-runtime`. Do not import `@kraka/environment` from command-line client code.
 

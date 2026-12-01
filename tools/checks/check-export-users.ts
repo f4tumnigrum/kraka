@@ -1,6 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join, posix, relative, resolve } from "node:path";
-import { repositoryRoot } from "../fixtures/shared/repository";
+import { repositoryRoot, workspaceRoots } from "../fixtures/shared/repository";
 import { codeOnly } from "./check-test-timeouts";
 
 export type Files = Readonly<Record<string, string>>;
@@ -431,20 +431,22 @@ export async function checkExportUsers(rootDirectory: string): Promise<{
   entries: number;
 }> {
   const files: Record<string, string> = {};
-  for (const directory of ["packages", "tools"]) await codeFiles(rootDirectory, directory, files);
+  for (const directory of [...workspaceRoots, "tools"])
+    await codeFiles(rootDirectory, directory, files);
   const manifests: Manifest[] = [];
-  for (const entry of await readdir(join(rootDirectory, "packages"), { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    const path = join(rootDirectory, "packages", entry.name, "package.json");
-    const manifest: unknown = JSON.parse(await readFile(path, "utf8"));
-    if (typeof manifest !== "object" || manifest === null || !("name" in manifest))
-      throw Error(`${relative(rootDirectory, path)} has no name`);
-    manifests.push({
-      directory: `packages/${entry.name}`,
-      name: String(manifest.name),
-      exports: "exports" in manifest ? (manifest.exports as Manifest["exports"]) : undefined,
-    });
-  }
+  for (const root of workspaceRoots)
+    for (const entry of await readdir(join(rootDirectory, root), { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const path = join(rootDirectory, root, entry.name, "package.json");
+      const manifest: unknown = JSON.parse(await readFile(path, "utf8"));
+      if (typeof manifest !== "object" || manifest === null || !("name" in manifest))
+        throw Error(`${relative(rootDirectory, path)} has no name`);
+      manifests.push({
+        directory: `${root}/${entry.name}`,
+        name: String(manifest.name),
+        exports: "exports" in manifest ? (manifest.exports as Manifest["exports"]) : undefined,
+      });
+    }
   return {
     violations: findExportViolations(files, manifests),
     entries: packageEntries(manifests).length,

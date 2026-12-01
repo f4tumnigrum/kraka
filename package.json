@@ -8,12 +8,13 @@
     "bun": ">=1.4.5 <1.5.0"
   },
   "workspaces": [
+    "apps/*",
     "packages/*"
   ],
   "scripts": {
     "format:check": "biome format .",
     "lint": "biome lint . --diagnostic-level=error && bun run check:boundaries && bun run check:test-timeouts && bun run check:settled-assertions && bun run check:layout && bun run check:live-suites && bun run check:export-users && bun run check:import-cycles",
-    "typecheck": "bun check && bun check --project packages/client-runtime/tsconfig.json && bun check --project packages/browser-host/tsconfig.json",
+    "typecheck": "bun check && bun check --project packages/client-runtime/tsconfig.json && bun check --project packages/browser-host/tsconfig.json && bun check --project apps/web/tsconfig.json",
     "test": "bun test",
     "build": "bun tools/release/prepare-package-output.ts && bun run --filter '*' build",
     "protocol:reference": "bun tools/protocol/protocol-reference.ts",

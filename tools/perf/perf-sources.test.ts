@@ -23,9 +23,9 @@ async function tree(...paths: string[]) {
 }
 
 test("a present source resolves to its path", async () => {
-  const root = await tree("packages/daemon/src/flow-socket.ts");
+  const root = await tree("apps/daemon/src/flow-socket.ts");
   try {
-    expect(await perfSourcePath(root, "flowSocket")).toBe("packages/daemon/src/flow-socket.ts");
+    expect(await perfSourcePath(root, "flowSocket")).toBe("apps/daemon/src/flow-socket.ts");
     const lines: string[] = [];
     expect(await perfSourcePresent(root, "flowSocket", "P11", (line) => lines.push(line))).toBe(
       true,

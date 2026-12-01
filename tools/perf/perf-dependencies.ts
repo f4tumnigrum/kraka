@@ -160,7 +160,7 @@ export async function productionClosure(
       await visit(child, [lockedKey, ...ancestry], entry, local !== undefined);
     }
   }
-  const daemon = join(root, "packages/daemon");
+  const daemon = join(root, "apps/daemon");
   const workspace = lock.workspaces[relative(root, daemon).split(sep).join("/")];
   if (!workspace) throw new Error("Daemon is missing from bun.lock");
   await visit(daemon, ["@kraka/daemon"], workspace, true);

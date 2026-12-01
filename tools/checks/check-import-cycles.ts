@@ -1,6 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { repositoryRoot } from "../fixtures/shared/repository";
+import { repositoryRoot, workspaceRoots } from "../fixtures/shared/repository";
 import { resolveRelative } from "./check-export-users";
 import { codeOnly, typeOnlyBySyntax } from "./check-test-timeouts";
 
@@ -93,7 +93,7 @@ export type Cycle = {
 };
 
 export function packageCycles(files: Files, name: string): Cycle[] {
-  const directory = `packages/${name}/src`;
+  const directory = `${name}/src`;
   const edges = importEdges(files, directory);
   const local = (path: string) => path.slice(directory.length + 1);
   const describe = (group: string[], kind: Cycle["kind"]): Cycle => {
@@ -151,7 +151,7 @@ export function findCycleViolations(
     }
     violations.push(
       [
-        `packages/${cycle.package}/src: ${cycle.files.length} files import each other ${words[cycle.kind]}.`,
+        `${cycle.package}/src: ${cycle.files.length} files import each other ${words[cycle.kind]}.`,
         ...cycle.files.map((file) => `  ${file} -> ${(cycle.imports[file] ?? []).join(", ")}`),
         cycle.kind === "runtime"
           ? "  Find the import that points back (often one function or constant) and move what it takes to a file that imports neither side. A dynamic import() does not undo a cycle."
@@ -162,7 +162,7 @@ export function findCycleViolations(
   for (const entry of known)
     if (!used.has(entry))
       violations.push(
-        `knownCycles lists a cycle of packages/${entry.package}/src ${words[entry.kind]} through ${entry.through.join(" and ")}. No such cycle is left. Delete the entry.`,
+        `knownCycles lists a cycle of ${entry.package}/src ${words[entry.kind]} through ${entry.through.join(" and ")}. No such cycle is left. Delete the entry.`,
       );
   return { violations, listed };
 }
@@ -184,18 +184,20 @@ export async function checkImportCycles(rootDirectory: string): Promise<{
 }> {
   const cycles: Cycle[] = [];
   let packages = 0;
-  const entries = await readdir(join(rootDirectory, "packages"), { withFileTypes: true });
-  for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
-    if (!entry.isDirectory()) continue;
+  const directories: string[] = [];
+  for (const root of workspaceRoots)
+    for (const entry of await readdir(join(rootDirectory, root), { withFileTypes: true }))
+      if (entry.isDirectory()) directories.push(`${root}/${entry.name}`);
+  for (const directory of directories.sort()) {
     const files: Record<string, string> = {};
     try {
-      await sourceFiles(rootDirectory, `packages/${entry.name}/src`, files);
+      await sourceFiles(rootDirectory, `${directory}/src`, files);
     } catch (error) {
       if ((error as { code?: string }).code === "ENOENT") continue;
       throw error;
     }
     packages += 1;
-    cycles.push(...packageCycles(files, entry.name));
+    cycles.push(...packageCycles(files, directory));
   }
   return { ...findCycleViolations(cycles), packages, cycles };
 }

@@ -1,5 +1,5 @@
 import { dirname, join, posix, relative, resolve } from "node:path";
-import { repositoryRoot } from "../fixtures/shared/repository";
+import { repositoryRoot, workspaceRoots } from "../fixtures/shared/repository";
 
 const processCall = /\bBun\s*\.\s*spawn(?:Sync)?\b|\bspawn(?:Sync)?\s*\(|\bexecFile(?:Sync)?\s*\(/;
 const processModules = new Set(["node:child_process", "child_process", "playwright"]);
@@ -211,7 +211,10 @@ export type WorkspaceResolver = (specifier: string) => string | null;
 
 export async function workspaceEntries(root: string): Promise<WorkspaceResolver> {
   const entries = new Map<string, string>();
-  for (const manifestPath of new Bun.Glob("packages/*/package.json").scanSync({ cwd: root })) {
+  const manifestPaths = workspaceRoots.flatMap((directory) => [
+    ...new Bun.Glob(`${directory}/*/package.json`).scanSync({ cwd: root }),
+  ]);
+  for (const manifestPath of manifestPaths) {
     const directory = join(root, dirname(manifestPath));
     const manifest = await Bun.file(join(root, manifestPath)).json();
     if (typeof manifest.name !== "string") continue;

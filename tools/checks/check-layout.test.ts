@@ -36,7 +36,7 @@ async function sample(files: Record<string, string>): Promise<string> {
 }
 
 const layout: PackageLayout = {
-  package: "sample",
+  package: "packages/sample",
   rootFiles: ["index.ts", "testing.ts"],
   domains: ["store", "thread"],
   barrels: "perDomain",
@@ -62,20 +62,21 @@ const sound: Record<string, string> = {
 
 test("every listed package of this repository passes", async () => {
   expect(packageLayouts.map((entry) => entry.package)).toEqual([
-    "adapter-acp",
-    "adapter-antigravity",
-    "adapter-claude-code",
-    "adapter-codex",
-    "adapter-opencode",
-    "adapter-pi",
-    "adapter-replay",
-    "browser-host",
-    "cli-client",
-    "client-runtime",
-    "daemon",
-    "desktop",
-    "environment",
-    "protocol",
+    "packages/adapter-acp",
+    "packages/adapter-antigravity",
+    "packages/adapter-claude-code",
+    "packages/adapter-codex",
+    "packages/adapter-opencode",
+    "packages/adapter-pi",
+    "packages/adapter-replay",
+    "packages/browser-host",
+    "packages/cli-client",
+    "packages/client-runtime",
+    "apps/daemon",
+    "apps/desktop",
+    "packages/environment",
+    "packages/protocol",
+    "apps/web",
   ]);
   expect(await checkLayouts(repositoryRoot)).toEqual([]);
 });
@@ -85,9 +86,9 @@ test("a package that follows every rule passes", async () => {
 });
 
 test("a listed package that does not exist is reported", async () => {
-  expect(await checkLayouts(await sample(sound), [{ ...layout, package: "absent" }])).toEqual([
-    "packages/absent is listed in packageLayouts but is not a package.",
-  ]);
+  expect(
+    await checkLayouts(await sample(sound), [{ ...layout, package: "packages/absent" }]),
+  ).toEqual(["packages/absent is listed in packageLayouts but is not a package."]);
 });
 
 test("src/ holds only the listed root files", async () => {
@@ -244,7 +245,7 @@ describe("a file name is used once inside a package", () => {
 
   test("every package of this repository, and tools/, passes", async () => {
     expect(nameScopes.map((scope) => scope.directory)).toEqual([
-      ...packageLayouts.map((entry) => `packages/${entry.package}`),
+      ...packageLayouts.map((entry) => entry.package),
       "tools",
     ]);
     expect(nameScopes[0]?.registries).toContain("src/store-features");

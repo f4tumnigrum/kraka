@@ -4,6 +4,7 @@ import {
   crossPackageExceptions,
   findBoundaryViolations,
   findCrossPackageImports,
+  findPlacementViolations,
   hasRuntimeTranslatorImport,
   loadWorkspacePackages,
   scanCrossPackageImports,
@@ -241,15 +242,20 @@ describe("workspace package boundaries", () => {
   });
 });
 
-test("only the browser host can compile with DOM and shared packages cannot import it", () => {
+test("only browser-only interface packages compile with DOM, and shared packages cannot import the browser host", () => {
   const host: WorkspacePackage = {
     name: "@kraka/browser-host",
     kraka: { kind: "library", role: "interface", runtime: ["browser"] },
     dependencies: { "@kraka/protocol": "workspace:*", "@kraka/client-runtime": "workspace:*" },
   };
-  const configs = { [host.name]: { lib: ["ES2022", "DOM"], types: [] } };
+  const page: WorkspacePackage = {
+    name: "@kraka/web",
+    kraka: { kind: "application", role: "interface", runtime: ["browser"] },
+  };
+  const dom = { lib: ["ES2022", "DOM"], types: [] };
+  const configs = { [host.name]: dom, [page.name]: dom };
   expect(
-    findBoundaryViolations([...validPackages, host], clientRuntimeOptions, {}, [], configs),
+    findBoundaryViolations([...validPackages, host, page], clientRuntimeOptions, {}, [], configs),
   ).toEqual([]);
   expect(
     findBoundaryViolations(
@@ -265,6 +271,45 @@ test("only the browser host can compile with DOM and shared packages cannot impo
       "@kraka/protocol": { lib: ["DOM"] },
     }),
   ).toContain("@kraka/protocol must compile without DOM libraries.");
+  const shared: WorkspacePackage = {
+    ...page,
+    kraka: { ...page.kraka, runtime: ["browser", "electron-main"] },
+  };
+  expect(
+    findBoundaryViolations([...validPackages, shared], clientRuntimeOptions, {}, [], configs),
+  ).toEqual(["@kraka/web must compile without DOM libraries."]);
+});
+
+test("applications live in apps/ and libraries in packages/, each under its own name", () => {
+  const at = (path: string, kind: "application" | "library", name: string) => ({
+    path,
+    manifest: { name, kraka: { kind, runtime: ["bun"], role: "test" } } as WorkspacePackage,
+  });
+  const workspaces = ["apps/*", "packages/*"];
+  expect(
+    findPlacementViolations(
+      [
+        at("apps/daemon", "application", "@kraka/daemon"),
+        at("packages/protocol", "library", "@kraka/protocol"),
+      ],
+      workspaces,
+    ),
+  ).toEqual([]);
+  expect(
+    findPlacementViolations(
+      [
+        at("packages/daemon", "application", "@kraka/daemon"),
+        at("apps/protocol", "library", "@kraka/protocol"),
+        at("packages/wire", "library", "@kraka/protocol"),
+      ],
+      ["packages/*"],
+    ),
+  ).toEqual([
+    "The root package.json must list the workspaces apps/*, packages/*. Found packages/*.",
+    "@kraka/daemon is an application and belongs in apps/daemon. Found packages/daemon.",
+    "@kraka/protocol is a library and belongs in packages/protocol. Found apps/protocol.",
+    "@kraka/protocol is a library and belongs in packages/protocol. Found packages/wire.",
+  ]);
 });
 
 describe("relative imports across packages", () => {

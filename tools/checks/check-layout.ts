@@ -14,7 +14,7 @@ export type PackageLayout = {
 
 export const packageLayouts: readonly PackageLayout[] = [
   {
-    package: "adapter-acp",
+    package: "packages/adapter-acp",
     rootFiles: [
       "acp-session-actions.test.ts",
       "acp-stdio-turn.test.ts",
@@ -39,13 +39,13 @@ export const packageLayouts: readonly PackageLayout[] = [
     barrels: "none",
   },
   {
-    package: "adapter-antigravity",
+    package: "packages/adapter-antigravity",
     rootFiles: ["adapter.ts", "index.ts", "native.ts", "translate.ts"],
     domains: [],
     barrels: "none",
   },
   {
-    package: "adapter-claude-code",
+    package: "packages/adapter-claude-code",
     rootFiles: [
       "adapter.ts",
       "approvals.ts",
@@ -69,7 +69,7 @@ export const packageLayouts: readonly PackageLayout[] = [
     barrels: "none",
   },
   {
-    package: "adapter-codex",
+    package: "packages/adapter-codex",
     rootFiles: [
       "account-usage.ts",
       "adapter.ts",
@@ -100,7 +100,7 @@ export const packageLayouts: readonly PackageLayout[] = [
     barrels: "none",
   },
   {
-    package: "adapter-opencode",
+    package: "packages/adapter-opencode",
     rootFiles: [
       "adapter.ts",
       "capabilities.ts",
@@ -122,7 +122,7 @@ export const packageLayouts: readonly PackageLayout[] = [
     barrels: "none",
   },
   {
-    package: "adapter-pi",
+    package: "packages/adapter-pi",
     rootFiles: [
       "adapter.ts",
       "discovery.ts",
@@ -144,7 +144,7 @@ export const packageLayouts: readonly PackageLayout[] = [
     barrels: "none",
   },
   {
-    package: "adapter-replay",
+    package: "packages/adapter-replay",
     rootFiles: [
       "adapter.ts",
       "fixture-credentials.ts",
@@ -160,7 +160,7 @@ export const packageLayouts: readonly PackageLayout[] = [
     barrels: "none",
   },
   {
-    package: "browser-host",
+    package: "packages/browser-host",
     rootFiles: [
       "control-socket.ts",
       "index.ts",
@@ -177,7 +177,7 @@ export const packageLayouts: readonly PackageLayout[] = [
     barrels: "none",
   },
   {
-    package: "cli-client",
+    package: "packages/cli-client",
     rootFiles: [
       "command-client.ts",
       "desktop-open.ts",
@@ -199,7 +199,7 @@ export const packageLayouts: readonly PackageLayout[] = [
     barrels: "none",
   },
   {
-    package: "client-runtime",
+    package: "packages/client-runtime",
     rootFiles: [
       "attention.ts",
       "capture-range.ts",
@@ -239,14 +239,14 @@ export const packageLayouts: readonly PackageLayout[] = [
     barrels: "none",
   },
   {
-    package: "daemon",
+    package: "apps/daemon",
     rootFiles: ["index.ts"],
     domains: ["host", "connection", "executor", "work", "preview", "terminal"],
     barrels: "none",
     entry: "program",
   },
   {
-    package: "desktop",
+    package: "apps/desktop",
     rootFiles: [
       "bridge.test.ts",
       "bridge.ts",
@@ -272,7 +272,7 @@ export const packageLayouts: readonly PackageLayout[] = [
     barrels: "none",
   },
   {
-    package: "environment",
+    package: "packages/environment",
     rootFiles: ["index.ts"],
     domains: [
       "access",
@@ -294,7 +294,7 @@ export const packageLayouts: readonly PackageLayout[] = [
     barrels: "perDomain",
   },
   {
-    package: "protocol",
+    package: "packages/protocol",
     rootFiles: [
       "access-management.ts",
       "access.test.ts",
@@ -370,6 +370,13 @@ export const packageLayouts: readonly PackageLayout[] = [
     barrels: "none",
     entry: "modules",
   },
+  {
+    package: "apps/web",
+    rootFiles: ["app.tsx", "index.html", "main.tsx"],
+    domains: ["components", "hooks", "lib", "styles"],
+    barrels: "none",
+    entry: "program",
+  },
 ];
 
 export const registryDirectories: readonly string[] = [
@@ -414,7 +421,7 @@ export function findLayoutViolations(
   files: Readonly<Record<string, string>>,
 ): string[] {
   const violations: string[] = [];
-  const at = `packages/${layout.package}`;
+  const at = layout.package;
   const paths = Object.keys(files).sort();
   const directories = new Set<string>();
 
@@ -536,7 +543,7 @@ export async function checkLayouts(
 ): Promise<string[]> {
   const violations: string[] = [];
   for (const layout of layouts) {
-    const directory = join(rootDirectory, "packages", layout.package);
+    const directory = join(rootDirectory, layout.package);
     let name: unknown;
     try {
       name = JSON.parse(await readFile(join(directory, "package.json"), "utf8")).name;
@@ -544,9 +551,7 @@ export async function checkLayouts(
       if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
     }
     if (typeof name !== "string") {
-      violations.push(
-        `packages/${layout.package} is listed in packageLayouts but is not a package.`,
-      );
+      violations.push(`${layout.package} is listed in packageLayouts but is not a package.`);
       continue;
     }
     violations.push(...findLayoutViolations(layout, name, await packageFiles(directory)));
@@ -648,7 +653,7 @@ export type NameScope = {
 
 export const nameScopes: readonly NameScope[] = [
   ...packageLayouts.map((layout) => ({
-    directory: `packages/${layout.package}`,
+    directory: layout.package,
     registries: registryDirectories.map((name) => `src/${name}`),
   })),
   { directory: "tools", registries: [] },
