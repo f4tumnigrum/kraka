@@ -51,6 +51,23 @@ export const executorToolsWriter: ToolWriterScenario = ({ publish, parameters })
   let dropReceiptCommand: string | null = null;
   let refuseInputCommand: string | null = null;
   let store: EnvironmentStore;
+  async function replay(taskId: v.InferOutput<typeof ChildTaskIdSchema>) {
+    const r = await store.services.childTransfers.read(taskId);
+    if (!r) throw Error("Missing child");
+    const t = prepareChildResultTransfer(r);
+    if (t.kind !== "ok") throw Error("Missing completion");
+    return store.services.childTransfers.settle(r, t.value);
+  }
+  async function conflict(transferId: v.InferOutput<typeof ChildResultTransferIdSchema>) {
+    const t = await store.services.childTransfers.readTransfer(transferId);
+    if (!t) throw Error("Missing transfer");
+    return store.services.childTransfers.markReturned(
+      t.id,
+      v.parse(MessageIdSchema, "conflict"),
+      0,
+      t.version,
+    );
+  }
   return {
     probe: {
       opened(s) {
@@ -99,7 +116,7 @@ export const executorToolsWriter: ToolWriterScenario = ({ publish, parameters })
         return null;
       },
     },
-    async perform(raw) {
+    perform(raw) {
       const msg = v.parse(control, raw);
       let result: unknown = true;
       switch (msg.action) {
@@ -149,28 +166,13 @@ export const executorToolsWriter: ToolWriterScenario = ({ publish, parameters })
             msg.project,
           ]);
           break;
-        case "replay": {
-          const r = await store.services.childTransfers.read(msg.taskId);
-          if (!r) throw Error("Missing child");
-          const t = prepareChildResultTransfer(r);
-          if (t.kind !== "ok") throw Error("Missing completion");
-          result = await store.services.childTransfers.settle(r, t.value);
-          break;
-        }
-        case "conflict": {
-          const t = await store.services.childTransfers.readTransfer(msg.transferId);
-          if (!t) throw Error("Missing transfer");
-          result = await store.services.childTransfers.markReturned(
-            t.id,
-            v.parse(MessageIdSchema, "conflict"),
-            0,
-            t.version,
-          );
-          break;
-        }
+        // The three that wait return a promise. Each starts its work before it returns.
+        case "replay":
+          return replay(msg.taskId);
+        case "conflict":
+          return conflict(msg.transferId);
         case "return":
-          result = await store.services.childTransfers.returnToParent(msg.transferId);
-          break;
+          return store.services.childTransfers.returnToParent(msg.transferId);
       }
       return result;
     },
