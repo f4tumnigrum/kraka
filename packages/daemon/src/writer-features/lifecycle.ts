@@ -11,7 +11,7 @@ type Services = { readonly [K in Keys<Parts>]: Extract<Parts, Record<K, unknown>
 
 export function openWriterServices(
   store: FirstSendStore,
-  clock?: import("../instance-login").LoginClock,
+  clock?: import("../executor/instance-login").LoginClock,
   families?: readonly import("@kraka/environment").ExecutorFamily[],
   stopClock?: import("@kraka/environment").StopClock,
 ) {

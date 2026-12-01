@@ -14,7 +14,7 @@ import {
   type OrdinaryStops,
   type WorkspaceMoveDriver,
 } from "@kraka/environment";
-import type { ExecutorInstances } from "./executor-instances";
+import type { ExecutorInstances } from "../executor/executor-instances";
 
 /**
  * A test process pauses an operation at one of these points, then drops the reply or ends its

@@ -27,7 +27,7 @@ import {
   type ThreadId,
 } from "@kraka/protocol";
 import { SqliteThreadCache } from "@kraka/cli-client";
-import { startWriter } from "../../packages/daemon/src/first-send";
+import { startWriter } from "../../packages/daemon/src/host/writer-host";
 import { claudePeerControl } from "./claude-peer-control";
 import { buildPeer } from "./codex-turn";
 import { accepted, configureLocalOwner, productRoot } from "./first-send";

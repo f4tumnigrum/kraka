@@ -1,11 +1,11 @@
-import { executorPublicKey, type ExecutorToolHost } from "./executor-tool-host";
+import { executorPublicKey, type ExecutorToolHost } from "../executor/executor-tool-host";
 import type { ExecutorToolGrant } from "@kraka/environment";
-import { recheckTerminals } from "./signed-requests/terminal";
-import { closePreviewRequests, recheckPreviews } from "./signed-requests/preview";
-import { PreviewHostManager } from "./preview-host";
-import { DevelopmentPortDiscovery } from "./port-discovery";
-import { dispatch } from "./signed-requests/registry";
-import { watchSettings } from "./signed-requests/settings";
+import { recheckTerminals } from "../signed-requests/terminal";
+import { closePreviewRequests, recheckPreviews } from "../signed-requests/preview";
+import { PreviewHostManager } from "../preview/preview-host";
+import { DevelopmentPortDiscovery } from "../preview/port-discovery";
+import { dispatch } from "../signed-requests/registry";
+import { watchSettings } from "../signed-requests/settings";
 import { createPublicKey, randomBytes, verify } from "node:crypto";
 import * as v from "valibot";
 import {
@@ -73,8 +73,8 @@ export async function threadConnection(
     command: Extract<SignedRequest, { method: "input.send" }>,
   ) => Promise<CommandReceipt>,
   gitStatusCache: GitStatusCache,
-  executors: import("./executor-instances").ExecutorInstances,
-  startThread: import("./signed-requests/context").RequestContext["startThread"],
+  executors: import("../executor/executor-instances").ExecutorInstances,
+  startThread: import("../signed-requests/context").RequestContext["startThread"],
   toolHost: ExecutorToolHost,
   previewHosts: PreviewHostManager,
   portDiscovery: DevelopmentPortDiscovery,
@@ -96,7 +96,7 @@ export async function threadConnection(
     receipt: CommandReceipt,
     deliver: () => void,
   ) => void,
-  accountQuota?: import("./account-quota").AccountQuota,
+  accountQuota?: import("../executor/account-quota").AccountQuota,
   upgradeEnvironment?: (
     actor: LocalActor,
     request: Extract<SignedRequest, { method: "environment.upgrade" }>,

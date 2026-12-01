@@ -6,7 +6,7 @@ import { join } from "node:path";
 import * as v from "valibot";
 import { DeviceIdSchema, PortServiceSchema, type PortService } from "@kraka/protocol";
 import { PrivatePreviewRoutes, type PrivatePreviewDocument } from "./private-preview-routes";
-import { certificate } from "../../../tools/fixtures/browser-cert";
+import { certificate } from "../../../../tools/fixtures/browser-cert";
 
 const cleanup: (() => Promise<unknown> | unknown)[] = [];
 afterEach(async () => {

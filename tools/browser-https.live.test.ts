@@ -499,7 +499,7 @@ if (!routedEnabled) {
   });
   for (const [i, placement] of ["LAN", "routed"].entries())
     networkCase(`routed ${i + 2}. insecure HTTP on ${placement}`, async (f) => {
-      const { browserAssets } = await import("../packages/daemon/src/browser-listener");
+      const { browserAssets } = await import("../packages/daemon/src/connection/browser-listener");
       const asset = await browserAssets();
       let upgrades = 0;
       const server = Bun.serve({

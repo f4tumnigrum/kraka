@@ -8,17 +8,26 @@ import { join } from "node:path";
 // front and keep the old ones: a probe also measures older trees.
 export const perfSources = {
   inputCommand: ["packages/environment/src/input-command.ts"],
-  durableWriter: ["packages/daemon/src/first-send.ts"],
-  threadSubscriptions: ["packages/daemon/src/thread-connection.ts"],
+  durableWriter: ["packages/daemon/src/host/writer-host.ts", "packages/daemon/src/first-send.ts"],
+  threadSubscriptions: [
+    "packages/daemon/src/connection/thread-connection.ts",
+    "packages/daemon/src/thread-connection.ts",
+  ],
   toolActivity: ["packages/protocol/src/tool-activity.ts"],
   captureBoundary: ["packages/environment/src/capture-boundary.ts"],
   codexBindings: ["packages/environment/src/codex-bindings.ts"],
-  browserDaemon: ["packages/daemon/src/browser-daemon.ts"],
+  browserDaemon: [
+    "packages/daemon/src/connection/browser-daemon.ts",
+    "packages/daemon/src/browser-daemon.ts",
+  ],
   worktreePrepare: ["packages/environment/src/worktree-prepare.ts"],
   listPass: ["packages/environment/src/list-pass.ts"],
   localInputs: ["packages/client-runtime/hosts/sqlite.ts"],
   codexInstances: ["packages/daemon/src/codex-instances.ts"],
-  flowSocket: ["packages/daemon/src/flow-socket.ts"],
+  flowSocket: [
+    "packages/daemon/src/connection/flow-socket.ts",
+    "packages/daemon/src/flow-socket.ts",
+  ],
 } as const satisfies Record<string, readonly string[]>;
 
 export type PerfSource = keyof typeof perfSources;

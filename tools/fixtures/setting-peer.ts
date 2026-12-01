@@ -9,7 +9,7 @@ import {
   type CommandReceipt,
 } from "@kraka/protocol";
 import { settingCommand, type FirstSendStore } from "@kraka/environment";
-import type { FixtureSettingReply } from "../../packages/daemon/src/thread-connection";
+import type { FixtureSettingReply } from "../../packages/daemon/src/connection/thread-connection";
 
 export function settingPeer(state: string, getStore: () => FirstSendStore): FixtureSettingReply {
   return (req, execute) => {

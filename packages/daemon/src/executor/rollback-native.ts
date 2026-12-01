@@ -11,7 +11,7 @@ import {
 import type { NativeItemId, PrincipalId } from "@kraka/protocol";
 import { resumeBinding } from "./durable-executor";
 import type { ExecutorInstances } from "./executor-instances";
-import type { openAccessHost } from "./access";
+import type { openAccessHost } from "../connection/access";
 
 export function rollbackRuntime(
   store: FirstSendStore,

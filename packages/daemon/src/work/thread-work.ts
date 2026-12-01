@@ -1,28 +1,28 @@
-import { AccountQuota, type QuotaOptions } from "./account-quota";
-import { ExecutorToolHost } from "./executor-tool-host";
+import { AccountQuota, type QuotaOptions } from "../executor/account-quota";
+import { ExecutorToolHost } from "../executor/executor-tool-host";
 import { checkoutMoveDriver, type MoveBarrier } from "./checkout-moves";
 import { stopOwnedChildren } from "./child-authority";
-import { PreviewHostManager } from "./preview-host";
-import { DevelopmentPortDiscovery } from "./port-discovery";
-import { executorPreviewTool } from "./signed-requests/preview";
-import { ceilingOn } from "./access-ceiling";
-import { prepareForkSession } from "./fork-session";
-import { executorTransitions } from "./session-transitions";
-import { registerRecovery, draining } from "./writer-features/lifecycle";
-import { openAccessHost } from "./access";
+import { PreviewHostManager } from "../preview/preview-host";
+import { DevelopmentPortDiscovery } from "../preview/port-discovery";
+import { executorPreviewTool } from "../signed-requests/preview";
+import { ceilingOn } from "../connection/access-ceiling";
+import { prepareForkSession } from "../executor/fork-session";
+import { executorTransitions } from "../executor/session-transitions";
+import { registerRecovery, draining } from "../writer-features/lifecycle";
+import { openAccessHost } from "../connection/access";
 import {
   threadConnection,
   type FixtureThreadCommand,
   type FixtureSettingReply,
-} from "./thread-connection";
-import { rollbackRuntime } from "./rollback-native";
-import { ExecutorInstances, type ExecutorSelection } from "./executor-instances";
+} from "../connection/thread-connection";
+import { rollbackRuntime } from "../executor/rollback-native";
+import { ExecutorInstances, type ExecutorSelection } from "../executor/executor-instances";
 import {
   dispatchExecutor,
   reconcileExecutor,
   resumeBinding,
   type PreparedSession,
-} from "./durable-executor";
+} from "../executor/durable-executor";
 import {
   acceptFirstInput,
   OrdinaryStops,
@@ -67,7 +67,11 @@ import {
   type ThreadId,
 } from "@kraka/protocol";
 import * as v from "valibot";
-import { type ActiveSteers, dispatchReplay, inspectOriginalInput } from "./durable-replay";
+import {
+  type ActiveSteers,
+  dispatchReplay,
+  inspectOriginalInput,
+} from "../executor/durable-replay";
 export type ReplayWriter<H extends object> = {
   adapter: ProviderAdapter<"replay", H>;
   expectedText: string;
@@ -76,10 +80,10 @@ export type ReplayWriter<H extends object> = {
   confirmFencedAbsence?: (id: import("@kraka/protocol").DeliveryId) => Promise<boolean>;
 } | null;
 export type WriterLifecycle = {
-  previewRoutes?: import("./private-preview-routes").PrivatePreviewRoutes;
+  previewRoutes?: import("../preview/private-preview-routes").PrivatePreviewRoutes;
   quota?: QuotaOptions;
   usageCommitted?: (thread: ThreadId, round: RoundId) => void;
-  loginClock?: import("./instance-login").LoginClock;
+  loginClock?: import("../executor/instance-login").LoginClock;
   stopClock?: import("@kraka/environment").StopClock;
   families?: readonly import("@kraka/environment").ExecutorFamily[];
   accessHost?: Awaited<ReturnType<typeof openAccessHost>>;

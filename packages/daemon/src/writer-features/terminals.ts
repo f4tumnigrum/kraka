@@ -1,4 +1,4 @@
-import { terminalSupervisor } from "../terminal-supervisor";
+import { terminalSupervisor } from "../terminal/terminal-supervisor";
 import type { WriterFeature } from "./types";
 export const terminals = {
   register({ store }) {

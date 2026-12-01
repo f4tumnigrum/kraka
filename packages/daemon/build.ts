@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { browserAssets } from "./src/browser-listener";
+import { browserAssets } from "./src/connection/browser-listener";
 import manifest from "./package.json";
 
 export async function compileDaemon(

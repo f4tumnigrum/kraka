@@ -1,6 +1,6 @@
 import { openReceiptReader } from "@kraka/environment";
 import { decodeFrame, type SyncCursor } from "@kraka/protocol";
-import { utf8 } from "../packages/daemon/src/flow-socket";
+import { utf8 } from "../packages/daemon/src/connection/flow-socket";
 import { accepted } from "./fixtures/first-send";
 import { threadFixture } from "./fixtures/thread-resume";
 import { expand, installedTool, toolFact } from "./fixtures/tool-activity";

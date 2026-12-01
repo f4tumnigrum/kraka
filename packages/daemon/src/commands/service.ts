@@ -2,7 +2,7 @@ import { parseArgs } from "node:util";
 import { realpath } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import { readActiveRelease } from "@kraka/client-runtime/installed-release";
-import { startForeground } from "../foreground";
+import { startForeground } from "../host/foreground";
 import { serviceSpec, hostService, nativeService, serviceStatus } from "../service/host";
 export function serviceCommand(action: "install" | "status" | "repair" | "start" | "worker") {
   return async (args: string[]) => {

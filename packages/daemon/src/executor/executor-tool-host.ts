@@ -32,15 +32,15 @@ import {
   writerStart,
 } from "@kraka/environment";
 import type { ExecutorInstances, ExecutorSelection } from "./executor-instances";
-import { delegatedWork } from "./delegated-work";
-import type { DevelopmentPortDiscovery } from "./port-discovery";
-import { ceilingOn } from "./access-ceiling";
+import { delegatedWork } from "../work/delegated-work";
+import type { DevelopmentPortDiscovery } from "../preview/port-discovery";
+import { ceilingOn } from "../connection/access-ceiling";
 import {
   forgeWatchCall,
   forgeWatchThread,
   isForgeWatchRequest,
   type ForgeWatchRequest,
-} from "./signed-requests/forge-watch";
+} from "../signed-requests/forge-watch";
 
 type Connection = {
   connectionId: string;

@@ -3,7 +3,7 @@ import { createInterface } from "node:readline";
 import * as v from "valibot";
 import { AttemptIdSchema } from "@kraka/protocol";
 import { runCommand } from "../../packages/daemon/src/commands/registry";
-import { terminalObserver } from "../../packages/daemon/src/terminal-supervisor";
+import { terminalObserver } from "../../packages/daemon/src/terminal/terminal-supervisor";
 import { nativeEvent } from "./executor-tool-family";
 import { previewFamilyEvents } from "./preview-family";
 import { installPreviewHostControls, previewHostOrders } from "./preview-actions-control";

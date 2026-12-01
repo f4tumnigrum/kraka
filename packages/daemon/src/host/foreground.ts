@@ -25,20 +25,20 @@ import {
   type PairingPending,
 } from "@kraka/protocol";
 import * as v from "valibot";
-import { forgeReadOnControl } from "./signed-requests/forge";
-import { openAccessHost } from "./access";
-import { browserAssets, preflight } from "./browser-listener";
-import { ExecutorInstances } from "./executor-instances";
-import { threadWork } from "./thread-work";
-import { listenIdentity } from "./identity";
+import { forgeReadOnControl } from "../signed-requests/forge";
+import { openAccessHost } from "../connection/access";
+import { browserAssets, preflight } from "../connection/browser-listener";
+import { ExecutorInstances } from "../executor/executor-instances";
+import { threadWork } from "../work/thread-work";
+import { listenIdentity } from "../connection/identity";
 import {
   finishUpgradeBoot,
   fixtureDispatchGate,
   prepareUpgradeBoot,
   UpgradeRuntime,
 } from "./upgrade";
-import { requestStart } from "./service/host";
-import daemonManifest from "../package.json";
+import { requestStart } from "../service/host";
+import daemonManifest from "../../package.json";
 
 declare const KRAKA_RELEASE_VERSION: string;
 

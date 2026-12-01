@@ -14,7 +14,7 @@ import {
   type ProjectCreation,
 } from "@kraka/protocol";
 import { hashId, openReceiptReader, writerStart } from "@kraka/environment";
-import { openAccessHost } from "../../packages/daemon/src/access";
+import { openAccessHost } from "../../packages/daemon/src/connection/access";
 import { launchBrowser } from "./browser-selection";
 import { accepted, configureLocalOwner, productRoot, startFirstSendFixture } from "./first-send";
 import { git } from "./isolated-start";

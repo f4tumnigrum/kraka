@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createReplayAdapter, parseReplayRecording } from "@kraka/adapter-replay";
 import { runWorktreeWorker, worktreeWorkerCommand } from "@kraka/environment";
-import { startWriter } from "../../packages/daemon/src/first-send";
+import { startWriter } from "../../packages/daemon/src/host/writer-host";
 import { fixture } from "./replay-process";
 import { faults } from "./writer-scenarios/faults";
 import { localDiff } from "./writer-scenarios/local-diff";

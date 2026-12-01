@@ -8,12 +8,12 @@ import {
   type FirstSendStore,
   type LocalActor,
 } from "@kraka/environment";
-import { forgeReadOnControl } from "./signed-requests/forge";
+import { forgeReadOnControl } from "../signed-requests/forge";
 import { openAccessHost } from "./access";
 import { listenIdentity } from "./identity";
-import { startWriter } from "./first-send";
+import { startWriter } from "../host/writer-host";
 import { browserAssets, preflight, type BrowserListenerOptions } from "./browser-listener";
-import { PrivatePreviewRoutes } from "./private-preview-routes";
+import { PrivatePreviewRoutes } from "../preview/private-preview-routes";
 
 export async function listenBrowserDaemon(stateDir: string, options: BrowserListenerOptions) {
   const binding = await preflight(options);

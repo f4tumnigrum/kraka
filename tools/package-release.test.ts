@@ -5,7 +5,7 @@ import { releaseExecutable } from "./release-archive";
 import { tmpdir } from "node:os";
 import { parseInstalledCommand } from "../packages/daemon/src";
 import { DeviceRouteDirectory, openDeviceCredentials, verifiedIdentity } from "@kraka/cli-client";
-import { openAccessHost } from "../packages/daemon/src/access";
+import { openAccessHost } from "../packages/daemon/src/connection/access";
 import { hostRelease } from "./fixtures/installed";
 import { buildArtifact, hostTarget, inspectArchive, installArtifact } from "./package-release";
 import { removeFixtureState } from "./fixtures/replay-process";

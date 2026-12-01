@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import { LoginController, systemLoginClock, type LoginClock } from "./instance-login";
-import * as registered from "./executor-families/registry";
+import * as registered from "../executor-families/registry";
 import type { ExecutorFamily, FamilyProbe } from "@kraka/environment";
 import {
   readProject,

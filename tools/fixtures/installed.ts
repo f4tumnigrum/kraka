@@ -6,7 +6,7 @@ import { mkdir, mkdtemp, realpath, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as v from "valibot";
 import { InstancePublicationSchema, readInstancePublication } from "@kraka/environment";
-import { openAccessHost } from "../../packages/daemon/src/access";
+import { openAccessHost } from "../../packages/daemon/src/connection/access";
 import { openDeviceCredentials } from "@kraka/cli-client";
 import {
   DeviceIdSchema,

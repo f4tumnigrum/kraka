@@ -31,9 +31,9 @@ import {
 import { connectGitClient, ownedDirectory } from "@kraka/cli-client";
 import type { PortObservationUpdate, PreviewUpdate } from "@kraka/client-runtime";
 import { connectCommands } from "@kraka/cli-client";
-import { browserAssets } from "../../packages/daemon/src/browser-listener";
-import { executorPublicKey } from "../../packages/daemon/src/executor-tool-host";
-import { PREVIEW_BROWSER_SHUTDOWN_MS } from "../../packages/daemon/src/preview-host";
+import { browserAssets } from "../../packages/daemon/src/connection/browser-listener";
+import { executorPublicKey } from "../../packages/daemon/src/executor/executor-tool-host";
+import { PREVIEW_BROWSER_SHUTDOWN_MS } from "../../packages/daemon/src/preview/preview-host";
 import { accepted } from "./first-send";
 import { installedDirectory, ownerPrompt, pairingRecord, startInstalled } from "./installed";
 import { git } from "./isolated-start";

@@ -20,7 +20,7 @@ import {
 import type { GitStatusUpdate } from "@kraka/client-runtime";
 import { signP256 } from "@kraka/protocol/web-crypto";
 import { connectGitClient } from "@kraka/cli-client";
-import { openAccessHost } from "../../packages/daemon/src/access";
+import { openAccessHost } from "../../packages/daemon/src/connection/access";
 import { openReceiptReader } from "@kraka/environment";
 import { accepted, startFirstSendFixture, launchWriter, productRoot } from "../fixtures/first-send";
 import { cli, git, idle, readClaim, seedGit } from "../fixtures/isolated-start";

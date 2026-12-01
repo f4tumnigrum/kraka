@@ -1,8 +1,8 @@
-import { openAccessHost } from "./access";
-import { attachFlow, type SocketApplication } from "./flow-socket";
-import { inputReads, inputReadMethods } from "./input-reads";
+import { openAccessHost } from "../connection/access";
+import { attachFlow, type SocketApplication } from "../connection/flow-socket";
+import { inputReads, inputReadMethods } from "../connection/input-reads";
 import { createPublicKey, randomBytes, verify } from "node:crypto";
-import { openWriterServices } from "./writer-features/lifecycle";
+import { openWriterServices } from "../writer-features/lifecycle";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -39,7 +39,7 @@ import {
   RequestSignerSchema,
 } from "@kraka/protocol";
 import * as v from "valibot";
-import { threadWork, type ReplayWriter, type WriterLifecycle } from "./thread-work";
+import { threadWork, type ReplayWriter, type WriterLifecycle } from "../work/thread-work";
 
 const methods = v.variant("method", [
   REQUEST_METHODS.stopRound.schema,

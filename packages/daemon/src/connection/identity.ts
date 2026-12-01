@@ -59,8 +59,8 @@ export interface IdentityPort {
   request(device: IdentityDevice, request: SignedRequest): CommandReceipt | Promise<CommandReceipt>;
   login?(
     device: IdentityDevice,
-    request: import("./instance-login").LoginRequest,
-    session: import("./instance-login").LoginSession,
+    request: import("../executor/instance-login").LoginRequest,
+    session: import("../executor/instance-login").LoginSession,
   ): Promise<CommandReceipt>;
   access?: AccessStore;
   claimListener?: () => () => void;
