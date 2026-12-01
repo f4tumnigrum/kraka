@@ -3,7 +3,8 @@ import { readdir } from "node:fs/promises";
 import { arch, cpus, hostname, platform, release, totalmem } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { entry, withState } from "./fixtures/replay-process";
+import { withState } from "./fixtures/replay-process";
+import { entry } from "./fixtures/replay-launch";
 import { command, identity, replayCounts, sampleReplay } from "./measure-replay";
 import {
   budgetValue,

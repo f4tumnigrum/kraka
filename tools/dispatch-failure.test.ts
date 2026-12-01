@@ -4,7 +4,8 @@ import { createReplayAdapter, parseReplayRecording } from "@kraka/adapter-replay
 import { startWriter } from "@kraka/daemon/testing";
 import { accepted, configureLocalOwner, productRoot } from "./fixtures/first-send";
 import { connectFirstSend } from "./fixtures/first-send-client";
-import { fixture, sampleRequest, withState } from "./fixtures/replay-process";
+import { withState } from "./fixtures/replay-process";
+import { fixture, sampleRequest } from "./fixtures/replay-launch";
 
 test("a dispatch that fails before the input is claimed ends that round as not delivered", async () => {
   await withState(async (dir) => {

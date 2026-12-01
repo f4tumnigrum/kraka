@@ -16,7 +16,7 @@ import {
 import { openAccessHost } from "@kraka/daemon/testing";
 import { browserAssets, preflight } from "@kraka/daemon/testing";
 import { listenIdentity, type IdentityPort } from "@kraka/daemon";
-import { fixture, sampleRequest } from "./replay-process";
+import { fixture, sampleRequest } from "./replay-launch";
 
 const stateDir = process.argv[2] ?? "";
 if (!stateDir || !process.send) throw Error("Expected private fixture channel");

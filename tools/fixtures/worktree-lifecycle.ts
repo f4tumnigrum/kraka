@@ -22,7 +22,7 @@ import { scopeKey } from "@kraka/client-runtime";
 import { accepted, configureLocalOwner, startFirstSendFixture } from "./first-send";
 import { git as fixtureGit, seedGit } from "./isolated-start";
 import { commandId, startPairedProject } from "./paired-project";
-import { sampleRequest } from "./replay-process";
+import { sampleRequest } from "./replay-launch";
 import { Journal } from "./route-network";
 import { connectReplica } from "./thread-resume";
 

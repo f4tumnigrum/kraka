@@ -3,7 +3,8 @@
 import { test, expect } from "bun:test";
 import { loginCase } from "../fixtures/instance-login";
 import { accepted } from "../fixtures/first-send";
-import { sampleRequest, within } from "../fixtures/replay-process";
+import { within } from "../fixtures/replay-process";
+import { sampleRequest } from "../fixtures/replay-launch";
 
 test("1. Configuration and login (J-1.2, J-1.3)", async () => {
   await loginCase(async (f) => {

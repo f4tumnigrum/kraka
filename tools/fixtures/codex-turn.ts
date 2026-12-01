@@ -6,7 +6,7 @@ import type { ExecutorTurnUpdate } from "@kraka/protocol";
 import { configureLocalOwner, launchWriter, accepted, productRoot } from "./first-send";
 import { connectFirstSend, fixtureActor } from "./first-send-client";
 import { refreshExecutor } from "./refresh-executor";
-import { fixture, sampleRequest } from "./replay-process";
+import { fixture, sampleRequest } from "./replay-launch";
 export type Profile = {
   kind?: "ready" | "early" | "history" | "logged-out" | "denied" | "mismatch";
   version?: string;

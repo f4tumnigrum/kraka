@@ -31,7 +31,8 @@ import { commandId, startPairedProject } from "./paired-project";
 import { installedDirectory, pairingRecord, startInstalled, ownerPrompt } from "./installed";
 import { accepted } from "./first-send";
 import { Journal } from "./route-network";
-import { within, terminate, sampleRequest } from "./replay-process";
+import { within, terminate } from "./replay-process";
+import { sampleRequest } from "./replay-launch";
 import type { TerminalUpdate } from "@kraka/client-runtime";
 const eventSchema = v.object({
   kind: v.string(),

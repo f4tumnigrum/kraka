@@ -8,7 +8,7 @@ import {
 } from "@kraka/protocol";
 import * as v from "valibot";
 import { connectFirstSend, fixtureActor } from "./first-send-client";
-import { sampleRequest } from "./replay-process";
+import { sampleRequest } from "./replay-launch";
 import { configureLocalOwner } from "./local-owner";
 import { launchWriter, productRoot, type Fault } from "./writer-process";
 export { configureLocalOwner } from "./local-owner";

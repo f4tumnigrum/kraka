@@ -18,7 +18,8 @@ import { SqliteThreadCache } from "@kraka/cli-client";
 import { buildPeer, peerLedger } from "./codex-turn";
 import { accepted, productRoot } from "./first-send";
 import { commandId, type Client } from "./paired-project";
-import { fixture, within } from "./replay-process";
+import { within } from "./replay-process";
+import { fixture } from "./replay-launch";
 import { Journal } from "./route-network";
 import { connectReplica } from "./thread-resume";
 

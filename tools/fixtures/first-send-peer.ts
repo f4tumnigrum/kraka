@@ -9,7 +9,7 @@ import {
   MessageIdSchema,
 } from "@kraka/protocol";
 import { createReplayAdapter, parseReplayRecording } from "@kraka/adapter-replay";
-import { fixture } from "./replay-process";
+import { fixture } from "./replay-launch";
 const [observation, root] = process.argv.slice(2);
 if (!observation || !root) throw new Error("Expected peer observation and product root");
 const command = v.parse(

@@ -27,7 +27,8 @@ import {
 import { certificate } from "../fixtures/browser-cert";
 import { launchBrowserProfile, nativeBrowserSkipReason } from "../fixtures/browser-selection";
 import { pin, phase } from "../fixtures/browser";
-import { sampleRequest, within, removeFixtureState } from "../fixtures/replay-process";
+import { within, removeFixtureState } from "../fixtures/replay-process";
+import { sampleRequest } from "../fixtures/replay-launch";
 import { tlsDial } from "../measure-browser";
 import { choices, todoFor } from "../fixtures/todo";
 

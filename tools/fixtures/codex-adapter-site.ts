@@ -21,7 +21,7 @@ import type {
 import { codexFamily } from "@kraka/adapter-codex";
 import type { AdvertisedActions } from "./codex-session-peer";
 import { buildPeer, peerLedger } from "./codex-turn";
-import { fixture } from "./replay-process";
+import { fixture } from "./replay-launch";
 import { productRoot } from "./first-send";
 import { Journal } from "./route-network";
 

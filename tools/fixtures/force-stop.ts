@@ -11,7 +11,8 @@ import { buildPeer } from "./codex-turn";
 import { accepted, configureLocalOwner, productRoot } from "./first-send";
 import { connectFirstSend } from "./first-send-client";
 import { refreshExecutor } from "./refresh-executor";
-import { captureStderr, fixture, terminate, within, withState } from "./replay-process";
+import { captureStderr, terminate, within, withState } from "./replay-process";
+import { fixture } from "./replay-launch";
 import { dispatchObservationMs, Journal } from "./route-network";
 
 /** A native peer reports each step over its own control socket. Its close is the operating system's exit notice. */

@@ -12,13 +12,8 @@ import { commandId, startPairedProject } from "./paired-project";
 import { connectReplica } from "./thread-resume";
 import { Journal } from "./route-network";
 import { SqliteThreadCache } from "@kraka/cli-client";
-import {
-  sampleRequest,
-  within,
-  terminate,
-  captureStderr,
-  removeFixtureState,
-} from "./replay-process";
+import { within, terminate, captureStderr, removeFixtureState } from "./replay-process";
+import { sampleRequest } from "./replay-launch";
 import { seedGit } from "./isolated-start";
 
 export async function usageBinaries(dir: string) {

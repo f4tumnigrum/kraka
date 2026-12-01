@@ -6,7 +6,8 @@ import { openReceiptReader, readRound } from "@kraka/environment";
 import { finishedCapture } from "../fixtures/first-send-client";
 import { accepted } from "../fixtures/first-send";
 import { codexFixture, buildPeer, peerSignals, type Profile } from "../fixtures/codex-turn";
-import { fixture, within, withState } from "../fixtures/replay-process";
+import { within, withState } from "../fixtures/replay-process";
+import { fixture } from "../fixtures/replay-launch";
 import { productRoot } from "../fixtures/first-send";
 export async function startCodexPeer({
   recording,

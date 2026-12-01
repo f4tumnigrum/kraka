@@ -5,14 +5,8 @@ import { join, resolve } from "node:path";
 import { readFile, writeFile } from "node:fs/promises";
 import { CommandReceiptSchema } from "@kraka/protocol";
 import * as v from "valibot";
-import {
-  launch,
-  fixture,
-  sampleRequest,
-  terminate,
-  within,
-  withState,
-} from "../fixtures/replay-process";
+import { terminate, within, withState } from "../fixtures/replay-process";
+import { launch, fixture, sampleRequest } from "../fixtures/replay-launch";
 
 const root = resolve(import.meta.dir, "../..");
 async function live<T>(run: (url: string) => Promise<T>) {

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
 import { validateNamed } from "./reference-client";
-import { sampleRequest } from "./fixtures/replay-process";
+import { sampleRequest } from "./fixtures/replay-launch";
 import * as v from "valibot";
 import { protocolSchemas, REQUEST_METHODS } from "@kraka/protocol";
 import { findStaleReferenceFiles, generateProtocolReference } from "./protocol-reference";

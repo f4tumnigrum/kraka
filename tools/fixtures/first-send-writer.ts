@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { createReplayAdapter, parseReplayRecording } from "@kraka/adapter-replay";
 import { runWorktreeWorker, worktreeWorkerCommand } from "@kraka/environment";
 import { startWriter } from "@kraka/daemon/testing";
-import { fixture } from "./replay-process";
+import { fixture } from "./replay-launch";
 import { faults } from "./writer-scenarios/faults";
 import { localDiff } from "./writer-scenarios/local-diff";
 import { projectSettings } from "./writer-scenarios/project-settings";

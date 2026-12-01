@@ -3,7 +3,8 @@ import * as v from "valibot";
 import { DevicePrincipalSchema, EnvironmentIdentitySchema, canonicalJson } from "@kraka/protocol";
 import { openDeviceCredentials } from "@kraka/cli-client";
 import { connectDevice, commandId, type Client } from "./fixtures/paired-project";
-import { entry, terminate, within } from "./fixtures/replay-process";
+import { terminate, within } from "./fixtures/replay-process";
+import { entry } from "./fixtures/replay-launch";
 
 export const ownerProvisioner = "tools/fixtures/provision-owner.ts";
 export async function sampleOwnerPair(

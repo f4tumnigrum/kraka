@@ -15,7 +15,8 @@ import {
   type NativePeers,
 } from "../fixtures/native-import-daemon";
 import { seeds, type Family } from "../fixtures/native-history";
-import { removeFixtureState, sampleRequest } from "../fixtures/replay-process";
+import { removeFixtureState } from "../fixtures/replay-process";
+import { sampleRequest } from "../fixtures/replay-launch";
 
 let root: string, peers: NativePeers;
 beforeAll(async () => {

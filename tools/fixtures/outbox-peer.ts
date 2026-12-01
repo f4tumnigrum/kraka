@@ -12,7 +12,7 @@ import {
 import { startWriter } from "@kraka/daemon/testing";
 import type { openAccessHost } from "@kraka/daemon/testing";
 import { accepted, configureLocalOwner } from "./first-send";
-import { fixture } from "./replay-process";
+import { fixture } from "./replay-launch";
 import { seedRound, todoFor, thread, round, choices, native } from "./todo";
 
 export async function outboxPeer(

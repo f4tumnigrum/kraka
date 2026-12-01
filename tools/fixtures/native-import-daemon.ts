@@ -37,7 +37,8 @@ import { launchPeer } from "./session-transition-daemon";
 import { stateSchema, type PeerState } from "./transition-host";
 import { startPairedProject } from "./paired-project";
 import { buildPiPeer } from "./pi-rpc";
-import { fixture as codexRecording, removeFixtureState, within } from "./replay-process";
+import { removeFixtureState, within } from "./replay-process";
+import { fixture as codexRecording } from "./replay-launch";
 import { Journal } from "./route-network";
 import { connectReplica } from "./thread-resume";
 

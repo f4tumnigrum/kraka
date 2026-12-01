@@ -22,7 +22,8 @@ import {
 import * as v from "valibot";
 import { accepted, startFirstSendFixture, waitFile } from "./fixtures/first-send";
 import { connectFirstSend, fixtureActor } from "./fixtures/first-send-client";
-import { fixture, withState } from "./fixtures/replay-process";
+import { withState } from "./fixtures/replay-process";
+import { fixture } from "./fixtures/replay-launch";
 import { currentFootprint, noChildren } from "./measure-replay";
 import type { ReportBase } from "./perf";
 import { buildPeer, codexFixture } from "./fixtures/codex-turn";

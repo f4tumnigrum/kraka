@@ -2,14 +2,8 @@
 import { expect, test } from "bun:test";
 import { cp, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import {
-  fixture,
-  launch,
-  sampleRequest,
-  terminate,
-  within,
-  withState,
-} from "../fixtures/replay-process";
+import { terminate, within, withState } from "../fixtures/replay-process";
+import { fixture, launch, sampleRequest } from "../fixtures/replay-launch";
 import { readReplayFromReference, validateNamed } from "../reference-client";
 
 const root = resolve(import.meta.dir, "../..");

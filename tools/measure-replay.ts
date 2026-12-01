@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import { lstat, readFile, readdir } from "node:fs/promises";
 import { arch, cpus, platform, release, totalmem } from "node:os";
 import { join, resolve } from "node:path";
-import { entry, launch, sampleRequest, withState } from "./fixtures/replay-process";
+import { withState } from "./fixtures/replay-process";
+import { entry, launch, sampleRequest } from "./fixtures/replay-launch";
 import { driveReplay } from "./replay-client";
 
 export function command(argv: string[], cwd?: string) {

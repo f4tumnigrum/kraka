@@ -12,7 +12,8 @@ import { codexFixture } from "../fixtures/codex-turn";
 import { connectReplica, threadFixture, turnRows } from "../fixtures/thread-resume";
 import { startPairedProject, commandId } from "../fixtures/paired-project";
 import { Journal } from "../fixtures/route-network";
-import { fixture, withState, within } from "../fixtures/replay-process";
+import { withState, within } from "../fixtures/replay-process";
+import { fixture } from "../fixtures/replay-launch";
 import { installedTool, expand, toolFact, type ActivityClient } from "../fixtures/tool-activity";
 import { settled } from "../fixtures/settled";
 

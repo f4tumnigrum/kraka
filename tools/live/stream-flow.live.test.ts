@@ -18,7 +18,8 @@ import { parseScenario } from "../fixtures/scenario";
 import { fixtureSession } from "../fixtures/flow-session";
 import { SubscriptionSession } from "@kraka/client-runtime";
 import { utf8 } from "@kraka/daemon/testing";
-import { entry, terminate, within, withState } from "../fixtures/replay-process";
+import { terminate, within, withState } from "../fixtures/replay-process";
+import { entry } from "../fixtures/replay-launch";
 import { transfer } from "../stream-flow-bench";
 import { rejection } from "../fixtures/settled";
 

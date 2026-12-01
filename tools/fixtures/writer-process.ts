@@ -2,14 +2,8 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { InstancePublicationSchema, readInstancePublication } from "@kraka/environment";
 import * as v from "valibot";
-import {
-  captureStderr,
-  entry,
-  fixture,
-  stopConnectedChild,
-  terminate,
-  within,
-} from "./replay-process";
+import { captureStderr, stopConnectedChild, terminate, within } from "./replay-process";
+import { entry, fixture } from "./replay-launch";
 export const productRoot = resolve(import.meta.dir, "../..");
 export type Fault =
   | "locked"
