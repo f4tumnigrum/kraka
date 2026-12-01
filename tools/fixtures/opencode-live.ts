@@ -13,9 +13,10 @@ import { browserSocketFactory } from "@kraka/browser-host/testing";
 import { connectReplica } from "./thread-resume";
 import { accepted } from "./first-send";
 import { connectDevice, commandId } from "./paired-project";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 import { startInstalled, pairingRecord, runIdentity, disposableRelease } from "./installed";
 import { terminate } from "./replay-process";
+import { dispatchObservationMs } from "./observation";
 
 type Site = Parameters<Parameters<typeof disposableRelease>[1]>[0];
 const entry = v.object({
@@ -198,7 +199,11 @@ export async function openOpenCodeFixture(
     const emitted = new Map<string, object>();
     const posts = () => ledger.items.filter((e) => e.kind === "postSeen");
     const post = async (index: number) => {
-      await ledger.untilDispatch((e) => e.kind === "postSeen" && posts().length > index);
+      await ledger.until(
+        (e) => e.kind === "postSeen" && posts().length > index,
+        0,
+        dispatchObservationMs,
+      );
       const e = posts()[index];
       if (!e?.id || !e.sessionID) throw Error("Missing native post");
       return { id: e.id, sessionID: e.sessionID };

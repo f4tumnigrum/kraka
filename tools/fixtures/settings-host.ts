@@ -12,7 +12,8 @@ import { startPairedProject, commandId, type Client } from "./paired-project";
 import { accepted, startFirstSendFixture, configureLocalOwner } from "./first-send";
 import { connectReplica } from "./thread-resume";
 import { seedGit } from "./isolated-start";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
+import { dispatchObservationMs } from "./observation";
 
 type Devices = NonNullable<Parameters<typeof startPairedProject>[0]["devices"]>;
 export async function settingsHost(dir: string, name: string, devices?: Devices) {
@@ -111,7 +112,11 @@ export async function settingsHost(dir: string, name: string, devices?: Devices)
       });
       const thread = accepted(result.receipt, "threadStarted");
       await events.until((e) => e.event === "dispatch" && e.threadId === thread.threadId);
-      await events.untilDispatch((e) => e.event === "ended" && e.roundId === thread.roundId);
+      await events.until(
+        (e) => e.event === "ended" && e.roundId === thread.roundId,
+        0,
+        dispatchObservationMs,
+      );
       return { thread, id };
     }
     return {

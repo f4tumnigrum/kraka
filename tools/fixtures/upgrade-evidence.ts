@@ -20,7 +20,7 @@ import { accepted, productRoot } from "./first-send";
 import { commandId, type Client } from "./paired-project";
 import { within } from "./replay-process";
 import { fixture } from "./replay-launch";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 import { connectReplica } from "./thread-resume";
 
 const observation = v.looseObject({

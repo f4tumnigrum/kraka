@@ -16,7 +16,7 @@ import { SqliteThreadCache } from "@kraka/cli-client";
 import { connectReplica } from "../fixtures/thread-resume";
 import { startPairedProject, type Client } from "../fixtures/paired-project";
 import { configureLocalOwner } from "../fixtures/first-send";
-import { Journal } from "../fixtures/route-network";
+import { Journal } from "../fixtures/journal";
 import { scenario, thread, round, todoFor, choices, native } from "../fixtures/todo";
 import { terminate, within, withState } from "../fixtures/replay-process";
 

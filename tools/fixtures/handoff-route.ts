@@ -2,7 +2,7 @@ import { createServer } from "node:https";
 import { readFile } from "node:fs/promises";
 import { once } from "node:events";
 import { WebSocketServer, WebSocket } from "ws";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 
 export const handoffOrigin = "https://kraka.test:8443";
 export async function handoffRoute(

@@ -1,4 +1,4 @@
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 import { join } from "node:path";
 import { mkdir } from "node:fs/promises";
 import { StoredRegistrationSchema } from "@kraka/protocol";

@@ -12,7 +12,7 @@ import {
 import type { AdapterEventPayload } from "@kraka/environment";
 import { claudeDecisionStore } from "../../../tools/fixtures/claude-decision";
 import { claudePeerControl } from "../../../tools/fixtures/claude-peer-control";
-import { Journal } from "../../../tools/fixtures/route-network";
+import { Journal } from "../../../tools/fixtures/journal";
 import { createClaudeCodeAdapter } from "./adapter";
 import { removeFixtureState } from "../../../tools/fixtures/replay-process";
 

@@ -16,7 +16,7 @@ import { utf8 } from "@kraka/daemon/testing";
 import { accepted } from "./first-send";
 import { disposableRelease, type hostRelease, pairingRecord, startInstalled } from "./installed";
 import { commandId, connectDevice } from "./paired-project";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 import { connectReplica } from "./thread-resume";
 
 const flowDial: RouteDial = (url, receive) => {

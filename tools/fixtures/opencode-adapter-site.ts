@@ -23,7 +23,7 @@ import type {
 } from "@kraka/environment";
 import { opencodeFamily } from "@kraka/adapter-opencode";
 import { removeFixtureState, terminate, within } from "./replay-process";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 
 export const peerNote = v.object({
   kind: v.string(),

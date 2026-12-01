@@ -6,6 +6,7 @@ import { openReceiptReader } from "@kraka/environment";
 import { CaptureBarriers, runCodexCase } from "./codex-resume";
 import { accepted, productRoot } from "./first-send";
 import { git } from "./isolated-start";
+import { dispatchObservationMs } from "./observation";
 export type PatchHost = Parameters<Parameters<typeof runCodexCase>[1]>[0];
 export type Reader = Awaited<ReturnType<PatchHost["patchReader"]>>;
 export function patchCase(
@@ -68,8 +69,10 @@ export function address(s: PatchHost, threadId: ThreadId) {
 }
 export async function finished(reader: Reader, roundId: Round["id"]) {
   // A finished round includes its checkpoint capture, so wait for one capture as well.
-  const snap = await reader.snapshots.untilDispatch((s) =>
-    s.rounds.some((r) => r.id === roundId && r.attempt.phase.kind === "finished"),
+  const snap = await reader.snapshots.until(
+    (s) => s.rounds.some((r) => r.id === roundId && r.attempt.phase.kind === "finished"),
+    0,
+    dispatchObservationMs,
   );
   const round = snap.rounds.find((r) => r.id === roundId)!;
   assert.equal(round.attempt.phase.kind, "finished");

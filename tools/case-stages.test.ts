@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { boundedCase } from "./fixtures/case-stages";
-import { Journal } from "./fixtures/route-network";
+import { Journal } from "./fixtures/journal";
 import { rejection, settled } from "./fixtures/settled";
 
 const limits = { budgetMs: 2000, unwindMs: 2000 };

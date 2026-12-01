@@ -1,7 +1,7 @@
 import { chmodSync, writeFileSync } from "node:fs";
 import { connect, createServer, type Socket } from "node:net";
 import { join } from "node:path";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 
 /**
  * A test's side of the relay. Git runs the returned upload-pack command in place of its own.

@@ -13,7 +13,8 @@ import { connectFirstSend } from "./first-send-client";
 import { refreshExecutor } from "./refresh-executor";
 import { captureStderr, terminate, within, withState } from "./replay-process";
 import { fixture } from "./replay-launch";
-import { dispatchObservationMs, Journal } from "./route-network";
+import { dispatchObservationMs } from "./observation";
+import { Journal } from "./journal";
 
 /** A native peer reports each step over its own control socket. Its close is the operating system's exit notice. */
 const observation = v.looseObject({
@@ -229,8 +230,10 @@ async function setup(dir: string, rate: number, mode: Mode) {
           "threadStarted",
         );
         const turn = await event("turn", since, (e) => e.text === text);
-        await updates.untilDispatch(
+        await updates.until(
           (e) => e.kind === "round.started" && e.attemptId === ids.attemptId,
+          0,
+          dispatchObservationMs,
         );
         return { ...ids, turn };
       },

@@ -23,7 +23,7 @@ import type { AdvertisedActions } from "./codex-session-peer";
 import { buildPeer, peerLedger } from "./codex-turn";
 import { fixture } from "./replay-launch";
 import { productRoot } from "./first-send";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 
 const observation = v.looseObject({ event: v.string(), session: v.string(), root: v.string() });
 export type PeerNote = v.InferOutput<typeof observation>;

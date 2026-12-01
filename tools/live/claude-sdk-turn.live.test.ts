@@ -11,6 +11,7 @@ import { installedClaude } from "../fixtures/claude-installed";
 import { accepted } from "../fixtures/first-send";
 import { git } from "../fixtures/isolated-start";
 import { removeFixtureState } from "../fixtures/replay-process";
+import { dispatchObservationMs } from "../fixtures/observation";
 
 let root: string, peer: string, binary: string;
 beforeAll(async () => {
@@ -42,7 +43,11 @@ const deny = { kind: "approval", choiceKey: "deny", decision: "deny", scope: "on
 async function pending(replica: Replica) {
   // The signed todo follows dispatch, including the mandatory before checkpoint.
   const data = await replica.step(replica.target + " pending approval", () =>
-    replica.snapshots.untilDispatch((p) => p.todos.some((t) => t.state.kind === "open")),
+    replica.snapshots.until(
+      (p) => p.todos.some((t) => t.state.kind === "open"),
+      0,
+      dispatchObservationMs,
+    ),
   );
   const todo = data.todos.find((t) => t.state.kind === "open");
   if (!todo || todo.state.kind !== "open" || todo.state.route.kind !== "live")
@@ -54,8 +59,10 @@ async function pending(replica: Replica) {
   };
 }
 async function settled(replica: Replica) {
-  const data = await replica.snapshots.untilDispatch((p) =>
-    p.rounds.some((r) => r.attempt.phase.kind === "finished"),
+  const data = await replica.snapshots.until(
+    (p) => p.rounds.some((r) => r.attempt.phase.kind === "finished"),
+    0,
+    dispatchObservationMs,
   );
   const round = data.rounds.find((r) => r.attempt.phase.kind === "finished");
   if (!round || round.attempt.phase.kind !== "finished") throw Error("Missing settled checkpoint");

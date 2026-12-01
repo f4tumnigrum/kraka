@@ -20,7 +20,7 @@ import { accepted, configureLocalOwner, productRoot, startFirstSendFixture } fro
 import { git } from "./isolated-start";
 import type { FixtureCredentials } from "./local-diff-browser";
 import { within } from "./replay-process";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 import { startRelayController } from "./upload-pack-relay";
 
 /** Dispatch includes a checkpoint capture, so a round can take this long to report its end. */

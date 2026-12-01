@@ -7,7 +7,7 @@ import { mkdtemp, rm, realpath, writeFile } from "node:fs/promises";
 import { captureManifest } from "../fixtures/terminal-manifest";
 import { git, terminalBuild, terminalSite, verifyGone } from "../fixtures/terminal-live";
 import { accepted } from "../fixtures/first-send";
-import { Journal } from "../fixtures/route-network";
+import { Journal } from "../fixtures/journal";
 import type { TerminalSession } from "@kraka/protocol";
 import type { TerminalUpdate } from "@kraka/client-runtime";
 import { exactGap } from "../fixtures/terminal-gap";

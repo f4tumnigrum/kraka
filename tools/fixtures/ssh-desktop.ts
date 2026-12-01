@@ -9,7 +9,7 @@ import { openDesktopProfile } from "@kraka/desktop/testing";
 import { savedRoutes } from "@kraka/desktop/testing";
 import { installedRecord } from "./handoff-host";
 import { within } from "./replay-process";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 
 /** A private host observation: IDs, counts and sanitized diagnostics. */
 export type HostObservation = { kind: string; [key: string]: unknown };

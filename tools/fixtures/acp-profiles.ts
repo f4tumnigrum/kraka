@@ -1,7 +1,7 @@
 import * as v from "valibot";
 import compactSample from "../../fixtures/executors/acp/compact.jsonl" with { type: "text" };
 import { parseExecutorSample } from "@kraka/adapter-replay";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 
 /**
  * Two ACP v1 agents for one compiled peer. Profile A advertises list, load, image input and the

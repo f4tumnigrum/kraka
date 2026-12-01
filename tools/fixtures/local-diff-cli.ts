@@ -10,7 +10,7 @@ import {
 import { signP256 } from "@kraka/protocol/web-crypto";
 import { connectGitClient } from "@kraka/cli-client";
 import type { FixtureCredentials } from "./local-diff-browser";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 import { terminate } from "./replay-process";
 const open = v.object({
   url: v.string(),

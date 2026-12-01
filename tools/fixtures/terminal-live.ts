@@ -30,7 +30,7 @@ import { standInEntries } from "@kraka/daemon/testing";
 import { commandId, startPairedProject } from "./paired-project";
 import { installedDirectory, pairingRecord, startInstalled, ownerPrompt } from "./installed";
 import { accepted } from "./first-send";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 import { within, terminate } from "./replay-process";
 import { sampleRequest } from "./replay-launch";
 import type { TerminalUpdate } from "@kraka/client-runtime";

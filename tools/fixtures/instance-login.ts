@@ -8,7 +8,7 @@ import { SqliteThreadCache } from "@kraka/cli-client";
 import { loginPeer, type Profile } from "./login-control";
 import { accepted, configureLocalOwner } from "./first-send";
 import { commandId, startPairedProject, type Client } from "./paired-project";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 import { connectReplica } from "./thread-resume";
 import { terminate, within, withState } from "./replay-process";
 

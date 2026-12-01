@@ -32,7 +32,8 @@ import {
   pairingConnection,
   type LocalDevice,
 } from "@kraka/cli-client";
-import { Journal, route } from "./route-network";
+import { route } from "./route-network";
+import { Journal } from "./journal";
 import { executorProbeMs } from "./refresh-executor";
 import { removeFixtureState, terminate, within } from "./replay-process";
 

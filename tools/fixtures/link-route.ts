@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import { decodeFrame, type WireMessage } from "@kraka/protocol";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 
 const encoder = new TextEncoder(),
   decoder = new TextDecoder("utf-8", { fatal: true });

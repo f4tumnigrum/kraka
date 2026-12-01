@@ -1,10 +1,13 @@
 import { CAPTURE_BOUNDARY_TIMEOUT_MS } from "@kraka/environment";
+import { journalObservationMs } from "./journal";
 import { within } from "./replay-process";
 const observationMs = 4500;
 // A round is sealed only after its checkpoint capture, and the environment allows that capture
 // CAPTURE_BOUNDARY_TIMEOUT_MS once it holds the directory. A wait for a sealed round gets the
 // ordinary observation margin plus one capture.
 export const sealObservationMs = observationMs + CAPTURE_BOUNDARY_TIMEOUT_MS;
+// S16 records a before boundary prior to delivery. Dispatch gets the journal's observation margin plus one capture.
+export const dispatchObservationMs = journalObservationMs + CAPTURE_BOUNDARY_TIMEOUT_MS;
 export function observation() {
   let next = Promise.withResolvers<void>();
   return {

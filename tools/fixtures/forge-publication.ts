@@ -23,7 +23,7 @@ import { fixtureGit, toolScenario, type ToolScenario } from "./executor-tools-sc
 import { accepted } from "./first-send";
 import { startForgeFixture, type FixtureAccount } from "./forge";
 import { withState } from "./replay-process";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 
 export const forgeHost = "one.example";
 export const repository = v.parse(ForgeRepositorySchema, {

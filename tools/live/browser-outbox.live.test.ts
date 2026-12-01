@@ -4,7 +4,7 @@ import { beforeAll, afterAll, describe, expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { dispatchObservationMs } from "../fixtures/route-network";
+import { dispatchObservationMs } from "../fixtures/observation";
 import { X509Certificate, createHash } from "node:crypto";
 import * as v from "valibot";
 import {

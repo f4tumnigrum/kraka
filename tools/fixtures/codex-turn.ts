@@ -1,12 +1,13 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import * as v from "valibot";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 import type { ExecutorTurnUpdate } from "@kraka/protocol";
 import { configureLocalOwner, launchWriter, accepted, productRoot } from "./first-send";
 import { connectFirstSend, fixtureActor } from "./first-send-client";
 import { refreshExecutor } from "./refresh-executor";
 import { fixture, sampleRequest } from "./replay-launch";
+import { dispatchObservationMs } from "./observation";
 export type Profile = {
   kind?: "ready" | "early" | "history" | "logged-out" | "denied" | "mismatch";
   version?: string;
@@ -194,8 +195,10 @@ export async function codexFixture(
         payload,
         send: () => client.send("thread.start", payload),
         async waitTerminal() {
-          await events.untilDispatch(
+          await events.until(
             (e) => e.kind === "round.ended" || e.kind === "executor.failed",
+            0,
+            dispatchObservationMs,
           );
         },
         close() {

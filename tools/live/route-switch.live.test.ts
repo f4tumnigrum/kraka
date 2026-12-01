@@ -16,7 +16,6 @@ import { DeviceRouteDirectory, dialRoute, routeClock } from "@kraka/cli-client";
 import { validateNamed } from "../reference-client";
 import { withState, within } from "../fixtures/replay-process";
 import {
-  Journal,
   closedOrigin,
   deviceHost,
   directoryPath,
@@ -24,6 +23,7 @@ import {
   route,
   startPeer,
 } from "../fixtures/route-network";
+import { Journal } from "../fixtures/journal";
 
 const completed = new Set<string>();
 afterAll(() => {

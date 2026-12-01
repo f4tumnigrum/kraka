@@ -1,5 +1,6 @@
 import * as v from "valibot";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
+import { dispatchObservationMs } from "./observation";
 const entry = v.object({
   peer: v.string(),
   sessionId: v.string(),
@@ -33,7 +34,7 @@ export function acpControl() {
     ledger,
     url: server.url.href,
     waitFor: (kind: string, key: string | number) =>
-      ledger.untilDispatch((e) => e.kind === kind && e.key === key),
+      ledger.until((e) => e.kind === kind && e.key === key, 0, dispatchObservationMs),
     count: (kind: string, key: string | number, peer?: string) =>
       ledger.items.filter((e) => e.kind === kind && e.key === key && (!peer || e.peer === peer))
         .length,

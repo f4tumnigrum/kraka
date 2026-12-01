@@ -35,6 +35,7 @@ import { pin, phase, modulePath } from "./fixtures/browser";
 import { mobile, routedBrowser } from "./fixtures/browser-routed";
 import { approve } from "./fixtures/paired-project";
 import { within, removeFixtureState } from "./fixtures/replay-process";
+import { dispatchObservationMs } from "./fixtures/observation";
 
 const selected = process.env.KRAKA_DESKTOP_CASES;
 const native = process.env.CI === "true" && selected === "native";
@@ -439,7 +440,11 @@ describe.skipIf(!routed)("routed installed desktop handoff", () => {
         { id: frozen, path: modulePath },
       ),
     ).toBe(message);
-    await f.host.events.untilDispatch((e) => e.event === "turn" && e.text === "question");
+    await f.host.events.until(
+      (e) => e.event === "turn" && e.text === "question",
+      0,
+      dispatchObservationMs,
+    );
   }, 60000);
   test("handoff 3. CLI stays subscribed through the answer and approval", async () => {
     const turn = await observe(

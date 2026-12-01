@@ -21,7 +21,7 @@ import {
   startInstalled,
   runIdentity,
 } from "./installed";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 
 import type { RouteDial } from "@kraka/client-runtime";
 import { utf8 } from "@kraka/daemon/testing";

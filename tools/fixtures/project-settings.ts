@@ -16,7 +16,7 @@ import { connectFirstSend } from "./first-send-client";
 import { seedGit } from "./isolated-start";
 import { commandId, startPairedProject } from "./paired-project";
 import { sampleRequest } from "./replay-launch";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 import { connectReplica } from "./thread-resume";
 import { git } from "./worktree-lifecycle";
 

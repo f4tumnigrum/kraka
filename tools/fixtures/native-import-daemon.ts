@@ -39,7 +39,7 @@ import { startPairedProject } from "./paired-project";
 import { buildPiPeer } from "./pi-rpc";
 import { removeFixtureState, within } from "./replay-process";
 import { fixture as codexRecording } from "./replay-launch";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 import { connectReplica } from "./thread-resume";
 
 export const command = (id: string) => v.parse(CommandIdSchema, id);

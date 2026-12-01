@@ -14,6 +14,7 @@ import { accepted } from "../fixtures/first-send";
 import { commandId } from "../fixtures/paired-project";
 import { readPart, settled } from "../fixtures/rollback";
 import { address, finished, patchCase } from "../fixtures/round-patch";
+import { dispatchObservationMs } from "../fixtures/observation";
 
 const text = (value: string) => ({ text: value, attachments: [], references: [] });
 
@@ -123,8 +124,10 @@ test(
           cwd: s.f.cwd,
         });
         expect(
-          await s.updates.untilDispatch(
+          await s.updates.until(
             (e) => e.kind === "round.started" && e.attemptId === next.attemptId,
+            0,
+            dispatchObservationMs,
           ),
         ).toMatchObject({
           nativeRootTurnId: turn.root,
@@ -137,8 +140,10 @@ test(
           },
         });
         s.action(turn.handle, "finish");
-        await s.updates.untilDispatch(
+        await s.updates.until(
           (e) => e.kind === "round.ended" && e.attemptId === next.attemptId,
+          0,
+          dispatchObservationMs,
         );
         expect(nativeCalls(s, "turn/steer")).toHaveLength(1);
       } finally {

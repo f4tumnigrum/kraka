@@ -7,7 +7,7 @@ import { CommandIdSchema, WorkspaceTargetSchema, type GitStatus } from "@kraka/p
 import { readThread } from "@kraka/environment";
 import { accepted } from "../fixtures/first-send";
 import { fixtureGit, id, toolScenario } from "../fixtures/executor-tools-scenario";
-import { Journal } from "../fixtures/route-network";
+import { Journal } from "../fixtures/journal";
 import type { ToolScenario } from "../fixtures/executor-tools-scenario";
 import type { GitStatusUpdate } from "@kraka/client-runtime";
 

@@ -6,7 +6,8 @@ import { _electron } from "playwright";
 import * as v from "valibot";
 import type { EnvironmentId, ThreadId } from "@kraka/protocol";
 import { installedRecord } from "./handoff-host";
-import { Journal, dispatchObservationMs } from "./route-network";
+import { dispatchObservationMs } from "./observation";
+import { Journal } from "./journal";
 import { within } from "./replay-process";
 
 export async function installDesktop(prefix: string) {

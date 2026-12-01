@@ -18,7 +18,7 @@ import { openDesktopProfile } from "@kraka/desktop/testing";
 import type { CatalogRoute } from "@kraka/desktop/testing";
 import { startInstalled } from "./installed";
 import { approve, beginApplication, commandId, connectDevice, invite } from "./paired-project";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 import { seed } from "./service-client";
 import { sshHostAlias } from "./ssh-host";
 

@@ -19,7 +19,7 @@ import { git, seedGit } from "./isolated-start";
 import { commandId, startPairedProject } from "./paired-project";
 import { terminate, within, withState } from "./replay-process";
 import { sampleRequest } from "./replay-launch";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 import { connectReplica } from "./thread-resume";
 import { writingPeer, writtenBy, type WritingCall } from "./writing-peer";
 

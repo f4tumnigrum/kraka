@@ -13,7 +13,7 @@ import {
   type ToolActivityHistoryItem,
 } from "@kraka/protocol";
 import { fixtureSession } from "../../../tools/fixtures/flow-session";
-import { Journal } from "../../../tools/fixtures/route-network";
+import { Journal } from "../../../tools/fixtures/journal";
 import { ThreadReplica, emptyThreadCache, type ToolActivityView } from "../src";
 
 test("only complete authorized bodies install across split UTF-8, stale blocks and collapse", async () => {

@@ -21,7 +21,8 @@ import { installedDirectory, startInstalled, pairingRecord } from "./installed";
 import { commandId, connectDevice, beginApplication, invite, approve } from "./paired-project";
 import { buildPeer } from "./codex-turn";
 import { accepted, productRoot } from "./first-send";
-import { Journal, dispatchObservationMs } from "./route-network";
+import { dispatchObservationMs } from "./observation";
+import { Journal } from "./journal";
 import { captureStderr, terminate } from "./replay-process";
 
 export const installedRecord = v.strictObject({

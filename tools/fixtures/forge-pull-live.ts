@@ -24,7 +24,8 @@ import { reviewPeer } from "./forge-review-peer";
 import { git, seedGit } from "./isolated-start";
 import type { FixtureCredentials } from "./local-diff-browser";
 import { withState, within } from "./replay-process";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
+import { dispatchObservationMs } from "./observation";
 
 export const forgeHost = "one.example";
 export const forgeAccount = { id: 10, login: "alice", credential: "synthetic-alice-private" };
@@ -307,8 +308,10 @@ async function open(dir: string, entry = "tools/fixtures/local-diff-browser.ts")
           (await daemon.client.send("thread.start", daemon.payload)).receipt,
           "threadStarted",
         );
-        await completed.untilDispatch(
+        await completed.until(
           (ended) => ended.roundId === turn.roundId && ended.threadId === turn.threadId,
+          0,
+          dispatchObservationMs,
         );
         return v.parse(WorkspaceTargetSchema.options[1], {
           kind: "thread",

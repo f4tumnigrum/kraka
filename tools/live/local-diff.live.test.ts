@@ -25,9 +25,10 @@ import { openReceiptReader } from "@kraka/environment";
 import { accepted, startFirstSendFixture, launchWriter, productRoot } from "../fixtures/first-send";
 import { cli, git, idle, readClaim, seedGit } from "../fixtures/isolated-start";
 import { cliObserver } from "../fixtures/local-diff-cli";
-import { Journal } from "../fixtures/route-network";
+import { Journal } from "../fixtures/journal";
 import { withState } from "../fixtures/replay-process";
 import type { FixtureCredentials } from "../fixtures/local-diff-browser";
+import { dispatchObservationMs } from "../fixtures/observation";
 
 type BrowserAPI = typeof globalThis & {
   S15Client: {
@@ -171,8 +172,10 @@ async function prepare(dir: string, repo = seedGit(dir)) {
         projectId: project.id,
       });
       const turn = accepted(receipt, "threadStarted");
-      await completed.untilDispatch(
+      await completed.until(
         (e) => e.roundId === turn.roundId && e.threadId === turn.threadId,
+        0,
+        dispatchObservationMs,
       );
       if (!project.root) throw Error("Missing registered checkout");
       return {
@@ -335,7 +338,7 @@ test(
           kind: "isolated",
           selection: { baseRef: f.repo.base, branch },
         });
-        await f.completed.untilDispatch((e) => e.roundId === r.ids.roundId);
+        await f.completed.until((e) => e.roundId === r.ids.roundId, 0, dispatchObservationMs);
         const wid = r.request.payload.worktreeId;
         if (!wid) throw Error("Missing worktree ID");
         const managed = readClaim(f.state, wid);

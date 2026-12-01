@@ -27,7 +27,7 @@ import { connectDevice, commandId } from "./fixtures/paired-project";
 import { seed } from "./fixtures/service-client";
 import { removeFixtureState, terminate, within } from "./fixtures/replay-process";
 import { sampleRequest } from "./fixtures/replay-launch";
-import { Journal } from "./fixtures/route-network";
+import { Journal } from "./fixtures/journal";
 import { manifest, down, windowsFixture, specFor } from "./service-fixture";
 import { nativeService } from "@kraka/daemon/testing";
 import { daemonVersion } from "@kraka/daemon/build";

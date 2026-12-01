@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import * as v from "valibot";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 
 export type SeedMessage = {
   id: string;

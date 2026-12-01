@@ -17,7 +17,7 @@ import {
 } from "@kraka/protocol";
 import { commandId, connectDevice } from "./paired-project";
 import { terminate, within } from "./replay-process";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 import type { terminalSite } from "./terminal-live";
 
 export type Site = Awaited<ReturnType<typeof terminalSite>>;

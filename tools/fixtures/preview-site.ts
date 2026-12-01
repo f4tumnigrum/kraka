@@ -41,7 +41,7 @@ import { installedDirectory, ownerPrompt, pairingRecord, startInstalled } from "
 import { git } from "./isolated-start";
 import { commandId, connectDevice, startPairedProject } from "./paired-project";
 import { terminate, within, removeFixtureState } from "./replay-process";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 import { verifyGone } from "./terminal-live";
 
 const fixtureEvent = v.object({

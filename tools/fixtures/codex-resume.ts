@@ -16,7 +16,8 @@ import { connectReplica } from "./thread-resume";
 import { codexFixture } from "./codex-turn";
 import { connectFirstSend } from "./first-send-client";
 import { accepted, launchWriter, productRoot } from "./first-send";
-import { Journal, dispatchObservationMs } from "./route-network";
+import { dispatchObservationMs } from "./observation";
+import { Journal } from "./journal";
 import { within, withState } from "./replay-process";
 const observation = v.looseObject({
   event: v.string(),
@@ -230,8 +231,10 @@ async function setup(
         "threadStarted",
       );
       const turn = await event("turn", since);
-      const start = await updates.untilDispatch(
+      const start = await updates.until(
         (e) => e.kind === "round.started" && e.attemptId === ids.attemptId,
+        0,
+        dispatchObservationMs,
       );
       assert.ok(
         start.kind === "round.started" &&

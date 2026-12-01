@@ -6,7 +6,7 @@ import type { ContextOperation, Round, ThreadId, TodoRequest } from "@kraka/prot
 import { SqliteThreadCache } from "@kraka/cli-client";
 import { peerLedger } from "./codex-turn";
 import { accepted } from "./first-send";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 import type { PatchHost } from "./round-patch";
 import { connectReplica } from "./thread-resume";
 import type { AdvertisedActions } from "./codex-session-peer";

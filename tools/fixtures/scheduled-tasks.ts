@@ -29,7 +29,7 @@ import { accepted, productRoot, startFirstSendFixture, waitFile } from "./first-
 import { observation } from "./observation";
 import { commandId, startPairedProject, type Client } from "./paired-project";
 import { terminate, within, withState } from "./replay-process";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 import { taskPeerModel, taskPeerVariable } from "./scheduled-task-family";
 import { connectReplica } from "./thread-resume";
 import { boundaryFile, clockFile } from "./writer-scenarios/scheduled-tasks";

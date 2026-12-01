@@ -2,7 +2,7 @@ import * as v from "valibot";
 import { TimelineItemIdSchema, type ThreadId, type ToolActivityHistoryItem } from "@kraka/protocol";
 import type { ToolActivityView } from "@kraka/client-runtime";
 import type { connectReplica } from "./thread-resume";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 import { within } from "./replay-process";
 
 export type ActivityClient = Awaited<ReturnType<typeof connectReplica>>;

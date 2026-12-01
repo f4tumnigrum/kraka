@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 
 const row = v.object({
   kind: v.string(),

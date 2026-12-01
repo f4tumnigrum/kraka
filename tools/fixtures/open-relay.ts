@@ -4,7 +4,7 @@ import { once } from "node:events";
 import * as v from "valibot";
 import { DESKTOP_OPEN_LIMITS, DesktopOpenResultSchema } from "@kraka/protocol";
 import type { DesktopOpenEndpoint } from "@kraka/client-runtime/desktop-open";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 
 /** Everything a peer sends until it stops, or until the first line terminator. */
 function collect(socket: Socket, untilLine: boolean) {

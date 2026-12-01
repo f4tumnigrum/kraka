@@ -10,7 +10,7 @@ import { accepted, configureLocalOwner, productRoot } from "./first-send";
 import { connectFirstSend, fixtureActor } from "./first-send-client";
 import { commandId, startPairedProject } from "./paired-project";
 import { connectReplica } from "./thread-resume";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 import { SqliteThreadCache } from "@kraka/cli-client";
 import { within, terminate, captureStderr, removeFixtureState } from "./replay-process";
 import { sampleRequest } from "./replay-launch";

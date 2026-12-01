@@ -23,7 +23,7 @@ import { accepted, configureLocalOwner, startFirstSendFixture } from "./first-se
 import { git as fixtureGit, seedGit } from "./isolated-start";
 import { commandId, startPairedProject } from "./paired-project";
 import { sampleRequest } from "./replay-launch";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 import { connectReplica } from "./thread-resume";
 
 const fileTransport = {

@@ -30,7 +30,7 @@ import { acceptFirstInput, registerProject } from "../thread/first-send";
 import { classifyStarterFiles, cloneProgress, type ProjectCreationPoint } from "./projects";
 import { releaseScratch, restoreScratch } from "./project-registration";
 import { removeFixtureState, within } from "../../../../tools/fixtures/replay-process";
-import { Journal } from "../../../../tools/fixtures/route-network";
+import { Journal } from "../../../../tools/fixtures/journal";
 import { startRelayController } from "../../../../tools/fixtures/upload-pack-relay";
 
 const fixtures = resolve(import.meta.dir, "../../../../tools/fixtures");

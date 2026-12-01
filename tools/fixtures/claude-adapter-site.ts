@@ -17,7 +17,7 @@ import {
 import type { AdapterAttachment, AdapterEventPayload } from "@kraka/environment";
 import { createClaudeCodeAdapter } from "@kraka/adapter-claude-code";
 import { claudePeerControl } from "./claude-peer-control";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 
 /** Compiles the CLI peer into a directory and returns its absolute path. */
 export async function buildClaudeAdapterPeer(dir: string) {

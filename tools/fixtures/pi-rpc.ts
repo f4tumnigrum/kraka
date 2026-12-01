@@ -13,7 +13,7 @@ import {
   type NativeSessionId,
 } from "@kraka/protocol";
 import { createPiAdapter, probePi, type PiLaunch } from "@kraka/adapter-pi";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 import { removeFixtureState } from "./replay-process";
 export async function buildPiPeer(dir: string) {
   const exe = resolve(dir, process.platform === "win32" ? "pi-peer.exe" : "pi-peer");

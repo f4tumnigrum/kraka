@@ -8,7 +8,7 @@ import { connectGitClient } from "@kraka/cli-client";
 import type { TerminalUpdate } from "@kraka/client-runtime";
 import { accepted } from "../fixtures/first-send";
 import { removeFixtureState } from "../fixtures/replay-process";
-import { Journal } from "../fixtures/route-network";
+import { Journal } from "../fixtures/journal";
 import {
   childGrid,
   desktopTerminal,

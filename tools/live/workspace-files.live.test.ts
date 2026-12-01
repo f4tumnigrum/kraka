@@ -39,7 +39,7 @@ import {
 } from "../fixtures/first-send";
 import { git, readClaim, seedGit } from "../fixtures/isolated-start";
 import { withState, within } from "../fixtures/replay-process";
-import { Journal } from "../fixtures/route-network";
+import { Journal } from "../fixtures/journal";
 import type { BrowserFiles, FixtureCredentials } from "../fixtures/workspace-files-browser";
 import { settled } from "../fixtures/settled";
 

@@ -22,7 +22,8 @@ import { connectGitClient } from "@kraka/cli-client";
 import { startPairedProject } from "./paired-project";
 import { accepted } from "./first-send";
 import { seedGit, git } from "./isolated-start";
-import { Journal, dispatchObservationMs } from "./route-network";
+import { dispatchObservationMs } from "./observation";
+import { Journal } from "./journal";
 import { terminate, within, withState } from "./replay-process";
 
 export const id = () => v.parse(CommandIdSchema, crypto.randomUUID());

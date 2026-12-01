@@ -33,6 +33,7 @@ import { withState } from "../fixtures/replay-process";
 import { settingsHost, modeQuery } from "../fixtures/settings-host";
 import { parseScenario } from "../fixtures/scenario";
 import source from "../../fixtures/scenarios/two-environments-report-setting-support-separately.json";
+import { dispatchObservationMs } from "../fixtures/observation";
 
 const zero = v.parse(ObjectVersionSchema, "0");
 async function read(peer: SettingsPeer, request: SettingRead) {
@@ -198,7 +199,11 @@ test(
         },
       );
       const started = accepted(task.receipt, "threadStarted");
-      await a.events.untilDispatch((e) => e.event === "ended" && e.roundId === started.roundId);
+      await a.events.until(
+        (e) => e.event === "ended" && e.roundId === started.roundId,
+        0,
+        dispatchObservationMs,
+      );
       const binding = v.parse(v.object({ worktreeId: v.string() }), task.request.payload);
       expect(readClaim(a.state, binding.worktreeId).claim.threadId).toBe(started.threadId);
       writeFileSync(join(left.path, "replacement"), '{"directoryMode":"local"}');

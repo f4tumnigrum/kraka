@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import { WritingTaskSchema } from "@kraka/protocol";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 
 const inbound = v.object({
   task: WritingTaskSchema,

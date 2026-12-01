@@ -22,7 +22,7 @@ import { acpProfiles, type AcpProfile } from "./acp-profiles";
 import { accepted, configureLocalOwner } from "./first-send";
 import { startPairedProject } from "./paired-project";
 import { removeFixtureState } from "./replay-process";
-import { Journal } from "./route-network";
+import { Journal } from "./journal";
 import { connectReplica } from "./thread-resume";
 
 type Method = SignedRequest["method"];

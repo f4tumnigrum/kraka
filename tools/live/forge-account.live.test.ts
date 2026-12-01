@@ -8,7 +8,7 @@ import { commandId, type Client } from "../fixtures/paired-project";
 import { accepted } from "../fixtures/first-send";
 import { withState } from "../fixtures/replay-process";
 import { boundedCase, type Stage } from "../fixtures/case-stages";
-import { itemLabel } from "../fixtures/route-network";
+import { itemLabel } from "../fixtures/journal";
 
 const first = "one.example",
   second = "two.example";
