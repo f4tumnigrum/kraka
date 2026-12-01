@@ -28,8 +28,8 @@ import {
 import { managedView, openReceiptReader, readThread } from "@kraka/environment";
 import type { WorkspaceFileEvent } from "@kraka/environment";
 import type { WorkspaceReply } from "@kraka/client-runtime";
-import { openAccessHost } from "../../packages/daemon/src/access";
-import { hostEditorFile } from "../../packages/daemon/src/host-editor";
+import { openAccessHost } from "@kraka/daemon/testing";
+import { hostEditorFile } from "@kraka/daemon/testing";
 import { launchBrowser } from "../fixtures/browser-selection";
 import {
   accepted,

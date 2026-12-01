@@ -4,7 +4,7 @@ import { run as terminal } from "./terminal";
 import { worktreeWorkerCommand, runWorktreeWorker } from "@kraka/environment";
 import { acpToolRelayCommand, runAcpToolRelay } from "@kraka/adapter-acp";
 import { claudeHistoryCommand, runClaudeHistoryWorker } from "@kraka/adapter-claude-code";
-import { accessCli } from "../access";
+import { accessCli } from "../connection/access";
 import {
   openDirectoryCli,
   threadListCli,

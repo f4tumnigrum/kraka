@@ -28,12 +28,13 @@ import { seed } from "./fixtures/service-client";
 import { removeFixtureState, sampleRequest, terminate, within } from "./fixtures/replay-process";
 import { Journal } from "./fixtures/route-network";
 import { manifest, down, windowsFixture, specFor } from "./service-fixture";
-import { nativeService } from "../packages/daemon/src/service/host";
-import daemonPackage from "../packages/daemon/package.json";
+import { nativeService } from "@kraka/daemon/testing";
+import { daemonVersion } from "@kraka/daemon/build";
 import { activateRelease, readActiveRelease } from "@kraka/client-runtime/installed-release";
 import { startUpgradeReleasePeer } from "./fixtures/upgrade-release-peer";
-import { openDeviceCredentials, ownedDirectory } from "@kraka/cli-client";
-import { openAccessHost } from "../packages/daemon/src/access";
+import { openDeviceCredentials } from "@kraka/cli-client";
+import { ownedDirectory } from "@kraka/client-runtime/private-directory";
+import { openAccessHost } from "@kraka/daemon/testing";
 import { waitForServiceReady } from "./fixtures/service-ready";
 import { framedDial, installEvidencePeer, startUpgradeEvidence } from "./fixtures/upgrade-evidence";
 
@@ -758,7 +759,7 @@ afterAll(async () => {
 
 // `fixture.executable` is the launcher, which follows the active release on POSIX. Release A's own
 // program stays at its versioned path.
-const baseVersion = daemonPackage.version;
+const baseVersion = daemonVersion;
 const releasePath = (version: string) => join(fixture.spec.root, "releases", version);
 const baseExecutable = () => join(releasePath(baseVersion), fixture.upgradeArtifact.executableName);
 

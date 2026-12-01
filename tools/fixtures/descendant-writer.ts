@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { join } from "node:path";
-import { startWriter } from "../../packages/daemon/src/first-send";
+import { startWriter } from "@kraka/daemon/testing";
 
 const [role, state] = process.argv.slice(2);
 if (!state || !role) throw Error("Missing descendant fixture argument");

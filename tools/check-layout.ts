@@ -18,6 +18,15 @@ export type PackageLayout = {
 
 export const packageLayouts: readonly PackageLayout[] = [
   {
+    package: "daemon",
+    // The entry of the kraka executable. What belongs to this machine and this process (the
+    // foreground process, the upgrade at boot, the writer start) is in host/.
+    rootFiles: ["index.ts"],
+    domains: ["host", "connection", "executor", "work", "preview", "terminal"],
+    // The package exports five names, so its domains have no index files.
+    barrels: "none",
+  },
+  {
     package: "environment",
     rootFiles: ["index.ts"],
     domains: [
@@ -166,7 +175,8 @@ export function findLayoutViolations(
 
   // Inside a package, code imports the module file. Index files are for other packages, and
   // going through one from inside is how import cycles start. The package root index is the one
-  // file that imports the domain indexes.
+  // file that imports the domain indexes. A file under testing/ may load the root index: a
+  // stand-in main program wraps the real one, and it is not a module the package imports back.
   for (const path of paths) {
     if (!/\.tsx?$/.test(path)) continue;
     for (const { specifier, line } of importSpecifiers(files[path] ?? "")) {
@@ -188,6 +198,7 @@ export function findLayoutViolations(
       if (!target || !indexFile.test(target)) continue;
       const domain = /^src\/([^/]+)\/index\.ts$/.exec(target)?.[1];
       if (path === "src/index.ts" && domain && layout.domains.includes(domain)) continue;
+      if (path.startsWith("testing/") && target === "src/index.ts") continue;
       violations.push(
         `${at}/${path}:${line} imports ${specifier}, which is ${at}/${target}. Import the module file itself; an index file is for other packages.`,
       );

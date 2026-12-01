@@ -1,6 +1,6 @@
 import type { CommandReceipt, PermissionItem } from "@kraka/protocol";
-import { terminalInputs } from "../terminal-input";
-import { addressOf, terminalSupervisor } from "../terminal-supervisor";
+import { terminalInputs } from "../terminal/terminal-input";
+import { addressOf, terminalSupervisor } from "../terminal/terminal-supervisor";
 import type { Handler } from "./context";
 
 /** Control, key input and grid proposals all pass through the writer of the generation they name. */

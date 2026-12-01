@@ -278,8 +278,8 @@ describe("relative imports across packages", () => {
   const files = new Set([
     "packages/environment/src/store.ts",
     "packages/environment/src/index.ts",
-    "packages/daemon/src/access.ts",
-    "packages/daemon/src/first-send.ts",
+    "packages/daemon/src/connection/access.ts",
+    "packages/daemon/src/host/writer-host.ts",
     "tools/fixtures/peer.ts",
     "fixtures/executors/codex/basic-turn.jsonl",
   ]);
@@ -314,8 +314,8 @@ describe("relative imports across packages", () => {
       "tools/forms.ts": [
         'export { open } from "../packages/environment/src/store";',
         'const lazy = await import("../packages/environment/src/store");',
-        'const typed: typeof import("../packages/daemon/src/access") = lazy;',
-        'import "../packages/daemon/src/first-send";',
+        'const typed: typeof import("../packages/daemon/src/connection/access") = lazy;',
+        'import "../packages/daemon/src/host/writer-host";',
       ].join("\n"),
     });
     expect(violations.map((violation) => violation.split(" ")[0])).toEqual([
@@ -343,10 +343,10 @@ describe("relative imports across packages", () => {
     expect(
       check({
         "tools/case.test.ts":
-          'import { startWriter } from "@kraka/daemon/src/first-send";\nimport { open } from "@kraka/environment/testing";\n',
+          'import { startWriter } from "@kraka/daemon/src/host/writer-host";\nimport { open } from "@kraka/environment/testing";\n',
       }).violations,
     ).toEqual([
-      'tools/case.test.ts:1 imports @kraka/daemon/src/first-send, but @kraka/daemon declares no "./src/first-send" export.',
+      'tools/case.test.ts:1 imports @kraka/daemon/src/host/writer-host, but @kraka/daemon declares no "./src/host/writer-host" export.',
       'tools/case.test.ts:2 imports @kraka/environment/testing, but @kraka/environment declares no "./testing" export.',
     ]);
   });
@@ -377,12 +377,12 @@ describe("relative imports across packages", () => {
   test("a listed exception passes, and only for its own file and importer", () => {
     const exception: CrossPackageException = {
       from: "tools",
-      target: "packages/daemon/src/access.ts",
+      target: "packages/daemon/src/connection/access.ts",
       removal: "Step 4 removes it.",
     };
     const sources = {
       "tools/fixtures/site.ts":
-        'import { openAccessHost } from "../../packages/daemon/src/access";\n',
+        'import { openAccessHost } from "../../packages/daemon/src/connection/access";\n',
     };
     expect(check(sources, [exception])).toEqual({ violations: [], unused: [] });
     // Another file of the same package is not covered.
@@ -391,7 +391,7 @@ describe("relative imports across packages", () => {
         {
           ...sources,
           "tools/fixtures/writer.ts":
-            'import { startWriter } from "../../packages/daemon/src/first-send";\n',
+            'import { startWriter } from "../../packages/daemon/src/host/writer-host";\n',
         },
         [exception],
       ).violations.map((violation) => violation.split(" ")[0]),
@@ -401,7 +401,7 @@ describe("relative imports across packages", () => {
       check(
         {
           "packages/environment/src/case.test.ts":
-            'import { openAccessHost } from "../../daemon/src/access";\n',
+            'import { openAccessHost } from "../../daemon/src/connection/access";\n',
         },
         [exception],
       ).violations,
@@ -421,7 +421,7 @@ describe("relative imports across packages", () => {
   test("an exception that no import uses is reported, so the list can only shrink", () => {
     const exception: CrossPackageException = {
       from: "tools",
-      target: "packages/daemon/src/access.ts",
+      target: "packages/daemon/src/connection/access.ts",
       removal: "Step 4 removes it.",
     };
     expect(

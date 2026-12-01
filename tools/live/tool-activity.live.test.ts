@@ -6,7 +6,7 @@ import * as v from "valibot";
 import { decodeFrame, ThreadIdSchema, type SyncCursor } from "@kraka/protocol";
 import { SqliteThreadCache } from "@kraka/cli-client";
 import { cachedHistory, installHistoryPage, scopeKey } from "@kraka/client-runtime";
-import { utf8 } from "../../packages/daemon/src/flow-socket";
+import { utf8 } from "@kraka/daemon/testing";
 import { accepted, productRoot } from "../fixtures/first-send";
 import { codexFixture } from "../fixtures/codex-turn";
 import { connectReplica, threadFixture, turnRows } from "../fixtures/thread-resume";

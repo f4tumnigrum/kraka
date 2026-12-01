@@ -9,8 +9,8 @@ import {
   type ProjectId,
   type ThreadId,
 } from "@kraka/protocol";
-import { startWriter } from "../../packages/daemon/src/first-send";
-import type { openAccessHost } from "../../packages/daemon/src/access";
+import { startWriter } from "@kraka/daemon/testing";
+import type { openAccessHost } from "@kraka/daemon/testing";
 import { accepted, configureLocalOwner } from "./first-send";
 import { fixture } from "./replay-process";
 import { seedRound, todoFor, thread, round, choices, native } from "./todo";

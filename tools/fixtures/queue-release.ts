@@ -12,7 +12,7 @@ import {
 import type { RouteDial } from "@kraka/client-runtime";
 import { openDeviceCredentials } from "@kraka/cli-client";
 import { SqliteThreadCache } from "@kraka/cli-client";
-import { utf8 } from "../../packages/daemon/src/flow-socket";
+import { utf8 } from "@kraka/daemon/testing";
 import { accepted } from "./first-send";
 import { disposableRelease, type hostRelease, pairingRecord, startInstalled } from "./installed";
 import { commandId, connectDevice } from "./paired-project";

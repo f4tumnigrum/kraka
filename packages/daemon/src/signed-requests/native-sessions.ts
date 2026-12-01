@@ -1,6 +1,6 @@
 import { readProject, type LocalActor } from "@kraka/environment";
 import type { CommandReceipt } from "@kraka/protocol";
-import { nativeSessionImports } from "../native-sessions";
+import { nativeSessionImports } from "../executor/native-sessions";
 import type { Handler } from "./context";
 
 export const nativeSessions: Handler<

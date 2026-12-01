@@ -46,7 +46,11 @@ const sound: Record<string, string> = {
 };
 
 test("every listed package of this repository passes", async () => {
-  expect(packageLayouts.map((entry) => entry.package)).toEqual(["environment", "protocol"]);
+  expect(packageLayouts.map((entry) => entry.package)).toEqual([
+    "daemon",
+    "environment",
+    "protocol",
+  ]);
   expect(await checkLayouts(resolve(import.meta.dir, ".."))).toEqual([]);
 });
 
@@ -115,6 +119,23 @@ test("a file inside the package does not import one of its index files", async (
     "packages/sample/src/testing.ts:1 imports ./store, which is packages/sample/src/store/index.ts. Import the module file itself; an index file is for other packages.",
     "packages/sample/src/thread/queue.ts:1 imports ../store, which is packages/sample/src/store/index.ts. Import the module file itself; an index file is for other packages.",
     "packages/sample/test/outside.test.ts:1 imports @kraka/sample, its own package. Import the module file itself.",
+  ]);
+});
+
+test("a file under testing/ may load the root index, and no other index", async () => {
+  // Passing: a stand-in main program runs the real one after its own setup.
+  const standIn = { ...sound, "testing/entry.ts": 'await import("../src/index");\n' };
+  expect(await checkLayouts(await sample(standIn), [layout])).toEqual([]);
+  // Failing: a domain index from testing/, and the root index from a file under src/.
+  const root = await sample({
+    ...standIn,
+    "testing/entry.ts":
+      'import { openStore } from "../src/store";\nexport const seen = openStore;\n',
+    "src/store/reader.ts": 'await import("../index");\n',
+  });
+  expect(await checkLayouts(root, [layout])).toEqual([
+    "packages/sample/src/store/reader.ts:1 imports ../index, which is packages/sample/src/index.ts. Import the module file itself; an index file is for other packages.",
+    "packages/sample/testing/entry.ts:1 imports ../src/store, which is packages/sample/src/store/index.ts. Import the module file itself; an index file is for other packages.",
   ]);
 });
 

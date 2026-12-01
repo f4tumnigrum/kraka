@@ -23,8 +23,10 @@ import {
   type TerminalSession,
   type ThreadId,
 } from "@kraka/protocol";
-import { connectGitClient, ownedDirectory } from "@kraka/cli-client";
-import { browserAssets } from "../../packages/daemon/src/browser-listener";
+import { connectGitClient } from "@kraka/cli-client";
+import { ownedDirectory } from "@kraka/client-runtime/private-directory";
+import { browserAssets } from "@kraka/daemon/testing";
+import { standInEntries } from "@kraka/daemon/testing";
 import { commandId, startPairedProject } from "./paired-project";
 import { installedDirectory, pairingRecord, startInstalled, ownerPrompt } from "./installed";
 import { accepted } from "./first-send";
@@ -62,7 +64,7 @@ export function git(cwd: string, ...args: string[]) {
 export async function terminalBuild(dir: string) {
   const bin = join(dir, process.platform === "win32" ? "kraka.exe" : "kraka");
   const result = await Bun.build({
-    entrypoints: [join(import.meta.dir, "terminal-entry.ts")],
+    entrypoints: [standInEntries.terminal],
     compile: { outfile: bin },
     define: {
       KRAKA_BROWSER_JS: JSON.stringify(await browserAssets()),

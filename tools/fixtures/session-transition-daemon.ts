@@ -7,7 +7,7 @@ import {
   type EnvironmentStore,
   type LocalActor,
 } from "@kraka/environment";
-import { startWriter } from "../../packages/daemon/src/first-send";
+import { startWriter } from "@kraka/daemon/testing";
 import { SqliteThreadCache } from "@kraka/cli-client";
 import { startPairedProject } from "./paired-project";
 import { connectFirstSend } from "./first-send-client";

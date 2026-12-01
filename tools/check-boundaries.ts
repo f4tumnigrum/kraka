@@ -208,8 +208,6 @@ const sharedFixtures =
   "Step 4 removes it: shared test support moves to tools/fixtures/shared and gets an import path of its own.";
 const crossPackageTest =
   "Step 4 removes it: this test spans two packages and moves to tools/integration.";
-const daemonInternals =
-  "Removed when the daemon's test entry is decided: tools/ takes more than twenty internal names from it.";
 
 // The list may only shrink. An entry that no import uses any more fails the check.
 export const crossPackageExceptions: readonly CrossPackageException[] = [
@@ -221,6 +219,7 @@ export const crossPackageExceptions: readonly CrossPackageException[] = [
   { from: "packages", target: "tools/fixtures/claude-peer-control.ts", removal: sharedFixtures },
   { from: "packages", target: "tools/fixtures/claude-workflow-peer.ts", removal: sharedFixtures },
   { from: "packages", target: "tools/fixtures/codex-adapter-site.ts", removal: sharedFixtures },
+  { from: "packages", target: "tools/fixtures/executor-tool-family.ts", removal: sharedFixtures },
   { from: "packages", target: "tools/fixtures/flow-session.ts", removal: sharedFixtures },
   { from: "packages", target: "tools/fixtures/forge-issue-peer.ts", removal: sharedFixtures },
   { from: "packages", target: "tools/fixtures/forge-pull-peer.ts", removal: sharedFixtures },
@@ -229,6 +228,7 @@ export const crossPackageExceptions: readonly CrossPackageException[] = [
   { from: "packages", target: "tools/fixtures/isolated-start.ts", removal: sharedFixtures },
   { from: "packages", target: "tools/fixtures/opencode-adapter-site.ts", removal: sharedFixtures },
   { from: "packages", target: "tools/fixtures/pi-rpc.ts", removal: sharedFixtures },
+  { from: "packages", target: "tools/fixtures/preview-actions-page.ts", removal: sharedFixtures },
   { from: "packages", target: "tools/fixtures/quota-clock.ts", removal: sharedFixtures },
   { from: "packages", target: "tools/fixtures/replay-process.ts", removal: sharedFixtures },
   { from: "packages", target: "tools/fixtures/route-network.ts", removal: sharedFixtures },
@@ -241,43 +241,6 @@ export const crossPackageExceptions: readonly CrossPackageException[] = [
     target: "packages/cli-client/src/routes.ts",
     removal: crossPackageTest,
   },
-  { from: "tools", target: "packages/daemon/build.ts", removal: daemonInternals },
-  { from: "tools", target: "packages/daemon/package.json", removal: daemonInternals },
-  { from: "tools", target: "packages/daemon/src/access.ts", removal: daemonInternals },
-  { from: "tools", target: "packages/daemon/src/account-shell.ts", removal: daemonInternals },
-  { from: "tools", target: "packages/daemon/src/browser-listener.ts", removal: daemonInternals },
-  { from: "tools", target: "packages/daemon/src/commands/registry.ts", removal: daemonInternals },
-  {
-    from: "tools",
-    target: "packages/daemon/src/executor-families/registry.ts",
-    removal: daemonInternals,
-  },
-  { from: "tools", target: "packages/daemon/src/executor-tool-host.ts", removal: daemonInternals },
-  { from: "tools", target: "packages/daemon/src/first-send.ts", removal: daemonInternals },
-  { from: "tools", target: "packages/daemon/src/flow-socket.ts", removal: daemonInternals },
-  { from: "tools", target: "packages/daemon/src/host-editor.ts", removal: daemonInternals },
-  { from: "tools", target: "packages/daemon/src/identity.ts", removal: daemonInternals },
-  { from: "tools", target: "packages/daemon/src/index.ts", removal: daemonInternals },
-  { from: "tools", target: "packages/daemon/src/instance-login.ts", removal: daemonInternals },
-  {
-    from: "tools",
-    target: "packages/daemon/src/preview-host-observer.ts",
-    removal: daemonInternals,
-  },
-  { from: "tools", target: "packages/daemon/src/preview-host.ts", removal: daemonInternals },
-  { from: "tools", target: "packages/daemon/src/service/host.ts", removal: daemonInternals },
-  { from: "tools", target: "packages/daemon/src/service/native.ts", removal: daemonInternals },
-  {
-    from: "tools",
-    target: "packages/daemon/src/service/windows-dispatch.ts",
-    removal: daemonInternals,
-  },
-  { from: "tools", target: "packages/daemon/src/subscription-writer.ts", removal: daemonInternals },
-  { from: "tools", target: "packages/daemon/src/terminal-input.ts", removal: daemonInternals },
-  { from: "tools", target: "packages/daemon/src/terminal-supervisor.ts", removal: daemonInternals },
-  { from: "tools", target: "packages/daemon/src/terminal-viewer.ts", removal: daemonInternals },
-  { from: "tools", target: "packages/daemon/src/thread-connection.ts", removal: daemonInternals },
-  { from: "tools", target: "packages/daemon/src/thread-work.ts", removal: daemonInternals },
 ];
 
 /** The package a path belongs to: "packages/<name>", "tools", or null for shared data. */

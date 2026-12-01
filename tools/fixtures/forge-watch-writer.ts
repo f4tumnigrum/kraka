@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { startWriter } from "../../packages/daemon/src/first-send";
+import { startWriter } from "@kraka/daemon/testing";
 import {
   worktreeWorkerCommand,
   runWorktreeWorker,

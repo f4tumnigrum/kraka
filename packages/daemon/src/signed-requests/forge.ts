@@ -1,6 +1,6 @@
 import type { CommandReceipt, SignedRequest } from "@kraka/protocol";
 import type { EnvironmentStore, LocalActor } from "@kraka/environment";
-import { ceilingOn } from "../access-ceiling";
+import { ceilingOn } from "../connection/access-ceiling";
 import type { Handler } from "./context";
 
 type ForgeRead = Extract<SignedRequest, { method: "forge.account" | "project.repositorySource" }>;

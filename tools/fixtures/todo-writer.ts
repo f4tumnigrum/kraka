@@ -10,7 +10,7 @@ import {
   PrincipalIdSchema,
 } from "@kraka/protocol";
 import { readReceipt, type EnvironmentStore } from "@kraka/environment";
-import { startWriter } from "../../packages/daemon/src/first-send";
+import { startWriter } from "@kraka/daemon/testing";
 import { seedRound, round, todoFor, choices, native } from "./todo";
 import { terminate } from "./replay-process";
 

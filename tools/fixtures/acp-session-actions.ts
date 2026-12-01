@@ -17,7 +17,7 @@ import {
   type ThreadId,
 } from "@kraka/protocol";
 import { SqliteThreadCache } from "@kraka/cli-client";
-import { startWriter } from "../../packages/daemon/src/first-send";
+import { startWriter } from "@kraka/daemon/testing";
 import { acpProfiles, type AcpProfile } from "./acp-profiles";
 import { accepted, configureLocalOwner } from "./first-send";
 import { startPairedProject } from "./paired-project";

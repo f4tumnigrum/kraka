@@ -18,7 +18,8 @@
     "./desktop-open": "./hosts/desktop-open.ts",
     "./installed-release": "./hosts/installed-release.ts",
     "./sqlite": "./hosts/sqlite.ts",
-    "./native-thread": "./hosts/native-thread.ts"
+    "./native-thread": "./hosts/native-thread.ts",
+    "./private-directory": "./hosts/private-directory.ts"
   },
   "scripts": {
     "build": "bun build src/index.ts --outfile ../../.build/packages/client-runtime.js"

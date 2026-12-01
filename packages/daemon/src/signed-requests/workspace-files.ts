@@ -1,5 +1,5 @@
 import { workspaceAuthorizationTarget, type CommandReceipt } from "@kraka/protocol";
-import { hostEditor } from "../host-editor";
+import { hostEditor } from "../host/host-editor";
 import type { Handler } from "./context";
 
 type Method =

@@ -16,7 +16,7 @@ import {
 import { InstancePublicationSchema, openReceiptReader } from "@kraka/environment";
 import { connectCommands } from "@kraka/cli-client";
 import { SqliteThreadCache } from "@kraka/cli-client";
-import { executorPublicKey } from "../../packages/daemon/src/executor-tool-host";
+import { executorPublicKey } from "@kraka/daemon/testing";
 import { connectReplica } from "./thread-resume";
 import { connectGitClient } from "@kraka/cli-client";
 import { startPairedProject } from "./paired-project";

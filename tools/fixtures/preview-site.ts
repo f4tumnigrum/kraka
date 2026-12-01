@@ -1,6 +1,6 @@
 import { createServer, type Socket } from "node:net";
 import { createInterface } from "node:readline";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as v from "valibot";
@@ -28,12 +28,14 @@ import {
   type SignedRequest,
   type ThreadId,
 } from "@kraka/protocol";
-import { connectGitClient, ownedDirectory } from "@kraka/cli-client";
+import { connectGitClient } from "@kraka/cli-client";
+import { ownedDirectory } from "@kraka/client-runtime/private-directory";
 import type { PortObservationUpdate, PreviewUpdate } from "@kraka/client-runtime";
 import { connectCommands } from "@kraka/cli-client";
-import { browserAssets } from "../../packages/daemon/src/browser-listener";
-import { executorPublicKey } from "../../packages/daemon/src/executor-tool-host";
-import { PREVIEW_BROWSER_SHUTDOWN_MS } from "../../packages/daemon/src/preview-host";
+import { browserAssets } from "@kraka/daemon/testing";
+import { executorPublicKey } from "@kraka/daemon/testing";
+import { PREVIEW_BROWSER_SHUTDOWN_MS } from "@kraka/daemon/testing";
+import { standInEntries } from "@kraka/daemon/testing";
 import { accepted } from "./first-send";
 import { installedDirectory, ownerPrompt, pairingRecord, startInstalled } from "./installed";
 import { git } from "./isolated-start";
@@ -76,9 +78,9 @@ const observationMs = 30_000;
 /** Compile the product commands with the fixture entry and the fixture executor family. */
 export async function previewBuild(dir: string) {
   const bin = join(dir, process.platform === "win32" ? "kraka.exe" : "kraka");
-  const registry = join(import.meta.dir, "preview-registry.ts");
+  const registry = standInEntries.previewRegistry;
   const result = await Bun.build({
-    entrypoints: [join(import.meta.dir, "preview-entry.ts")],
+    entrypoints: [standInEntries.preview],
     compile: { outfile: bin },
     define: {
       KRAKA_BROWSER_JS: JSON.stringify(await browserAssets()),
@@ -90,9 +92,7 @@ export async function previewBuild(dir: string) {
         setup(build) {
           // The fixture registry re-exports the real one, so its own import must pass through.
           build.onResolve({ filter: /executor-families\/registry$/ }, (args) =>
-            args.importer.replaceAll("\\", "/").endsWith("/tools/fixtures/preview-registry.ts")
-              ? undefined
-              : { path: registry },
+            relative(registry, args.importer) === "" ? undefined : { path: registry },
           );
         },
       },

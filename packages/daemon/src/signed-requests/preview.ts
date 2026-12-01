@@ -30,9 +30,9 @@ import {
   readThread,
   type LocalActor,
 } from "@kraka/environment";
-import type { DevelopmentPortDiscovery } from "../port-discovery";
-import type { PreviewHostManager } from "../preview-host";
-import { PreviewViewer, sendPreviewNotice } from "../preview-viewer";
+import type { DevelopmentPortDiscovery } from "../preview/port-discovery";
+import type { PreviewHostManager } from "../preview/preview-host";
+import { PreviewViewer, sendPreviewNotice } from "../preview/preview-viewer";
 import type { Handler, RequestContext } from "./context";
 import { executorPreviewAction } from "./preview-actions";
 

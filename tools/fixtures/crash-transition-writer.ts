@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { startWriter } from "../../packages/daemon/src/first-send";
+import { startWriter } from "@kraka/daemon/testing";
 import { peerFamily } from "./transition-family";
 const state = process.argv[2];
 if (!state || !process.send) throw Error("Missing crash writer channel");

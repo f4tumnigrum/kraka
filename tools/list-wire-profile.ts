@@ -1,6 +1,6 @@
 import { decodeFrame, SubscriptionPageSchema, type WireMessage } from "@kraka/protocol";
 import * as v from "valibot";
-import { utf8 } from "../packages/daemon/src/flow-socket";
+import { utf8 } from "@kraka/daemon/testing";
 
 type Field = { names: number; values: number; punctuation: number };
 const length = (value: unknown) => Buffer.byteLength(JSON.stringify(value));

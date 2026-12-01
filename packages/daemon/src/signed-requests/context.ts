@@ -10,13 +10,13 @@ import type {
   ThreadId,
 } from "@kraka/protocol";
 import type { EnvironmentStore, LocalActor, StopCommand } from "@kraka/environment";
-import type { openAccessHost } from "../access";
-import type { ThreadSubscriptions } from "../thread-subscriptions";
-import type { GitStatusSubscriptions } from "../git-status-subscriptions";
-import type { FixtureSettingReply, FixtureThreadCommand } from "../thread-connection";
+import type { openAccessHost } from "../connection/access";
+import type { ThreadSubscriptions } from "../connection/thread-subscriptions";
+import type { GitStatusSubscriptions } from "../connection/git-status-subscriptions";
+import type { FixtureSettingReply, FixtureThreadCommand } from "../connection/thread-connection";
 import type { watchSettings } from "./settings";
 import type { LocalDiffService } from "@kraka/environment";
-import type { AttachmentTransfers } from "../attachment-transfers";
+import type { AttachmentTransfers } from "../connection/attachment-transfers";
 export type Request = SignedRequest | InboundSettingWrite | PrivateSecretRequest;
 export type Handler<M extends Request["method"]> = (
   request: Extract<Request, { method: M }>,
@@ -24,16 +24,16 @@ export type Handler<M extends Request["method"]> = (
 ) => CommandReceipt | null | void;
 export interface RequestContext {
   store: EnvironmentStore;
-  accountQuota: import("../account-quota").AccountQuota | undefined;
+  accountQuota: import("../executor/account-quota").AccountQuota | undefined;
   quotaViews: Map<string, () => void>;
   allowsEnvironmentView(): boolean;
   quotaSignal(): AbortSignal;
-  executors: import("../executor-instances").ExecutorInstances;
+  executors: import("../executor/executor-instances").ExecutorInstances;
   startThread: (
     actor: LocalActor,
     req: Extract<SignedRequest, { method: "thread.start" }>,
   ) => Promise<CommandReceipt>;
-  loginSession: import("../instance-login").LoginSession;
+  loginSession: import("../executor/instance-login").LoginSession;
   host: Awaited<ReturnType<typeof openAccessHost>>;
   principal: LocalActor;
   deviceId: Extract<SessionAuthorized["signer"], { kind: "device" }>["deviceId"];
@@ -65,8 +65,8 @@ export interface RequestContext {
   settingReply: FixtureSettingReply | undefined;
   watch: ReturnType<typeof watchSettings>;
   fixtureCommand: FixtureThreadCommand | undefined;
-  previewHosts: import("../preview-host").PreviewHostManager;
-  portDiscovery: import("../port-discovery").DevelopmentPortDiscovery;
+  previewHosts: import("../preview/preview-host").PreviewHostManager;
+  portDiscovery: import("../preview/port-discovery").DevelopmentPortDiscovery;
   beforeTodo: ((id: CommandId, proceed: () => void) => void) | undefined;
   beforeInputReceipt:
     | ((request: SignedRequest, receipt: CommandReceipt, deliver: () => void) => void)
