@@ -220,7 +220,10 @@ export type ClaudeTurnState = {
   answered: boolean;
   ended: boolean;
   blocks: ReadonlyMap<number, NativeItemId>;
-  tools: ReadonlyMap<NativeItemId, { path: string | null; workflow?: boolean; plan?: Plan }>;
+  tools: ReadonlyMap<
+    NativeItemId,
+    { path: string | null; name?: string; workflow?: boolean; plan?: Plan }
+  >;
   tasks: ClaudeTaskState;
   limit?: { resetAt: number | null };
   steers?: ReadonlyMap<string, MessageId>;
@@ -352,13 +355,19 @@ export function translateClaudeCodeFrame(frame: ClaudeCodeNativeFrame, state: Cl
               ? b.input.file_path
               : null;
           const todos = b.name === "TodoWrite" ? plan(b.input) : null;
-          tools.set(b.id, { path, workflow: b.name === "Workflow", ...(todos && { plan: todos }) });
+          tools.set(b.id, {
+            path,
+            name: b.name,
+            workflow: b.name === "Workflow",
+            ...(todos && { plan: todos }),
+          });
           events.push({
             kind: "toolActivity",
             attemptId,
             callId: b.id,
             phase: "started",
             relationship,
+            tool: { name: b.name },
             input: b.input,
             output: null,
           });
@@ -367,22 +376,26 @@ export function translateClaudeCodeFrame(frame: ClaudeCodeNativeFrame, state: Cl
       next = { ...next, tools, blocks: new Map() };
       break;
     }
-    case "progress":
-      if (next.tools.has(p.id))
+    case "progress": {
+      const running = next.tools.get(p.id);
+      if (running)
         events.push({
           kind: "toolActivity",
           attemptId,
           callId: p.id,
           phase: "progress",
           relationship,
+          ...(running.name && { tool: { name: running.name } }),
           input: null,
           output: null,
         });
       break;
+    }
     case "outputs": {
       for (const b of p.blocks) {
         if (b?.kind !== "output" || !next.tools.has(b.id)) continue;
         const path = next.tools.get(b.id)?.path,
+          name = next.tools.get(b.id)?.name,
           items = next.tools.get(b.id)?.plan;
         if (items && !b.error) events.push({ kind: "planChanged", attemptId, items });
         if (next.tools.get(b.id)?.workflow && !b.error && p.workflow) {
@@ -401,6 +414,7 @@ export function translateClaudeCodeFrame(frame: ClaudeCodeNativeFrame, state: Cl
           callId: b.id,
           phase: "ended",
           relationship,
+          ...(name && { tool: { name } }),
           input: null,
           output: {
             text: typeof b.value === "string" ? b.value : JSON.stringify(b.value),

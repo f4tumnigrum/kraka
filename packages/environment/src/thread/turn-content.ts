@@ -7,7 +7,12 @@ import {
   type NativeItemId,
 } from "@kraka/protocol";
 import type { EnvironmentStore } from "../store/store";
-export function turnContent(store: EnvironmentStore, round: Round, instanceId: ExecutorInstanceId) {
+export function turnContent(
+  store: Pick<EnvironmentStore, "db" | "sync">,
+  round: Pick<Round, "id" | "threadId">,
+  instanceId: ExecutorInstanceId,
+  now: () => number = Date.now,
+) {
   const items = new Map<NativeItemId, Message>();
   const append = (item: NativeItemId, text: string, final: string | null) => {
     const previous = items.get(item);
@@ -19,6 +24,8 @@ export function turnContent(store: EnvironmentStore, round: Round, instanceId: E
       text: final ?? (previous?.text ?? "") + text,
       references: [],
       attachments: [],
+      createdAt: previous ? previous.createdAt : now(),
+      nativeItemId: item,
       version: String(BigInt(previous?.version ?? 0) + 1n),
     });
     store.db.transaction(() => {

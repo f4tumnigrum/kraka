@@ -24,6 +24,7 @@ import {
   sameLanguage,
   sameLayout,
 } from "@kraka/interface-core";
+import { legacyThreads } from "./legacy-threads";
 
 declare global {
   interface Window {
@@ -265,6 +266,7 @@ export function desktopPlatform(
       revision: urls.revision,
     },
     environment,
+    threads: legacyThreads(environment),
     openLink: (url) => {
       bridge.openLink(url);
     },

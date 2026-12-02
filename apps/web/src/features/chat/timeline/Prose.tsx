@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { type Pace, reveal } from "@kraka/interface-core";
 import { useTimelineScope } from "./timeline-context";
 import { Markdown } from "./Markdown";
-import { useLiveText } from "./timelines";
+import { useLiveText } from "./thread-session";
 
 function boundary(text: string, at: number): number {
   const index = Math.max(0, Math.min(text.length, Math.floor(at)));
@@ -57,21 +57,21 @@ export function useRevealed(text: string, live: boolean, visible: boolean): stri
 
 export function useStreamed(
   base: string,
-  block: string | null,
+  id: string | null,
   visible: boolean,
 ): { text: string; live: boolean } {
-  const { store } = useTimelineScope();
-  const tail = useLiveText(store, block);
-  const live = useRef(block !== null);
-  if (block !== null) {
+  const { session } = useTimelineScope();
+  const tail = useLiveText(session, id);
+  const live = useRef(id !== null);
+  if (id !== null) {
     live.current = true;
   }
-  const whole = block === null ? base : base + tail;
+  const whole = id !== null && tail.length > base.length ? tail : base;
   const shown = useRevealed(whole, live.current, visible);
-  if (block === null && shown.length >= whole.length) {
+  if (id === null && shown.length >= whole.length) {
     live.current = false;
   }
-  return { text: shown, live: block !== null || shown.length < whole.length };
+  return { text: shown, live: id !== null || shown.length < whole.length };
 }
 
 export function Prose({

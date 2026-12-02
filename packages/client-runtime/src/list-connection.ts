@@ -16,6 +16,7 @@ import {
   type ThreadPageQuery,
   type ThreadPage,
 } from "@kraka/protocol";
+import { clientVersion } from "./route-attempt";
 import { ThreadReplica } from "./thread-replica";
 import { installedList } from "./thread-list";
 import type { ThreadCache, ThreadCacheStore } from "./thread-pass";
@@ -70,7 +71,10 @@ export function listConnection(opts: {
           keyId: registration.keyId,
         };
         const envelope = {
-          protocolVersion: { major: 1, minor: 1 },
+          protocolVersion: {
+            major: 1,
+            minor: Math.min(clientVersion.minor, hello.protocolVersion.minor),
+          },
           environmentId: registration.identity.id,
           connectionId: hello.connectionId,
           challengeId: hello.challengeId,

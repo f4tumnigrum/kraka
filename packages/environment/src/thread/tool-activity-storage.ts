@@ -5,6 +5,7 @@ import {
   ToolActivityContentSchema,
   ToolActivityHistoryItemSchema,
   ToolActivityReferenceSchema,
+  toolActivityForProtocol,
   keyString,
   rowKey,
   type ThreadId,
@@ -122,7 +123,7 @@ export class ToolActivityStorage {
     );
   }
   recordEvent(event: ToolActivityEvent): "new" | "unchanged" | "conflict" {
-    const { at: _at, ...fact } = event;
+    const { at: _at, tool: _tool, ...fact } = event;
     const key = sourceKey(event),
       digest = sha(JSON.stringify(fact));
     const previous = this.db
@@ -136,6 +137,7 @@ export class ToolActivityStorage {
   }
   save(call: number, item: ToolActivityHistoryItem, body: ToolActivityBody) {
     const { phase, inputSummary, outputSummary, version } = item;
+    const { tool, status, exitCode, changedFiles, endedAt } = item;
     const identity = {
       sourceId: item.source.sourceId,
       eventId: item.source.eventId,
@@ -145,7 +147,18 @@ export class ToolActivityStorage {
     };
     const identityId = this.part(Buffer.from(JSON.stringify(identity)));
     const previewId = this.part(
-      Buffer.from(JSON.stringify({ phase, inputSummary, outputSummary })),
+      Buffer.from(
+        JSON.stringify({
+          phase,
+          inputSummary,
+          outputSummary,
+          tool,
+          status,
+          exitCode,
+          changedFiles,
+          endedAt,
+        }),
+      ),
     );
     const bytes = Buffer.from(JSON.stringify(body));
     const ids: number[] = [];
@@ -174,6 +187,7 @@ export class ToolActivityStorage {
     threadId: ThreadId,
     itemId: TimelineItemId,
     version: string,
+    protocolMinor = Number.MAX_SAFE_INTEGER,
   ): StoredToolActivityVersion | null {
     const row = this.db
       .query<
@@ -182,21 +196,32 @@ export class ToolActivityStorage {
       >(`SELECT ${fields},v.body_parts,v.body_size,v.wire_digest ${joins}`)
       .get(threadId, itemId, version);
     if (!row) return null;
-    const item = summaryFrom(row, version),
+    const saved = summaryFrom(row, version),
+      item = toolActivityForProtocol(saved, protocolMinor),
       head = prefix(item),
       ids = v.parse(manifestSchema, JSON.parse(row.body_parts));
-    const reference = v.parse(ToolActivityReferenceSchema, {
-      threadId,
-      itemId,
-      version,
-      byteLength: head.length + row.body_size + suffix.length,
-      sha256: Buffer.from(row.wire_digest).toString("hex"),
-    });
     if (ids.length !== Math.ceil(row.body_size / blockSize))
       throw Error("Incomplete activity body");
     const get = this.db.query<{ bytes: Uint8Array }, [number]>(
       "SELECT bytes FROM tool_activity_parts WHERE id=?",
     );
+    let digest = Buffer.from(row.wire_digest);
+    if (!head.equals(prefix(saved))) {
+      const hash = createHash("sha256").update(head);
+      for (const id of ids) {
+        const part = get.get(id);
+        if (!part) throw Error("Missing activity body block");
+        hash.update(part.bytes);
+      }
+      digest = hash.update(suffix).digest();
+    }
+    const reference = v.parse(ToolActivityReferenceSchema, {
+      threadId,
+      itemId,
+      version,
+      byteLength: head.length + row.body_size + suffix.length,
+      sha256: digest.toString("hex"),
+    });
     let loaded: number | undefined,
       block: Uint8Array = new Uint8Array(0);
     return {

@@ -46,6 +46,7 @@ export const PROTOCOL_FEATURES = [
   "startFromCheckout",
   "forgeConflictHistory",
   "scheduledTasks",
+  "liveContent",
 ] as const;
 
 export const ProtocolFeatureSchema = v.picklist(PROTOCOL_FEATURES);

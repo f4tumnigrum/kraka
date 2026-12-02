@@ -144,11 +144,11 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 | `thread.readPage` | `thread.view` | authorizationTarget |
 | `thread.search` | `thread.view` | authorizationTarget |
 | `thread.locateHit` | `thread.view` | thread |
-| `thread.changeLifecycle` | `thread.send` | thread |
+| `thread.changeLifecycle` | `thread.send and thread.view` | thread |
 | `thread.previewSession` | `thread.view` | thread |
 | `thread.switchSession` | `thread.send` | thread |
 | `thread.readSessionTransition` | `thread.view` | thread |
-| `thread.fork` | `thread.send` | thread |
+| `thread.fork` | `thread.send and thread.view` | thread |
 | `thread.readRelationships` | `thread.view` | thread |
 | `thread.compact` | `thread.send` | thread |
 | `thread.clear` | `thread.send` | thread |
@@ -1159,6 +1159,74 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## ApprovalDetail
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "title": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "command": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "cwd": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "paths": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "plan": {
+      "type": "string",
+      "description": "The plan the executor asks to carry out, as Markdown. Present only when approving means accepting a plan."
+    }
+  },
+  "required": [
+    "title",
+    "command",
+    "cwd",
+    "paths",
+    "reason"
+  ],
+  "additionalProperties": false
+}
+```
+
 ## AttachmentClaimAddress
 
 ```json
@@ -1690,6 +1758,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                             ],
                             "additionalProperties": false
                           },
+                          "detail": {
+                            "$ref": "#/$defs/ApprovalDetail"
+                          },
                           "choices": {
                             "type": "array",
                             "items": {
@@ -1752,6 +1823,38 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                     "items": {
                                       "type": "string"
                                     }
+                                  },
+                                  "header": {
+                                    "type": "string"
+                                  },
+                                  "multiple": {
+                                    "type": "boolean"
+                                  },
+                                  "options": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "label": {
+                                          "type": "string"
+                                        },
+                                        "description": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "label",
+                                        "description"
+                                      ],
+                                      "additionalProperties": false
+                                    }
                                   }
                                 },
                                 "required": [
@@ -1777,6 +1880,38 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                   "type": "array",
                                   "items": {
                                     "type": "string"
+                                  }
+                                },
+                                "header": {
+                                  "type": "string"
+                                },
+                                "multiple": {
+                                  "type": "boolean"
+                                },
+                                "options": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "label": {
+                                        "type": "string"
+                                      },
+                                      "description": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "label",
+                                      "description"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 }
                               },
@@ -2050,6 +2185,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                               ],
                               "additionalProperties": false
                             },
+                            "detail": {
+                              "$ref": "#/$defs/ApprovalDetail"
+                            },
                             "choices": {
                               "type": "array",
                               "items": {
@@ -2112,6 +2250,38 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                       "items": {
                                         "type": "string"
                                       }
+                                    },
+                                    "header": {
+                                      "type": "string"
+                                    },
+                                    "multiple": {
+                                      "type": "boolean"
+                                    },
+                                    "options": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "label": {
+                                            "type": "string"
+                                          },
+                                          "description": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "label",
+                                          "description"
+                                        ],
+                                        "additionalProperties": false
+                                      }
                                     }
                                   },
                                   "required": [
@@ -2137,6 +2307,38 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                     "type": "array",
                                     "items": {
                                       "type": "string"
+                                    }
+                                  },
+                                  "header": {
+                                    "type": "string"
+                                  },
+                                  "multiple": {
+                                    "type": "boolean"
+                                  },
+                                  "options": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "label": {
+                                          "type": "string"
+                                        },
+                                        "description": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "label",
+                                        "description"
+                                      ],
+                                      "additionalProperties": false
                                     }
                                   }
                                 },
@@ -2670,6 +2872,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                       ],
                       "additionalProperties": false
                     },
+                    "detail": {
+                      "$ref": "#/$defs/ApprovalDetail"
+                    },
                     "choices": {
                       "type": "array",
                       "items": {
@@ -2732,6 +2937,38 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                               "items": {
                                 "type": "string"
                               }
+                            },
+                            "header": {
+                              "type": "string"
+                            },
+                            "multiple": {
+                              "type": "boolean"
+                            },
+                            "options": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "description": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "label",
+                                  "description"
+                                ],
+                                "additionalProperties": false
+                              }
                             }
                           },
                           "required": [
@@ -2757,6 +2994,38 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                             "type": "array",
                             "items": {
                               "type": "string"
+                            }
+                          },
+                          "header": {
+                            "type": "string"
+                          },
+                          "multiple": {
+                            "type": "boolean"
+                          },
+                          "options": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "label": {
+                                  "type": "string"
+                                },
+                                "description": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "label",
+                                "description"
+                              ],
+                              "additionalProperties": false
                             }
                           }
                         },
@@ -7738,6 +8007,17 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                       "type": "string",
                                       "maxLength": 8192
                                     },
+                                    "selected": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 8192
+                                      },
+                                      "minItems": 1,
+                                      "maxItems": 64,
+                                      "description": "The chosen choices of a question that offers some, in the order chosen. The answer text is these joined by a comma and a space. More than one is accepted only when the question allows multiple."
+                                    },
                                     "attachments": {
                                       "type": "array",
                                       "items": {
@@ -7764,6 +8044,17 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                   "answer": {
                                     "type": "string",
                                     "maxLength": 8192
+                                  },
+                                  "selected": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 8192
+                                    },
+                                    "minItems": 1,
+                                    "maxItems": 64,
+                                    "description": "The chosen choices of a question that offers some, in the order chosen. The answer text is these joined by a comma and a space. More than one is accepted only when the question allows multiple."
                                   },
                                   "attachments": {
                                     "type": "array",
@@ -7878,6 +8169,17 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                   "type": "string",
                                   "maxLength": 8192
                                 },
+                                "selected": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 8192
+                                  },
+                                  "minItems": 1,
+                                  "maxItems": 64,
+                                  "description": "The chosen choices of a question that offers some, in the order chosen. The answer text is these joined by a comma and a space. More than one is accepted only when the question allows multiple."
+                                },
                                 "attachments": {
                                   "type": "array",
                                   "items": {
@@ -7904,6 +8206,17 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                               "answer": {
                                 "type": "string",
                                 "maxLength": 8192
+                              },
+                              "selected": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 8192
+                                },
+                                "minItems": 1,
+                                "maxItems": 64,
+                                "description": "The chosen choices of a question that offers some, in the order chosen. The answer text is these joined by a comma and a space. More than one is accepted only when the question allows multiple."
                               },
                               "attachments": {
                                 "type": "array",
@@ -9601,6 +9914,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "$ref": "#/$defs/ToolActivityDetailFrame"
     },
     {
+      "$ref": "#/$defs/RoundLiveFrame"
+    },
+    {
       "$ref": "#/$defs/ContentChunkHeader"
     }
   ]
@@ -11178,6 +11494,21 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
           },
           "version": {
             "$ref": "#/$defs/ObjectVersion"
+          },
+          "threadVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "description": "The thread object's own version: the baseVersion of thread.changeLifecycle and thread.delete. Sent from protocol minor 4, in list window shape 3."
+          },
+          "lineage": {
+            "enum": [
+              "root",
+              "child",
+              "fork",
+              "sideChat"
+            ],
+            "type": "string",
+            "description": "How the thread came to be: started directly, launched by its parent as a child, forked, or forked as a side chat. Sent from protocol minor 4, in list window shape 3."
           },
           "title": {
             "type": "string"
@@ -20724,6 +21055,14 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
         "$ref": "#/$defs/AttachmentReference"
       }
     },
+    "createdAt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "nativeItemId": {
+      "$ref": "#/$defs/NativeItemId"
+    },
     "version": {
       "$ref": "#/$defs/ObjectVersion"
     }
@@ -21687,6 +22026,38 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "type": "object",
       "properties": {
         "kind": {
+          "const": "timeline.reasoning"
+        },
+        "item": {
+          "$ref": "#/$defs/ReasoningHistoryItem"
+        }
+      },
+      "required": [
+        "kind",
+        "item"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "timeline.plan"
+        },
+        "item": {
+          "$ref": "#/$defs/PlanHistoryItem"
+        }
+      },
+      "required": [
+        "kind",
+        "item"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
           "const": "child.resultTransfer"
         },
         "transfer": {
@@ -22521,6 +22892,88 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
   "minItems": 1,
   "maxItems": 10,
   "description": "Device pairing defaults to the nine ordinary permissions. Environment upgrades require an explicit grant."
+}
+```
+
+## PlanHistoryItem
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "plan"
+    },
+    "id": {
+      "$ref": "#/$defs/TimelineItemId"
+    },
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "roundId": {
+      "$ref": "#/$defs/RoundId"
+    },
+    "attemptId": {
+      "$ref": "#/$defs/AttemptId"
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "active",
+              "complete"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "state"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "createdAt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "updatedAt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "createdPosition": {
+      "$ref": "#/$defs/SyncPosition"
+    },
+    "version": {
+      "$ref": "#/$defs/ObjectVersion"
+    }
+  },
+  "required": [
+    "kind",
+    "id",
+    "threadId",
+    "roundId",
+    "attemptId",
+    "steps",
+    "createdAt",
+    "updatedAt",
+    "createdPosition",
+    "version"
+  ],
+  "additionalProperties": false
 }
 ```
 
@@ -25322,11 +25775,12 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "attachmentTransfers",
       "startFromCheckout",
       "forgeConflictHistory",
-      "scheduledTasks"
+      "scheduledTasks",
+      "liveContent"
     ],
     "type": "string"
   },
-  "maxItems": 13
+  "maxItems": 14
 }
 ```
 
@@ -25561,6 +26015,184 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "threadId",
     "roundId",
     "baseVersion"
+  ],
+  "additionalProperties": false
+}
+```
+
+## ReasoningHistoryItem
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "reasoning"
+    },
+    "id": {
+      "$ref": "#/$defs/TimelineItemId"
+    },
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "$ref": "#/$defs/ExecutorInstanceId"
+        },
+        "nativeSessionId": {
+          "$ref": "#/$defs/NativeSessionId"
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "eventId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sourceId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "itemId": {
+          "$ref": "#/$defs/NativeItemId"
+        }
+      },
+      "required": [
+        "instanceId",
+        "nativeSessionId",
+        "epoch",
+        "eventId",
+        "sourceId",
+        "itemId"
+      ],
+      "additionalProperties": false
+    },
+    "assignment": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "session"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "attempt"
+            },
+            "attemptId": {
+              "$ref": "#/$defs/AttemptId"
+            },
+            "relationship": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "root"
+                    },
+                    "nativeRootTurnId": {
+                      "$ref": "#/$defs/NativeRootTurnId"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "nativeRootTurnId"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "item"
+                    },
+                    "nativeItemId": {
+                      "$ref": "#/$defs/NativeItemId"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "nativeItemId"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "request"
+                    },
+                    "nativeRequestId": {
+                      "$ref": "#/$defs/NativeRequestId"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "nativeRequestId"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "attemptId",
+            "relationship"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "text": {
+      "type": "string"
+    },
+    "state": {
+      "enum": [
+        "streaming",
+        "final"
+      ],
+      "type": "string"
+    },
+    "truncated": {
+      "type": "boolean"
+    },
+    "createdAt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "createdPosition": {
+      "$ref": "#/$defs/SyncPosition"
+    },
+    "version": {
+      "$ref": "#/$defs/ObjectVersion"
+    }
+  },
+  "required": [
+    "kind",
+    "id",
+    "threadId",
+    "source",
+    "assignment",
+    "text",
+    "state",
+    "truncated",
+    "createdAt",
+    "createdPosition",
+    "version"
   ],
   "additionalProperties": false
 }
@@ -26882,6 +27514,65 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 {
   "type": "string",
   "minLength": 1
+}
+```
+
+## RoundLiveFrame
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "round.live"
+    },
+    "subscriptionId": {
+      "$ref": "#/$defs/SubscriptionId"
+    },
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "roundId": {
+      "$ref": "#/$defs/RoundId"
+    },
+    "attemptId": {
+      "$ref": "#/$defs/AttemptId"
+    },
+    "itemId": {
+      "$ref": "#/$defs/NativeItemId"
+    },
+    "role": {
+      "enum": [
+        "assistant",
+        "reasoning"
+      ],
+      "type": "string"
+    },
+    "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "text": {
+      "type": "string"
+    },
+    "final": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "kind",
+    "subscriptionId",
+    "threadId",
+    "roundId",
+    "attemptId",
+    "itemId",
+    "role",
+    "offset",
+    "text",
+    "final"
+  ],
+  "additionalProperties": false
 }
 ```
 
@@ -41119,7 +41810,11 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "additionalProperties": false
             },
             "shapeVersion": {
-              "const": 2
+              "enum": [
+                2,
+                3
+              ],
+              "type": "number"
             },
             "through": {
               "$ref": "#/$defs/SyncPosition"
@@ -41179,6 +41874,21 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                           },
                           "version": {
                             "$ref": "#/$defs/ObjectVersion"
+                          },
+                          "threadVersion": {
+                            "type": "string",
+                            "pattern": "^(0|[1-9][0-9]*)$",
+                            "description": "The thread object's own version: the baseVersion of thread.changeLifecycle and thread.delete. Sent from protocol minor 4, in list window shape 3."
+                          },
+                          "lineage": {
+                            "enum": [
+                              "root",
+                              "child",
+                              "fork",
+                              "sideChat"
+                            ],
+                            "type": "string",
+                            "description": "How the thread came to be: started directly, launched by its parent as a child, forked, or forked as a side chat. Sent from protocol minor 4, in list window shape 3."
                           },
                           "title": {
                             "type": "string"
@@ -41545,6 +42255,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                                   ],
                                                   "additionalProperties": false
                                                 },
+                                                "detail": {
+                                                  "$ref": "#/$defs/ApprovalDetail"
+                                                },
                                                 "choices": {
                                                   "type": "array",
                                                   "items": {
@@ -41607,6 +42320,38 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                                           "items": {
                                                             "type": "string"
                                                           }
+                                                        },
+                                                        "header": {
+                                                          "type": "string"
+                                                        },
+                                                        "multiple": {
+                                                          "type": "boolean"
+                                                        },
+                                                        "options": {
+                                                          "type": "array",
+                                                          "items": {
+                                                            "type": "object",
+                                                            "properties": {
+                                                              "label": {
+                                                                "type": "string"
+                                                              },
+                                                              "description": {
+                                                                "anyOf": [
+                                                                  {
+                                                                    "type": "string"
+                                                                  },
+                                                                  {
+                                                                    "type": "null"
+                                                                  }
+                                                                ]
+                                                              }
+                                                            },
+                                                            "required": [
+                                                              "label",
+                                                              "description"
+                                                            ],
+                                                            "additionalProperties": false
+                                                          }
                                                         }
                                                       },
                                                       "required": [
@@ -41632,6 +42377,38 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                                         "type": "array",
                                                         "items": {
                                                           "type": "string"
+                                                        }
+                                                      },
+                                                      "header": {
+                                                        "type": "string"
+                                                      },
+                                                      "multiple": {
+                                                        "type": "boolean"
+                                                      },
+                                                      "options": {
+                                                        "type": "array",
+                                                        "items": {
+                                                          "type": "object",
+                                                          "properties": {
+                                                            "label": {
+                                                              "type": "string"
+                                                            },
+                                                            "description": {
+                                                              "anyOf": [
+                                                                {
+                                                                  "type": "string"
+                                                                },
+                                                                {
+                                                                  "type": "null"
+                                                                }
+                                                              ]
+                                                            }
+                                                          },
+                                                          "required": [
+                                                            "label",
+                                                            "description"
+                                                          ],
+                                                          "additionalProperties": false
                                                         }
                                                       }
                                                     },
@@ -42746,6 +43523,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                                     ],
                                                     "additionalProperties": false
                                                   },
+                                                  "detail": {
+                                                    "$ref": "#/$defs/ApprovalDetail"
+                                                  },
                                                   "choices": {
                                                     "type": "array",
                                                     "items": {
@@ -42808,6 +43588,38 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                                             "items": {
                                                               "type": "string"
                                                             }
+                                                          },
+                                                          "header": {
+                                                            "type": "string"
+                                                          },
+                                                          "multiple": {
+                                                            "type": "boolean"
+                                                          },
+                                                          "options": {
+                                                            "type": "array",
+                                                            "items": {
+                                                              "type": "object",
+                                                              "properties": {
+                                                                "label": {
+                                                                  "type": "string"
+                                                                },
+                                                                "description": {
+                                                                  "anyOf": [
+                                                                    {
+                                                                      "type": "string"
+                                                                    },
+                                                                    {
+                                                                      "type": "null"
+                                                                    }
+                                                                  ]
+                                                                }
+                                                              },
+                                                              "required": [
+                                                                "label",
+                                                                "description"
+                                                              ],
+                                                              "additionalProperties": false
+                                                            }
                                                           }
                                                         },
                                                         "required": [
@@ -42833,6 +43645,38 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                                           "type": "array",
                                                           "items": {
                                                             "type": "string"
+                                                          }
+                                                        },
+                                                        "header": {
+                                                          "type": "string"
+                                                        },
+                                                        "multiple": {
+                                                          "type": "boolean"
+                                                        },
+                                                        "options": {
+                                                          "type": "array",
+                                                          "items": {
+                                                            "type": "object",
+                                                            "properties": {
+                                                              "label": {
+                                                                "type": "string"
+                                                              },
+                                                              "description": {
+                                                                "anyOf": [
+                                                                  {
+                                                                    "type": "string"
+                                                                  },
+                                                                  {
+                                                                    "type": "null"
+                                                                  }
+                                                                ]
+                                                              }
+                                                            },
+                                                            "required": [
+                                                              "label",
+                                                              "description"
+                                                            ],
+                                                            "additionalProperties": false
                                                           }
                                                         }
                                                       },
@@ -45996,6 +46840,21 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "version": {
       "$ref": "#/$defs/ObjectVersion"
     },
+    "threadVersion": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)$",
+      "description": "The thread object's own version: the baseVersion of thread.changeLifecycle and thread.delete. Sent from protocol minor 4, in list window shape 3."
+    },
+    "lineage": {
+      "enum": [
+        "root",
+        "child",
+        "fork",
+        "sideChat"
+      ],
+      "type": "string",
+      "description": "How the thread came to be: started directly, launched by its parent as a child, forked, or forked as a side chat. Sent from protocol minor 4, in list window shape 3."
+    },
     "title": {
       "type": "string"
     },
@@ -46049,6 +46908,12 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     },
     {
       "$ref": "#/$defs/ToolActivityHistoryItem"
+    },
+    {
+      "$ref": "#/$defs/ReasoningHistoryItem"
+    },
+    {
+      "$ref": "#/$defs/PlanHistoryItem"
     }
   ]
 }
@@ -46181,6 +47046,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               ],
               "additionalProperties": false
             },
+            "detail": {
+              "$ref": "#/$defs/ApprovalDetail"
+            },
             "choices": {
               "type": "array",
               "items": {
@@ -46243,6 +47111,38 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "header": {
+                      "type": "string"
+                    },
+                    "multiple": {
+                      "type": "boolean"
+                    },
+                    "options": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "label": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "label",
+                          "description"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
@@ -46268,6 +47168,38 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                     "type": "array",
                     "items": {
                       "type": "string"
+                    }
+                  },
+                  "header": {
+                    "type": "string"
+                  },
+                  "multiple": {
+                    "type": "boolean"
+                  },
+                  "options": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "type": "string"
+                        },
+                        "description": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "label",
+                        "description"
+                      ],
+                      "additionalProperties": false
                     }
                   }
                 },
@@ -47008,6 +47940,47 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
         }
       ]
     },
+    "tool": {
+      "$ref": "#/$defs/ToolIdentity"
+    },
+    "status": {
+      "enum": [
+        "running",
+        "completed",
+        "failed",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "exitCode": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "changedFiles": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "endedAt": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "createdAt": {
       "type": "integer",
       "minimum": 0,
@@ -47129,6 +48102,58 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "sha256"
   ],
   "additionalProperties": false
+}
+```
+
+## ToolIdentity
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": {
+      "$ref": "#/$defs/ToolKind"
+    },
+    "subject": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "name",
+    "kind",
+    "subject"
+  ],
+  "additionalProperties": false
+}
+```
+
+## ToolKind
+
+```json
+{
+  "enum": [
+    "read",
+    "search",
+    "edit",
+    "command",
+    "fetch",
+    "webSearch",
+    "agent",
+    "plan",
+    "other"
+  ],
+  "type": "string"
 }
 ```
 
@@ -66419,7 +67444,7 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "signature"
   ],
   "additionalProperties": false,
-  "description": "Requires thread.send on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+  "description": "Requires thread.send and thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
 }
 ```
 
@@ -66894,7 +67919,7 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "signature"
   ],
   "additionalProperties": false,
-  "description": "Requires thread.send on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+  "description": "Requires thread.send and thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
 }
 ```
 
@@ -69480,6 +70505,17 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                   "type": "string",
                   "maxLength": 8192
                 },
+                "selected": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 8192
+                  },
+                  "minItems": 1,
+                  "maxItems": 64,
+                  "description": "The chosen choices of a question that offers some, in the order chosen. The answer text is these joined by a comma and a space. More than one is accepted only when the question allows multiple."
+                },
                 "attachments": {
                   "type": "array",
                   "items": {
@@ -69506,6 +70542,17 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "answer": {
                 "type": "string",
                 "maxLength": 8192
+              },
+              "selected": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 8192
+                },
+                "minItems": 1,
+                "maxItems": 64,
+                "description": "The chosen choices of a question that offers some, in the order chosen. The answer text is these joined by a comma and a space. More than one is accepted only when the question allows multiple."
               },
               "attachments": {
                 "type": "array",

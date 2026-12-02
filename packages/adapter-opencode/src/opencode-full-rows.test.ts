@@ -18,7 +18,7 @@ import {
   openOpenCodeSite,
   type OpenCodeSite,
 } from "../testing/opencode-adapter-site";
-import { classifyFailure } from "./translate";
+import { approvalRequest, classifyFailure } from "./translate";
 
 let site: OpenCodeSite | undefined;
 afterEach(async () => {
@@ -227,6 +227,12 @@ test("Reasoning, tools, the plan, usage, file changes, child work and the end re
     ["started", { command: "printf seed" }, null],
     ["progress", null, null],
     ["ended", null, [{ type: "text", text: "seed" }]],
+  ]);
+  expect(s.payloads().flatMap((p) => (p.kind === "toolActivity" ? [p.tool] : []))).toEqual([
+    { name: "shell" },
+    undefined,
+    undefined,
+    undefined,
   ]);
 
   await peer.emit("session.tool.success", session, {
@@ -534,6 +540,7 @@ test("Approvals and forms are answered once, and a live request survives a recon
       kind: "approval",
       tool: "command",
       requestedTool: { id: "sample-call-seed", target: "printf seed" },
+      detail: { title: null, command: "printf seed", cwd: null, paths: [], reason: null },
       choices: [
         { key: "once", scope: "once", allowsEdit: false },
         { key: "session", scope: "session", allowsEdit: false },
@@ -541,6 +548,19 @@ test("Approvals and forms are answered once, and a live request survives a recon
       ],
     },
     approval: { permission: "term.input" },
+  });
+  expect(
+    approvalRequest({ action: "edit", resources: ["notes/a.md", "notes/b.md"] }).body,
+  ).toMatchObject({
+    kind: "approval",
+    tool: "file",
+    detail: {
+      title: null,
+      command: null,
+      cwd: null,
+      paths: ["notes/a.md", "notes/b.md"],
+      reason: null,
+    },
   });
   expect(await answer("per_once", choice("always", "allow", "project"))).toMatchObject({
     kind: "rejected",
@@ -602,7 +622,15 @@ test("Approvals and forms are answered once, and a live request survives a recon
   expect(question.body).toEqual({
     kind: "question",
     questions: [
-      { key: "label", text: "Which label?", choices: ["amber", "seed"] },
+      {
+        key: "label",
+        text: "Which label?",
+        choices: ["amber", "seed"],
+        options: [
+          { label: "amber", description: null },
+          { label: "seed", description: null },
+        ],
+      },
       { key: "note", text: "Any note?", choices: [] },
     ],
   });

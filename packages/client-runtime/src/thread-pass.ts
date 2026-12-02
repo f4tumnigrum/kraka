@@ -302,7 +302,8 @@ function updateRow(
       row?.objectType === "timelineItem" &&
       (prior.row.value.kind !== row.value.kind ||
         prior.row.value.createdPosition !== row.value.createdPosition ||
-        canonicalJson(prior.row.value.source) !== canonicalJson(row.value.source))
+        canonicalJson("source" in prior.row.value ? prior.row.value.source : null) !==
+          canonicalJson("source" in row.value ? row.value.source : null))
     )
       throw Error("Timeline origin changed");
   }
@@ -345,7 +346,7 @@ export async function installThreadPass(
       ...(begin.mode === "merge" && prior?.worktrees ? { worktrees: { ...prior.worktrees } } : {}),
       counts: begin.mode === "replace" ? null : (prior?.counts ?? null),
     };
-    const list = begin.through.scope.kind === "list" && begin.through.shapeVersion === 2;
+    const list = begin.through.scope.kind === "list" && begin.through.shapeVersion >= 2;
     if (list) {
       scope.listRows = begin.mode === "merge" ? { ...prior?.listRows } : {};
       scope.facts =
@@ -383,6 +384,10 @@ export async function installThreadPass(
             scope.worktrees[change.view.status.worktreeId] = change.view;
             break;
           case "tool.activity":
+            saveRow(cache, { objectType: "timelineItem", value: change.item });
+            break;
+          case "timeline.reasoning":
+          case "timeline.plan":
             saveRow(cache, { objectType: "timelineItem", value: change.item });
             break;
           case "executor.observation":

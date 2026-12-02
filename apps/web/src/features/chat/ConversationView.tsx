@@ -1,45 +1,40 @@
-import { useMemo, useState } from "react";
-import { useReadable } from "../../hooks/use-readable";
-import type { EnvironmentAccess, Platform } from "../../platform/contract";
+import { useCallback, useMemo, useState } from "react";
 import {
   type Conversation,
-  type ConversationMeta,
-  type ExecutorChoice,
-  type ModelChoice,
+  type ListChange,
   type PolicyPreset,
   type Text,
   activityOf,
-  choiceOf,
+  asksOf,
   draftKeyOf,
   gate,
-  sameExecutor,
 } from "@kraka/interface-core";
-import { useText } from "../../shared/i18n/text";
-import { Composer } from "./composer/Composer";
+import { useReadable } from "../../hooks/use-readable";
 import { navigate } from "../../navigation/route";
-import { BindingMenu, executorName } from "./composer/BindingMenu";
-import { HandoffDialog } from "./composer/HandoffDialog";
-import type { SlashCommand } from "./composer/useCompletion";
-import { QueueBar } from "./composer/QueueBar";
+import type { EnvironmentAccess, Platform } from "../../platform/contract";
+import { useText } from "../../shared/i18n/text";
+import { AskDock } from "./asks/AskDock";
+import { BindingControl } from "./composer/BindingControl";
+import { Composer } from "./composer/Composer";
+import { conversationCommands } from "./composer/conversation-commands";
+import { HandoffNotice } from "./composer/HandoffNotice";
+import { QueueList } from "./composer/QueueList";
 import { PolicyButton } from "./composer/TurnTools";
-import { explain } from "../../shared/i18n/conversations";
 import { Timeline } from "./timeline/Timeline";
-import { useTimeline } from "./timeline/timelines";
+import { useThread } from "./timeline/thread-session";
 
-type ChatHost = Pick<Platform, "language" | "copyText" | "openLink"> &
+type ChatHost = Pick<Platform, "language" | "copyText" | "openLink" | "threads"> &
   EnvironmentAccess<
     | "state"
-    | "openConversation"
-    | "setConversationMeta"
-    | "compactConversation"
+    | "openThread"
     | "listFiles"
+    | "searchFiles"
     | "previewHandoff"
     | "commitHandoff"
     | "cancelHandoff"
-    | "submitTurn"
     | "interruptTurn"
-    | "releaseQueue"
   >;
+
 function lockOf(text: Text, conversation: Conversation | undefined): string | null {
   if (conversation === undefined) {
     return null;
@@ -53,6 +48,10 @@ function lockOf(text: Text, conversation: Conversation | undefined): string | nu
   return null;
 }
 
+function openThread(id: string): void {
+  navigate({ kind: "conversation", id });
+}
+
 export function ConversationView({
   id,
   platform,
@@ -63,148 +62,110 @@ export function ConversationView({
   const text = useText();
   const environment = useReadable(platform.environment.state);
   const { language } = useReadable(platform.language);
+  const held = useThread(platform.environment, id);
+  const timeline = useReadable(held.timeline);
+  const snapshot = useReadable(held.session.state);
+  const threads = useReadable(platform.threads.state);
+  const asks = useMemo(() => asksOf(snapshot), [snapshot]);
   const [preset, setPreset] = useState<PolicyPreset | null>(null);
-  const [selection, setSelection] = useState<{
-    readonly seq: number | undefined;
-    readonly model: ModelChoice | undefined;
-    readonly effort: string | null;
-  } | null>(null);
   const [choosing, setChoosing] = useState(false);
-  const [handoff, setHandoff] = useState<ExecutorChoice | null>(null);
-  const [failure, setFailure] = useState<{ readonly error: unknown } | null>(null);
-  const held = useTimeline(platform.environment, id);
-  const conversation = useMemo(
-    () => environment.conversations.find((row) => row.conv_id === id),
-    [environment.conversations, id],
-  );
+  const [completing, setCompleting] = useState(false);
+  const [seed, setSeed] = useState<{ readonly id: number; readonly text: string } | null>(null);
+  const conversation = environment.conversations.find((row) => row.conv_id === id);
   const reason = gate(environment, "restricted");
-  const current = conversation ? choiceOf(conversation) : null;
-  const seq = conversation?.binding_seq;
-  const staged = selection?.seq === seq ? selection : null;
-  const kernel = conversation?.executor === "kernel";
-  const binding =
-    current?.executor === "kernel" && staged?.model ? { ...current, model: staged.model } : current;
-  const pending = conversation?.handoff_seq;
-  const meta = (change: ConversationMeta) => () =>
-    platform.environment.setConversationMeta(id, change);
-  const commands: readonly SlashCommand[] =
-    conversation === undefined
-      ? []
-      : [
-          {
-            name: "compact",
-            label: text.composer.compact,
-            run: () => platform.environment.compactConversation(id),
-          },
-          ...(kernel
-            ? [
-                {
-                  name: "model",
-                  label: text.composer.switchModel,
-                  run: () => {
-                    setChoosing(true);
-                  },
-                },
-              ]
-            : []),
-          {
-            name: "rename",
-            label: text.list.conversation.rename,
-            argument: text.composer.renameHint,
-            run: (title: string) =>
-              title === "" ? undefined : platform.environment.setConversationMeta(id, { title }),
-          },
-          {
-            name: "pin",
-            label: conversation.pinned ? text.list.conversation.unpin : text.list.conversation.pin,
-            run: meta({ pinned: !conversation.pinned }),
-          },
-          { name: "archive", label: text.list.conversation.archive, run: meta({ archived: true }) },
-          {
-            name: "new",
-            label: text.list.new,
-            run: () => {
-              navigate({ kind: "draft", project: conversation.project_id });
-            },
-          },
-        ];
+  const locked = lockOf(text, conversation);
   const workspace = conversation?.workspace_id;
-  const files =
-    workspace === undefined
-      ? null
-      : {
-          scope: workspace,
-          list: (path: string) => platform.environment.listFiles(workspace, path),
-        };
+  const redraft = useCallback((draft: string): void => {
+    setSeed((current) => ({ id: (current?.id ?? 0) + 1, text: draft }));
+  }, []);
+  const thread =
+    threads.rows.find((row) => row.summary.threadId === id)?.summary ??
+    threads.earlier.find((known) => known.threadId === id);
+  const change = useCallback(
+    (next: ListChange): Promise<void> =>
+      thread === undefined
+        ? Promise.reject(new Error("thread not listed"))
+        : platform.threads.change(thread, next),
+    [platform.threads, thread],
+  );
+  const rename = useCallback(
+    (title: string): Promise<void> =>
+      thread === undefined
+        ? Promise.reject(new Error("thread not listed"))
+        : platform.threads.rename(thread, title),
+    [platform.threads, thread],
+  );
+  const state = thread?.lifecycle.state;
+  const lastRound =
+    [...timeline.blocks]
+      .reverse()
+      .find((block) => block.type === "turn" && block.turn.phase === "settled") ?? null;
+  const settle = useCallback(() => change({ kind: "settle" }), [change]);
+  const snooze = useCallback((until: number) => change({ kind: "snooze", until }), [change]);
   return (
-    <Timeline
-      id={id}
-      platform={platform}
-      held={held}
-      observed={conversation?.executor !== undefined && conversation.executor !== "kernel"}
-    >
-      {pending === undefined ? null : (
-        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-ui-caption text-muted-foreground">
-          <span role="status">
-            {text.handoff.pending(
-              current
-                ? executorName(
-                    text,
-                    current,
-                    environment.executors.find((row) => row.executor === current.executor),
-                  )
-                : text.composer.binding,
-            )}
-          </span>
-          <button
-            type="button"
-            className="rounded-sm text-foreground hover:underline focus-visible:outline-ring"
-            onClick={() => {
-              setFailure(null);
-              platform.environment.cancelHandoff(id, pending).catch((error: unknown) => {
-                setFailure({ error });
-              });
-            }}
-          >
-            {text.handoff.cancel}
-          </button>
-        </div>
-      )}
-      {failure !== null ? (
-        <p role="alert" className="text-ui-caption text-destructive">
-          {explain(text, language, failure.error)}
-        </p>
-      ) : null}
+    <Timeline id={id} platform={platform} held={held} onOpenThread={openThread} onRedraft={redraft}>
+      <QueueList queue={timeline.queue} session={held.session} />
+      <HandoffNotice
+        id={id}
+        platform={platform}
+        environment={environment}
+        conversation={conversation}
+        language={language}
+      />
+      <div className={completing ? "invisible" : undefined} inert={completing}>
+        <AskDock
+          asks={asks}
+          session={held.session}
+          language={language}
+          onSettle={settle}
+          onSnooze={snooze}
+        />
+      </div>
       <Composer
         platform={platform}
         draftKey={draftKeyOf({ kind: "conversation", id }) ?? id}
         placeholder={text.composer.placeholder}
         activity={activityOf(conversation)}
         blocked={reason === null ? null : text.list.reasons[reason]}
-        locked={lockOf(text, conversation)}
+        locked={locked}
         autoFocus
-        commands={commands}
-        files={files}
+        seed={seed}
+        onCompleting={setCompleting}
+        commands={conversationCommands({
+          text,
+          conversation,
+          session: held.session,
+          pinned: state?.kind === "active" && state.pinnedAt !== null,
+          lastRound: lastRound?.type === "turn" ? lastRound.turn.key : null,
+          change,
+          rename,
+          chooseModel: () => {
+            setChoosing(true);
+          },
+          openThread,
+          startNew: (project) => {
+            navigate({ kind: "draft", project });
+          },
+        })}
+        files={
+          workspace === undefined
+            ? null
+            : {
+                scope: workspace,
+                list: (path: string) => platform.environment.listFiles(workspace, path),
+                search: (query: string) => platform.environment.searchFiles(workspace, query),
+              }
+        }
         onSend={async (input) => {
-          const idle = conversation?.running_turn === undefined;
-          const after = held.store.outline().order.at(-1) ?? null;
-          await platform.environment.submitTurn(id, input);
+          const idle = timeline.live === null;
+          const after = timeline.blocks.at(-1)?.key ?? null;
+          await held.session.send(input);
           if (idle) {
             held.hold = { after };
             held.poke?.();
           }
         }}
-        onStop={() => platform.environment.interruptTurn(id)}
-        top={
-          conversation === undefined || conversation.queued === 0 ? undefined : (
-            <QueueBar
-              queued={conversation.queued}
-              held={conversation.queue_state === "held"}
-              onRelease={() => platform.environment.releaseQueue(id)}
-              explain={(error) => explain(text, language, error)}
-            />
-          )
-        }
+        onStop={() => held.session.stop()}
         tools={
           <PolicyButton
             preset={preset ?? conversation?.policy?.preset ?? "workspace_auto"}
@@ -214,48 +175,18 @@ export function ConversationView({
         }
         controls={
           conversation === undefined ? undefined : (
-            <BindingMenu
+            <BindingControl
+              platform={platform}
+              environment={environment}
+              conversation={conversation}
+              language={language}
+              locked={locked}
               open={choosing}
               onOpenChange={setChoosing}
-              environment={environment}
-              binding={binding}
-              side="top"
-              handoffReason={
-                conversation.parent ? text.handoff.child : (lockOf(text, conversation) ?? undefined)
-              }
-              effort={staged?.effort ?? null}
-              language={language}
-              onBinding={(next) => {
-                setFailure(null);
-                if (current && sameExecutor(current, next)) {
-                  if (next.model) setSelection({ seq, model: next.model, effort: null });
-                } else {
-                  setHandoff(next);
-                }
-              }}
-              onEffort={(effort) => {
-                setSelection({ seq, model: staged?.model, effort });
-              }}
             />
           )
         }
       />
-      {handoff && conversation ? (
-        <HandoffDialog
-          client={platform.environment}
-          conversation={conversation}
-          to={handoff}
-          name={executorName(
-            text,
-            handoff,
-            environment.executors.find((row) => row.executor === handoff.executor),
-          )}
-          language={language}
-          onClose={() => {
-            setHandoff(null);
-          }}
-        />
-      ) : null}
     </Timeline>
   );
 }

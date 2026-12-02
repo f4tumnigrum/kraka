@@ -118,7 +118,7 @@ export function listWireChange(change: SubscriptionPage["changes"][number]) {
   }
 }
 export function subscriptionWirePage(page: SubscriptionPage) {
-  return page.through.shapeVersion === 2 && page.through.scope.kind === "list"
+  return page.through.shapeVersion >= 2 && page.through.scope.kind === "list"
     ? { ...page, changes: page.changes.map(listWireChange) }
     : page;
 }

@@ -232,7 +232,9 @@ test("4. An unassigned Pi item stays in history", async () => {
             .rows()
             .some(
               (x) =>
-                x.objectType === "timelineItem" && x.value.source.sourceId === "proofs-drained",
+                x.objectType === "timelineItem" &&
+                "source" in x.value &&
+                x.value.source.sourceId === "proofs-drained",
             ),
         "duplicate and conflicting history proofs drained",
       );

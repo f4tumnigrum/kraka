@@ -34,6 +34,7 @@ export const roundEnded: EventHandler<"roundEnded"> = async (
     });
   };
   revokeLiveTools(live);
+  dispatch.reasoning.finish();
   const child = p.outcome.reason === "completed" && childSession;
   if (child) {
     const completed = {

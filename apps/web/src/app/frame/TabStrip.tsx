@@ -1,4 +1,4 @@
-import { ArrowRightToLine, Plus, X, type LucideIcon } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import {
   useEffect,
   useMemo,
@@ -9,17 +9,17 @@ import {
   type PointerEvent,
   type WheelEvent,
 } from "react";
-import { perform } from "../../features/conversations/actions";
-import { RemoveConversationDialog } from "../../features/conversations/sidebar/sidebar-dialogs";
-import {
-  conversationEntries,
-  MenuItems,
-  type MenuEntry,
-  type MenuSections,
-} from "../../features/conversations/sidebar/menus";
 import { RenameField } from "../../features/conversations/sidebar/rows";
 import { restingInk } from "../../features/conversations/sidebar/state";
-import { explain, titleOf } from "../../shared/i18n/conversations";
+import { RemoveThreadDialog, SnoozeDialog } from "../../features/threads/thread-dialogs";
+import {
+  ThreadMenuItems,
+  threadEntries,
+  type ThreadMenuEntry,
+  type ThreadMenuSections,
+} from "../../features/threads/thread-menus";
+import { ThreadMark, sweeps } from "../../features/threads/thread-rows";
+import { explain, phrases } from "../../shared/i18n/conversations";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -27,27 +27,35 @@ import {
 } from "../../components/ui/context-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../components/ui/tooltip";
 import { useReadable } from "../../hooks/use-readable";
+import { wallClock } from "../../lib/clock";
 import { cn } from "../../lib/utils";
+import { pathOf } from "../../navigation/route";
 import type { EnvironmentAccess, Platform } from "../../platform/contract";
 import {
-  type Conversation,
-  type ConversationAction,
-  type Entry,
   type Keys,
+  type ListThread,
+  type SnoozeChoice,
   type Tab,
   type Tabs,
   type Text,
-  conversationMenu,
-  listConversations,
+  type ThreadAction,
+  type ThreadState,
+  lifecycleChange,
   maxTitle,
-  removalInterrupts,
   shortcutOf,
+  snoozeUntil,
+  threadOffers,
 } from "@kraka/interface-core";
 import { useText } from "../../shared/i18n/text";
 import { TitleButton } from "./TitleButton";
 
-type TabsHost = Pick<Platform, "copyText" | "language"> &
-  EnvironmentAccess<"state" | "removeConversation" | "setConversationMeta" | "updateProject">;
+type TabsHost = Pick<Platform, "copyText" | "language" | "threads"> & EnvironmentAccess<"state">;
+
+interface Entry {
+  readonly thread: ListThread;
+  readonly state: ThreadState | null;
+  readonly needsHuman: boolean;
+}
 export const tabPanel = "tab-panel";
 
 export function tabId(key: string): string {
@@ -78,22 +86,14 @@ function labelOf(text: Text, tab: Tab, entry: Entry | undefined): string {
     case "draft":
       return text.home.newConversation;
     case "conversation":
-      return entry === undefined ? text.list.untitled : titleOf(text, entry.conversation);
+      return entry === undefined || entry.thread.title === ""
+        ? text.list.untitled
+        : entry.thread.title;
   }
 }
 
-function whereOf(entry: Entry | undefined): string | null {
-  if (entry === undefined) {
-    return null;
-  }
-  const parts = [entry.project, entry.place?.branch ?? null].filter(
-    (part) => part !== null && part !== "",
-  );
-  return parts.length === 0 ? null : parts.join(" · ");
-}
-
-function plain(id: string, label: string, icon: LucideIcon, run: () => void): MenuEntry {
-  return { id, label, icon, reason: null, destructive: false, checked: null, run };
+function plain(id: string, label: string, run: () => void): ThreadMenuEntry {
+  return { id, label, reason: null, destructive: false, run };
 }
 
 export function TabStrip({
@@ -108,11 +108,16 @@ export function TabStrip({
   onMove,
 }: TabStripProps) {
   const text = useText();
+  const client = platform.threads;
+  const threads = useReadable(client.state);
   const environment = useReadable(platform.environment.state);
   const { language } = useReadable(platform.language);
+  const now = useReadable(wallClock);
+  const [stored, setStored] = useState<readonly ListThread[]>([]);
   const [target, setTarget] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [removing, setRemoving] = useState<Conversation | null>(null);
+  const [removing, setRemoving] = useState<ListThread | null>(null);
+  const [snoozing, setSnoozing] = useState<ListThread | null>(null);
   const [failure, setFailure] = useState<{ readonly error: unknown } | null>(null);
   const [dragged, setDragged] = useState<string | null>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -124,16 +129,68 @@ export function TabStrip({
   }, [tabs, onMove]);
 
   const entries = useMemo(() => {
-    const listing = listConversations(environment, { archived: true, query: "" }, []);
-    return new Map(
-      [...listing.pinned, ...listing.groups.flatMap((group) => group.entries)].map((entry) => [
-        entry.conversation.conv_id,
-        entry,
-      ]),
-    );
-  }, [environment]);
+    const map = new Map<string, Entry>();
+    for (const thread of stored)
+      map.set(thread.threadId, { thread, state: null, needsHuman: false });
+    for (const thread of threads.earlier)
+      map.set(thread.threadId, { thread, state: null, needsHuman: false });
+    for (const row of threads.rows)
+      map.set(row.summary.threadId, {
+        thread: row.summary,
+        state: row.state,
+        needsHuman: row.needsHuman,
+      });
+    return map;
+  }, [threads, stored]);
   const entryOf = (tab: Tab): Entry | undefined =>
     tab.page.kind === "conversation" ? entries.get(tab.page.id) : undefined;
+  const missing = tabs.list.some((tab) => {
+    if (tab.page.kind !== "conversation") return false;
+    const { id } = tab.page;
+    return (
+      !threads.rows.some((row) => row.summary.threadId === id) &&
+      !threads.earlier.some((thread) => thread.threadId === id)
+    );
+  });
+  const scratch = useMemo(
+    () =>
+      new Set(
+        environment.projects.flatMap((project) =>
+          project.scratch === true ? [project.project_id] : [],
+        ),
+      ),
+    [environment.projects],
+  );
+  const whereOf = (entry: Entry | undefined): string | null => {
+    if (entry === undefined) {
+      return null;
+    }
+    const project = scratch.has(entry.thread.projectId)
+      ? null
+      : (threads.projects.get(entry.thread.projectId) ?? null);
+    const parts = [project, entry.thread.branch ?? null].filter(
+      (part) => part !== null && part !== "",
+    );
+    return parts.length === 0 ? null : parts.join(" · ");
+  };
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the stored threads are read again whenever the list changes
+  useEffect(() => {
+    if (!missing) {
+      setStored((current) => (current.length === 0 ? current : []));
+      return;
+    }
+    let current = true;
+    client.readArchived().then(
+      (found) => {
+        if (current) setStored(found);
+      },
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, [client, missing, threads]);
 
   useEffect(() => {
     const element = list.current?.querySelector<HTMLElement>(`[data-tab="${tabs.active}"]`);
@@ -203,25 +260,46 @@ export function TabStrip({
       setFailure({ error });
     });
   };
-  const runConversation = (
-    tab: Tab,
-    conversation: Conversation,
-    action: ConversationAction,
-  ): void => {
-    if (action === "rename") {
-      setRenaming(tab.key);
-    } else if (action === "remove") {
-      setRemoving(conversation);
+  const runThread = (tab: Tab, entry: Entry, action: ThreadAction): void => {
+    const { thread } = entry;
+    switch (action) {
+      case "rename":
+        setRenaming(tab.key);
+        return;
+      case "remove":
+        setRemoving(thread);
+        return;
+      case "copyLink":
+        attempt(
+          platform.copyText(
+            new URL(pathOf({ kind: "conversation", id: thread.threadId }), location.href).href,
+          ),
+        );
+        return;
+      case "copyId":
+        attempt(platform.copyText(thread.threadId));
+        return;
+      default: {
+        const change = lifecycleChange(action);
+        if (change !== null) attempt(client.change(thread, change));
+      }
+    }
+  };
+  const snooze = (entry: Entry, choice: SnoozeChoice | "custom"): void => {
+    if (choice === "custom") {
+      setSnoozing(entry.thread);
     } else {
-      attempt(perform(platform, conversation, action));
+      attempt(
+        client.change(entry.thread, { kind: "snooze", until: snoozeUntil(choice, Date.now()) }),
+      );
     }
   };
   const rename = (tab: Tab, next: string | null): void => {
     setRenaming(null);
-    const conversation = entryOf(tab)?.conversation;
+    const thread = entryOf(tab)?.thread;
     const title = next?.trim() ?? "";
-    if (conversation !== undefined && title !== "" && title !== (conversation.title ?? "")) {
-      attempt(platform.environment.setConversationMeta(conversation.conv_id, { title }));
+    if (thread !== undefined && title !== "" && title !== thread.title) {
+      attempt(client.rename(thread, title));
     }
     window.requestAnimationFrame(() => {
       list.current?.querySelector<HTMLElement>(`#${tabId(tab.key)}`)?.focus();
@@ -243,26 +321,39 @@ export function TabStrip({
       run?.();
     }
   };
-  const sectionsFor = (key: string | null): MenuSections => {
+  const sectionsFor = (key: string | null): ThreadMenuSections => {
     const tab = tabs.list.find((known) => known.key === key);
     if (tab === undefined) {
       return [];
     }
     const at = tabs.list.indexOf(tab);
-    const conversation = entryOf(tab)?.conversation;
+    const entry = entryOf(tab);
     const own =
-      conversation === undefined
+      entry === undefined
         ? []
-        : conversationEntries(text, conversationMenu(conversation, environment), (action) => {
-            chosen.current = () => {
-              runConversation(tab, conversation, action);
-            };
-          });
+        : threadEntries(
+            text,
+            threadOffers(entry.thread, entry.state, {
+              canSend: client.canSend(entry.thread.threadId),
+              now,
+              up: false,
+              down: false,
+            }),
+            (action) => {
+              chosen.current = () => {
+                runThread(tab, entry, action);
+              };
+            },
+            (choice) => {
+              chosen.current = () => {
+                snooze(entry, choice);
+              };
+            },
+          );
     const closing = [
       plain(
         "tab.close",
         text.commands["tab.close"],
-        X,
         later(() => {
           onClose(tab.key);
         }),
@@ -272,7 +363,6 @@ export function TabStrip({
             plain(
               "tab.others",
               text.tabs.closeOthers,
-              X,
               later(() => {
                 onCloseOthers(tab.key);
               }),
@@ -284,7 +374,6 @@ export function TabStrip({
             plain(
               "tab.after",
               text.tabs.closeAfter,
-              ArrowRightToLine,
               later(() => {
                 onCloseAfter(tab.key);
               }),
@@ -354,7 +443,7 @@ export function TabStrip({
           ref={list}
           role="tablist"
           aria-label={text.tabs.label}
-          className="scrollbar-none relative z-10 -mb-[2px] flex min-w-0 shrink overflow-x-auto pr-2 pl-3"
+          className="scrollbar-none relative z-10 -mb-[2px] -ml-2 flex min-w-0 shrink overflow-x-auto pr-2"
           onContextMenuCapture={pick}
           onWheel={wheel}
         >
@@ -363,7 +452,17 @@ export function TabStrip({
             const label = labelOf(text, tab, entry);
             const where = whereOf(entry);
             const active = tab.key === tabs.active;
-            const busy = entry?.signal === "busy";
+            const told =
+              entry === undefined
+                ? []
+                : [
+                    ...(entry.state === null || entry.state === "ready"
+                      ? []
+                      : [text.threads.states[entry.state]]),
+                    ...(entry.thread.openTodos > 0
+                      ? [text.threads.todos(entry.thread.openTodos)]
+                      : []),
+                  ];
             return (
               <div
                 key={tab.key}
@@ -376,7 +475,7 @@ export function TabStrip({
                 {renaming === tab.key ? (
                   <RenameField
                     label={text.list.renameTitle}
-                    value={entry?.conversation.title ?? ""}
+                    value={entry?.thread.title ?? ""}
                     limit={maxTitle}
                     className="relative mx-2 mb-[3px] h-6 text-ui-body"
                     onDone={(next) => {
@@ -394,7 +493,7 @@ export function TabStrip({
                           aria-selected={active}
                           aria-controls={active ? tabPanel : undefined}
                           tabIndex={active ? 0 : -1}
-                          className="relative flex h-full w-full min-w-0 items-center rounded-t-[calc(var(--radius)-1px)] pr-8 pb-[3px] pl-[11px] text-left text-ui-body outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset"
+                          className="relative flex h-full w-full min-w-0 items-center gap-2 rounded-t-[calc(var(--radius)-1px)] pr-8 pb-[3px] pl-[11px] text-left text-ui-body outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset"
                           onPointerDown={(event) => {
                             press(event, tab);
                           }}
@@ -423,14 +522,25 @@ export function TabStrip({
                     >
                       <span
                         className={cn(
-                          "min-w-0 truncate",
-                          busy ? "ink-busy" : active ? "text-foreground/90" : restingInk,
+                          "min-w-0 flex-1 truncate",
+                          entry !== undefined && sweeps(entry.state, entry.needsHuman)
+                            ? "ink-busy"
+                            : active
+                              ? "text-foreground/90"
+                              : restingInk,
                         )}
                       >
                         {label}
                       </span>
-                      {entry?.state === null || entry === undefined ? null : (
-                        <span className="sr-only">{text.list.states[entry.state]}</span>
+                      {told.length === 0 ? null : (
+                        <span className="sr-only">{phrases(language, told)}</span>
+                      )}
+                      {entry === undefined ? null : (
+                        <ThreadMark
+                          state={entry.state}
+                          needsHuman={entry.needsHuman}
+                          count={entry.thread.openTodos}
+                        />
                       )}
                     </TooltipTrigger>
                     <TooltipContent side="bottom" sideOffset={8}>
@@ -459,7 +569,7 @@ export function TabStrip({
           })}
         </ContextMenuTrigger>
         <ContextMenuContent className="min-w-48" finalFocus={renaming === null}>
-          <MenuItems kind="context" sections={sectionsFor(target)} />
+          <ThreadMenuItems kind="context" sections={sectionsFor(target)} />
         </ContextMenuContent>
       </ContextMenu>
       <div className="flex shrink-0 items-center">
@@ -480,20 +590,23 @@ export function TabStrip({
         </span>
       )}
       <div className="min-w-8 flex-1" />
-      <RemoveConversationDialog
-        conversation={removing}
-        environment={environment}
-        language={language}
+      <RemoveThreadDialog
+        thread={removing}
         onClose={() => {
           setRemoving(null);
         }}
-        onConfirm={(conversation) => {
-          attempt(
-            platform.environment.removeConversation(
-              conversation.conv_id,
-              removalInterrupts(conversation),
-            ),
-          );
+        onConfirm={(thread) => {
+          attempt(client.remove(thread));
+        }}
+      />
+      <SnoozeDialog
+        thread={snoozing}
+        now={now}
+        onClose={() => {
+          setSnoozing(null);
+        }}
+        onConfirm={(thread, until) => {
+          attempt(client.change(thread, { kind: "snooze", until }));
         }}
       />
     </div>

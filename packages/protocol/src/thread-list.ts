@@ -8,6 +8,8 @@ import {
   SyncCursorSchema,
 } from "./ids";
 const count = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
+
+export const LIST_THREAD_VERSION_MINOR = 4;
 const order = {
   pinnedAt: v.nullable(count),
   pinPosition: v.nullable(QueuePositionSchema),
@@ -39,6 +41,22 @@ export const ThreadSummarySchema = v.strictObject({
   projectId: ProjectIdSchema,
   parentThreadId: v.nullable(ThreadIdSchema),
   version: ObjectVersionSchema,
+  threadVersion: v.optional(
+    v.pipe(
+      ObjectVersionSchema,
+      v.description(
+        "The thread object's own version: the baseVersion of thread.changeLifecycle and thread.delete. Sent from protocol minor 4, in list window shape 3.",
+      ),
+    ),
+  ),
+  lineage: v.optional(
+    v.pipe(
+      v.picklist(["root", "child", "fork", "sideChat"]),
+      v.description(
+        "How the thread came to be: started directly, launched by its parent as a child, forked, or forked as a side chat. Sent from protocol minor 4, in list window shape 3.",
+      ),
+    ),
+  ),
   title: v.string(),
   createdAt: count,
   lastActivityAt: count,
@@ -97,3 +115,16 @@ export const threadListSchemas = {
   EarlierSettledRequest: EarlierSettledRequestSchema,
   EarlierSettledPage: EarlierSettledPageSchema,
 } as const;
+
+export function listShapeVersion(minor: number): 2 | 3 {
+  return minor >= LIST_THREAD_VERSION_MINOR ? 3 : 2;
+}
+
+export function summaryForShape<T extends ThreadSummary>(summary: T, shapeVersion: number): T {
+  if (shapeVersion >= 3 || (summary.threadVersion === undefined && summary.lineage === undefined))
+    return summary;
+  const older = { ...summary };
+  delete older.threadVersion;
+  delete older.lineage;
+  return older;
+}

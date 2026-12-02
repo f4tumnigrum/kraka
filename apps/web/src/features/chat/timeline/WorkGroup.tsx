@@ -1,143 +1,86 @@
-import { ChevronRight } from "lucide-react";
 import { memo } from "react";
-import { cn } from "../../../lib/utils";
-import { type TimelineNode, type ToolNode, sentence, stepsOf } from "@kraka/interface-core";
+import type { Entry, Language, Text, WorkItem, WorkSummary } from "@kraka/interface-core";
+import { phrases } from "../../../shared/i18n/conversations";
 import { useText } from "../../../shared/i18n/text";
-import { useTimelineScope } from "./timeline-context";
 import { useOpen } from "./open";
-import { iconOf, Row, StepRow } from "./StepRow";
-import { durationLabel, toolSubject } from "./words";
+import { Row } from "./Row";
+import { ThoughtRow } from "./ThoughtRow";
+import { useTimelineScope } from "./timeline-context";
+import { ToolRow } from "./ToolRow";
+import { workIcons } from "./tool-icons";
 
-function tallyOf(nodes: readonly TimelineNode[]) {
-  let failed = 0;
-  let denied = 0;
-  let unapproved = 0;
-  let files = 0;
-  let duration = 0;
-  const count = (node: ToolNode): void => {
-    const result = node.row.data.result;
-    if (result?.status === "error" || result?.status === "timeout") {
-      failed += 1;
-    } else if (result?.status === "denied") {
-      denied += 1;
-    }
-    if (node.row.data.unapproved === true) {
-      unapproved += 1;
-    }
-    files += result?.files_count ?? result?.files?.length ?? 0;
-    duration += node.row.data.parent_seq === undefined ? (result?.duration_ms ?? 0) : 0;
-    node.children.forEach(count);
-  };
-  for (const node of nodes) {
-    if (node.kind === "tool") {
-      count(node);
-    }
-  }
-  return { failed, denied, unapproved, files, duration };
+const shownClauses = 3;
+
+export function summaryLine(text: Text, language: Language, summary: WorkSummary): string {
+  const clauses = summary.counts
+    .slice(0, shownClauses)
+    .map((count) => text.timeline.sums[count.kind](count.count));
+  const rest = summary.counts.slice(shownClauses).reduce((sum, count) => sum + count.count, 0);
+  const line = phrases(language, rest > 0 ? [...clauses, text.timeline.moreWork(rest)] : clauses);
+  return line.charAt(0).toLocaleUpperCase(language) + line.slice(1);
 }
 
-function Batch({
-  id,
-  verb,
-  nodes,
-}: {
-  readonly id: string;
-  readonly verb: string;
-  readonly nodes: readonly ToolNode[];
-}) {
-  const text = useText();
-  const { language } = useTimelineScope();
-  const [open, toggle] = useOpen(id);
-  const title =
-    sentence(language, `enum.ToolName.${verb}`) ??
-    sentence(language, `enum.DisplayKind.${verb}`) ??
-    verb;
-  const subjects = nodes.flatMap((node) => {
-    const subject = toolSubject(node.row.data);
-    return subject === null ? [] : [subject.text.split("/").at(-1) ?? subject.text];
-  });
-  return (
-    <Row
-      icon={iconOf(verb)}
-      title={text.timeline.batch(title, nodes.length)}
-      subject={open ? null : subjects.join(", ")}
-      code
-      open={open}
-      onToggle={toggle}
-    >
-      <div className="-ml-[1.375rem] flex flex-col">
-        {nodes.map((node) => (
-          <StepRow key={node.slot} node={node} />
-        ))}
-      </div>
-    </Row>
-  );
+function ItemRow({ item, live }: { readonly item: WorkItem; readonly live: boolean }) {
+  return item.type === "tool" ? <ToolRow tool={item} live={live} /> : <ThoughtRow thought={item} />;
 }
 
 export const WorkGroup = memo(function WorkGroup({
-  id,
-  nodes,
-  live,
+  entry,
 }: {
-  readonly id: string;
-  readonly nodes: readonly TimelineNode[];
-  readonly live: boolean;
+  readonly entry: Extract<Entry, { type: "work" }>;
 }) {
   const text = useText();
-  const [open, toggle, watched] = useOpen(id, live);
-  const tally = tallyOf(nodes);
-  const steps = stepsOf(nodes, !watched);
-  const count = nodes.filter(
-    (node) => node.kind !== "item" || node.row.data.kind === "reasoning",
-  ).length;
-  const flags = [
-    ...(tally.failed > 0 ? [text.timeline.stepsFailed(tally.failed)] : []),
-    ...(tally.denied > 0 ? [text.timeline.stepsDenied(tally.denied)] : []),
-    ...(tally.unapproved > 0 ? [text.timeline.stepsUnapproved(tally.unapproved)] : []),
-  ];
-  if (nodes.length === 1 && steps.length === 1) {
-    const [only] = nodes;
-    return only === undefined ? null : (
-      <div data-slot="work" className="-mx-1.5">
-        <StepRow node={only} />
+  const { language } = useTimelineScope();
+  const [open, toggle] = useOpen(entry.key);
+  const [only] = entry.items;
+  const tail = entry.items.at(-1);
+  if (only === undefined || tail === undefined) {
+    return null;
+  }
+  if (entry.items.length === 1) {
+    return (
+      <div data-slot="work">
+        <ItemRow item={only} live={entry.live} />
       </div>
     );
   }
+  const current =
+    entry.live && (tail.type === "thought" ? tail.streaming : tail.status === "running");
+  const lead = current ? (tail.type === "thought" ? "thought" : tail.kind) : entry.summary.lead;
+  const label = current
+    ? tail.type === "thought"
+      ? text.timeline.thinking
+      : text.timeline.doing[tail.kind]
+    : summaryLine(text, language, entry.summary);
+  const subject = current && tail.type === "tool" ? tail.subject : null;
   return (
-    <div data-slot="work" data-open={open ? "" : undefined} className="-mx-1.5 min-w-0">
-      <button
-        type="button"
-        aria-expanded={open}
-        className="flex h-7 w-full min-w-0 items-center gap-2 rounded-md px-1.5 text-start text-ui-label text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
-        onClick={toggle}
+    <div data-slot="work" data-live={entry.live ? "" : undefined}>
+      <Row
+        icon={workIcons[lead]}
+        label={label}
+        subject={subject}
+        code
+        busy={current}
+        mark={
+          entry.summary.failed > 0 ? (
+            <span className="shrink-0 text-ui-micro text-destructive">
+              {text.timeline.failedCount(entry.summary.failed)}
+            </span>
+          ) : null
+        }
+        open={open}
+        onToggle={toggle}
       >
-        <ChevronRight
-          aria-hidden
-          className={cn(
-            "size-3.5 shrink-0 stroke-[1.8] transition-transform duration-150",
-            open && "rotate-90",
-          )}
-        />
-        <span className="shrink-0">{text.timeline.steps(Math.max(1, count))}</span>
-        {flags.length === 0 ? null : (
-          <span className="min-w-0 truncate text-destructive">{flags.join(" · ")}</span>
-        )}
-        <span className="ml-auto flex shrink-0 items-center gap-2 pl-2 text-ui-micro tabular-nums">
-          {tally.files > 0 ? <span>{text.timeline.stepsFiles(tally.files)}</span> : null}
-          {tally.duration > 0 && !live ? <span>{durationLabel(text, tally.duration)}</span> : null}
-        </span>
-      </button>
-      {open ? (
-        <div className="flex flex-col" data-slot="work-steps">
-          {steps.map((step) =>
-            step.kind === "batch" ? (
-              <Batch key={step.key} id={`${id}/${step.key}`} verb={step.verb} nodes={step.nodes} />
-            ) : (
-              <StepRow key={step.node.slot} node={step.node} />
-            ),
-          )}
+        <div className="-mt-1 -mb-1 flex flex-col">
+          {entry.items.map((item, index) => (
+            <ItemRow
+              key={item.id}
+              item={item}
+              live={entry.live && index === entry.items.length - 1}
+            />
+          ))}
         </div>
-      ) : null}
+      </Row>
     </div>
   );
 });

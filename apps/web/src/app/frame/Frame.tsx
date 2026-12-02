@@ -205,7 +205,7 @@ export function Frame({ platform }: { readonly platform: Platform }) {
           panel={tabbed ? tabId(tabs.active) : null}
           header={
             !tabbed ? (
-              <span className="truncate pr-1 pl-6 text-ui-body font-semibold text-sidebar-foreground/85">
+              <span className="truncate pr-1 pl-[3px] text-ui-body font-semibold text-sidebar-foreground/85">
                 {title ?? ""}
               </span>
             ) : (

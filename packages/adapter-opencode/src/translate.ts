@@ -190,6 +190,13 @@ export function approvalRequest(request: {
     ...(request.source?.id && target !== undefined
       ? { requestedTool: { id: request.source.id as NativeItemId, target } }
       : {}),
+    detail: {
+      title: null,
+      command: command ? (target ?? null) : null,
+      cwd: null,
+      paths: file ? [...request.resources] : [],
+      reason: null,
+    },
     choices: choices.map((c) => ({ key: c.choiceKey, scope: c.scope, allowsEdit: false })),
   };
   return {
@@ -205,6 +212,7 @@ export function questionRequest(form: {
     key: q.key,
     text: q.text,
     choices: [...(q.options ?? [])],
+    ...(q.options ? { options: q.options.map((label) => ({ label, description: null })) } : {}),
   }));
   if (!first || new Set(form.questions.map((q) => q.key)).size !== form.questions.length)
     return null;
@@ -337,6 +345,7 @@ function linked(
         attemptId,
         callId: e.data.id,
         relationship,
+        ...(e.data.name ? { tool: { name: e.data.name } } : {}),
         phase: ended ? "ended" : e.type.endsWith(".progress") ? "progress" : "started",
         input: e.data.input ?? null,
         output: e.data.output ?? e.data.content ?? null,

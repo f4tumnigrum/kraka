@@ -313,6 +313,7 @@ export async function switchThreadSession(
         threadId,
         roundId,
         author: { kind: "person", id: actor.id },
+        createdAt: Date.now(),
         version: "1",
       });
       store.db.run("INSERT INTO messages VALUES(?,?)", [messageId, JSON.stringify(message)]);

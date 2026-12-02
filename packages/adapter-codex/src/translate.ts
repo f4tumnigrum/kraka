@@ -217,6 +217,7 @@ export function translateCodexFrame(
           attemptId,
           callId: frame.itemId,
           relationship: { kind: "root", nativeRootTurnId: root },
+          tool: { name: "commandExecution", hint: "command" },
           phase: "progress",
           input: null,
           output: { text: frame.delta },
@@ -298,6 +299,10 @@ export function translateCodexFrame(
             attemptId,
             callId: item.id,
             relationship: { kind: "root", nativeRootTurnId: root },
+            tool: {
+              name: item.type === "collabAgentToolCall" && item.tool ? item.tool : item.type,
+              hint: "agent",
+            },
             phase: start ? "started" : "ended",
             input: start
               ? item.type === "subAgentActivity"
@@ -343,6 +348,7 @@ export function translateCodexFrame(
             attemptId,
             callId: item.id,
             relationship: { kind: "root", nativeRootTurnId: root },
+            tool: { name: item.type, hint: "command" },
             phase: start ? "started" : "ended",
             input: start ? { command: item.command, ...(item.cwd ? { cwd: item.cwd } : {}) } : null,
             output: start

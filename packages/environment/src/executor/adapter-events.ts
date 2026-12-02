@@ -13,6 +13,7 @@ import type {
   RoundEndTimeEvidence,
   TodoRequestBody,
   ToolActivityFileChange,
+  ToolKind,
 } from "@kraka/protocol";
 import type {
   AdapterInstance,
@@ -44,6 +45,7 @@ export type RoundEnd =
 export type NativeReceipt =
   | { kind: "input" | "steer"; sessionId: NativeSessionId; itemId: NativeItemId }
   | { kind: "answer"; sessionId: NativeSessionId; requestId: NativeRequestId };
+export type AdapterToolName = { name: string; hint?: ToolKind };
 export type AdapterEventPayload =
   | { kind: "deliveryWritten"; deliveryId: DeliveryId; attemptId: AttemptId; at: number }
   | {
@@ -73,6 +75,7 @@ export type AdapterEventPayload =
       relationship?: NativeObservationRelationship;
       observation?: { eventId: string; sourceId: string };
       changes?: readonly ToolActivityFileChange[];
+      tool?: AdapterToolName;
       phase: "started" | "progress" | "ended";
       input: AdapterJsonValue | null;
       output: AdapterJsonValue | null;

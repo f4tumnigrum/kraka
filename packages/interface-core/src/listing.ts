@@ -349,40 +349,6 @@ export function listConversations(
   };
 }
 
-export function groupOf(conversation: Conversation, environment: Environment): string {
-  return keyOf(
-    conversation,
-    byId(environment.projects, (project) => project.project_id),
-  );
-}
-
-export function shownEntries(
-  listing: Listing,
-  collapsed: ReadonlySet<string>,
-  searching: boolean,
-): readonly Entry[] {
-  return [
-    ...listing.pinned,
-    ...listing.groups.flatMap((group) =>
-      searching || !collapsed.has(group.key) ? group.entries : [],
-    ),
-  ];
-}
-
-export function stepFrom(
-  entries: readonly Entry[],
-  selected: string | null,
-  by: 1 | -1,
-): Entry | null {
-  const count = entries.length;
-  if (count === 0) {
-    return null;
-  }
-  const at = entries.findIndex((entry) => entry.conversation.conv_id === selected);
-  const index = at === -1 ? (by === 1 ? 0 : count - 1) : (at + by + count) % count;
-  return entries[index] ?? null;
-}
-
 export function waiting(entry: Entry): boolean {
   return entry.signal === "asks" || entry.signal === "error";
 }
@@ -463,30 +429,6 @@ export function conversationMenu(
 }
 
 export type ProjectAction = "new" | "rename" | "copy_path" | "copy_id" | "remove";
-
-export function projectMenu(
-  group: Group,
-  environment: Environment,
-): readonly Offer<ProjectAction>[] {
-  const project = group.project;
-  if (project === null) {
-    return [{ action: "new", reason: draftGate(environment) }];
-  }
-  const inUse = environment.conversations.some(
-    (conversation) => conversation.project_id === project.project_id,
-  );
-  const rooted = environment.workspaces.some(
-    (workspace) => workspace.workspace_id === project.primary_workspace_id,
-  );
-  const offers: (Offer<ProjectAction> | null)[] = [
-    { action: "new", reason: draftGate(environment) },
-    { action: "rename", reason: gate(environment, "restricted") },
-    rooted ? { action: "copy_path", reason: null } : null,
-    { action: "copy_id", reason: null },
-    { action: "remove", reason: gate(environment, "full") ?? (inUse ? "has_conversations" : null) },
-  ];
-  return offers.filter((offer) => offer !== null);
-}
 
 export type ListAction = "new" | "add_project";
 

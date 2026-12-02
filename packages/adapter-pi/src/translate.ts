@@ -133,6 +133,18 @@ function resultPatch(raw: unknown) {
     ? details.diff
     : null;
 }
+function approvalInput(message: string | undefined): Readonly<Record<string, unknown>> | null {
+  const at = message?.indexOf(" ") ?? -1;
+  if (!message || at < 1) return null;
+  try {
+    const input: unknown = JSON.parse(message.slice(at + 1));
+    return typeof input === "object" && input !== null && !Array.isArray(input)
+      ? { ...input }
+      : null;
+  } catch {
+    return null;
+  }
+}
 export function piRequest(
   req: UiRequest,
   attemptId: AttemptId,
@@ -149,6 +161,7 @@ export function piRequest(
     (req.title === `${approvalTitle} command` || req.title === `${approvalTitle} file`)
   ) {
     const tool = req.title === `${approvalTitle} file` ? "file" : "command";
+    const asked = approvalInput(req.message);
     const choices = ["allow", "deny"].map((decision) => ({
       key: decision,
       scope: "once" as const,
@@ -156,7 +169,18 @@ export function piRequest(
     }));
     return {
       ...base,
-      body: { kind: "approval", tool, choices },
+      body: {
+        kind: "approval",
+        tool,
+        detail: {
+          title: null,
+          command: tool === "command" && typeof asked?.command === "string" ? asked.command : null,
+          cwd: null,
+          paths: tool === "file" && typeof asked?.path === "string" ? [asked.path] : [],
+          reason: null,
+        },
+        choices,
+      },
       approval: {
         permission: tool === "file" ? "workspace.change" : "term.input",
         choices: [
@@ -180,6 +204,9 @@ export function piRequest(
               : req.method === "confirm"
                 ? ["yes", "no"]
                 : [],
+          ...(req.method === "select" && req.options
+            ? { options: req.options.map((label) => ({ label, description: null })) }
+            : {}),
         },
       ],
     },

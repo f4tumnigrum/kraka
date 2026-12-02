@@ -17,15 +17,15 @@ export function SidebarRow({
   onSelect,
 }: SidebarRowProps) {
   const className = cn(
-    "sidebar-page flex min-h-(--row-thread) w-full shrink-0 items-center gap-2 rounded-md px-2 py-1 text-left text-ui-body outline-none select-none",
+    "sidebar-page flex h-(--row) w-full shrink-0 items-center gap-2 rounded-md pr-2 pl-[6px] text-left text-ui-body outline-none select-none",
     "sidebar-action sidebar-row text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/60",
-    selected && "bg-(--sidebar-selected) font-medium text-sidebar-accent-foreground",
+    selected && "bg-(--sidebar-selected) text-sidebar-accent-foreground",
   );
   const content = (
     <>
       <Icon
         className={cn(
-          "size-4 shrink-0 stroke-[1.75] text-muted-foreground",
+          "size-4 shrink-0 stroke-[1.6] text-muted-foreground",
           selected && "text-sidebar-accent-foreground",
         )}
         aria-hidden
@@ -35,7 +35,7 @@ export function SidebarRow({
   );
   if (href === undefined) {
     return (
-      <button type="button" className={className} onClick={onSelect}>
+      <button type="button" data-item="" className={className} onClick={onSelect}>
         {content}
       </button>
     );
@@ -44,6 +44,7 @@ export function SidebarRow({
     <a
       href={href}
       aria-current={selected ? "page" : undefined}
+      data-item=""
       className={className}
       onClick={(event) => {
         event.preventDefault();

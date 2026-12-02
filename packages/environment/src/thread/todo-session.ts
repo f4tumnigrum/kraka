@@ -113,6 +113,7 @@ export function bindTodoSession<F extends AdapterFamily, H extends object>(
                   text: q.text,
                   references: [],
                   attachments: [],
+                  createdAt: Date.now(),
                   version: "1",
                 }),
               )

@@ -89,6 +89,9 @@ test("the offers keep the order and the minors server.hello has always sent", ()
     { feature: "startFromCheckout", minor: 0 },
     { minor: 2 },
     { minor: 2 },
+    { minor: 4 },
+    { minor: 5 },
+    { feature: "liveContent", minor: 0 },
   ]);
 }, 5000);
 

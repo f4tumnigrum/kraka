@@ -39,9 +39,46 @@ export const authMessage = "Sign in through the executor settings, CLI or applic
 const option = v.object({ optionId: v.pipe(text, v.maxLength(256)), kind: text, name: text });
 const permission = v.object({
   sessionId: NativeSessionIdSchema,
-  toolCall: v.object({ toolCallId: NativeItemIdSchema, kind: text }),
+  toolCall: v.object({
+    toolCallId: NativeItemIdSchema,
+    kind: text,
+    title: v.optional(v.unknown()),
+    rawInput: v.optional(v.unknown()),
+    locations: v.optional(v.unknown()),
+  }),
   options: v.array(option),
 });
+function approvalDetail(call: v.InferOutput<typeof permission>["toolCall"], file: boolean) {
+  const raw: Readonly<Record<string, unknown>> =
+    typeof call.rawInput === "object" && call.rawInput !== null && !Array.isArray(call.rawInput)
+      ? { ...call.rawInput }
+      : {};
+  const paths = Array.isArray(call.locations)
+    ? call.locations.flatMap((location: unknown) =>
+        typeof location === "object" &&
+        location !== null &&
+        "path" in location &&
+        typeof location.path === "string" &&
+        location.path
+          ? [location.path]
+          : [],
+      )
+    : [];
+  const command = Array.isArray(raw.command)
+    ? raw.command.every((part) => typeof part === "string")
+      ? raw.command.join(" ")
+      : null
+    : typeof raw.command === "string" && raw.command
+      ? raw.command
+      : null;
+  return {
+    title: typeof call.title === "string" && call.title ? call.title : null,
+    command: file ? null : command,
+    cwd: typeof raw.cwd === "string" && raw.cwd ? raw.cwd : null,
+    paths,
+    reason: null,
+  };
+}
 const update = v.object({
   sessionId: NativeSessionIdSchema,
   update: v.objectWithRest({ sessionUpdate: text }, v.unknown()),
@@ -50,12 +87,36 @@ const chunk = v.object({
   content: v.object({ type: v.literal("text"), text: v.string() }),
   messageId: v.optional(NativeItemIdSchema),
 });
+const locations = v.optional(v.nullable(v.array(v.object({ path: v.optional(v.unknown()) }))));
 const tool = v.object({
   toolCallId: NativeItemIdSchema,
   status: v.picklist(["pending", "in_progress", "completed", "failed"]),
   title: v.optional(v.string()),
+  kind: v.optional(v.unknown()),
+  locations,
   content: v.optional(v.array(v.unknown())),
 });
+const toolKinds = {
+  read: "read",
+  edit: "edit",
+  delete: "edit",
+  move: "edit",
+  search: "search",
+  execute: "command",
+  fetch: "fetch",
+} as const;
+function located(list: v.InferOutput<typeof locations>) {
+  return (list ?? []).flatMap((location) =>
+    typeof location.path === "string" && location.path ? [location.path] : [],
+  );
+}
+function named(title: string | undefined, kind: unknown) {
+  const category = typeof kind === "string" && kind ? kind : null;
+  const name = title || category;
+  if (!name) return null;
+  const hint = Object.entries(toolKinds).find(([native]) => native === category)?.[1];
+  return hint ? { name, hint } : category ? { name, hint: "other" as const } : { name };
+}
 export function validated<S extends v.GenericSchema>(schema: S, raw: unknown): v.InferOutput<S> {
   const result = v.safeParse(schema, raw);
   if (!result.success) throw new AcpProtocolError("Invalid ACP response");
@@ -89,6 +150,7 @@ export function reversePermission(raw: unknown, id: RpcId) {
     body: {
       kind: "approval",
       tool: file ? "file" : "command",
+      detail: approvalDetail(p.toolCall, file),
       choices: choices.map((c) => ({ key: c.choiceKey, allowsEdit: false, scope: c.scope })),
     },
     approval: { permission: file ? "workspace.change" : "term.input", choices },
@@ -123,6 +185,7 @@ export function sessionUpdate(raw: unknown) {
           : data.status === "in_progress"
             ? ("progress" as const)
             : ("ended" as const);
+      const paths = located(data.locations);
       const outputs = data.content?.flatMap((item) => {
         const decoded = v.safeParse(
           v.object({
@@ -138,7 +201,12 @@ export function sessionUpdate(raw: unknown) {
         sessionId: p.sessionId,
         callId: data.toolCallId,
         phase,
-        input: data.title ? { command: data.title } : null,
+        tool: named(data.title, data.kind),
+        input: data.title
+          ? { command: data.title, ...(paths.length ? { paths } : {}) }
+          : paths.length
+            ? { paths }
+            : null,
         output: outputs?.join("") ?? null,
       };
     }

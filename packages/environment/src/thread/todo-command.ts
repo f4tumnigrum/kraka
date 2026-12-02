@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { acceptsReply } from "./todo-answers";
 import {
   canonicalJson,
   REQUEST_METHODS,
@@ -55,29 +56,6 @@ function secretReceipt(writer: EnvironmentStore, id: CommandId) {
     .get(id);
   return row && v.parse(SecretReceiptSchema, JSON.parse(row.metadata));
 }
-function validAnswers(todo: TodoRequest, content: TodoReplyContent) {
-  if (content.kind === "approval")
-    return (
-      todo.body.kind === "approval" &&
-      todo.body.choices.some(
-        (c) =>
-          c.key === content.choiceKey &&
-          c.scope === content.scope &&
-          (content.decision !== "allowEdited" || c.allowsEdit),
-      )
-    );
-  if (todo.body.kind !== "question") return false;
-  const answers = new Map(content.answers.map((a) => [a.questionKey, a.answer]));
-  return (
-    answers.size === content.answers.length &&
-    answers.size === todo.body.questions.length &&
-    new Set(todo.body.questions.map((q) => q.key)).size === answers.size &&
-    todo.body.questions.every((q) => {
-      const answer = answers.get(q.key);
-      return answer !== undefined && (!q.choices.length || q.choices.includes(answer));
-    })
-  );
-}
 function storePublicReply(
   writer: EnvironmentStore,
   todo: TodoRequest,
@@ -92,6 +70,7 @@ function storePublicReply(
     threadId: todo.threadId,
     id: record.messageId,
     roundId,
+    createdAt: Date.now(),
     version: "1",
     author:
       record.kind === "todoAnswerRead"
@@ -311,7 +290,7 @@ export function acceptTodoReply({
         )
           return fail("invalidState");
       } else if (
-        !validAnswers(todo, content) ||
+        !acceptsReply(todo.body, content) ||
         (content.kind === "approval" &&
           !binding.approval?.choices.some((c) => canonicalJson(c) === canonicalJson(content)))
       )

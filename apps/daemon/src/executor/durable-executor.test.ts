@@ -3,6 +3,7 @@ import * as v from "valibot";
 import { createReplayAdapter, parseReplayRecording } from "@kraka/adapter-replay";
 import {
   bindExecutorAdapter,
+  readMessage,
   replaceBinding,
   savedBinding,
   type AdapterEventPayload,
@@ -20,11 +21,13 @@ import {
   NativeRootTurnIdSchema,
   NativeSessionIdSchema,
   ObjectVersionSchema,
+  TIMELINE_DETAIL_MINOR,
   type RoundId,
   type ThreadId,
 } from "@kraka/protocol";
 import sample from "../../../../fixtures/executors/codex/basic-turn.jsonl" with { type: "text" };
 import * as registered from "../executor-families/registry";
+import { LiveContent, type LiveDelta } from "../connection/live-content";
 import { AccountQuota } from "./account-quota";
 import type { DispatchRequest } from "./executor-dispatch";
 import {
@@ -122,6 +125,19 @@ async function play(
     phase: made.round(thread.roundId).attempt.phase,
   };
 }
+const timeline = (made: DispatchSite, threadId: ThreadId) =>
+  made.store.sync
+    .read(
+      {
+        threadId,
+        environmentId: made.store.writer.environmentId,
+        canRead: () => true,
+        timelineItems: true,
+        protocolMinor: TIMELINE_DETAIL_MINOR,
+      },
+      "visible",
+    )
+    .rows.flatMap(({ row }) => (row.objectType === "timelineItem" ? [row.value] : []));
 const listedQuota = (made: DispatchSite, round: RoundId) =>
   made.store.db
     .query<{ quota: string | null }, [string]>(
@@ -563,23 +579,36 @@ describe("each kind of event", () => {
           ended(c),
         ],
       });
-      expect(run.wrote).toEqual({ ...turn, thread_plans: 1 });
+      expect(run.wrote).toEqual({ ...turn, thread_plans: 1, sync_rows: 1 });
+      const steps = [
+        { id: "a", text: "first", state: "complete" },
+        { id: "b", text: "second", state: "active" },
+      ];
       expect(run.site.rows("thread_plans")).toMatchObject([
+        { roundId: run.thread.roundId, items: steps },
+      ]);
+      const plans = timeline(run.site, run.thread.threadId).filter((i) => i.kind === "plan");
+      expect(plans).toMatchObject([
         {
+          kind: "plan",
+          id: `plan-${run.round.attempt.attemptId}`,
+          threadId: run.thread.threadId,
           roundId: run.thread.roundId,
-          items: [
-            { id: "a", text: "first", state: "complete" },
-            { id: "b", text: "second", state: "active" },
-          ],
+          attemptId: run.round.attempt.attemptId,
+          steps,
+          version: "2",
         },
       ]);
+      const [plan] = plans;
+      if (plan?.kind !== "plan") throw Error("Missing plan item");
+      expect(plan.updatedAt).toBeGreaterThanOrEqual(plan.createdAt);
       expect(run.kinds).toEqual(["round.ended"]);
     },
     TIMEOUT,
   );
 
   test(
-    "E11 contentDelta: every part is emitted, only an assistant item's final text is stored",
+    "E11 contentDelta: assistant parts are emitted and stored at their final text, reasoning becomes a timeline item",
     async () => {
       const part = (
         c: ScriptContext,
@@ -595,24 +624,138 @@ describe("each kind of event", () => {
         text,
         finalText,
       });
-      const run = await play({
+      const liveContent = new LiveContent();
+      const live: LiveDelta[] = [];
+      const run = await play(
+        {
+          events: (c) => [
+            started(c),
+            part(c, "thought", "reasoning", "thin", null),
+            part(c, "thought", "reasoning", "", "thinking"),
+            part(c, "answer", "assistant", "par", null),
+            part(c, "answer", "assistant", "t", null),
+            part(c, "answer", "assistant", "", "whole"),
+            ended(c),
+          ],
+        },
+        {
+          dispatch: { liveContent },
+          before: (_made, thread) => {
+            liveContent.subscribe(thread.threadId, (frame) => live.push(frame));
+          },
+        },
+      );
+      const address = {
+        threadId: run.thread.threadId,
+        roundId: run.thread.roundId,
+        attemptId: run.round.attempt.attemptId,
+      };
+      expect(live).toEqual([
+        {
+          ...address,
+          itemId: item("thought"),
+          role: "reasoning",
+          offset: 0,
+          text: "thin",
+          final: false,
+        },
+        {
+          ...address,
+          itemId: item("thought"),
+          role: "reasoning",
+          offset: 0,
+          text: "thinking",
+          final: true,
+        },
+        {
+          ...address,
+          itemId: item("answer"),
+          role: "assistant",
+          offset: 0,
+          text: "par",
+          final: false,
+        },
+        {
+          ...address,
+          itemId: item("answer"),
+          role: "assistant",
+          offset: 3,
+          text: "t",
+          final: false,
+        },
+        {
+          ...address,
+          itemId: item("answer"),
+          role: "assistant",
+          offset: 0,
+          text: "whole",
+          final: true,
+        },
+      ]);
+      const late: LiveDelta[] = [];
+      liveContent.subscribe(run.thread.threadId, (frame) => late.push(frame));
+      expect(late).toEqual([]);
+      expect(run.emitted).toMatchObject([
+        { kind: "assistant.delta", itemId: "answer", text: "par" },
+        { kind: "assistant.delta", itemId: "answer", text: "t" },
+        { kind: "assistant.final", itemId: "answer", text: "whole" },
+        { kind: "round.ended" },
+      ]);
+      const [message] = run.site.messages(run.thread.roundId);
+      expect(run.site.messages(run.thread.roundId).map((m) => m.text)).toEqual(["whole"]);
+      expect(message?.createdAt).toBeGreaterThan(0);
+      expect(String(message?.nativeItemId)).toBe("answer");
+      const person = readMessage(run.site.store.db, run.round.messageId);
+      expect(person?.createdAt).toBeGreaterThan(0);
+      expect(person && "nativeItemId" in person).toBe(false);
+      expect(run.wrote).toEqual({ ...turn, messages: 1, sync_rows: 2 });
+      expect(timeline(run.site, run.thread.threadId)).toMatchObject([
+        {
+          kind: "reasoning",
+          threadId: run.thread.threadId,
+          source: { itemId: "thought", sourceId: "thought", epoch: 1 },
+          assignment: {
+            kind: "attempt",
+            attemptId: run.round.attempt.attemptId,
+            relationship: { kind: "root" },
+          },
+          text: "thinking",
+          state: "final",
+          truncated: false,
+          version: "1",
+        },
+      ]);
+      expect(
+        run.site.store.db
+          .query<{ round: string | null }, []>(
+            "SELECT round FROM sync_rows WHERE json_extract(key,'$[0]')='timelineItem'",
+          )
+          .all(),
+      ).toEqual([{ round: run.thread.roundId }]);
+
+      await run.site.close();
+      const streamed = await play({
+        base: { ...codex, traits: { ...codex.traits, storedText: "streamed" } },
         events: (c) => [
           started(c),
           part(c, "thought", "reasoning", "thin", null),
-          part(c, "thought", "reasoning", "", "thinking"),
-          part(c, "answer", "assistant", "par", null),
-          part(c, "answer", "assistant", "", "whole"),
+          part(c, "thought", "reasoning", "king", null),
+          part(c, "aside", "reasoning", "never closed", null),
+          part(c, "thought", "reasoning", "", "thinking."),
+          part(c, "thought", "reasoning", "late", null),
           ended(c),
         ],
       });
-      expect(run.emitted.slice(0, 4)).toMatchObject([
-        { kind: "assistant.delta", itemId: "thought", text: "thin" },
-        { kind: "assistant.final", itemId: "thought", text: "thinking" },
-        { kind: "assistant.delta", itemId: "answer", text: "par" },
-        { kind: "assistant.final", itemId: "answer", text: "whole" },
+      expect(streamed.kinds).toEqual(["round.ended"]);
+      expect(
+        timeline(streamed.site, streamed.thread.threadId)
+          .flatMap((i) => (i.kind === "reasoning" ? [i] : []))
+          .map(({ source, text, state }) => [source.itemId, text, state])
+          .sort(),
+      ).toEqual([
+        ["aside", "never closed", "final"],
+        ["thought", "thinking.", "final"],
       ]);
-      expect(run.site.messages(run.thread.roundId).map((m) => m.text)).toEqual(["whole"]);
-      expect(run.wrote).toEqual({ ...turn, messages: 1, sync_rows: 1 });
     },
     TIMEOUT,
   );

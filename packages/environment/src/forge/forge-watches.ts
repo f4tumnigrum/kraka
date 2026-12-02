@@ -511,6 +511,7 @@ export class ForgeWatches {
       text,
       references: [],
       attachments: [],
+      createdAt: this.clock(),
       version: "1",
     });
     db.run("INSERT INTO messages VALUES(?,?)", [message.id, JSON.stringify(message)]);

@@ -1,6 +1,7 @@
 @layer components {
   .liquid-glass,
-  [data-slot="composer-tray"] {
+  [data-slot="composer-tray"],
+  [data-slot="composer-drawer"] {
     --glass-edge: light-dark(rgb(22 33 48 / 0.075), rgb(224 235 255 / 0.055));
     --glass-highlight: light-dark(rgb(255 255 255 / 0.44), rgb(237 245 255 / 0.18));
   }
@@ -19,13 +20,42 @@
     backdrop-filter: blur(3px);
   }
 
+  [data-slot="composer-drawer"] {
+    border: 1px solid var(--glass-edge);
+    border-bottom: 0;
+    background-color: color-mix(in oklab, var(--card) 48%, transparent);
+    backdrop-filter: blur(3px);
+  }
+
+  [data-slot="composer-drawer"][data-over] {
+    background-color: color-mix(in oklab, var(--card) 88%, transparent);
+    backdrop-filter: blur(16px) saturate(1.2);
+    box-shadow: 0 -10px 28px -14px light-dark(rgb(22 33 48 / 0.22), rgb(0 0 0 / 0.5));
+  }
+
+  [data-slot="ask-fold"]:not([data-open]) {
+    display: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    [data-slot="composer-drawer"] {
+      animation: ask-in 160ms ease-out backwards;
+    }
+
+    [data-slot="ask-page"],
+    [data-slot="ask-actions"] {
+      animation: ask-in 120ms ease-out backwards;
+    }
+  }
+
   [data-slot="liquid-glass-backdrop"] {
     background-color: var(--glass-surface-bg);
     box-shadow: inset 0 0 0 1px var(--glass-edge);
   }
 
   [data-slot="liquid-glass-rim"],
-  [data-slot="composer-tray"]::after {
+  [data-slot="composer-tray"]::after,
+  [data-slot="composer-drawer"]::after {
     padding: 1px;
     background: linear-gradient(
       to bottom right,
@@ -50,6 +80,16 @@
     pointer-events: none;
   }
 
+  [data-slot="composer-drawer"]::after {
+    content: "";
+    position: absolute;
+    inset: -1px -1px 0;
+    opacity: 0.64;
+    padding-bottom: 0;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+
   @media (hover: hover) {
     .liquid-glass[data-lg-interactive]:hover > [data-slot="liquid-glass-rim"] {
       opacity: 1;
@@ -61,7 +101,8 @@
       backdrop-filter: none !important;
     }
 
-    [data-slot="composer-tray"] {
+    [data-slot="composer-tray"],
+    [data-slot="composer-drawer"] {
       border-color: var(--border);
       background: var(--card);
       backdrop-filter: none;
@@ -73,7 +114,8 @@
     }
 
     [data-slot="liquid-glass-rim"],
-    [data-slot="composer-tray"]::after {
+    [data-slot="composer-tray"]::after,
+    [data-slot="composer-drawer"]::after {
       display: none;
     }
   }
@@ -83,5 +125,11 @@
       background: Canvas;
       border: 1px solid CanvasText;
     }
+  }
+}
+
+@keyframes ask-in {
+  from {
+    opacity: 0;
   }
 }

@@ -7,11 +7,14 @@ import type {
   ToolActivityFileChange,
   ToolActivityHistoryItem,
   ToolActivityReference,
+  ToolIdentity,
+  ToolKind,
 } from "@kraka/protocol";
 import { ToolActivityBodySchema } from "@kraka/protocol";
 
 import { ToolActivityHistoryItemSchema } from "@kraka/protocol";
 import * as v from "valibot";
+import { classifyTool, summaryText as summary, toolSubject } from "./tool-identity";
 
 export type ToolActivityEvent = {
   threadId: ThreadId;
@@ -32,6 +35,7 @@ export type ToolActivityEvent = {
   outputText: string | null;
   exitCode: number | null;
   changes?: readonly ToolActivityFileChange[] | undefined;
+  tool?: { name: string; hint?: ToolKind } | undefined;
   at: number;
 };
 
@@ -41,9 +45,6 @@ export type StoredToolActivityVersion = {
   read: (offset: number, length: number) => Uint8Array;
 };
 
-function summary(text: string) {
-  return text.slice(0, 240).replace(/[\uD800-\uDFFF]/gu, "�");
-}
 function inputSummary(inputJson: string | null) {
   if (inputJson === null) return null;
   const value: unknown = JSON.parse(inputJson);
@@ -54,6 +55,17 @@ function inputSummary(inputJson: string | null) {
 
 function outputSummary(body: ToolActivityBody) {
   return body.output.kind === "unobserved" ? null : summary(body.output.text);
+}
+
+function nextTool(
+  current: ToolIdentity | undefined,
+  named: ToolActivityEvent["tool"],
+  inputJson: string | null,
+): ToolIdentity | undefined {
+  if (!current) return named?.name ? classifyTool(named.name, inputJson, named.hint) : undefined;
+  if (current.subject !== null) return current;
+  const subject = toolSubject(current.kind, inputJson);
+  return subject === null ? current : { ...current, subject };
 }
 
 function nextPhase(
@@ -162,13 +174,16 @@ export function evolveToolActivity(
     });
   const body = updateBody(priorBody, event);
   const phase = nextPhase(current?.item.phase ?? null, event.phase);
-  const input = inputSummary(body.input.kind === "captured" ? body.input.json : null);
+  const inputJson = body.input.kind === "captured" ? body.input.json : null;
+  const input = inputSummary(inputJson);
   const output = outputSummary(body);
+  const tool = nextTool(current?.item.tool, event.tool, inputJson);
   const changed =
     !current ||
     phase !== current.item.phase ||
     input !== current.item.inputSummary ||
     output !== current.item.outputSummary ||
+    tool !== current.item.tool ||
     JSON.stringify(body) !== JSON.stringify(current.body);
   if (!changed && current) return { ...current, changed: false };
 
@@ -188,6 +203,11 @@ export function evolveToolActivity(
     phase,
     inputSummary: input,
     outputSummary: output,
+    ...(tool ? { tool } : {}),
+    status: body.status,
+    exitCode: body.exitCode,
+    changedFiles: body.changes.length,
+    endedAt: phase === "ended" ? (current?.item.endedAt ?? event.at) : null,
     createdAt: current?.item.createdAt ?? event.at,
     createdPosition: current?.item.createdPosition ?? identity.createdPosition,
     version: current ? String(BigInt(current.item.version) + 1n) : "1",

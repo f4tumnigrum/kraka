@@ -1,9 +1,11 @@
 import type {
   AppearancePatch,
+  ApprovalScope,
   Behavior,
   CommandId,
   ConversationMeta,
   ConversationStart,
+  DiffFile,
   Environment,
   ExecutorChoice,
   FileEntry,
@@ -15,12 +17,17 @@ import type {
   LanguageChoice,
   LanguageState,
   Layout,
+  ListChange,
+  ListCounts,
+  ListRow,
+  ListThread,
   Material,
   MaterialChoice,
   Os,
   Preferences,
   ProjectUpdate,
-  TimelineEvent,
+  ThreadSnapshot,
+  ToolDetail,
   WallpaperImage,
 } from "@kraka/interface-core";
 
@@ -56,17 +63,58 @@ export interface Note {
 
 export type NoteAccess = "granted" | "denied" | "unsupported";
 
-export interface ConversationFeed {
+export interface LiveText {
+  readonly get: (id: string) => string;
+  readonly subscribe: (id: string, listener: () => void) => () => void;
+}
+
+export interface ApprovalDecision {
+  readonly key: string;
+  readonly decision: "allow" | "deny";
+  readonly scope: ApprovalScope;
+}
+
+export interface QuestionAnswer {
+  readonly key: string;
+  readonly answer: string;
+  readonly selected?: readonly string[];
+}
+
+export type RevertMode = "dialogue" | "both";
+
+export interface ThreadSession {
+  readonly state: Readable<ThreadSnapshot>;
+  readonly live: LiveText;
   readonly close: () => void;
   readonly older: () => Promise<void>;
+  readonly send: (input: readonly InputPart[]) => Promise<void>;
+  readonly stop: () => Promise<void>;
+  readonly forceStop: () => Promise<void>;
+  readonly decide: (requestId: string, decision: ApprovalDecision) => Promise<void>;
+  readonly answer: (requestId: string, answers: readonly QuestionAnswer[]) => Promise<void>;
+  readonly submitSecret: (requestId: string, secret: string | null) => Promise<void>;
+  readonly sendQueuedNow: (roundId: string) => Promise<void>;
+  readonly editQueued: (roundId: string, text: string) => Promise<void>;
+  readonly cancelQueued: (roundId: string) => Promise<void>;
+  readonly releaseQueue: () => Promise<void>;
+  readonly revert: (roundId: string, mode: RevertMode) => Promise<string>;
+  readonly fork: (roundId: string) => Promise<string>;
+  readonly diff: (roundId: string) => Promise<readonly DiffFile[]>;
+  readonly toolDetail: (itemId: string) => Promise<ToolDetail>;
+  readonly retry: (roundId: string) => Promise<void>;
+  readonly compact: (instructions: string | null) => Promise<void>;
+  readonly clear: () => Promise<void>;
+  readonly markReviewed: () => Promise<void>;
+}
+
+export interface FileHit {
+  readonly path: string;
+  readonly kind: "file" | "dir";
 }
 
 export interface EnvironmentClient {
   readonly state: Readable<Environment>;
-  readonly openConversation: (
-    conv_id: string,
-    deliver: (events: readonly TimelineEvent[]) => void,
-  ) => ConversationFeed;
+  readonly openThread: (threadId: string) => ThreadSession;
   readonly setConversationMeta: (conv_id: string, meta: ConversationMeta) => Promise<void>;
   readonly removeConversation: (conv_id: string, interrupt_running: boolean) => Promise<void>;
   readonly addWorkspace: (root: string, label: string | null) => Promise<void>;
@@ -91,6 +139,32 @@ export interface EnvironmentClient {
   readonly releaseQueue: (conv_id: string) => Promise<void>;
   readonly compactConversation: (conv_id: string) => Promise<void>;
   readonly listFiles: (workspace_id: string, path: string) => Promise<readonly FileEntry[]>;
+  readonly searchFiles: (workspace_id: string, query: string) => Promise<readonly FileHit[]>;
+}
+
+export interface ThreadList {
+  readonly link: "offline" | "connecting" | "current";
+  readonly rows: readonly ListRow[];
+  readonly counts: ListCounts;
+  readonly earlier: readonly ListThread[];
+  readonly moreEarlier: boolean;
+  readonly projects: ReadonlyMap<string, string>;
+}
+
+export interface ThreadSearch {
+  readonly threads: readonly ListThread[];
+  readonly complete: boolean;
+}
+
+export interface ThreadListClient {
+  readonly state: Readable<ThreadList>;
+  readonly canSend: (threadId: string) => boolean;
+  readonly change: (thread: ListThread, change: ListChange) => Promise<void>;
+  readonly rename: (thread: ListThread, title: string) => Promise<void>;
+  readonly remove: (thread: ListThread) => Promise<void>;
+  readonly readEarlier: () => Promise<void>;
+  readonly readArchived: () => Promise<readonly ListThread[]>;
+  readonly search: (text: string) => Promise<ThreadSearch>;
 }
 
 export interface EnvironmentAccess<Method extends keyof EnvironmentClient> {
@@ -122,6 +196,7 @@ export interface Platform {
   readonly setWorking: (working: boolean) => void;
   readonly wallpapers: Wallpapers;
   readonly environment: EnvironmentClient;
+  readonly threads: ThreadListClient;
   readonly openLink: (url: string) => void;
   readonly copyText: (text: string) => Promise<void>;
   readonly onCommand: (listener: (id: CommandId) => void) => () => void;

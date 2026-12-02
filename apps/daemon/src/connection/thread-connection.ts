@@ -299,6 +299,7 @@ export async function threadConnection(
               protocolMinor: m.protocolVersion.minor,
             },
             services.probe.inspectPage,
+            m.features.includes("liveContent") ? services.liveContent : undefined,
           );
           gitStatus = new GitStatusSubscriptions(
             peer,

@@ -1,18 +1,19 @@
 import { createContext, useContext } from "react";
-import type { Platform } from "../../../platform/contract";
-import type { Language, TimelineStore } from "@kraka/interface-core";
-import type { Held } from "./timelines";
+import type { Language } from "@kraka/interface-core";
+import type { Platform, ThreadSession } from "../../../platform/contract";
 import type { Scroller } from "./scroller";
+import type { Held } from "./thread-session";
 
 export interface TimelineScope {
   readonly id: string;
   readonly platform: Pick<Platform, "openLink" | "copyText">;
   readonly held: Held;
-  readonly store: TimelineStore;
+  readonly session: ThreadSession;
   readonly scroller: Scroller;
   readonly language: Language;
-  readonly observed: boolean;
-  readonly near: (key: string) => boolean;
+  readonly busy: boolean;
+  readonly openThread: (id: string) => void;
+  readonly redraft: (text: string) => void;
 }
 
 export const TimelineContext = createContext<TimelineScope | null>(null);

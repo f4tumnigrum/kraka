@@ -93,6 +93,7 @@ export interface WriterServices {
   ) => Promise<CommandReceipt>;
   accepting(): boolean;
   probe: WriterProbe;
+  liveContent?: import("../connection/live-content").LiveContent;
 }
 export interface SourceContext extends WriterServices {
   principal: LocalActor;

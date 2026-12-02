@@ -322,7 +322,7 @@ export const packageLayouts: readonly PackageLayout[] = [
       "typography.ts",
       "window.ts",
     ],
-    domains: ["text", "timeline", "tweakcn"],
+    domains: ["text", "threads", "timeline", "tweakcn"],
     barrels: "none",
   },
   {

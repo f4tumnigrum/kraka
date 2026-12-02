@@ -3,6 +3,16 @@ export type MessageKey =
   | "act.agent.open"
   | "act.agent.stop"
   | "act.agent.stop_tree"
+  | "act.ask.approve_plan"
+  | "act.ask.collapse"
+  | "act.ask.dismiss"
+  | "act.ask.done"
+  | "act.ask.expand"
+  | "act.ask.next"
+  | "act.ask.next_question"
+  | "act.ask.previous"
+  | "act.ask.remind"
+  | "act.ask.revise_plan"
   | "act.cmd.appearance.mode"
   | "act.cmd.conversation.archive"
   | "act.cmd.conversation.attention"
@@ -13,6 +23,7 @@ export type MessageKey =
   | "act.cmd.conversation.next"
   | "act.cmd.conversation.pin"
   | "act.cmd.conversation.previous"
+  | "act.cmd.conversation.settle"
   | "act.cmd.focus.next"
   | "act.cmd.focus.previous"
   | "act.cmd.keys.open"
@@ -36,7 +47,9 @@ export type MessageKey =
   | "act.common.details"
   | "act.common.keep"
   | "act.common.retry"
+  | "act.common.undo"
   | "act.composer.attach"
+  | "act.composer.clear"
   | "act.composer.detach"
   | "act.composer.model"
   | "act.composer.release"
@@ -95,7 +108,6 @@ export type MessageKey =
   | "act.list.new_scratch"
   | "act.list.notices"
   | "act.list.older"
-  | "act.list.options"
   | "act.list.pin"
   | "act.list.project.add"
   | "act.list.project.add_confirm"
@@ -220,8 +232,43 @@ export type MessageKey =
   | "act.tabs.close_after"
   | "act.tabs.close_others"
   | "act.tabs.open"
+  | "act.threads.copy_link"
+  | "act.threads.earlier"
+  | "act.threads.many"
+  | "act.threads.move_down"
+  | "act.threads.move_up"
+  | "act.threads.scope"
+  | "act.threads.settle"
+  | "act.threads.show_archived"
+  | "act.threads.snooze"
+  | "act.threads.snooze_custom"
+  | "act.threads.snooze_hour"
+  | "act.threads.snooze_hours"
+  | "act.threads.snooze_tomorrow"
+  | "act.threads.snooze_week"
+  | "act.threads.unsettle"
+  | "act.threads.wake"
+  | "act.tl.approve"
+  | "act.tl.approve_persistent"
+  | "act.tl.approve_project"
+  | "act.tl.approve_session"
+  | "act.tl.copy_message"
+  | "act.tl.decline"
+  | "act.tl.edit_from_here"
+  | "act.tl.edit_queued"
+  | "act.tl.force_stop"
+  | "act.tl.hide_changes"
   | "act.tl.inspect_step"
   | "act.tl.latest"
+  | "act.tl.more_choices"
+  | "act.tl.open_thread"
+  | "act.tl.remove_queued"
+  | "act.tl.revert_files"
+  | "act.tl.revert_keep"
+  | "act.tl.save_secret"
+  | "act.tl.send_now"
+  | "act.tl.submit"
+  | "act.tl.view_changes"
   | "act.tool.earlier_calls"
   | "act.tool.load_input"
   | "act.tool.open_script"
@@ -1337,6 +1384,8 @@ export type MessageKey =
   | "local.client.tls_mismatch"
   | "local.client.too_many_subscriptions"
   | "local.generic"
+  | "local.threads.conflict"
+  | "local.threads.invalid"
   | "local.web.a2hs_ios"
   | "local.web.already_paired"
   | "local.web.camera_unavailable"
@@ -1536,6 +1585,16 @@ export type MessageKey =
   | "say.appr.via_grant"
   | "say.appr.via_policy"
   | "say.appr.waits_forever"
+  | "say.ask.approval"
+  | "say.ask.label"
+  | "say.ask.limit"
+  | "say.ask.page"
+  | "say.ask.plan"
+  | "say.ask.question"
+  | "say.ask.resets"
+  | "say.ask.review"
+  | "say.ask.review_plain"
+  | "say.ask.secret"
   | "say.clock.auto"
   | "say.clock.example"
   | "say.clock.h12"
@@ -1543,6 +1602,7 @@ export type MessageKey =
   | "say.clock.title"
   | "say.composer.binding"
   | "say.composer.commands"
+  | "say.composer.compact_hint"
   | "say.composer.effort"
   | "say.composer.effort_default"
   | "say.composer.effort_level.high"
@@ -1895,7 +1955,6 @@ export type MessageKey =
   | "say.list.mark.queued"
   | "say.list.mark.timers"
   | "say.list.no_match"
-  | "say.list.notices_none"
   | "say.list.phrase_pair"
   | "say.list.pinned"
   | "say.list.project_in_use"
@@ -1905,7 +1964,6 @@ export type MessageKey =
   | "say.list.rename_project"
   | "say.list.rename_title"
   | "say.list.running"
-  | "say.list.search"
   | "say.list.search_label"
   | "say.list.signal.asks"
   | "say.list.signal.busy"
@@ -2371,20 +2429,34 @@ export type MessageKey =
   | "say.review.draft_local"
   | "say.sample.add_rate_limiting_to_the_gateway"
   | "say.sample.bump_dependencies"
+  | "say.sample.child_approval"
+  | "say.sample.child_review"
+  | "say.sample.child_tests"
   | "say.sample.convert_these_pngs_to_webp"
   | "say.sample.design_the_conversation_sidebar"
   | "say.sample.draft_the_release_notes"
   | "say.sample.explain_the_retry_budget"
+  | "say.sample.failure_overloaded"
   | "say.sample.fix_reconnect_after_sleep"
   | "say.sample.migrate_the_settings_store"
   | "say.sample.onboarding_walkthrough"
   | "say.sample.outline_the_migration_guide"
+  | "say.sample.plan_body"
+  | "say.sample.plan_change"
+  | "say.sample.plan_read"
+  | "say.sample.plan_title"
+  | "say.sample.plan_verify"
   | "say.sample.port_the_scheduler_tests"
   | "say.sample.refactor_the_row_projection"
   | "say.sample.regex_for_log_timestamps"
   | "say.sample.review_the_auth_middleware"
   | "say.sample.script_approval_command"
   | "say.sample.script_approval_intro"
+  | "say.sample.script_checks_bench"
+  | "say.sample.script_checks_header"
+  | "say.sample.script_checks_lint"
+  | "say.sample.script_checks_tests"
+  | "say.sample.script_checks_text"
   | "say.sample.script_cold_description"
   | "say.sample.script_cold_label"
   | "say.sample.script_limiter_prompt"
@@ -2473,6 +2545,51 @@ export type MessageKey =
   | "say.term.resize_differs"
   | "say.term.scrollback"
   | "say.term.windows_limits"
+  | "say.threads.archived"
+  | "say.threads.archived_empty"
+  | "say.threads.badge.answer"
+  | "say.threads.badge.approval"
+  | "say.threads.badge.check"
+  | "say.threads.badge.failure"
+  | "say.threads.badge.plan"
+  | "say.threads.badge.preparation"
+  | "say.threads.badge.quota"
+  | "say.threads.badge.unknown"
+  | "say.threads.badge.wait"
+  | "say.threads.badge.work"
+  | "say.threads.card.branch"
+  | "say.threads.card.project"
+  | "say.threads.clear"
+  | "say.threads.clear_working"
+  | "say.threads.partial"
+  | "say.threads.reason.busy"
+  | "say.threads.reason.outdated"
+  | "say.threads.reason.permission"
+  | "say.threads.rounds"
+  | "say.threads.scope_all"
+  | "say.threads.settled"
+  | "say.threads.settled_at"
+  | "say.threads.snooze_body"
+  | "say.threads.snooze_past"
+  | "say.threads.snooze_title"
+  | "say.threads.snoozed"
+  | "say.threads.state.answer"
+  | "say.threads.state.approval"
+  | "say.threads.state.check"
+  | "say.threads.state.failure"
+  | "say.threads.state.plan"
+  | "say.threads.state.preparation"
+  | "say.threads.state.quota"
+  | "say.threads.state.ready"
+  | "say.threads.state.unknown"
+  | "say.threads.state.wait"
+  | "say.threads.state.work"
+  | "say.threads.todos"
+  | "say.threads.undone.archive"
+  | "say.threads.undone.settle"
+  | "say.threads.undone.snooze"
+  | "say.threads.until"
+  | "say.threads.working"
   | "say.tier.capped_by_entry"
   | "say.tier.conv_not_enforced_assurance"
   | "say.tier.conv_not_enforced_full_access"
@@ -2487,6 +2604,7 @@ export type MessageKey =
   | "say.time.now"
   | "say.tl.agent_says"
   | "say.tl.anomaly"
+  | "say.tl.answer_placeholder"
   | "say.tl.arguments"
   | "say.tl.attachment"
   | "say.tl.batch"
@@ -2514,6 +2632,13 @@ export type MessageKey =
   | "say.tl.cause.subagent_reply"
   | "say.tl.cause.timer"
   | "say.tl.cause.unknown"
+  | "say.tl.changed_files"
+  | "say.tl.child.cancelled"
+  | "say.tl.child.completed"
+  | "say.tl.child.failed"
+  | "say.tl.child.queued"
+  | "say.tl.child.waiting"
+  | "say.tl.child.working"
   | "say.tl.code"
   | "say.tl.compacted_kernel"
   | "say.tl.compacted_observed"
@@ -2522,10 +2647,39 @@ export type MessageKey =
   | "say.tl.copied"
   | "say.tl.copy"
   | "say.tl.delegation_note"
+  | "say.tl.did.agent"
+  | "say.tl.did.command"
+  | "say.tl.did.edit"
+  | "say.tl.did.fetch"
+  | "say.tl.did.other"
+  | "say.tl.did.plan"
+  | "say.tl.did.read"
+  | "say.tl.did.search"
+  | "say.tl.did.web_search"
+  | "say.tl.diff_unavailable"
+  | "say.tl.doing.agent"
+  | "say.tl.doing.command"
+  | "say.tl.doing.edit"
+  | "say.tl.doing.fetch"
+  | "say.tl.doing.other"
+  | "say.tl.doing.plan"
+  | "say.tl.doing.read"
+  | "say.tl.doing.search"
+  | "say.tl.doing.web_search"
+  | "say.tl.editing_queued"
   | "say.tl.elapsed"
   | "say.tl.empty"
+  | "say.tl.empty_response"
+  | "say.tl.end.failed"
+  | "say.tl.end.interrupted"
+  | "say.tl.end.limit"
+  | "say.tl.end.lost"
+  | "say.tl.end.superseded"
+  | "say.tl.end.undelivered"
   | "say.tl.exit_code"
+  | "say.tl.failed_count"
   | "say.tl.fallback_english"
+  | "say.tl.fresh"
   | "say.tl.from_restricted_device"
   | "say.tl.hook"
   | "say.tl.image"
@@ -2539,11 +2693,21 @@ export type MessageKey =
   | "say.tl.label"
   | "say.tl.late"
   | "say.tl.link_blocked"
+  | "say.tl.loading"
   | "say.tl.loading_older"
   | "say.tl.malformed"
+  | "say.tl.mark.cleared"
+  | "say.tl.mark.compact_failed"
+  | "say.tl.mark.compacted"
+  | "say.tl.mark.compacting"
+  | "say.tl.mark.forked"
+  | "say.tl.mark.switched"
   | "say.tl.milliseconds"
   | "say.tl.minutes_seconds"
+  | "say.tl.more_files"
+  | "say.tl.more_work"
   | "say.tl.native_subagent"
+  | "say.tl.no_output"
   | "say.tl.not_in_context"
   | "say.tl.note_back"
   | "say.tl.note_ref"
@@ -2554,11 +2718,23 @@ export type MessageKey =
   | "say.tl.output"
   | "say.tl.pending_above"
   | "say.tl.pending_below"
+  | "say.tl.plan_progress"
   | "say.tl.queued"
   | "say.tl.reasoning_hidden"
   | "say.tl.redacted"
   | "say.tl.refusal"
+  | "say.tl.request.answered"
+  | "say.tl.request.approved"
+  | "say.tl.request.command"
+  | "say.tl.request.declined"
+  | "say.tl.request.expired"
+  | "say.tl.request.file"
+  | "say.tl.request.other"
+  | "say.tl.request.secret"
+  | "say.tl.request.secret_saved"
   | "say.tl.result"
+  | "say.tl.revert_body"
+  | "say.tl.revert_title"
   | "say.tl.rewind"
   | "say.tl.rewind_conflicts"
   | "say.tl.rewind_native_failed"
@@ -2566,23 +2742,49 @@ export type MessageKey =
   | "say.tl.rewound_turns"
   | "say.tl.saving_previous_turn"
   | "say.tl.seconds"
+  | "say.tl.sending"
   | "say.tl.show_less"
   | "say.tl.show_more"
   | "say.tl.skipped_entries"
   | "say.tl.sources"
   | "say.tl.start"
+  | "say.tl.steer"
+  | "say.tl.steer_pending"
   | "say.tl.steps"
   | "say.tl.steps_denied"
   | "say.tl.steps_failed"
   | "say.tl.steps_files"
   | "say.tl.steps_unapproved"
+  | "say.tl.stopped_after"
+  | "say.tl.stopped_plain"
+  | "say.tl.subagents"
+  | "say.tl.sum.agent"
+  | "say.tl.sum.command"
+  | "say.tl.sum.edit"
+  | "say.tl.sum.fetch"
+  | "say.tl.sum.other"
+  | "say.tl.sum.plan"
+  | "say.tl.sum.read"
+  | "say.tl.sum.search"
+  | "say.tl.sum.thought"
+  | "say.tl.sum.web_search"
   | "say.tl.superseded"
   | "say.tl.thinking"
   | "say.tl.thought"
   | "say.tl.tokens"
+  | "say.tl.truncated"
   | "say.tl.turn_actions"
   | "say.tl.unfinished"
   | "say.tl.unreadable"
+  | "say.tl.unresponsive"
+  | "say.tl.waiting.agents"
+  | "say.tl.waiting.approval"
+  | "say.tl.waiting.question"
+  | "say.tl.waiting.secret"
+  | "say.tl.worked"
+  | "say.tl.worked_plain"
+  | "say.tl.working"
+  | "say.tl.working_for"
   | "say.tl.wrap"
   | "say.tool.assurance_derived"
   | "say.tool.authz_approval"
@@ -2729,6 +2931,7 @@ export interface MessageArgs {
   readonly "act.menu.quit.mac": "name";
   readonly "act.model.declare_no_tools": "model";
   readonly "act.set.restore_row": "name";
+  readonly "act.threads.many": "action" | "n";
   readonly "enum.HandoffLoss.assurance_lower": "d";
   readonly "enum.HandoffLoss.background_job": "n";
   readonly "enum.HandoffLoss.budget_trimmed": "n";
@@ -2893,6 +3096,8 @@ export interface MessageArgs {
   readonly "say.appr.from_script": "ordinal";
   readonly "say.appr.remember_what": "what";
   readonly "say.appr.subagent_asks": "executor" | "name" | "title";
+  readonly "say.ask.page": "n" | "total";
+  readonly "say.ask.resets": "time";
   readonly "say.clock.example": "time";
   readonly "say.conn.reconnecting": "seconds";
   readonly "say.conv.created_by_agent": "title";
@@ -3041,6 +3246,11 @@ export interface MessageArgs {
     | "titleExample";
   readonly "say.start.build_in": "project";
   readonly "say.start.in_use": "n";
+  readonly "say.threads.clear_working": "n";
+  readonly "say.threads.rounds": "n";
+  readonly "say.threads.settled_at": "time";
+  readonly "say.threads.todos": "n";
+  readonly "say.threads.until": "time";
   readonly "say.time.at": "at";
   readonly "say.time.days": "n";
   readonly "say.time.hours": "n";
@@ -3054,22 +3264,28 @@ export interface MessageArgs {
   readonly "say.tl.cause.subagent_reply": "name";
   readonly "say.tl.cause.timer": "note";
   readonly "say.tl.cause.unknown": "kind";
+  readonly "say.tl.changed_files": "n";
   readonly "say.tl.compacted_kernel": "freed" | "trigger_text";
   readonly "say.tl.composing": "name";
   readonly "say.tl.context_note": "bytes" | "label_text";
   readonly "say.tl.elapsed": "time";
   readonly "say.tl.exit_code": "code";
+  readonly "say.tl.failed_count": "n";
   readonly "say.tl.hook": "duration_ms" | "effect_text" | "event" | "hook_id";
   readonly "say.tl.image_blocked": "url";
   readonly "say.tl.inherited_turns": "n";
   readonly "say.tl.link_blocked": "url";
+  readonly "say.tl.mark.switched": "name";
   readonly "say.tl.milliseconds": "n";
   readonly "say.tl.minutes_seconds": "m" | "s";
+  readonly "say.tl.more_files": "n";
+  readonly "say.tl.more_work": "n";
   readonly "say.tl.native_subagent": "executor";
   readonly "say.tl.note_back": "n";
   readonly "say.tl.note_ref": "n";
   readonly "say.tl.opaque": "bytes" | "native_kind";
   readonly "say.tl.opaque_unknown_size": "native_kind";
+  readonly "say.tl.plan_progress": "done" | "total";
   readonly "say.tl.reasoning_hidden": "opaque_bytes";
   readonly "say.tl.rewind": "turns";
   readonly "say.tl.rewound_turns": "n";
@@ -3080,7 +3296,20 @@ export interface MessageArgs {
   readonly "say.tl.steps_failed": "n";
   readonly "say.tl.steps_files": "n";
   readonly "say.tl.steps_unapproved": "n";
+  readonly "say.tl.stopped_after": "time";
+  readonly "say.tl.subagents": "n";
+  readonly "say.tl.sum.agent": "n";
+  readonly "say.tl.sum.command": "n";
+  readonly "say.tl.sum.edit": "n";
+  readonly "say.tl.sum.fetch": "n";
+  readonly "say.tl.sum.other": "n";
+  readonly "say.tl.sum.read": "n";
+  readonly "say.tl.sum.search": "n";
+  readonly "say.tl.sum.web_search": "n";
   readonly "say.tl.tokens": "n";
+  readonly "say.tl.waiting.agents": "n";
+  readonly "say.tl.worked": "time";
+  readonly "say.tl.working_for": "time";
   readonly "say.tool.denied": "why_text";
   readonly "say.tool.files_more": "files_count";
   readonly "say.tool.output_skipped": "bytes";
@@ -3105,6 +3334,16 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.agent.open": "Open sub-conversation",
     "act.agent.stop": "Stop it",
     "act.agent.stop_tree": "Stop everything",
+    "act.ask.approve_plan": "Approve plan",
+    "act.ask.collapse": "Collapse",
+    "act.ask.dismiss": "Got it",
+    "act.ask.done": "Done",
+    "act.ask.expand": "Expand",
+    "act.ask.next": "Next",
+    "act.ask.next_question": "Next question",
+    "act.ask.previous": "Previous",
+    "act.ask.remind": "Remind me then",
+    "act.ask.revise_plan": "Keep planning",
     "act.cmd.appearance.mode": "Switch Between Light and Dark",
     "act.cmd.conversation.archive": "Archive or Unarchive Conversation",
     "act.cmd.conversation.attention": "Next Conversation Waiting for You",
@@ -3115,6 +3354,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.cmd.conversation.next": "Next Conversation",
     "act.cmd.conversation.pin": "Pin or Unpin Conversation",
     "act.cmd.conversation.previous": "Previous Conversation",
+    "act.cmd.conversation.settle": "Mark Conversation as Done or Reopen It",
     "act.cmd.focus.next": "Next Region",
     "act.cmd.focus.previous": "Previous Region",
     "act.cmd.keys.open": "Keyboard Shortcuts",
@@ -3138,7 +3378,9 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.common.details": "Details",
     "act.common.keep": "Not now",
     "act.common.retry": "Try again",
+    "act.common.undo": "Undo",
     "act.composer.attach": "Add images or files",
+    "act.composer.clear": "Clear context",
     "act.composer.detach": "Remove {name}",
     "act.composer.model": "Switch model",
     "act.composer.release": "Release",
@@ -3197,7 +3439,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.list.new_scratch": "New conversation without a project",
     "act.list.notices": "Notifications",
     "act.list.older": "Older conversations",
-    "act.list.options": "List options",
     "act.list.pin": "Pin",
     "act.list.project.add": "Add project…",
     "act.list.project.add_confirm": "Add",
@@ -3322,8 +3563,43 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.tabs.close_after": "Close Tabs to the Right",
     "act.tabs.close_others": "Close Other Tabs",
     "act.tabs.open": "Open in New Tab",
+    "act.threads.copy_link": "Copy Link",
+    "act.threads.earlier": "Earlier",
+    "act.threads.many": "{action} ({n})",
+    "act.threads.move_down": "Move Down",
+    "act.threads.move_up": "Move Up",
+    "act.threads.scope": "Filter by project",
+    "act.threads.settle": "Mark as Done",
+    "act.threads.show_archived": "Archived Conversations",
+    "act.threads.snooze": "Snooze",
+    "act.threads.snooze_custom": "Custom…",
+    "act.threads.snooze_hour": "For 1 Hour",
+    "act.threads.snooze_hours": "For 3 Hours",
+    "act.threads.snooze_tomorrow": "Until Tomorrow, 9:00",
+    "act.threads.snooze_week": "Until Next Monday, 9:00",
+    "act.threads.unsettle": "Reopen",
+    "act.threads.wake": "Wake Now",
+    "act.tl.approve": "Approve",
+    "act.tl.approve_persistent": "Always allow",
+    "act.tl.approve_project": "Always allow in this project",
+    "act.tl.approve_session": "Always allow this session",
+    "act.tl.copy_message": "Copy message",
+    "act.tl.decline": "Decline",
+    "act.tl.edit_from_here": "Edit from here",
+    "act.tl.edit_queued": "Edit",
+    "act.tl.force_stop": "Force stop",
+    "act.tl.hide_changes": "Hide changes",
     "act.tl.inspect_step": "See what the model saw",
     "act.tl.latest": "Jump to latest",
+    "act.tl.more_choices": "More choices",
+    "act.tl.open_thread": "Open conversation",
+    "act.tl.remove_queued": "Remove",
+    "act.tl.revert_files": "Revert files too",
+    "act.tl.revert_keep": "Keep file changes",
+    "act.tl.save_secret": "Save securely",
+    "act.tl.send_now": "Send now",
+    "act.tl.submit": "Submit",
+    "act.tl.view_changes": "View changes",
     "act.tool.earlier_calls": "Earlier calls",
     "act.tool.load_input": "Show full arguments",
     "act.tool.open_script": "Open script",
@@ -4723,6 +4999,8 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "local.client.too_many_subscriptions":
       "Too many conversations and panels are open at once; close some first.",
     "local.generic": "Something went wrong ({name}).",
+    "local.threads.conflict": "The conversation changed on another device. Try again.",
+    "local.threads.invalid": "That change no longer applies to this conversation.",
     "local.web.a2hs_ios":
       'Tap the Share button at the bottom, choose "Add to Home Screen", then open Kraka from the home screen.',
     "local.web.already_paired": "This browser is already a device of this Kraka ({name}).",
@@ -5048,6 +5326,16 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.appr.via_grant": "Answered by an existing grant",
     "say.appr.via_policy": "Answered by policy",
     "say.appr.waits_forever": "Waits until someone answers",
+    "say.ask.approval": "Needs approval",
+    "say.ask.label": "Waiting on you",
+    "say.ask.limit": "Usage limit reached",
+    "say.ask.page": "{n} of {total}",
+    "say.ask.plan": "Plan to confirm",
+    "say.ask.question": "Question",
+    "say.ask.resets": "Resets at {time}",
+    "say.ask.review": "Done, to review",
+    "say.ask.review_plain": "No files changed",
+    "say.ask.secret": "Needs a secret",
     "say.clock.auto": "Automatic",
     "say.clock.example": "Times look like {time}.",
     "say.clock.h12": "12-hour",
@@ -5055,6 +5343,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.clock.title": "Time format",
     "say.composer.binding": "Agent and model",
     "say.composer.commands": "Commands",
+    "say.composer.compact_hint": "what to keep",
     "say.composer.effort": "Thinking effort",
     "say.composer.effort_default": "Default",
     "say.composer.effort_level.high": "High",
@@ -5431,7 +5720,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.handoff.updated_summary":
       "The conversation changed. Review the updated summary before switching.",
     "say.home.conversation": "This build does not show a conversation's content yet.",
-    "say.home.navigation_hint": "Conversations are listed here by project.",
+    "say.home.navigation_hint": "Conversations that need you show up here.",
     "say.home.nothing": "No conversations",
     "say.home.title": "Conversations",
     "say.hook.not_boundary":
@@ -5531,7 +5820,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.list.mark.queued": "{n, plural, one {# input} other {# inputs}} queued",
     "say.list.mark.timers": "{n, plural, one {# timer} other {# timers}} waiting",
     "say.list.no_match": "No matching conversations",
-    "say.list.notices_none": "No notifications",
     "say.list.phrase_pair": "{first}, {next}",
     "say.list.pinned": "Pinned",
     "say.list.project_in_use": "It still has conversations",
@@ -5541,7 +5829,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.list.rename_project": "Project name",
     "say.list.rename_title": "Conversation title",
     "say.list.running": "Running",
-    "say.list.search": "Search",
     "say.list.search_label": "Search conversations",
     "say.list.signal.asks": "A conversation is waiting for you",
     "say.list.signal.busy": "A conversation is running",
@@ -6130,14 +6417,24 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.review.draft_local": "Review comment drafts are stored only on this device.",
     "say.sample.add_rate_limiting_to_the_gateway": "Add rate limiting to the gateway",
     "say.sample.bump_dependencies": "Bump dependencies",
+    "say.sample.child_approval": "Run the auth test suite",
+    "say.sample.child_review": "Review the auth middleware for timing differences",
+    "say.sample.child_tests": "Write tests for token comparison",
     "say.sample.convert_these_pngs_to_webp": "Convert these PNGs to WebP",
     "say.sample.design_the_conversation_sidebar": "Design the conversation sidebar",
     "say.sample.draft_the_release_notes": "Draft the release notes",
     "say.sample.explain_the_retry_budget": "Explain the retry budget",
+    "say.sample.failure_overloaded": "The provider is overloaded.",
     "say.sample.fix_reconnect_after_sleep": "Fix reconnect after sleep",
     "say.sample.migrate_the_settings_store": "Migrate the settings store",
     "say.sample.onboarding_walkthrough": "Onboarding walkthrough",
     "say.sample.outline_the_migration_guide": "Outline the migration guide",
+    "say.sample.plan_body":
+      "## Plan\n\n1. Bump `tokio` and `hyper` together, since they share a release train.\n2. Run the full test suite and fix what breaks.\n3. Update the lockfile and note the change in the changelog.\n\nNothing outside `Cargo.toml` and `Cargo.lock` changes until step 2 passes.",
+    "say.sample.plan_change": "Make the backoff saturate",
+    "say.sample.plan_read": "Read the reconnect path",
+    "say.sample.plan_title": "Upgrade the dependencies in three steps",
+    "say.sample.plan_verify": "Run the reconnect tests",
     "say.sample.port_the_scheduler_tests": "Port the scheduler tests",
     "say.sample.refactor_the_row_projection": "Refactor the row projection",
     "say.sample.regex_for_log_timestamps": "Regex for log timestamps",
@@ -6145,6 +6442,11 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.sample.script_approval_command": "Run a command that reaches the network",
     "say.sample.script_approval_intro":
       "The migration needs the schema tool and a write outside the workspace.",
+    "say.sample.script_checks_bench": "Benchmarks",
+    "say.sample.script_checks_header": "Checks",
+    "say.sample.script_checks_lint": "Lint",
+    "say.sample.script_checks_tests": "Unit tests",
+    "say.sample.script_checks_text": "Which checks should run before I report back?",
     "say.sample.script_cold_description": "Nothing in the page cache",
     "say.sample.script_cold_label": "Cold start",
     "say.sample.script_limiter_prompt":
@@ -6280,6 +6582,53 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
       "Kraka keeps only about two to three thousand lines of scrollback by default.",
     "say.term.windows_limits":
       "On Windows: output is re-encoded by the console, lines may repeat after a resize, and the current directory is unknown.",
+    "say.threads.archived": "Archived",
+    "say.threads.archived_empty": "No archived conversations",
+    "say.threads.badge.answer": "Input",
+    "say.threads.badge.approval": "Approval",
+    "say.threads.badge.check": "Done",
+    "say.threads.badge.failure": "Failed",
+    "say.threads.badge.plan": "Plan",
+    "say.threads.badge.preparation": "Setting up",
+    "say.threads.badge.quota": "Limited",
+    "say.threads.badge.unknown": "Unknown",
+    "say.threads.badge.wait": "Waiting",
+    "say.threads.badge.work": "Working",
+    "say.threads.card.branch": "Branch",
+    "say.threads.card.project": "Project",
+    "say.threads.clear": "Nothing needs you",
+    "say.threads.clear_working":
+      "{n, plural, one {# conversation is still working. It comes back here when it needs you or finishes.} other {# conversations are still working. They come back here when they need you or finish.}}",
+    "say.threads.partial": "Some environments have not answered, so results may be missing.",
+    "say.threads.reason.busy": "Can't snooze while it is working or waiting for approval",
+    "say.threads.reason.outdated": "This environment needs an update for this action",
+    "say.threads.reason.permission": "Needs permission to send in this conversation",
+    "say.threads.rounds": "{n, plural, one {# turn running} other {# turns running}}",
+    "say.threads.scope_all": "All projects",
+    "say.threads.settled": "Done",
+    "say.threads.settled_at": "Done {time}",
+    "say.threads.snooze_body":
+      "It comes back early for an approval, a new question, a failed run, or a message or answer you send.",
+    "say.threads.snooze_past": "Pick a time in the future",
+    "say.threads.snooze_title": "Snooze until",
+    "say.threads.snoozed": "Snoozed",
+    "say.threads.state.answer": "Waiting for your answer",
+    "say.threads.state.approval": "Waiting for your approval",
+    "say.threads.state.check": "Finished, not yet reviewed",
+    "say.threads.state.failure": "The turn failed",
+    "say.threads.state.plan": "A plan is ready for review",
+    "say.threads.state.preparation": "Preparing",
+    "say.threads.state.quota": "Stopped at a usage limit",
+    "say.threads.state.ready": "Ready",
+    "say.threads.state.unknown": "Its state is unknown; take a look",
+    "say.threads.state.wait": "Waiting on work it will resume from",
+    "say.threads.state.work": "Working",
+    "say.threads.todos": "{n, plural, one {# open request} other {# open requests}}",
+    "say.threads.undone.archive": "Archived",
+    "say.threads.undone.settle": "Marked as done",
+    "say.threads.undone.snooze": "Snoozed",
+    "say.threads.until": "Until {time}",
+    "say.threads.working": "Working",
     "say.tier.capped_by_entry":
       "This device is capped at Restricted (a web device, or connected through a third-party entry point).",
     "say.tier.conv_not_enforced_assurance":
@@ -6299,6 +6648,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.tl.agent_says": "The agent says",
     "say.tl.anomaly":
       "This item breaks rules the Kraka kernel must follow (not a sign of malice by the agent): {rules}",
+    "say.tl.answer_placeholder": "Type your answer",
     "say.tl.arguments": "Arguments",
     "say.tl.attachment": "{name} · {size}",
     "say.tl.batch": "{verb} · {n} calls",
@@ -6326,6 +6676,13 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.tl.cause.subagent_reply": "Sub-agent {name} replied",
     "say.tl.cause.timer": "A timer this conversation set for itself came due. {note}",
     "say.tl.cause.unknown": "A turn started by the system ({kind})",
+    "say.tl.changed_files": "{n, plural, one {# changed file} other {# changed files}}",
+    "say.tl.child.cancelled": "Stopped",
+    "say.tl.child.completed": "Done",
+    "say.tl.child.failed": "Failed",
+    "say.tl.child.queued": "Queued",
+    "say.tl.child.waiting": "Needs approval",
+    "say.tl.child.working": "Working",
     "say.tl.code": "Code",
     "say.tl.compacted_kernel":
       "Earlier history was compacted into a summary ({trigger_text}, about {freed, tokens} tokens freed)",
@@ -6336,10 +6693,39 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.tl.copied": "Copied",
     "say.tl.copy": "Copy",
     "say.tl.delegation_note": "Instructions given when delegating",
+    "say.tl.did.agent": "Delegated",
+    "say.tl.did.command": "Ran",
+    "say.tl.did.edit": "Edited",
+    "say.tl.did.fetch": "Fetched",
+    "say.tl.did.other": "Used",
+    "say.tl.did.plan": "Updated the plan",
+    "say.tl.did.read": "Read",
+    "say.tl.did.search": "Searched",
+    "say.tl.did.web_search": "Searched the web",
+    "say.tl.diff_unavailable": "Changes are unavailable",
+    "say.tl.doing.agent": "Delegating",
+    "say.tl.doing.command": "Running",
+    "say.tl.doing.edit": "Editing",
+    "say.tl.doing.fetch": "Fetching",
+    "say.tl.doing.other": "Using",
+    "say.tl.doing.plan": "Updating the plan",
+    "say.tl.doing.read": "Reading",
+    "say.tl.doing.search": "Searching",
+    "say.tl.doing.web_search": "Searching the web",
+    "say.tl.editing_queued": "Editing in the composer",
     "say.tl.elapsed": "Worked for {time}",
     "say.tl.empty": "Nothing has been said here yet.",
+    "say.tl.empty_response": "No reply text",
+    "say.tl.end.failed": "Failed",
+    "say.tl.end.interrupted": "Interrupted",
+    "say.tl.end.limit": "Usage limit reached",
+    "say.tl.end.lost": "Lost contact with the agent",
+    "say.tl.end.superseded": "Replaced by a newer attempt",
+    "say.tl.end.undelivered": "Not delivered",
     "say.tl.exit_code": "exit {code}",
+    "say.tl.failed_count": "{n} failed",
     "say.tl.fallback_english": "English original",
+    "say.tl.fresh": "New session",
     "say.tl.from_restricted_device": "From a restricted device",
     "say.tl.hook": "Hook {hook_id} ({event}): {effect_text}, {duration_ms, duration}",
     "say.tl.image": "Image",
@@ -6356,12 +6742,22 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.tl.label": "Conversation",
     "say.tl.late": "Arrived after the turn ended",
     "say.tl.link_blocked": "This link cannot be opened: {url}",
+    "say.tl.loading": "Loading…",
     "say.tl.loading_older": "Loading earlier turns…",
     "say.tl.malformed": "Malformed content",
+    "say.tl.mark.cleared": "Context cleared",
+    "say.tl.mark.compact_failed": "Context compaction failed",
+    "say.tl.mark.compacted": "Context compacted",
+    "say.tl.mark.compacting": "Compacting context",
+    "say.tl.mark.forked": "Forked from another conversation",
+    "say.tl.mark.switched": "Switched to {name}",
     "say.tl.milliseconds": "{n} ms",
     "say.tl.minutes_seconds": "{m}m {s}s",
+    "say.tl.more_files": "{n, plural, one {# more file} other {# more files}}",
+    "say.tl.more_work": "{n} more",
     "say.tl.native_subagent":
       "{executor}'s own sub-agent: viewable, but you cannot talk to it or stop it separately",
+    "say.tl.no_output": "No output",
     "say.tl.not_in_context": "No longer in the model's context",
     "say.tl.note_back": "Back to reference {n}",
     "say.tl.note_ref": "Footnote {n}",
@@ -6372,11 +6768,23 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.tl.output": "Output",
     "say.tl.pending_above": "Waiting for you above",
     "say.tl.pending_below": "Waiting for you below",
+    "say.tl.plan_progress": "Tasks {done}/{total}",
     "say.tl.queued": "Queued",
     "say.tl.reasoning_hidden": "Reasoning not provided; {opaque_bytes, bytes} of opaque content",
     "say.tl.redacted": "This content was removed",
     "say.tl.refusal": "The model refused",
+    "say.tl.request.answered": "Answered",
+    "say.tl.request.approved": "Approved",
+    "say.tl.request.command": "Run a command",
+    "say.tl.request.declined": "Declined",
+    "say.tl.request.expired": "No longer needed",
+    "say.tl.request.file": "Change files",
+    "say.tl.request.other": "Use a tool",
+    "say.tl.request.secret": "The agent needs a secret",
+    "say.tl.request.secret_saved": "Saved securely",
     "say.tl.result": "Result",
+    "say.tl.revert_body": "Later turns are removed and this message returns to the composer.",
+    "say.tl.revert_title": "Edit from here?",
     "say.tl.rewind": "Rewound to before this turn ({turns} turns removed)",
     "say.tl.rewind_conflicts":
       "The file rollback has conflicts; resolve them in the rollback panel.",
@@ -6386,23 +6794,51 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.tl.rewound_turns": "{n} rewound turns",
     "say.tl.saving_previous_turn": "Saving the previous turn's files",
     "say.tl.seconds": "{n}s",
+    "say.tl.sending": "Sending",
     "say.tl.show_less": "Show less",
     "say.tl.show_more": "Show all",
     "say.tl.skipped_entries": "{n} records this version does not recognize are not shown.",
     "say.tl.sources": "Sources",
     "say.tl.start": "The conversation starts here.",
+    "say.tl.steer": "Steer",
+    "say.tl.steer_pending": "Steer · waiting to be read",
     "say.tl.steps": "{n, plural, one {# step} other {# steps}}",
     "say.tl.steps_denied": "{n} denied",
     "say.tl.steps_failed": "{n} failed",
     "say.tl.steps_files": "{n, plural, one {# file changed} other {# files changed}}",
     "say.tl.steps_unapproved": "{n} ran without approval",
+    "say.tl.stopped_after": "You stopped after {time}",
+    "say.tl.stopped_plain": "You stopped this response",
+    "say.tl.subagents": "{n, plural, one {# subagent} other {# subagents}}",
+    "say.tl.sum.agent": "{n, plural, one {started # subagent} other {started # subagents}}",
+    "say.tl.sum.command": "{n, plural, one {ran # command} other {ran # commands}}",
+    "say.tl.sum.edit": "{n, plural, one {made # edit} other {made # edits}}",
+    "say.tl.sum.fetch": "{n, plural, one {fetched # page} other {fetched # pages}}",
+    "say.tl.sum.other": "{n, plural, one {used # tool} other {used # tools}}",
+    "say.tl.sum.plan": "updated the plan",
+    "say.tl.sum.read": "{n, plural, one {read # file} other {read # files}}",
+    "say.tl.sum.search": "{n, plural, one {searched # time} other {searched # times}}",
+    "say.tl.sum.thought": "thought",
+    "say.tl.sum.web_search":
+      "{n, plural, one {searched the web # time} other {searched the web # times}}",
     "say.tl.superseded": "Retried; this attempt's content was not used",
     "say.tl.thinking": "Thinking",
     "say.tl.thought": "Thought",
     "say.tl.tokens": "{n} tokens",
+    "say.tl.truncated": "Output truncated",
     "say.tl.turn_actions": "Turn actions",
     "say.tl.unfinished": "Unfinished",
     "say.tl.unreadable": "Some content is no longer readable",
+    "say.tl.unresponsive": "The agent is not responding to stop",
+    "say.tl.waiting.agents":
+      "{n, plural, one {Waiting on # subagent} other {Waiting on # subagents}}",
+    "say.tl.waiting.approval": "Waiting for your approval",
+    "say.tl.waiting.question": "Waiting for your answer",
+    "say.tl.waiting.secret": "Waiting for a secret",
+    "say.tl.worked": "Worked for {time}",
+    "say.tl.worked_plain": "Worked",
+    "say.tl.working": "Working",
+    "say.tl.working_for": "Working for {time}",
     "say.tl.wrap": "Wrap lines",
     "say.tool.assurance_derived":
       "Inferred from the agent's declared sandbox; Kraka saw no evidence for this run.",
@@ -6571,6 +7007,16 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.agent.open": "打开子对话",
     "act.agent.stop": "叫停它",
     "act.agent.stop_tree": "全部停下",
+    "act.ask.approve_plan": "批准计划",
+    "act.ask.collapse": "收起",
+    "act.ask.dismiss": "知道了",
+    "act.ask.done": "完成",
+    "act.ask.expand": "展开",
+    "act.ask.next": "下一个",
+    "act.ask.next_question": "下一题",
+    "act.ask.previous": "上一个",
+    "act.ask.remind": "到时再提醒",
+    "act.ask.revise_plan": "继续修改",
     "act.cmd.appearance.mode": "切换浅色与深色",
     "act.cmd.conversation.archive": "归档或取消归档对话",
     "act.cmd.conversation.attention": "下一个等你处理的对话",
@@ -6581,6 +7027,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.cmd.conversation.next": "下一个对话",
     "act.cmd.conversation.pin": "置顶或取消置顶对话",
     "act.cmd.conversation.previous": "上一个对话",
+    "act.cmd.conversation.settle": "完成或重新打开对话",
     "act.cmd.focus.next": "下一个区域",
     "act.cmd.focus.previous": "上一个区域",
     "act.cmd.keys.open": "键盘快捷键",
@@ -6604,7 +7051,9 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.common.details": "细节",
     "act.common.keep": "不用了",
     "act.common.retry": "再试一次",
+    "act.common.undo": "撤销",
     "act.composer.attach": "添加图片或文件",
+    "act.composer.clear": "清空上下文",
     "act.composer.detach": "移除 {name}",
     "act.composer.model": "切换模型",
     "act.composer.release": "放行",
@@ -6663,7 +7112,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.list.new_scratch": "新建不挂项目的对话",
     "act.list.notices": "通知",
     "act.list.older": "更早的对话",
-    "act.list.options": "列表选项",
     "act.list.pin": "置顶",
     "act.list.project.add": "添加项目…",
     "act.list.project.add_confirm": "添加",
@@ -6788,8 +7236,43 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.tabs.close_after": "关闭右侧标签页",
     "act.tabs.close_others": "关闭其他标签页",
     "act.tabs.open": "在新标签页中打开",
+    "act.threads.copy_link": "复制链接",
+    "act.threads.earlier": "更早的",
+    "act.threads.many": "{action}（{n}）",
+    "act.threads.move_down": "下移",
+    "act.threads.move_up": "上移",
+    "act.threads.scope": "按项目筛选",
+    "act.threads.settle": "完成",
+    "act.threads.show_archived": "已归档的对话",
+    "act.threads.snooze": "稍后处理",
+    "act.threads.snooze_custom": "自定义…",
+    "act.threads.snooze_hour": "1 小时后",
+    "act.threads.snooze_hours": "3 小时后",
+    "act.threads.snooze_tomorrow": "明天 9:00",
+    "act.threads.snooze_week": "下周一 9:00",
+    "act.threads.unsettle": "重新打开",
+    "act.threads.wake": "立即唤醒",
+    "act.tl.approve": "批准",
+    "act.tl.approve_persistent": "始终允许",
+    "act.tl.approve_project": "在这个项目里都允许",
+    "act.tl.approve_session": "本次会话都允许",
+    "act.tl.copy_message": "复制消息",
+    "act.tl.decline": "拒绝",
+    "act.tl.edit_from_here": "从这里编辑",
+    "act.tl.edit_queued": "编辑",
+    "act.tl.force_stop": "强制停止",
+    "act.tl.hide_changes": "收起改动",
     "act.tl.inspect_step": "查看模型当时看到了什么",
     "act.tl.latest": "回到最新",
+    "act.tl.more_choices": "更多选项",
+    "act.tl.open_thread": "打开对话",
+    "act.tl.remove_queued": "移除",
+    "act.tl.revert_files": "连同文件一起回退",
+    "act.tl.revert_keep": "保留文件改动",
+    "act.tl.save_secret": "安全保存",
+    "act.tl.send_now": "立即发送",
+    "act.tl.submit": "提交",
+    "act.tl.view_changes": "查看改动",
     "act.tool.earlier_calls": "更早的调用",
     "act.tool.load_input": "显示完整的参数",
     "act.tool.open_script": "打开脚本",
@@ -7980,6 +8463,8 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "local.client.tls_mismatch": "这个地址出示的证书与记下的不同，连接已暂停。核实之后才接受它。",
     "local.client.too_many_subscriptions": "同时打开的对话与面板太多了，先关掉几个。",
     "local.generic": "出了问题（{name}）。",
+    "local.threads.conflict": "这个对话在另一台设备上有了变化，请重试。",
+    "local.threads.invalid": "这项变更已不适用于这个对话。",
     "local.web.a2hs_ios": '点底部的分享按钮，选"添加到主屏幕"，然后从主屏幕打开 Kraka。',
     "local.web.already_paired": "这个浏览器已经是这个 Kraka 的一台设备（{name}）。",
     "local.web.camera_unavailable": "没有可用的摄像头，可以粘贴链接或输入配对码。",
@@ -8251,6 +8736,16 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.appr.via_grant": "由已有的授权代答",
     "say.appr.via_policy": "由策略代答",
     "say.appr.waits_forever": "一直等，直到有人回答",
+    "say.ask.approval": "需要批准",
+    "say.ask.label": "等你处理",
+    "say.ask.limit": "已到用量上限",
+    "say.ask.page": "{n}/{total}",
+    "say.ask.plan": "计划待确认",
+    "say.ask.question": "提问",
+    "say.ask.resets": "{time} 重置",
+    "say.ask.review": "已完成，待查看",
+    "say.ask.review_plain": "没有改动文件",
+    "say.ask.secret": "需要密钥",
     "say.clock.auto": "自动",
     "say.clock.example": "时间显示为 {time}。",
     "say.clock.h12": "12 小时制",
@@ -8258,6 +8753,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.clock.title": "时间格式",
     "say.composer.binding": "执行者与模型",
     "say.composer.commands": "命令",
+    "say.composer.compact_hint": "要保留的内容",
     "say.composer.effort": "思考强度",
     "say.composer.effort_default": "缺省",
     "say.composer.effort_level.high": "高",
@@ -8566,7 +9062,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.handoff.tier_auto": "自动选了{tier_text}",
     "say.handoff.updated_summary": "对话刚有更新，请看一下最新的摘要，再决定是否切换。",
     "say.home.conversation": "这个版本还不显示对话的内容。",
-    "say.home.navigation_hint": "对话会按项目列在这里。",
+    "say.home.navigation_hint": "需要你处理的对话会出现在这里。",
     "say.home.nothing": "没有对话",
     "say.home.title": "对话",
     "say.hook.not_boundary":
@@ -8660,7 +9156,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.list.mark.queued": "{n} 条输入在排队",
     "say.list.mark.timers": "{n} 个定时在等",
     "say.list.no_match": "没有匹配的对话",
-    "say.list.notices_none": "没有通知",
     "say.list.phrase_pair": "{first}，{next}",
     "say.list.pinned": "置顶",
     "say.list.project_in_use": "项目里还有对话",
@@ -8670,7 +9165,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.list.rename_project": "项目的名字",
     "say.list.rename_title": "对话的标题",
     "say.list.running": "正在运转",
-    "say.list.search": "搜索",
     "say.list.search_label": "搜索对话",
     "say.list.signal.asks": "有对话在等你",
     "say.list.signal.busy": "有对话在进行",
@@ -9190,20 +9684,35 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.review.draft_local": "评审意见的草稿只存在这台设备上。",
     "say.sample.add_rate_limiting_to_the_gateway": "给网关加限流",
     "say.sample.bump_dependencies": "升级依赖",
+    "say.sample.child_approval": "运行鉴权测试套件",
+    "say.sample.child_review": "检查鉴权中间件里的时间差异",
+    "say.sample.child_tests": "给令牌比较补测试",
     "say.sample.convert_these_pngs_to_webp": "把这些 PNG 转成 WebP",
     "say.sample.design_the_conversation_sidebar": "设计对话侧栏",
     "say.sample.draft_the_release_notes": "起草发布说明",
     "say.sample.explain_the_retry_budget": "解释重试预算",
+    "say.sample.failure_overloaded": "服务商过载了。",
     "say.sample.fix_reconnect_after_sleep": "修复睡眠后的重连",
     "say.sample.migrate_the_settings_store": "迁移设置的存储",
     "say.sample.onboarding_walkthrough": "入门讲解",
     "say.sample.outline_the_migration_guide": "列迁移指南的提纲",
+    "say.sample.plan_body":
+      "## 计划\n\n1. 一起升级 `tokio` 和 `hyper`，它们按同一节奏发版。\n2. 跑完整测试，修掉挂的地方。\n3. 更新锁文件，并在变更日志里记一笔。\n\n第 2 步通过之前，不动 `Cargo.toml` 和 `Cargo.lock` 以外的文件。",
+    "say.sample.plan_change": "让退避计算饱和",
+    "say.sample.plan_read": "读重连路径",
+    "say.sample.plan_title": "分三步升级依赖",
+    "say.sample.plan_verify": "跑重连测试",
     "say.sample.port_the_scheduler_tests": "移植调度器的测试",
     "say.sample.refactor_the_row_projection": "重构行的投影",
     "say.sample.regex_for_log_timestamps": "匹配日志时间戳的正则",
     "say.sample.review_the_auth_middleware": "评审鉴权中间件",
     "say.sample.script_approval_command": "运行一条要访问网络的命令",
     "say.sample.script_approval_intro": "迁移要用到 schema 工具，还要写工作区之外的一个位置。",
+    "say.sample.script_checks_bench": "基准测试",
+    "say.sample.script_checks_header": "检查",
+    "say.sample.script_checks_lint": "代码检查",
+    "say.sample.script_checks_tests": "单元测试",
+    "say.sample.script_checks_text": "汇报之前要跑哪些检查？",
     "say.sample.script_cold_description": "页缓存里什么都没有",
     "say.sample.script_cold_label": "冷启动",
     "say.sample.script_limiter_prompt":
@@ -9314,6 +9823,51 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.term.scrollback": "Kraka 一侧缺省只保留两三千行回滚。",
     "say.term.windows_limits":
       "Windows 上：输出经控制台重新编码，改尺寸之后可能出现重复的行，也取不到当前目录。",
+    "say.threads.archived": "已归档",
+    "say.threads.archived_empty": "没有已归档的对话",
+    "say.threads.badge.answer": "待回答",
+    "say.threads.badge.approval": "待审批",
+    "say.threads.badge.check": "完成",
+    "say.threads.badge.failure": "失败",
+    "say.threads.badge.plan": "计划",
+    "say.threads.badge.preparation": "准备中",
+    "say.threads.badge.quota": "受限",
+    "say.threads.badge.unknown": "状态不明",
+    "say.threads.badge.wait": "等待中",
+    "say.threads.badge.work": "工作中",
+    "say.threads.card.branch": "分支",
+    "say.threads.card.project": "项目",
+    "say.threads.clear": "没有等你处理的",
+    "say.threads.clear_working": "还有 {n} 个在工作，需要你或做完时会回到这里。",
+    "say.threads.partial": "还有环境没有答复，结果可能不全。",
+    "say.threads.reason.busy": "工作中或等待审批时不能稍后处理",
+    "say.threads.reason.outdated": "这个环境需要更新才能做这项操作",
+    "say.threads.reason.permission": "需要在这个对话里发送的权限",
+    "say.threads.rounds": "{n} 轮进行中",
+    "say.threads.scope_all": "全部项目",
+    "say.threads.settled": "已完成",
+    "say.threads.settled_at": "{time} 完成",
+    "say.threads.snooze_body": "遇到审批、新问题、运行失败，或你发消息、作答时，会提前回来。",
+    "say.threads.snooze_past": "请选一个将来的时间",
+    "say.threads.snooze_title": "稍后处理到",
+    "say.threads.snoozed": "稍后处理",
+    "say.threads.state.answer": "等你回答",
+    "say.threads.state.approval": "等你审批",
+    "say.threads.state.check": "已完成，等你查看",
+    "say.threads.state.failure": "这一轮失败了",
+    "say.threads.state.plan": "计划已就绪，等你查看",
+    "say.threads.state.preparation": "准备中",
+    "say.threads.state.quota": "到达用量上限而停下",
+    "say.threads.state.ready": "就绪",
+    "say.threads.state.unknown": "状态不明，需要查看",
+    "say.threads.state.wait": "在等它之后会接着做的工作",
+    "say.threads.state.work": "工作中",
+    "say.threads.todos": "{n} 个待处理的请求",
+    "say.threads.undone.archive": "已归档",
+    "say.threads.undone.settle": "已完成",
+    "say.threads.undone.snooze": "已稍后处理",
+    "say.threads.until": "{time} 唤醒",
+    "say.threads.working": "工作中",
     "say.tier.capped_by_entry": "这台设备最高只能是受限（网页设备，或经第三方入口连接）。",
     "say.tier.conv_not_enforced_assurance":
       "这个对话的执行者没有可强制的沙箱，受限设备不能驱动它。",
@@ -9329,6 +9883,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.time.now": "刚刚",
     "say.tl.agent_says": "该 agent 的说法",
     "say.tl.anomaly": "这一项不合自建内核必须守的规则（不表示该 agent 有恶意）：{rules}",
+    "say.tl.answer_placeholder": "输入你的回答",
     "say.tl.arguments": "参数",
     "say.tl.attachment": "{name} · {size}",
     "say.tl.batch": "{verb} · {n} 次调用",
@@ -9356,6 +9911,13 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.tl.cause.subagent_reply": "子代理 {name} 回话了",
     "say.tl.cause.timer": "这个对话自己设的定时到点了。{note}",
     "say.tl.cause.unknown": "系统开的一轮（{kind}）",
+    "say.tl.changed_files": "改了 {n} 个文件",
+    "say.tl.child.cancelled": "已停止",
+    "say.tl.child.completed": "已完成",
+    "say.tl.child.failed": "失败",
+    "say.tl.child.queued": "排队中",
+    "say.tl.child.waiting": "等你批准",
+    "say.tl.child.working": "工作中",
     "say.tl.code": "代码",
     "say.tl.compacted_kernel":
       "较早的历史已压缩成摘要（{trigger_text}，腾出约 {freed, tokens} token）",
@@ -9365,10 +9927,39 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.tl.copied": "已复制",
     "say.tl.copy": "复制",
     "say.tl.delegation_note": "委派时给它的说明",
+    "say.tl.did.agent": "派出子任务",
+    "say.tl.did.command": "运行",
+    "say.tl.did.edit": "编辑",
+    "say.tl.did.fetch": "获取",
+    "say.tl.did.other": "使用",
+    "say.tl.did.plan": "更新计划",
+    "say.tl.did.read": "读取",
+    "say.tl.did.search": "搜索",
+    "say.tl.did.web_search": "搜索网页",
+    "say.tl.diff_unavailable": "无法取得改动",
+    "say.tl.doing.agent": "正在派出子任务",
+    "say.tl.doing.command": "正在运行",
+    "say.tl.doing.edit": "正在编辑",
+    "say.tl.doing.fetch": "正在获取",
+    "say.tl.doing.other": "正在使用",
+    "say.tl.doing.plan": "正在更新计划",
+    "say.tl.doing.read": "正在读取",
+    "say.tl.doing.search": "正在搜索",
+    "say.tl.doing.web_search": "正在搜索网页",
+    "say.tl.editing_queued": "正在输入框里编辑",
     "say.tl.elapsed": "用时 {time}",
     "say.tl.empty": "这里还没有内容。",
+    "say.tl.empty_response": "没有回复内容",
+    "say.tl.end.failed": "失败了",
+    "say.tl.end.interrupted": "被中断了",
+    "say.tl.end.limit": "已到用量上限",
+    "say.tl.end.lost": "与代理失去了联系",
+    "say.tl.end.superseded": "已被新的尝试取代",
+    "say.tl.end.undelivered": "没有送达",
     "say.tl.exit_code": "退出码 {code}",
+    "say.tl.failed_count": "{n} 个失败",
     "say.tl.fallback_english": "英文原文",
+    "say.tl.fresh": "新会话",
     "say.tl.from_restricted_device": "来自受限设备",
     "say.tl.hook": "钩子 {hook_id}（{event}）：{effect_text}，{duration_ms, duration}",
     "say.tl.image": "图片",
@@ -9382,11 +9973,21 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.tl.label": "对话",
     "say.tl.late": "这一轮结束之后才到",
     "say.tl.link_blocked": "这个链接打不开：{url}",
+    "say.tl.loading": "正在加载…",
     "say.tl.loading_older": "正在加载更早的轮次…",
     "say.tl.malformed": "内容格式不对",
+    "say.tl.mark.cleared": "已清空上下文",
+    "say.tl.mark.compact_failed": "压缩上下文失败",
+    "say.tl.mark.compacted": "已压缩上下文",
+    "say.tl.mark.compacting": "正在压缩上下文",
+    "say.tl.mark.forked": "从另一个对话分叉而来",
+    "say.tl.mark.switched": "已切换到 {name}",
     "say.tl.milliseconds": "{n} 毫秒",
     "say.tl.minutes_seconds": "{m} 分 {s} 秒",
+    "say.tl.more_files": "还有 {n} 个文件",
+    "say.tl.more_work": "另外 {n} 项",
     "say.tl.native_subagent": "{executor} 自己的子代理：能看，不能进去说话，也不能单独停下",
+    "say.tl.no_output": "没有输出",
     "say.tl.not_in_context": "已不在模型的上下文里",
     "say.tl.note_back": "回到第 {n} 处引用",
     "say.tl.note_ref": "脚注 {n}",
@@ -9397,11 +9998,23 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.tl.output": "输出",
     "say.tl.pending_above": "上面有等你处理的事",
     "say.tl.pending_below": "下面有等你处理的事",
+    "say.tl.plan_progress": "任务 {done}/{total}",
     "say.tl.queued": "排队中",
     "say.tl.reasoning_hidden": "推理未提供，有 {opaque_bytes, bytes} 的不透明内容",
     "say.tl.redacted": "此内容已删除",
     "say.tl.refusal": "模型拒绝了",
+    "say.tl.request.answered": "已回答",
+    "say.tl.request.approved": "已批准",
+    "say.tl.request.command": "运行命令",
+    "say.tl.request.declined": "已拒绝",
+    "say.tl.request.expired": "已不需要",
+    "say.tl.request.file": "修改文件",
+    "say.tl.request.other": "使用工具",
+    "say.tl.request.secret": "代理需要一个密钥",
+    "say.tl.request.secret_saved": "已安全保存",
     "say.tl.result": "结果",
+    "say.tl.revert_body": "之后的轮次会被移除，这条消息回到输入框。",
+    "say.tl.revert_title": "从这里编辑？",
     "say.tl.rewind": "回退到这一轮之前（撤下 {turns} 轮）",
     "say.tl.rewind_conflicts": "文件回退有冲突，请到回退面板处理。",
     "say.tl.rewind_native_failed":
@@ -9410,23 +10023,49 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.tl.rewound_turns": "已回退的 {n} 轮",
     "say.tl.saving_previous_turn": "正在保存上一轮的文件",
     "say.tl.seconds": "{n} 秒",
+    "say.tl.sending": "发送中",
     "say.tl.show_less": "收起",
     "say.tl.show_more": "展开全文",
     "say.tl.skipped_entries": "有 {n} 条本版本认不出的记录没有显示。",
     "say.tl.sources": "来源",
     "say.tl.start": "对话从这里开始。",
+    "say.tl.steer": "引导",
+    "say.tl.steer_pending": "引导 · 等待读取",
     "say.tl.steps": "{n} 个步骤",
     "say.tl.steps_denied": "{n} 个被拒绝",
     "say.tl.steps_failed": "{n} 个失败",
     "say.tl.steps_files": "改动 {n} 个文件",
     "say.tl.steps_unapproved": "{n} 个未经批准就运行",
+    "say.tl.stopped_after": "你在 {time} 后停止了",
+    "say.tl.stopped_plain": "你停止了这次回复",
+    "say.tl.subagents": "{n} 个子代理",
+    "say.tl.sum.agent": "派出 {n} 个子代理",
+    "say.tl.sum.command": "运行 {n} 条命令",
+    "say.tl.sum.edit": "改动 {n} 处",
+    "say.tl.sum.fetch": "获取 {n} 个网页",
+    "say.tl.sum.other": "使用 {n} 个工具",
+    "say.tl.sum.plan": "更新计划",
+    "say.tl.sum.read": "读取 {n} 个文件",
+    "say.tl.sum.search": "搜索 {n} 次",
+    "say.tl.sum.thought": "思考",
+    "say.tl.sum.web_search": "搜索网页 {n} 次",
     "say.tl.superseded": "已重试，这一次的内容没有被采用",
     "say.tl.thinking": "正在思考",
     "say.tl.thought": "思考",
     "say.tl.tokens": "{n} 个 token",
+    "say.tl.truncated": "输出已截断",
     "say.tl.turn_actions": "这一轮的操作",
     "say.tl.unfinished": "未完成",
     "say.tl.unreadable": "部分内容读不到了",
+    "say.tl.unresponsive": "代理没有响应停止",
+    "say.tl.waiting.agents": "在等 {n} 个子代理",
+    "say.tl.waiting.approval": "在等你批准",
+    "say.tl.waiting.question": "在等你回答",
+    "say.tl.waiting.secret": "在等你提供密钥",
+    "say.tl.worked": "工作了 {time}",
+    "say.tl.worked_plain": "已完成工作",
+    "say.tl.working": "工作中",
+    "say.tl.working_for": "已工作 {time}",
     "say.tl.wrap": "自动换行",
     "say.tool.assurance_derived": "按该 agent 声明的沙箱推断，Kraka 没有看到这一次执行的证据。",
     "say.tool.authz_approval": "你批准的",

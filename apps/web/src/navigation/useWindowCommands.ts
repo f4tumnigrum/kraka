@@ -137,6 +137,7 @@ export function useWindowCommands({
       case "conversation.jump.9":
       case "conversation.pin":
       case "conversation.archive":
+      case "conversation.settle":
         hub.run(id);
         return;
     }

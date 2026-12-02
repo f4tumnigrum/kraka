@@ -1,4 +1,8 @@
-import type { Bulk } from "./derive";
+export interface Bulk {
+  readonly chars: number;
+  readonly breaks: number;
+  readonly rows: number;
+}
 
 export type FollowMode = "pinned" | "free";
 

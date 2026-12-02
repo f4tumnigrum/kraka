@@ -5,6 +5,8 @@ import { ContextOperationChangeSchema } from "../context-operations";
 import { ToolActivityDetailFrameSchema } from "../tool-activity";
 import {
   ExecutorSessionObservationSchema,
+  PlanHistoryItemSchema,
+  ReasoningHistoryItemSchema,
   ToolActivityHistoryItemSchema,
   TimelineItemSchema,
 } from "../timeline";
@@ -30,11 +32,14 @@ import { ScheduledTasksChangedSchema } from "../scheduled-tasks";
 import { ListValueChangeSchema } from "./list-wire";
 import { AttentionFactsSchema } from "../attention";
 import {
+  AttemptIdSchema,
   ConnectionChallengeIdSchema,
   ConnectionIdSchema,
   ContentTransferIdSchema,
   HistoryAnchorIdSchema,
+  NativeItemIdSchema,
   ObjectVersionSchema,
+  RoundIdSchema,
   SubscriptionIdSchema,
   SyncCursorSchema,
   SyncPassIdSchema,
@@ -263,6 +268,8 @@ export const ObjectChangeSchema = v.union([
     observation: ExecutorSessionObservationSchema,
   }),
   v.strictObject({ kind: v.literal("tool.activity"), item: ToolActivityHistoryItemSchema }),
+  v.strictObject({ kind: v.literal("timeline.reasoning"), item: ReasoningHistoryItemSchema }),
+  v.strictObject({ kind: v.literal("timeline.plan"), item: PlanHistoryItemSchema }),
   v.strictObject({ kind: v.literal("child.resultTransfer"), transfer: ChildResultTransferSchema }),
   v.strictObject({ kind: v.literal("app.noteRead"), observation: AppNoteReadSchema }),
   v.strictObject({ kind: v.literal("thread.summary"), summary: ThreadSummarySchema }),
@@ -308,7 +315,7 @@ const listPage = v.strictObject({
   ...fullPage.entries,
   through: v.strictObject({
     ...SyncCursorSchema.entries,
-    shapeVersion: v.literal(2),
+    shapeVersion: v.picklist([2, 3]),
     scope: SyncCursorSchema.entries.scope.options[0],
   }),
   changes: v.array(v.union([ListValueChangeSchema, ObjectChangeSchema])),
@@ -365,6 +372,20 @@ export const ContentChunkHeaderSchema = v.pipe(
 );
 export type ContentChunkHeader = v.InferOutput<typeof ContentChunkHeaderSchema>;
 
+export const RoundLiveFrameSchema = v.strictObject({
+  kind: v.literal("round.live"),
+  subscriptionId: SubscriptionIdSchema,
+  threadId: ThreadIdSchema,
+  roundId: RoundIdSchema,
+  attemptId: AttemptIdSchema,
+  itemId: NativeItemIdSchema,
+  role: v.picklist(["assistant", "reasoning"]),
+  offset: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
+  text: v.string(),
+  final: v.boolean(),
+});
+export type RoundLiveFrame = v.InferOutput<typeof RoundLiveFrameSchema>;
+
 const positiveFrameLength = v.pipe(
   v.number(),
   v.safeInteger(),
@@ -383,6 +404,7 @@ export const DataMessageSchema = v.union([
   SubscriptionPageSchema,
   HistoryPageSchema,
   ToolActivityDetailFrameSchema,
+  RoundLiveFrameSchema,
   ContentChunkHeaderSchema,
 ]);
 export type DataMessage = v.InferOutput<typeof DataMessageSchema>;
@@ -464,6 +486,7 @@ export const TransportSchema = {
   ObjectChange: ObjectChangeSchema,
   SubscriptionPage: SubscriptionPageSchema,
   HistoryPage: HistoryPageSchema,
+  RoundLiveFrame: RoundLiveFrameSchema,
   ContentChunkHeader: ContentChunkHeaderSchema,
   DataMessage: DataMessageSchema,
   FlowWindow: FlowWindowSchema,

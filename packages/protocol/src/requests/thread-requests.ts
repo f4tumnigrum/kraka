@@ -113,6 +113,7 @@ export const threadMethods = {
     "thread.send",
     "thread",
     v.strictObject({ ...parent, baseVersion: ObjectVersionSchema, change: ThreadChangeSchema }),
+    ["thread.view"],
   ),
   previewSession: defineRequestMethod(
     "thread.previewSession",
@@ -144,6 +145,7 @@ export const threadMethods = {
     "thread.send",
     "thread",
     v.strictObject({ sourceThreadId: ThreadIdSchema, sourceRoundId: RoundIdSchema }),
+    ["thread.view"],
   ),
   readRelationships: defineRequestMethod(
     "thread.readRelationships",

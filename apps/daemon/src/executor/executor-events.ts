@@ -2,6 +2,7 @@ import {
   matchesAdapterEvent,
   readRound,
   recordAdapterActivity,
+  recordPlan,
   recordSteerRead,
   recordUsageEvent,
   type AdapterEventEnvelope,
@@ -136,20 +137,34 @@ const toolActivity: EventHandler<"toolActivity"> = (dispatch, p, event) => {
 
 const planChanged: EventHandler<"planChanged"> = (dispatch, p) => {
   const { roundId, attemptId } = dispatch.ids;
+  const threadId = dispatch.round.threadId;
   dispatch.store.services.search.commitPlan({
-    threadId: dispatch.round.threadId,
+    threadId,
     planId: attemptId,
     roundId,
     items: p.items,
   });
+  recordPlan(dispatch.store, { threadId, roundId, attemptId, steps: p.items });
 };
 
-const contentDelta: EventHandler<"contentDelta"> = (dispatch, p) => {
+const contentDelta: EventHandler<"contentDelta"> = (dispatch, p, event) => {
   const { childSession, selection, content, emit, ids } = dispatch;
-  if (
-    p.role === "assistant" &&
-    (childSession || selection.traits.storedText === "streamed" || p.finalText !== null)
-  )
+  dispatch.liveContent?.publish({
+    threadId: dispatch.round.threadId,
+    ...ids,
+    itemId: p.itemId,
+    role: p.role,
+    text: p.text,
+    finalText: p.finalText,
+  });
+  if (p.role === "reasoning") {
+    dispatch.reasoning(p.itemId, p.text, p.finalText, {
+      eventId: event.eventId,
+      root: dispatch.root,
+    });
+    return;
+  }
+  if (childSession || selection.traits.storedText === "streamed" || p.finalText !== null)
     content(p.itemId, p.text, p.finalText);
   emit({
     kind: p.finalText === null ? "assistant.delta" : "assistant.final",

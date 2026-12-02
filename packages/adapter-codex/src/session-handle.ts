@@ -17,7 +17,7 @@ import type {
   SessionSetup,
 } from "@kraka/environment";
 import { quotaWindows } from "./account-usage";
-import { Callbacks, serverRequest } from "./requests";
+import { approvalWithItem, Callbacks, serverRequest } from "./requests";
 import type { AdapterEventPayload } from "@kraka/environment";
 import { OwnedChild, type ChildBinding } from "@kraka/environment";
 import { CodexConnection } from "./stdio";
@@ -46,6 +46,10 @@ export class CodexSessionHandle {
   private wake = Promise.withResolvers<void>();
   private early: Frame[] = [];
   readonly callbacks = new Callbacks();
+  private readonly approvable = new Map<
+    string,
+    { command?: string; cwd?: string; paths?: readonly string[] }
+  >();
   state: CodexTurnState | null = null;
   readonly compactions = new Map<DeliveryId, { watch: CompactionWatch; reported: Compact }>();
   policyState: CodexPolicyState;
@@ -145,6 +149,16 @@ export class CodexSessionHandle {
     const result = translateCodexFrame(frame, this.state, observedAt);
     this.state = result.state;
     const events: AdapterEventPayload[] = result.events;
+    if (frame.method === "item/started" && frame.threadId === this.nativeSessionId) {
+      const { item } = frame;
+      if (item.type === "commandExecution")
+        this.approvable.set(item.id, {
+          command: item.command,
+          ...(item.cwd ? { cwd: item.cwd } : {}),
+        });
+      if (item.type === "fileChange")
+        this.approvable.set(item.id, { paths: item.changes.map((change) => change.path) });
+    }
     if (
       frame.method === "callback" &&
       !this.state.ended &&
@@ -157,7 +171,7 @@ export class CodexSessionHandle {
         kind: "requestOpened",
         attemptId: this.attemptId,
         requestId: frame.requestId,
-        ...frame.opened,
+        ...approvalWithItem(frame.opened, this.approvable.get(frame.itemId)),
         ...(frame.opened.recovery === "messageFallback" ? { nativeNode: frame.itemId } : {}),
       });
     }
@@ -165,7 +179,10 @@ export class CodexSessionHandle {
       this.callbacks.close(frame.requestId);
       events.push({ kind: "requestClosed", attemptId: this.attemptId, requestId: frame.requestId });
     }
-    if (this.state.ended) this.callbacks.clear();
+    if (this.state.ended) {
+      this.callbacks.clear();
+      this.approvable.clear();
+    }
     this.publish(ordinal, events);
     if (result.lookup) void this.lookup(this.state.root).catch(() => {});
   }

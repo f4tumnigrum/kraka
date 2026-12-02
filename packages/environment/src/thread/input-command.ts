@@ -158,6 +158,7 @@ export function applyInputCommand({
             ? { kind: "executor", id: actor.executor.executorInstanceId }
             : { kind: "person", id: actor.id },
           ...content,
+          createdAt: Date.now(),
           version: "1",
         });
         const claim = transaction.services.attachments.prepareClaim(

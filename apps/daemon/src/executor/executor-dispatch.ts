@@ -20,7 +20,9 @@ import type {
   RoundReport,
   ThreadSessionBinding,
   turnContent,
+  turnReasoning,
 } from "@kraka/environment";
+import type { LiveContent } from "../connection/live-content";
 import type { AccountQuota } from "./account-quota";
 import type { ActiveSteers } from "./durable-replay";
 import type { ExecutorSelection } from "./executor-instances";
@@ -40,6 +42,7 @@ export type DispatchWriter = {
   readonly quota: AccountQuota | undefined;
   readonly usageCommitted: ((thread: ThreadId, round: RoundId) => void) | undefined;
   readonly toolHost: ExecutorToolHost | undefined;
+  readonly liveContent?: LiveContent | undefined;
 };
 
 export type DispatchRequest = DispatchWriter & {
@@ -76,6 +79,7 @@ export type Dispatch = {
   readonly ids: { readonly roundId: RoundId; readonly attemptId: AttemptId };
   readonly ticket: { readonly attemptId: AttemptId; readonly deliveryId: DeliveryId };
   readonly content: ReturnType<typeof turnContent>;
+  readonly reasoning: ReturnType<typeof turnReasoning>;
   readonly todos: ReturnType<ExecutorSession["todos"]>;
   readonly childSession: ReturnType<EnvironmentStore["services"]["childTransfers"]["byRound"]>;
   readonly live: Live;
@@ -86,6 +90,7 @@ export type Dispatch = {
   readonly report: (event: RoundReport) => void;
   readonly fail: (reason: string, message: string | null, resetAt?: number | null) => void;
   readonly usageCommitted: ((thread: ThreadId, round: RoundId) => void) | undefined;
+  readonly liveContent: LiveContent | undefined;
 
   root: NativeRootTurnId | null;
 };

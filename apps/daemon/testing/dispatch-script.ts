@@ -235,6 +235,7 @@ type DispatchOptions = Partial<
     | "quota"
     | "usageCommitted"
     | "toolHost"
+    | "liveContent"
     | "resumed"
   >
 >;
@@ -359,6 +360,7 @@ export async function dispatchSite(
       quota: options.quota,
       usageCommitted: options.usageCommitted,
       toolHost: options.toolHost,
+      liveContent: options.liveContent,
       resumed: options.resumed,
     });
     return emitted;

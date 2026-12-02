@@ -80,6 +80,53 @@ test("invalid native end holds the matching terminal for history and preserves i
     }
   }
 }, 30000);
+test("command and agent items name their native tool and its category", () => {
+  const command = {
+    type: "commandExecution",
+    id: "cmd",
+    command: "bun test",
+    cwd: "/work",
+    aggregatedOutput: null,
+    exitCode: null,
+  };
+  const started = run("item/started", { ...target, item: command });
+  expect(started.events).toMatchObject([
+    {
+      kind: "toolActivity",
+      attemptId: started.state.attemptId,
+      callId: "cmd",
+      relationship: { kind: "root", nativeRootTurnId: root },
+      tool: { name: "commandExecution", hint: "command" },
+      phase: "started",
+      input: { command: "bun test", cwd: "/work" },
+      output: null,
+    },
+  ]);
+  const progress = run(
+    "item/commandExecution/outputDelta",
+    { ...target, itemId: "cmd", delta: "ok" },
+    started.state,
+  );
+  expect(progress.events).toMatchObject([
+    { phase: "progress", tool: { name: "commandExecution", hint: "command" } },
+  ]);
+  const ended = run(
+    "item/completed",
+    { ...target, item: { ...command, aggregatedOutput: "ok", exitCode: 0 } },
+    started.state,
+  );
+  expect(ended.events).toMatchObject([
+    { phase: "ended", tool: { name: "commandExecution", hint: "command" } },
+  ]);
+  const agent = { type: "collabAgentToolCall", id: "spawn", tool: "spawnAgent" };
+  expect(run("item/started", { ...target, item: agent }).events).toMatchObject([
+    { kind: "toolActivity", callId: "spawn", tool: { name: "spawnAgent", hint: "agent" } },
+  ]);
+  const activity = { type: "subAgentActivity", id: "sub", agentThreadId: "child" };
+  expect(run("item/started", { ...target, item: activity }).events).toMatchObject([
+    { kind: "toolActivity", callId: "sub", tool: { name: "subAgentActivity", hint: "agent" } },
+  ]);
+}, 30000);
 test("stdio handles split UTF-8 and multiple complete lines and rejects incomplete EOF", async () => {
   const bytes = new TextEncoder().encode("一\n2\n3\n");
   const stream = (parts: Uint8Array[]) =>

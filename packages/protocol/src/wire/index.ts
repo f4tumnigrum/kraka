@@ -24,7 +24,15 @@ export type { PullFrame, Utf8, WireMessage } from "./stream-codec";
 export { FlowSender, applyWindow, nextFrame } from "./stream-flow";
 export type { SendStream } from "./stream-flow";
 export { FlowReceiver } from "./stream-receiver";
-export { comparePositions, keyString, rowKey, sameHead, sameRange, sameScope } from "./sync";
+export {
+  comparePositions,
+  keyString,
+  objectChangeForProtocol,
+  rowKey,
+  sameHead,
+  sameRange,
+  sameScope,
+} from "./sync";
 export type { HistoryRow, ObjectChange, ObjectKey, SyncObject } from "./sync";
 export {
   SUBSCRIPTION_ACK_TIMEOUT_MS,
@@ -41,6 +49,7 @@ export {
   MAX_FRAME_PAYLOAD_BYTES,
   ObjectChangeSchema,
   ObjectReplacementSchema,
+  RoundLiveFrameSchema,
   ServerHelloSchema,
   SubscriptionPageSchema,
   SynchronizedObjectSchema,
@@ -61,6 +70,7 @@ export type {
   DataMessage,
   FlowWindow,
   HistoryPage,
+  RoundLiveFrame,
   ServerHello,
   SubscriptionDataFrame,
   SubscriptionPage,

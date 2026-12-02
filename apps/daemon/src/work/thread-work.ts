@@ -5,6 +5,7 @@ import { ceilingOn } from "../connection/access-ceiling";
 import { prepareForkSession } from "../executor/fork-session";
 import { registerRecovery, draining } from "../writer-features/lifecycle";
 import { openAccessHost } from "../connection/access";
+import { LiveContent } from "../connection/live-content";
 import { threadConnection } from "../connection/thread-connection";
 import type { WriterServices } from "../signed-requests/context";
 import { wireDrivers } from "./writer-drivers";
@@ -330,6 +331,7 @@ export function threadWork<H extends object>(
     );
   };
   let accepting = true;
+  const liveContent = new LiveContent();
   const steers: ActiveSteers = new Map();
   const dispatching: DispatchWriter = {
     store: transaction,
@@ -340,6 +342,7 @@ export function threadWork<H extends object>(
     quota: accountQuota,
     usageCommitted: probe.usageCommitted,
     toolHost,
+    liveContent,
   };
   function steerInput(actor: LocalActor, cmd: Extract<SignedRequest, { method: "input.steer" }>) {
     const prior = readReceipt(transaction.db, actor.id, cmd.commandId);
@@ -526,7 +529,20 @@ export function threadWork<H extends object>(
             round,
             commandId,
             replay,
-            (event) => probe.update(event),
+            (event) => {
+              if (event.kind === "assistant.delta" || event.kind === "assistant.final")
+                liveContent.publish({
+                  threadId,
+                  roundId: event.roundId,
+                  attemptId: event.attemptId,
+                  itemId: event.itemId,
+                  role: "assistant",
+                  text: event.kind === "assistant.delta" ? event.text : "",
+                  finalText: event.kind === "assistant.final" ? event.text : null,
+                });
+              if (event.kind === "round.ended") liveContent.end(event.attemptId);
+              probe.update(event);
+            },
             controller.signal,
             steers,
           );
@@ -624,6 +640,7 @@ export function threadWork<H extends object>(
       : {}),
     accepting: setup?.options?.accepting ?? (() => true),
     probe,
+    liveContent,
   };
   const connectionTools = { toolHost, gitStatusCache };
   const openThread = (nonce: string, reportPermissions = false) =>

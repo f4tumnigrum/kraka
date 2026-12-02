@@ -158,6 +158,11 @@ export class ListIndex {
         projectId: thread.projectId,
         parentThreadId: thread.lineage.kind === "root" ? null : thread.lineage.parentThreadId,
         version: v.parse(ObjectVersionSchema, row.changed),
+        threadVersion: thread.version,
+        lineage:
+          thread.lineage.kind === "fork" && thread.lineage.sideChat
+            ? ("sideChat" as const)
+            : thread.lineage.kind,
         title: thread.title,
         createdAt: row.created_at,
         lastActivityAt: row.activity_at,
@@ -212,6 +217,6 @@ export class ListIndex {
       source.facts.rounds.push(v.parse(roundFact, JSON.parse(row.data)));
       if (!row.terminal) source.summary.activeRounds++;
     }
-    return { head, floor, sources, todos };
+    return { head, floor, sources, todos, readAt: Date.now() };
   }
 }

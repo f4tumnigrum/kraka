@@ -1,16 +1,24 @@
+import type { LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { type FileEntry, type Trigger, triggerAt } from "@kraka/interface-core";
 
 export interface SlashCommand {
   readonly name: string;
   readonly label: string;
+  readonly icon?: LucideIcon;
   readonly argument?: string;
   readonly run: (argument: string) => void | Promise<void>;
+}
+
+export interface FileHit {
+  readonly path: string;
+  readonly kind: "file" | "dir";
 }
 
 export interface FileSource {
   readonly scope: string;
   readonly list: (path: string) => Promise<readonly FileEntry[]>;
+  readonly search?: (query: string) => Promise<readonly FileHit[]>;
 }
 
 export type Option =
@@ -123,6 +131,11 @@ export function useCompletion({
   });
   const scope = files?.scope ?? null;
   const listings = cache.scope === scope ? cache.listings : new Map<string, Listing>();
+  const [results, setResults] = useState<{
+    readonly scope: string | null;
+    readonly query: string;
+    readonly hits: readonly FileHit[];
+  } | null>(null);
   const [highlighted, setHighlighted] = useState(0);
   const [dismissed, setDismissed] = useState<number | null>(null);
   const found = caret === null ? null : triggerAt(draft, caret);
@@ -160,6 +173,32 @@ export function useCompletion({
     );
   }, [wanted, files, path]);
 
+  const sought =
+    trigger?.kind === "@" && !trigger.query.includes("/") && trigger.query.length > 0
+      ? trigger.query
+      : null;
+  const search = files?.search;
+  useEffect(() => {
+    if (sought === null || search === undefined) {
+      return;
+    }
+    let current = true;
+    const timer = setTimeout(() => {
+      search(sought).then(
+        (hits) => {
+          if (current) {
+            setResults({ scope, query: sought, hits });
+          }
+        },
+        () => undefined,
+      );
+    }, 120);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [sought, search, scope]);
+
   const anchor = trigger?.anchor ?? null;
   const query = trigger?.query ?? null;
   useEffect(() => {
@@ -171,7 +210,7 @@ export function useCompletion({
     }
   }, [anchor, dismissed]);
 
-  const options =
+  const listed =
     trigger === null
       ? []
       : trigger.kind === "/"
@@ -179,6 +218,20 @@ export function useCompletion({
         : folder !== null && listing?.kind === "ready"
           ? fileOptions(listing.entries, folder.folder, folder.leaf)
           : [];
+  const deeper =
+    sought === null || results === null || results.scope !== scope || results.query !== sought
+      ? []
+      : results.hits
+          .filter((hit) => hit.path.includes("/"))
+          .map(
+            (hit): Option => ({
+              key: `${hit.kind}:${hit.path}`,
+              kind: hit.kind,
+              name: hit.path.slice(hit.path.lastIndexOf("/") + 1),
+              path: hit.path,
+            }),
+          );
+  const options = deeper.length === 0 ? listed : [...listed, ...deeper].slice(0, limit);
   const status: Status =
     listing?.kind === "loading"
       ? { kind: "loading" }

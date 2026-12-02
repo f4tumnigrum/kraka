@@ -14,88 +14,72 @@ import { useReadable } from "../../../hooks/use-readable";
 import { cn } from "../../../lib/utils";
 import type { Platform } from "../../../platform/contract";
 import {
-  type Fold,
+  type Block,
   type Measure,
-  type Outline,
+  bulkOf,
   defaultMeasure,
   estimateHeight,
   rangeAround,
 } from "@kraka/interface-core";
 import { useText } from "../../../shared/i18n/text";
+import { BlockView } from "./BlockView";
 import { TimelineContext, useTimelineScope, type TimelineScope } from "./timeline-context";
-import { FoldView } from "./FoldView";
 import { Scroller } from "./scroller";
-import { SectionView } from "./SectionView";
-import { useOutline, useSection, type Held } from "./timelines";
+import type { Held } from "./thread-session";
 
 const screens = 3;
 const topInset = 16;
 
-function sampleOf(held: Held, key: string): string {
-  const section = held.store.section(key);
-  const part =
-    section?.input?.row.data.kind === "user_input" ? section.input.row.data.parts[0] : undefined;
-  return part?.text?.text ?? "";
-}
-
-function heightOf(held: Held, key: string, fold: Fold | undefined, measure: Measure): number {
-  const known = held.heights.get(key);
+function heightOf(held: Held, block: Block, measure: Measure): number {
+  const known = held.heights.get(block.key);
   if (known !== undefined) {
     return known;
   }
-  if (fold !== undefined) {
+  if (block.type !== "turn") {
     return 44;
   }
-  const section = held.store.section(key);
-  return section === null ? 96 : estimateHeight(section.bulk, sampleOf(held, key), measure);
+  return estimateHeight(bulkOf(block.turn), block.turn.prompt?.text ?? "", measure);
 }
 
-function initialNear(held: Held, outline: Outline): Set<string> {
-  const order = outline.order;
-  const heights = order.map((key) => heightOf(held, key, outline.folds.get(key), defaultMeasure));
-  const anchor = held.anchor === null ? -1 : order.indexOf(held.anchor.key);
+function initialNear(held: Held, blocks: readonly Block[]): Set<string> {
+  const heights = blocks.map((block) => heightOf(held, block, defaultMeasure));
+  const anchor =
+    held.anchor === null ? -1 : blocks.findIndex((block) => block.key === held.anchor?.key);
   const viewport = typeof window === "undefined" ? 900 : window.innerHeight;
-  const range = rangeAround(heights, anchor === -1 ? order.length - 1 : anchor, viewport, screens);
-  return new Set(order.slice(range.from, range.to + 1));
+  const range = rangeAround(heights, anchor === -1 ? blocks.length - 1 : anchor, viewport, screens);
+  return new Set(blocks.slice(range.from, range.to + 1).map((block) => block.key));
 }
 
 const Slot = memo(function Slot({
-  entry,
-  fold,
+  block,
   near,
   height,
 }: {
-  readonly entry: string;
-  readonly fold: Fold | undefined;
+  readonly block: Block;
   readonly near: boolean;
   readonly height: number;
 }) {
   const scope = useTimelineScope();
   const element = useRef<HTMLDivElement>(null);
-  const section = useSection(scope.store, fold === undefined ? entry : "");
+  const entry = block.key;
   useLayoutEffect(() => {
     const node = element.current;
     return node === null ? undefined : scope.scroller.watch(entry, node);
   }, [scope.scroller, entry]);
-  const mounted = near && (fold !== undefined || section !== null);
   return (
     <div
       ref={element}
       data-slot="timeline-section"
       data-key={entry}
-      data-mounted={mounted ? "" : undefined}
+      data-mounted={near ? "" : undefined}
       className="timeline-section"
       style={
-        mounted
+        near
           ? { containIntrinsicBlockSize: `auto ${String(height)}px` }
           : { height: `${String(height)}px` }
       }
     >
-      {!mounted ? null : fold !== undefined ? (
-        <FoldView entry={entry} fold={fold} />
-      ) : section === null ? null : (
-        <SectionView section={section} />
-      )}
+      {near ? <BlockView block={block} /> : null}
     </div>
   );
 });
@@ -104,18 +88,22 @@ export function Timeline({
   id,
   platform,
   held,
-  observed,
+  onOpenThread,
+  onRedraft,
   children,
 }: {
   readonly id: string;
   readonly platform: Pick<Platform, "language" | "openLink" | "copyText">;
   readonly held: Held;
-  readonly observed: boolean;
+  readonly onOpenThread: (id: string) => void;
+  readonly onRedraft: (text: string) => void;
   readonly children: ReactNode;
 }) {
   const text = useText();
   const { language } = useReadable(platform.language);
-  const outline = useOutline(held.store);
+  const timeline = useReadable(held.timeline);
+  const snapshot = useReadable(held.session.state);
+  const blocks = timeline.blocks;
   const viewport = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const spacer = useRef<HTMLDivElement>(null);
@@ -125,17 +113,17 @@ export function Timeline({
   const [measure, setMeasure] = useState<Measure>(defaultMeasure);
   const [, redraw] = useReducer((count: number) => count + 1, 0);
   const near = useRef<Set<string> | null>(null);
-  near.current ??= initialNear(held, outline);
+  near.current ??= initialNear(held, blocks);
   const paging = useRef(false);
-  const older = useRef(outline.older);
-  older.current = outline.older;
+  const older = useRef(snapshot.older);
+  older.current = snapshot.older;
 
   const page = useCallback((): void => {
-    if (paging.current || !older.current || held.feed === null) {
+    if (paging.current || !older.current) {
       return;
     }
     paging.current = true;
-    held.feed.older().then(
+    held.session.older().then(
       () => {
         paging.current = false;
       },
@@ -206,7 +194,7 @@ export function Timeline({
     };
   }, [scroller, held]);
 
-  const order = outline.order;
+  const order = useMemo(() => blocks.map((block) => block.key), [blocks]);
   const set = near.current;
   for (const key of order.slice(-2)) {
     set.add(key);
@@ -231,23 +219,24 @@ export function Timeline({
   }, [held]);
 
   useEffect(() => {
-    if (outline.older && scroller.nearTop()) {
+    if (snapshot.older && scroller.nearTop()) {
       page();
     }
-  }, [outline.older, order, scroller, page]);
+  }, [snapshot.older, order, scroller, page]);
 
   const scope = useMemo<TimelineScope>(
     () => ({
       id,
       platform,
       held,
-      store: held.store,
+      session: held.session,
       scroller,
       language,
-      observed,
-      near: (key) => near.current?.has(key) === true,
+      busy: timeline.live !== null,
+      openThread: onOpenThread,
+      redraft: onRedraft,
     }),
-    [id, platform, held, scroller, language, observed],
+    [id, platform, held, scroller, language, timeline.live, onOpenThread, onRedraft],
   );
 
   return (
@@ -263,35 +252,31 @@ export function Timeline({
           ref={content}
           role="log"
           aria-label={text.timeline.label}
-          aria-busy={outline.running !== null}
+          aria-busy={timeline.live !== null}
           className="pt-2 pb-4"
           data-slot="timeline-content"
         >
           <div ref={sentinel} aria-hidden className="h-px" />
-          {!outline.ready ? null : outline.older ? (
+          {!snapshot.ready ? null : snapshot.older ? (
             <p
               role="status"
               className="px-4 py-3 text-center text-ui-caption text-muted-foreground"
             >
               {text.timeline.loadingOlder}
             </p>
-          ) : order.length === 0 ? (
+          ) : order.length === 0 && timeline.queue.length === 0 ? (
             <p className="px-4 py-16 text-center text-ui-body text-muted-foreground">
               {text.timeline.empty}
             </p>
           ) : null}
-          {order.map((entry) => {
-            const fold = outline.folds.get(entry);
-            return (
-              <Slot
-                key={entry}
-                entry={entry}
-                fold={fold}
-                near={set.has(entry)}
-                height={heightOf(held, entry, fold, measure)}
-              />
-            );
-          })}
+          {blocks.map((block) => (
+            <Slot
+              key={block.key}
+              block={block}
+              near={set.has(block.key)}
+              height={heightOf(held, block, measure)}
+            />
+          ))}
           <div ref={spacer} aria-hidden data-slot="timeline-spacer" />
         </div>
         <div

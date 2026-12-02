@@ -25,7 +25,12 @@ const approvalSchema = v.object({
   ...base,
   availableDecisions: v.optional(v.nullable(v.array(v.unknown()))),
   approvalId: v.optional(v.nullable(v.string())),
+  reason: v.optional(v.unknown()),
+  command: v.optional(v.unknown()),
+  cwd: v.optional(v.unknown()),
+  grantRoot: v.optional(v.unknown()),
 });
+const stated = (value: unknown) => (typeof value === "string" && value ? value : null);
 const questionSchema = v.object({
   ...base,
   isBlocking: v.optional(v.boolean(), true),
@@ -33,8 +38,11 @@ const questionSchema = v.object({
     v.object({
       id: v.pipe(v.string(), v.nonEmpty()),
       question: v.pipe(v.string(), v.nonEmpty()),
+      header: v.optional(v.unknown()),
       isSecret: v.boolean(),
-      options: v.optional(v.nullable(v.array(v.object({ label: v.string() })))),
+      options: v.optional(
+        v.nullable(v.array(v.object({ label: v.string(), description: v.optional(v.unknown()) }))),
+      ),
     }),
   ),
 });
@@ -62,6 +70,15 @@ export function serverRequest(method: string, raw: unknown, id: RpcId) {
       key: q.id,
       text: q.question,
       choices: q.options?.map((o) => o.label) ?? [],
+      ...(typeof q.header === "string" && q.header ? { header: q.header } : {}),
+      ...(q.options
+        ? {
+            options: q.options.map((o) => ({
+              label: o.label,
+              description: stated(o.description),
+            })),
+          }
+        : {}),
     });
     const body: RequestBody = secret
       ? { kind: "secret", slot: secret.id, purpose: { kind: "toolOnce", tool: "requestUserInput" } }
@@ -93,12 +110,39 @@ export function serverRequest(method: string, raw: unknown, id: RpcId) {
     body: {
       kind: "approval",
       tool: command ? "command" : "file",
+      detail: {
+        title: null,
+        command: command ? stated(p.command) : null,
+        cwd: stated(p.cwd),
+        paths: stated(p.grantRoot) ? [stated(p.grantRoot) ?? ""] : [],
+        reason: stated(p.reason),
+      },
       choices: choices.map((c) => ({ key: c.choiceKey, scope: c.scope, allowsEdit: false })),
     },
     approval,
     recovery: "liveOnly",
   };
   return { method: "callback" as const, ...p, id, requestId, opened };
+}
+export function approvalWithItem(
+  opened: Opened,
+  item: { command?: string; cwd?: string; paths?: readonly string[] } | undefined,
+): Opened {
+  const body = opened.body;
+  if (!item || body.kind !== "approval" || !body.detail) return opened;
+  const detail = body.detail;
+  return {
+    ...opened,
+    body: {
+      ...body,
+      detail: {
+        ...detail,
+        command: detail.command ?? (body.tool === "command" ? stated(item.command) : null),
+        cwd: detail.cwd ?? stated(item.cwd),
+        paths: [...new Set([...(item.paths ?? []), ...detail.paths])],
+      },
+    },
+  };
 }
 export type Callback = NonNullable<ReturnType<typeof serverRequest>>;
 export type AnswerDelivery = Extract<AdapterCommand, { kind: "deliverAnswer" }>;

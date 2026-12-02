@@ -79,10 +79,12 @@ const tool =
 
 export const CodeBlock = memo(function CodeBlock({
   lang,
+  title,
   code,
   live,
 }: {
   readonly lang: string;
+  readonly title?: string;
   readonly code: string;
   readonly live: boolean;
 }) {
@@ -107,7 +109,7 @@ export const CodeBlock = memo(function CodeBlock({
     <div data-slot="code-block" data-lang={lang === "" ? undefined : lang} className="md-code">
       <div className="md-code-bar">
         <span className="mr-auto min-w-0 truncate font-mono">
-          {lang === "" ? text.timeline.code : lang}
+          {title ?? (lang === "" ? text.timeline.code : lang)}
         </span>
         <button
           type="button"

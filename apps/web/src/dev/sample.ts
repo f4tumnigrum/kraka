@@ -23,8 +23,8 @@ import {
 } from "@kraka/interface-core";
 import { Store } from "../lib/store";
 import { sampleHandoffs } from "./sample-handoff";
-import { realTimers, sampleTimelines, type Timers } from "./sample-timeline";
-import type { EnvironmentClient } from "../platform/contract";
+import { type Scene, realTimers, sampleThreads, type Timers } from "./sample-thread";
+import type { EnvironmentClient, FileHit } from "../platform/contract";
 
 export interface SampleOptions {
   readonly now?: number;
@@ -171,6 +171,7 @@ interface Draft
   extends Partial<Omit<Conversation, "ord" | "conv_id" | "title" | "last_activity_ts_ms">> {
   readonly title: SampleTitle;
   readonly turns?: number;
+  readonly scene?: Scene;
   readonly project_id: string;
   readonly workspace_id: string;
   readonly ago: number;
@@ -231,6 +232,7 @@ const recent: readonly Draft[] = [
   },
   {
     title: "say.sample.add_rate_limiting_to_the_gateway",
+    scene: "limit",
     project_id: project.harbor,
     workspace_id: workspace.harbor,
     ago: 14 * minute,
@@ -300,6 +302,10 @@ const recent: readonly Draft[] = [
   },
   {
     title: "say.sample.bump_dependencies",
+    scene: "plan",
+    status: "waiting_user",
+    running_turn: 3,
+    pending: { approvals: 1, questions: 0 },
     project_id: project.atlas,
     workspace_id: workspace.atlasDeps,
     ago: 5 * hour,
@@ -322,6 +328,8 @@ const recent: readonly Draft[] = [
   },
   {
     title: "say.sample.convert_these_pngs_to_webp",
+    unread: true,
+    unread_seq: 77,
     project_id: project.scratchImages,
     workspace_id: workspace.scratchImages,
     ago: 26 * hour,
@@ -409,6 +417,7 @@ const earlier: readonly Draft[] = [
 ];
 
 const lengths = new Map<string, number>();
+const scenes = new Map<string, Scene>();
 
 function conversationsOf(
   drafts: readonly Draft[],
@@ -417,10 +426,13 @@ function conversationsOf(
   language: Language,
 ): Conversation[] {
   return drafts.map((draft, index) => {
-    const { title, ago, turns, ...rest } = draft;
+    const { title, ago, turns, scene, ...rest } = draft;
     const serial = first + index;
     if (turns !== undefined) {
       lengths.set(id("cnv", serial), turns);
+    }
+    if (scene !== undefined) {
+      scenes.set(id("cnv", serial), scene);
     }
     return {
       ...quiet,
@@ -622,11 +634,52 @@ export function sampleEnvironment(options: SampleOptions = {}): EnvironmentClien
   let unreadSeq = 10_000;
   const { startTurn, ...handoffs } = sampleHandoffs(() => state.get(), update);
   const timers = options.timers ?? realTimers;
-  const timelines = sampleTimelines({
+  const timelines = sampleThreads({
     now,
     language,
     turns: lengths,
+    scenes,
     conversation: (conv_id) => state.get().conversations.find((known) => known.conv_id === conv_id),
+    read: (conv_id) => {
+      update(conv_id, (known) => ({ ...known, unread: false }));
+    },
+    resumed: (conv_id) => {
+      update(conv_id, (known) => ({
+        ...known,
+        status: "running",
+        pending: { approvals: 0, questions: 0 },
+        last_activity_ts_ms: Date.now(),
+      }));
+    },
+    queued: (conv_id, count) => {
+      update(conv_id, (known) => ({ ...known, queued: count }));
+    },
+    send: (conv_id, input) => client.submitTurn(conv_id, input),
+    stop: (conv_id) => client.interruptTurn(conv_id),
+    release: (conv_id) => client.releaseQueue(conv_id),
+    fork: (conv_id) => {
+      const source = state.get().conversations.find((known) => known.conv_id === conv_id);
+      if (source === undefined) {
+        return refuse("err.conv.not_found");
+      }
+      serial += 1;
+      const forked = id("cnv", serial);
+      change((current) => ({
+        ...current,
+        conversations: [
+          ...current.conversations,
+          {
+            ...settled(source, "idle"),
+            conv_id: forked,
+            queued: 0,
+            pinned: false,
+            unread: false,
+            last_activity_ts_ms: Date.now(),
+          },
+        ],
+      }));
+      return Promise.resolve(forked);
+    },
     ended: (conv_id) => {
       const row = state.get().conversations.find((known) => known.conv_id === conv_id);
       if (row?.status !== "running") {
@@ -652,7 +705,7 @@ export function sampleEnvironment(options: SampleOptions = {}): EnvironmentClien
     timers,
     ...(options.pace === undefined ? {} : { pace: options.pace }),
   });
-  const finish = (conv_id: string, turn?: number): void => {
+  const finish = (conv_id: string, turn?: string): void => {
     timelines.perform(conv_id, turn);
   };
   const barred = (tier: DeviceTier): Promise<never> | null => {
@@ -661,9 +714,9 @@ export function sampleEnvironment(options: SampleOptions = {}): EnvironmentClien
       ? null
       : refuse(reason === "offline" ? "local.client.offline" : "err.auth.tier_insufficient");
   };
-  return {
+  const client: EnvironmentClient = {
     state,
-    openConversation: timelines.open,
+    openThread: timelines.open,
     ...handoffs,
     setConversationMeta: (conv_id, meta) => {
       const denied = barred("restricted");
@@ -990,25 +1043,10 @@ export function sampleEnvironment(options: SampleOptions = {}): EnvironmentClien
       if (denied !== null) {
         return denied;
       }
-      const current = state.get().conversations.find((row) => row.conv_id === conv_id);
-      if (current === undefined) {
+      if (!state.get().conversations.some((row) => row.conv_id === conv_id)) {
         return refuse("err.conv.not_found");
       }
-      const busy = current.running_turn !== undefined;
-      const admitted = timelines.admit(conv_id, [], "compact");
-      update(conv_id, (row) =>
-        busy
-          ? { ...row, queued: row.queued + 1 }
-          : {
-              ...row,
-              status: "running",
-              running_turn: (row.running_turn ?? 0) + 1,
-              last_activity_ts_ms: Date.now(),
-            },
-      );
-      if (!busy) {
-        finish(conv_id, admitted);
-      }
+      timelines.compact(conv_id);
       return Promise.resolve();
     },
     listFiles: (workspace_id: string, path: string) => {
@@ -1028,6 +1066,44 @@ export function sampleEnvironment(options: SampleOptions = {}): EnvironmentClien
         timers.set(() => {
           resolve(sorted);
         }, 120);
+      });
+    },
+    searchFiles: (workspace_id: string, query: string) => {
+      const denied = barred("read_only");
+      if (denied !== null) {
+        return denied;
+      }
+      if (!state.get().workspaces.some((known) => known.workspace_id === workspace_id)) {
+        return refuse("err.fs.not_found");
+      }
+      const needle = query.toLowerCase();
+      const hits = Object.entries(files)
+        .flatMap(([folder, entries]) =>
+          entries
+            .filter(
+              (entry) =>
+                entry.denied !== true &&
+                (entry.kind === "file" || entry.kind === "dir") &&
+                entry.name.toLowerCase().includes(needle),
+            )
+            .map((entry): FileHit & { readonly score: number } => ({
+              path: folder === "" ? entry.name : `${folder}/${entry.name}`,
+              kind: entry.kind === "dir" ? "dir" : "file",
+              score: entry.name.toLowerCase().startsWith(needle) ? 0 : 1,
+            })),
+        )
+        .sort(
+          (first, second) =>
+            first.score - second.score ||
+            first.path.length - second.path.length ||
+            (first.path < second.path ? -1 : 1),
+        )
+        .slice(0, 50)
+        .map(({ path, kind }): FileHit => ({ path, kind }));
+      return new Promise<readonly FileHit[]>((resolve) => {
+        timers.set(() => {
+          resolve(hits);
+        }, 140);
       });
     },
     interruptTurn: (conv_id: string) => {
@@ -1076,4 +1152,5 @@ export function sampleEnvironment(options: SampleOptions = {}): EnvironmentClien
       return Promise.resolve();
     },
   };
+  return client;
 }

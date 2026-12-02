@@ -1,13 +1,33 @@
-import { type Display, type Language, type QuestionItem, sayIn } from "@kraka/interface-core";
+import { type Language, sayIn } from "@kraka/interface-core";
+
+export interface AskItem {
+  readonly id: string;
+  readonly header?: string;
+  readonly text: string;
+  readonly options?: readonly {
+    readonly id: string;
+    readonly label: string;
+    readonly description?: string;
+  }[];
+  readonly multi?: boolean;
+  readonly free_text?: boolean;
+}
 
 export type Beat =
   | { readonly do: "think"; readonly text: string }
   | { readonly do: "say"; readonly text: string }
   | {
+      readonly do: "plan";
+      readonly steps: readonly (readonly [
+        text: string,
+        state: "pending" | "active" | "complete",
+      ])[];
+    }
+  | {
       readonly do: "tool";
       readonly name: string;
       readonly input: Readonly<Record<string, unknown>>;
-      readonly display?: Display;
+      readonly display?: { readonly command?: string };
       readonly output?: string;
       readonly text?: string;
       readonly files?: readonly string[];
@@ -22,7 +42,7 @@ export type Beat =
       readonly query: string;
       readonly sources: readonly (readonly [url: string, title: string])[];
     }
-  | { readonly do: "ask"; readonly questions: readonly QuestionItem[] };
+  | { readonly do: "ask"; readonly questions: readonly AskItem[] };
 
 export interface Script {
   readonly prompt: string;
@@ -174,6 +194,14 @@ export function scriptsFor(language: Language): readonly Script[] {
         {
           do: "say",
           text: t("say.sample.script_reconnect_intro"),
+        },
+        {
+          do: "plan",
+          steps: [
+            [t("say.sample.plan_read"), "complete"],
+            [t("say.sample.plan_change"), "complete"],
+            [t("say.sample.plan_verify"), "complete"],
+          ],
         },
         {
           do: "tool",
@@ -475,6 +503,17 @@ export function questionBeats(language: Language): readonly Beat[] {
             },
           ],
           free_text: true,
+        },
+        {
+          id: "checks",
+          header: t("say.sample.script_checks_header"),
+          text: t("say.sample.script_checks_text"),
+          options: [
+            { id: "tests", label: t("say.sample.script_checks_tests") },
+            { id: "lint", label: t("say.sample.script_checks_lint") },
+            { id: "bench", label: t("say.sample.script_checks_bench") },
+          ],
+          multi: true,
         },
       ],
     },

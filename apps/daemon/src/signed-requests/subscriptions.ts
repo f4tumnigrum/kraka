@@ -1,5 +1,9 @@
 import { hasTerminal } from "./terminal";
-import { TOOL_ACTIVITY_DETAIL_MINOR } from "@kraka/protocol";
+import {
+  LIST_THREAD_VERSION_MINOR,
+  TIMELINE_DETAIL_MINOR,
+  TOOL_ACTIVITY_DETAIL_MINOR,
+} from "@kraka/protocol";
 import {
   plain,
   whileVisibilityHolds,
@@ -11,6 +15,12 @@ import {
 
 export const timelineOffer = { feature: "timelineItems", minor: 0 } as const satisfies FeatureOffer;
 export const toolActivityOffer = { minor: TOOL_ACTIVITY_DETAIL_MINOR } as const satisfies Offer;
+export const listThreadVersionOffer = { minor: LIST_THREAD_VERSION_MINOR } as const satisfies Offer;
+export const timelineDetailOffer = { minor: TIMELINE_DETAIL_MINOR } as const satisfies Offer;
+export const liveContentOffer = {
+  feature: "liveContent",
+  minor: 0,
+} as const satisfies FeatureOffer;
 export const pageTraits = { ...plain, returned: whileVisibilityHolds } as const;
 export const statusTraits = {
   ...plain,

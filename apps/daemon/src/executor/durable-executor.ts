@@ -5,6 +5,7 @@ import type { Round } from "@kraka/protocol";
 import {
   matchesAdapterEvent,
   turnContent,
+  turnReasoning,
   savedBinding,
   replaceBinding,
   latestFrozenSession,
@@ -244,6 +245,7 @@ export async function dispatchExecutor(request: DispatchRequest) {
     quota,
     usageCommitted,
     toolHost,
+    liveContent,
     resumed,
   } = request;
   let { prepared } = request;
@@ -313,6 +315,7 @@ export async function dispatchExecutor(request: DispatchRequest) {
   const content = turnContent(store, initial, reg.instanceId);
   const todos = session.todos(store.services.todos, initial, selection.probe.declaration);
   let live: Live | undefined;
+  let reasoning: ReturnType<typeof turnReasoning> | undefined;
   let closing: ReturnType<typeof session.close> | undefined;
   const release = () => {
     if (live) revokeLiveTools(live);
@@ -351,6 +354,10 @@ export async function dispatchExecutor(request: DispatchRequest) {
     if (!isCurrent() || threadDirectory(store, thread) !== opened.cwd)
       return failed("invalidState", "Directory changed before delivery");
     const childSession = store.services.childTransfers.byRound(initial.id);
+    const thinking = turnReasoning(store, bound.binding, roundId, {
+      streamed: selection.traits.storedText === "streamed",
+    });
+    reasoning = thinking;
     const dispatch: Dispatch = {
       store,
       round: initial,
@@ -361,6 +368,7 @@ export async function dispatchExecutor(request: DispatchRequest) {
       ids,
       ticket,
       content,
+      reasoning: thinking,
       todos,
       childSession,
       live: bindingLive,
@@ -371,6 +379,7 @@ export async function dispatchExecutor(request: DispatchRequest) {
       report,
       fail: failed,
       usageCommitted,
+      liveContent,
       root: null,
     };
     const source = eventSource(dispatch);
@@ -399,6 +408,10 @@ export async function dispatchExecutor(request: DispatchRequest) {
       interrupted?.message ?? "Executor delivery outcome could not be confirmed",
     );
   } finally {
+    try {
+      reasoning?.finish();
+    } catch {}
+    liveContent?.end(attemptId);
     if (live) closeLive(live);
     todos.close(signal.aborted);
     signal.removeEventListener("abort", release);

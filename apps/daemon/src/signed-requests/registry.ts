@@ -17,6 +17,9 @@ import {
   subscription,
   timelineOffer,
   toolActivityOffer,
+  listThreadVersionOffer,
+  timelineDetailOffer,
+  liveContentOffer,
 } from "./subscriptions";
 import { branches } from "./branches";
 import { answerTraits, secretOffer, secretTraits, todo } from "./todos";
@@ -64,6 +67,9 @@ export const offers: readonly Offer[] = [
   checkoutStartOffer,
   settingsOffer,
   toolActivityOffer,
+  listThreadVersionOffer,
+  timelineDetailOffer,
+  liveContentOffer,
 ];
 
 type Route = Pick<RouteTraits<Request["method"]>, "whileNotAccepting" | "recheck"> & {

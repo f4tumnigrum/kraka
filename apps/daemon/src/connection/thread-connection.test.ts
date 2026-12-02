@@ -6,22 +6,31 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as v from "valibot";
 import {
+  AttemptIdSchema,
   canonicalJson,
   CommandIdSchema,
+  CommandReceiptSchema,
+  ControlContentReceiver,
+  DataMessageSchema,
   DeviceIdSchema,
   DeviceKeyIdSchema,
   FlowPeer,
   HostInstanceIdSchema,
+  NativeItemIdSchema,
   P256PublicKeySchema,
   PrincipalIdSchema,
+  RoundIdSchema,
+  ThreadIdSchema,
   type CommandReceipt,
   type ControlMessage,
+  type DataMessage,
   type SignedRequest,
   type WireMessage,
 } from "@kraka/protocol";
 import {
   acceptFirstInput,
   GitStatusCache,
+  inputHistory,
   openStore,
   openWriter,
   ownerForUpload,
@@ -36,6 +45,7 @@ import { PreviewHostManager } from "../preview/preview-host";
 import { openWriterServices } from "../writer-features/lifecycle";
 import { openAccessHost } from "./access";
 import { attachFlow } from "./flow-socket";
+import { LiveContent } from "./live-content";
 import { utf8 } from "@kraka/protocol/utf8";
 import type { WriterServices } from "../signed-requests/context";
 import { writerProbe, type GivenProbe } from "../work/writer-probe";
@@ -58,6 +68,7 @@ const every = [
   "queueEditing",
   "scheduledTasks",
   "startFromCheckout",
+  "liveContent",
 ] as const;
 const basic = ["perStreamFlowControl", "objectReplacementSync"] as const;
 
@@ -87,7 +98,9 @@ const notFound = (commandId: CommandReceipt["commandId"]): CommandReceipt => ({
 const acceptedReceipt = (commandId: string, result: object) =>
   ({ kind: "accepted", commandId, result }) as CommandReceipt;
 
-type Overrides = Partial<Pick<WriterServices, "executors" | "accepting" | "upgradeEnvironment">> & {
+type Overrides = Partial<
+  Pick<WriterServices, "executors" | "accepting" | "upgradeEnvironment" | "liveContent">
+> & {
   toolHost?: Pick<ExecutorToolHost, "call" | "canDisclose">;
   probe?: GivenProbe;
 };
@@ -211,6 +224,7 @@ async function fixture() {
           : {}),
         accepting: overrides.accepting ?? (() => true),
         probe: writerProbe(overrides.probe),
+        ...(overrides.liveContent ? { liveContent: overrides.liveContent } : {}),
       },
       {
         toolHost: (overrides.toolHost ?? {
@@ -227,7 +241,9 @@ async function fixture() {
     if (!app) throw Error("Connection refused");
     const toClient: WireMessage[] = [],
       toServer: WireMessage[] = [],
-      received: ControlMessage[] = [];
+      received: ControlMessage[] = [],
+      pushed: DataMessage[] = [];
+    const subscribed = new Map<number, { parts: Uint8Array[]; length: number } | null>();
     let closed: number | null = null;
     const session = attachFlow(app, {
       send(data) {
@@ -249,8 +265,36 @@ async function fixture() {
           return 1;
         },
       },
-      { control: (message) => void received.push(message), data() {}, discarded() {} },
+      {
+        control(message) {
+          if (message.kind === "transport.content" && subscribed.has(message.streamId)) {
+            client.receive.declare(message.streamId, message.transferId, message.byteLength);
+            subscribed.set(message.streamId, { parts: [], length: message.byteLength });
+          } else if (message.kind === "transport.content") content.declare(message);
+          else received.push(message);
+        },
+        data(frame, size) {
+          if (subscribed.has(frame.streamId)) {
+            const transfer = subscribed.get(frame.streamId);
+            if (!("payload" in frame)) pushed.push(frame.message);
+            else if (transfer) {
+              transfer.parts.push(frame.payload.slice());
+              const bytes = Buffer.concat(transfer.parts);
+              if (bytes.length === transfer.length) {
+                subscribed.set(frame.streamId, null);
+                pushed.push(v.parse(DataMessageSchema, JSON.parse(utf8.decode(bytes))));
+              }
+            }
+            client.control(client.receive.consume(frame.streamId, size));
+            return;
+          }
+          const message = content.read(frame, size);
+          if (message) received.push(message);
+        },
+        discarded() {},
+      },
     );
+    const content = new ControlContentReceiver(client, 1 << 20);
     function deliver(wake = true) {
       client.pump();
       for (const data of toServer.splice(0)) session.peer.input(data);
@@ -310,6 +354,24 @@ async function fixture() {
         return commandId;
       },
       release: () => session.wake(),
+      received,
+      pushed,
+      settle,
+      async subscribe(streamId: number, threadId: string) {
+        subscribed.set(streamId, null);
+        client.receive.open(streamId);
+        const subscriptionId = id();
+        const opened = await this.ask("subscription.openThread", {
+          subscriptionId,
+          streamId,
+          threadId,
+          knownWindow: [],
+          after: null,
+          recheckTodos: [],
+        });
+        if (opened?.kind !== "accepted") throw Error("Subscription refused");
+        return subscriptionId;
+      },
       async receipt(commandId: string) {
         await settle();
         return (
@@ -374,12 +436,12 @@ const failure = (receipt: ControlMessage | null) =>
   receipt?.kind === "rejected" ? receipt.failure.kind : receipt?.kind;
 
 test(
-  "the hello lists thirteen features in a fixed order at minor 3",
+  "the hello lists fourteen features in a fixed order at minor 5",
   () =>
     withFixture(async (f) => {
       const phone = await f.connect("device", 3, every);
       expect(phone.hello.features).toEqual([...every]);
-      expect(phone.hello.protocolVersion).toEqual({ major: 1, minor: 3 });
+      expect(phone.hello.protocolVersion).toEqual({ major: 1, minor: 5 });
     }),
   limit,
 );
@@ -691,6 +753,61 @@ test(
 );
 
 test(
+  "a list summary carries the thread's own version and lineage from minor 4, and a lifecycle change takes the version",
+  () =>
+    withFixture(async (f) => {
+      const page = { query: { kind: "recent", projectId: f.projectId }, continuation: null };
+      const summaryOf = (message: unknown) => {
+        const receipt = v.parse(CommandReceiptSchema, message);
+        if (receipt.kind !== "accepted" || receipt.result.kind !== "threadPage")
+          throw Error("Expected a thread page");
+        const row = receipt.result.page.rows.find((r) => r.summary.threadId === f.threadId);
+        if (!row) throw Error("The thread is missing from its page");
+        return row.summary;
+      };
+      const older = await f.connect("device", 3, every);
+      const old = summaryOf(await older.ask("thread.readPage", page));
+      expect(old.threadVersion).toBeUndefined();
+      expect(old.lineage).toBeUndefined();
+      const phone = await f.connect("device", 4, every);
+      const [message] = inputHistory(f.store, f.threadId).messages;
+      if (!message) throw Error("The thread has no message");
+      f.store.db.transaction(() =>
+        f.store.sync.record([{ objectType: "message", value: message }]),
+      )();
+      const summary = summaryOf(await phone.ask("thread.readPage", page));
+      expect(summary.threadVersion).toBe(readThread(f.store.db, f.threadId)?.version);
+      expect(summary.version).not.toBe(summary.threadVersion);
+      expect(summary.lineage).toBe("root");
+      const pin = { kind: "pin", position: null };
+      const stale = await phone.ask("thread.changeLifecycle", {
+        threadId: f.threadId,
+        baseVersion: summary.version,
+        change: pin,
+      });
+      expect(stale?.kind === "rejected" && stale.failure.kind).toBe("threadVersionConflict");
+      const pinned = await phone.ask("thread.changeLifecycle", {
+        threadId: f.threadId,
+        baseVersion: summary.threadVersion,
+        change: pin,
+      });
+      if (pinned?.kind !== "accepted" || pinned.result.kind !== "threadChanged")
+        throw Error("The pin was not accepted");
+      expect(pinned.result.summary.threadVersion).toBe(readThread(f.store.db, f.threadId)?.version);
+      const replayed = await older.ask("thread.changeLifecycle", {
+        threadId: f.threadId,
+        baseVersion: readThread(f.store.db, f.threadId)?.version,
+        change: { kind: "unpin" },
+      });
+      if (replayed?.kind !== "accepted" || replayed.result.kind !== "threadChanged")
+        throw Error("The unpin was not accepted");
+      expect(replayed.result.summary.threadVersion).toBeUndefined();
+      expect(replayed.result.summary.lineage).toBeUndefined();
+    }),
+  limit,
+);
+
+test(
   "a page read and a lifecycle change are held to the visibility they were answered under",
   () =>
     withFixture(async (f) => {
@@ -805,6 +922,88 @@ test(
         "setting settings.write",
         "page",
       ]);
+    }),
+  limit,
+);
+
+test(
+  "live content reaches each thread subscription that negotiated it and stays out of the sync log",
+  () =>
+    withFixture(async (f) => {
+      const liveContent = new LiveContent();
+      const watcher = await f.connect("device", 5, every, { liveContent });
+      const plain = await f.connect(
+        "device",
+        5,
+        every.filter((feature) => feature !== "liveContent"),
+        { liveContent },
+      );
+      const watching = await watcher.subscribe(1, f.threadId);
+      await plain.subscribe(1, f.threadId);
+      await watcher.settle();
+      const passes = (peer: typeof watcher) =>
+        peer.received.filter((message) => message.kind === "subscription.begin").length;
+      const kinds = (peer: typeof watcher) => peer.pushed.map((message) => message.kind);
+      expect([passes(watcher), passes(plain)]).toEqual([1, 1]);
+      expect([kinds(watcher), kinds(plain)]).toEqual([
+        ["subscription.page"],
+        ["subscription.page"],
+      ]);
+      const head = f.store.db.query("SELECT head FROM sync_meta").get();
+
+      const part = {
+        threadId: f.threadId,
+        roundId: v.parse(RoundIdSchema, "round"),
+        attemptId: v.parse(AttemptIdSchema, "attempt"),
+        itemId: v.parse(NativeItemIdSchema, "thought"),
+        role: "reasoning" as const,
+      };
+      liveContent.publish({ ...part, text: "Weighing ", finalText: null });
+      liveContent.publish({ ...part, text: "two outlines", finalText: null });
+      liveContent.publish({
+        ...part,
+        threadId: v.parse(ThreadIdSchema, "another-thread"),
+        text: "elsewhere",
+        finalText: null,
+      });
+      await watcher.settle();
+      liveContent.publish({ ...part, text: "", finalText: "Weighing two outlines." });
+      await watcher.settle();
+      await plain.settle();
+
+      const frame = { kind: "round.live", subscriptionId: watching, ...part };
+      expect(watcher.pushed.slice(1)).toEqual([
+        { ...frame, offset: 0, text: "Weighing two outlines", final: false },
+        { ...frame, offset: 0, text: "Weighing two outlines.", final: true },
+      ] as DataMessage[]);
+      expect(kinds(plain)).toEqual(["subscription.page"]);
+      expect([passes(watcher), passes(plain)]).toEqual([1, 1]);
+      expect(f.store.db.query("SELECT head FROM sync_meta").get()).toEqual(head);
+      expect(watcher.closed ?? plain.closed).toBeNull();
+
+      const late = await f.connect("device", 5, every, { liveContent });
+      liveContent.publish({
+        ...part,
+        itemId: v.parse(NativeItemIdSchema, "answer"),
+        role: "assistant",
+        text: "Draft",
+        finalText: null,
+      });
+      const joined = await late.subscribe(1, f.threadId);
+      await late.settle();
+      expect(
+        late.pushed.filter((message) => message.kind === "round.live") as DataMessage[],
+      ).toEqual([
+        {
+          ...frame,
+          subscriptionId: joined,
+          itemId: "answer",
+          role: "assistant",
+          offset: 0,
+          text: "Draft",
+          final: false,
+        },
+      ] as DataMessage[]);
     }),
   limit,
 );

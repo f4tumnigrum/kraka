@@ -2,6 +2,7 @@ import { ContextOperationSchema, canonicalJson, type ContextOperation } from "@k
 import { decodeJournalRow, encodeJournalRow } from "./journal-row";
 import { markStartupDetail } from "../store/writer-startup-timing";
 import { ListIndex } from "./list-index";
+import { wakeSnoozedThreads } from "./snooze-wake";
 import type { ListScope } from "./list-pass";
 import type { TodoRequest, Round, SyncPosition } from "@kraka/protocol";
 import type { Database } from "bun:sqlite";
@@ -27,6 +28,10 @@ import {
   keyString,
   rowKey,
   roundForProtocol,
+  messageForProtocol,
+  todoRequestForProtocol,
+  toolActivityForProtocol,
+  TIMELINE_DETAIL_MINOR,
   type HistoryPage,
   type HistoryRow,
   type ObjectKey,
@@ -243,17 +248,19 @@ export class ThreadJournal {
     if (changed) this.notify();
   }
   record(
-    rows: readonly HistoryRow[],
+    changed: readonly HistoryRow[],
     extras: {
       removed?: readonly { source: ThreadId; key: ObjectKey; version: string }[];
       returns?: readonly TextReturnedEvent[];
       childTransfer?: ChildResultTransfer;
       context?: ContextOperation;
       captureThread?: ThreadId;
+      round?: string;
       activity?: { item: ToolActivityHistoryItem; round: string | null };
     } = {},
   ) {
     if (!this.db.inTransaction) throw Error("Sync index must share the object write transaction");
+    const rows = wakeSnoozedThreads(this.db, changed);
     if (
       !extras.childTransfer &&
       !extras.context &&
@@ -284,7 +291,9 @@ export class ThreadJournal {
           ? row.value.id
           : "roundId" in row.value
             ? row.value.roundId
-            : null;
+            : row.objectType === "timelineItem"
+              ? (extras.round ?? null)
+              : null;
       put.run(
         source,
         keyString(rowKey(row)),
@@ -424,6 +433,18 @@ export class ThreadJournal {
     if (changed) this.notify();
     return result;
   }
+  timelineItem(threadId: ThreadId, id: TimelineItemId) {
+    const saved = this.db
+      .query<{ payload: string | null }, [string, string]>(
+        "SELECT payload FROM sync_rows WHERE source=? AND key=?",
+      )
+      .get(threadId, keyString({ objectType: "timelineItem", threadId, id }));
+    if (!saved?.payload) return null;
+    const payload: unknown = JSON.parse(saved.payload);
+    if (typeof payload === "string") return null;
+    const row = decodeJournalRow(payload);
+    return row.objectType === "timelineItem" ? row.value : null;
+  }
   recordUnattributedToolChange(event: {
     itemId?: string;
     threadId: ThreadId;
@@ -440,8 +461,13 @@ export class ThreadJournal {
       JSON.stringify(event),
     ]);
   }
-  activityTransfer(threadId: ThreadId, itemId: TimelineItemId, version: string) {
-    return this.activities.transfer(threadId, itemId, version);
+  activityTransfer(
+    threadId: ThreadId,
+    itemId: TimelineItemId,
+    version: string,
+    protocolMinor?: number,
+  ) {
+    return this.activities.transfer(threadId, itemId, version, protocolMinor);
   }
   activityBody(stored: StoredToolActivityVersion) {
     const bytes = stored.read(0, stored.reference.byteLength);
@@ -453,6 +479,7 @@ export class ThreadJournal {
     actor: PrincipalId,
     canRead: (id: ThreadId) => boolean,
     canAnswer: (todo: TodoRequest) => boolean,
+    shapeVersion: 2 | 3 = 2,
   ) {
     return this.db.transaction(() => {
       const meta = this.meta();
@@ -462,7 +489,7 @@ export class ThreadJournal {
         databaseGeneration: meta.generation,
         visibilityGeneration: visibility,
         scope,
-        shapeVersion: 2,
+        shapeVersion,
         through: meta.head,
       });
       return this.list.read(
@@ -606,7 +633,8 @@ export class ThreadJournal {
         shapeVersion:
           (scope.protocolMinor >= 1 ? 3 : 1) +
           Number(scope.timelineItems) +
-          (scope.directoryDiff ? 4 : 0),
+          (scope.directoryDiff ? 4 : 0) +
+          (scope.protocolMinor >= TIMELINE_DETAIL_MINOR ? 8 : 0),
         through: meta.head,
       });
       const result: ThreadReadView = {
@@ -650,11 +678,18 @@ export class ThreadJournal {
               typeof payload === "string"
                 ? {
                     objectType: "timelineItem" as const,
-                    value: this.activities.summary(source, payload, data.version),
+                    value: toolActivityForProtocol(
+                      this.activities.summary(source, payload, data.version),
+                      scope.protocolMinor,
+                    ),
                   }
                 : decodeJournalRow(payload);
             if (row.objectType === "round")
               row.value = roundForProtocol(row.value, scope.protocolMinor);
+            if (row.objectType === "message")
+              row.value = messageForProtocol(row.value, scope.protocolMinor);
+            if (row.objectType === "todoRequest")
+              row.value = todoRequestForProtocol(row.value, scope.protocolMinor);
             if (
               row.objectType === "checkpointCapture" &&
               !scope.directoryDiff &&

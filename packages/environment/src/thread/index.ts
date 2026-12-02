@@ -36,5 +36,7 @@ export type { StoredToolActivityVersion } from "./tool-activity";
 export { readActivity, recordAdapterActivity } from "./tool-activity-journal";
 export type { ToolActivityActor } from "./tool-activity-journal";
 export { turnContent } from "./turn-content";
+export { recordPlan } from "./turn-plan";
+export { turnReasoning } from "./turn-reasoning";
 export { observeCoordinator, observeMember } from "./workflow-activity";
 export type { WorkflowStopEndpoint } from "./workflow-activity";

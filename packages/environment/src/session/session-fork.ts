@@ -86,7 +86,6 @@ export function forkAtRound(
       store.sync.record([{ objectType: "thread", value: child }]);
       return { kind: "threadForked", fork };
     },
-    ["thread.view"],
   );
 }
 export function readForkRelationships(ctx: CommandContext, threadId: ThreadId) {

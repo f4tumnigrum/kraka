@@ -91,7 +91,6 @@ export class Scroller {
     edge.observe(sentinel);
     sizes.observe(viewport);
     sizes.observe(surface.dock);
-    sizes.observe(content);
     for (const element of this.#elements.values()) {
       range.observe(element);
       sizes.observe(element);
@@ -355,15 +354,12 @@ export class Scroller {
     const heights = this.#options.heights;
     for (const entry of entries) {
       const target = entry.target;
-      if (target === content) {
-        const width = entry.contentRect.width;
+      if (target === viewport) {
+        const width = content.clientWidth;
         if (Math.abs(width - this.#width) >= 1) {
           this.#width = width;
           this.#options.onWidth(width);
         }
-        continue;
-      }
-      if (target === viewport) {
         continue;
       }
       const key = this.#keys.get(target);

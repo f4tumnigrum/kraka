@@ -25,6 +25,7 @@ import {
 import { RoundAttemptSchema, TodoStateSchema } from "./lifecycle";
 import { SecretPurposeSchema } from "./private-secrets";
 import { ThreadLifecycleSchema } from "./thread-list";
+import { TIMELINE_DETAIL_MINOR } from "./timeline";
 import { DirectoryBindingSchema, ProjectRootSchema, ProjectSourceSchema } from "./workspace";
 
 export const EnvironmentSchema = v.strictObject({
@@ -109,6 +110,8 @@ export const MessageSchema = v.strictObject({
   text: v.string(),
   references: v.array(MessageReferenceSchema),
   attachments: v.array(AttachmentReferenceSchema),
+  createdAt: v.optional(v.pipe(v.number(), v.safeInteger(), v.minValue(0))),
+  nativeItemId: v.optional(NativeItemIdSchema),
   version: ObjectVersionSchema,
 });
 
@@ -169,12 +172,33 @@ const question = v.strictObject({
   key: v.string(),
   text: v.pipe(v.string(), v.minLength(1)),
   choices: v.array(v.string()),
+  header: v.optional(v.string()),
+  multiple: v.optional(v.boolean()),
+  options: v.optional(
+    v.array(v.strictObject({ label: v.string(), description: v.nullable(v.string()) })),
+  ),
+});
+export const ApprovalDetailSchema = v.strictObject({
+  title: v.nullable(v.string()),
+  command: v.nullable(v.string()),
+  cwd: v.nullable(v.string()),
+  paths: v.array(v.string()),
+  reason: v.nullable(v.string()),
+  plan: v.optional(
+    v.pipe(
+      v.string(),
+      v.description(
+        "The plan the executor asks to carry out, as Markdown. Present only when approving means accepting a plan.",
+      ),
+    ),
+  ),
 });
 export const TodoRequestBodySchema = v.variant("kind", [
   v.strictObject({
     kind: v.literal("approval"),
     tool: v.picklist(["command", "file", "other"]),
     requestedTool: v.optional(v.strictObject({ id: NativeItemIdSchema, target: v.string() })),
+    detail: v.optional(ApprovalDetailSchema),
     choices: v.array(
       v.strictObject({
         key: v.string(),
@@ -233,9 +257,40 @@ export function roundForProtocol(round: Round, minor: number): Round {
   return legacy;
 }
 
+export function messageForProtocol(message: Message, minor: number): Message {
+  if (
+    minor >= TIMELINE_DETAIL_MINOR ||
+    (message.createdAt === undefined && message.nativeItemId === undefined)
+  )
+    return message;
+  const { createdAt, nativeItemId, ...legacy } = message;
+  return legacy;
+}
+
 export type CheckpointCapture = v.InferOutput<typeof CheckpointCaptureSchema>;
 export type TodoRequestBody = v.InferOutput<typeof TodoRequestBodySchema>;
 export type TodoRequest = v.InferOutput<typeof TodoRequestSchema>;
+export type ApprovalDetail = v.InferOutput<typeof ApprovalDetailSchema>;
+export function todoBodyForProtocol(body: TodoRequestBody, minor: number): TodoRequestBody {
+  if (minor >= TIMELINE_DETAIL_MINOR) return body;
+  if (body.kind === "approval") {
+    if (body.detail === undefined) return body;
+    const { detail, ...legacy } = body;
+    return legacy;
+  }
+  if (body.kind !== "question") return body;
+  const plain = ({ header, multiple, options, ...legacy }: (typeof body.questions)[number]) =>
+    legacy;
+  const [first, ...rest] = body.questions;
+  return { kind: "question", questions: [plain(first), ...rest.map(plain)] };
+}
+export function todoRequestForProtocol<T extends Pick<TodoRequest, "body">>(
+  todo: T,
+  minor: number,
+): T {
+  const body = todoBodyForProtocol(todo.body, minor);
+  return body === todo.body ? todo : { ...todo, body };
+}
 export type WorkRelationship = v.InferOutput<typeof WorkRelationshipSchema>;
 export type ExecutorHandoff = Extract<WorkRelationship, { kind: "providerHandoff" }>;
 
@@ -268,6 +323,7 @@ export const objectSchemas = {
   Message: MessageSchema,
   Round: RoundSchema,
   CheckpointCapture: CheckpointCaptureSchema,
+  ApprovalDetail: ApprovalDetailSchema,
   TodoRequest: TodoRequestSchema,
   WorkRelationship: WorkRelationshipSchema,
   ObjectKey: ObjectKeySchema,

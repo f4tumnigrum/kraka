@@ -29,7 +29,9 @@ import { StartOptions } from "./composer/StartOptions";
 import { PolicyButton } from "./composer/TurnTools";
 
 type StartHost = Pick<Platform, "language"> &
-  EnvironmentAccess<"state" | "listFiles" | "createConversation" | "submitTurn" | "addWorkspace">;
+  EnvironmentAccess<
+    "state" | "listFiles" | "searchFiles" | "createConversation" | "submitTurn" | "addWorkspace"
+  >;
 const idle = { running: false, stopping: false } as const;
 
 function arrive(route: Route): void {
@@ -89,6 +91,7 @@ export function StartView({
       : {
           scope: workspace,
           list: (path: string) => platform.environment.listFiles(workspace, path),
+          search: (query: string) => platform.environment.searchFiles(workspace, query),
         };
   const commands: readonly SlashCommand[] = [
     {

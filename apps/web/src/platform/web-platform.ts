@@ -16,6 +16,7 @@ import {
 import { BrowserWallpapers } from "./wallpapers";
 
 import { browserSettings } from "./settings-storage";
+import { legacyThreads } from "./legacy-threads";
 
 function noteAccess(): NoteAccess {
   if (typeof Notification === "undefined" || !window.isSecureContext) {
@@ -136,6 +137,7 @@ export async function webPlatform(): Promise<Platform> {
     openNoteSettings: null,
     setWorking: () => undefined,
     environment,
+    threads: legacyThreads(environment),
     openLink: (url) => {
       window.open(url, "_blank", "noopener,noreferrer");
     },

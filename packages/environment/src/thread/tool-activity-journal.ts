@@ -64,9 +64,19 @@ export function readActivity(options: {
 
   const current = found.row.value;
   const requested = expectedVersion ?? current.version;
-  const version = journal.activityTransfer(current.threadId, current.id, requested);
+  const version = journal.activityTransfer(
+    current.threadId,
+    current.id,
+    requested,
+    actor.protocolMinor,
+  );
   if (version) return { kind: "ready", current, version };
-  const replacement = journal.activityTransfer(current.threadId, current.id, current.version);
+  const replacement = journal.activityTransfer(
+    current.threadId,
+    current.id,
+    current.version,
+    actor.protocolMinor,
+  );
   return replacement
     ? { kind: "expired", current, replacement: replacement.reference }
     : { kind: "notFound" };
@@ -196,6 +206,7 @@ export function recordAdapterActivity(
     truncated: fields?.truncated ?? false,
     ...(status === "failed" || status === "completed" ? { reportedStatus: status } : {}),
     changes: p.changes,
+    ...(p.tool ? { tool: p.tool } : {}),
     at: Date.now(),
   });
 }

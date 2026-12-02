@@ -554,6 +554,9 @@ export class NativeSessionImports {
           text: native.text,
           references: [],
           attachments: [],
+          ...(native.at !== null && Number.isSafeInteger(native.at) && native.at >= 0
+            ? { createdAt: native.at }
+            : {}),
           version: "1",
         });
         store.db.run("INSERT INTO messages VALUES(?,?)", [messageId, JSON.stringify(message)]);

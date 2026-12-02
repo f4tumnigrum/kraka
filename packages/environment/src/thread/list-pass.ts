@@ -2,6 +2,7 @@ import {
   comparePositions,
   sameHead,
   sameScope,
+  summaryForShape,
   type AttentionFacts,
   type ObjectChange,
   type PrincipalId,
@@ -28,6 +29,7 @@ export type ListView = {
   floor: SyncPosition;
   sources: Map<ThreadId, ListSource>;
   todos: Map<string, TodoRequest>;
+  readAt: number;
 };
 type Settled = ThreadSummary & {
   lifecycle: {
@@ -51,7 +53,8 @@ function windowAt(view: ListView) {
     if (lifecycle.state.kind === "active") {
       counts.active++;
       if (lifecycle.state.pinnedAt !== null) counts.pinned++;
-      if (lifecycle.state.snoozedUntil !== null) counts.snoozed++;
+      const { snoozedUntil } = lifecycle.state;
+      if (snoozedUntil !== null && snoozedUntil > view.readAt) counts.snoozed++;
       members.add(threadId);
     } else {
       counts.settled++;
@@ -90,7 +93,7 @@ export function earlierSettledPage(view: ListView, after: Earlier["after"]) {
   const last = threads.at(-1);
   return {
     through: view.head,
-    threads,
+    threads: threads.map((row) => summaryForShape(row, view.head.shapeVersion)),
     counts,
     next:
       last && index + 1 + threads.length < earlier.length
@@ -151,7 +154,10 @@ export function planListPass({
     const key = { objectType: "thread" as const, id };
     installed.push({ key, version: source.summary.version });
     if (old.get(id) !== source.summary.version)
-      changes.push({ kind: "thread.summary", summary: source.summary });
+      changes.push({
+        kind: "thread.summary",
+        summary: summaryForShape(source.summary, head.shapeVersion),
+      });
     if (!old.has(id)) changes.push({ kind: "window.enter", key });
     if (base && sameHead(base, head) && old.has(id)) continue;
     const seen = new Set([id]),

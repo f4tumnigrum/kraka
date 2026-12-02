@@ -1,5 +1,8 @@
 import * as v from "valibot";
 import {
+  listShapeVersion,
+  objectChangeForProtocol,
+  summaryForShape,
   binarySource,
   CommandIdSchema,
   type AuthorizationTarget,
@@ -40,6 +43,7 @@ import {
   type ToolActivityActor,
   type ThreadOpen,
 } from "@kraka/environment";
+import type { LiveContent } from "./live-content";
 import { SubscriptionWriter } from "./subscription-writer";
 
 type Plan = Extract<ReturnType<typeof planThreadPass>, { kind: "pass" }>;
@@ -81,6 +85,7 @@ export class ThreadSubscriptions {
     private store: EnvironmentStore,
     private access: Access,
     private inspectPage?: (page: SubscriptionPage) => SubscriptionPage,
+    private live?: LiveContent,
   ) {}
   has(id: SubscriptionId) {
     return this.subs.has(id) || this.activities.has(id);
@@ -114,6 +119,7 @@ export class ThreadSubscriptions {
       this.access.principal,
       this.access.canRead,
       this.access.canAnswer,
+      listShapeVersion(this.access.protocolMinor),
     );
   }
   recheckAccess() {
@@ -250,7 +256,12 @@ export class ThreadSubscriptions {
       if (terminal) return null;
       if (!stored) {
         if (!dirty) return null;
-        const version = this.store.sync.activityTransfer(source, itemId, String(BigInt(last) + 1n));
+        const version = this.store.sync.activityTransfer(
+          source,
+          itemId,
+          String(BigInt(last) + 1n),
+          this.access.protocolMinor,
+        );
         if (!version) {
           dirty = false;
           return null;
@@ -319,7 +330,10 @@ export class ThreadSubscriptions {
     if (s.flight || !s.dirty) return;
     s.dirty = false;
     const open = s.open;
-    if ("windowShapeVersion" in open && open.windowShapeVersion !== 2) {
+    if (
+      "windowShapeVersion" in open &&
+      open.windowShapeVersion !== listShapeVersion(this.access.protocolMinor)
+    ) {
       this.peer.control({
         kind: "subscription.reset",
         subscriptionId: open.subscriptionId,
@@ -356,10 +370,11 @@ export class ThreadSubscriptions {
     const parts: SubscriptionPage["changes"][] = [];
     let part: SubscriptionPage["changes"] = [],
       bytes = 0;
-    for (const change of plan.changes) {
+    for (const planned of plan.changes) {
+      const change = objectChangeForProtocol(planned, this.access.protocolMinor);
       const n = Buffer.byteLength(
         JSON.stringify(
-          plan.through.scope.kind === "list" && plan.through.shapeVersion === 2
+          plan.through.scope.kind === "list" && plan.through.shapeVersion >= 2
             ? listWireChange(change)
             : change,
         ),
@@ -516,8 +531,14 @@ export class ThreadSubscriptions {
             return rejected("notFound");
           case "cursorExpired":
             return rejected("cursorExpired");
-          case "page":
-            return accepted({ kind: "threadPage", page: result.page });
+          case "page": {
+            const shape = listShapeVersion(this.access.protocolMinor);
+            const rows = result.page.rows.map((row) => ({
+              ...row,
+              summary: summaryForShape(row.summary, shape),
+            }));
+            return accepted({ kind: "threadPage", page: { ...result.page, rows } });
+          }
         }
         return rejected("invalidState");
       }
@@ -537,13 +558,21 @@ export class ThreadSubscriptions {
         }
         const s: Sub = { open, writer, off: () => {}, dirty: true, installed: null, flight: null };
         this.subs.set(open.subscriptionId, s);
-        s.off = this.store.sync.subscribe(() => {
+        const unfollow = this.store.sync.subscribe(() => {
           s.dirty = true;
           if (!s.flight)
             queueMicrotask(() => {
               if (this.subs.get(open.subscriptionId) === s) this.advance(s);
             });
         });
+        const unhear =
+          "threadId" in open
+            ? this.live?.subscribe(open.threadId, (delta) => writer.offerLive(delta))
+            : undefined;
+        s.off = () => {
+          unfollow();
+          unhear?.();
+        };
         queueMicrotask(() => {
           if (this.subs.get(open.subscriptionId) === s) this.advance(s);
         });

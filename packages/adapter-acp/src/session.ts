@@ -165,6 +165,7 @@ export class AcpSessionHandle {
             attemptId,
             callId: value.callId,
             relationship: { kind: "root", nativeRootTurnId: this.turn.root },
+            ...(value.tool ? { tool: value.tool } : {}),
             phase: value.phase,
             input: value.input,
             output: value.output === null ? null : { text: value.output },

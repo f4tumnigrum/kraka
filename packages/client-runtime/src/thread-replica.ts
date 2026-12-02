@@ -1,5 +1,6 @@
 import * as v from "valibot";
 import {
+  listShapeVersion,
   sameRange,
   type ProjectId,
   type ThreadId,
@@ -26,6 +27,8 @@ import {
   type SyncCursor,
   type SubscriptionId,
   ToolActivityDetailFrameSchema,
+  RoundLiveFrameSchema,
+  type RoundLiveFrame,
   TOOL_ACTIVITY_DETAIL_MINOR,
   ATTACHMENT_TRANSFERS_MINOR,
   MAX_ATTACHMENT_BYTES,
@@ -111,6 +114,7 @@ type Host = {
   acknowledged?: (head: SyncCursor) => void;
   installed?: (head: SyncCursor) => void;
   received?: (kind: string, message: unknown) => void;
+  live?: (frame: RoundLiveFrame) => void;
 };
 const SIGNED_ENVELOPE_BYTES = 2_048;
 export class ThreadReplica {
@@ -486,7 +490,7 @@ export class ThreadReplica {
               streamId,
               subscriptionId,
               after,
-              windowShapeVersion: 2,
+              windowShapeVersion: listShapeVersion(this.expected.protocolVersion.minor),
               knownThreads: membership
                 ? Object.values(membership.listRows ?? {}).map(({ threadId, version }) => ({
                     threadId,
@@ -1044,6 +1048,17 @@ export class ThreadReplica {
     }
     const s = this.streams.get(f.streamId);
     if (s) {
+      if (
+        typeof message === "object" &&
+        message !== null &&
+        "kind" in message &&
+        message.kind === "round.live"
+      ) {
+        const frame = v.parse(RoundLiveFrameSchema, message);
+        if (frame.subscriptionId === s.state.request.payload.subscriptionId)
+          this.host.live?.(frame);
+        return;
+      }
       this.host.received?.("subscription.page", message);
       s.frame({ epoch: f.epoch, streamId: f.streamId, message });
       return;

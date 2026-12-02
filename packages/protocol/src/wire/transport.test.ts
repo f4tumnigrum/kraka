@@ -11,12 +11,15 @@ import {
   SyncCursorSchema,
 } from "../ids";
 import { TRANSPORT_LIMITS } from "./transport-limits";
+import { subscriptionWirePage } from "./list-wire-writer";
+import { listShapeVersion, summaryForShape, type ThreadSummary } from "../thread-list";
 import {
   ContentChunkHeaderSchema,
   FlowWindowSchema,
   HistoryPageSchema,
   ObjectChangeSchema,
   ServerHelloSchema,
+  SubscriptionPageSchema,
   matchesAuthorizedConfiguration,
   TransportFrameHeaderSchema,
   isValidFlowWindow,
@@ -414,3 +417,59 @@ describe("wire protocol messages", () => {
     ).toBe(false);
   });
 });
+
+test("from minor 4 a list summary carries the thread version and lineage, kept at shape 3 and absent at shape 2", () => {
+  expect([0, 1, 3, 4, 9].map(listShapeVersion)).toEqual([2, 2, 2, 3, 3]);
+  const summary = {
+    threadId: "root",
+    projectId: "project",
+    parentThreadId: "parent",
+    version: "9",
+    threadVersion: "4",
+    lineage: "sideChat",
+    title: "Root",
+    createdAt: 22,
+    lastActivityAt: 22,
+    lifecycle: {
+      archivedAt: null,
+      state: {
+        kind: "active",
+        pinnedAt: null,
+        pinPosition: null,
+        manualPosition: null,
+        snoozedUntil: null,
+      },
+    },
+    openTodos: 0,
+    activeRounds: 0,
+  } as ThreadSummary;
+  const pageAt = (shapeVersion: 2 | 3) =>
+    v.parse(SubscriptionPageSchema, {
+      kind: "subscription.page",
+      subscriptionId: "sub",
+      passId: "pass",
+      through: {
+        environmentId: "env",
+        databaseGeneration: "era",
+        visibilityGeneration: "v",
+        scope: { kind: "list", projectId: null },
+        shapeVersion,
+        through: "100",
+      },
+      pageNumber: 0,
+      pageCount: 1,
+      changes: [{ kind: "thread.summary", summary: summaryForShape(summary, shapeVersion) }],
+    });
+  const current = pageAt(3);
+  const wire = JSON.parse(JSON.stringify(subscriptionWirePage(current)));
+  expect(wire.changes[0].summary.threadVersion).toBe("4");
+  expect(wire.changes[0].summary.lineage).toBe("sideChat");
+  expect(v.parse(SubscriptionPageSchema, wire)).toEqual(current);
+  const older = pageAt(2);
+  expect(
+    JSON.parse(JSON.stringify(subscriptionWirePage(older))).changes[0].summary,
+  ).not.toHaveProperty("threadVersion");
+  expect(summaryForShape(summary, 2)).not.toHaveProperty("threadVersion");
+  expect(summaryForShape(summary, 2)).not.toHaveProperty("lineage");
+  expect(String(summary.threadVersion)).toBe("4");
+}, 30000);

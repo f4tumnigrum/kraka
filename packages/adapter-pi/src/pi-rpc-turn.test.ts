@@ -30,6 +30,8 @@ import {
 import { ThreadJournal } from "@kraka/environment/testing";
 import { buildPiPeer, piFixture } from "../testing/pi-rpc";
 import { probePi } from "./discovery";
+import { parsePiLine } from "./native";
+import { piRequest } from "./translate";
 
 let dir: string, exe: string;
 beforeAll(async () => {
@@ -407,3 +409,49 @@ test("Probes and tool approval use the configured Pi process", async () => {
     await f.close();
   }
 }, 30_000);
+
+test("A Pi approval states the command or path it asks about, and a selection its options", () => {
+  const attemptId = v.parse(AttemptIdSchema, "attempt");
+  const ask = (fields: Record<string, unknown>) => {
+    const request = parsePiLine(
+      JSON.stringify({
+        type: "extension_ui_request",
+        id: "ui",
+        method: "confirm",
+        title: "Kraka mark command",
+        ...fields,
+      }),
+    );
+    if (request?.type !== "extension_ui_request") throw Error("Missing Pi request");
+    return piRequest(request, attemptId, "Kraka mark").body;
+  };
+  const unknown = { title: null, command: null, cwd: null, paths: [], reason: null };
+  expect(ask({ message: 'bash {"command":"bun test"}' })).toMatchObject({
+    kind: "approval",
+    tool: "command",
+    detail: { ...unknown, command: "bun test" },
+  });
+  expect(
+    ask({ title: "Kraka mark file", message: 'edit {"path":"notes/outline.md","edits":[]}' }),
+  ).toMatchObject({ tool: "file", detail: { ...unknown, paths: ["notes/outline.md"] } });
+  expect(ask({ message: "custom not-json" })).toMatchObject({ tool: "command", detail: unknown });
+  expect(ask({})).toMatchObject({ tool: "command", detail: unknown });
+  expect(ask({ method: "select", title: "Pick one", options: ["a", "b"] })).toEqual({
+    kind: "question",
+    questions: [
+      {
+        key: "ui",
+        text: "Pick one",
+        choices: ["a", "b"],
+        options: [
+          { label: "a", description: null },
+          { label: "b", description: null },
+        ],
+      },
+    ],
+  });
+  expect(ask({ title: "Proceed?" })).toEqual({
+    kind: "question",
+    questions: [{ key: "ui", text: "Proceed?", choices: ["yes", "no"] }],
+  });
+}, 30000);

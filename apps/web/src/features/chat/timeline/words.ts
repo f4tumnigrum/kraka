@@ -1,36 +1,4 @@
-import {
-  type Display,
-  type Language,
-  type Text,
-  type ToolItem,
-  type TurnData,
-  languageTags,
-} from "@kraka/interface-core";
-
-const toolNames: readonly string[] = [
-  "apply_patch",
-  "ask_user",
-  "call",
-  "checkpoint_diff",
-  "code",
-  "conversation_create",
-  "conversation_list",
-  "conversation_send",
-  "delegate",
-  "edit_file",
-  "history_search",
-  "job_stop",
-  "read_file",
-  "send_message",
-  "shell",
-  "skill",
-  "stop_agent",
-  "tool_search",
-  "wake",
-  "web_fetch",
-  "web_search",
-  "write_file",
-];
+import { type Language, type Text, languageTags } from "@kraka/interface-core";
 
 export function durationLabel(text: Text, ms: number): string {
   if (ms < 1000) {
@@ -39,6 +7,13 @@ export function durationLabel(text: Text, ms: number): string {
   const seconds = Math.round(ms / 1000);
   return seconds < 60
     ? text.timeline.seconds(ms < 10_000 ? Math.round(ms / 100) / 10 : seconds)
+    : text.timeline.minutesSeconds(Math.floor(seconds / 60), seconds % 60);
+}
+
+export function spanLabel(text: Text, ms: number): string {
+  const seconds = Math.max(1, Math.round(ms / 1000));
+  return seconds < 60
+    ? text.timeline.seconds(seconds)
     : text.timeline.minutesSeconds(Math.floor(seconds / 60), seconds % 60);
 }
 
@@ -63,74 +38,22 @@ export function countLabel(language: Language, value: number): string {
   }).format(value);
 }
 
-export function clockLabel(language: Language, at: number): string {
+export function clockLabel(language: Language, at: number, now: number = Date.now()): string {
+  const day = 86_400_000;
+  const same = new Date(at).toDateString() === new Date(now).toDateString();
+  return new Intl.DateTimeFormat(
+    languageTags[language],
+    same
+      ? { hour: "numeric", minute: "2-digit" }
+      : now - at < 300 * day
+        ? { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }
+        : { year: "numeric", month: "short", day: "numeric" },
+  ).format(at);
+}
+
+export function fullTime(language: Language, at: number): string {
   return new Intl.DateTimeFormat(languageTags[language], {
-    hour: "numeric",
-    minute: "2-digit",
+    dateStyle: "full",
+    timeStyle: "medium",
   }).format(at);
-}
-
-export function toolTitle(
-  text: Text,
-  data: ToolItem,
-  sayName: (name: string) => string | null,
-): string {
-  const name = data.stands_for ?? data.name ?? "";
-  const mcp = /^mcp__([^_]+(?:_[^_]+)*)__(.+)$/.exec(name);
-  if (mcp !== null) {
-    return `${mcp[1] ?? ""} · ${mcp[2] ?? ""}`;
-  }
-  if (data.display?.title !== undefined && data.display.title !== "") {
-    return data.display.title;
-  }
-  return (
-    (toolNames.includes(name) ? sayName(name) : null) ??
-    (name === "" ? text.timeline.kinds.tool : name)
-  );
-}
-
-function string(value: unknown): string | null {
-  return typeof value === "string" && value !== "" ? value : null;
-}
-
-export function toolSubject(
-  data: ToolItem,
-): { readonly text: string; readonly code: boolean } | null {
-  const display: Display | undefined = data.display;
-  if (display?.command !== undefined) {
-    return { text: display.command, code: true };
-  }
-  const [path] = display?.paths ?? [];
-  if (path !== undefined) {
-    return { text: path, code: true };
-  }
-  const input = data.input ?? data.input_head;
-  if (input === undefined) {
-    return null;
-  }
-  const inner =
-    data.stands_for !== undefined && typeof input["arguments"] === "object"
-      ? input["arguments"]
-      : input;
-  const args = (inner ?? {}) as Readonly<Record<string, unknown>>;
-  for (const key of ["command", "path", "file_path", "query", "url", "pattern", "name", "prompt"]) {
-    const found = string(args[key]);
-    if (found !== null) {
-      return { text: found.split("\n", 1)[0] ?? found, code: key !== "query" && key !== "prompt" };
-    }
-  }
-  return null;
-}
-
-export function modelLabel(data: TurnData): string | null {
-  return data.model?.model_id ?? data.native_model ?? null;
-}
-
-export function errorText(
-  error: { readonly name: string; readonly message?: unknown } | undefined,
-): string | null {
-  if (error === undefined) {
-    return null;
-  }
-  return typeof error.message === "string" && error.message !== "" ? error.message : error.name;
 }

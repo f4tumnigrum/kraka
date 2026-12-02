@@ -17,6 +17,7 @@ import {
   instance,
   permit,
 } from "../testing/claude-adapter-site";
+import { ClaudeApprovals } from "./approvals";
 import { removeFixtureState } from "../../../tools/fixtures/shared/replay-process";
 import { settled } from "../../../tools/fixtures/shared/settled";
 
@@ -178,6 +179,11 @@ test("Reasoning, the plan, usage and the cost estimate are reported", async () =
         finalText: "Weighing two outlines",
       }),
     );
+    expect(
+      q.events.items.flatMap((p) =>
+        p.kind === "toolActivity" && p.tool?.name === "TodoWrite" ? [p.phase] : [],
+      ),
+    ).toEqual(["started", "ended"]);
     expect(q.events.items.filter((p) => p.kind === "planChanged")).toEqual([
       {
         kind: "planChanged",
@@ -232,13 +238,95 @@ test("Reasoning, the plan, usage and the cost estimate are reported", async () =
   }
 }, 60000);
 
+test("A permission request states its command or path, the CLI's title and its reason", async () => {
+  const s = await site();
+  try {
+    const q = await s.open();
+    const published: AdapterEventEnvelope["payload"][] = [];
+    const approvals = new ClaudeApprovals(q.handle.binding, q.attemptId, (_source, event) =>
+      published.push(event),
+    );
+    const signal = new AbortController().signal;
+    void approvals.open(
+      "Bash",
+      { command: "rm -rf build" },
+      {
+        requestId: "request-command",
+        toolUseID: "toolu_command",
+        signal,
+        title: "Claude wants to run rm -rf build",
+        decisionReason: "The command removes files",
+        blockedPath: "/outside",
+      },
+    );
+    void approvals.open(
+      "Edit",
+      { file_path: "notes/outline.md" },
+      { requestId: "request-file", toolUseID: "toolu_file", signal },
+    );
+    void approvals.open(
+      "ExitPlanMode",
+      { plan: "1. Read the limiter\n2. Make refill fractional" },
+      { requestId: "request-plan", toolUseID: "toolu_plan", signal },
+    );
+    expect(published[2]).toMatchObject({
+      kind: "requestOpened",
+      body: {
+        kind: "approval",
+        tool: "other",
+        requestedTool: { id: "toolu_plan", target: "ExitPlanMode" },
+        detail: { paths: [], plan: "1. Read the limiter\n2. Make refill fractional" },
+      },
+    });
+    expect(published.slice(0, 2)).toMatchObject([
+      {
+        kind: "requestOpened",
+        body: {
+          kind: "approval",
+          tool: "command",
+          requestedTool: { id: "toolu_command", target: "rm -rf build" },
+          detail: {
+            title: "Claude wants to run rm -rf build",
+            command: "rm -rf build",
+            cwd: null,
+            paths: ["/outside"],
+            reason: "The command removes files",
+          },
+        },
+      },
+      {
+        kind: "requestOpened",
+        body: {
+          kind: "approval",
+          tool: "file",
+          detail: {
+            title: null,
+            command: null,
+            cwd: null,
+            paths: ["notes/outline.md"],
+            reason: null,
+          },
+        },
+      },
+    ]);
+    approvals.close();
+  } finally {
+    await s.close();
+  }
+}, 60000);
+
 test("A structured question is answered once, also after its reader reconnects", async () => {
   const s = await site();
   try {
     const q = await s.open(),
       root = await q.send("[ask] [hold] Draft the notes");
     await s.control.waitFor("asked", q.native, root);
-    await q.wait("toolActivity", (e) => e.callId === "toolu_question_one" && e.phase === "started");
+    expect(
+      await q.wait(
+        "toolActivity",
+        (e) => e.callId === "toolu_question_one" && e.phase === "started",
+      ),
+    ).toMatchObject({ tool: { name: "AskUserQuestion" } });
     s.control.command(q.native, "question");
     const opened = await q.wait("requestOpened");
     expect(opened).toMatchObject({
@@ -246,7 +334,17 @@ test("A structured question is answered once, also after its reader reconnects",
       body: {
         kind: "question",
         questions: [
-          { key: "1", text: "Which tone should the notes take?", choices: ["Formal", "Casual"] },
+          {
+            key: "1",
+            text: "Which tone should the notes take?",
+            choices: ["Formal", "Casual"],
+            header: "Tone",
+            multiple: false,
+            options: [
+              { label: "Formal", description: "For the release page" },
+              { label: "Casual", description: "For the team channel" },
+            ],
+          },
         ],
       },
     });

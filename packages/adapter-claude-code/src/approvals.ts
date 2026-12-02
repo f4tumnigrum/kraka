@@ -53,7 +53,11 @@ const asked = v.object({
     v.array(
       v.object({
         question: v.pipe(v.string(), v.minLength(1)),
-        options: v.optional(v.array(v.object({ label: v.string() }))),
+        header: v.optional(v.string()),
+        multiSelect: v.optional(v.boolean()),
+        options: v.optional(
+          v.array(v.object({ label: v.string(), description: v.optional(v.string()) })),
+        ),
       }),
     ),
     v.minLength(1),
@@ -71,18 +75,28 @@ export class ClaudeApprovals {
   open(
     name: string,
     input: Record<string, unknown>,
-    opts: { requestId: string; toolUseID: string; signal: AbortSignal },
+    opts: {
+      requestId: string;
+      toolUseID: string;
+      signal: AbortSignal;
+      title?: string;
+      decisionReason?: string;
+      blockedPath?: string;
+    },
   ): Promise<PermissionResult> {
     const requestId = v.parse(NativeRequestIdSchema, opts.requestId),
       toolUseId = v.parse(NativeItemIdSchema, opts.toolUseID);
     const command = name === "Bash";
     const question = name === "AskUserQuestion" ? v.safeParse(asked, input) : null;
-    const target = command ? input.command : question ? "" : input.file_path;
+    const plan = name === "ExitPlanMode" && typeof input.plan === "string" ? input.plan : null;
+    const target = command ? input.command : question ? "" : plan !== null ? name : input.file_path;
     if (
       typeof target !== "string" ||
       this.seen.has(requestId) ||
       opts.signal.aborted ||
-      (question ? !question.success : !(command || ["Edit", "Write", "MultiEdit"].includes(name)))
+      (question
+        ? !question.success
+        : !(command || plan !== null || ["Edit", "Write", "MultiEdit"].includes(name)))
     )
       return Promise.resolve({ behavior: "deny", message: "Request unavailable" });
     this.seen.add(requestId);
@@ -114,6 +128,14 @@ export class ClaudeApprovals {
         key: String(index + 1),
         text: q.question,
         choices: (q.options ?? []).map((option) => option.label),
+        ...(q.header !== undefined && { header: q.header }),
+        ...(q.multiSelect !== undefined && { multiple: q.multiSelect }),
+        ...(q.options && {
+          options: q.options.map((option) => ({
+            label: option.label,
+            description: option.description ?? null,
+          })),
+        }),
       }));
       if (!first) throw Error("Empty question");
       this.publish("callback/open/" + requestId, {
@@ -134,8 +156,21 @@ export class ClaudeApprovals {
       recovery: "liveOnly",
       body: {
         kind: "approval",
-        tool: command ? "command" : "file",
+        tool: command ? "command" : plan !== null ? "other" : "file",
         requestedTool: { id: toolUseId, target },
+        detail: {
+          title: opts.title ?? null,
+          command: command ? target : null,
+          cwd: null,
+          paths: [
+            ...new Set([
+              ...(command || plan !== null ? [] : [target]),
+              ...(opts.blockedPath ? [opts.blockedPath] : []),
+            ]),
+          ],
+          reason: opts.decisionReason ?? null,
+          ...(plan !== null && { plan }),
+        },
         choices: choices.map((c) => ({ key: c.choiceKey, scope: c.scope, allowsEdit: false })),
       },
       approval: { permission: command ? "term.input" : "workspace.change", choices },

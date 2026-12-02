@@ -1,5 +1,5 @@
 import { acceptTodoReply } from "@kraka/environment";
-import { sendLogicalRequest } from "@kraka/protocol";
+import { sendLogicalRequest, todoRequestForProtocol } from "@kraka/protocol";
 import { attachmentOffer } from "./attachments";
 import { plain, type FeatureOffer, type Handler, type RouteTraits } from "./context";
 
@@ -31,7 +31,18 @@ export const todo: Handler<
         }),
       )
       .immediate();
-    const stream = sendLogicalRequest(peer, result);
+    const stream = sendLogicalRequest(
+      peer,
+      result.kind === "rejected" && result.failure.kind === "todoChanged"
+        ? {
+            ...result,
+            failure: {
+              ...result.failure,
+              current: todoRequestForProtocol(result.failure.current, m.protocolVersion.minor),
+            },
+          }
+        : result,
+    );
     const thread =
       m.method === "todo.submitSecret" ? m.payload.target.threadId : m.payload.threadId;
     if (

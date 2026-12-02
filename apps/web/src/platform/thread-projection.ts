@@ -1,0 +1,604 @@
+import {
+  type DiffFile,
+  type RequestBody,
+  type RequestReply,
+  type RoundState,
+  type ThreadAttachment,
+  type ThreadChild,
+  type ThreadItem,
+  type ThreadMark,
+  type ThreadMessage,
+  type ThreadRequest,
+  type ThreadRound,
+  type ThreadSnapshot,
+  type ToolDetail,
+  countPatch,
+  splitPatch,
+} from "@kraka/interface-core";
+import type {
+  CheckpointCapture,
+  ChildStatusSchema,
+  ContextOperation,
+  DiffResult,
+  Message,
+  Round,
+  RoundPhase,
+  ThreadLineage,
+  TimelineItemSchema,
+  ToolActivityBody,
+  TodoReplyContent,
+  TodoRequest,
+  UsageBucket,
+} from "@kraka/protocol";
+import type { InferOutput } from "valibot";
+
+type TimelineItem = InferOutput<typeof TimelineItemSchema>;
+type ChildStatus = InferOutput<typeof ChildStatusSchema>;
+
+export interface AttachmentFacts {
+  readonly name: string | null;
+  readonly bytes: number | null;
+  readonly url: string | null;
+}
+
+export interface ChildFacts {
+  readonly status: ChildStatus;
+  readonly title: string;
+  readonly roundId: string | null;
+  readonly startedAt: number | null;
+  readonly endedAt: number | null;
+}
+
+export interface DescendantFacts {
+  readonly threadId: string;
+  readonly title: string;
+  readonly requests: readonly TodoRequest[];
+}
+
+export interface SessionSwitch {
+  readonly id: string;
+  readonly at: number;
+  readonly name: string;
+}
+
+export interface ThreadObjects {
+  readonly ready: boolean;
+  readonly older: boolean;
+  readonly lineage: ThreadLineage | null;
+  readonly messages: readonly Message[];
+  readonly rounds: readonly Round[];
+  readonly requests: readonly TodoRequest[];
+  readonly items: readonly TimelineItem[];
+  readonly captures: readonly CheckpointCapture[];
+  readonly operations: readonly ContextOperation[];
+  readonly switches: readonly SessionSwitch[];
+  readonly children: readonly ChildFacts[];
+  readonly descendants: readonly DescendantFacts[];
+  readonly review: string | null;
+  readonly usage: readonly UsageBucket[];
+  readonly limits: ReadonlyMap<string, number | null>;
+  readonly replies: ReadonlyMap<string, TodoReplyContent>;
+  readonly attachments: ReadonlyMap<string, AttachmentFacts>;
+  readonly streaming: ReadonlySet<string>;
+  readonly stopping: ReadonlySet<string>;
+  readonly unresponsive: ReadonlySet<string>;
+}
+
+export const emptyObjects: ThreadObjects = {
+  ready: false,
+  older: false,
+  lineage: null,
+  messages: [],
+  rounds: [],
+  requests: [],
+  items: [],
+  captures: [],
+  operations: [],
+  switches: [],
+  children: [],
+  descendants: [],
+  review: null,
+  usage: [],
+  limits: new Map(),
+  replies: new Map(),
+  attachments: new Map(),
+  streaming: new Set(),
+  stopping: new Set(),
+  unresponsive: new Set(),
+};
+
+interface Times {
+  readonly state: RoundState;
+  readonly startedAt: number | null;
+  readonly endedAt: number | null;
+  readonly failure: string | null;
+}
+
+function timesOf(phase: RoundPhase): Times {
+  switch (phase.kind) {
+    case "filed":
+      return {
+        state: phase.gate === "held" ? "held" : "queued",
+        startedAt: null,
+        endedAt: null,
+        failure: null,
+      };
+    case "armed":
+    case "handed":
+    case "recovering":
+    case "uncertain":
+    case "received":
+      return { state: "sending", startedAt: null, endedAt: null, failure: null };
+    case "working":
+      return { state: "working", startedAt: phase.root.beganAt, endedAt: null, failure: null };
+    case "unobserved":
+      return {
+        state: "working",
+        startedAt: phase.seen.kind === "root" ? phase.seen.root.beganAt : null,
+        endedAt: null,
+        failure: null,
+      };
+    case "closing":
+    case "finished":
+      return {
+        state: "finished",
+        startedAt: phase.root.beganAt,
+        endedAt: phase.endedAt,
+        failure: null,
+      };
+    case "endedEarly": {
+      const states: Readonly<Record<typeof phase.reason, RoundState>> = {
+        failed: "failed",
+        stopped: "stopped",
+        lost: "lost",
+        superseded: "superseded",
+        unknown: "interrupted",
+      };
+      return {
+        state: states[phase.reason],
+        startedAt: phase.root.beganAt,
+        endedAt: phase.endedAt,
+        failure: phase.failure?.message ?? phase.nativeReason ?? null,
+      };
+    }
+    case "notDelivered":
+      return { state: "undelivered", startedAt: null, endedAt: null, failure: phase.reason };
+    case "handled":
+      return { state: "finished", startedAt: null, endedAt: phase.handledAt, failure: null };
+    case "interrupted":
+      return {
+        state: "interrupted",
+        startedAt: phase.root.beganAt,
+        endedAt: phase.observedAt,
+        failure: phase.failure.kind === "unexpectedExit" ? null : phase.failure.message,
+      };
+  }
+}
+
+function bodyOf(request: TodoRequest): RequestBody {
+  const body = request.body;
+  switch (body.kind) {
+    case "approval":
+      return {
+        kind: "approval",
+        tool: body.tool,
+        title: body.detail?.title ?? null,
+        command:
+          body.detail?.command ??
+          (body.tool === "command" ? body.requestedTool?.target : null) ??
+          null,
+        cwd: body.detail?.cwd ?? null,
+        paths:
+          body.detail?.paths ??
+          (body.tool === "file" && body.requestedTool !== undefined
+            ? [body.requestedTool.target]
+            : []),
+        reason: body.detail?.reason ?? null,
+        plan: body.detail?.plan ?? null,
+        choices: body.choices.map((choice) => ({ key: choice.key, scope: choice.scope })),
+      };
+    case "question":
+      return {
+        kind: "question",
+        questions: body.questions.map((question) => ({
+          key: question.key,
+          header: question.header ?? null,
+          text: question.text,
+          multiple: question.multiple === true,
+          options:
+            question.options ?? question.choices.map((label) => ({ label, description: null })),
+        })),
+      };
+    case "secret":
+      return {
+        kind: "secret",
+        slot: body.slot,
+        purpose: body.purpose?.tool ?? null,
+      };
+  }
+}
+
+function replyOf(request: TodoRequest, reply: TodoReplyContent | undefined): RequestReply | null {
+  if (request.state.kind !== "answered") {
+    return null;
+  }
+  if (request.body.kind === "secret") {
+    return { kind: "secret" };
+  }
+  if (reply === undefined) {
+    return null;
+  }
+  return reply.kind === "approval"
+    ? {
+        kind: "approval",
+        decision: reply.decision === "deny" ? "deny" : "allow",
+        scope: reply.scope,
+      }
+    : {
+        kind: "question",
+        answers: reply.answers.map((answer) => ({
+          key: answer.questionKey,
+          answer: answer.answer,
+        })),
+      };
+}
+
+function sameValue(first: unknown, second: unknown): boolean {
+  if (first === second) {
+    return true;
+  }
+  if (
+    typeof first !== "object" ||
+    typeof second !== "object" ||
+    first === null ||
+    second === null
+  ) {
+    return false;
+  }
+  if (Array.isArray(first) || Array.isArray(second)) {
+    return (
+      Array.isArray(first) &&
+      Array.isArray(second) &&
+      first.length === second.length &&
+      first.every((value, index) => sameValue(value, second[index]))
+    );
+  }
+  const left = first as Readonly<Record<string, unknown>>;
+  const right = second as Readonly<Record<string, unknown>>;
+  const keys = Object.keys(left);
+  return (
+    keys.length === Object.keys(right).length &&
+    keys.every((key) => sameValue(left[key], right[key]))
+  );
+}
+
+function keep<T extends { readonly id: string }>(
+  next: readonly T[],
+  before: readonly T[],
+): readonly T[] {
+  const known = new Map(before.map((value) => [value.id, value]));
+  const kept = next.map((value) => {
+    const prior = known.get(value.id);
+    return prior !== undefined && sameValue(prior, value) ? prior : value;
+  });
+  return kept.length === before.length && kept.every((value, index) => value === before[index])
+    ? before
+    : kept;
+}
+
+const last = Number.MAX_SAFE_INTEGER;
+
+export function projectThread(objects: ThreadObjects, before: ThreadSnapshot): ThreadSnapshot {
+  const roundOf = new Map<string, string>();
+  for (const round of objects.rounds) {
+    roundOf.set(round.attempt.attemptId, round.id);
+    for (const attempt of round.attempts ?? []) {
+      roundOf.set(attempt.attemptId, round.id);
+    }
+  }
+  const written = new Map(objects.messages.map((message) => [message.id as string, message]));
+  const captures = new Map<string, CheckpointCapture>();
+  for (const capture of objects.captures) {
+    captures.set(capture.attemptId, capture);
+  }
+  const usage = new Map<string, UsageBucket>();
+  for (const bucket of objects.usage) {
+    if (bucket.scope.kind === "round") {
+      usage.set(bucket.scope.roundId, bucket);
+    }
+  }
+
+  const rounds: ThreadRound[] = objects.rounds.map((round) => {
+    const attempt = round.attempt;
+    const times = timesOf(attempt.phase);
+    const prompt = written.get(round.messageId);
+    const capture = captures.get(attempt.attemptId);
+    const summary =
+      capture?.result.kind === "ready" ? capture.result.comparison?.summary : undefined;
+    const bucket = usage.get(round.id);
+    const limited = objects.limits.has(round.id);
+    const stopping = objects.stopping.has(attempt.attemptId) && times.state === "working";
+    return {
+      id: round.id,
+      attemptId: attempt.attemptId,
+      messageId: round.messageId,
+      order: prompt?.createdAt ?? times.startedAt ?? Number(round.place),
+      place: Number(round.place),
+      state: stopping ? "stopping" : times.state,
+      startedAt: times.startedAt,
+      endedAt: times.endedAt,
+      failure: times.failure,
+      limit: limited ? { resetAt: objects.limits.get(round.id) ?? null } : null,
+      unresponsive: objects.unresponsive.has(attempt.attemptId),
+      rolledBack: round.rolledBackBy !== undefined,
+      fresh: round.freshContext === true,
+      steers: (round.steering ?? []).map((steer) => ({
+        messageId: steer.messageId,
+        read: steer.state === "completed",
+      })),
+      changes:
+        capture !== undefined && summary?.kind === "changed"
+          ? { captureId: capture.id, files: summary.fileCount }
+          : null,
+      usage: bucket === undefined ? null : { model: bucket.model, tokens: bucket.counters.total },
+    };
+  });
+  const placed = new Map(rounds.map((round) => [round.id, round]));
+
+  const answers = new Set<string>();
+  for (const request of objects.requests) {
+    if (request.state.kind === "answered" && request.state.answer.content.kind === "message") {
+      answers.add(request.state.answer.content.messageId);
+    }
+  }
+
+  const messages: ThreadMessage[] = objects.messages
+    .filter((message) => !answers.has(message.id))
+    .map((message) => {
+      const round = message.roundId === null ? undefined : placed.get(message.roundId);
+      const attachments: ThreadAttachment[] = message.attachments.map((attachment) => {
+        const facts = objects.attachments.get(attachment.id);
+        return {
+          id: attachment.id,
+          kind: attachment.kind,
+          name: facts?.name ?? null,
+          bytes: facts?.bytes ?? null,
+          url: facts?.url ?? null,
+        };
+      });
+      return {
+        id: message.id,
+        roundId: message.roundId,
+        author: message.author.kind === "person" ? "person" : "executor",
+        text: message.text,
+        at: message.createdAt ?? null,
+        order: message.createdAt ?? round?.order ?? 0,
+        streaming: objects.streaming.has(message.id),
+        attachments,
+        mentions: message.references.map((reference) =>
+          reference.kind === "thread"
+            ? {
+                kind: "thread",
+                label: reference.threadId,
+                target: reference.threadId,
+                available: true,
+              }
+            : {
+                kind: "file",
+                label: reference.path,
+                target: reference.path,
+                available: reference.availability === "available",
+              },
+        ),
+      };
+    });
+
+  const calls = new Map<string, number>();
+  const items: ThreadItem[] = [];
+  for (const item of objects.items) {
+    const roundId =
+      item.kind === "plan"
+        ? item.roundId
+        : item.assignment.kind === "attempt"
+          ? (roundOf.get(item.assignment.attemptId) ?? null)
+          : null;
+    switch (item.kind) {
+      case "toolActivity": {
+        calls.set(item.source.callId, item.createdAt);
+        items.push({
+          type: "tool",
+          id: item.id,
+          roundId,
+          order: item.createdAt,
+          at: item.createdAt,
+          endedAt: item.endedAt ?? null,
+          name: item.tool?.name ?? null,
+          kind: item.tool?.kind ?? "other",
+          subject: item.tool?.subject ?? item.inputSummary,
+          input: item.inputSummary,
+          output: item.outputSummary,
+          status: item.status ?? (item.phase === "ended" ? "completed" : "running"),
+          exitCode: item.exitCode ?? null,
+          files: item.changedFiles ?? 0,
+        });
+        break;
+      }
+      case "reasoning":
+        items.push({
+          type: "thought",
+          id: item.id,
+          roundId,
+          order: item.createdAt,
+          at: item.createdAt,
+          text: item.text,
+          streaming: item.state === "streaming",
+          truncated: item.truncated,
+        });
+        break;
+      case "plan":
+        items.push({
+          type: "plan",
+          id: item.id,
+          roundId,
+          order: item.createdAt,
+          at: item.createdAt,
+          steps: item.steps,
+        });
+        break;
+      case "executorObservation":
+        if (item.category === "other" && item.redactedSummary !== "") {
+          items.push({
+            type: "note",
+            id: item.id,
+            roundId,
+            order: item.observedAt,
+            at: item.observedAt,
+            text: item.redactedSummary,
+          });
+        }
+        break;
+    }
+  }
+
+  const requestOf = (
+    request: TodoRequest,
+    threadId: string | null,
+    from: string | null,
+  ): ThreadRequest => {
+    const body = request.body;
+    const call = body.kind === "approval" ? body.requestedTool?.id : undefined;
+    return {
+      id: request.id,
+      threadId,
+      from,
+      roundId: request.roundId,
+      order: (call === undefined ? undefined : calls.get(call)) ?? last,
+      body: bodyOf(request),
+      state: request.state.kind,
+      reply: replyOf(request, objects.replies.get(request.id)),
+    };
+  };
+  const requests: ThreadRequest[] = [
+    ...objects.requests.map((request) => requestOf(request, null, null)),
+    ...objects.descendants.flatMap((descendant) =>
+      descendant.requests.map((request) =>
+        requestOf(request, descendant.threadId, descendant.title),
+      ),
+    ),
+  ];
+
+  const children: ThreadChild[] = objects.children.map((child) => {
+    const state = child.status.state;
+    return {
+      id: child.status.taskId,
+      threadId: child.status.threadId,
+      roundId: child.roundId,
+      order: child.startedAt ?? last,
+      title: child.title,
+      state: state.kind === "waitingApproval" ? "waiting" : state.kind,
+      startedAt: child.startedAt,
+      endedAt: child.endedAt,
+      result:
+        state.kind === "completed" ? state.result : state.kind === "failed" ? state.reason : null,
+    };
+  });
+
+  const marks: ThreadMark[] = [];
+  if (objects.lineage?.kind === "fork") {
+    marks.push({ id: "fork", order: -1, kind: "forked", detail: null });
+  }
+  for (const operation of objects.operations) {
+    const state = operation.state;
+    const at =
+      state.kind === "completed"
+        ? state.completedAt
+        : state.kind === "failed"
+          ? state.failedAt
+          : state.acceptedAt;
+    marks.push({
+      id: operation.deliveryId,
+      order: at,
+      kind:
+        operation.action === "clear"
+          ? "cleared"
+          : state.kind === "completed"
+            ? "compacted"
+            : state.kind === "failed"
+              ? "compactFailed"
+              : "compacting",
+      detail: state.kind === "failed" ? state.reason : null,
+    });
+  }
+  for (const change of objects.switches) {
+    marks.push({ id: change.id, order: change.at, kind: "switched", detail: change.name });
+  }
+
+  const next: ThreadSnapshot = {
+    ready: objects.ready,
+    older: objects.older,
+    messages: keep(messages, before.messages),
+    rounds: keep(rounds, before.rounds),
+    items: keep(items, before.items),
+    requests: keep(requests, before.requests),
+    children: keep(children, before.children),
+    marks: keep(marks, before.marks),
+    review: objects.review,
+  };
+  return next.ready === before.ready &&
+    next.older === before.older &&
+    next.messages === before.messages &&
+    next.rounds === before.rounds &&
+    next.items === before.items &&
+    next.requests === before.requests &&
+    next.children === before.children &&
+    next.marks === before.marks &&
+    next.review === before.review
+    ? before
+    : next;
+}
+
+const changes = {
+  added: "added",
+  modified: "modified",
+  removed: "removed",
+  renamed: "renamed",
+  created: "added",
+  deleted: "removed",
+  moved: "renamed",
+} as const;
+
+export function projectDiff(result: DiffResult): readonly DiffFile[] {
+  if (result.kind !== "changed") {
+    return [];
+  }
+  const patches = splitPatch(result.patch);
+  return result.files.map((file) => {
+    const patch = patches.get(file.path) ?? "";
+    return {
+      path: file.path,
+      previousPath: file.previousPath,
+      change: changes[file.change],
+      ...countPatch(patch),
+      patch,
+    };
+  });
+}
+
+export function projectToolDetail(body: ToolActivityBody): ToolDetail {
+  return {
+    input: body.input.kind === "captured" ? body.input.json : null,
+    output: body.output.kind === "unobserved" ? null : body.output.text,
+    truncated: body.output.kind === "partial" && body.output.truncated,
+    exitCode: body.exitCode,
+    changes: body.changes.map((file) => {
+      const patch = file.patch ?? "";
+      return {
+        path: file.destination ?? file.path,
+        previousPath: file.destination === null ? null : file.path,
+        change: changes[file.change],
+        ...countPatch(patch),
+        patch,
+      };
+    }),
+  };
+}

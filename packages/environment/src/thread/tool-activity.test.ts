@@ -14,10 +14,17 @@ import {
   ThreadSchema,
   ObjectVersionSchema,
   TimelineItemIdSchema,
+  TIMELINE_DETAIL_MINOR,
+  TOOL_ACTIVITY_DETAIL_MINOR,
+  ToolActivityContentSchema,
+  toolActivityForProtocol,
   type ThreadId,
+  type ToolActivityHistoryItem,
+  type ToolKind,
 } from "@kraka/protocol";
 import { ThreadJournal } from "./thread-journal";
 import { evolveToolActivity, type ToolActivityEvent } from "./tool-activity";
+import { classifyTool } from "./tool-identity";
 import {
   recordAdapterActivity,
   readActivity,
@@ -349,7 +356,12 @@ test("session evidence promotes in place and a parent end cannot invent the tool
           { threadId, environmentId, canRead: () => true, timelineItems: true, protocolMinor: 2 },
           "visibility",
         )
-        .rows.flatMap((r) => (r.row.objectType === "timelineItem" ? [r.row.value] : []));
+        .rows.flatMap((r) =>
+          r.row.objectType === "timelineItem" &&
+          (r.row.value.kind === "executorObservation" || r.row.value.kind === "toolActivity")
+            ? [r.row.value]
+            : [],
+        );
     const prior = rows()[0]!;
     expect(rows()).toHaveLength(1);
     expect(prior.assignment).toEqual({ kind: "session" });
@@ -436,8 +448,13 @@ test("reopens the previous storage format with identical wire bytes, versions an
       exitCode: 7,
     });
     const id = v.parse(TimelineItemIdSchema, "retained-call");
-    const first = evolveToolActivity(null, input, { id, createdPosition: "2" });
-    const last = evolveToolActivity(first, end, { id, createdPosition: "2" });
+    const saved = evolveToolActivity(null, input, { id, createdPosition: "2" });
+    const previousFormat = <T extends { item: ToolActivityHistoryItem }>(version: T) => ({
+      ...version,
+      item: toolActivityForProtocol(version.item, TOOL_ACTIVITY_DETAIL_MINOR),
+    });
+    const first = previousFormat(saved);
+    const last = previousFormat(evolveToolActivity(saved, end, { id, createdPosition: "2" }));
     f.db.exec(`DROP TABLE tool_activity_parts; DROP TABLE tool_activity_versions; DROP TABLE tool_activity_events; DROP TABLE tool_activity_sources;
       CREATE TABLE tool_activity_sources(thread_id TEXT,instance_id TEXT,session_id TEXT,epoch INTEGER,call_id TEXT,attempt_id TEXT,item_id TEXT);
       CREATE TABLE tool_activity_versions(thread_id TEXT,item_id TEXT,version TEXT,summary TEXT,byte_length INTEGER,sha256 TEXT,PRIMARY KEY(thread_id,item_id,version));
@@ -520,4 +537,129 @@ test("reopens the previous storage format with identical wire bytes, versions an
   } finally {
     f.db.close(true);
   }
+}, 30000);
+
+test("a call names its tool, its subject, its outcome and its end time once known", () => {
+  const f = store();
+  try {
+    const threadId = f.recordThread("thread");
+    const row = (protocolMinor: number) => {
+      const found = f.journal
+        .read(
+          { threadId, environmentId, canRead: () => true, timelineItems: true, protocolMinor },
+          "visible",
+        )
+        .rows.find((entry) => entry.row.objectType === "timelineItem");
+      if (found?.row.objectType !== "timelineItem" || found.row.value.kind !== "toolActivity")
+        throw Error("Missing activity row");
+      return found.row.value;
+    };
+    f.journal.recordToolActivity(event({ inputJson: null, at: 100 }));
+    expect(row(TIMELINE_DETAIL_MINOR)).toMatchObject({
+      status: "running",
+      exitCode: null,
+      changedFiles: 0,
+      endedAt: null,
+    });
+    expect("tool" in row(TIMELINE_DETAIL_MINOR)).toBe(false);
+
+    f.journal.recordToolActivity(
+      event({ eventId: "named", inputJson: null, tool: { name: "Edit" }, at: 150 }),
+    );
+    expect(row(TIMELINE_DETAIL_MINOR).tool).toEqual({ name: "Edit", kind: "edit", subject: null });
+    f.journal.recordToolActivity(
+      event({
+        eventId: "input",
+        phase: "progress",
+        inputJson: JSON.stringify({ file_path: "notes/outline.md", old_string: "a" }),
+        tool: { name: "Write", hint: "read" },
+        at: 200,
+      }),
+    );
+    expect(row(TIMELINE_DETAIL_MINOR).tool).toEqual({
+      name: "Edit",
+      kind: "edit",
+      subject: "notes/outline.md",
+    });
+    const end = event({
+      eventId: "end",
+      phase: "ended",
+      inputJson: null,
+      outputText: "failed",
+      exitCode: 2,
+      changes: [{ path: "notes/outline.md", change: "modified", destination: null, patch: null }],
+      at: 300,
+    });
+    expect(f.journal.recordToolActivity(end)).toBe("stored");
+    expect(f.journal.recordToolActivity({ ...end, tool: { name: "Edit" }, at: 999 })).toBe(
+      "unchanged",
+    );
+    const current = row(TIMELINE_DETAIL_MINOR);
+    expect(current).toMatchObject({
+      phase: "ended",
+      tool: { name: "Edit", kind: "edit", subject: "notes/outline.md" },
+      status: "failed",
+      exitCode: 2,
+      changedFiles: 1,
+      endedAt: 300,
+      createdAt: 100,
+      version: "4",
+    });
+
+    const older = row(TIMELINE_DETAIL_MINOR - 1);
+    expect(older).toEqual(toolActivityForProtocol(current, TIMELINE_DETAIL_MINOR - 1));
+    for (const field of ["tool", "status", "exitCode", "changedFiles", "endedAt"])
+      expect(field in older).toBe(false);
+
+    const sent = (protocolMinor: number) => {
+      const version = f.journal.activityTransfer(threadId, current.id, "4", protocolMinor);
+      if (!version) throw Error("Missing activity version");
+      const bytes = Buffer.from(version.read(0, version.reference.byteLength));
+      expect(new Bun.CryptoHasher("sha256").update(bytes).digest("hex")).toBe(
+        version.reference.sha256,
+      );
+      return v.parse(ToolActivityContentSchema, JSON.parse(bytes.toString("utf8")));
+    };
+    expect(sent(TIMELINE_DETAIL_MINOR).item).toEqual(current);
+    expect(sent(TIMELINE_DETAIL_MINOR - 1).item).toEqual(older);
+    expect(sent(TIMELINE_DETAIL_MINOR - 1).body).toEqual(sent(TIMELINE_DETAIL_MINOR).body);
+  } finally {
+    f.db.close();
+  }
+}, 30000);
+
+test("the classifier reads a kind from the native name or the adapter's hint, and one subject", () => {
+  const long = "x".repeat(300);
+  const cases: [string, unknown, ToolKind | undefined, ToolKind, string | null][] = [
+    ["Bash", { command: "bun test" }, undefined, "command", "bun test"],
+    ["shell", { command: ["git", "status"] }, undefined, "command", "git status"],
+    ["commandExecution", { command: long }, "command", "command", long.slice(0, 240)],
+    ["Read", { file_path: "a.ts" }, undefined, "read", "a.ts"],
+    ["MultiEdit", { paths: ["b.ts", "c.ts"] }, undefined, "edit", "b.ts"],
+    ["apply_patch", { path: "d.ts" }, undefined, "edit", "d.ts"],
+    ["Grep", { pattern: "needle", path: "src" }, undefined, "search", "needle"],
+    ["LS", { path: "src" }, undefined, "search", "src"],
+    ["WebSearch", { query: "bun sqlite" }, undefined, "webSearch", "bun sqlite"],
+    ["WebFetch", { url: "https://example.test/" }, undefined, "fetch", "https://example.test/"],
+    [
+      "Task",
+      { description: "Review the notes", prompt: "p" },
+      undefined,
+      "agent",
+      "Review the notes",
+    ],
+    ["TodoWrite", { todos: [] }, undefined, "plan", null],
+    ["mcp__github__create_issue", { title: "t" }, undefined, "other", null],
+    ["mcp__files__read", { path: "e.ts" }, "read", "read", "e.ts"],
+    ["Reading the notes", { paths: ["f.ts"] }, "read", "read", "f.ts"],
+    ["Bash", { command: "ls" }, "other", "command", "ls"],
+    ["Unknown tool", { command: "ls" }, undefined, "other", null],
+    ["Bash", "not an object", undefined, "command", null],
+    ["Read", { file_path: "\ud83d" }, undefined, "read", "�"],
+  ];
+  for (const [name, input, hint, kind, subject] of cases)
+    expect(classifyTool(name, JSON.stringify(input), hint)).toEqual({ name, kind, subject });
+  expect(classifyTool("Bash", null)).toEqual({ name: "Bash", kind: "command", subject: null });
+  expect(classifyTool("Bash", "{")).toEqual({ name: "Bash", kind: "command", subject: null });
+  expect(classifyTool(long, null).name).toBe(long.slice(0, 240));
 }, 30000);

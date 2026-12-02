@@ -81,16 +81,6 @@
       }
     },
     {
-      "includes": ["apps/web/src/dev/sample-timeline.ts"],
-      "linter": {
-        "rules": {
-          "suspicious": {
-            "useIterableCallbackReturn": "off"
-          }
-        }
-      }
-    },
-    {
       "includes": ["apps/web/src/features/chat/composer/BindingMenu.tsx"],
       "linter": {
         "rules": {
@@ -113,17 +103,24 @@
       }
     },
     {
-      "includes": ["apps/web/src/features/chat/composer/Composer.tsx"],
+      "includes": ["apps/web/src/features/chat/composer/ComposerEditor.tsx"],
       "linter": {
         "rules": {
           "a11y": {
             "useAriaPropsSupportedByRole": "off"
           },
-          "correctness": {
-            "useExhaustiveDependencies": "off"
-          },
           "suspicious": {
             "noArrayIndexKey": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/web/src/features/chat/composer/useComposer.ts"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "useExhaustiveDependencies": "off"
           }
         }
       }
@@ -169,16 +166,6 @@
       }
     },
     {
-      "includes": ["apps/web/src/features/chat/timeline/InputView.tsx"],
-      "linter": {
-        "rules": {
-          "suspicious": {
-            "noArrayIndexKey": "off"
-          }
-        }
-      }
-    },
-    {
       "includes": ["apps/web/src/features/chat/timeline/Markdown.tsx"],
       "linter": {
         "rules": {
@@ -189,17 +176,6 @@
           "suspicious": {
             "noArrayIndexKey": "off",
             "useIterableCallbackReturn": "off"
-          }
-        }
-      }
-    },
-    {
-      "includes": ["apps/web/src/features/chat/timeline/StepRow.tsx"],
-      "linter": {
-        "rules": {
-          "suspicious": {
-            "noArrayIndexKey": "off",
-            "noFallthroughSwitchClause": "off"
           }
         }
       }
@@ -219,16 +195,6 @@
     },
     {
       "includes": ["apps/web/src/features/conversations/sidebar/ListHeader.tsx"],
-      "linter": {
-        "rules": {
-          "a11y": {
-            "useSemanticElements": "off"
-          }
-        }
-      }
-    },
-    {
-      "includes": ["apps/web/src/features/settings/SettingsSearch.tsx"],
       "linter": {
         "rules": {
           "a11y": {

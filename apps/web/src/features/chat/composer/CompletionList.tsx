@@ -1,8 +1,8 @@
 import { File as FileIcon, Folder, SquareSlash } from "lucide-react";
 import { useEffect } from "react";
-import { LiquidGlass } from "../../../components/ui/liquid-glass";
 import { cn } from "../../../lib/utils";
 import { useText } from "../../../shared/i18n/text";
+import { ComposerDrawer } from "./ComposerDrawer";
 import type { Option, Status } from "./useCompletion";
 
 export function optionId(list: string, index: number): string {
@@ -10,8 +10,14 @@ export function optionId(list: string, index: number): string {
 }
 
 function iconOf(option: Option) {
-  return option.kind === "command" ? SquareSlash : option.kind === "dir" ? Folder : FileIcon;
+  return option.kind === "command"
+    ? (option.command.icon ?? SquareSlash)
+    : option.kind === "dir"
+      ? Folder
+      : FileIcon;
 }
+
+const note = "px-2 text-ui-caption leading-7 text-muted-foreground";
 
 export function CompletionList({
   id,
@@ -33,103 +39,87 @@ export function CompletionList({
   readonly onHover: (index: number) => void;
 }) {
   const text = useText();
+  const label = kind === "/" ? text.composer.commands : text.composer.files;
 
   useEffect(() => {
     document.getElementById(optionId(id, highlighted))?.scrollIntoView({ block: "nearest" });
   }, [id, highlighted]);
 
   return (
-    <div
-      className="pointer-events-none absolute inset-x-0 bottom-full z-30 mb-1.5 flex justify-center"
-      data-slot="composer-completion"
-    >
-      <LiquidGlass
-        intensity={0.8}
-        interactive={false}
-        className="pointer-events-auto w-[min(560px,calc(100vw-2rem))] overflow-hidden rounded-[calc(var(--radius)+8px)] shadow-none!"
+    <ComposerDrawer kind={kind === "/" ? "commands" : "files"} label={label} over>
+      <ul
+        id={id}
+        role="listbox"
+        aria-label={label}
+        data-slot="composer-completion"
+        className="scrollbar-none m-0 flex max-h-[12.5rem] list-none flex-col overflow-y-auto p-1"
       >
-        <ul
-          id={id}
-          role="listbox"
-          aria-label={kind === "/" ? text.composer.commands : text.composer.files}
-          className="scrollbar-none relative z-10 m-0 max-h-[208px] list-none overflow-y-auto p-1.5"
-        >
-          <li
-            role="presentation"
-            className="px-1.5 py-0.5 text-ui-micro font-medium text-muted-foreground/60"
-          >
-            {kind === "/" ? text.composer.commands : text.composer.files}
-          </li>
-          {options.map((option, index) => {
-            const Icon = iconOf(option);
-            const active = index === highlighted;
-            const meta =
-              option.kind === "command"
-                ? `/${option.command.name}${option.command.argument === undefined ? "" : ` ${option.command.argument}`}`
-                : option.path.includes("/")
-                  ? option.path.slice(0, option.path.lastIndexOf("/"))
-                  : null;
-            return (
-              <li
-                key={option.key}
-                id={optionId(id, index)}
-                role="option"
-                aria-selected={active}
+        {options.map((option, index) => {
+          const Icon = iconOf(option);
+          const active = index === highlighted;
+          const meta =
+            option.kind === "command"
+              ? `/${option.command.name}${option.command.argument === undefined ? "" : ` ${option.command.argument}`}`
+              : option.path.includes("/")
+                ? option.path.slice(0, option.path.lastIndexOf("/") + 1)
+                : null;
+          return (
+            <li
+              key={option.key}
+              id={optionId(id, index)}
+              role="option"
+              aria-selected={active}
+              className={cn(
+                "flex h-7 w-full min-w-0 shrink-0 cursor-default items-center gap-2 rounded-[10px] px-2 text-ui-label",
+                active ? "bg-foreground/[0.07] text-foreground" : "text-foreground/85",
+              )}
+              onPointerDown={(event) => {
+                event.preventDefault();
+              }}
+              onPointerMove={() => {
+                if (!active) {
+                  onHover(index);
+                }
+              }}
+              onClick={() => {
+                onPick(option);
+              }}
+            >
+              <Icon
+                aria-hidden
                 className={cn(
-                  "flex h-6 w-full min-w-0 cursor-default items-center gap-2 overflow-hidden rounded-[calc(var(--radius)-2px)] px-2 text-ui-caption font-medium text-foreground/85",
-                  active && "bg-foreground/[0.08] text-foreground",
+                  "size-3.5 shrink-0 stroke-[1.8]",
+                  active ? "text-(--highlight)" : "text-muted-foreground",
                 )}
-                onPointerDown={(event) => {
-                  event.preventDefault();
-                }}
-                onPointerMove={() => {
-                  if (!active) {
-                    onHover(index);
-                  }
-                }}
-                onClick={() => {
-                  onPick(option);
-                }}
-              >
-                <Icon
-                  aria-hidden
-                  className={cn(
-                    "size-3 shrink-0 stroke-[1.8]",
-                    active ? "text-foreground/90" : "text-muted-foreground/60",
-                  )}
-                />
-                <span className="min-w-0 flex-1 truncate">
-                  {option.kind === "command" ? option.command.label : option.name}
-                  {option.kind === "dir" ? "/" : ""}
+              />
+              <span className="min-w-0 truncate">
+                {option.kind === "command" ? option.command.label : option.name}
+                {option.kind === "dir" ? "/" : ""}
+              </span>
+              {meta === null ? null : (
+                <span className="ml-auto max-w-[60%] min-w-0 shrink-0 truncate pl-3 font-mono text-code font-normal text-muted-foreground">
+                  {meta}
                 </span>
-                {meta === null ? null : (
-                  <span className="ml-auto max-w-[60%] min-w-0 shrink-0 truncate text-ui-nano font-medium text-muted-foreground/50">
-                    {meta}
-                  </span>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+              )}
+            </li>
+          );
+        })}
         {options.length === 0 && status === null ? (
-          <div className="relative z-10 px-3 pb-2 text-ui-micro text-muted-foreground/60">
+          <li role="presentation" className={note}>
             {text.composer.noMatch}
-          </div>
+          </li>
         ) : null}
-        {status?.kind === "loading" ? (
-          <div
-            role="status"
-            className="relative z-10 px-3 pb-2 text-ui-micro text-muted-foreground/60"
-          >
+        {status?.kind === "loading" && options.length === 0 ? (
+          <li role="status" className={note}>
             {text.composer.loading}
-          </div>
+          </li>
         ) : null}
         {status?.kind === "failed" ? (
-          <div role="status" className="relative z-10 px-3 pb-2 text-ui-micro text-destructive">
+          <li role="status" className={cn(note, "text-destructive")}>
             {text.list.failed(explain(status.error))}
-          </div>
+          </li>
         ) : null}
-      </LiquidGlass>
-    </div>
+      </ul>
+    </ComposerDrawer>
   );
 }

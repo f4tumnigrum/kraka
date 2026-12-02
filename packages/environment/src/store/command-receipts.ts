@@ -51,7 +51,11 @@ export function checkCommand(
   additional: PermissionItem[] = [],
 ) {
   const { actor, transaction, commandId } = context;
-  const missing = [operation.permission, ...additional].find(
+  const missing = [
+    operation.permission,
+    ...(operation.additionalPermissions ?? []),
+    ...additional,
+  ].find(
     (right) =>
       actor.environmentId !== transaction.writer.environmentId || !actor.allows(right, target),
   );

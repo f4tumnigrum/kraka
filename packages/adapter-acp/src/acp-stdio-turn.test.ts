@@ -9,6 +9,7 @@ import {
 } from "@kraka/protocol";
 import type { AcpTransport, AcpConnection } from "./acp";
 import { AcpDuplex } from "./rpc";
+import { reversePermission, sessionUpdate } from "./native";
 import { translateAcpFrame } from "./translate";
 import { decodeAcpLines } from "./transport";
 import { settled } from "../../../tools/fixtures/shared/settled";
@@ -87,4 +88,73 @@ test("A partial final line reports a protocol failure", async () => {
   const reader = decodeAcpLines(chunks());
   expect(await reader.next()).toEqual({ value: "苔", done: false });
   expect(await settled(reader.next())).toThrow("Partial final ACP frame");
+}, 30000);
+
+test("A tool call names its title and category, and a permission states what the agent sent", () => {
+  const update = (fields: Record<string, unknown>) =>
+    sessionUpdate({ sessionId: "session", update: { toolCallId: "call", ...fields } });
+  expect(
+    update({
+      sessionUpdate: "tool_call",
+      status: "pending",
+      title: "Read the notes",
+      kind: "read",
+      locations: [{ path: "notes/outline.md" }, { line: 3 }],
+    }),
+  ).toMatchObject({
+    kind: "tool",
+    phase: "started",
+    tool: { name: "Read the notes", hint: "read" },
+    input: { command: "Read the notes", paths: ["notes/outline.md"] },
+  });
+  expect(
+    update({ sessionUpdate: "tool_call_update", status: "in_progress", kind: "execute" }),
+  ).toMatchObject({ phase: "progress", tool: { name: "execute", hint: "command" }, input: null });
+  expect(
+    update({
+      sessionUpdate: "tool_call_update",
+      status: "completed",
+      title: "Think",
+      kind: "think",
+    }),
+  ).toMatchObject({ phase: "ended", tool: { name: "Think", hint: "other" } });
+  expect(update({ sessionUpdate: "tool_call_update", status: "failed" })).toMatchObject({
+    phase: "ended",
+    tool: null,
+    input: null,
+  });
+
+  const options = [
+    { optionId: "yes", kind: "allow_once", name: "Allow" },
+    { optionId: "no", kind: "reject_once", name: "Reject" },
+  ];
+  const asked = (toolCall: Record<string, unknown>) =>
+    reversePermission(
+      { sessionId: "session", toolCall: { toolCallId: "call", ...toolCall }, options },
+      7,
+    )?.payload.body;
+  expect(
+    asked({
+      kind: "execute",
+      title: "Run the tests",
+      rawInput: { command: ["bun", "test"], cwd: "/repo" },
+    }),
+  ).toMatchObject({
+    kind: "approval",
+    tool: "command",
+    detail: { title: "Run the tests", command: "bun test", cwd: "/repo", paths: [], reason: null },
+  });
+  expect(
+    asked({
+      kind: "edit",
+      rawInput: { command: "not a command for a file" },
+      locations: [{ path: "a.ts" }, { path: "" }, { path: 3 }],
+    }),
+  ).toMatchObject({
+    tool: "file",
+    detail: { title: null, command: null, cwd: null, paths: ["a.ts"], reason: null },
+  });
+  expect(asked({ kind: "execute" })).toMatchObject({
+    detail: { title: null, command: null, cwd: null, paths: [], reason: null },
+  });
 }, 30000);

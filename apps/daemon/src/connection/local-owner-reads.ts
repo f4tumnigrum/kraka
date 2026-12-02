@@ -14,6 +14,7 @@ import {
   HistoryPageSchema,
   CheckpointCaptureSchema,
   roundForProtocol,
+  messageForProtocol,
   type SynchronizedObjectSchema,
 } from "@kraka/protocol";
 import * as v from "valibot";
@@ -50,7 +51,10 @@ export function localOwnerReads(store: EnvironmentStore, actor: LocalActor) {
       through: history.version,
     });
     const rows: v.InferOutput<typeof SynchronizedObjectSchema>[] = [
-      ...history.messages.map((value) => ({ objectType: "message" as const, value })),
+      ...history.messages.map((value) => ({
+        objectType: "message" as const,
+        value: messageForProtocol(value, minor),
+      })),
       ...history.rounds.map((round) => ({
         objectType: "round" as const,
         value: roundForProtocol(round, minor),

@@ -1,6 +1,7 @@
 import * as v from "valibot";
 import type { SyncCursor } from "../ids";
-import { ObjectKeySchema } from "../objects";
+import { ObjectKeySchema, messageForProtocol, todoRequestForProtocol } from "../objects";
+import { TIMELINE_DETAIL_MINOR, toolActivityForProtocol } from "../timeline";
 import type { HistoryPage, SubscriptionPage } from "./transport";
 
 export type ObjectChange = SubscriptionPage["changes"][number];
@@ -39,4 +40,54 @@ export function keyString(key: ObjectKey) {
       ? [key.objectType, key.threadId, key.id]
       : [key.objectType, key.id],
   );
+}
+export function objectChangeForProtocol(change: ObjectChange, minor: number): ObjectChange {
+  if (minor >= TIMELINE_DETAIL_MINOR) return change;
+  switch (change.kind) {
+    case "tool.activity":
+      return { kind: change.kind, item: toolActivityForProtocol(change.item, minor) };
+    case "object.replace": {
+      const object = change.object;
+      if (object.objectType === "message")
+        return {
+          kind: change.kind,
+          object: { objectType: "message", value: messageForProtocol(object.value, minor) },
+        };
+      if (object.objectType === "todoRequest")
+        return {
+          kind: change.kind,
+          object: { objectType: "todoRequest", value: todoRequestForProtocol(object.value, minor) },
+        };
+      return change;
+    }
+    case "todo.reconcile":
+      return change.result.kind === "current"
+        ? {
+            ...change,
+            result: {
+              kind: "current",
+              request: todoRequestForProtocol(change.result.request, minor),
+            },
+          }
+        : change;
+    case "attention.facts": {
+      const source = (facts: typeof change.facts.root) => ({
+        ...facts,
+        requests: facts.requests.map((fact) => ({
+          ...fact,
+          request: todoRequestForProtocol(fact.request, minor),
+        })),
+      });
+      return {
+        kind: change.kind,
+        facts: {
+          ...change.facts,
+          root: source(change.facts.root),
+          descendants: change.facts.descendants.map(source),
+        },
+      };
+    }
+    default:
+      return change;
+  }
 }
