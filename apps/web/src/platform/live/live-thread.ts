@@ -35,6 +35,7 @@ import {
   type UsageRead,
   comparePositions,
   isTerminalRoundPhase,
+  QUEUE_SEND_NOW_MINOR,
 } from "@kraka/protocol";
 import * as v from "valibot";
 import { Store } from "../../lib/store";
@@ -45,6 +46,7 @@ import { type LiveTextStore, liveText } from "./live-text";
 import { refusalOf, sessionProblem } from "./refusals";
 import type { RepoMember } from "./repo-feed";
 import { type CacheParts, cacheParts, executorOf, readThread } from "./thread-objects";
+import { minorOf, sendableOf } from "./work-request";
 
 export type ThreadPart = Omit<ThreadSession, RepoMember>;
 
@@ -666,6 +668,17 @@ export function openThread(
         );
         return;
       }
+    }
+    const session = sendableOf(link);
+    if (session !== null && minorOf(session) >= QUEUE_SEND_NOW_MINOR) {
+      queueChanged(
+        await request("input.sendQueuedNow", {
+          threadId: id,
+          roundId: round.id,
+          baseVersion: round.version,
+        }),
+      );
+      return;
     }
     const waiting = queued(parts);
     if (waiting[0]?.id !== round.id) {

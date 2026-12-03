@@ -612,6 +612,33 @@ export class ThreadReplica {
     const req = await this.signAllocating(open.method, open.payload);
     if (req.method !== "subscription.openThread" && req.method !== "subscription.openList")
       throw Error("Unexpected signed intent");
+    const restart = (
+      reason: Extract<ControlMessage, { kind: "subscription.reset" }>["reason"] | null,
+    ) => {
+      this.peer.receive.cancel(streamId);
+      this.streams.delete(streamId);
+      const incompatible =
+        reason === "authorizationChanged" ||
+        reason === "databaseGenerationChanged" ||
+        reason === "shapeChanged";
+      const reopen = async () => {
+        if (incompatible)
+          await this.invalidate(sub.state.installed ?? cached, reason === "shapeChanged");
+        if (!mayReset || this.closed) return;
+        const resumed = reason === null;
+        await (
+          await this.orderStream(() =>
+            this.openScope(
+              scope,
+              incompatible ? null : resumed ? (sub.state.installed ?? cached) : cached,
+              !resumed,
+              resumed,
+            ),
+          )
+        ).receipt;
+      };
+      void reopen().catch(() => this.close());
+    };
     const sub = new ThreadInstallation(
       req,
       {
@@ -633,23 +660,10 @@ export class ThreadReplica {
           void this.invalidate(cached ?? sub.state.installed);
         },
         reset: (reason) => {
-          this.peer.receive.cancel(streamId);
-          this.streams.delete(streamId);
-          const incompatible =
-            reason === "authorizationChanged" ||
-            reason === "databaseGenerationChanged" ||
-            reason === "shapeChanged";
-          const restart = async () => {
-            if (incompatible)
-              await this.invalidate(sub.state.installed ?? cached, reason === "shapeChanged");
-            if (mayReset && !this.closed)
-              await (
-                await this.orderStream(() =>
-                  this.openScope(scope, incompatible ? null : cached, true, false),
-                )
-              ).receipt;
-          };
-          void restart().catch(() => this.close());
+          restart(reason);
+        },
+        resume: () => {
+          restart(null);
         },
       },
       cached,

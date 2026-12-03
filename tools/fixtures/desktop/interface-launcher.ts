@@ -64,8 +64,12 @@ async function serve(stateDir: string) {
       required(fixtureEnv.interface),
       "--pace",
       process.env[fixtureEnv.pace] ?? "40",
+      "--scratch",
+      `${stateDir}-fixture`,
+      "--tailscale-path",
+      `${stateDir}-fixture/bin`,
     ],
-    { stdin: "pipe", stdout: "pipe", stderr: "inherit" },
+    { stdin: "pipe", stdout: "pipe", stderr: openSync(`${stateDir}-daemon.log`, "a") },
   );
   const asking = new Map<string, Socket>();
   let ready: Record<string, unknown> | null = null;

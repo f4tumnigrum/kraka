@@ -99,6 +99,7 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 | `input.editQueued` | `thread.send` | thread |
 | `input.cancelQueued` | `thread.send` | thread |
 | `input.reorderQueue` | `thread.send` | thread |
+| `input.sendQueuedNow` | `thread.send` | thread |
 | `input.send` | `thread.send` | thread |
 | `input.steer` | `thread.send` | thread |
 | `input.releaseQueue` | `thread.send` | thread |
@@ -13287,6 +13288,7 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
             "git.pullFastForward",
             "input.cancelQueued",
             "input.reorderQueue",
+            "input.sendQueuedNow",
             "input.steer",
             "input.releaseQueue",
             "input.resendUnknown",
@@ -46795,6 +46797,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "$ref": "#/$defs/input.reorderQueue"
     },
     {
+      "$ref": "#/$defs/input.sendQueuedNow"
+    },
+    {
       "$ref": "#/$defs/input.send"
     },
     {
@@ -69395,6 +69400,129 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
         "content"
       ],
       "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.send on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## input.sendQueuedNow
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "input.sendQueuedNow"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "roundId": {
+          "$ref": "#/$defs/RoundId"
+        },
+        "baseVersion": {
+          "$ref": "#/$defs/ObjectVersion"
+        }
+      },
+      "required": [
+        "threadId",
+        "roundId",
+        "baseVersion"
+      ],
+      "additionalProperties": false,
+      "description": "From protocol minor 18. Sends a waiting input next in one step: the round moves ahead of every other waiting round it may pass and a held queue is released. baseVersion is the round's version; a round that changed or left the queue is refused with queueConflict, a queue whose head is uncertain with queueHeld. The receipt is queueUpdated with the new positions. An executor that can take input into its running round is asked with input.steer instead."
     },
     "signature": {
       "$ref": "#/$defs/P256Signature"

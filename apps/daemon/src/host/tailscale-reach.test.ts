@@ -297,6 +297,40 @@ test(
 );
 
 test(
+  "after tailscaled restarts with Serve emptied the mapping is restored, its page names the wss origin and another tailnet host is refused",
+  async () => {
+    const w = await world();
+    await w.reach.setEnabled(true);
+    w.write((state) => {
+      state.status.BackendState = "Stopped";
+      state.status.Self = { DNSName: `${name}.`, Online: false };
+      state.serve = {};
+    });
+    expect((await w.reach.refresh()).phase).not.toBe("serving");
+    w.write((state) => {
+      state.status.BackendState = "Running";
+      state.status.Self = { DNSName: `${name}.`, Online: true };
+    });
+    expect(await w.reach.refresh()).toMatchObject({ phase: "serving", origin: `https://${name}` });
+    const served = w.host.store.hostSettings().served;
+    if (!served) throw Error("Expected a restored mapping");
+    expect(w.read().serve.Web?.[`${name}:443`]).toEqual({
+      Handlers: { "/": { Proxy: served.target } },
+    });
+    const door = servedPort(served.target);
+    const page = await fetch(`http://127.0.0.1:${door}/`);
+    expect(page.status).toBe(200);
+    const csp = page.headers.get("content-security-policy") ?? "";
+    const connect = csp.split(";").find((part) => part.trim().startsWith("connect-src")) ?? "";
+    expect(connect.trim().split(/\s+/)).toContain(`wss://${name}`);
+    expect(await upgradeStatus(door, `https://${name}`)).toBe(101);
+    expect(await upgradeStatus(door, `https://${renamed}`)).toBe(403);
+    expect(await upgradeStatus(door, `http://${name}`)).toBe(403);
+  },
+  limit,
+);
+
+test(
   "the tailscale command is found on PATH or at the app's documented locations",
   () => {
     expect(

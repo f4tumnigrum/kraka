@@ -8,7 +8,15 @@ import { fork, relationships } from "./session-fork";
 import { checkoutMove } from "./checkout-moves";
 import { cancelChild, readChild, stopChildren } from "./children";
 import { checkpoint, directoryDiffOffer } from "./checkpoint";
-import { editQueue, input, queueDecision, queueEditingOffer, sendTraits } from "./inputs";
+import {
+  editQueue,
+  input,
+  queueDecision,
+  queueEditingOffer,
+  queueSendNowOffer,
+  sendQueuedNow,
+  sendTraits,
+} from "./inputs";
 import { lifecycle, lifecycleTraits, rename, roundControl } from "./threads";
 import { threadSearch } from "./thread-search";
 import {
@@ -110,7 +118,10 @@ export const offers: readonly Offer[] = [
   deviceAdminOffer,
   deviceForgetOffer,
   executorEnableOffer,
+  queueSendNowOffer,
 ];
+
+export const advertisedMinor = Math.max(0, ...offers.map((offer) => offer.minor));
 
 type Route = Pick<RouteTraits<Request["method"]>, "whileNotAccepting" | "recheck"> & {
   executorChannel: "toolHost" | "refused";
@@ -243,6 +254,7 @@ const routes = new Map<Request["method"], Route>([
   shared("input.editQueued", editQueue, plain),
   shared("input.releaseQueue", queueDecision, plain),
   shared("input.reorderQueue", editQueue, plain),
+  shared("input.sendQueuedNow", sendQueuedNow, plain),
   shared("input.resendUnknown", queueDecision, plain),
   shared("input.send", input, sendTraits),
   shared("input.steer", roundControl, plain),

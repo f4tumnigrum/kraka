@@ -187,7 +187,13 @@ export type EditableQueue = Omit<InputQueue, "rows"> & {
 };
 type QueuedRequest = Extract<
   SignedRequest,
-  { method: "input.editQueued" | "input.cancelQueued" | "input.reorderQueue" }
+  {
+    method:
+      | "input.editQueued"
+      | "input.cancelQueued"
+      | "input.reorderQueue"
+      | "input.sendQueuedNow";
+  }
 >;
 type QueueMutation = { queue: EditableQueue; message: Message | null; receipt: CommandReceipt };
 export function planQueuedChange(
@@ -221,10 +227,8 @@ export function planQueuedChange(
       result: { kind: "queueUpdated", update: { threadId: queue.threadId, version, change } },
     },
   });
-  if (request.method === "input.reorderQueue") {
-    const { roundIds, baseVersion } = request.payload;
-    if (baseVersion !== queue.version) return conflict(null, queue.version, "changed");
-    const pending = queue.rows
+  const reorder = (roundIds: readonly Round["id"][], rows: EditableQueue["rows"]) => {
+    const pending = rows
       .filter((row) => !isTerminalRoundPhase(row.attempt.phase))
       .sort((a, b) => (BigInt(a.place) < BigInt(b.place) ? -1 : 1));
     const groups = new Map<Round["id"], number>();
@@ -244,13 +248,56 @@ export function planQueuedChange(
       positions.push({ roundId: id, place: v.parse(QueuePositionSchema, String(index + 1)) });
     }
     const places = new Map(positions.map((p) => [p.roundId, p.place]));
-    const rows = queue.rows.map((row) => {
-      const place = places.get(row.id);
-      return place !== undefined && place !== row.place
-        ? { ...row, place, version: nextVersion(row.version) }
-        : row;
-    });
-    return accept(rows, { kind: "reordered", positions });
+    return {
+      positions,
+      rows: rows.map((row) => {
+        const place = places.get(row.id);
+        return place !== undefined && place !== row.place
+          ? { ...row, place, version: nextVersion(row.version) }
+          : row;
+      }),
+    };
+  };
+  if (request.method === "input.reorderQueue") {
+    const { roundIds, baseVersion } = request.payload;
+    if (baseVersion !== queue.version) return conflict(null, queue.version, "changed");
+    const ordered = reorder(roundIds, queue.rows);
+    if ("receipt" in ordered) return ordered;
+    return accept(ordered.rows, { kind: "reordered", positions: ordered.positions });
+  }
+  if (request.method === "input.sendQueuedNow") {
+    const { roundId, baseVersion } = request.payload;
+    const row = queue.rows.find((r) => r.id === roundId);
+    if (row?.attempt.phase.kind !== "filed")
+      return conflict(roundId, row?.version ?? null, "leftQueue");
+    if (row.version !== baseVersion) return conflict(roundId, row.version, "changed");
+    const waiting = queue.rows
+      .filter((r) => r.attempt.phase.kind === "filed")
+      .sort((a, b) => (BigInt(a.place) < BigInt(b.place) ? -1 : 1));
+    const passable = queue.rows
+      .filter((r) => !isTerminalRoundPhase(r.attempt.phase))
+      .sort((a, b) => (BigInt(a.place) < BigInt(b.place) ? -1 : 1));
+    const from = passable.findIndex((r) => r.id === roundId);
+    let first = from;
+    while (first > 0 && passable[first - 1]?.attempt.phase.kind === "filed") first--;
+    const ahead = passable[first]?.id;
+    const order = waiting.map((r) => r.id);
+    if (ahead !== undefined && ahead !== roundId) {
+      order.splice(order.indexOf(roundId), 1);
+      order.splice(order.indexOf(ahead), 0, roundId);
+    }
+    const ordered = reorder(order, queue.rows);
+    if ("receipt" in ordered) return ordered;
+    let rows = ordered.rows;
+    if (row.attempt.phase.gate === "held") {
+      const released = transitionInputQueue({ ...queue, rows }, { kind: "release" });
+      if (released.kind === "rejected") return refuse({ kind: "queueHeld" });
+      rows = rows.map((r, index) => ({
+        ...r,
+        attempt: released.value.rows[index]?.attempt ?? r.attempt,
+      }));
+    }
+    return accept(rows, { kind: "reordered", positions: ordered.positions });
   }
   const { roundId, baseVersion } = request.payload;
   const row = queue.rows.find((r) => r.id === roundId);

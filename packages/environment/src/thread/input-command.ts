@@ -33,6 +33,7 @@ export const inputMethods = [
   REQUEST_METHODS.editQueued,
   REQUEST_METHODS.cancelQueued,
   REQUEST_METHODS.reorderQueue,
+  REQUEST_METHODS.sendQueuedNow,
 ] as const;
 type InputCommand = Extract<SignedRequest, { method: (typeof inputMethods)[number]["method"] }>;
 export function applyInputCommand({
@@ -79,7 +80,8 @@ export function applyInputCommand({
       if (
         command.method === "input.editQueued" ||
         command.method === "input.cancelQueued" ||
-        command.method === "input.reorderQueue"
+        command.method === "input.reorderQueue" ||
+        command.method === "input.sendQueuedNow"
       ) {
         const row =
           "roundId" in command.payload

@@ -10,9 +10,7 @@ import {
   type ExecutorNextStep,
 } from "@kraka/protocol";
 import { connectGitClient } from "./git-client";
-import { clientDeviceFile } from "./identity";
-import { bootstrapLocalOwner } from "./owner-bootstrap";
-import { openDeviceCredentials } from "./pairing";
+import { withOwnerClient } from "./owner-session";
 
 export type ExecutorAddOptions = {
   name?: string | undefined;
@@ -123,47 +121,22 @@ function listingLine(entry: ExecutorListing) {
 }
 
 type Client = Awaited<ReturnType<typeof connectGitClient>>;
-export async function executorRequests(
+export function executorRequests(
   environment: EnvironmentId,
   endpoint: string,
   work: (request: Client["request"]) => Promise<void>,
   stateDirectory?: string,
 ) {
-  const device = await openDeviceCredentials(clientDeviceFile());
-  let client: Client | undefined;
-  try {
-    let reg = device.load(environment);
-    if (reg?.kind !== "registered" && stateDirectory !== undefined) {
-      const bootstrapped = await bootstrapLocalOwner({ stateDirectory, device });
-      if (
-        bootstrapped.kind === "registered" &&
-        bootstrapped.registration.identity.id === environment
-      ) {
-        device.saveHostRegistration(bootstrapped.registration);
-        reg = device.load(environment);
-      }
-    }
-    if (reg?.kind !== "registered")
-      throw Error(
-        "This CLI device is not registered in the environment; finish the first-use registration in the terminal running kraka start",
-      );
-    client = await connectGitClient(
+  return withOwnerClient(
+    {
+      environment,
       endpoint,
-      {
-        identity: reg.identity,
-        principal: reg.principal,
-        signer: { kind: "device", deviceId: device.deviceId, keyId: device.keyId },
-        sign: device.sign,
-      },
-      () => {},
-      false,
-      () => {},
-    );
-    await work(client.request);
-  } finally {
-    client?.close();
-    device.close();
-  }
+      stateDirectory,
+      unregistered:
+        "This CLI device is not registered in the environment; finish the first-use registration in the terminal running kraka start",
+    },
+    work,
+  );
 }
 
 export async function executorCommand(

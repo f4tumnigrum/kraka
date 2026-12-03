@@ -535,6 +535,37 @@ test("a steer the executor cannot take falls back to moving the round to the hea
   session.close();
 });
 
+test("from minor 18 a steer the executor cannot take sends the round now in one request with its own version", async () => {
+  const { link, double, session } = opened({ minor: 18 });
+  await double.install([
+    threadChange(1),
+    roundChange("r1", 1, phases.working()),
+    messageChange("r2-prompt", "r2", "person", "second", 1_000),
+    messageChange("r3-prompt", "r3", "person", "third", 1_100),
+    roundChange("r2", 2, phases.filed(), 4),
+    roundChange("r3", 3, phases.filed("held"), 6),
+  ]);
+  await tick();
+  link.reject("input.steer", { kind: "unsupported" });
+  link.answer("input.sendQueuedNow", queueUpdated("12"));
+  link.reject("input.sendQueuedNow", {
+    kind: "queueConflict",
+    threadId: branded,
+    roundId: v.parse(RoundIdSchema, "r2"),
+    currentVersion: v.parse(ObjectVersionSchema, "5"),
+    reason: "changed",
+  });
+  await session.sendQueuedNow("r3");
+  expect<unknown>(link.callsOf("input.sendQueuedNow")).toEqual([
+    { threadId, roundId: "r3", baseVersion: "6" },
+  ]);
+  expect<unknown>(link.callsOf("input.reorderQueue")).toEqual([]);
+  expect<unknown>(link.callsOf("input.releaseQueue")).toEqual([]);
+  expect(await refusedKey(session.sendQueuedNow("r2"))).not.toBeNull();
+  expect<unknown>(link.callsOf("input.sendQueuedNow")).toHaveLength(2);
+  session.close();
+});
+
 test("revert, fork, switch with preview, compact and clear send their requests", async () => {
   const { link, double, session } = opened();
   await double.install([

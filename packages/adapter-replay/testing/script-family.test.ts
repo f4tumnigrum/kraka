@@ -302,3 +302,53 @@ test("a question waits for its answer and a task reports a sub-agent", async () 
   ).toEqual(["started", "completed"]);
   expect(s.seen.find((e) => e.kind === "toolActivity")).toMatchObject({ tool: { hint: "agent" } });
 }, 5000);
+
+test("a turn marked lost refuses its first delivery as unsafe to retry and plays on the next", async () => {
+  const lost = parseReplayScript(
+    [
+      {
+        kind: "header",
+        family: "replay",
+        protocol: "Kraka replay script v1",
+        sourceRevision: "bb5b9c6",
+        scenario: "lost-turn",
+        description: "Lose the first delivery of the only input.",
+        model: { id: "replay-lost", displayName: "Replay: lost delivery" },
+        derivedFrom: ["fixtures/executors/codex/resume.jsonl"],
+      },
+      { kind: "turn", seq: 1, prompt: "Note the color slate.", lost: true },
+      { kind: "text", seq: 2, id: "lost-noted", deltas: ["Noted the color ", "slate."] },
+    ]
+      .map((line) => JSON.stringify(line))
+      .join("\n"),
+  );
+  const probe = await createReplayScriptFamily([lost], { paceMs: 0 }).family.probe(
+    registration,
+    ".",
+    {},
+  );
+  const opened = await probe.driver(0).open(null, id(AttemptIdSchema), {
+    workingDirectory: ".",
+    additionalDirectories: [],
+    environment: {},
+    model: { id: "replay-lost", options: {} },
+    permission: { ceiling: "open", selected: "ask" },
+  });
+  if (opened.kind !== "ok") throw Error(opened.reason);
+  const deliver = () =>
+    opened.value.invoke(permit, {
+      kind: "deliverInput",
+      capability: "submitTextInput",
+      attemptId: id(AttemptIdSchema),
+      deliveryId: id(DeliveryIdSchema),
+      input: {
+        id: v.parse(MessageIdSchema, "m"),
+        text: "Note the color slate.",
+        attachments: [],
+        references: [],
+      },
+    });
+  expect(await deliver()).toMatchObject({ kind: "rejected", reason: "unsafeToRetry" });
+  expect(await deliver()).toMatchObject({ kind: "ok" });
+  await opened.value.close("finished");
+}, 5000);

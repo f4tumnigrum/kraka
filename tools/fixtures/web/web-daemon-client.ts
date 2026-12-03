@@ -1,4 +1,7 @@
-import { join } from "node:path";
+import { appendFileSync, mkdirSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import * as v from "valibot";
 
 const entry = join(import.meta.dir, "web-daemon.ts");
@@ -15,6 +18,8 @@ const readySchema = v.object({
   restarted: v.boolean(),
   instanceId: v.string(),
   models: v.record(v.string(), v.string()),
+  stubInstanceId: v.string(),
+  recentFolders: v.array(v.string()),
 });
 const responseSchema = v.object({
   response: v.string(),
@@ -28,8 +33,12 @@ export async function startWebDaemon(options: {
   stateDir?: string;
   port?: number;
   paceMs?: number;
+  trace?: string;
+  scratch?: string;
 }) {
   const events: unknown[] = [];
+  const scratch = options.scratch ?? (await mkdtemp(join(tmpdir(), "kraka-web-daemon-")));
+  if (options.trace !== undefined) mkdirSync(dirname(options.trace), { recursive: true });
   const waiting = new Map<string, ReturnType<typeof Promise.withResolvers<unknown>>>();
   const ready = Promise.withResolvers<WebDaemonReady>();
   const child = Bun.spawn(
@@ -41,6 +50,8 @@ export async function startWebDaemon(options: {
       ...(options.stateDir ? ["--state-dir", options.stateDir] : []),
       ...(options.port === undefined ? [] : ["--port", String(options.port)]),
       ...(options.paceMs === undefined ? [] : ["--pace", String(options.paceMs)]),
+      "--scratch",
+      scratch,
     ],
     {
       stdin: "ignore",
@@ -61,10 +72,27 @@ export async function startWebDaemon(options: {
       },
     },
   );
-  const stderr = new Response(child.stderr).text();
+  const lines: string[] = [];
+  const stderr = (async () => {
+    const decoder = new TextDecoder();
+    let partial = "";
+    for await (const chunk of child.stderr) {
+      const text = partial + decoder.decode(chunk, { stream: true });
+      const parts = text.split("\n");
+      partial = parts.pop() ?? "";
+      lines.push(...parts.filter((line) => !line.startsWith("Checkpoint boundary timing ")));
+      if (lines.length > 400) lines.splice(0, lines.length - 400);
+      if (options.trace !== undefined && parts.length)
+        appendFileSync(options.trace, `${parts.join("\n")}\n`);
+    }
+    if (partial) lines.push(partial);
+  })();
+  const tail = (count = 40) => lines.slice(-count).join("\n");
+  const removeScratch = () => rm(scratch, { recursive: true, force: true });
   let ending = false;
   void child.exited.then(async (code) => {
-    const failure = Error(`The web daemon exited with ${code}: ${(await stderr).slice(-4000)}`);
+    await stderr;
+    const failure = Error(`The web daemon exited with ${code}: ${tail()}`);
     if (!ending) console.error(failure.message);
     ready.reject(failure);
     for (const pending of waiting.values()) pending.reject(failure);
@@ -81,7 +109,9 @@ export async function startWebDaemon(options: {
       | "release"
       | "stop"
       | "folders"
-      | "fullAccess",
+      | "fullAccess"
+      | "stub"
+      | "rounds",
     extra: object = {},
   ) {
     const id = crypto.randomUUID();
@@ -93,12 +123,15 @@ export async function startWebDaemon(options: {
   const started = await ready.promise.catch(async (error) => {
     child.kill();
     await child.exited;
+    await removeScratch();
     throw error;
   });
   return {
     ...started,
     events,
     request,
+    tail,
+    scratch,
     async stop() {
       ending = true;
       if (child.exitCode === null && child.signalCode === null) {
@@ -107,6 +140,7 @@ export async function startWebDaemon(options: {
         if (child.exitCode === null) child.kill();
       }
       await child.exited;
+      await removeScratch();
     },
     async kill() {
       ending = true;

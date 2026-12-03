@@ -1177,7 +1177,8 @@ export class AccessStore implements PairingStore {
           pairedThrough: facts.pairedThrough,
           addressRetired: facts.pairedThrough !== null && retired.has(facts.pairedThrough),
         };
-      });
+      })
+      .filter((summary) => summary.keyState.kind !== "revoked");
   }
   keyFor(deviceId: DeviceId, keyId: DeviceKeyId): DeviceActor | null {
     const current = this.device(deviceId);

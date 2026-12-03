@@ -578,3 +578,36 @@ test(
   },
   limit,
 );
+
+test(
+  "a refreshed stub probe reads the sign-in file again instead of reporting the replay's ready state",
+  async () => {
+    const directory = mkdtempSync(join(tmpdir(), "kraka-stub-refresh-"));
+    try {
+      const replay = replayScriptExecutor({
+        paceMs: 0,
+        scripts: ["conversation"],
+        stub: { directory },
+      });
+      const stub = replay.stub;
+      if (!stub) throw Error("Expected a stub");
+      const registration = {
+        ...stub.configure().registration,
+        version: "1",
+      } as unknown as Parameters<typeof replay.family.probe>[0];
+      const scope = { now: Date.now, authorize: () => true };
+      const first = await replay.family.probe(registration, directory, {}, scope);
+      expect(first.declaration.readiness.authenticated.state).toBe("no");
+      const again = await first.refresh(scope);
+      expect(again.declaration.readiness.authenticated.state).toBe("no");
+      stub.signIn();
+      const signedIn = await again.refresh(scope);
+      expect(signedIn.declaration.readiness.authenticated.state).toBe("yes");
+      stub.signOut();
+      expect((await signedIn.refresh(scope)).declaration.readiness.authenticated.state).toBe("no");
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  },
+  limit,
+);

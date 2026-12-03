@@ -6,7 +6,12 @@ import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 import * as v from "valibot";
 import { createReplayAdapter, parseReplayRecording } from "@kraka/adapter-replay";
-import { listenBrowserDaemon, openAccessHost, replayScriptExecutor } from "@kraka/daemon/testing";
+import {
+  listenBrowserDaemon,
+  locateTailscale,
+  openAccessHost,
+  replayScriptExecutor,
+} from "@kraka/daemon/testing";
 import { createPairingInvite, runWorktreeWorker, worktreeWorkerCommand } from "@kraka/environment";
 import {
   CommandIdSchema,
@@ -44,6 +49,8 @@ const control = v.variant("op", [
   v.object({ op: v.literal("release") }),
   v.object({ op: v.literal("folders") }),
   v.object({ op: v.literal("fullAccess"), on: v.boolean() }),
+  v.object({ op: v.literal("stub"), action: v.picklist(["add", "signIn", "reset"]) }),
+  v.object({ op: v.literal("rounds"), threadId: ThreadIdSchema }),
   v.object({ op: v.literal("stop") }),
 ]);
 const seeded = v.object({
@@ -115,6 +122,8 @@ const { values } = parseArgs({
     interface: { type: "string" },
     port: { type: "string" },
     pace: { type: "string" },
+    scratch: { type: "string" },
+    "tailscale-path": { type: "string" },
   },
 });
 if (values.pace !== undefined && !/^\d+$/.test(values.pace)) throw Error("Expected --pace MS");
@@ -125,7 +134,8 @@ const emit = (message: unknown) => {
   else process.stdout.write(`${JSON.stringify(message)}\n`);
 };
 
-const scratch = await mkdtemp(join(tmpdir(), "kraka-web-daemon-"));
+const scratch = values.scratch ?? (await mkdtemp(join(tmpdir(), "kraka-web-daemon-")));
+await mkdir(scratch, { recursive: true, mode: 0o700 });
 const slowSource = "slow.git";
 const slowHook = join(scratch, "slow-upload.sh");
 await writeFile(
@@ -214,6 +224,32 @@ await writeFile(
     .map((line) => JSON.stringify(line))
     .join("\n"),
 );
+const lostScript = join(scratch, "lost-turn.jsonl");
+await writeFile(
+  lostScript,
+  [
+    {
+      kind: "header",
+      family: "replay",
+      protocol: "Kraka replay script v1",
+      sourceRevision: "bb5b9c6",
+      scenario: "lost-turn",
+      description: "Lose the first delivery of each input, so the round's delivery is uncertain.",
+      model: { id: "replay-lost", displayName: "Replay: lost delivery" },
+      derivedFrom: ["fixtures/executors/codex/resume.jsonl"],
+    },
+    { kind: "turn", seq: 1, prompt: "Note the color slate.", lost: true },
+    { kind: "text", seq: 2, id: "lost-slate", deltas: ["Noted the color ", "slate."] },
+    { kind: "turn", seq: 3, prompt: "Note the color moss.", lost: true },
+    { kind: "text", seq: 4, id: "lost-moss", deltas: ["Noted the color ", "moss."] },
+  ]
+    .map((line) => JSON.stringify(line))
+    .join("\n"),
+);
+const realScratch = await realpath(scratch);
+const recentFolders = ["harbor", "lantern"].map((name) => join(realScratch, "recent", name));
+for (const folder of recentFolders) await mkdir(folder, { recursive: true });
+await mkdir(join(recentFolders[1] ?? scratch, ".git"), { recursive: true });
 const scriptDirectory = join(repositoryRoot, "fixtures", "replay-scripts");
 const scripts = replayScriptExecutor({
   paceMs: Number(values.pace ?? "0"),
@@ -223,8 +259,19 @@ const scripts = replayScriptExecutor({
       .map((file) => file.slice(0, -".jsonl".length))
       .sort(),
     contextScript,
+    lostScript,
   ],
+  stub: {
+    directory: join(scratch, "stub"),
+    history: recentFolders.map((cwd, index) => ({
+      cwd,
+      lastUsedAt: Date.now() - (index + 1) * 60_000,
+    })),
+  },
 });
+const stub = scripts.stub;
+if (!stub) throw Error("The fixture has no stub executor");
+const tailscalePath = values["tailscale-path"];
 const recording = parseReplayRecording(await Bun.file(join(repositoryRoot, fixture)).text());
 const daemon = await listenBrowserDaemon(
   stateDir,
@@ -236,6 +283,10 @@ const daemon = await listenBrowserDaemon(
   {
     access: host,
     families: [scripts.family],
+    recentFoldersTemporary: [],
+    ...(tailscalePath === undefined
+      ? {}
+      : { locateTailscale: () => locateTailscale(process.platform, tailscalePath) }),
     replay: {
       adapter: createReplayAdapter(recording),
       expectedText: recording.expectedText,
@@ -465,6 +516,21 @@ async function fullAccess(on: boolean) {
   );
   return on;
 }
+let stubVersion: string | null = null;
+async function stubExecutor(action: "add" | "signIn" | "reset") {
+  if (action === "signIn") {
+    stub?.signIn();
+    return true;
+  }
+  stub?.signOut();
+  if (action === "add" && stubVersion !== null) return stubVersion;
+  const configured = accepted(
+    (await client.send("executor.configure", stub?.configure(stubVersion) ?? {})).receipt,
+    "executorConfigured",
+  );
+  stubVersion = configured.version;
+  return stubVersion;
+}
 let stopping: Promise<boolean> | null = null;
 function stop() {
   stopping ??= (async () => {
@@ -501,6 +567,13 @@ async function act(raw: unknown) {
       return folders();
     case "fullAccess":
       return fullAccess(message.on);
+    case "stub":
+      return stubExecutor(message.action);
+    case "rounds":
+      return (await client.subscribedRounds(message.threadId)).map((round) => ({
+        id: round.id,
+        phase: round.attempt.phase,
+      }));
     case "stop":
       return stop();
   }
@@ -544,4 +617,7 @@ emit({
   restarted,
   instanceId: scripts.instanceId,
   models: scripts.models,
+  stubInstanceId: stub.instanceId,
+  recentFolders,
+  tailscale: tailscalePath === undefined ? null : locateTailscale(process.platform, tailscalePath),
 });

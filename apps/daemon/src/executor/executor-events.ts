@@ -151,6 +151,7 @@ const toolActivity: EventHandler<"toolActivity"> = (dispatch, p, event) => {
   const { store, binding, session, ids, emit } = dispatch;
   const activity = recordAdapterActivity(store.sync, binding, ids.roundId, event, dispatch.root);
   if (activity === "conflict") throw Error("Conflicting tool event");
+  dispatch.content.after(Date.now());
   if (activity === "unchanged") return;
   const update = session.view.update?.(p, ids);
   if (update) emit(update);
@@ -183,6 +184,7 @@ const contentDelta: EventHandler<"contentDelta"> = (dispatch, p, event) => {
       eventId: event.eventId,
       root: dispatch.root,
     });
+    dispatch.content.after(Date.now());
     return;
   }
   if (childSession || selection.traits.storedText === "streamed" || p.finalText !== null)

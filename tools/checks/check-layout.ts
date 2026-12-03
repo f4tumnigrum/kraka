@@ -192,6 +192,7 @@ export const packageLayouts: readonly PackageLayout[] = [
       "identity.ts",
       "index.ts",
       "owner-bootstrap.ts",
+      "owner-session.ts",
       "pairing.ts",
       "routes.ts",
       "settings.ts",

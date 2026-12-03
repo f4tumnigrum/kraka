@@ -114,7 +114,10 @@ export function reachOf(reach: ReachState): TailscaleReach {
   };
   if (tailscale.phase === "serving") return { ...quiet, state: "on" };
   if (!tailscale.enabled)
-    return { ...quiet, state: tailscale.phase === "unavailable" ? "unavailable" : "off" };
+    return {
+      ...quiet,
+      state: tailscale.phase === "unavailable" || missing === "install" ? "unavailable" : "off",
+    };
   return { ...quiet, state: tailscale.phase === "ready" ? "starting" : "unavailable" };
 }
 

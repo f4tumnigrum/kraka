@@ -15,6 +15,7 @@ import {
   DEFAULT_DEVICE_PERMISSIONS,
   DEVICE_ADMIN_MINOR,
   DEVICE_FORGET_MINOR,
+  QUEUE_SEND_NOW_MINOR,
   EXECUTOR_ENABLE_MINOR,
   DeviceLabelSchema,
   LifecycleSettingsSchema,
@@ -546,12 +547,12 @@ const failure = (receipt: ControlMessage | null) =>
   receipt?.kind === "rejected" ? receipt.failure.kind : receipt?.kind;
 
 test(
-  "the hello lists fourteen features in a fixed order at minor 17",
+  "the hello lists fourteen features in a fixed order at minor 18",
   () =>
     withFixture(async (f) => {
       const phone = await f.connect("device", 3, every);
       expect(phone.hello.features).toEqual([...every]);
-      expect(phone.hello.protocolVersion).toEqual({ major: 1, minor: DEVICE_FORGET_MINOR });
+      expect(phone.hello.protocolVersion).toEqual({ major: 1, minor: QUEUE_SEND_NOW_MINOR });
       expect(EXECUTOR_ENABLE_MINOR).toBe(DEVICE_FORGET_MINOR);
     }),
   limit,
@@ -3391,10 +3392,8 @@ test(
         throw Error(JSON.stringify(listed));
       expect(
         listed.result.devices.find((d) => d.deviceId === browser.signer.deviceId),
-      ).toMatchObject({
-        label: "Kitchen tablet",
-        keyState: { kind: "revoked" },
-      });
+      ).toBeUndefined();
+      expect(f.host.store.device(browser.signer.deviceId)?.deviceKey.state.kind).toBe("revoked");
       await expect(f.connect("device", DEVICE_ADMIN_MINOR, every, {}, browser)).rejects.toThrow(
         "Session was not configured",
       );

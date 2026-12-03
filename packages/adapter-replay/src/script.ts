@@ -26,7 +26,7 @@ const question = v.strictObject({
   choices: v.array(text),
 });
 export const ScriptStepSchema = v.variant("kind", [
-  v.strictObject({ kind: v.literal("turn"), prompt: text }),
+  v.strictObject({ kind: v.literal("turn"), prompt: text, lost: v.optional(v.literal(true)) }),
   v.strictObject({
     kind: v.picklist(["text", "reasoning"]),
     id,
@@ -97,7 +97,11 @@ export const ScriptStepSchema = v.variant("kind", [
 ]);
 export type ScriptHeader = v.InferOutput<typeof ScriptHeaderSchema>;
 export type ScriptStep = v.InferOutput<typeof ScriptStepSchema>;
-export type ScriptTurn = { readonly prompt: string; readonly steps: readonly ScriptStep[] };
+export type ScriptTurn = {
+  readonly prompt: string;
+  readonly lost?: true;
+  readonly steps: readonly ScriptStep[];
+};
 export type ReplayScript = {
   readonly header: ScriptHeader;
   readonly turns: readonly ScriptTurn[];
@@ -124,7 +128,7 @@ export function parseReplayScript(source: string): ReplayScript {
   const head = v.safeParse(ScriptHeaderSchema, row(0));
   if (!head.success)
     throw Error(`Invalid script header at line 1: ${v.getDotPath(head.issues[0]) ?? "header"}`);
-  const turns: { prompt: string; steps: ScriptStep[] }[] = [];
+  const turns: { prompt: string; lost?: true; steps: ScriptStep[] }[] = [];
   const ids = new Set<string>();
   for (let index = 1; index < lines.length; index++) {
     const raw = row(index);
@@ -137,7 +141,7 @@ export function parseReplayScript(source: string): ReplayScript {
       throw Error(`Invalid step at line ${index + 1}: ${v.getDotPath(parsed.issues[0]) ?? "kind"}`);
     const step = parsed.output;
     if (step.kind === "turn") {
-      turns.push({ prompt: step.prompt, steps: [] });
+      turns.push({ prompt: step.prompt, ...(step.lost ? { lost: true } : {}), steps: [] });
       continue;
     }
     const turn = turns.at(-1);

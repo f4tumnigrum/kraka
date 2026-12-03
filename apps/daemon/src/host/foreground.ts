@@ -32,6 +32,7 @@ import type { ExecutorInstances } from "../executor/executor-instances";
 import { threadWork } from "../work/thread-work";
 import { listenIdentity } from "../connection/identity";
 import { identityRequests } from "../connection/identity-source";
+import { advertisedMinor } from "../signed-requests/registry";
 import {
   finishUpgradeBoot,
   fixtureDispatchGate,
@@ -265,6 +266,7 @@ async function openForeground(
       });
     }
     host.port.openThread = (nonce) => work.openThread(nonce, true);
+    host.port.protocolMinor = advertisedMinor;
     host.port.login = (device, req, session) =>
       executors.track(
         executors.login.command(

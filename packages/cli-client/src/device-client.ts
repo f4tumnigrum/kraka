@@ -7,9 +7,7 @@ import {
   type PendingApplication,
 } from "@kraka/protocol";
 import { connectGitClient } from "./git-client";
-import { clientDeviceFile } from "./identity";
-import { bootstrapLocalOwner } from "./owner-bootstrap";
-import { openDeviceCredentials } from "./pairing";
+import { withOwnerClient } from "./owner-session";
 
 type Request = Awaited<ReturnType<typeof connectGitClient>>["request"];
 export type DeviceAction = "list" | "rename" | "revoke" | "invite";
@@ -24,47 +22,22 @@ function refusal(method: string, receipt: CommandReceipt) {
   return `${method} failed in the environment`;
 }
 
-async function ownerRequests(
+function ownerRequests(
   environment: EnvironmentId,
   endpoint: string,
   stateDirectory: string,
   work: (request: Request) => Promise<void>,
 ) {
-  const device = await openDeviceCredentials(clientDeviceFile());
-  let client: Awaited<ReturnType<typeof connectGitClient>> | undefined;
-  try {
-    let registration = device.load(environment);
-    if (registration?.kind !== "registered") {
-      const bootstrapped = await bootstrapLocalOwner({ stateDirectory, device });
-      if (
-        bootstrapped.kind === "registered" &&
-        bootstrapped.registration.identity.id === environment
-      ) {
-        device.saveHostRegistration(bootstrapped.registration);
-        registration = device.load(environment);
-      }
-    }
-    if (registration?.kind !== "registered")
-      throw Error(
-        "This command line is not an owner device of the environment; run it as the user who owns the state directory",
-      );
-    client = await connectGitClient(
+  return withOwnerClient(
+    {
+      environment,
       endpoint,
-      {
-        identity: registration.identity,
-        principal: registration.principal,
-        signer: { kind: "device", deviceId: device.deviceId, keyId: device.keyId },
-        sign: device.sign,
-      },
-      () => {},
-      false,
-      () => {},
-    );
-    await work(client.request);
-  } finally {
-    client?.close();
-    device.close();
-  }
+      stateDirectory,
+      unregistered:
+        "This command line is not an owner device of the environment; run it as the user who owns the state directory",
+    },
+    work,
+  );
 }
 
 const day = (at: number) => new Date(at).toISOString().slice(0, 10);

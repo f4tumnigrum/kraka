@@ -2,7 +2,13 @@ import { executorPublicKey, type ExecutorToolHost } from "../executor/executor-t
 import type { ExecutorToolGrant } from "@kraka/environment";
 import { recheckTerminals } from "../signed-requests/terminal";
 import { closePreviewRequests, recheckPreviews } from "../signed-requests/preview";
-import { dispatch, forToolHost, offers, traitsOf } from "../signed-requests/registry";
+import {
+  advertisedMinor,
+  dispatch,
+  forToolHost,
+  offers,
+  traitsOf,
+} from "../signed-requests/registry";
 import { watchSettings } from "../signed-requests/settings";
 import type { WriterServices } from "../signed-requests/context";
 import { createPublicKey, randomBytes, verify } from "node:crypto";
@@ -78,7 +84,7 @@ export async function threadConnection(
     challengeId: crypto.randomUUID(),
     challenge: randomBytes(32).toString("base64url"),
     clientNonce: nonce,
-    protocolVersion: { major: 1, minor: Math.max(0, ...offers.map((offer) => offer.minor)) },
+    protocolVersion: { major: 1, minor: advertisedMinor },
     features: [...transportFeatures, ...offers.flatMap((offer) => offer.feature ?? [])],
     identity: host.identity,
   };

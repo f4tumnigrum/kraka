@@ -5,15 +5,18 @@ import { openAccessHost } from "./access";
 import { listenIdentity } from "./identity";
 import { identityRequests } from "./identity-source";
 import { startWriter } from "../host/writer-host";
+import { commandRunner, TailscaleReach } from "../host/tailscale-reach";
 import { browserAssets, preflight, type BrowserListenerOptions } from "./browser-listener";
 import { discoverInterface } from "./static-interface";
 import { PrivatePreviewRoutes } from "../preview/private-preview-routes";
+import { advertisedMinor } from "../signed-requests/registry";
 
 export interface BrowserDaemonParts {
   replay?: Parameters<typeof startWriter>[1];
   access?: Awaited<ReturnType<typeof openAccessHost>>;
   families?: readonly ExecutorFamily[];
   recentFoldersTemporary?: readonly string[];
+  locateTailscale?: () => string | null;
 }
 
 export async function listenBrowserDaemon(
@@ -66,6 +69,7 @@ export async function listenBrowserDaemon(
       publish = writer.publish;
       port.confirmInstance = writer.confirmInstance;
       port.openThread = (nonce) => writer.openThread(nonce, true);
+      port.protocolMinor = advertisedMinor;
       port.request = identityRequests({ services: writer.services, access: port.request });
     }
     const listener = listenIdentity(port, binding.port, [], undefined, {
@@ -73,6 +77,34 @@ export async function listenBrowserDaemon(
       asset,
       interface: site,
     });
+    const locate = parts.locateTailscale;
+    const reach = locate
+      ? new TailscaleReach({
+          store: host.store,
+          locate,
+          runner: (binary) => commandRunner(binary),
+          openDoor: (origin) => listener.openReach(origin),
+        })
+      : null;
+    if (reach) {
+      host.store.origins = () => {
+        const published = reach.origin();
+        return [
+          ...(published ? [{ origin: published, via: "tailscale" as const }] : []),
+          { origin: listener.origin, via: "loopback" as const },
+        ];
+      };
+      host.controls = {
+        runsAs: "foreground",
+        reach: () => ({ origins: [...host.store.origins()], tailscale: reach.current() }),
+        setTailscale: (enabled) =>
+          reach
+            .setEnabled(enabled)
+            .then((tailscale) => ({ origins: [...host.store.origins()], tailscale })),
+        revision: () => reach.revision(),
+      };
+      reach.start();
+    }
     if (publish) {
       const endpoint = new URL("/ws", listener.ready.origin);
       endpoint.protocol = endpoint.protocol === "https:" ? "wss:" : "ws:";
@@ -83,6 +115,7 @@ export async function listenBrowserDaemon(
       instance,
       async shutdown() {
         try {
+          await reach?.close();
           await listener.close();
         } finally {
           try {

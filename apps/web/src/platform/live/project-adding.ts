@@ -32,7 +32,17 @@ import type { ProjectsClient } from "../contract";
 import type { CatalogFeed } from "./catalog-feed";
 import type { EnvironmentLink, LinkState } from "./link";
 import { refusalOf } from "./refusals";
-import { minorOf, parsed, receiptOf, refusal, requestResult, sendableOf } from "./work-request";
+import {
+  minorOf,
+  parsed,
+  receiptOf,
+  refusal,
+  requestResult,
+  sendableOf,
+  sendableSoon,
+} from "./work-request";
+
+const connectWait = 15_000;
 
 export interface CreationNote {
   readonly kind: Creation["kind"];
@@ -366,8 +376,8 @@ export function projectAdding(
       return { separator: places.separator, home: places.home, places: places.places };
     },
     recentFolders: async (): Promise<RecentFolders> => {
-      const session = sendableOf(link);
-      if (session === null || minorOf(session) < EXECUTOR_SETUP_MINOR) return noRecentFolders;
+      const session = await sendableSoon(link, connectWait);
+      if (minorOf(session) < EXECUTOR_SETUP_MINOR) return noRecentFolders;
       const read = () => requestResult(link, "host.recentFolders", { limit: 20 }, "recentFolders");
       const [{ places }, first] = await Promise.all([
         requestResult(link, "host.places", {}, "hostPlaces"),

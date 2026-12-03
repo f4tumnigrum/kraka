@@ -82,7 +82,7 @@ type Event =
   | { kind: "sealed"; pass: SealedPass }
   | { kind: "repeatInstalled"; seal: Seal }
   | { kind: "reset"; reason: Extract<ControlMessage, { kind: "subscription.reset" }>["reason"] }
-  | { kind: "ended"; revoked: boolean };
+  | { kind: "ended"; revoked: boolean; resumable: boolean };
 function gap(s: ThreadFrameState): Event {
   s.status = "gap";
   s.pending = null;
@@ -168,7 +168,11 @@ export function stageThreadFrame(
     if (s.status !== "gap") s.status = s.installed ? "cached" : "empty";
     return m.kind === "subscription.reset"
       ? { kind: "reset", reason: m.reason }
-      : { kind: "ended", revoked: m.reason === "authorizationRevoked" };
+      : {
+          kind: "ended",
+          revoked: m.reason === "authorizationRevoked",
+          resumable: m.reason === "backlogExceeded" || m.reason === "acknowledgementTimeout",
+        };
   }
   if (m.kind === "subscription.begin") {
     const scope =

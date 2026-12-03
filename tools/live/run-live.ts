@@ -45,11 +45,18 @@ async function runSuite(run: {
   );
   const text = (stream: unknown) =>
     stream instanceof ReadableStream ? new Response(stream).text() : "";
+  const forward = (signal: NodeJS.Signals) => () => child.kill(signal);
+  const forwards = (["SIGINT", "SIGTERM", "SIGHUP"] as const).map(
+    (signal) => [signal, forward(signal)] as const,
+  );
+  for (const [signal, handler] of forwards) process.on(signal, handler);
   const [exitCode, stdout, stderr] = await Promise.all([
     child.exited,
     text(child.stdout),
     text(child.stderr),
-  ]);
+  ]).finally(() => {
+    for (const [signal, handler] of forwards) process.off(signal, handler);
+  });
   const report = Bun.file(run.junit);
   const shortfalls = runShortfalls({
     suite: run.path,

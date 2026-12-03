@@ -134,6 +134,8 @@ export interface FixtureDaemon {
   readonly threads: Readonly<Record<string, string>>;
   readonly models: Readonly<Record<string, string>>;
   readonly instanceId: string;
+  readonly stubInstanceId: string;
+  readonly tailscale: string | null;
   readonly restarted: boolean;
   readonly daemonPid: number;
   readonly launcherPid: number;

@@ -44,7 +44,7 @@ type Run = {
 
 const item = (value: string) => v.parse(NativeItemIdSchema, value);
 const rejected = (
-  reason: "unsupported" | "invalidState" | "alreadyClosed" | "operationRejected",
+  reason: "unsupported" | "invalidState" | "alreadyClosed" | "operationRejected" | "unsafeToRetry",
   message: string | null = null,
 ) => ({ kind: "rejected", reason, message }) as const;
 
@@ -75,6 +75,7 @@ export function createReplayScriptFamily(
   const pace = options.paceMs ?? 25;
   const cursors = new Map<NativeSessionId, number>();
   const holds = new Set<() => void>();
+  const lost = new Set<string>();
 
   function push(handle: Handle, run: Run, payload: AdapterEventPayload) {
     if (run.ended || handle.closed) return false;
@@ -383,6 +384,11 @@ export function createReplayScriptFamily(
           "operationRejected",
           `The replay recording ${handle.script.header.scenario} has no turn left`,
         );
+      const delivery = `${handle.session}:${index}`;
+      if (turn.lost && !lost.has(delivery)) {
+        lost.add(delivery);
+        return rejected("unsafeToRetry", "The replay lost this delivery");
+      }
       cursors.set(handle.session, index + 1);
       const run: Run = {
         attempt: command.attemptId,

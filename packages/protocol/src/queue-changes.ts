@@ -6,6 +6,7 @@ import {
   MessageIdSchema,
   QueuePositionSchema,
 } from "./ids";
+export const QUEUE_SEND_NOW_MINOR = 18;
 export const QueuedTargetSchema = v.strictObject({
   threadId: ThreadIdSchema,
   roundId: RoundIdSchema,

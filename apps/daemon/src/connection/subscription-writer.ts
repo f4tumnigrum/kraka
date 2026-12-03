@@ -58,7 +58,7 @@ export class SubscriptionWriter {
     if (this.pass || !this.peer.send.snapshot(this.id)) return false;
     if (pass.begin.subscriptionId !== this.subscriptionId)
       throw new Error("Unexpected subscription");
-    if (!this.peer.send.control(pass.begin)) return false;
+    if (!this.peer.offer(pass.begin)) return false;
     this.pass = { begin: pass.begin, pages: pass.pages[Symbol.iterator](), count: 0 };
     this.wake();
     return true;

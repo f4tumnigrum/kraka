@@ -30,6 +30,7 @@ export class FlowPeer {
   private blocked = false;
   private closed = false;
   private faulted = false;
+  private flushing = false;
   private readonly notices = new Map<string, ControlMessage>();
   constructor(
     readonly epoch: ConnectionId,
@@ -45,8 +46,20 @@ export class FlowPeer {
   get deferredNotices() {
     return this.notices.size;
   }
+  offer(message: ControlMessage | FlowWindow) {
+    if (this.send.control(message)) return true;
+    if (this.closed || this.faulted || this.blocked || this.flushing) return false;
+    this.flushing = true;
+    try {
+      this.port.beforeSend?.();
+      this.flushControl();
+    } finally {
+      this.flushing = false;
+    }
+    return this.send.control(message);
+  }
   control(message: ControlMessage | FlowWindow) {
-    if (this.send.control(message)) return;
+    if (this.offer(message)) return;
     if (!this.port.fault) throw new Error("Control queue full or closed");
     this.fail();
   }

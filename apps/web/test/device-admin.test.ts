@@ -101,6 +101,25 @@ test("the first missing Tailscale prerequisite becomes the one next step", () =>
   expect(
     reachOf(
       reach({
+        enabled: false,
+        phase: "off",
+        missing: [
+          {
+            prerequisite: "binary",
+            detail: "Tailscale is not installed.",
+            nextStep: "Install Tailscale.",
+          },
+        ],
+      }),
+    ),
+  ).toMatchObject({
+    state: "unavailable",
+    missing: "install",
+    url: "https://tailscale.com/download",
+  });
+  expect(
+    reachOf(
+      reach({
         phase: "unavailable",
         missing: [
           { prerequisite: "login", detail: "Logged out.", nextStep: "Run `tailscale up`." },

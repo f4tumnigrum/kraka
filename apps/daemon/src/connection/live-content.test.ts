@@ -168,6 +168,7 @@ function link() {
     });
   }
   return {
+    server,
     writer,
     subscriptionId,
     settle,
@@ -357,3 +358,15 @@ test("the hub numbers each item's text, replays what a late subscriber missed, a
   part("fresh");
   expect(after).toEqual([delta(0, "fresh")]);
 }, 30000);
+
+test("a pass offered while the control queue is full of unsent controls is written out, not ended", () => {
+  const l = link();
+  let queued = 0;
+  while (l.server.send.control({ kind: "executor.listChanged" })) queued++;
+  expect(queued).toBeGreaterThan(0);
+  expect(l.pass("1", ["first"])).toBe(true);
+  l.settle();
+  expect(l.controls.filter((c) => c.kind === "executor.listChanged")).toHaveLength(queued);
+  expect(l.pages.map((page) => page.pageNumber)).toEqual([0]);
+  expect(l.order.at(-1)).toBe("seal");
+});

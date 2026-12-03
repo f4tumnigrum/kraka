@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { isAbsolute, join } from "node:path";
-import type { ExecutorFamily } from "@kraka/environment";
+import type { ExecutorFamily, ExecutorRegistration, FamilyProbe } from "@kraka/environment";
 import { parseReplayScript } from "@kraka/adapter-replay";
 import { createReplayScriptFamily } from "@kraka/adapter-replay/testing";
 
@@ -100,31 +100,36 @@ export function replayScriptExecutor(
         async probe(reg, cwd, environment, scope) {
           const probe = await replay.family.probe(reg, cwd, environment, scope);
           if (reg.driver.executable !== seeded.executable) return probe;
-          const at = Date.now();
-          const installed = existsSync(seeded.executable);
-          const signedIn = existsSync(
-            join(reg.driver.configurationRoot ?? seeded.configurationRoot, "signed-in"),
-          );
-          const layer = (yes: boolean) => ({ state: yes ? "yes" : "no", verifiedAt: at }) as const;
-          const unknown = { state: "unknown", verifiedAt: null } as const;
-          return {
-            ...probe,
-            binaryVersion: installed ? "1.2.3" : null,
-            retryAt: at + 1000,
-            declaration: {
-              ...probe.declaration,
-              readiness: {
-                configured: layer(true),
-                installed: layer(installed),
-                authenticated: installed ? layer(signedIn) : unknown,
-                model: installed && signedIn ? layer(true) : unknown,
-                operation: installed && signedIn ? layer(true) : unknown,
-              },
-            },
-          };
+          return stubProbe(probe, reg);
         },
       }
     : replay.family;
+  function stubProbe(probe: FamilyProbe, reg: ExecutorRegistration): FamilyProbe {
+    if (!seeded) return probe;
+    const at = Date.now();
+    const installed = existsSync(seeded.executable);
+    const signedIn = existsSync(
+      join(reg.driver.configurationRoot ?? seeded.configurationRoot, "signed-in"),
+    );
+    const layer = (yes: boolean) => ({ state: yes ? "yes" : "no", verifiedAt: at }) as const;
+    const unknown = { state: "unknown", verifiedAt: null } as const;
+    return {
+      ...probe,
+      refresh: async (scope) => stubProbe(await probe.refresh(scope), reg),
+      binaryVersion: installed ? "1.2.3" : null,
+      retryAt: at + 1000,
+      declaration: {
+        ...probe.declaration,
+        readiness: {
+          configured: layer(true),
+          installed: layer(installed),
+          authenticated: installed ? layer(signedIn) : unknown,
+          model: installed && signedIn ? layer(true) : unknown,
+          operation: installed && signedIn ? layer(true) : unknown,
+        },
+      },
+    };
+  }
   const registration = (id: string, executable: string | null, root: string | null) => ({
     family: "replay",
     instanceId: id,

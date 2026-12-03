@@ -1,6 +1,6 @@
-// Live cases 20; skips allowed; required groups ["1.", "2.", "3.", "4.", "5.", "6.", "7.", "8.", "9.", "10.", "11.", "12.", "13.", "14.", "15.", "16.", "17.", "18.", "19.", "22."]
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, statSync } from "node:fs";
+// Live cases 25; required groups ["1.", "2.", "3.", "4.", "5.", "6.", "7.", "8.", "9.", "10.", "11.", "12.", "13.", "14.", "15.", "16.", "17.", "18.", "19.", "20.", "21.", "22.", "23.", "24.", "25."]
+import { afterAll, afterEach, beforeAll, describe, expect } from "bun:test";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,6 +21,7 @@ import {
   launchInterfaceWindow,
 } from "../fixtures/desktop/interface-window";
 import { launchBrowser } from "../fixtures/shared/browser-selection";
+import { liveCase, type Watched } from "../fixtures/shared/live-report";
 import { repositoryRoot } from "../fixtures/shared/repository";
 
 type Language = "en" | "zh";
@@ -58,6 +59,7 @@ let launchedAt = 0;
 let firstConnectMs = 0;
 const applicants: BrowserContext[] = [];
 let finished = 0;
+let shownInvite = "";
 const shots = process.env.KRAKA_DESKTOP_SHOTS;
 const paceMs = 300;
 const place = (): InterfacePlace => ({
@@ -344,6 +346,7 @@ async function newInvite() {
   expect(await qr.locator("svg, path, rect").count()).toBeGreaterThan(0);
   const shown = await qr.getAttribute("aria-label");
   if (shown === null) throw Error("The invite shows no address");
+  shownInvite = shown;
   const invite = new URLSearchParams(new URL(shown).hash.slice(1));
   expect(invite.get("environmentId")).toBe(environmentId);
   expect(invite.get("inviteId")).toMatch(/^[0-9a-f-]{36}$/);
@@ -450,620 +453,833 @@ afterEach(async () => {
   await shot(`${String(finished).padStart(2, "0")}-after`).catch(() => undefined);
 }, 30_000);
 
-afterAll(async () => {
-  try {
-    for (const context of applicants.splice(0)) await context.close().catch(() => undefined);
-    await browser?.close().catch(() => undefined);
-    await window?.quit();
-  } finally {
+let cleaning: Promise<void> | null = null;
+function cleanUp() {
+  cleaning ??= (async () => {
     try {
-      const left = daemon;
-      await left?.shutdown();
-      left?.close();
-      if (left) {
-        await until(
-          () => [left.daemonPid, left.launcherPid].filter(alive),
-          (pending) => pending.length === 0,
-          20_000,
-        ).catch(() => undefined);
-        for (const pid of [left.daemonPid, left.launcherPid])
-          if (alive(pid)) process.kill(pid, "SIGKILL");
-      }
+      for (const context of applicants.splice(0)) await context.close().catch(() => undefined);
+      await browser?.close().catch(() => undefined);
+      await window?.quit();
     } finally {
-      await rm(control, { force: true });
-      if (scratch) await rm(scratch, { recursive: true, force: true });
+      try {
+        const left = daemon;
+        await left?.shutdown();
+        left?.close();
+        if (left) {
+          await until(
+            () => [left.daemonPid, left.launcherPid].filter(alive),
+            (pending) => pending.length === 0,
+            20_000,
+          ).catch(() => undefined);
+          for (const pid of [left.daemonPid, left.launcherPid])
+            if (alive(pid)) process.kill(pid, "SIGKILL");
+        }
+      } finally {
+        await rm(control, { force: true });
+        if (scratch) await rm(scratch, { recursive: true, force: true });
+      }
     }
+  })();
+  return cleaning;
+}
+
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
+  process.once(signal, () => {
+    void cleanUp().finally(() => process.exit(130));
+  });
+
+afterAll(cleanUp, 90_000);
+
+function daemonTail() {
+  try {
+    return readFileSync(`${place().stateDir}-daemon.log`, "utf8")
+      .split("\n")
+      .filter((line) => !line.startsWith("Checkpoint boundary timing "))
+      .slice(-40)
+      .join("\n");
+  } catch {
+    return "";
   }
-}, 90_000);
+}
+
+const caseOf = liveCase("desktop-interface", () => ({
+  pages: [
+    ...(current && !current.isClosed() ? [{ label: "window", page: current }] : []),
+    ...applicants.flatMap((context, index) =>
+      context.pages().map((applicant): Watched => ({ label: `browser-${index}`, page: applicant })),
+    ),
+  ],
+  daemon: daemonTail(),
+  trail: [],
+}));
 
 describe("the desktop interface window in Electron against a replay daemon", () => {
-  test("1. the sealed page keeps its policy, refuses renderer network access and exposes only functions", async () => {
-    const policy = await opened().app.evaluate(async ({ session }) => {
-      const response = await session.fromPartition("kraka-app").fetch("kraka-app://ui/index.html");
-      return {
-        status: response.status,
-        header: response.headers.get("content-security-policy") ?? "",
+  caseOf(
+    "1. the sealed page keeps its policy, refuses renderer network access and exposes only functions",
+    async () => {
+      const policy = await opened().app.evaluate(async ({ session }) => {
+        const response = await session
+          .fromPartition("kraka-app")
+          .fetch("kraka-app://ui/index.html");
+        return {
+          status: response.status,
+          header: response.headers.get("content-security-policy") ?? "",
+        };
+      });
+      expect(policy.status).toBe(200);
+      expect(policy.header).toContain("connect-src 'none'");
+      expect(policy.header).toContain("default-src 'none'");
+      const port = new URL(served().origin).port;
+      const probe = (await page().evaluate(`(${sealedProbe})(${JSON.stringify(port)})`)) as {
+        readonly meta: string | null;
+        readonly fetched: string;
+        readonly socket: string;
+        readonly violations: string[];
+        readonly shapes: string[];
+        readonly frozen: boolean;
+        readonly names: number;
+        readonly globals: string[];
       };
-    });
-    expect(policy.status).toBe(200);
-    expect(policy.header).toContain("connect-src 'none'");
-    expect(policy.header).toContain("default-src 'none'");
-    const port = new URL(served().origin).port;
-    const probe = (await page().evaluate(`(${sealedProbe})(${JSON.stringify(port)})`)) as {
-      readonly meta: string | null;
-      readonly fetched: string;
-      readonly socket: string;
-      readonly violations: string[];
-      readonly shapes: string[];
-      readonly frozen: boolean;
-      readonly names: number;
-      readonly globals: string[];
-    };
-    if (probe.meta !== null) expect(probe.meta).toContain("connect-src 'none'");
-    expect(probe.fetched).not.toBe("answered");
-    expect(probe.socket).not.toBe("open");
-    expect(probe.violations).toContain("connect-src");
-    expect(probe.shapes).toEqual([]);
-    expect(probe.frozen).toBe(true);
-    expect(probe.names).toBeGreaterThan(10);
-    expect(probe.globals).toEqual([]);
-  }, 60_000);
+      if (probe.meta !== null) expect(probe.meta).toContain("connect-src 'none'");
+      expect(probe.fetched).not.toBe("answered");
+      expect(probe.socket).not.toBe("open");
+      expect(probe.violations).toContain("connect-src");
+      expect(probe.shapes).toEqual([]);
+      expect(probe.frozen).toBe(true);
+      expect(probe.names).toBeGreaterThan(10);
+      expect(probe.globals).toEqual([]);
+    },
+    60_000,
+  );
 
-  test("2. opening the app with no daemon running starts one, registers itself as the owner without a prompt or a retry, and connects", async () => {
-    expect(stoppedBeforeLaunch).toBe(true);
-    await connected().waitFor({ timeout: 90_000 });
-    firstConnectMs = Date.now() - launchedAt;
-    const connectedAt = Date.now();
-    const since = (file: string) =>
-      Math.round(connectedAt - statSync(join(place().stateDir, file)).mtimeMs);
-    const afterPublished = since("instance.json");
-    const afterReady = since(socketRecord);
-    process.stderr.write(
-      `first connection: ${String(firstConnectMs)} ms after launch, ${String(afterPublished)} ms after the daemon published, ${String(afterReady)} ms after the fixture daemon was ready\n`,
-    );
-    expect(firstConnectMs).toBeLessThan(45_000);
-    expect(afterReady).toBeLessThan(5_000);
-    expect(existsSync(join(place().clientDir, "device.sqlite"))).toBe(true);
-    const publication = await inspectInstancePublication(place().stateDir);
-    if (typeof publication === "string") throw Error(`The daemon is ${publication}`);
-    environmentId = publication.environmentId;
-    expect(served().restarted).toBe(false);
-    expect(alive(served().daemonPid)).toBe(true);
-    const observed = await inspectInstancePublication(place().stateDir);
-    expect(typeof observed === "string" ? observed : observed.pid).toBe(served().daemonPid);
-    expect(served().launcherPid).not.toBe(opened().pid);
-    await shot("02-started-and-connected");
-  }, 120_000);
+  caseOf(
+    "2. opening the app with no daemon running starts one, registers itself as the owner without a prompt or a retry, and connects",
+    async () => {
+      expect(stoppedBeforeLaunch).toBe(true);
+      await connected().waitFor({ timeout: 90_000 });
+      firstConnectMs = Date.now() - launchedAt;
+      const connectedAt = Date.now();
+      const since = (file: string) =>
+        Math.round(connectedAt - statSync(join(place().stateDir, file)).mtimeMs);
+      const afterPublished = since("instance.json");
+      const afterReady = since(socketRecord);
+      process.stderr.write(
+        `first connection: ${String(firstConnectMs)} ms after launch, ${String(afterPublished)} ms after the daemon published, ${String(afterReady)} ms after the fixture daemon was ready\n`,
+      );
+      expect(firstConnectMs).toBeLessThan(45_000);
+      expect(afterReady).toBeLessThan(5_000);
+      expect(existsSync(join(place().clientDir, "device.sqlite"))).toBe(true);
+      const publication = await inspectInstancePublication(place().stateDir);
+      if (typeof publication === "string") throw Error(`The daemon is ${publication}`);
+      environmentId = publication.environmentId;
+      expect(served().restarted).toBe(false);
+      expect(alive(served().daemonPid)).toBe(true);
+      const observed = await inspectInstancePublication(place().stateDir);
+      expect(typeof observed === "string" ? observed : observed.pid).toBe(served().daemonPid);
+      expect(served().launcherPid).not.toBe(opened().pid);
+      await shot("02-started-and-connected");
+    },
+    120_000,
+  );
 
-  test("3. the thread list appears through the main-process link", async () => {
-    const rows = page().locator("nav#sidebar [data-thread]");
-    await until(
-      () => rows.count(),
-      (count) => count >= Object.keys(served().threads).length,
-      30_000,
-    );
-    await page().locator(`nav#sidebar [data-thread="${served().threadId}"]`).waitFor();
-    await shot("03-thread-list");
-  }, 90_000);
-
-  test("4. opening a thread shows its history", async () => {
-    await openThread(threadOf("conversation"));
-    await page().getByText("Saved the flag color cobalt.").first().waitFor();
-    await page().getByText("Save the flag color cobalt.").first().waitFor();
-  }, 60_000);
-
-  test("5. a follow-up streams replayed text until the round ends", async () => {
-    await send("Which flag color did we save?");
-    await page().getByText("The flag was cobalt.").first().waitFor({ timeout: 30_000 });
-    await page().getByText(say("say.ask.review")).first().waitFor({ timeout: 30_000 });
-  }, 90_000);
-
-  test("6. an approval is granted from the window", async () => {
-    await openThread(threadOf("approval-turn"));
-    const approve = page().getByRole("button", {
-      name: new RegExp(`^${escaped(say("act.tl.approve"))}`),
-    });
-    await approve.first().waitFor({ timeout: 30_000 });
-    await approve.first().click();
-    await page().getByText("The marker was coral.").first().waitFor({ timeout: 30_000 });
-  }, 90_000);
-
-  test("7. the usage page and settings open", async () => {
-    await navigate("/settings/usage");
-    await page().getByText(say("say.usage.period.day")).first().waitFor({ timeout: 30_000 });
-    await page().waitForTimeout(1_000);
-    expect(await page().getByText(say("say.usage.failed")).count()).toBe(0);
-    await navigate("/settings/appearance");
-    await until(
-      () => new URL(page().url()).pathname,
-      (path) => path === "/settings/appearance",
-    );
-  }, 60_000);
-
-  test("8. adding a local folder goes through the native dialog and adds the project", async () => {
-    const folder = join(scratch, "picked", "desktop-picked");
-    await mkdir(folder, { recursive: true });
-    await opened().app.evaluate(({ dialog }, chosen) => {
-      const calls: unknown[] = [];
-      Reflect.set(globalThis, "folderDialogCalls", calls);
-      dialog.showOpenDialog = (async (...args: unknown[]) => {
-        calls.push(args.at(-1));
-        return { canceled: false, filePaths: [chosen] };
-      }) as typeof dialog.showOpenDialog;
-    }, folder);
-    await navigate("/new");
-    await page().getByTestId("start").waitFor();
-    const palette = page().locator('[data-slot="palette"]');
-    const label = say("act.cmd.project.add");
-    const clicked = await opened().app.evaluate(({ BrowserWindow, Menu }, label) => {
-      const owner = BrowserWindow.getAllWindows()[0];
-      const search = (items: Electron.MenuItem[]): Electron.MenuItem | null => {
-        for (const item of items) {
-          if (item.label === label) return item;
-          const inner = item.submenu ? search(item.submenu.items) : null;
-          if (inner) return inner;
-        }
-        return null;
-      };
-      const item = search(Menu.getApplicationMenu()?.items ?? []);
-      if (!item || !owner) return false;
-      item.click(undefined, owner, owner.webContents);
-      return true;
-    }, label);
-    expect(clicked).toBe(true);
-    await palette.first().waitFor();
-    await palette.getByRole("option", { name: say("say.addp.source.local") }).click();
-    await page().waitForURL(/\/new\/[^/]+$/, { timeout: 30_000 });
-    await page()
-      .locator('[data-slot="start-heading"]')
-      .getByText("desktop-picked")
-      .waitFor({ timeout: 30_000 });
-    const calls = await opened().app.evaluate(
-      () => (Reflect.get(globalThis, "folderDialogCalls") as unknown[]).length,
-    );
-    expect(calls).toBe(1);
-  }, 90_000);
-
-  test("9. a second launch focuses the first window and opens a thread link in it", async () => {
-    await opened().app.evaluate(({ BrowserWindow }) => {
-      for (const each of BrowserWindow.getAllWindows()) each.hide();
-    });
-    const target = threadOf("conversation");
-    const second = Bun.spawn(
-      [electronBinary(), ...interfaceArgs(build, `kraka://thread/${environmentId}/${target}`)],
-      { env: interfaceEnv(place()), stdin: "ignore", stdout: "ignore", stderr: "ignore" },
-    );
-    const code = await Promise.race([second.exited, Bun.sleep(30_000).then(() => "running")]);
-    if (code === "running") second.kill("SIGKILL");
-    expect(code).toBe(0);
-    expect(
+  caseOf(
+    "3. the thread list appears through the main-process link",
+    async () => {
+      const rows = page().locator("nav#sidebar [data-thread]");
       await until(
-        () =>
-          opened().app.evaluate(({ BrowserWindow }) =>
-            BrowserWindow.getAllWindows().some((each) => each.isVisible()),
+        () => rows.count(),
+        (count) => count >= Object.keys(served().threads).length,
+        30_000,
+      );
+      await page().locator(`nav#sidebar [data-thread="${served().threadId}"]`).waitFor();
+      await shot("03-thread-list");
+    },
+    90_000,
+  );
+
+  caseOf(
+    "4. opening a thread shows its history",
+    async () => {
+      await openThread(threadOf("conversation"));
+      await page().getByText("Saved the flag color cobalt.").first().waitFor();
+      await page().getByText("Save the flag color cobalt.").first().waitFor();
+    },
+    60_000,
+  );
+
+  caseOf(
+    "5. a follow-up streams replayed text until the round ends",
+    async () => {
+      await send("Which flag color did we save?");
+      await page().getByText("The flag was cobalt.").first().waitFor({ timeout: 30_000 });
+      await page().getByText(say("say.ask.review")).first().waitFor({ timeout: 30_000 });
+    },
+    90_000,
+  );
+
+  caseOf(
+    "6. an approval is granted from the window",
+    async () => {
+      await openThread(threadOf("approval-turn"));
+      const approve = page().getByRole("button", {
+        name: new RegExp(`^${escaped(say("act.tl.approve"))}`),
+      });
+      await approve.first().waitFor({ timeout: 30_000 });
+      await approve.first().click();
+      await page().getByText("The marker was coral.").first().waitFor({ timeout: 30_000 });
+    },
+    90_000,
+  );
+
+  caseOf(
+    "7. the usage page and settings open",
+    async () => {
+      await navigate("/settings/usage");
+      await page().getByText(say("say.usage.period.day")).first().waitFor({ timeout: 30_000 });
+      await page().waitForTimeout(1_000);
+      expect(await page().getByText(say("say.usage.failed")).count()).toBe(0);
+      await navigate("/settings/appearance");
+      await until(
+        () => new URL(page().url()).pathname,
+        (path) => path === "/settings/appearance",
+      );
+    },
+    60_000,
+  );
+
+  caseOf(
+    "8. adding a local folder goes through the native dialog and adds the project",
+    async () => {
+      const folder = join(scratch, "picked", "desktop-picked");
+      await mkdir(folder, { recursive: true });
+      await opened().app.evaluate(({ dialog }, chosen) => {
+        const calls: unknown[] = [];
+        Reflect.set(globalThis, "folderDialogCalls", calls);
+        dialog.showOpenDialog = (async (...args: unknown[]) => {
+          calls.push(args.at(-1));
+          return { canceled: false, filePaths: [chosen] };
+        }) as typeof dialog.showOpenDialog;
+      }, folder);
+      await navigate("/new");
+      await page().getByTestId("start").waitFor();
+      const palette = page().locator('[data-slot="palette"]');
+      const label = say("act.cmd.project.add");
+      const clicked = await opened().app.evaluate(({ BrowserWindow, Menu }, label) => {
+        const owner = BrowserWindow.getAllWindows()[0];
+        const search = (items: Electron.MenuItem[]): Electron.MenuItem | null => {
+          for (const item of items) {
+            if (item.label === label) return item;
+            const inner = item.submenu ? search(item.submenu.items) : null;
+            if (inner) return inner;
+          }
+          return null;
+        };
+        const item = search(Menu.getApplicationMenu()?.items ?? []);
+        if (!item || !owner) return false;
+        item.click(undefined, owner, owner.webContents);
+        return true;
+      }, label);
+      expect(clicked).toBe(true);
+      await palette.first().waitFor();
+      await palette.getByRole("option", { name: say("say.addp.source.local") }).click();
+      await page().waitForURL(/\/new\/[^/]+$/, { timeout: 30_000 });
+      await page()
+        .locator('[data-slot="start-heading"]')
+        .getByText("desktop-picked")
+        .waitFor({ timeout: 30_000 });
+      const calls = await opened().app.evaluate(
+        () => (Reflect.get(globalThis, "folderDialogCalls") as unknown[]).length,
+      );
+      expect(calls).toBe(1);
+    },
+    90_000,
+  );
+
+  caseOf(
+    "9. a second launch focuses the first window and opens a thread link in it",
+    async () => {
+      await opened().app.evaluate(({ BrowserWindow }) => {
+        for (const each of BrowserWindow.getAllWindows()) each.hide();
+      });
+      const target = threadOf("conversation");
+      const second = Bun.spawn(
+        [electronBinary(), ...interfaceArgs(build, `kraka://thread/${environmentId}/${target}`)],
+        { env: interfaceEnv(place()), stdin: "ignore", stdout: "ignore", stderr: "ignore" },
+      );
+      const code = await Promise.race([second.exited, Bun.sleep(30_000).then(() => "running")]);
+      if (code === "running") second.kill("SIGKILL");
+      expect(code).toBe(0);
+      expect(
+        await until(
+          () =>
+            opened().app.evaluate(({ BrowserWindow }) =>
+              BrowserWindow.getAllWindows().some((each) => each.isVisible()),
+            ),
+          (visible) => visible,
+        ),
+      ).toBe(true);
+      await page().waitForURL(`**/c/${target}`, { timeout: 30_000 });
+      await page().getByText("Saved the flag color cobalt.").first().waitFor();
+      await shot("09-second-launch-focused");
+    },
+    90_000,
+  );
+
+  caseOf(
+    "10. closing the window with held rounds keeps the app in the background with the right counts and reopens",
+    async () => {
+      await until(background, (seen) => (seen?.model.running.length ?? 0) > 0, 30_000);
+      await closeWindows();
+      const seen = await until(background, (now) => now?.tray?.visible === true, 30_000);
+      expect(alive(opened().pid)).toBe(true);
+      expect(seen?.background).toBe(true);
+      expect(seen?.model.running).toContain(threadOf("long-turn"));
+      expect(seen?.model.waiting.map((row) => row.threadId)).toContain(threadOf("question-task"));
+      const labels = seen?.tray?.items.map((item) => item.label) ?? [];
+      const running = seen?.model.running.length ?? 0;
+      const waiting = seen?.model.waiting.length ?? 0;
+      const counted = (count: number) => new RegExp(`(^|\\D)${String(count)}(\\D|$)`);
+      expect(labels.filter((label) => counted(running).test(label)).length).toBeGreaterThan(0);
+      expect(labels.filter((label) => counted(waiting).test(label)).length).toBeGreaterThan(0);
+      expect(seen?.tray?.items.map((item) => item.kind)).toEqual(
+        expect.arrayContaining(["status", "thread", "open", "quit"]),
+      );
+      await reopened(() => opened().app.evaluate(({ app }) => app.emit("activate")));
+      const after = await until(background, (now) => now?.tray?.visible === false);
+      expect(after?.background).toBe(false);
+      await connected().waitFor({ timeout: 60_000 });
+      await shot("10-reopened");
+    },
+    120_000,
+  );
+
+  caseOf(
+    "11. a conversation that asks for approval while the window is hidden or closed raises a native notification that opens it",
+    async () => {
+      await page().evaluate(async () => {
+        const bridge = Reflect.get(globalThis, "kraka") as {
+          open(): Promise<{ behavior: Record<string, unknown> }>;
+          setBehavior(behavior: Record<string, unknown>): Promise<unknown>;
+        };
+        const { behavior } = await bridge.open();
+        await bridge.setBehavior({ ...behavior, notify: "banner" });
+      });
+      await opened().app.evaluate(({ Notification }) => {
+        const shown: Note[] = [];
+        Reflect.set(globalThis, "shownNotes", shown);
+        Notification.prototype.show = function show(this: Note) {
+          shown.push(this);
+        };
+      });
+      const hidden = await begin("approval-turn", "Run the marker command after approval.");
+      await opened().app.evaluate(({ BrowserWindow }) => {
+        for (const each of BrowserWindow.getAllWindows()) each.hide();
+      });
+      const whileHidden = await until(shownNotes, (seen) => seen.length > 0, 30_000);
+      expect(whileHidden[0]?.body).toBe(say("say.threads.state.approval"));
+      expect((await background())?.model.waiting.map((row) => row.threadId)).toContain(hidden);
+      await opened().app.evaluate(({ BrowserWindow }) => {
+        for (const each of BrowserWindow.getAllWindows()) each.show();
+      });
+      const asking = await begin("approval-turn", "Run the marker command after approval.");
+      await closeWindows();
+      expect((await background())?.background).toBe(true);
+      const notes = await until(shownNotes, (seen) => seen.length > whileHidden.length, 30_000);
+      const fromShell = notes.at(-1);
+      expect(fromShell?.body).toBe(say("say.threads.state.approval"));
+      expect(fromShell?.silent).toBe(true);
+      expect((await background())?.model.waiting.map((row) => row.threadId)).toContain(asking);
+      await reopened(() =>
+        opened().app.evaluate(() => {
+          (Reflect.get(globalThis, "shownNotes") as Note[]).at(-1)?.emit("click");
+        }),
+      );
+      await page().waitForURL(`**/c/${asking}`, { timeout: 30_000 });
+      await page()
+        .getByRole("button", { name: new RegExp(`^${escaped(say("act.tl.approve"))}`) })
+        .first()
+        .waitFor({ timeout: 30_000 });
+      await shot("11-notification-opened-approval");
+    },
+    120_000,
+  );
+
+  caseOf(
+    "12. quitting with running work asks once, leaves the work running in the detached daemon and remembers the choice",
+    async () => {
+      const mockDialog = (response: number) =>
+        opened().app.evaluate(({ dialog }, answer) => {
+          const asked: unknown[] = [];
+          Reflect.set(globalThis, "quitAsked", asked);
+          dialog.showMessageBox = (async (...args: unknown[]) => {
+            asked.push(args.at(-1));
+            return { response: answer, checkboxChecked: false };
+          }) as typeof dialog.showMessageBox;
+        }, response);
+      const quitAndWait = async () => {
+        const pid = opened().pid;
+        await opened()
+          .app.evaluate(({ app }) => {
+            setTimeout(() => app.quit(), 50);
+            return (Reflect.get(globalThis, "quitAsked") as unknown[]).length;
+          })
+          .catch(() => undefined);
+        await until(
+          () => alive(pid),
+          (running) => !running,
+          30_000,
+        );
+        await opened().quit();
+        window = undefined;
+      };
+      const running = await until(background, (now) => (now?.model.rounds ?? 0) > 0, 30_000);
+      expect(running?.model.rounds).toBeGreaterThan(0);
+      await mockDialog(0);
+      const before = served();
+      await quitAndWait();
+      expect((await settingsFile())["quit"]).toBe("keep");
+      expect(alive(before.daemonPid)).toBe(true);
+      expect(alive(before.launcherPid)).toBe(true);
+      await launch();
+      await connected().waitFor({ timeout: 90_000 });
+      expect(served().daemonPid).toBe(before.daemonPid);
+      const kept = await until(background, (now) => (now?.model.rounds ?? 0) > 0, 30_000);
+      expect(kept?.model.running).toContain(threadOf("long-turn"));
+      await shot("12-relaunched-work-kept");
+      await mockDialog(1);
+      await quitAndWait();
+      expect((await settingsFile())["quit"]).toBe("keep");
+      expect(alive(before.daemonPid)).toBe(true);
+      const saved = await settingsFile();
+      await writeFile(
+        join(place().desk, "meta", "settings.json"),
+        `${JSON.stringify({ ...saved, quit: "stop" }, null, 2)}\n`,
+      );
+      await launch();
+      await connected().waitFor({ timeout: 90_000 });
+      expect(served().daemonPid).toBe(before.daemonPid);
+    },
+    300_000,
+  );
+
+  caseOf(
+    "13. a stopped daemon shows reconnecting over cached content and the app starts it again",
+    async () => {
+      await navigate(`/c/${threadOf("conversation")}`);
+      await page().getByText("Saved the flag color cobalt.").first().waitFor({ timeout: 30_000 });
+      const old = served();
+      await old.kill();
+      await page()
+        .getByText(
+          new RegExp(
+            `${escaped(say("say.conn.reconnecting_now"))}|${escaped(before("say.conn.reconnecting", { seconds: "" }))}|${escaped(say("err.daemon.not_running"))}|${escaped(say("err.daemon.unresponsive"))}`,
           ),
-        (visible) => visible,
-      ),
-    ).toBe(true);
-    await page().waitForURL(`**/c/${target}`, { timeout: 30_000 });
-    await page().getByText("Saved the flag color cobalt.").first().waitFor();
-    await shot("09-second-launch-focused");
-  }, 90_000);
+        )
+        .first()
+        .waitFor({ timeout: 30_000 });
+      expect(await page().getByText("Saved the flag color cobalt.").count()).toBeGreaterThan(0);
+      await shot("13-reconnecting-cached");
+      old.close();
+      daemon = await fixtureDaemon(control);
+      expect(daemon.restarted).toBe(true);
+      expect(daemon.daemonPid).not.toBe(old.daemonPid);
+      await connected().waitFor({ timeout: 90_000 });
+      await page().getByText("Saved the flag color cobalt.").first().waitFor({ timeout: 30_000 });
+      await page().getByText("Which flag color did we save?").first().waitFor({ timeout: 30_000 });
+      await page().getByText("The flag was cobalt.").first().waitFor({ timeout: 30_000 });
+      const after = "Which flag color did we save after the restart?";
+      await send(after);
+      await page().getByText(after).first().waitFor({ timeout: 30_000 });
+      await page()
+        .getByText(after)
+        .first()
+        .locator("xpath=following::*[contains(normalize-space(.), 'flag') and not(*)]")
+        .first()
+        .waitFor({ timeout: 30_000 });
+      expect(await page().getByText("Saved the flag color cobalt.").count()).toBeGreaterThan(0);
+      expect(await page().getByText("The flag was cobalt.").count()).toBeGreaterThan(0);
+      await shot("13-recovered");
+    },
+    180_000,
+  );
 
-  test("10. closing the window with held rounds keeps the app in the background with the right counts and reopens", async () => {
-    await until(background, (seen) => (seen?.model.running.length ?? 0) > 0, 30_000);
-    await closeWindows();
-    const seen = await until(background, (now) => now?.tray?.visible === true, 30_000);
-    expect(alive(opened().pid)).toBe(true);
-    expect(seen?.background).toBe(true);
-    expect(seen?.model.running).toContain(threadOf("long-turn"));
-    expect(seen?.model.waiting.map((row) => row.threadId)).toContain(threadOf("question-task"));
-    const labels = seen?.tray?.items.map((item) => item.label) ?? [];
-    const running = seen?.model.running.length ?? 0;
-    const waiting = seen?.model.waiting.length ?? 0;
-    const counted = (count: number) => new RegExp(`(^|\\D)${String(count)}(\\D|$)`);
-    expect(labels.filter((label) => counted(running).test(label)).length).toBeGreaterThan(0);
-    expect(labels.filter((label) => counted(waiting).test(label)).length).toBeGreaterThan(0);
-    expect(seen?.tray?.items.map((item) => item.kind)).toEqual(
-      expect.arrayContaining(["status", "thread", "open", "quit"]),
-    );
-    await reopened(() => opened().app.evaluate(({ app }) => app.emit("activate")));
-    const after = await until(background, (now) => now?.tray?.visible === false);
-    expect(after?.background).toBe(false);
-    await connected().waitFor({ timeout: 60_000 });
-    await shot("10-reopened");
-  }, 120_000);
+  caseOf(
+    "14. an invite from the devices popover is applied from a browser on the daemon's origin, both screens show the same code, and Allow connects the browser",
+    async () => {
+      await navigate("/new");
+      const address = await newInvite();
+      await shot("14-invite-qr");
+      const label = "Review laptop";
+      const first = await apply(address, label);
+      await shotOf(first.page, "14-applicant-code");
+      const named = await ownerName(first.code);
+      expect(named.length).toBeGreaterThan(0);
+      await shot("14-owner-sees-code");
+      await applicantCard(first.code)
+        .getByRole("button", { name: say("act.dev.allow") })
+        .click();
+      await first.page
+        .locator('nav#sidebar [data-standing="connected"]')
+        .first()
+        .waitFor({ timeout: 30_000 });
+      await until(
+        () => first.page.locator("nav#sidebar [data-thread]").count(),
+        (count) => count > 0,
+        30_000,
+      );
+      expect(await first.page.getByTestId("pairing").count()).toBe(0);
+      await shotOf(first.page, "14-applicant-connected");
+      Reflect.set(globalThis, "allowedApplicant", { ...first, named });
+    },
+    120_000,
+  );
 
-  test("11. a conversation that asks for approval while the window is hidden or closed raises a native notification that opens it", async () => {
-    await page().evaluate(async () => {
-      const bridge = Reflect.get(globalThis, "kraka") as {
-        open(): Promise<{ behavior: Record<string, unknown> }>;
-        setBehavior(behavior: Record<string, unknown>): Promise<unknown>;
+  caseOf(
+    "15. the allowed browser appears in the device list with its label and platform, is renamed, and once revoked is disconnected and asked to pair again",
+    async () => {
+      const first = Reflect.get(globalThis, "allowedApplicant") as Applicant & {
+        readonly named: string;
       };
-      const { behavior } = await bridge.open();
-      await bridge.setBehavior({ ...behavior, notify: "banner" });
-    });
-    await opened().app.evaluate(({ Notification }) => {
-      const shown: Note[] = [];
-      Reflect.set(globalThis, "shownNotes", shown);
-      Notification.prototype.show = function show(this: Note) {
-        shown.push(this);
-      };
-    });
-    const hidden = await begin("approval-turn", "Run the marker command after approval.");
-    await opened().app.evaluate(({ BrowserWindow }) => {
-      for (const each of BrowserWindow.getAllWindows()) each.hide();
-    });
-    const whileHidden = await until(shownNotes, (seen) => seen.length > 0, 30_000);
-    expect(whileHidden[0]?.body).toBe(say("say.threads.state.approval"));
-    expect((await background())?.model.waiting.map((row) => row.threadId)).toContain(hidden);
-    await opened().app.evaluate(({ BrowserWindow }) => {
-      for (const each of BrowserWindow.getAllWindows()) each.show();
-    });
-    const asking = await begin("approval-turn", "Run the marker command after approval.");
-    await closeWindows();
-    expect((await background())?.background).toBe(true);
-    const notes = await until(shownNotes, (seen) => seen.length > whileHidden.length, 30_000);
-    const fromShell = notes.at(-1);
-    expect(fromShell?.body).toBe(say("say.threads.state.approval"));
-    expect(fromShell?.silent).toBe(true);
-    expect((await background())?.model.waiting.map((row) => row.threadId)).toContain(asking);
-    await reopened(() =>
-      opened().app.evaluate(() => {
-        (Reflect.get(globalThis, "shownNotes") as Note[]).at(-1)?.emit("click");
-      }),
-    );
-    await page().waitForURL(`**/c/${asking}`, { timeout: 30_000 });
-    await page()
-      .getByRole("button", { name: new RegExp(`^${escaped(say("act.tl.approve"))}`) })
-      .first()
-      .waitFor({ timeout: 30_000 });
-    await shot("11-notification-opened-approval");
-  }, 120_000);
+      const panel = await openDevices();
+      const row = deviceRow(first.named);
+      await row.waitFor({ timeout: 30_000 });
+      expect(await row.count()).toBe(1);
+      expect(await row.innerText()).toContain(systemWord);
+      await shot("15-device-listed");
+      await deviceAction(first.named, say("act.dev.rename"));
+      const field = panel.getByRole("textbox", { name: say("act.dev.rename") });
+      await field.fill("Renamed laptop");
+      await field.press("Enter");
+      await deviceRow("Renamed laptop").waitFor({ timeout: 30_000 });
+      expect(await deviceRow(first.named).count()).toBe(0);
+      await shot("15-device-renamed");
+      await deviceAction("Renamed laptop", say("act.dev.revoke"));
+      await page()
+        .getByRole("alertdialog")
+        .getByRole("button", { name: say("act.dev.revoke") })
+        .click();
+      await trouble(first.page).waitFor({ timeout: 30_000 });
+      expect(await trouble(first.page).getAttribute("data-trouble")).toBe("revoked");
+      await first.page.getByText(sayEn("say.pairx.trouble.revoked")).first().waitFor();
+      await shotOf(first.page, "15-applicant-revoked");
+      await closeDevices();
+    },
+    120_000,
+  );
 
-  test("12. quitting with running work asks once, leaves the work running in the detached daemon and remembers the choice", async () => {
-    const mockDialog = (response: number) =>
-      opened().app.evaluate(({ dialog }, answer) => {
+  caseOf(
+    "16. a declined applicant is told so",
+    async () => {
+      const address = await newInvite();
+      const rows = await devicesPanel().locator('[data-slot="device"]').count();
+      const declined = await apply(address, "Declined tablet");
+      await ownerName(declined.code);
+      await applicantCard(declined.code)
+        .getByRole("button", { name: say("act.dev.decline") })
+        .click();
+      await applicantCard(declined.code).waitFor({ state: "detached", timeout: 30_000 });
+      await trouble(declined.page).waitFor({ timeout: 30_000 });
+      expect(await trouble(declined.page).getAttribute("data-trouble")).toBe("declined");
+      await declined.page.getByText(sayEn("say.pairx.trouble.declined")).first().waitFor();
+      await shotOf(declined.page, "16-applicant-declined");
+      expect(await devicesPanel().locator('[data-slot="device"]').count()).toBe(rows);
+      await closeDevices();
+    },
+    120_000,
+  );
+
+  caseOf(
+    "17. a cancelled invite's address stops working",
+    async () => {
+      const address = await newInvite();
+      const panel = await openDevices();
+      await panel.getByRole("button", { name: say("act.dev.stop_invite") }).click();
+      await panel.locator('[data-slot="invite-qr"]').waitFor({ state: "detached" });
+      await panel.getByRole("button", { name: say("act.dev.connect") }).waitFor();
+      if (!browser) throw Error("The browser is not running");
+      const context = await browser.newContext({ locale: "en-US" });
+      applicants.push(context);
+      const late = await context.newPage();
+      late.setDefaultTimeout(20_000);
+      await late.goto(address, { waitUntil: "load" });
+      await late.getByRole("button", { name: sayEn("act.pair.trust") }).click();
+      await late.getByLabel(sayEn("say.pairx.name")).fill("Too late phone");
+      await late.getByRole("button", { name: sayEn("act.pair.request") }).click();
+      await late
+        .locator('[data-testid="pairing"][data-trouble], [data-testid="pairing"] [role="alert"]')
+        .first()
+        .waitFor({ timeout: 30_000 });
+      expect(await late.locator('[data-slot="pairing-code"]').count()).toBe(0);
+      await shotOf(late, "17-cancelled-invite");
+      await Bun.sleep(1_000);
+      expect(await devicesPanel().locator('[data-slot="applicant"]').count()).toBe(0);
+      await closeDevices();
+    },
+    120_000,
+  );
+
+  caseOf(
+    "18. two applicants on one invite see different codes, and approving one leaves the other refused",
+    async () => {
+      const address = await newInvite();
+      const one = await apply(address, "First phone");
+      const two = await apply(address, "Second phone");
+      expect(one.code).not.toBe(two.code);
+      const named = await ownerName(one.code);
+      await ownerName(two.code);
+      await shot("18-two-applicants");
+      const before = await deviceRow(named).count();
+      await applicantCard(one.code)
+        .getByRole("button", { name: say("act.dev.allow") })
+        .click();
+      await one.page
+        .locator('nav#sidebar [data-standing="connected"]')
+        .first()
+        .waitFor({ timeout: 30_000 });
+      await applicantCard(two.code).waitFor({ state: "detached", timeout: 30_000 });
+      await trouble(two.page).waitFor({ timeout: 30_000 });
+      expect(await two.page.locator('nav#sidebar [data-standing="connected"]').count()).toBe(0);
+      await shotOf(two.page, "18-second-refused");
+      await until(
+        () => deviceRow(named).count(),
+        (count) => count === before + 1,
+        30_000,
+      );
+      await closeDevices();
+    },
+    120_000,
+  );
+
+  caseOf(
+    "19. the quit choice in General settings shows the saved choice and saves a new one",
+    async () => {
+      await navigate("/settings/general");
+      const group = page().getByRole("group", { name: say("say.set.quit") });
+      await group.waitFor({ timeout: 30_000 });
+      const choice = (key: string) => group.getByRole("radio", { name: say(key) });
+      expect(await choice("say.set.quit.stop").isChecked()).toBe(true);
+      await group
+        .locator("label")
+        .filter({ hasText: say("say.set.quit.keep") })
+        .click();
+      await until(
+        async () => (await settingsFile())["quit"],
+        (saved) => saved === "keep",
+      );
+      expect(await choice("say.set.quit.keep").isChecked()).toBe(true);
+      await shot("19-quit-choice");
+      await group
+        .locator("label")
+        .filter({ hasText: say("say.set.quit.stop") })
+        .click();
+      await until(
+        async () => (await settingsFile())["quit"],
+        (saved) => saved === "stop",
+      );
+      await navigate("/new");
+    },
+    60_000,
+  );
+
+  caseOf(
+    "20. an executor that is not ready shows its next step in the model menu and becomes ready after the fixture flips it",
+    async () => {
+      const stubRow = () =>
+        page()
+          .locator("[data-slot=executor-menu] [data-slot=waiting-executor]")
+          .filter({ hasText: "Stub" });
+      const openMenu = async () => {
+        await navigate(`/new/${served().projectId}`);
+        await page().getByTestId("start").waitFor();
+        await page()
+          .getByRole("button", { name: say("say.composer.binding") })
+          .first()
+          .click();
+        await page().locator("[data-slot=executor-menu]").waitFor();
+      };
+      await served().request("stub", { action: "add" });
+      await openMenu();
+      await stubRow().getByText(say("say.exec.state.signedOut")).waitFor({ timeout: 30_000 });
+      const lead = stubRow().getByRole("button", { name: /Stub/ });
+      if ((await lead.getAttribute("aria-expanded")) !== "true") await lead.click();
+      const stepView = stubRow().locator("[data-slot=executor-step]");
+      await stepView.waitFor();
+      await shot("20-executor-signed-out");
+      await served().request("stub", { action: "signIn" });
+      await stepView.getByRole("button", { name: say("act.exec.check_again") }).click();
+      await stubRow().waitFor({ state: "detached", timeout: 30_000 });
+      await page().keyboard.press("Escape");
+      await navigate("/new");
+    },
+    120_000,
+  );
+
+  caseOf(
+    "21. the Tailscale row shows the unavailable state with its install step on a machine without Tailscale",
+    async () => {
+      const panel = await openDevices();
+      const row = panel.locator('[data-slot="reach"]');
+      await row.waitFor({ timeout: 30_000 });
+      if (served().tailscale === null) {
+        await until(
+          () => row.getAttribute("data-state"),
+          (state) => state === "unavailable",
+          30_000,
+        );
+        await row.getByText(say("say.dev.reach.unavailable")).waitFor();
+        await row.getByRole("button", { name: say("act.dev.reach.install") }).waitFor();
+        expect(await row.getByRole("switch").isDisabled()).toBe(true);
+      } else {
+        await until(
+          () => row.getAttribute("data-state"),
+          (state) => state !== null && state !== "unavailable",
+          30_000,
+        );
+        expect(await row.getByRole("button", { name: say("act.dev.reach.install") }).count()).toBe(
+          0,
+        );
+      }
+      await shot("21-tailscale-row");
+      await closeDevices();
+    },
+    60_000,
+  );
+
+  caseOf(
+    "23. the invite address the desktop popover shows uses the daemon's own origin",
+    async () => {
+      await newInvite();
+      expect(new URL(shownInvite).origin).toBe(served().origin);
+      const panel = await openDevices();
+      await panel.getByRole("button", { name: say("act.dev.stop_invite") }).click();
+      await panel.locator('[data-slot="invite-qr"]').waitFor({ state: "detached" });
+      await closeDevices();
+    },
+    60_000,
+  );
+
+  caseOf(
+    "24. the label the applicant types reaches the owner's screen",
+    async () => {
+      const label = "Label check tablet";
+      const applicant = await apply(await newInvite(), label);
+      expect(await ownerName(applicant.code)).toBe(label);
+      await applicantCard(applicant.code)
+        .getByRole("button", { name: say("act.dev.decline") })
+        .click();
+      await applicantCard(applicant.code).waitFor({ state: "detached", timeout: 30_000 });
+      await closeDevices();
+    },
+    120_000,
+  );
+
+  caseOf(
+    "25. a revoked device leaves the owner's device list and stays gone after the list is read again",
+    async () => {
+      await openDevices();
+      await until(
+        () => deviceRow("Renamed laptop").count(),
+        (count) => count === 0,
+        30_000,
+      );
+      await closeDevices();
+      await navigate("/settings/general");
+      await navigate("/new");
+      await openDevices();
+      await devicesPanel().locator('[data-slot="device"]').first().waitFor({ timeout: 30_000 });
+      expect(await deviceRow("Renamed laptop").count()).toBe(0);
+      await closeDevices();
+    },
+    60_000,
+  );
+
+  caseOf(
+    "22. quitting with the remembered stop choice stops the rounds without asking, and nothing is left behind",
+    async () => {
+      await navigate("/new");
+      await opened().app.evaluate(({ dialog }) => {
         const asked: unknown[] = [];
         Reflect.set(globalThis, "quitAsked", asked);
         dialog.showMessageBox = (async (...args: unknown[]) => {
           asked.push(args.at(-1));
-          return { response: answer, checkboxChecked: false };
+          return { response: 2, checkboxChecked: false };
         }) as typeof dialog.showMessageBox;
-      }, response);
-    const quitAndWait = async () => {
-      const pid = opened().pid;
+      });
+      const asking = await begin("approval-turn", "Run the marker command after approval.");
+      await until(
+        background,
+        (now) =>
+          (now?.model.waiting ?? []).some((row) => row.threadId === asking) &&
+          (now?.model.rounds ?? 0) > 0,
+        30_000,
+      );
+      const app = opened().app;
+      const pids = await app.evaluate(({ app }) => [
+        process.pid,
+        ...app.getAppMetrics().map((metric) => metric.pid),
+      ]);
+      expect(pids.length).toBeGreaterThan(2);
+      const asked = await app.evaluate(({ app }) => {
+        setTimeout(() => app.quit(), 50);
+        return (Reflect.get(globalThis, "quitAsked") as unknown[]).length;
+      });
+      expect(asked).toBe(0);
+      expect(
+        await until(
+          () => pids.filter(alive),
+          (pending) => pending.length === 0,
+          40_000,
+        ),
+      ).toEqual([]);
+      await opened().quit();
+      window = undefined;
+      const left = served();
+      expect(alive(left.daemonPid)).toBe(true);
+      await launch();
+      await connected().waitFor({ timeout: 90_000 });
+      const after = await until(
+        background,
+        (now) =>
+          now !== null &&
+          !now.model.running.includes(asking) &&
+          !now.model.waiting.some((row) => row.threadId === asking && row.state === "approval"),
+        30_000,
+      );
+      expect(after?.model.running).not.toContain(asking);
+      await shot("22-rounds-stopped");
+      await opened().app.evaluate(({ dialog }) => {
+        dialog.showMessageBox = (async () => ({ response: 2, checkboxChecked: false })) as never;
+      });
+      const last = await opened().app.evaluate(({ app }) => [
+        process.pid,
+        ...app.getAppMetrics().map((metric) => metric.pid),
+      ]);
       await opened()
         .app.evaluate(({ app }) => {
           setTimeout(() => app.quit(), 50);
-          return (Reflect.get(globalThis, "quitAsked") as unknown[]).length;
         })
         .catch(() => undefined);
       await until(
-        () => alive(pid),
-        (running) => !running,
-        30_000,
+        () => last.filter(alive),
+        (pending) => pending.length === 0,
+        40_000,
       );
       await opened().quit();
       window = undefined;
-    };
-    const running = await until(background, (now) => (now?.model.rounds ?? 0) > 0, 30_000);
-    expect(running?.model.rounds).toBeGreaterThan(0);
-    await mockDialog(0);
-    const before = served();
-    await quitAndWait();
-    expect((await settingsFile())["quit"]).toBe("keep");
-    expect(alive(before.daemonPid)).toBe(true);
-    expect(alive(before.launcherPid)).toBe(true);
-    await launch();
-    await connected().waitFor({ timeout: 90_000 });
-    expect(served().daemonPid).toBe(before.daemonPid);
-    const kept = await until(background, (now) => (now?.model.rounds ?? 0) > 0, 30_000);
-    expect(kept?.model.running).toContain(threadOf("long-turn"));
-    await shot("12-relaunched-work-kept");
-    await mockDialog(1);
-    await quitAndWait();
-    expect((await settingsFile())["quit"]).toBe("keep");
-    expect(alive(before.daemonPid)).toBe(true);
-    const saved = await settingsFile();
-    await writeFile(
-      join(place().desk, "meta", "settings.json"),
-      `${JSON.stringify({ ...saved, quit: "stop" }, null, 2)}\n`,
-    );
-    await launch();
-    await connected().waitFor({ timeout: 90_000 });
-    expect(served().daemonPid).toBe(before.daemonPid);
-  }, 300_000);
-
-  test("13. a stopped daemon shows reconnecting over cached content and the app starts it again", async () => {
-    await navigate(`/c/${threadOf("conversation")}`);
-    await page().getByText("Saved the flag color cobalt.").first().waitFor({ timeout: 30_000 });
-    const old = served();
-    await old.kill();
-    await page()
-      .getByText(
-        new RegExp(
-          `${escaped(say("say.conn.reconnecting_now"))}|${escaped(before("say.conn.reconnecting", { seconds: "" }))}|${escaped(say("err.daemon.not_running"))}|${escaped(say("err.daemon.unresponsive"))}`,
+      const final = served();
+      await final.shutdown();
+      final.close();
+      daemon = undefined;
+      expect(
+        await until(
+          () => [final.daemonPid, final.launcherPid].filter(alive),
+          (pending) => pending.length === 0,
+          30_000,
         ),
-      )
-      .first()
-      .waitFor({ timeout: 30_000 });
-    expect(await page().getByText("Saved the flag color cobalt.").count()).toBeGreaterThan(0);
-    await shot("13-reconnecting-cached");
-    old.close();
-    daemon = await fixtureDaemon(control);
-    expect(daemon.restarted).toBe(true);
-    expect(daemon.daemonPid).not.toBe(old.daemonPid);
-    await connected().waitFor({ timeout: 90_000 });
-    await page().getByText("Saved the flag color cobalt.").first().waitFor({ timeout: 30_000 });
-    await page().getByText("Which flag color did we save?").first().waitFor({ timeout: 30_000 });
-    await page().getByText("The flag was cobalt.").first().waitFor({ timeout: 30_000 });
-    const after = "Which flag color did we save after the restart?";
-    await send(after);
-    await page().getByText(after).first().waitFor({ timeout: 30_000 });
-    await page()
-      .getByText(after)
-      .first()
-      .locator("xpath=following::*[contains(normalize-space(.), 'flag') and not(*)]")
-      .first()
-      .waitFor({ timeout: 30_000 });
-    expect(await page().getByText("Saved the flag color cobalt.").count()).toBeGreaterThan(0);
-    expect(await page().getByText("The flag was cobalt.").count()).toBeGreaterThan(0);
-    await shot("13-recovered");
-  }, 180_000);
-
-  test("14. an invite from the devices popover is applied from a browser on the daemon's origin, both screens show the same code, and Allow connects the browser", async () => {
-    await navigate("/new");
-    const address = await newInvite();
-    await shot("14-invite-qr");
-    const label = "Review laptop";
-    const first = await apply(address, label);
-    await shotOf(first.page, "14-applicant-code");
-    const named = await ownerName(first.code);
-    expect(named.length).toBeGreaterThan(0);
-    await shot("14-owner-sees-code");
-    await applicantCard(first.code)
-      .getByRole("button", { name: say("act.dev.allow") })
-      .click();
-    await first.page
-      .locator('nav#sidebar [data-standing="connected"]')
-      .first()
-      .waitFor({ timeout: 30_000 });
-    await until(
-      () => first.page.locator("nav#sidebar [data-thread]").count(),
-      (count) => count > 0,
-      30_000,
-    );
-    expect(await first.page.getByTestId("pairing").count()).toBe(0);
-    await shotOf(first.page, "14-applicant-connected");
-    Reflect.set(globalThis, "allowedApplicant", { ...first, named });
-  }, 120_000);
-
-  test("15. the allowed browser appears in the device list with its label and platform, is renamed, and once revoked is disconnected and asked to pair again", async () => {
-    const first = Reflect.get(globalThis, "allowedApplicant") as Applicant & {
-      readonly named: string;
-    };
-    const panel = await openDevices();
-    const row = deviceRow(first.named);
-    await row.waitFor({ timeout: 30_000 });
-    expect(await row.count()).toBe(1);
-    expect(await row.innerText()).toContain(systemWord);
-    await shot("15-device-listed");
-    await deviceAction(first.named, say("act.dev.rename"));
-    const field = panel.getByRole("textbox", { name: say("act.dev.rename") });
-    await field.fill("Renamed laptop");
-    await field.press("Enter");
-    await deviceRow("Renamed laptop").waitFor({ timeout: 30_000 });
-    expect(await deviceRow(first.named).count()).toBe(0);
-    await shot("15-device-renamed");
-    await deviceAction("Renamed laptop", say("act.dev.revoke"));
-    await page()
-      .getByRole("alertdialog")
-      .getByRole("button", { name: say("act.dev.revoke") })
-      .click();
-    await trouble(first.page).waitFor({ timeout: 30_000 });
-    expect(await trouble(first.page).getAttribute("data-trouble")).toBe("revoked");
-    await first.page.getByText(sayEn("say.pairx.trouble.revoked")).first().waitFor();
-    await shotOf(first.page, "15-applicant-revoked");
-    await closeDevices();
-  }, 120_000);
-
-  test("16. a declined applicant is told so", async () => {
-    const address = await newInvite();
-    const rows = await devicesPanel().locator('[data-slot="device"]').count();
-    const declined = await apply(address, "Declined tablet");
-    await ownerName(declined.code);
-    await applicantCard(declined.code)
-      .getByRole("button", { name: say("act.dev.decline") })
-      .click();
-    await applicantCard(declined.code).waitFor({ state: "detached", timeout: 30_000 });
-    await trouble(declined.page).waitFor({ timeout: 30_000 });
-    expect(await trouble(declined.page).getAttribute("data-trouble")).toBe("declined");
-    await declined.page.getByText(sayEn("say.pairx.trouble.declined")).first().waitFor();
-    await shotOf(declined.page, "16-applicant-declined");
-    expect(await devicesPanel().locator('[data-slot="device"]').count()).toBe(rows);
-    await closeDevices();
-  }, 120_000);
-
-  test("17. a cancelled invite's address stops working", async () => {
-    const address = await newInvite();
-    const panel = await openDevices();
-    await panel.getByRole("button", { name: say("act.dev.stop_invite") }).click();
-    await panel.locator('[data-slot="invite-qr"]').waitFor({ state: "detached" });
-    await panel.getByRole("button", { name: say("act.dev.connect") }).waitFor();
-    if (!browser) throw Error("The browser is not running");
-    const context = await browser.newContext({ locale: "en-US" });
-    applicants.push(context);
-    const late = await context.newPage();
-    late.setDefaultTimeout(20_000);
-    await late.goto(address, { waitUntil: "load" });
-    await late.getByRole("button", { name: sayEn("act.pair.trust") }).click();
-    await late.getByLabel(sayEn("say.pairx.name")).fill("Too late phone");
-    await late.getByRole("button", { name: sayEn("act.pair.request") }).click();
-    await late
-      .locator('[data-testid="pairing"][data-trouble], [data-testid="pairing"] [role="alert"]')
-      .first()
-      .waitFor({ timeout: 30_000 });
-    expect(await late.locator('[data-slot="pairing-code"]').count()).toBe(0);
-    await shotOf(late, "17-cancelled-invite");
-    await Bun.sleep(1_000);
-    expect(await devicesPanel().locator('[data-slot="applicant"]').count()).toBe(0);
-    await closeDevices();
-  }, 120_000);
-
-  test("18. two applicants on one invite see different codes, and approving one leaves the other refused", async () => {
-    const address = await newInvite();
-    const one = await apply(address, "First phone");
-    const two = await apply(address, "Second phone");
-    expect(one.code).not.toBe(two.code);
-    const named = await ownerName(one.code);
-    await ownerName(two.code);
-    await shot("18-two-applicants");
-    const before = await deviceRow(named).count();
-    await applicantCard(one.code)
-      .getByRole("button", { name: say("act.dev.allow") })
-      .click();
-    await one.page
-      .locator('nav#sidebar [data-standing="connected"]')
-      .first()
-      .waitFor({ timeout: 30_000 });
-    await applicantCard(two.code).waitFor({ state: "detached", timeout: 30_000 });
-    await trouble(two.page).waitFor({ timeout: 30_000 });
-    expect(await two.page.locator('nav#sidebar [data-standing="connected"]').count()).toBe(0);
-    await shotOf(two.page, "18-second-refused");
-    await until(
-      () => deviceRow(named).count(),
-      (count) => count === before + 1,
-      30_000,
-    );
-    await closeDevices();
-  }, 120_000);
-
-  test("19. the quit choice in General settings shows the saved choice and saves a new one", async () => {
-    await navigate("/settings/general");
-    const group = page().getByRole("group", { name: say("say.set.quit") });
-    await group.waitFor({ timeout: 30_000 });
-    const choice = (key: string) => group.getByRole("radio", { name: say(key) });
-    expect(await choice("say.set.quit.stop").isChecked()).toBe(true);
-    await group
-      .locator("label")
-      .filter({ hasText: say("say.set.quit.keep") })
-      .click();
-    await until(
-      async () => (await settingsFile())["quit"],
-      (saved) => saved === "keep",
-    );
-    expect(await choice("say.set.quit.keep").isChecked()).toBe(true);
-    await shot("19-quit-choice");
-    await group
-      .locator("label")
-      .filter({ hasText: say("say.set.quit.stop") })
-      .click();
-    await until(
-      async () => (await settingsFile())["quit"],
-      (saved) => saved === "stop",
-    );
-    await navigate("/new");
-  }, 60_000);
-
-  test.skip("20. an executor that is not ready shows its next step in the model menu and becomes ready after the fixture flips it: pending, @kraka/daemon/testing has no stub-executable executor whose readiness the fixture can flip yet (the backend agent is adding it)", () =>
-    undefined);
-
-  test.skip("21. the Tailscale row shows the unavailable state with its install step on a machine without Tailscale: pending, the replay daemon answers reach with loopback controls (phase off) instead of the daemon's Tailscale locator, so the fixture needs the backend's reach wiring", () =>
-    undefined);
-
-  test.skip("25. a revoked device leaves the owner's device list: pending, device.list now keeps revoked devices with keyState revoked (packages/environment/src/access/access-store.ts listDevices) and apps/web/src/platform/live/device-admin.ts deviceOf neither filters nor marks them, so the row returns as an ordinary device on the next read", () =>
-    undefined);
-
-  test.skip("24. the label the applicant types reaches the owner's screen: pending, the daemon's pairing hello advertises protocol minor 0 (apps/daemon/src/connection/identity.ts), so packages/browser-host/src/session.ts leaves the label out below DEVICE_ADMIN_MINOR and the owner sees the default family label", () =>
-    undefined);
-
-  test.skip("23. the invite address the desktop popover shows uses the daemon's own origin: pending, the web devices client builds the link from the page origin, which is kraka-app://ui in the desktop window; apps/web/src/platform/live/device-admin.ts must fall back to the invitation's loopback origin when the page is not http(s)", () =>
-    undefined);
-
-  test("22. quitting with the remembered stop choice stops the rounds without asking, and nothing is left behind", async () => {
-    await navigate("/new");
-    await opened().app.evaluate(({ dialog }) => {
-      const asked: unknown[] = [];
-      Reflect.set(globalThis, "quitAsked", asked);
-      dialog.showMessageBox = (async (...args: unknown[]) => {
-        asked.push(args.at(-1));
-        return { response: 2, checkboxChecked: false };
-      }) as typeof dialog.showMessageBox;
-    });
-    const asking = await begin("approval-turn", "Run the marker command after approval.");
-    await until(
-      background,
-      (now) =>
-        (now?.model.waiting ?? []).some((row) => row.threadId === asking) &&
-        (now?.model.rounds ?? 0) > 0,
-      30_000,
-    );
-    const app = opened().app;
-    const pids = await app.evaluate(({ app }) => [
-      process.pid,
-      ...app.getAppMetrics().map((metric) => metric.pid),
-    ]);
-    expect(pids.length).toBeGreaterThan(2);
-    const asked = await app.evaluate(({ app }) => {
-      setTimeout(() => app.quit(), 50);
-      return (Reflect.get(globalThis, "quitAsked") as unknown[]).length;
-    });
-    expect(asked).toBe(0);
-    expect(
-      await until(
-        () => pids.filter(alive),
-        (pending) => pending.length === 0,
-        40_000,
-      ),
-    ).toEqual([]);
-    await opened().quit();
-    window = undefined;
-    const left = served();
-    expect(alive(left.daemonPid)).toBe(true);
-    await launch();
-    await connected().waitFor({ timeout: 90_000 });
-    const after = await until(
-      background,
-      (now) =>
-        now !== null &&
-        !now.model.running.includes(asking) &&
-        !now.model.waiting.some((row) => row.threadId === asking && row.state === "approval"),
-      30_000,
-    );
-    expect(after?.model.running).not.toContain(asking);
-    await shot("22-rounds-stopped");
-    await opened().app.evaluate(({ dialog }) => {
-      dialog.showMessageBox = (async () => ({ response: 2, checkboxChecked: false })) as never;
-    });
-    const last = await opened().app.evaluate(({ app }) => [
-      process.pid,
-      ...app.getAppMetrics().map((metric) => metric.pid),
-    ]);
-    await opened()
-      .app.evaluate(({ app }) => {
-        setTimeout(() => app.quit(), 50);
-      })
-      .catch(() => undefined);
-    await until(
-      () => last.filter(alive),
-      (pending) => pending.length === 0,
-      40_000,
-    );
-    await opened().quit();
-    window = undefined;
-    const final = served();
-    await final.shutdown();
-    final.close();
-    daemon = undefined;
-    expect(
-      await until(
-        () => [final.daemonPid, final.launcherPid].filter(alive),
-        (pending) => pending.length === 0,
-        30_000,
-      ),
-    ).toEqual([]);
-    expect(await inspectInstancePublication(place().stateDir)).toBe("stopped");
-    expect(existsSync(join(place().home, "Library", "LaunchAgents"))).toBe(false);
-  }, 240_000);
+      ).toEqual([]);
+      expect(await inspectInstancePublication(place().stateDir)).toBe("stopped");
+      expect(existsSync(join(place().home, "Library", "LaunchAgents"))).toBe(false);
+    },
+    240_000,
+  );
 });

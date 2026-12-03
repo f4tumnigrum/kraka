@@ -460,3 +460,39 @@ test("lookups send names for owner/repo and urls otherwise, and map forge proble
   );
   expect(await projects.forge()).toEqual({ kind: "unavailable", problem: "toolMissing" });
 });
+
+test("recent folders asked for while the link is still opening wait for it instead of answering none", async () => {
+  const { link, projects } = setup();
+  link.setSession({ generation: 1, phase: "opening" });
+  link.answer(
+    "host.places",
+    result({
+      kind: "hostPlaces",
+      places: { platform: "darwin", separator: "/", home: "/Users/me", places: [] },
+    }),
+  );
+  link.answer(
+    "host.recentFolders",
+    result({
+      kind: "recentFolders",
+      complete: true,
+      folders: [
+        {
+          path: "/Users/me/harbor",
+          lastUsedAt: 1_000,
+          conversations: 1,
+          families: ["replay"],
+          projectId: null,
+          exists: true,
+          git: false,
+        },
+      ],
+    }),
+  );
+  const asked = projects.recentFolders();
+  await flush();
+  expect(link.callsOf("host.recentFolders")).toEqual([]);
+  link.connect({ minor: 15 });
+  const found = await asked;
+  expect(found.folders.map((folder) => folder.path)).toEqual(["/Users/me/harbor"]);
+});

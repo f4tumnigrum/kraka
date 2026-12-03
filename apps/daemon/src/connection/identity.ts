@@ -90,6 +90,7 @@ export interface IdentityPort {
   pairingPending?: (pending: PairingPending) => void;
   confirmInstance?: (nonce: string) => string | null;
   openThread?: (nonce: string) => Promise<SocketApplication | null>;
+  protocolMinor?: number;
   beforeConfiguration?: (session: SessionAuthorized) => Promise<void>;
   beforePairingReply?: (result: DevicePairingResult) => Promise<void>;
 }
@@ -602,7 +603,7 @@ export function listenIdentity(
           challengeId: v.parse(ConnectionChallengeIdSchema, crypto.randomUUID()),
           challenge: randomChallenge(),
           clientNonce: d.nonce,
-          protocolVersion: { major: 1, minor: 0 },
+          protocolVersion: { major: 1, minor: host.protocolMinor ?? 0 },
           features: ["strictSchemas", "signedRequests"],
         };
         const peer: Peer = {

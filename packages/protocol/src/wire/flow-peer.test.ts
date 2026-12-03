@@ -81,6 +81,14 @@ test("a full control queue faults the connection instead of throwing into the ca
   expect(() => flow.pump()).toThrow("Connection failed");
 });
 
+test("a burst of controls larger than the pending queue is written out while the socket accepts writes", () => {
+  const { flow, sent, state } = peer(true);
+  for (let n = 0; n < 200; n++) flow.control(usage(n));
+  flow.pump();
+  expect(state.faults).toBe(0);
+  expect(sent).toEqual(Array.from({ length: 200 }, (_, n) => usage(n)));
+});
+
 test("too many distinct deferred notices fault the connection", () => {
   const { flow, state } = peer(true);
   state.reading = false;

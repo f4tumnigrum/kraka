@@ -7,6 +7,7 @@ import {
 } from "@kraka/environment";
 import {
   canonicalJson,
+  CommandIdSchema,
   InboundSettingWriteSchema,
   PermissionItemSchema,
   PrincipalIdSchema,
@@ -59,6 +60,27 @@ const requests = v.variant("method", [
   ...inputMethods.map((m) => m.schema),
 ]);
 type LocalRequest = v.InferOutput<typeof requests>;
+const servedMethods = new Set<string>(
+  requests.options.map((option) => option.entries.method.literal),
+);
+const unservedMethods = new Set<string>(
+  Object.values(REQUEST_METHODS)
+    .map((definition) => definition.method)
+    .filter((method) => !servedMethods.has(method)),
+);
+const unserved = v.object({
+  kind: v.literal("signedRequest"),
+  protocolVersion: v.object({ major: v.number(), minor: v.number() }),
+  environmentId: v.string(),
+  connectionId: v.string(),
+  challengeId: v.string(),
+  challenge: v.string(),
+  signer: v.unknown(),
+  sequence: v.number(),
+  commandId: CommandIdSchema,
+  method: v.picklist([...unservedMethods]),
+  signature: v.string(),
+});
 
 const minorLimit = (method: string) => (settings.has(method) ? SETTING_GENERATION_MINOR : 1);
 
@@ -170,8 +192,17 @@ export function localOwnerSocket(input: {
         socket.close(1008);
         return;
       }
-      const request = v.parse(requests, JSON.parse(frame));
-      const { signature, ...body } = request;
+      const parsed: unknown = JSON.parse(frame);
+      const checked = v.safeParse(requests, parsed);
+      const other = checked.success ? null : v.safeParse(unserved, parsed);
+      const request = checked.success ? checked.output : other?.success ? other.output : null;
+      if (request === null) {
+        socket.close(1008);
+        return;
+      }
+      const { signature, ...body } = checked.success
+        ? checked.output
+        : (parsed as { signature: string });
       if (
         request.environmentId !== actor.environmentId ||
         request.protocolVersion.major !== 1 ||
@@ -191,24 +222,36 @@ export function localOwnerSocket(input: {
         socket.close(1008);
         return;
       }
-      session.sequence = request.sequence;
-      if (reads.has(request.method)) {
-        input.reads.request(socket, request as Parameters<typeof input.reads.request>[1]);
+      if (!checked.success) {
+        session.sequence = request.sequence;
+        socket.send(
+          JSON.stringify({
+            kind: "rejected",
+            commandId: request.commandId,
+            failure: { kind: "unsupported" },
+          }),
+        );
+        return;
+      }
+      const served = checked.output;
+      session.sequence = served.sequence;
+      if (reads.has(served.method)) {
+        input.reads.request(socket, served as Parameters<typeof input.reads.request>[1]);
         return;
       }
       const answered = Promise.withResolvers<CommandReceipt>();
-      const returned = dispatchShared(request, context(answered));
+      const returned = dispatchShared(served, context(answered));
       if (returned === null) throw Error("No handler for a local command");
       if (returned) answered.resolve(returned);
       const receipt = await answered.promise;
-      if (settings.has(request.method)) {
+      if (settings.has(served.method)) {
         socket.send(JSON.stringify(receipt));
         return;
       }
-      if (input.probe.committed(request as SignedRequest, receipt) === "disconnect")
+      if (input.probe.committed(served as SignedRequest, receipt) === "disconnect")
         socket.close(1011);
       else socket.send(JSON.stringify(receipt));
-      afterAccepted(request, receipt, socket);
+      afterAccepted(served, receipt, socket);
     },
     closed(socket: Socket) {
       for (const [roundId, recipient] of recipients)

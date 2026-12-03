@@ -94,3 +94,24 @@ test("executor text keeps its first-seen time across replacements and older peer
     f.db.close();
   }
 }, 30000);
+
+test("executor text that starts in the same millisecond as an earlier tool or thought is placed after it", () => {
+  const f = store();
+  try {
+    const content = turnContent(
+      f,
+      { id: v.parse(RoundIdSchema, "round"), threadId: f.threadId },
+      v.parse(ExecutorInstanceIdSchema, "instance"),
+      () => 5_000,
+    );
+    content.after(5_000);
+    content(v.parse(NativeItemIdSchema, "answer"), "", "Done.");
+    content.after(9_000);
+    content(v.parse(NativeItemIdSchema, "answer"), "", "Done again.");
+    expect(messages(f, TIMELINE_DETAIL_MINOR).messages.map((message) => message.createdAt)).toEqual(
+      [5_001],
+    );
+  } finally {
+    f.db.close();
+  }
+}, 30000);

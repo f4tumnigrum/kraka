@@ -11,8 +11,8 @@ function declaring(trait: keyof typeof plain) {
     .map(([method]) => method);
 }
 
-test("the registry holds 198 methods, and these are the ones that are not plain", () => {
-  expect(registered.size).toBe(198);
+test("the registry holds 199 methods, and these are the ones that are not plain", () => {
+  expect(registered.size).toBe(199);
   expect(declaring("needs")).toEqual([
     "attachment.upload",
     "attachment.status",
@@ -77,7 +77,7 @@ test("the registry holds 198 methods, and these are the ones that are not plain"
   expect(special.size).toBe(49);
 }, 5000);
 
-test("twenty-five methods may come from any source", () => {
+test("twenty-six methods may come from any source", () => {
   expect(sharedMethods()).toEqual([
     "environment.upgrade",
     "executor.configure",
@@ -88,6 +88,7 @@ test("twenty-five methods may come from any source", () => {
     "input.editQueued",
     "input.releaseQueue",
     "input.reorderQueue",
+    "input.sendQueuedNow",
     "input.resendUnknown",
     "input.send",
     "input.steer",
@@ -135,6 +136,7 @@ test("the offers keep the order and the minors server.hello has always sent", ()
     { minor: 16 },
     { minor: 17 },
     { minor: 17 },
+    { minor: 18 },
   ]);
 }, 5000);
 
