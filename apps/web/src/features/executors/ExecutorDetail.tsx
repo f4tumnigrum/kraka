@@ -4,27 +4,27 @@ import {
   type QuotaAccount,
   problemOf,
 } from "@kraka/interface-core";
-import { Boxes, ChevronLeft, Gauge, SquareTerminal, UserRound, Wrench } from "lucide-react";
+import { ChevronLeft, Wrench } from "lucide-react";
 import { useState } from "react";
 import { familyMarks } from "../../components/marks/marks";
-import { LiquidGlass } from "../../components/ui/liquid-glass";
 import { Button } from "../../components/ui/button";
+import { LiquidGlass } from "../../components/ui/liquid-glass";
 import { Badge } from "../../design-system/Badge";
-import { ControlRow, Section } from "../../design-system/controls";
-import { timeLabel } from "../../shared/i18n/conversations";
+import { Section } from "../../design-system/controls";
 import { useText } from "../../shared/i18n/text";
 import { askQuiet } from "../chat/asks/AskStrip";
 import { composerGlassIntensity } from "../chat/composer/chrome";
-import { QuotaMeter } from "../usage/QuotaMeter";
-import { inkOf } from "../usage/usage-colors";
-import { tokensLabel } from "../usage/usage-format";
-import { CommandLine } from "./CommandLine";
+import { ExecutorAccount } from "./ExecutorAccount";
+import { ExecutorDefaults } from "./ExecutorDefaults";
 import type { ExecutorHelp } from "./executor-help";
+import { ExecutorModels } from "./ExecutorModels";
+import { ExecutorName } from "./ExecutorName";
+import { ExecutorProgram } from "./ExecutorProgram";
 import { ExecutorStatusBadge } from "./ExecutorStatusBadge";
 import { ExecutorStep } from "./ExecutorStep";
 import { ExecutorSwitch } from "./ExecutorSwitch";
-import { FactRow } from "./FactRow";
 import { ForgetExecutor } from "./ForgetExecutor";
+import { useExecutorEdit } from "./use-executor-edit";
 
 export function ExecutorDetail({
   instance,
@@ -45,11 +45,11 @@ export function ExecutorDetail({
   const words = text.executors;
   const [forgetting, setForgetting] = useState(false);
   const Mark = familyMarks[instance.family];
-  const { detail, readiness, models } = instance;
+  const { detail, readiness } = instance;
   const problem = problemOf(readiness);
   const stepped = problem !== null && problem !== "disabled";
-  const lines = problem === "disabled" ? [] : (quota?.lines ?? []);
-  const plan = quota?.plan ?? null;
+  const edit = useExecutorEdit(help, instance.id, detail.canEdit && help.owner, language);
+  const nameFailure = edit.failed("name");
   return (
     <div
       data-slot="executor-detail"
@@ -73,121 +73,57 @@ export function ExecutorDetail({
         />
         <header className="relative z-10 flex min-h-[7.5rem] min-w-0 items-end gap-3 p-4">
           <div className="flex min-w-0 flex-1 flex-col gap-2">
-            <h1 className="min-w-0 truncate text-heading">{instance.name}</h1>
+            <ExecutorName
+              name={instance.name}
+              allowed={edit.allowed}
+              onCommit={(name) => edit.apply("name", { name })}
+            />
             <div className="flex min-w-0 flex-wrap items-center gap-1.5">
               <ExecutorStatusBadge instance={instance} />
               {detail.version === null ? null : <Badge>{detail.version}</Badge>}
               <Badge>{detail.source === "added" ? words.added : words.found}</Badge>
             </div>
+            {nameFailure === null ? null : (
+              <p role="alert" className="text-ui-micro text-destructive">
+                {nameFailure}
+              </p>
+            )}
           </div>
           <ExecutorSwitch instance={instance} help={help} />
         </header>
       </LiquidGlass>
       {stepped ? (
-        <Section icon={Wrench} title={words.next}>
+        <Section icon={Wrench} title={words.next} data-section="next">
           <div className="px-2.5 py-2.5">
             <ExecutorStep instance={instance} help={help} />
           </div>
         </Section>
       ) : null}
-      {detail.account === null && plan === null ? null : (
-        <Section icon={UserRound} title={words.account}>
-          {detail.account === null ? null : (
-            <FactRow label={words.signedInAs}>
-              <span className="min-w-0 truncate">{detail.account}</span>
-            </FactRow>
-          )}
-          {plan === null ? null : <FactRow label={words.plan}>{plan}</FactRow>}
-        </Section>
-      )}
-      {lines.length === 0 ? null : (
-        <Section icon={Gauge} title={text.quota.remaining}>
-          <div className="grid min-w-0 grid-cols-1 gap-x-8 gap-y-3 px-2.5 py-3 @min-[34rem]/roster:grid-cols-2">
-            {lines.map((line) => (
-              <QuotaMeter
-                key={line.id}
-                roomy
-                line={line}
-                ink={inkOf(instance.family)}
-                language={language}
-                now={now}
-              />
-            ))}
-          </div>
-        </Section>
-      )}
-      {models.length === 0 ? null : (
-        <Section icon={Boxes} title={words.models}>
-          {models.map((model) => (
-            <FactRow key={model.id} label={model.name}>
-              {model.contextWindowTokens === null ? null : (
-                <span className="tabular-nums">
-                  {words.context(tokensLabel(language, model.contextWindowTokens))}
-                </span>
-              )}
-              {model.isDefault ? <Badge>{words.isDefault}</Badge> : null}
-            </FactRow>
-          ))}
-        </Section>
-      )}
-      <Section
-        icon={SquareTerminal}
-        title={words.program}
-        action={
-          stepped ? undefined : (
-            <Button
-              variant="ghost"
-              size="xs"
-              disabled={readiness.checking}
-              className={`${askQuiet} disabled:opacity-100`}
-              onClick={() => {
-                help.client.recheck([instance.id]).catch(() => undefined);
-              }}
-            >
-              <span className={readiness.checking ? "ink-busy" : undefined}>
-                {readiness.checking ? words.checking : words.checkAgain}
-              </span>
-            </Button>
-          )
+      <ExecutorAccount
+        instance={instance}
+        quota={quota}
+        help={help}
+        language={language}
+        now={now}
+        signedOut={problem === "signedOut"}
+      />
+      {problem === "missing" ? null : <ExecutorDefaults instance={instance} edit={edit} />}
+      <ExecutorModels instance={instance} edit={edit} language={language} />
+      <ExecutorProgram
+        instance={instance}
+        edit={edit}
+        help={help}
+        language={language}
+        now={now}
+        checks={!stepped}
+        onForget={
+          detail.canForget && help.owner
+            ? () => {
+                setForgetting(true);
+              }
+            : null
         }
-      >
-        {detail.program === null ? null : (
-          <FactRow label={words.path}>
-            <CommandLine quiet command={detail.program} onCopy={help.copy} />
-          </FactRow>
-        )}
-        {detail.version === null ? null : (
-          <FactRow label={words.version}>
-            <span className="tabular-nums">{detail.version}</span>
-          </FactRow>
-        )}
-        <FactRow label={words.source}>
-          {detail.source === "added" ? words.added : words.found}
-        </FactRow>
-        {readiness.checkedAt === null ? null : (
-          <FactRow label={words.lastChecked}>
-            {timeLabel(text, language, now, readiness.checkedAt)}
-          </FactRow>
-        )}
-        {detail.canForget && help.owner ? (
-          <ControlRow
-            title={words.forget}
-            description={words.forgetBody}
-            control={
-              <Button
-                variant="outline"
-                size="sm"
-                className="text-destructive hover:text-destructive"
-                onClick={() => {
-                  setForgetting(true);
-                }}
-              >
-                {words.forget}
-              </Button>
-            }
-          />
-        ) : null}
-      </Section>
+      />
       <ForgetExecutor
         instanceId={instance.id}
         name={instance.name}

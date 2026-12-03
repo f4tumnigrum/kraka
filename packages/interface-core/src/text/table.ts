@@ -88,13 +88,21 @@ export type MessageKey =
   | "act.dev.rename"
   | "act.dev.revoke"
   | "act.dev.stop_invite"
+  | "act.exec.add"
+  | "act.exec.add_confirm"
+  | "act.exec.add_variable"
   | "act.exec.back"
   | "act.exec.check_again"
+  | "act.exec.close"
   | "act.exec.copy"
   | "act.exec.forget"
   | "act.exec.get"
   | "act.exec.open"
+  | "act.exec.remove_variable"
   | "act.exec.sign_in"
+  | "act.exec.sign_in_browser"
+  | "act.exec.sign_in_code"
+  | "act.exec.switch_account"
   | "act.exec.turn_off"
   | "act.exec.turn_on"
   | "act.fork"
@@ -608,16 +616,43 @@ export type MessageKey =
   | "say.dev.this_device"
   | "say.dev.unnamed"
   | "say.dev.wants"
+  | "say.exec.add.added"
+  | "say.exec.add.adding"
+  | "say.exec.add.agents"
+  | "say.exec.add.another"
+  | "say.exec.add.back"
+  | "say.exec.add.command"
+  | "say.exec.add.command_line"
+  | "say.exec.add.command_needed"
+  | "say.exec.add.crumbs"
+  | "say.exec.add.keys"
+  | "say.exec.add.name_needed"
+  | "say.exec.add.none"
+  | "say.exec.add.pick"
+  | "say.exec.add.search"
   | "say.exec.added"
+  | "say.exec.advised"
+  | "say.exec.automatic"
+  | "say.exec.ceiling"
   | "say.exec.checking"
   | "say.exec.copied"
+  | "say.exec.default_auto"
+  | "say.exec.default_model"
+  | "say.exec.defaults"
+  | "say.exec.endpoint"
   | "say.exec.forget_body"
   | "say.exec.forget_title"
   | "say.exec.found"
   | "say.exec.group.absent"
   | "say.exec.group.installed"
+  | "say.exec.home"
+  | "say.exec.launch"
+  | "say.exec.name"
   | "say.exec.none"
   | "say.exec.none_ready"
+  | "say.exec.secret"
+  | "say.exec.secret_saved"
+  | "say.exec.shown"
   | "say.exec.signin.cancelled"
   | "say.exec.signin.code"
   | "say.exec.signin.done"
@@ -626,6 +661,7 @@ export type MessageKey =
   | "say.exec.signin.open"
   | "say.exec.signin.starting"
   | "say.exec.signin.verifying"
+  | "say.exec.start_mode"
   | "say.exec.state.disabled"
   | "say.exec.state.failing"
   | "say.exec.state.missing"
@@ -659,6 +695,9 @@ export type MessageKey =
   | "say.exec.program"
   | "say.exec.signed_in_as"
   | "say.exec.source"
+  | "say.exec.variable_name"
+  | "say.exec.variable_value"
+  | "say.exec.variables"
   | "say.exec.version"
   | "say.frame.attention"
   | "say.frame.navigation"
@@ -1422,6 +1461,7 @@ export interface MessageArgs {
   readonly "act.composer.detach": "name";
   readonly "act.desk.open": "name";
   readonly "act.dev.more": "name";
+  readonly "act.exec.remove_variable": "name";
   readonly "act.keys.add_for": "name";
   readonly "act.keys.restore_to": "keys";
   readonly "act.look.wallpaper.use": "name";
@@ -1484,9 +1524,11 @@ export interface MessageArgs {
   readonly "say.dev.revoke_title": "name";
   readonly "say.dev.seen": "when";
   readonly "say.dev.wants": "name";
+  readonly "say.exec.advised": "version";
   readonly "say.exec.forget_title": "name";
   readonly "say.exec.context": "n";
   readonly "say.exec.model_count": "n";
+  readonly "say.exec.shown": "name";
   readonly "say.exec.step.update_to": "version";
   readonly "say.exec.still": "state";
   readonly "say.exec.title": "name" | "state";
@@ -1692,13 +1734,21 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.dev.rename": "Rename",
     "act.dev.revoke": "Revoke",
     "act.dev.stop_invite": "Stop inviting",
+    "act.exec.add": "Add executor",
+    "act.exec.add_confirm": "Add",
+    "act.exec.add_variable": "Add variable",
     "act.exec.back": "Back",
     "act.exec.check_again": "Check again",
+    "act.exec.close": "Close",
     "act.exec.copy": "Copy",
     "act.exec.forget": "Forget",
     "act.exec.get": "Download",
     "act.exec.open": "Open",
+    "act.exec.remove_variable": "Remove {name}",
     "act.exec.sign_in": "Sign in",
+    "act.exec.sign_in_browser": "Sign in with a browser",
+    "act.exec.sign_in_code": "Sign in with a code",
+    "act.exec.switch_account": "Switch account",
     "act.exec.turn_off": "Turn off",
     "act.exec.turn_on": "Turn on",
     "act.fork": "Fork from here",
@@ -2248,17 +2298,44 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.dev.this_device": "this device",
     "say.dev.unnamed": "A new device",
     "say.dev.wants": "{name} wants to connect",
+    "say.exec.add.added": "Added",
+    "say.exec.add.adding": "Adding",
+    "say.exec.add.agents": "ACP agents",
+    "say.exec.add.another": "Another account",
+    "say.exec.add.back": "Back",
+    "say.exec.add.command": "Custom command",
+    "say.exec.add.command_line": "Command",
+    "say.exec.add.command_needed": "Enter the command that starts the agent",
+    "say.exec.add.crumbs": "Location",
+    "say.exec.add.keys": "Keys",
+    "say.exec.add.name_needed": "Enter a name",
+    "say.exec.add.none": "Nothing matches",
+    "say.exec.add.pick": "Select",
+    "say.exec.add.search": "Search executors and agents",
     "say.exec.added": "Manual",
+    "say.exec.advised": "{version} recommended",
+    "say.exec.automatic": "Automatic",
+    "say.exec.ceiling": "Allow up to",
     "say.exec.checking": "Checking",
     "say.exec.copied": "Copied",
+    "say.exec.default_auto": "Chosen by the executor",
+    "say.exec.default_model": "Default model",
+    "say.exec.defaults": "New conversations",
+    "say.exec.endpoint": "Server address",
     "say.exec.forget_body":
       "It leaves the model menu. Threads that used it keep their history but cannot continue with it.",
     "say.exec.forget_title": "Forget {name}?",
     "say.exec.found": "Detected",
     "say.exec.group.absent": "Not installed",
     "say.exec.group.installed": "Installed",
+    "say.exec.home": "Home directory",
+    "say.exec.launch": "Launch arguments",
+    "say.exec.name": "Name",
     "say.exec.none": "No executors found on this computer",
     "say.exec.none_ready": "No executor is ready yet",
+    "say.exec.secret": "Secret",
+    "say.exec.secret_saved": "Saved",
+    "say.exec.shown": "Show {name} in the model menu",
     "say.exec.signin.cancelled": "Sign-in cancelled",
     "say.exec.signin.code": "Open this address and enter the code",
     "say.exec.signin.done": "Signed in",
@@ -2267,6 +2344,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.exec.signin.open": "Open this address and sign in",
     "say.exec.signin.starting": "Starting sign-in",
     "say.exec.signin.verifying": "Confirming the sign-in",
+    "say.exec.start_mode": "Start in",
     "say.exec.state.disabled": "turned off",
     "say.exec.state.failing": "not starting",
     "say.exec.state.missing": "not installed",
@@ -2300,6 +2378,9 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.exec.program": "Program",
     "say.exec.signed_in_as": "Signed in as",
     "say.exec.source": "Source",
+    "say.exec.variable_name": "Variable name",
+    "say.exec.variable_value": "Value",
+    "say.exec.variables": "Environment variables",
     "say.exec.version": "Version",
     "say.frame.attention": "A conversation is waiting for you",
     "say.frame.navigation": "Navigation",
@@ -3203,13 +3284,21 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.dev.rename": "重命名",
     "act.dev.revoke": "撤销访问",
     "act.dev.stop_invite": "停止邀请",
+    "act.exec.add": "添加执行器",
+    "act.exec.add_confirm": "添加",
+    "act.exec.add_variable": "添加变量",
     "act.exec.back": "返回",
     "act.exec.check_again": "再检查一次",
+    "act.exec.close": "关闭",
     "act.exec.copy": "复制",
     "act.exec.forget": "移除",
     "act.exec.get": "下载",
     "act.exec.open": "打开",
+    "act.exec.remove_variable": "移除 {name}",
     "act.exec.sign_in": "登录",
+    "act.exec.sign_in_browser": "用浏览器登录",
+    "act.exec.sign_in_code": "用设备码登录",
+    "act.exec.switch_account": "切换账号",
     "act.exec.turn_off": "关闭",
     "act.exec.turn_on": "开启",
     "act.fork": "从这里分叉",
@@ -3737,16 +3826,43 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.dev.this_device": "本机",
     "say.dev.unnamed": "新设备",
     "say.dev.wants": "{name} 请求连接",
+    "say.exec.add.added": "已添加",
+    "say.exec.add.adding": "正在添加",
+    "say.exec.add.agents": "ACP 代理",
+    "say.exec.add.another": "另一个账号",
+    "say.exec.add.back": "返回",
+    "say.exec.add.command": "自定义命令",
+    "say.exec.add.command_line": "命令",
+    "say.exec.add.command_needed": "填写启动代理的命令",
+    "say.exec.add.crumbs": "位置",
+    "say.exec.add.keys": "按键",
+    "say.exec.add.name_needed": "填写名称",
+    "say.exec.add.none": "没有匹配的结果",
+    "say.exec.add.pick": "选择",
+    "say.exec.add.search": "搜索执行器或代理",
     "say.exec.added": "手动添加",
+    "say.exec.advised": "建议更新到 {version}",
+    "say.exec.automatic": "自动",
+    "say.exec.ceiling": "最多允许",
     "say.exec.checking": "正在检查",
     "say.exec.copied": "已复制",
+    "say.exec.default_auto": "由执行器决定",
+    "say.exec.default_model": "默认模型",
+    "say.exec.defaults": "新对话",
+    "say.exec.endpoint": "服务地址",
     "say.exec.forget_body": "它会从模型菜单中消失，用过它的对话会保留记录，但无法继续使用它。",
     "say.exec.forget_title": "移除 {name}？",
     "say.exec.found": "自动发现",
     "say.exec.group.absent": "未安装",
     "say.exec.group.installed": "已安装",
+    "say.exec.home": "主目录",
+    "say.exec.launch": "启动参数",
+    "say.exec.name": "名称",
     "say.exec.none": "这台电脑上还没有找到执行器",
     "say.exec.none_ready": "还没有可用的执行器",
+    "say.exec.secret": "保密",
+    "say.exec.secret_saved": "已保存",
+    "say.exec.shown": "在模型菜单中显示 {name}",
     "say.exec.signin.cancelled": "已取消登录",
     "say.exec.signin.code": "打开这个地址并输入代码",
     "say.exec.signin.done": "已登录",
@@ -3755,6 +3871,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.exec.signin.open": "打开这个地址并登录",
     "say.exec.signin.starting": "正在开始登录",
     "say.exec.signin.verifying": "正在确认登录",
+    "say.exec.start_mode": "开始时",
     "say.exec.state.disabled": "已关闭",
     "say.exec.state.failing": "无法启动",
     "say.exec.state.missing": "未安装",
@@ -3788,6 +3905,9 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.exec.program": "程序",
     "say.exec.signed_in_as": "登录身份",
     "say.exec.source": "来源",
+    "say.exec.variable_name": "变量名",
+    "say.exec.variable_value": "值",
+    "say.exec.variables": "环境变量",
     "say.exec.version": "版本",
     "say.frame.attention": "有对话在等你查看",
     "say.frame.navigation": "导航",

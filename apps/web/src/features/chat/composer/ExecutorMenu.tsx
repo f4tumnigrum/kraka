@@ -77,12 +77,18 @@ export function ExecutorMenu({
   const model = pick === null ? null : modelOf(current, pick.model);
   const chosen = pick?.model?.id === model?.id ? (pick?.model?.options ?? {}) : {};
   const needle = query.trim().toLowerCase();
+  const offered =
+    active === undefined
+      ? []
+      : active.models.filter(
+          (known) => !active.detail.hiddenModels.includes(known.id) || known.id === model?.id,
+        );
   const models =
     active === undefined
       ? []
       : needle === ""
-        ? active.models
-        : active.models.filter(
+        ? offered
+        : offered.filter(
             (known) =>
               known.name.toLowerCase().includes(needle) || known.id.toLowerCase().includes(needle),
           );

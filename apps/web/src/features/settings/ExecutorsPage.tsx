@@ -1,11 +1,12 @@
 import { groupOf, quotaAccounts, usableExecutor } from "@kraka/interface-core";
-import { RefreshCw } from "lucide-react";
+import { Plus, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { Button } from "../../components/ui/button";
 import { useReadable } from "../../hooks/use-readable";
 import { navigate, pathOf, type Route } from "../../navigation/route";
 import type { Platform, WorkAccess } from "../../platform/contract";
 import { useText } from "../../shared/i18n/text";
+import { AddExecutor } from "../executors/AddExecutor";
 import { ExecutorCard } from "../executors/ExecutorCard";
 import { ExecutorDetail } from "../executors/ExecutorDetail";
 import { ExecutorGrid } from "../executors/ExecutorGrid";
@@ -32,6 +33,7 @@ export function ExecutorsPage({
   const { language } = useReadable(platform.language);
   const help = useExecutorHelp(platform);
   const [now] = useState(Date.now);
+  const [adding, setAdding] = useState(false);
   const accounts = quotaAccounts(catalog, quotas, now);
   const all = catalog.executors;
   const quotaOf = (id: string) => accounts.find((account) => account.instanceId === id) ?? null;
@@ -76,7 +78,21 @@ export function ExecutorsPage({
             : `${String(all.filter(usableExecutor).length)}/${String(all.length)} ${words.usable}`
         }
         action={
-          all.length === 0 ? undefined : (
+          <div className="flex shrink-0 items-center gap-1">
+            {help.owner ? (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={words.add}
+                title={words.add}
+                data-slot="add-executor"
+                onClick={() => {
+                  setAdding(true);
+                }}
+              >
+                <Plus />
+              </Button>
+            ) : null}
             <Button
               variant="ghost"
               size="icon-sm"
@@ -89,9 +105,22 @@ export function ExecutorsPage({
             >
               <RefreshCw />
             </Button>
-          )
+          </div>
         }
       />
+      {adding ? (
+        <AddExecutor
+          help={help}
+          language={language}
+          onClose={() => {
+            setAdding(false);
+          }}
+          onAdded={(instanceId) => {
+            setAdding(false);
+            navigate({ kind: "settings", page: "executors", item: instanceId });
+          }}
+        />
+      ) : null}
       {all.length === 0 ? (
         <p className="px-1 py-16 text-ui-body text-muted-foreground">{words.none}</p>
       ) : (

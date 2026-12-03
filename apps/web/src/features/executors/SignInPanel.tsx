@@ -1,4 +1,9 @@
-import { type SignInState, signInSettled, signInStarting } from "@kraka/interface-core";
+import {
+  type SignInState,
+  type SignInWay,
+  signInSettled,
+  signInStarting,
+} from "@kraka/interface-core";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../components/ui/button";
 import { MiddleText } from "../../design-system/MiddleText";
@@ -13,7 +18,9 @@ export function SignInPanel({
   help,
   onClose,
   onRetry,
+  way,
 }: {
+  readonly way?: SignInWay;
   readonly onRetry: () => void;
   readonly instanceId: string;
   readonly help: ExecutorHelp;
@@ -27,7 +34,7 @@ export function SignInPanel({
     leave.current?.focus();
   }, []);
   useEffect(() => {
-    const flow = help.client.signIn(instanceId);
+    const flow = help.client.signIn(instanceId, way);
     setState(flow.state.get());
     const stop = flow.state.subscribe(() => {
       setState(flow.state.get());
@@ -36,7 +43,7 @@ export function SignInPanel({
       stop();
       if (!signInSettled(flow.state.get())) flow.cancel();
     };
-  }, [help.client, instanceId]);
+  }, [help.client, instanceId, way]);
   useEffect(() => {
     if (state.phase !== "done") return;
     const timer = setTimeout(() => {
