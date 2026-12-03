@@ -39,6 +39,7 @@ export type ExecutorRegistration = AdapterInstance & {
   };
   credential: CredentialBinding | null;
   model: SessionSetup["model"] | null;
+  hiddenModels?: readonly string[] | undefined;
   permission: SessionSetup["permission"];
 };
 export type InstanceProbe = AdapterInstance & {

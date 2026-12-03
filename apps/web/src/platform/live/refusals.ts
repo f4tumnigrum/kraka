@@ -198,6 +198,19 @@ const plainReasons: Readonly<Record<string, MessageKey>> = {
   sizeMismatch: "local.client.integrity_mismatch",
 };
 
+const executorReasons: Readonly<
+  Record<Extract<Rejection, { kind: "executorRefused" }>["reason"], MessageKey>
+> = {
+  reservedVariable: "err.exec.reserved_variable",
+  duplicateVariable: "err.exec.duplicate_variable",
+  missingSecret: "err.exec.missing_secret",
+  unknownModel: "err.exec.unknown_model",
+  noEndpoint: "err.exec.no_endpoint",
+  programNotFound: "err.exec.program_not_found",
+  unknownAgent: "err.exec.unknown_agent",
+  roundRunning: "err.exec.round_running",
+};
+
 export function rejectionProblem(failure: Rejection): MessageKey {
   switch (failure.kind) {
     case "missingPermission":
@@ -233,6 +246,8 @@ export function rejectionProblem(failure: Rejection): MessageKey {
     case "previewRefused":
     case "scheduleRefused":
       return "err.generic.final";
+    case "executorRefused":
+      return executorReasons[failure.reason];
     default:
       return plainReasons[failure.kind] ?? "err.generic.final";
   }

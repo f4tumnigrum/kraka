@@ -8,7 +8,6 @@ import { Wrench } from "lucide-react";
 import { useState } from "react";
 import { Section } from "../../design-system/controls";
 import { useText } from "../../shared/i18n/text";
-import { ExecutorAccount } from "./ExecutorAccount";
 import { ExecutorBasics } from "./ExecutorBasics";
 import { ExecutorDefaults } from "./ExecutorDefaults";
 import { ExecutorFootnote } from "./ExecutorFootnote";
@@ -49,7 +48,7 @@ export function ExecutorDetail({
       data-state={problem ?? readiness.state}
       className="flex min-w-0 flex-col gap-3"
     >
-      <ExecutorHeader instance={instance} onBack={onBack} />
+      <ExecutorHeader instance={instance} plan={quota?.plan ?? null} help={help} onBack={onBack} />
       {stepped ? (
         <Section icon={Wrench} title={text.executors.next} data-section="next">
           <div className="px-2.5 py-2.5">
@@ -58,12 +57,6 @@ export function ExecutorDetail({
         </Section>
       ) : null}
       <ExecutorBasics instance={instance} help={help} edit={edit} />
-      <ExecutorAccount
-        instance={instance}
-        plan={quota?.plan ?? null}
-        help={help}
-        signedOut={problem === "signedOut"}
-      />
       {problem === "missing" ? null : <ExecutorDefaults instance={instance} edit={edit} />}
       <ExecutorModels instance={instance} edit={edit} language={language} />
       <ExecutorProgram instance={instance} edit={edit} />

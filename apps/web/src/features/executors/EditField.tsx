@@ -24,7 +24,7 @@ export function EditField({
   }, [value]);
   if (!allowed) {
     return (
-      <span className="flex min-w-0 text-ui-label text-muted-foreground">
+      <span className="flex max-w-[24rem] min-w-0 justify-end text-ui-label text-muted-foreground">
         {value === "" ? (
           placeholder
         ) : (

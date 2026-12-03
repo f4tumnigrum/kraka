@@ -1,4 +1,4 @@
-// Live cases 25; required groups ["1.", "2.", "3.", "4.", "5.", "6.", "7.", "8.", "9.", "10.", "11.", "12.", "13.", "14.", "15.", "16.", "17.", "18.", "19.", "20.", "21.", "22.", "23.", "24.", "25."]
+// Live cases 26; required groups ["1.", "2.", "3.", "4.", "5.", "6.", "7.", "8.", "9.", "10.", "11.", "12.", "13.", "14.", "15.", "16.", "17.", "18.", "19.", "20.", "21.", "22.", "23.", "24.", "25.", "26."]
 import { afterAll, afterEach, beforeAll, describe, expect } from "bun:test";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -1191,6 +1191,63 @@ describe("the desktop interface window in Electron against a replay daemon", () 
       await closeDevices();
     },
     60_000,
+  );
+
+  caseOf(
+    "26. the owner renames an executor and keeps a secret variable that is stored apart and never shown again",
+    async () => {
+      const secret = "kraka-live-secret-4711";
+      const secrets = join(place().stateDir, "executor-secrets.json");
+      const stored = () => (existsSync(secrets) ? readFileSync(secrets, "utf8") : "");
+      const openExecutor = async (title: string) => {
+        await navigate("/settings/executors");
+        const card = page().locator("[data-executor]").filter({ hasText: title }).first();
+        await card.waitFor({ timeout: 30_000 });
+        await card.locator("a").click();
+        await page().locator("[data-slot=executor-detail]").waitFor();
+      };
+      const detail = () => page().locator("[data-slot=executor-detail]");
+      const nameField = () =>
+        detail()
+          .locator("[data-section=basics]")
+          .getByRole("textbox", { name: say("say.exec.name") });
+      await openExecutor("Stub");
+      const before = await nameField().inputValue();
+      await nameField().fill("Stub renamed");
+      await nameField().press("Enter");
+      await detail().locator("h1", { hasText: "Stub renamed" }).waitFor({ timeout: 15_000 });
+      const variables = () => detail().locator("[data-section=variables]");
+      await variables()
+        .getByRole("button", { name: say("act.exec.add_variable") })
+        .click();
+      const row = variables().locator("[data-slot=variable-row]").last();
+      await row.getByRole("textbox", { name: say("say.exec.variable_name") }).fill("LIVE_TOKEN");
+      await row.getByRole("button", { name: say("say.exec.secret") }).click();
+      const value = row.getByRole("textbox", { name: say("say.exec.variable_value") });
+      await value.fill(secret);
+      await value.blur();
+      await until(stored, (text) => text.includes(secret), 15_000);
+      expect(statSync(secrets).mode & 0o777).toBe(0o600);
+      await openExecutor("Stub renamed");
+      const kept = variables().locator("[data-slot=variable-row]").last();
+      expect(
+        await kept.getByRole("textbox", { name: say("say.exec.variable_name") }).inputValue(),
+      ).toBe("LIVE_TOKEN");
+      const shown = kept.getByRole("textbox", { name: say("say.exec.variable_value") });
+      expect(await shown.inputValue()).toBe("");
+      expect(await shown.getAttribute("placeholder")).toBe(say("say.exec.secret_saved"));
+      expect(readFileSync(`${place().stateDir}-daemon.log`, "utf8")).not.toContain(secret);
+      await shot("26-executor-settings");
+      await kept
+        .getByRole("button", { name: say("act.exec.remove_variable", { name: "LIVE_TOKEN" }) })
+        .click();
+      await until(stored, (text) => !text.includes(secret), 15_000);
+      await nameField().fill(before);
+      await nameField().press("Enter");
+      await detail().locator("h1", { hasText: before }).waitFor({ timeout: 15_000 });
+      await navigate("/new");
+    },
+    90_000,
   );
 
   caseOf(

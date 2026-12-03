@@ -1,17 +1,31 @@
-import { mkdirSync, realpathSync } from "node:fs";
+import { mkdirSync, realpathSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { basename, isAbsolute, join, resolve } from "node:path";
+import { acpAgentProfiles } from "@kraka/adapter-acp";
 import * as v from "valibot";
 import type { InstanceEntry } from "./instance-entry";
 import { LoginController, systemLoginClock, type LoginClock } from "./instance-login";
 import * as registered from "../executor-families/registry";
 import { setupView } from "./next-steps";
 import {
+  agentFamily,
+  allocatedHome,
+  applyChange,
+  ownAccountPossible,
+  profileOf,
+  recordedChange,
+  refused,
+  reservedNames,
+  resolveAgent,
+  settingsOf,
+} from "./executor-edits";
+import {
   buildRegistration,
   discoverySteps,
   dismissalKey,
   effectiveRoot,
   hostFacts,
+  locateProgram,
   runnable,
   sameExecutable,
   sameProgram,
@@ -41,6 +55,7 @@ import {
   ChildModelSchema,
   ExecutorInstanceIdSchema,
   ObjectVersionSchema,
+  RegistrationInputSchema,
   type Thread,
   type ThreadId,
   type CommandReceipt,
@@ -124,6 +139,28 @@ export class ExecutorInstances {
       const reg = visibleRegistration(stored, actor) ?? visibleRegistration(stored, owner);
       if (!reg) return [];
       const entry = this.verified(reg.instanceId);
+      const family = this.families.get(reg.family);
+      const setup = setupView({
+        enabled: reg.enabled,
+        origin: this.registry.origin(reg.instanceId),
+        executable: reg.driver.executable,
+        present: this.present(reg),
+        checking: this.checking.has(reg.instanceId),
+        family: family?.setup,
+        probe: entry?.probe ?? null,
+        loginSupported: !!entry && entry.snapshot.matrix.startLogin.kind !== "unsupported",
+        installMethod: this.installMethod(reg),
+      });
+      const advice = setup.versionAdvice;
+      const settings = settingsOf({
+        reg,
+        family,
+        probe: entry?.probe ?? null,
+        loginSupported: entry ? entry.snapshot.matrix.startLogin.kind !== "unsupported" : null,
+        own: !!visibleRegistration(stored, actor),
+        home: this.home,
+        advisedVersion: advice?.kind === "updateRecommended" ? advice.minimum : null,
+      });
       return [
         {
           instanceId: reg.instanceId,
@@ -134,17 +171,7 @@ export class ExecutorInstances {
           permission: reg.permission,
           snapshot: entry?.snapshot ?? null,
           readiness: entry ? { ...entry.probe.declaration.readiness } : null,
-          setup: setupView({
-            enabled: reg.enabled,
-            origin: this.registry.origin(reg.instanceId),
-            executable: reg.driver.executable,
-            present: this.present(reg),
-            checking: this.checking.has(reg.instanceId),
-            family: this.families.get(reg.family)?.setup,
-            probe: entry?.probe ?? null,
-            loginSupported: !!entry && entry.snapshot.matrix.startLogin.kind !== "unsupported",
-            installMethod: this.installMethod(reg),
-          }),
+          setup: { ...setup, settings },
         },
       ];
     });
@@ -344,27 +371,12 @@ export class ExecutorInstances {
       (): CommandReceipt | import("@kraka/protocol").RequestResult => {
         const reject = (kind: "notFound" | "unsupported") =>
           ({ kind: "rejected", commandId: ctx.commandId, failure: { kind } }) as const;
+        const refuse = (failure: ReturnType<typeof refused>) =>
+          ({ kind: "rejected", commandId: ctx.commandId, failure }) as const;
         const family = this.families.get(payload.family);
-        const setup = family?.setup;
-        if (!family || !setup) return reject("unsupported");
+        if (!family) return reject("unsupported");
         const all = this.registry.all();
-        const registration = buildRegistration(
-          { ...family, setup },
-          payload,
-          all.map((reg) => reg.instanceId),
-          facts,
-        );
-        const executable = registration?.driver.executable;
-        if (!registration || !executable) return reject("notFound");
-        const root = effectiveRoot(setup, registration.driver.configurationRoot, facts.home);
-        this.registry.undismiss(dismissalKey(family.family, root));
-        const existing = all.find(
-          (reg) =>
-            sameProgram(setup, reg, family.family, root, facts.home) &&
-            sameExecutable(reg.driver.executable, executable) &&
-            visibleRegistration(reg, ctx.actor.id),
-        );
-        if (existing) {
+        const existingAnswer = (existing: ExecutorRegistration, executable: string) => {
           this.registry.markOrigin(existing.instanceId, "configured");
           touched = existing.instanceId;
           return {
@@ -374,25 +386,231 @@ export class ExecutorInstances {
             created: false,
             executable: existing.driver.executable ?? executable,
             configurationRoot: existing.driver.configurationRoot,
-          };
-        }
-        const version = v.parse(ObjectVersionSchema, "1");
-        if (!this.registry.saveNow({ ...registration, version }, null))
-          return { kind: "rejected", commandId: ctx.commandId, failure: { kind: "idConflict" } };
-        this.registry.markOrigin(registration.instanceId, "configured");
-        created = registration.instanceId;
-        return {
-          kind: "executorRegistered",
-          instanceId: registration.instanceId,
-          version,
-          created: true,
-          executable,
-          configurationRoot: registration.driver.configurationRoot,
+          } as const;
         };
+        const save = (registration: Omit<ExecutorRegistration, "version">, home: string | null) => {
+          const executable = registration.driver.executable;
+          if (!executable) return reject("notFound");
+          const version = v.parse(ObjectVersionSchema, "1");
+          if (!this.registry.saveNow({ ...registration, version }, null))
+            return {
+              kind: "rejected",
+              commandId: ctx.commandId,
+              failure: { kind: "idConflict" },
+            } as const;
+          if (home !== null) mkdirSync(home, { recursive: true, mode: 0o700 });
+          this.registry.markOrigin(registration.instanceId, "configured");
+          created = registration.instanceId;
+          return {
+            kind: "executorRegistered",
+            instanceId: registration.instanceId,
+            version,
+            created: true,
+            executable,
+            configurationRoot: registration.driver.configurationRoot,
+          } as const;
+        };
+        const setup = family.setup;
+        if (!setup) {
+          if (
+            payload.family !== agentFamily ||
+            payload.ownAccount ||
+            payload.configurationRoot !== null
+          )
+            return reject("unsupported");
+          let launch: { executable: string; args: string[] } | null = null;
+          let name: string | null = null;
+          if (payload.agentId !== undefined) {
+            if (payload.executable !== null || payload.args !== undefined)
+              return reject("unsupported");
+            const profile = acpAgentProfiles.find((held) => held.id === payload.agentId);
+            if (!profile) return refuse(refused("unknownAgent", payload.agentId));
+            launch = resolveAgent(profile, facts);
+            if (!launch) return refuse(refused("programNotFound", payload.agentId));
+            name = profile.name;
+          } else {
+            if (payload.executable === null) return reject("unsupported");
+            const executable = resolve(payload.executable);
+            if (!runnable(executable)) return refuse(refused("programNotFound", executable));
+            launch = { executable, args: [...(payload.args ?? [])] };
+            name =
+              profileOf({
+                family: agentFamily,
+                driver: {
+                  ...launch,
+                  endpoint: null,
+                  configurationRoot: null,
+                  historyRoot: null,
+                  variables: {},
+                },
+              })?.name ?? basename(executable);
+          }
+          const found = launch;
+          const existing = all.find(
+            (reg) =>
+              reg.family === agentFamily &&
+              sameExecutable(reg.driver.executable, found.executable) &&
+              Bun.deepEquals(reg.driver.args ?? [], found.args) &&
+              visibleRegistration(reg, ctx.actor.id),
+          );
+          if (existing) return existingAnswer(existing, found.executable);
+          let instanceId: string = agentFamily;
+          const taken = all.map((reg) => reg.instanceId as string);
+          for (let n = 2; taken.includes(instanceId); n++) instanceId = `${agentFamily}-${n}`;
+          const registration = v.parse(RegistrationInputSchema, {
+            family: agentFamily,
+            instanceId,
+            displayName: payload.displayName ?? name,
+            enabled: true,
+            driver: {
+              executable: found.executable,
+              ...(found.args.length ? { args: found.args } : {}),
+              endpoint: null,
+              configurationRoot: null,
+              historyRoot: null,
+              variables: {},
+            },
+            credential: null,
+            model: null,
+            permission: { ceiling: payload.ceiling ?? "edits", selected: "ask" },
+          });
+          if (!family.supports(registration)) return reject("unsupported");
+          return save(registration, null);
+        }
+        if (
+          payload.agentId !== undefined ||
+          (payload.ownAccount && payload.configurationRoot !== null)
+        )
+          return reject("unsupported");
+        const withArgs = (registration: ReturnType<typeof buildRegistration>) =>
+          registration && payload.args?.length
+            ? { ...registration, driver: { ...registration.driver, args: [...payload.args] } }
+            : registration;
+        let registration = withArgs(
+          buildRegistration(
+            { ...family, setup },
+            payload,
+            all.map((reg) => reg.instanceId),
+            facts,
+          ),
+        );
+        let home: string | null = null;
+        if (registration && payload.ownAccount) {
+          home = allocatedHome(this.store.writer.stateDirectory, registration.instanceId);
+          registration = withArgs(
+            buildRegistration(
+              { ...family, setup },
+              { ...payload, configurationRoot: home },
+              all.map((reg) => reg.instanceId),
+              facts,
+            ),
+          );
+        }
+        const executable = registration?.driver.executable;
+        if (!registration || !executable) return reject("notFound");
+        if (!family.supports(registration)) return reject("unsupported");
+        const root = effectiveRoot(setup, registration.driver.configurationRoot, facts.home);
+        this.registry.undismiss(dismissalKey(family.family, root));
+        const existing = all.find(
+          (reg) =>
+            sameProgram(setup, reg, family.family, root, facts.home) &&
+            sameExecutable(reg.driver.executable, executable) &&
+            Bun.deepEquals(reg.driver.args ?? [], registration.driver.args ?? []) &&
+            visibleRegistration(reg, ctx.actor.id),
+        );
+        if (existing) return existingAnswer(existing, executable);
+        return save(registration, home);
       },
     );
     if (created !== null || touched !== null) this.changes++;
     if (created !== null) this.check(created, true);
+    return receipt;
+  }
+  addable(facts: HostFacts = hostFacts(this.store.writer.stateDirectory)) {
+    const all = this.registry.all();
+    const families = [...this.families.values()].flatMap((family) => {
+      const setup = family.setup;
+      if (!setup) return [];
+      const installed = locateProgram(setup, facts) !== null;
+      return [
+        {
+          family: family.family,
+          label: setup.label,
+          installed,
+          instances: all.filter((reg) => reg.family === family.family).length,
+          ownAccount: ownAccountPossible(family),
+          install: installed ? null : { command: setup.install },
+        },
+      ];
+    });
+    const agents = this.families.has(agentFamily)
+      ? acpAgentProfiles.map((profile) => {
+          const installed = resolveAgent(profile, facts) !== null;
+          return {
+            agentId: profile.id,
+            name: profile.name,
+            description: null,
+            installed,
+            instances: all.filter((reg) => profileOf(reg)?.id === profile.id).length,
+            install: installed ? null : { command: null },
+          };
+        })
+      : [];
+    return { kind: "executorAddable" as const, families, agents };
+  }
+  change(
+    ctx: CommandContext,
+    payload: Extract<SignedRequest, { method: "executor.change" }>["payload"],
+    facts: HostFacts = hostFacts(this.store.writer.stateDirectory),
+  ) {
+    const target = { kind: "environment", environmentId: ctx.actor.environmentId } as const;
+    const { instanceId } = payload;
+    let changed = false;
+    const receipt = recordCommand(
+      ctx,
+      REQUEST_METHODS.changeExecutor,
+      recordedChange(payload),
+      target,
+      (): CommandReceipt | import("@kraka/protocol").RequestResult => {
+        const reject = (kind: "notFound" | "idConflict" | "unsupported") =>
+          ({ kind: "rejected", commandId: ctx.commandId, failure: { kind } }) as const;
+        const reg = visibleRegistration(this.registry.current(instanceId), ctx.actor.id);
+        if (!reg) return reject("notFound");
+        if (reg.version !== payload.expectedVersion) return reject("idConflict");
+        const family = this.families.get(reg.family);
+        if (!family) return reject("unsupported");
+        const version = v.parse(ObjectVersionSchema, String(BigInt(reg.version) + 1n));
+        const outcome = applyChange(reg, payload, {
+          family,
+          facts,
+          actor: ctx.actor.id,
+          version,
+          catalog: this.latest.get(instanceId)?.probe.models ?? null,
+          reserved: reservedNames(this.families.values()),
+        });
+        if (outcome.kind === "refused")
+          return { kind: "rejected", commandId: ctx.commandId, failure: outcome.failure };
+        if (outcome.same) return { kind: "executorConfigured", instanceId, version: reg.version };
+        if (outcome.restarts && this.busy(instanceId))
+          return {
+            kind: "rejected",
+            commandId: ctx.commandId,
+            failure: refused("roundRunning"),
+          };
+        if (!this.registry.saveNow(outcome.next, reg.version)) return reject("idConflict");
+        for (const [binding, value] of outcome.secrets)
+          this.registry.storeSecret(instanceId, binding, value);
+        this.registry.keepSecrets(outcome.next);
+        if (outcome.restarts) this.registry.markOrigin(instanceId, "configured");
+        changed = true;
+        return { kind: "executorConfigured", instanceId, version };
+      },
+    );
+    if (changed) {
+      this.login.registrationChanged(instanceId);
+      this.changes++;
+      this.check(instanceId, true);
+    }
     return receipt;
   }
   setEnabled(
@@ -455,6 +673,9 @@ export class ExecutorInstances {
             this.clock.now(),
           );
         if (!this.registry.forget(instanceId, reg.version)) return reject("idConflict");
+        const home = allocatedHome(this.store.writer.stateDirectory, instanceId);
+        if (reg.driver.configurationRoot === home)
+          rmSync(join(home, ".."), { recursive: true, force: true });
         removed = true;
         return { kind: "executorForgotten", instanceId };
       },

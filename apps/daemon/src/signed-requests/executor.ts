@@ -9,6 +9,7 @@ import {
 import { readProject, type LocalActor } from "@kraka/environment";
 import {
   CATALOG_CHANGES_MINOR,
+  EXECUTOR_EDIT_MINOR,
   EXECUTOR_ENABLE_MINOR,
   EXECUTOR_SETUP_MINOR,
   LINK_FACTS_MINOR,
@@ -145,11 +146,12 @@ export const executorList: Handler<"executor.list"> = (req, c) => {
       commandId,
       result: {
         kind: "executorList",
-        executors: c.executors
-          .list(c.principal.id, c.owner)
-          .map(({ setup, ...listing }) =>
-            req.protocolVersion.minor < EXECUTOR_SETUP_MINOR ? listing : { ...listing, setup },
-          ),
+        executors: c.executors.list(c.principal.id, c.owner).map(({ setup, ...listing }) => {
+          if (req.protocolVersion.minor < EXECUTOR_SETUP_MINOR || !setup) return listing;
+          if (req.protocolVersion.minor >= EXECUTOR_EDIT_MINOR) return { ...listing, setup };
+          const { settings: _, ...earlier } = setup;
+          return { ...listing, setup: earlier };
+        }),
       },
     },
     allowed,

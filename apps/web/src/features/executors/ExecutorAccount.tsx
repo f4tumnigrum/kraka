@@ -1,16 +1,16 @@
 import type { ExecutorInstance, SignInWay } from "@kraka/interface-core";
-import { UserRound } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
+import { Button } from "../../components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "../../components/ui/dropdown-menu";
-import { ControlRow, Section } from "../../design-system/controls";
+import { cn } from "../../lib/utils";
 import { useText } from "../../shared/i18n/text";
+import { askQuiet } from "../chat/asks/AskStrip";
 import { AccountName } from "./AccountName";
-import { controlButton } from "./executor-chrome";
 import type { ExecutorHelp } from "./executor-help";
 import { SignInPanel } from "./SignInPanel";
 
@@ -19,11 +19,13 @@ export function ExecutorAccount({
   plan,
   help,
   signedOut,
+  children,
 }: {
   readonly instance: ExecutorInstance;
   readonly plan: string | null;
   readonly help: ExecutorHelp;
   readonly signedOut: boolean;
+  readonly children: ReactNode;
 }) {
   const text = useText();
   const words = text.executors;
@@ -31,34 +33,35 @@ export function ExecutorAccount({
   const [round, setRound] = useState(0);
   const account = instance.detail.account;
   const ways = help.owner && !signedOut ? instance.detail.signInWays : [];
-  if (account === null && plan === null && ways.length === 0) return null;
   const wayNames: Readonly<Record<SignInWay, string>> = {
     browser: words.signInBrowser,
     deviceCode: words.signInCode,
   };
   const [first] = ways;
   const switcher =
-    first === undefined ? null : ways.length === 1 ? (
-      <button
-        type="button"
-        className={controlButton}
-        disabled={signing !== null}
+    signing !== null || first === undefined ? null : ways.length === 1 ? (
+      <Button
+        variant="ghost"
+        size="xs"
+        className={askQuiet}
         onClick={() => {
           setSigning(first);
         }}
       >
         {words.switchAccount}
-      </button>
+      </Button>
     ) : (
       <DropdownMenu>
         <DropdownMenuTrigger
           data-slot="switch-account"
-          disabled={signing !== null}
-          className={controlButton}
+          className={cn(
+            askQuiet,
+            "inline-flex h-6 items-center rounded-md outline-none focus-visible:ring-1 focus-visible:ring-ring/60 data-popup-open:text-foreground",
+          )}
         >
           {words.switchAccount}
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" sideOffset={4} className="w-max min-w-[9rem]">
+        <DropdownMenuContent align="start" sideOffset={4} className="w-max min-w-[9rem]">
           {ways.map((way) => (
             <DropdownMenuItem
               key={way}
@@ -74,16 +77,24 @@ export function ExecutorAccount({
       </DropdownMenu>
     );
   return (
-    <Section icon={UserRound} title={words.account} data-section="account">
-      {account === null && switcher === null ? null : (
-        <ControlRow
-          title={words.signedInAs}
-          description={account === null ? undefined : <AccountName account={account} />}
-          control={switcher ?? <span />}
-        />
-      )}
+    <div className="mt-1.5 flex min-w-0 flex-col gap-2">
+      <div className="flex min-h-6 min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+        {children}
+        {account === null && plan === null ? null : (
+          <span
+            data-slot="executor-account"
+            className="ml-2 flex min-w-0 items-center gap-1.5 text-ui-caption text-muted-foreground"
+          >
+            {account === null ? null : <AccountName account={account} />}
+            {plan === null ? null : (
+              <span className="shrink-0">{account === null ? plan : `· ${plan}`}</span>
+            )}
+          </span>
+        )}
+        {switcher}
+      </div>
       {signing === null ? null : (
-        <div className="px-2.5 pt-1 pb-3">
+        <div className="max-w-[30rem]">
           <SignInPanel
             key={round}
             way={signing}
@@ -98,12 +109,6 @@ export function ExecutorAccount({
           />
         </div>
       )}
-      {plan === null ? null : (
-        <ControlRow
-          title={words.plan}
-          control={<span className="text-ui-label text-muted-foreground">{plan}</span>}
-        />
-      )}
-    </Section>
+    </div>
   );
 }

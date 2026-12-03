@@ -1,11 +1,17 @@
 import { projectPaths, visibleRegistration } from "@kraka/environment";
-import { EXECUTOR_ENABLE_MINOR, EXECUTOR_SETUP_MINOR, type CommandReceipt } from "@kraka/protocol";
+import {
+  EXECUTOR_EDIT_MINOR,
+  EXECUTOR_ENABLE_MINOR,
+  EXECUTOR_SETUP_MINOR,
+  type CommandReceipt,
+} from "@kraka/protocol";
 import { plain, type Handler, type Offer } from "./context";
 import { requester } from "./executor";
 import { privateState } from "./project-catalog";
 
 export const executorSetupOffer = { minor: EXECUTOR_SETUP_MINOR } as const satisfies Offer;
 export const executorEnableOffer = { minor: EXECUTOR_ENABLE_MINOR } as const satisfies Offer;
+export const executorEditOffer = { minor: EXECUTOR_EDIT_MINOR } as const satisfies Offer;
 export const setupTraits = { ...plain, executorChannel: "refused" } as const;
 export const RECHECK_GAP_MS = 5000;
 const rechecked = new WeakMap<object, number>();
@@ -50,7 +56,14 @@ export const executorRecheck: Handler<"executor.recheck"> = (req, c) => {
 
 export const executorSetup: Handler<"executor.register" | "executor.forget"> = (req, c) => {
   const { commandId } = req;
-  if (req.protocolVersion.minor < EXECUTOR_SETUP_MINOR)
+  if (
+    req.protocolVersion.minor < EXECUTOR_SETUP_MINOR ||
+    (req.method === "executor.register" &&
+      req.protocolVersion.minor < EXECUTOR_EDIT_MINOR &&
+      (req.payload.ownAccount !== undefined ||
+        req.payload.agentId !== undefined ||
+        req.payload.args !== undefined))
+  )
     return { kind: "rejected", commandId, failure: { kind: "unsupported" } };
   const actor = requester(c);
   const ctx = { actor, commandId, transaction: c.store };
@@ -73,6 +86,37 @@ export const executorEnable: Handler<"executor.setEnabled"> = (req, c) => {
   c.settle(c.executors.setEnabled({ actor, commandId, transaction: c.store }, req.payload), () =>
     actor.allows("settings.change", target),
   );
+  c.wake();
+};
+
+export const executorChange: Handler<"executor.change"> = (req, c) => {
+  const { commandId } = req;
+  if (req.protocolVersion.minor < EXECUTOR_EDIT_MINOR)
+    return { kind: "rejected", commandId, failure: { kind: "unsupported" } };
+  const actor = requester(c);
+  const target = { kind: "environment" as const, environmentId: actor.environmentId };
+  c.settle(c.executors.change({ actor, commandId, transaction: c.store }, req.payload), () =>
+    actor.allows("settings.change", target),
+  );
+  c.wake();
+};
+
+export const executorAddable: Handler<"executor.addable"> = (req, c) => {
+  const { commandId } = req;
+  if (req.protocolVersion.minor < EXECUTOR_EDIT_MINOR)
+    return { kind: "rejected", commandId, failure: { kind: "unsupported" } };
+  const allowed = () => c.allowsSomewhere("thread.view");
+  if (!allowed())
+    return {
+      kind: "rejected",
+      commandId,
+      failure: {
+        kind: "missingPermission",
+        target: { kind: "environment", environmentId: c.host.identity.id },
+        permission: "thread.view",
+      },
+    };
+  c.disclose({ kind: "accepted", commandId, result: c.executors.addable() }, allowed);
   c.wake();
 };
 

@@ -188,7 +188,7 @@ test(
   60000,
 );
 
-test("F4 F5 a refresh publishes the session policy for ACP and OpenCode, and the permission change for Codex", async () => {
+test("F4 F5 a refresh publishes the session policy for ACP, Antigravity and OpenCode, and the permission change for Codex", async () => {
   const published: Record<string, { sessionPolicy: unknown; permissionChange: unknown }> = {};
   for (const [name, base] of Object.entries(registered)) {
     const site = await dispatchSite({ base });
@@ -214,6 +214,7 @@ test("F4 F5 a refresh publishes the session policy for ACP and OpenCode, and the
   const policy = { supportedModes: ["ask"], enforcement: "adapter" };
   expect(published).toEqual({
     acp: { sessionPolicy: policy, permissionChange: null },
+    antigravity: { sessionPolicy: policy, permissionChange: null },
     claudeCode: { sessionPolicy: null, permissionChange: null },
     codex: { sessionPolicy: null, permissionChange: "now" },
     opencode: { sessionPolicy: policy, permissionChange: null },

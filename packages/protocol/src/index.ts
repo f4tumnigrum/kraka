@@ -16,9 +16,11 @@ export * from "./device-registration";
 export * from "./executor-capabilities";
 export * from "./executor-instance";
 export {
+  EXECUTOR_EDIT_MINOR,
   EXECUTOR_ENABLE_MINOR,
   EXECUTOR_SETUP_MINOR,
   type ExecutorNextStep,
+  type ExecutorSettings,
   type ExecutorSetup,
   type RecentFolder,
 } from "./executor-setup";

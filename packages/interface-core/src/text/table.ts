@@ -321,6 +321,14 @@ export type MessageKey =
   | "err.daemon.busy"
   | "err.daemon.not_running"
   | "err.daemon.unresponsive"
+  | "err.exec.duplicate_variable"
+  | "err.exec.missing_secret"
+  | "err.exec.no_endpoint"
+  | "err.exec.program_not_found"
+  | "err.exec.reserved_variable"
+  | "err.exec.round_running"
+  | "err.exec.unknown_agent"
+  | "err.exec.unknown_model"
   | "err.forge.busy"
   | "err.forge.forbidden"
   | "err.forge.foreignLocator"
@@ -618,7 +626,6 @@ export type MessageKey =
   | "say.dev.this_device"
   | "say.dev.unnamed"
   | "say.dev.wants"
-  | "say.exec.account"
   | "say.exec.add.added"
   | "say.exec.add.adding"
   | "say.exec.add.agents"
@@ -657,11 +664,9 @@ export type MessageKey =
   | "say.exec.no_variables"
   | "say.exec.none"
   | "say.exec.none_ready"
-  | "say.exec.plan"
   | "say.exec.secret"
   | "say.exec.secret_saved"
   | "say.exec.shown"
-  | "say.exec.signed_in_as"
   | "say.exec.signin.cancelled"
   | "say.exec.signin.code"
   | "say.exec.signin.done"
@@ -1973,6 +1978,14 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "err.daemon.busy": "The Kraka service is busy (or the data directory is in use).",
     "err.daemon.not_running": "The Kraka service is not running.",
     "err.daemon.unresponsive": "The Kraka service is not responding.",
+    "err.exec.duplicate_variable": "Two variables have the same name",
+    "err.exec.missing_secret": "Enter a value for the secret variable",
+    "err.exec.no_endpoint": "This executor doesn't use a server address",
+    "err.exec.program_not_found": "No program at that path",
+    "err.exec.reserved_variable": "Kraka sets this variable itself",
+    "err.exec.round_running": "It's running a conversation. Change this once it ends.",
+    "err.exec.unknown_agent": "No such agent",
+    "err.exec.unknown_model": "This executor doesn't offer that model",
     "err.forge.busy": "A publication is still running",
     "err.forge.forbidden": "This account is not allowed to do that",
     "err.forge.foreignLocator": "That pull request belongs to another repository",
@@ -2303,7 +2316,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.dev.this_device": "this device",
     "say.dev.unnamed": "A new device",
     "say.dev.wants": "{name} wants to connect",
-    "say.exec.account": "Account",
     "say.exec.add.added": "Added",
     "say.exec.add.adding": "Adding",
     "say.exec.add.agents": "ACP agents",
@@ -2343,11 +2355,9 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.exec.no_variables": "None set",
     "say.exec.none": "No executors found on this computer",
     "say.exec.none_ready": "No executor is ready yet",
-    "say.exec.plan": "Plan",
     "say.exec.secret": "Secret",
     "say.exec.secret_saved": "Saved",
     "say.exec.shown": "Show {name} in the model menu",
-    "say.exec.signed_in_as": "Signed in as",
     "say.exec.signin.cancelled": "Sign-in cancelled",
     "say.exec.signin.code": "Open this address and enter the code",
     "say.exec.signin.done": "Signed in",
@@ -3524,6 +3534,14 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "err.daemon.busy": "Kraka 后台正忙（或数据目录正被使用）。",
     "err.daemon.not_running": "Kraka 后台没有在运行。",
     "err.daemon.unresponsive": "Kraka 后台没有响应。",
+    "err.exec.duplicate_variable": "有两个变量同名",
+    "err.exec.missing_secret": "请填写保密变量的值",
+    "err.exec.no_endpoint": "这个执行器不使用服务地址",
+    "err.exec.program_not_found": "这个路径下没有程序",
+    "err.exec.reserved_variable": "这个变量由 Kraka 自己设置",
+    "err.exec.round_running": "它正在运行对话，结束后再改这一项。",
+    "err.exec.unknown_agent": "找不到这个代理",
+    "err.exec.unknown_model": "这个执行器没有这个模型",
     "err.forge.busy": "上一次发布还在进行",
     "err.forge.forbidden": "这个账号没有权限",
     "err.forge.foreignLocator": "这个拉取请求属于别的仓库",
@@ -3834,7 +3852,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.dev.this_device": "本机",
     "say.dev.unnamed": "新设备",
     "say.dev.wants": "{name} 请求连接",
-    "say.exec.account": "账号",
     "say.exec.add.added": "已添加",
     "say.exec.add.adding": "正在添加",
     "say.exec.add.agents": "ACP 代理",
@@ -3873,11 +3890,9 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.exec.no_variables": "没有设置",
     "say.exec.none": "这台电脑上还没有找到执行器",
     "say.exec.none_ready": "还没有可用的执行器",
-    "say.exec.plan": "套餐",
     "say.exec.secret": "保密",
     "say.exec.secret_saved": "已保存",
     "say.exec.shown": "在模型菜单中显示 {name}",
-    "say.exec.signed_in_as": "登录身份",
     "say.exec.signin.cancelled": "已取消登录",
     "say.exec.signin.code": "打开这个地址并输入代码",
     "say.exec.signin.done": "已登录",

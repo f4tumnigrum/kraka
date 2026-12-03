@@ -49,7 +49,7 @@ test("each family's next step names its own fixed command for every state", () =
   });
   expect(step("pi", { probe: signedOut })).toEqual({
     kind: "signIn",
-    command: "pi",
+    command: "pi auth login",
     inProgram: "/login",
   });
   expect(step("codex", { probe: signedOut })).toEqual({
@@ -67,14 +67,14 @@ test("each family's next step names its own fixed command for every state", () =
     kind: "signInHere",
     interactions: ["browser"],
     command: "opencode auth login",
-    inProgram: null,
+    inProgram: "/connect",
   });
   expect(step("claudeCode", { probe: signedOut, loginSupported: true })).toMatchObject({
     kind: "signIn",
   });
   expect(step("codex", { present: false })).toEqual({
     kind: "install",
-    command: "npm install -g @openai/codex",
+    command: "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
   });
   expect(step("claudeCode", { present: false, probe: probe({}) })).toEqual({
     kind: "install",
@@ -119,13 +119,17 @@ test("the update command follows how Codex or Pi was installed and is null when 
     return next.kind === "update" ? next.command : "not an update";
   };
   expect(command("codex", "npm")).toBe("npm install -g @openai/codex@latest");
-  expect(command("codex", "homebrew")).toBe("brew upgrade codex");
+  expect(command("codex", "homebrew")).toBe("brew upgrade --cask codex");
   expect(command("codex", "bun")).toBe("bun add -g @openai/codex@latest");
-  expect(command("codex", "standalone")).toBeNull();
+  expect(command("codex", "standalone")).toBe(
+    "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
+  );
   expect(command("codex", null)).toBeNull();
-  expect(command("pi", "npm")).toBe("npm install -g @mariozechner/pi-coding-agent@latest");
-  expect(command("pi", "bun")).toBe("bun add -g @mariozechner/pi-coding-agent@latest");
-  expect(command("pi", "homebrew")).toBeNull();
+  expect(command("pi", "npm")).toBe(
+    "npm install -g --ignore-scripts @earendil-works/pi-coding-agent@latest",
+  );
+  expect(command("pi", "bun")).toBe("bun add -g @earendil-works/pi-coding-agent@latest");
+  expect(command("pi", "homebrew")).toBe("brew upgrade pi-coding-agent");
   expect(command("pi", null)).toBeNull();
   const claude = step("claudeCode", { probe: broken, installMethod: null });
   expect(claude).toMatchObject({ kind: "update", command: "claude update" });
@@ -146,6 +150,12 @@ test("the install method is read from the program's real location", () => {
     installMethodOf(`${home}/.nvm/versions/node/v22.0.0/lib/node_modules/pi/dist/cli.js`, home),
   ).toBe("npm");
   expect(installMethodOf(`${home}/.local/bin/codex`, home)).toBe("standalone");
+  expect(
+    installMethodOf(
+      `${home}/.codex/packages/standalone/releases/0.173.0-aarch64-apple-darwin/bin/codex`,
+      home,
+    ),
+  ).toBe("standalone");
   expect(installMethodOf("/usr/bin/codex", home)).toBeNull();
 }, 5000);
 

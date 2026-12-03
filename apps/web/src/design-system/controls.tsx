@@ -61,11 +61,17 @@ export function Section({
       )}
       {...props}
     >
-      <div className={cn(headerRow, "flex-wrap")}>
-        <span className={cn(headerIcon, "text-foreground/50")} aria-hidden>
+      <div className="flex min-h-8 flex-wrap items-center gap-2 px-2.5 py-1">
+        <span
+          className="grid size-4 flex-none place-items-center text-foreground/45 [&_svg]:size-3.5 [&_svg]:stroke-[1.8]"
+          aria-hidden
+        >
           <Icon />
         </span>
-        <h2 id={heading} className={cn(headerTitle, "min-w-0 flex-[1_1_10em]")}>
+        <h2
+          id={heading}
+          className="min-w-0 flex-[1_1_10em] text-ui-label font-medium text-foreground/80"
+        >
           {title}
         </h2>
         {action === undefined ? null : (

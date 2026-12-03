@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { resolve } from "node:path";
 import type { ExecutorListing } from "@kraka/protocol";
-import { nextStepLine, readinessReport, registerPayload } from "./executor-client";
+import { changePayload, nextStepLine, readinessReport, registerPayload } from "./executor-client";
 
 test("executor add sends the family and the person's choices and leaves the defaults to the environment", () => {
   expect(registerPayload("codex", {})).toEqual({
@@ -29,6 +29,45 @@ test("executor add sends the family and the person's choices and leaves the defa
   expect(() => registerPayload("codex", { ceiling: "all" })).toThrow(
     "Expected --ceiling ask, edits or open",
   );
+}, 10_000);
+
+test("executor add takes a separate account, launch arguments and ACP agents, and executor set changes only what is named", () => {
+  expect(registerPayload("codex", { ownAccount: true, args: ["--profile", "work"] })).toEqual({
+    family: "codex",
+    executable: null,
+    configurationRoot: null,
+    displayName: null,
+    ceiling: null,
+    ownAccount: true,
+    args: ["--profile", "work"],
+  });
+  expect(registerPayload("acp", { agent: "gemini" })).toMatchObject({
+    family: "acp",
+    executable: null,
+    agentId: "gemini",
+  });
+  expect(registerPayload("acp", { executable: "bin/agent", args: ["--acp"] })).toMatchObject({
+    executable: resolve("bin/agent"),
+    args: ["--acp"],
+  });
+  expect(() => registerPayload("codex", { agent: "gemini" })).toThrow("--agent names an ACP agent");
+  expect(() => registerPayload("codex", { ownAccount: true, configRoot: "conf" })).toThrow(
+    "Expected either --config-root or --own-account",
+  );
+  const entry = { instanceId: "codex", configurationVersion: "3" } as unknown as ExecutorListing;
+  expect<unknown>(
+    changePayload(entry, { name: "Work", ceiling: "open", mode: "edits", model: "gpt" }),
+  ).toEqual({
+    instanceId: "codex",
+    expectedVersion: "3",
+    displayName: "Work",
+    ceiling: "open",
+    mode: "edits",
+    defaultModel: { id: "gpt", options: {} },
+  });
+  expect(changePayload(entry, { model: "none" })).toMatchObject({ defaultModel: null });
+  expect(() => changePayload(entry, {})).toThrow("Expected at least one of");
+  expect(() => changePayload(entry, { mode: "all" })).toThrow("Expected --mode ask, edits or open");
 }, 10_000);
 
 test("each next step reads as the command a person runs", () => {

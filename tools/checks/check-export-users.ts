@@ -324,31 +324,7 @@ export type KeptExport = {
   reason: string;
 };
 
-export const keptExports: readonly KeptExport[] = [
-  {
-    entry: "@kraka/adapter-acp",
-    name: "createAcpTransport",
-    reason:
-      "S26 injects the shared ACP transport into the Antigravity adapter: its plan, Depends on, first item (createAcpTransport().open, frames, send, close).",
-  },
-  {
-    entry: "@kraka/adapter-antigravity",
-    name: "AntigravityAdapterFactory",
-    reason:
-      "S26: the type of createAntigravityAdapter, which that slice implements (its plan, Build).",
-  },
-  {
-    entry: "@kraka/adapter-antigravity",
-    name: "AntigravitySessionHandle",
-    reason: "S26: the session handle of the adapter that slice implements (its plan, Build).",
-  },
-  {
-    entry: "@kraka/adapter-antigravity",
-    name: "createAntigravityAdapter",
-    reason:
-      'S26 implements it as the family boundary: its plan, Build, "Types and state machines". Today it is a declaration without a body.',
-  },
-];
+export const keptExports: readonly KeptExport[] = [];
 
 const word = (name: string) => new RegExp(`(?<![\\w$])${name.replace(/\$/g, "\\$")}(?![\\w$])`);
 const isCode = (file: string) => /\.(?:tsx?|m?js)$/.test(file);

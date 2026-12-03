@@ -225,7 +225,13 @@ test("A compiled Codex peer reports account windows without opening a turn and k
           sourceId: "native-root",
         });
         expect(payloads.filter((p) => p.kind === "contextUpdated")).toEqual([
-          { kind: "contextUpdated", attemptId, usedTokens: 1075, windowTokens: 272000 },
+          {
+            kind: "contextUpdated",
+            attemptId,
+            usedTokens: 1075,
+            windowTokens: 272000,
+            autoCompactAt: 257684,
+          },
         ]);
         expect(payloads.at(-1)).toMatchObject({
           kind: "roundEnded",

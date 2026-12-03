@@ -92,7 +92,11 @@ function extras(): readonly ExecutorInstance[] {
       readiness: {
         ...readyReadiness,
         state: "updateNeeded",
-        step: { kind: "update", command: "npm install -g @google/antigravity", version: "1.2.0" },
+        step: {
+          kind: "update",
+          command: "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+          version: "1.5.23",
+        },
         checkedAt: Date.now() - 2 * 3_600_000,
       },
       detail: {
@@ -182,7 +186,11 @@ export function sampleExecutorSetup(
           readiness: {
             ...readyReadiness,
             state: "missing",
-            step: { kind: "install", command: "npm install -g opencode-ai", url: null },
+            step: {
+              kind: "install",
+              command: "curl -fsSL https://opencode.ai/v2/install | bash",
+              url: null,
+            },
           },
         };
       default:

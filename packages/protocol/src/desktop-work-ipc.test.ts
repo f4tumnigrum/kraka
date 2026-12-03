@@ -177,6 +177,7 @@ test("rpc accepts only forwarded request methods with a payload valid for that m
     "host.readLifecycle",
     "host.recentFolders",
     "executor.list",
+    "executor.addable",
   ])
     expect(parseDesktopWorkRequest({ kind: "rpc", method, payload: {} })).toMatchObject({
       kind: "rpc",
@@ -192,6 +193,7 @@ test("rpc accepts only forwarded request methods with a payload valid for that m
     "executor.forget",
     "executor.recheck",
     "executor.setEnabled",
+    "executor.change",
     "device.forget",
   ]) {
     expect(parseDesktopWorkRequest({ kind: "rpc", method, payload: {} })).toBeNull();

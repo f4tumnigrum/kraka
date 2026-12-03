@@ -137,6 +137,7 @@ export interface FamilyProbe
   declaration: CapabilityDeclaration;
   retryAt: number;
   quotaAccount?: string | null;
+  accountName?: string | null;
   bindingContext: string;
   sessionTransition?: {
     account: string;

@@ -15,6 +15,9 @@ import {
   RegistrationInputSchema,
 } from "../executor-instance";
 import {
+  ExecutorAddablePayloadSchema,
+  ExecutorAddableSchema,
+  ExecutorChangePayloadSchema,
   ExecutorForgetPayloadSchema,
   ExecutorForgottenSchema,
   ExecutorRecheckPayloadSchema,
@@ -160,6 +163,18 @@ export const executorMethods = {
     "environment",
     ExecutorSetEnabledPayloadSchema,
   ),
+  changeExecutor: defineRequestMethod(
+    "executor.change",
+    "settings.change",
+    "environment",
+    ExecutorChangePayloadSchema,
+  ),
+  readAddableExecutors: defineRequestMethod(
+    "executor.addable",
+    "thread.view",
+    "environment",
+    ExecutorAddablePayloadSchema,
+  ),
   configureExecutor: defineRequestMethod(
     "executor.configure",
     "settings.change",
@@ -209,6 +224,7 @@ export const executorRequestResults = [
   ExecutorRegisteredSchema,
   ExecutorForgottenSchema,
   RecentFoldersSchema,
+  ExecutorAddableSchema,
   v.strictObject({
     kind: v.literal("executorConfigured"),
     instanceId: ExecutorInstanceIdSchema,

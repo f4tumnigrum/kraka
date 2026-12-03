@@ -57,6 +57,8 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 | `executor.forget` | `settings.change` | environment |
 | `host.recentFolders` | `thread.view` | environment |
 | `executor.setEnabled` | `settings.change` | environment |
+| `executor.change` | `settings.change` | environment |
+| `executor.addable` | `thread.view` | environment |
 | `executor.configure` | `settings.change` | environment |
 | `executor.refresh` | `thread.view` | project |
 | `executor.listNativeSessions` | `thread.view` | project |
@@ -7246,6 +7248,177 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                           },
                           "checking": {
                             "type": "boolean"
+                          },
+                          "settings": {
+                            "type": "object",
+                            "properties": {
+                              "home": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "The configuration root the program runs with: the stored one, or the family default when none is stored. Null for families without one."
+                              },
+                              "launch": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "Launch arguments passed to the program as argv, never through a shell."
+                              },
+                              "endpoint": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "takesEndpoint": {
+                                "type": "boolean",
+                                "description": "Whether the family can run against a server address instead of a program."
+                              },
+                              "variables": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "kind": {
+                                      "enum": [
+                                        "literal",
+                                        "secret"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "kind",
+                                    "value"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "description": "Environment variables handed to the program. A secret's value is never sent: it is always null."
+                              },
+                              "defaultModel": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      "options": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "type": "string"
+                                        },
+                                        "additionalProperties": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "boolean"
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "options"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "hiddenModels": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1
+                                }
+                              },
+                              "signInWays": {
+                                "type": "array",
+                                "items": {
+                                  "enum": [
+                                    "browser",
+                                    "deviceCode"
+                                  ],
+                                  "type": "string"
+                                },
+                                "description": "The interactions executor.startLogin accepts for this instance, whatever the next step is."
+                              },
+                              "advisedVersion": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "The version to update to when an update is recommended but not required, otherwise null."
+                              },
+                              "account": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "The account the latest probe of the current configuration found signed in, when the program names one. Null for a reader who does not own the instance's credential or secret variables."
+                              }
+                            },
+                            "required": [
+                              "home",
+                              "launch",
+                              "endpoint",
+                              "takesEndpoint",
+                              "variables",
+                              "defaultModel",
+                              "hiddenModels",
+                              "signInWays",
+                              "advisedVersion",
+                              "account"
+                            ],
+                            "additionalProperties": false,
+                            "description": "From protocol minor 19. How the instance is configured, for its settings page."
                           }
                         },
                         "required": [
@@ -7997,6 +8170,154 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               ],
               "additionalProperties": false,
               "description": "Folders the executors' own history records as conversation working directories, most recent first. A folder that no longer exists is listed with exists false; temporary directories and the environment's private state are left out. complete is false when the scan stopped at its time or file budget."
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "executorAddable"
+                },
+                "families": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "family": {
+                        "$ref": "#/$defs/AdapterFamily"
+                      },
+                      "label": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "installed": {
+                        "type": "boolean"
+                      },
+                      "instances": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "ownAccount": {
+                        "type": "boolean",
+                        "description": "Whether an instance can get a configuration root, and so an account, of its own."
+                      },
+                      "install": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "command": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "command"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "family",
+                      "label",
+                      "installed",
+                      "instances",
+                      "ownAccount",
+                      "install"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "agents": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "agentId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "description": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "installed": {
+                        "type": "boolean"
+                      },
+                      "instances": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "install": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "command": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "command"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "agentId",
+                      "name",
+                      "description",
+                      "installed",
+                      "instances",
+                      "install"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "families",
+                "agents"
+              ],
+              "additionalProperties": false
             },
             {
               "type": "object",
@@ -10883,6 +11204,45 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               ],
               "additionalProperties": false,
               "description": "From protocol minor 17. thread.start named an instance the owner turned off. Older sessions receive invalidState instead."
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "executorRefused"
+                },
+                "reason": {
+                  "enum": [
+                    "reservedVariable",
+                    "duplicateVariable",
+                    "missingSecret",
+                    "unknownModel",
+                    "noEndpoint",
+                    "programNotFound",
+                    "unknownAgent",
+                    "roundRunning"
+                  ],
+                  "type": "string"
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "reason",
+                "name"
+              ],
+              "additionalProperties": false,
+              "description": "From protocol minor 19. executor.change or executor.register was refused: reservedVariable names a variable the environment sets itself, duplicateVariable a name given twice, missingSecret a new secret without a value, unknownModel a model the catalogue does not list, noEndpoint a server address for a family that takes none, programNotFound a program that does not resolve, unknownAgent an ACP profile that does not exist, roundRunning a change to the running process while a round runs. name is the variable, model or agent concerned."
             }
           ]
         }
@@ -13247,6 +13607,8 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
             "executor.forget",
             "host.recentFolders",
             "executor.setEnabled",
+            "executor.change",
+            "executor.addable",
             "executor.configure",
             "executor.refresh",
             "executor.listNativeSessions",
@@ -46671,6 +47033,12 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "$ref": "#/$defs/executor.setEnabled"
     },
     {
+      "$ref": "#/$defs/executor.change"
+    },
+    {
+      "$ref": "#/$defs/executor.addable"
+    },
+    {
       "$ref": "#/$defs/executor.configure"
     },
     {
@@ -62085,6 +62453,115 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## executor.addable
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "executor.addable"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false,
+      "description": "From protocol minor 19. What can be added: every executor family this environment supports and every ACP agent profile it knows. Needs thread.view on the environment or on at least one project."
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
 ## executor.cancelLogin
 
 ```json
@@ -62179,6 +62656,295 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
         "flowId"
       ],
       "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires settings.change on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## executor.change
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "executor.change"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "$ref": "#/$defs/ExecutorInstanceId"
+        },
+        "expectedVersion": {
+          "$ref": "#/$defs/ObjectVersion"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "executable": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "pattern": "^(?:\\/|[A-Za-z]:[\\\\/]|\\\\\\\\[^\\\\]+\\\\[^\\\\]+)"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "configurationRoot": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "pattern": "^(?:\\/|[A-Za-z]:[\\\\/]|\\\\\\\\[^\\\\]+\\\\[^\\\\]+)"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "maxItems": 64
+        },
+        "endpoint": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 2048,
+              "format": "uri",
+              "pattern": "^(?:https?|wss?):\\/\\/"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "variables": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "literal"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256,
+                    "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                  },
+                  "value": {
+                    "type": "string",
+                    "maxLength": 65536
+                  }
+                },
+                "required": [
+                  "kind",
+                  "name",
+                  "value"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "secret"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256,
+                    "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                  },
+                  "value": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 65536,
+                        "minLength": 1
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "name",
+                  "value"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "maxItems": 64
+        },
+        "defaultModel": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "options": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "options"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ceiling": {
+          "$ref": "#/$defs/PermissionMode"
+        },
+        "mode": {
+          "$ref": "#/$defs/PermissionMode"
+        },
+        "hiddenModels": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "maxItems": 512
+        }
+      },
+      "required": [
+        "instanceId",
+        "expectedVersion"
+      ],
+      "additionalProperties": false,
+      "description": "From protocol minor 19. Changes only the fields present and answers executorConfigured with the new configuration version. executable null finds the program again; configurationRoot null returns to the family default; endpoint only for families that take one. variables replaces the whole list: a secret with a value stores it, a secret without one keeps the stored value. The starting mode is clamped to the ceiling. A change to the program, its configuration root, arguments, server address or variables is refused with executorRefused roundRunning while the instance runs a round, and starts a fresh check. Needs settings.change on the environment; expectedVersion is the listing's configurationVersion and a stale one is refused with idConflict."
     },
     "signature": {
       "$ref": "#/$defs/P256Signature"
@@ -62513,6 +63279,14 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                   "type": "null"
                 }
               ]
+            },
+            "hiddenModels": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "From protocol minor 19. Model ids the person hid from model choices."
             },
             "permission": {
               "$ref": "#/$defs/InstancePermission"
@@ -63822,6 +64596,24 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "type": "null"
             }
           ]
+        },
+        "ownAccount": {
+          "type": "boolean",
+          "description": "From protocol minor 19. true gives the instance a fresh configuration root the environment allocates in its own state directory, so it signs in to an account of its own. Not combined with configurationRoot."
+        },
+        "agentId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "From protocol minor 19. For family acp: the agent profile whose launch command is resolved on this host. Not combined with executable or args."
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "maxItems": 64,
+          "description": "From protocol minor 19. Launch arguments, passed as argv and never through a shell. For family acp with an explicit executable."
         }
       },
       "required": [

@@ -12,6 +12,7 @@ import {
   readyReadiness,
 } from "@kraka/interface-core";
 import {
+  EXECUTOR_EDIT_MINOR,
   EXECUTOR_ENABLE_MINOR,
   type ExecutorCapabilities,
   type ExecutorRefreshed,
@@ -39,11 +40,12 @@ const familyNames: Readonly<Record<AdapterFamily, string>> = {
 
 type Models = NonNullable<ExecutorRefreshed["models"]>["models"];
 
-function modelsOf(models: Models): readonly ExecutorModel[] {
+function modelsOf(models: Models, chosen: string | null): readonly ExecutorModel[] {
+  const known = chosen !== null && models.some((model) => model.id === chosen);
   return models.map((model) => ({
     id: model.id,
     name: model.displayName,
-    isDefault: model.isDefault,
+    isDefault: known ? model.id === chosen : model.isDefault,
     contextWindowTokens: model.contextWindowTokens ?? null,
     options: Object.entries(model.options).map(([key, option]) => ({
       key,
@@ -158,28 +160,50 @@ export function readinessOf(
     : setupReadiness(listing.setup, checkedAt);
 }
 
+export type Rights = { readonly manage: boolean; readonly toggle: boolean; readonly edit: boolean };
+
+const noRights: Rights = { manage: false, toggle: false, edit: false };
+
 function detailOf(
   listing: Listing,
   refreshed: ExecutorRefreshed | null,
-  manage: boolean,
-  toggle: boolean,
+  rights: Rights,
 ): ExecutorDetail {
   const setup = listing.setup;
+  const settings = setup?.settings;
   return {
     ...plainDetail,
     source: setup?.origin === "configured" ? "added" : "found",
     program: setup?.executable ?? null,
     version: setup?.programVersion ?? refreshed?.binaryVersion ?? null,
-    canForget: manage && setup !== undefined,
-    canDisable: manage && toggle,
+    canForget: rights.manage && setup !== undefined,
+    canDisable: rights.manage && rights.toggle,
+    ...(settings === undefined
+      ? {}
+      : {
+          canEdit: rights.manage && rights.edit,
+          account: settings.account,
+          home: settings.home,
+          launch: settings.launch,
+          endpoint: settings.endpoint,
+          takesEndpoint: settings.takesEndpoint,
+          variables: settings.variables.map((variable) => ({
+            name: variable.name,
+            value: variable.kind === "secret" ? null : variable.value,
+            secret: variable.kind === "secret",
+          })),
+          defaultModel: settings.defaultModel,
+          hiddenModels: settings.hiddenModels,
+          signInWays: settings.signInWays,
+          advisedVersion: settings.advisedVersion,
+        }),
   };
 }
 
-function executorOf(
+export function listedExecutor(
   listing: Listing,
   refreshed: ExecutorRefreshed | null,
-  manage = false,
-  toggle = false,
+  rights: Rights = noRights,
 ): ExecutorInstance {
   const permission =
     refreshed?.snapshot?.permission ?? listing.snapshot?.permission ?? listing.permission;
@@ -198,7 +222,9 @@ function executorOf(
       "unknown",
     ceiling: permission.ceiling,
     mode: permission.selected,
-    models: refreshed?.models ? modelsOf(refreshed.models.models) : [],
+    models: refreshed?.models
+      ? modelsOf(refreshed.models.models, listing.setup?.settings?.defaultModel?.id ?? null)
+      : [],
     capabilities:
       matrix === null
         ? []
@@ -206,7 +232,7 @@ function executorOf(
             support.kind === "unsupported" ? [] : [id],
           ),
     readiness: readinessOf(listing, refreshed),
-    detail: detailOf(listing, refreshed, manage, toggle),
+    detail: detailOf(listing, refreshed, rights),
   };
 }
 
@@ -272,16 +298,16 @@ export function catalogFeed(link: EnvironmentLink): CatalogFeed {
 
   const publish = (): void => {
     const session = sendableOf(link);
-    const toggle = session !== null && minorOf(session) >= EXECUTOR_ENABLE_MINOR;
+    const minor = session === null ? 0 : minorOf(session);
+    const rights: Rights = {
+      manage: link.state.get().permissions.includes("settings.change"),
+      toggle: minor >= EXECUTOR_ENABLE_MINOR,
+      edit: minor >= EXECUTOR_EDIT_MINOR,
+    };
     catalog.set({
       projects: projects.map(projectOf),
       executors: configured.map((held) =>
-        executorOf(
-          held,
-          refreshed.get(held.instanceId) ?? null,
-          link.state.get().permissions.includes("settings.change"),
-          toggle,
-        ),
+        listedExecutor(held, refreshed.get(held.instanceId) ?? null, rights),
       ),
     });
   };

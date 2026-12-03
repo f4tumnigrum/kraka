@@ -18,20 +18,62 @@ export type ExecutorAddOptions = {
   configRoot?: string | undefined;
   project?: string | undefined;
   ceiling?: string | undefined;
+  ownAccount?: boolean | undefined;
+  args?: readonly string[] | undefined;
+  agent?: string | undefined;
 };
+
+export type ExecutorSetOptions = {
+  name?: string | undefined;
+  ceiling?: string | undefined;
+  mode?: string | undefined;
+  model?: string | undefined;
+};
+
+function mode(flag: string, value: string | undefined) {
+  const parsed = v.safeParse(v.nullable(PermissionModeSchema), value ?? null);
+  if (!parsed.success) throw Error(`Expected --${flag} ask, edits or open`);
+  return parsed.output;
+}
 
 export function registerPayload(familyName: string, options: ExecutorAddOptions) {
   const family = v.safeParse(AdapterFamilySchema, familyName);
   if (!family.success) throw Error(`Unknown executor family ${familyName}`);
-  const ceiling = v.safeParse(v.nullable(PermissionModeSchema), options.ceiling ?? null);
-  if (!ceiling.success) throw Error("Expected --ceiling ask, edits or open");
+  const ceiling = mode("ceiling", options.ceiling);
+  if (options.ownAccount && options.configRoot !== undefined)
+    throw Error("Expected either --config-root or --own-account");
+  if (options.agent !== undefined && family.output !== "acp")
+    throw Error("--agent names an ACP agent: kraka executor add acp --agent ID");
+  if (options.agent !== undefined && (options.executable !== undefined || options.args?.length))
+    throw Error("Expected either --agent or --executable with --arg");
   return {
     family: family.output,
     executable: options.executable === undefined ? null : resolve(options.executable),
     configurationRoot: options.configRoot === undefined ? null : resolve(options.configRoot),
     displayName: options.name ?? null,
-    ceiling: ceiling.output,
+    ceiling,
+    ...(options.ownAccount ? { ownAccount: true } : {}),
+    ...(options.agent === undefined ? {} : { agentId: options.agent }),
+    ...(options.args?.length ? { args: [...options.args] } : {}),
   };
+}
+
+export function changePayload(entry: ExecutorListing, options: ExecutorSetOptions) {
+  const ceiling = mode("ceiling", options.ceiling);
+  const selected = mode("mode", options.mode);
+  const payload = {
+    instanceId: entry.instanceId,
+    expectedVersion: entry.configurationVersion,
+    ...(options.name === undefined ? {} : { displayName: options.name }),
+    ...(ceiling === null ? {} : { ceiling }),
+    ...(selected === null ? {} : { mode: selected }),
+    ...(options.model === undefined
+      ? {}
+      : { defaultModel: options.model === "none" ? null : { id: options.model, options: {} } }),
+  };
+  if (Object.keys(payload).length === 2)
+    throw Error("Expected at least one of --name, --ceiling, --mode or --model");
+  return payload;
 }
 
 function failure(receipt: CommandReceipt) {
@@ -40,7 +82,9 @@ function failure(receipt: CommandReceipt) {
     const f = receipt.failure;
     return f.kind === "missingPermission"
       ? `refused: this CLI device lacks ${f.permission} on the ${f.target.kind}; only the environment owner may manage executors`
-      : `refused: ${f.kind}`;
+      : f.kind === "executorRefused"
+        ? `refused: ${f.reason}${f.name ? ` (${f.name})` : ""}`
+        : `refused: ${f.kind}`;
   }
   return "the environment failed to handle the request";
 }
@@ -140,14 +184,15 @@ export function executorRequests(
 }
 
 export async function executorCommand(
-  action: "list" | "add" | "recheck" | "forget",
+  action: "list" | "add" | "recheck" | "forget" | "set",
   environment: EnvironmentId,
   endpoint: string,
-  options: ExecutorAddOptions & {
-    family?: string | undefined;
-    instance?: string | undefined;
-    json?: boolean | undefined;
-  },
+  options: ExecutorAddOptions &
+    ExecutorSetOptions & {
+      family?: string | undefined;
+      instance?: string | undefined;
+      json?: boolean | undefined;
+    },
   print: (line: string) => void = (line) => process.stdout.write(`${line}\n`),
   stateDirectory?: string,
   pause: (ms: number) => Promise<void> = (ms) => Bun.sleep(ms),
@@ -169,6 +214,17 @@ export async function executorCommand(
         if (options.json) print(JSON.stringify(executors));
         else if (!executors.length) print("no executor instances; add one with kraka executor add");
         else for (const entry of executors) print(listingLine(entry));
+        return;
+      }
+      if (action === "set") {
+        const entry = executors.find((e) => e.instanceId === options.instance);
+        if (!entry) throw Error(`No executor instance ${options.instance ?? ""}`);
+        const changed = await request("executor.change", changePayload(entry, options));
+        const refused = failure(changed);
+        if (refused) throw Error(`executor.change ${refused}`);
+        const updated = (await list()).find((e) => e.instanceId === entry.instanceId);
+        if (options.json) print(JSON.stringify(updated ?? null));
+        else if (updated) print(listingLine(updated));
         return;
       }
       if (action === "forget") {

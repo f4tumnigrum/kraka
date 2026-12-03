@@ -16,6 +16,7 @@ import {
   DEVICE_ADMIN_MINOR,
   DEVICE_FORGET_MINOR,
   QUEUE_SEND_NOW_MINOR,
+  EXECUTOR_EDIT_MINOR,
   EXECUTOR_ENABLE_MINOR,
   DeviceLabelSchema,
   LifecycleSettingsSchema,
@@ -547,12 +548,13 @@ const failure = (receipt: ControlMessage | null) =>
   receipt?.kind === "rejected" ? receipt.failure.kind : receipt?.kind;
 
 test(
-  "the hello lists fourteen features in a fixed order at minor 18",
+  "the hello lists fourteen features in a fixed order at minor 19",
   () =>
     withFixture(async (f) => {
       const phone = await f.connect("device", 3, every);
       expect(phone.hello.features).toEqual([...every]);
-      expect(phone.hello.protocolVersion).toEqual({ major: 1, minor: QUEUE_SEND_NOW_MINOR });
+      expect(phone.hello.protocolVersion).toEqual({ major: 1, minor: EXECUTOR_EDIT_MINOR });
+      expect(QUEUE_SEND_NOW_MINOR).toBe(EXECUTOR_EDIT_MINOR - 1);
       expect(EXECUTOR_ENABLE_MINOR).toBe(DEVICE_FORGET_MINOR);
     }),
   limit,
@@ -3359,6 +3361,103 @@ test(
           }),
         ),
       ).toBe("unsupported");
+    }),
+  limit,
+);
+
+test(
+  "from minor 19 the listing carries each instance's settings without secret values, older sessions see none of it, and only the owner changes an executor",
+  () =>
+    withFixture(async (f) => {
+      const secret = "sk-connection-fixture-41d7-never-sent";
+      const owner = await f.connect("device", EXECUTOR_EDIT_MINOR, every);
+      expect(await owner.ask("executor.configure", codexRegistration(false))).toMatchObject({
+        kind: "accepted",
+      });
+      const change = {
+        instanceId: "codex-main",
+        expectedVersion: "1",
+        displayName: "Work Codex",
+        variables: [
+          { kind: "literal", name: "OPENAI_BASE_URL", value: "https://gateway.example/v1" },
+          { kind: "secret", name: "OPENAI_API_KEY", value: secret },
+        ],
+        ceiling: "open",
+        mode: "open",
+      };
+      expect(await owner.ask("executor.change", change)).toMatchObject({
+        kind: "accepted",
+        result: { kind: "executorConfigured", instanceId: "codex-main", version: "2" },
+      });
+      expect(failure(await owner.ask("executor.change", { ...change, displayName: "Again" }))).toBe(
+        "idConflict",
+      );
+      const listing = async (client: Phone) => {
+        const receipt = await client.ask("executor.list", {});
+        if (receipt?.kind !== "accepted" || receipt.result.kind !== "executorList")
+          throw Error(`Missing list: ${failure(receipt)}`);
+        return receipt.result.executors;
+      };
+      const [mine] = await listing(owner);
+      expect(mine).toMatchObject({
+        displayName: "Work Codex",
+        permission: { ceiling: "open", selected: "open" },
+        setup: {
+          settings: {
+            variables: [
+              { name: "OPENAI_BASE_URL", kind: "literal", value: "https://gateway.example/v1" },
+              { name: "OPENAI_API_KEY", kind: "secret", value: null },
+            ],
+            launch: [],
+            takesEndpoint: false,
+          },
+        },
+      });
+      const older = await f.connect("device", EXECUTOR_EDIT_MINOR - 1, every);
+      const [earlier] = await listing(older);
+      expect(earlier?.setup).toBeDefined();
+      expect(earlier?.setup && "settings" in earlier.setup).toBe(false);
+      expect(failure(await older.ask("executor.addable", {}))).toBe("unsupported");
+      expect(failure(await older.ask("executor.change", { ...change, expectedVersion: "2" }))).toBe(
+        "unsupported",
+      );
+      expect(
+        failure(
+          await older.ask("executor.register", {
+            family: "codex",
+            executable: null,
+            configurationRoot: null,
+            displayName: null,
+            ceiling: null,
+            ownAccount: true,
+          }),
+        ),
+      ).toBe("unsupported");
+      const browser = f.pair("browser");
+      const paired = await f.connect("device", EXECUTOR_EDIT_MINOR, every, {}, browser);
+      expect(
+        failure(await paired.ask("executor.change", { ...change, expectedVersion: "2" })),
+      ).toBe("missingPermission");
+      expect(
+        failure(
+          await paired.ask("executor.register", {
+            family: "acp",
+            executable: null,
+            configurationRoot: null,
+            displayName: null,
+            ceiling: null,
+            agentId: "gemini",
+          }),
+        ),
+      ).toBe("missingPermission");
+      const addable = await paired.ask("executor.addable", {});
+      expect(addable).toMatchObject({ kind: "accepted", result: { kind: "executorAddable" } });
+      if (addable?.kind === "accepted" && addable.result.kind === "executorAddable")
+        expect(addable.result.agents.some((agent) => agent.agentId === "gemini")).toBe(true);
+      const [theirs] = await listing(paired);
+      expect(theirs?.setup?.settings).toMatchObject({ account: null });
+      for (const client of [owner, older, paired])
+        expect(JSON.stringify(client.received)).not.toContain(secret);
     }),
   limit,
 );

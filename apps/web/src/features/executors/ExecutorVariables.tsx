@@ -1,6 +1,6 @@
 import { type ExecutorVariable, variableNameValid } from "@kraka/interface-core";
 import { Lock, LockOpen, Variable, X } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "../../components/ui/button";
 import { cn } from "../../lib/utils";
 import { useText } from "../../shared/i18n/text";
@@ -47,17 +47,28 @@ export function ExecutorVariables({
     })),
   );
   const [next, setNext] = useState(variables.length);
+  const sent = useRef(
+    JSON.stringify(
+      variables.map((variable) => ({
+        name: variable.name,
+        value: variable.value,
+        secret: variable.secret,
+      })),
+    ),
+  );
   if (!allowed && variables.length === 0) return null;
   const send = (list: readonly Draft[]): void => {
     const kept = list.filter(ready);
     if (new Set(kept.map((draft) => draft.name)).size !== kept.length) return;
-    void onCommit(
-      kept.map((draft) => ({
-        name: draft.name,
-        value: draft.secret && draft.value === "" ? null : draft.value,
-        secret: draft.secret,
-      })),
-    );
+    const next = kept.map((draft) => ({
+      name: draft.name,
+      value: draft.secret && draft.value === "" ? null : draft.value,
+      secret: draft.secret,
+    }));
+    const signature = JSON.stringify(next);
+    if (signature === sent.current) return;
+    sent.current = signature;
+    void onCommit(next);
   };
   const patch = (key: number, change: Partial<Draft>, commit = false): void => {
     const list = drafts.map((draft) => (draft.key === key ? { ...draft, ...change } : draft));

@@ -43,6 +43,7 @@ const commands: [string, (args: string[]) => Promise<unknown>][] = [
   ["executor list", executor("list")],
   ["executor recheck", executor("recheck")],
   ["executor forget", executor("forget")],
+  ["executor set", executor("set")],
   ["identity", identity],
   ["instance", instance],
   ["open", openDirectoryCli],

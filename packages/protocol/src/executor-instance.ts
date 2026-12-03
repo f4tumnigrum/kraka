@@ -45,6 +45,12 @@ export const RegistrationInputSchema = v.strictObject({
   }),
   credential: v.nullable(CredentialBindingSchema),
   model: v.nullable(ChildModelSchema),
+  hiddenModels: v.optional(
+    v.pipe(
+      v.array(text),
+      v.description("From protocol minor 19. Model ids the person hid from model choices."),
+    ),
+  ),
   permission: InstancePermissionSchema,
 });
 export const StoredRegistrationSchema = v.strictObject({

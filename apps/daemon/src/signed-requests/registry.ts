@@ -44,6 +44,9 @@ import { answerTraits, secretOffer, secretTraits, todo } from "./todos";
 import { attachment, attachmentOffer, namesAttachment, uploadTraits } from "./attachments";
 import { executor, executorList, executorLogin, loginTraits, startTraits } from "./executor";
 import {
+  executorAddable,
+  executorChange,
+  executorEditOffer,
   executorEnable,
   executorEnableOffer,
   executorRecheck,
@@ -119,6 +122,7 @@ export const offers: readonly Offer[] = [
   deviceForgetOffer,
   executorEnableOffer,
   queueSendNowOffer,
+  executorEditOffer,
 ];
 
 export const advertisedMinor = Math.max(0, ...offers.map((offer) => offer.minor));
@@ -196,7 +200,9 @@ const routes = new Map<Request["method"], Route>([
   route("checkpoint.rollback", rollback, plain),
   route("checkpoint.rollbackDialogue", rollback, plain),
   shared("environment.upgrade", upgrade, upgradeTraits),
+  route("executor.addable", executorAddable, setupTraits),
   route("executor.cancelLogin", executorLogin, loginTraits),
+  route("executor.change", executorChange, setupTraits),
   route("executor.forget", executorSetup, setupTraits),
   route("executor.recheck", executorRecheck, setupTraits),
   route("executor.register", executorSetup, setupTraits),

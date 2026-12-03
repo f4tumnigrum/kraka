@@ -1416,10 +1416,10 @@ function roundOf(made: DispatchSite) {
 
 describe("each difference between the registered families", () => {
   const families = Object.entries(registered);
-  const declared = ["acp", "opencode"];
+  const declared = ["acp", "antigravity", "opencode"];
 
   test(
-    "F1 the session's policy is on the round before its input is delivered, for ACP and OpenCode only",
+    "F1 the session's policy is on the round before its input is delivered, for ACP, Antigravity and OpenCode only",
     async () => {
       for (const [name, base] of families) {
         let atDelivery: unknown = "not delivered";
@@ -1450,7 +1450,7 @@ describe("each difference between the registered families", () => {
   );
 
   test(
-    "F2 a part of the assistant's text that is not final is stored for ACP and OpenCode only",
+    "F2 a part of the assistant's text that is not final is stored for ACP, Antigravity and OpenCode only",
     async () => {
       for (const [name, base] of families) {
         const run = await play({
@@ -1480,7 +1480,7 @@ describe("each difference between the registered families", () => {
   );
 
   test(
-    "F3 a failure's own message is kept and shown for ACP only",
+    "F3 a failure's own message is kept and shown for ACP and Antigravity only",
     async () => {
       const failing =
         (failure: Extract<RoundEnd, { reason: "failed" }>["failure"]) => (c: ScriptContext) => [
@@ -1488,7 +1488,7 @@ describe("each difference between the registered families", () => {
           ended(c, { reason: "failed", nativeReason: "native", failure }),
         ];
       for (const [name, base] of families) {
-        const kept = base.family === "acp";
+        const kept = base.family === "acp" || base.family === "antigravity";
         const worded = await play({
           base,
           events: failing({ kind: "operationRejected", message: "the failure's message" }),
