@@ -25,8 +25,10 @@ import {
 } from "@kraka/interface-core";
 import type {
   CheckpointCapture,
+  ChildOverview,
   ChildStatusSchema,
   ContextOperation,
+  DescendantRequest,
   DiffResult,
   Message,
   Round,
@@ -39,6 +41,7 @@ import type {
   ThreadContext,
   TodoRequest,
   UsageBucket,
+  RoundUsage as UsageTotal,
 } from "@kraka/protocol";
 import type { InferOutput } from "valibot";
 
@@ -52,7 +55,7 @@ export interface AttachmentFacts {
 }
 
 export interface ChildFacts {
-  readonly status: ChildStatus;
+  readonly status: Pick<ChildStatus, "taskId" | "threadId" | "state">;
   readonly title: string;
   readonly roundId: string | null;
   readonly startedAt: number | null;
@@ -101,6 +104,7 @@ export interface ThreadObjects {
   readonly descendants: readonly DescendantFacts[];
   readonly review: string | null;
   readonly usage: readonly UsageBucket[];
+  readonly totals?: readonly UsageTotal[];
   readonly limits: ReadonlyMap<string, number | null>;
   readonly replies: ReadonlyMap<string, TodoReplyContent>;
   readonly attachments: ReadonlyMap<string, AttachmentFacts>;
@@ -355,12 +359,7 @@ export function projectThread(objects: ThreadObjects, before: ThreadSnapshot): T
   for (const capture of objects.captures) {
     captures.set(capture.attemptId, capture);
   }
-  const usage = new Map<string, UsageBucket>();
-  for (const bucket of objects.usage) {
-    if (bucket.scope.kind === "round") {
-      usage.set(bucket.scope.roundId, bucket);
-    }
-  }
+  const usage = usageOf(objects.usage, objects.totals ?? []);
 
   const rounds: ThreadRound[] = objects.rounds.map((round) => {
     const attempt = round.attempt;
@@ -369,7 +368,6 @@ export function projectThread(objects: ThreadObjects, before: ThreadSnapshot): T
     const capture = captures.get(attempt.attemptId);
     const summary =
       capture?.result.kind === "ready" ? capture.result.comparison?.summary : undefined;
-    const bucket = usage.get(round.id);
     const limited = objects.limits.has(round.id);
     const stopping = objects.stopping.has(attempt.attemptId) && times.state === "working";
     return {
@@ -399,7 +397,7 @@ export function projectThread(objects: ThreadObjects, before: ThreadSnapshot): T
               removed: summary.deletions ?? null,
             }
           : null,
-      usage: bucket === undefined ? null : { model: bucket.model, tokens: bucket.counters.total },
+      usage: usage.get(round.id) ?? null,
     };
   });
   const placed = new Map(rounds.map((round) => [round.id, round]));
@@ -717,4 +715,102 @@ function factsOf(facts: ToolActivityHistoryItem["facts"]): ToolFacts | null {
     default:
       return facts;
   }
+}
+
+type Counters = UsageBucket["counters"];
+
+type RoundUsage = NonNullable<ThreadRound["usage"]>;
+
+function recordTokens(counters: Counters): number | null {
+  if (counters.total !== null) {
+    return counters.total;
+  }
+  const priced = [counters.uncachedInput, counters.cacheRead, counters.cacheWrite, counters.output];
+  return priced.some((value) => value !== null)
+    ? priced.reduce<number>((sum, value) => sum + (value ?? 0), 0)
+    : null;
+}
+
+interface Tally {
+  tokens: number | null;
+  model: string;
+  at: number;
+}
+
+function tally(into: Map<string, Tally>, roundId: string, bucket: UsageBucket): void {
+  const tokens = recordTokens(bucket.counters);
+  const prior = into.get(roundId);
+  if (prior === undefined) {
+    into.set(roundId, { tokens, model: bucket.model, at: bucket.observedAt });
+    return;
+  }
+  prior.tokens = tokens === null ? prior.tokens : (prior.tokens ?? 0) + tokens;
+  if (bucket.observedAt >= prior.at) {
+    prior.model = bucket.model;
+    prior.at = bucket.observedAt;
+  }
+}
+
+export function usageOf(
+  buckets: readonly UsageBucket[],
+  totals: readonly UsageTotal[],
+): ReadonlyMap<string, RoundUsage> {
+  const rounds = new Map<string, Tally>();
+  const steps = new Map<string, Tally>();
+  for (const bucket of buckets) {
+    if (bucket.scope.kind === "round") {
+      tally(rounds, bucket.scope.roundId, bucket);
+    } else if (bucket.scope.kind === "step") {
+      tally(steps, bucket.scope.roundId, bucket);
+    }
+  }
+  const usage = new Map<string, RoundUsage>();
+  for (const [roundId, sum] of [...steps, ...rounds]) {
+    usage.set(roundId, { model: sum.model, tokens: sum.tokens });
+  }
+  for (const total of totals) {
+    const model = (rounds.get(total.roundId) ?? steps.get(total.roundId))?.model ?? null;
+    usage.set(total.roundId, { model, tokens: total.counters.total });
+  }
+  return usage;
+}
+
+export function childFactsOf(overview: ChildOverview): ChildFacts {
+  return {
+    status: { taskId: overview.taskId, threadId: overview.childThreadId, state: overview.state },
+    title: overview.title,
+    roundId: overview.parentRoundId,
+    startedAt: overview.startedAt,
+    endedAt: overview.endedAt,
+    instruction: overview.instruction,
+    activity: overview.activity.kind,
+    executor:
+      overview.instanceId === null
+        ? null
+        : { instanceId: overview.instanceId, model: overview.model?.id ?? null },
+    mode: overview.effectiveMode,
+    isolated: overview.checkout === "isolated",
+  };
+}
+
+export function descendantFactsOf(entries: readonly DescendantRequest[]): DescendantFacts[] {
+  const groups = new Map<string, { facts: DescendantFacts; requests: TodoRequest[] }>();
+  for (const entry of entries) {
+    if (entry.request.state.kind !== "open") {
+      continue;
+    }
+    const key = JSON.stringify([entry.threadId, entry.childTaskId]);
+    const group = groups.get(key) ?? {
+      facts: {
+        threadId: entry.threadId,
+        childTaskId: entry.childTaskId,
+        title: entry.title,
+        requests: [],
+      },
+      requests: [],
+    };
+    group.requests.push(entry.request);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((group) => ({ ...group.facts, requests: group.requests }));
 }

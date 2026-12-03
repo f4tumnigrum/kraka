@@ -40,10 +40,10 @@ export function AskStrip({
   );
   return (
     <>
-      <header className="flex min-w-0 items-center gap-2 pr-1 pl-3 @max-[26rem]/drawer:flex-wrap @max-[26rem]/drawer:pb-1">
+      <header className="flex min-w-0 items-center gap-2 pr-1 pl-3 @max-[16rem]/drawer:flex-wrap @max-[16rem]/drawer:pb-1">
         <div
           data-slot="ask-lead"
-          className="flex h-8 min-w-0 flex-1 items-center gap-2 @max-[26rem]/drawer:basis-full @max-[26rem]/drawer:pr-2"
+          className="flex h-8 min-w-0 flex-1 items-center gap-2 @max-[16rem]/drawer:basis-full @max-[16rem]/drawer:pr-2"
         >
           <Icon aria-hidden className="size-3.5 shrink-0 stroke-[1.9] text-(--highlight)" />
           <span className="sr-only">{frame.label}</span>
@@ -78,7 +78,7 @@ export function AskStrip({
         <div
           key={frame.pageKey}
           data-slot="ask-actions"
-          className="flex shrink-0 items-center gap-0.5 @max-[26rem]/drawer:ml-auto"
+          className="flex shrink-0 items-center gap-0.5 @max-[16rem]/drawer:ml-auto"
         >
           {actions}
         </div>

@@ -1,17 +1,32 @@
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
+import type { InstancePublication } from "@kraka/environment";
 import { openAccessHost } from "./access";
 import { listenIdentity } from "./identity";
 import { identityRequests } from "./identity-source";
 import { startWriter } from "../host/writer-host";
 import { browserAssets, preflight, type BrowserListenerOptions } from "./browser-listener";
+import { discoverInterface } from "./static-interface";
 import { PrivatePreviewRoutes } from "../preview/private-preview-routes";
 
-export async function listenBrowserDaemon(stateDir: string, options: BrowserListenerOptions) {
+export interface BrowserDaemonParts {
+  replay?: Parameters<typeof startWriter>[1];
+  access?: Awaited<ReturnType<typeof openAccessHost>>;
+}
+
+export async function listenBrowserDaemon(
+  stateDir: string,
+  options: BrowserListenerOptions,
+  parts: BrowserDaemonParts = {},
+) {
   const binding = await preflight(options);
   const asset = await browserAssets();
+  const site = await discoverInterface(options.interfaceDirectory);
 
-  const host = await openAccessHost(stateDir);
+  const host = parts.access ?? (await openAccessHost(stateDir));
+  const release = () => {
+    if (!parts.access) host.close();
+  };
   let closeWriter: (() => Promise<void>) | undefined;
   try {
     const port = host.port;
@@ -22,8 +37,9 @@ export async function listenBrowserDaemon(stateDir: string, options: BrowserList
         return false;
       },
     );
+    let instance: InstancePublication | null = null;
     if (hasOwner) {
-      const writer = await startWriter(stateDir, null, {
+      const writer = await startWriter(stateDir, parts.replay ?? null, {
         options: {
           accessHost: host,
           ...(binding.tls
@@ -39,6 +55,7 @@ export async function listenBrowserDaemon(stateDir: string, options: BrowserList
       });
       if (writer.kind !== "ready") throw Error("Durable writer already owned or unavailable");
       closeWriter = writer.close;
+      instance = writer.instance;
       port.openThread = (nonce) => writer.openThread(nonce, true);
       port.request = identityRequests({
         services: writer.services,
@@ -46,9 +63,14 @@ export async function listenBrowserDaemon(stateDir: string, options: BrowserList
         access: port.request,
       });
     }
-    const listener = listenIdentity(port, binding.port, [], undefined, { binding, asset });
+    const listener = listenIdentity(port, binding.port, [], undefined, {
+      binding,
+      asset,
+      interface: site,
+    });
     return {
       ready: listener.ready,
+      instance,
       async shutdown() {
         try {
           await listener.close();
@@ -56,7 +78,7 @@ export async function listenBrowserDaemon(stateDir: string, options: BrowserList
           try {
             await closeWriter?.();
           } finally {
-            host.close();
+            release();
           }
         }
       },
@@ -65,7 +87,7 @@ export async function listenBrowserDaemon(stateDir: string, options: BrowserList
     try {
       await closeWriter?.();
     } finally {
-      host.close();
+      release();
     }
     throw e;
   }

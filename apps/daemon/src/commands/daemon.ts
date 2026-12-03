@@ -11,6 +11,7 @@ export async function run(args: string[]) {
       "tls-cert": { type: "string" },
       "tls-key": { type: "string" },
       "public-origin": { type: "string" },
+      interface: { type: "string" },
     },
   });
   if (!values["state-dir"] || !values.listen || !values.port || !/^\d+$/.test(values.port))
@@ -22,6 +23,7 @@ export async function run(args: string[]) {
     ...(values["tls-cert"] !== undefined ? { certificate: values["tls-cert"] } : {}),
     ...(values["tls-key"] !== undefined ? { privateKey: values["tls-key"] } : {}),
     ...(values["public-origin"] !== undefined ? { publicOrigin: values["public-origin"] } : {}),
+    ...(values.interface !== undefined ? { interfaceDirectory: values.interface } : {}),
   });
   process.once("SIGTERM", listener.shutdown);
   process.once("SIGINT", listener.shutdown);

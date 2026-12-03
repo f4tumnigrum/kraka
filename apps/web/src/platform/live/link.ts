@@ -12,8 +12,10 @@ import type {
   ControlMessage,
   EarlierSettledPage,
   EnvironmentId,
+  EnvironmentIdentity,
   GitStatus,
   InputContent,
+  PairingInviteId,
   PairingPending,
   PermissionItem,
   ProjectId,
@@ -101,8 +103,31 @@ export interface AttachmentUpload {
   readonly bytes: Uint8Array;
 }
 
+export interface PairingInvite {
+  readonly identity: EnvironmentIdentity;
+  readonly projectId: ProjectId;
+  readonly inviteId: PairingInviteId;
+}
+
+export type PairingStep =
+  | { readonly stage: "identify"; readonly invite: PairingInvite | null }
+  | { readonly stage: "request"; readonly invite: PairingInvite | null }
+  | {
+      readonly stage: "approve";
+      readonly waiting: boolean;
+      readonly pending: PairingPending | null;
+    };
+
+export interface LinkPairing {
+  readonly step: Readable<PairingStep | null>;
+  readonly offer: (link: string) => boolean;
+  readonly proceed: () => Promise<void>;
+  readonly cancel: () => void;
+}
+
 export interface EnvironmentLink {
   readonly state: Readable<LinkState>;
+  readonly pairing: LinkPairing;
   readonly rpc: <M extends LinkMethod>(
     method: M,
     payload: LinkPayload<M>,

@@ -130,8 +130,27 @@ export interface ThreadSession {
   readonly markReviewed: () => Promise<void>;
 }
 
+export interface PairingView {
+  readonly stage: NonNullable<Connection["pairing"]>["stage"] | null;
+  readonly environmentId: string | null;
+  readonly publicKey: string | null;
+  readonly invited: boolean;
+  readonly code: string | null;
+  readonly waiting: boolean;
+  readonly problem: string | null;
+}
+
+export interface PairingClient {
+  readonly state: Readable<PairingView>;
+  readonly offer: (link: string) => boolean;
+  readonly proceed: () => Promise<void>;
+  readonly cancel: () => void;
+  readonly retry: () => void;
+}
+
 export interface WorkClient {
   readonly connection: Readable<Connection>;
+  readonly pairing?: PairingClient;
   readonly catalog: Readable<Catalog>;
   readonly quotas: Readable<readonly AccountQuota[]>;
   readonly refreshQuota: (instanceId: string) => Promise<void>;

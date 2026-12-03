@@ -10,6 +10,7 @@ export interface BrowserListenerOptions {
   publicOrigin?: string;
   certificate?: string;
   privateKey?: string;
+  interfaceDirectory?: string;
 }
 async function material<T>(file: string | undefined, parse: (bytes: Buffer) => T) {
   if (file === undefined) return null;

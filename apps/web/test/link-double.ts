@@ -39,9 +39,11 @@ import type {
   GitWatch,
   InputQueue,
   LinkMethod,
+  LinkPairing,
   LinkPayload,
   LinkState,
   ListFeed,
+  PairingStep,
   QueueEdit,
   ScopeState,
   ThreadFeed,
@@ -333,6 +335,23 @@ export class LinkDouble implements EnvironmentLink {
     },
     now,
   );
+  readonly pairingStep = new Store<PairingStep | null>(null, now);
+  readonly offers: string[] = [];
+  proceeded = 0;
+  cancelled = 0;
+  readonly pairing: LinkPairing = {
+    step: this.pairingStep,
+    offer: (link) => {
+      this.offers.push(link);
+      return link.includes("inviteId=");
+    },
+    proceed: async () => {
+      this.proceeded += 1;
+    },
+    cancel: () => {
+      this.cancelled += 1;
+    },
+  };
   readonly calls: RpcCall[] = [];
   readonly sent: { readonly threadId: ThreadId; readonly content: InputContent }[] = [];
   readonly secrets: { readonly target: SecretTarget; readonly secret: string | null }[] = [];

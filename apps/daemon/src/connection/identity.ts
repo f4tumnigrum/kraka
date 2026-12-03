@@ -1,7 +1,13 @@
 import { attachFlow, type SocketApplication } from "./flow-socket";
 import { createServer as createTLS } from "node:https";
 import { browserPage, type preflight } from "./browser-listener";
-import { createServer, type IncomingMessage, type RequestListener } from "node:http";
+import type { StaticInterface } from "./static-interface";
+import {
+  createServer,
+  type IncomingMessage,
+  type RequestListener,
+  type ServerResponse,
+} from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
 import * as v from "valibot";
 import { exchangeVerified, type AccessStore } from "@kraka/environment";
@@ -124,7 +130,12 @@ export function listenIdentity(
   port = 0,
   allowedOrigins: readonly string[] = [],
   publishedOrigin?: string,
-  browser?: { binding: Awaited<ReturnType<typeof preflight>>; asset: string; fixturePage?: string },
+  browser?: {
+    binding: Awaited<ReturnType<typeof preflight>>;
+    asset: string;
+    fixturePage?: string;
+    interface?: StaticInterface | null;
+  },
 ) {
   if (host.configuration.environment.id !== host.identity.id)
     throw Error("Configuration belongs to a different environment");
@@ -472,10 +483,11 @@ export function listenIdentity(
       return;
     }
     if (browser && (req.method === "GET" || req.method === "HEAD")) {
+      const site = browser.interface;
       const js = req.url === "/assets/browser-host.js";
       const content = js
         ? browser.asset
-        : req.url === "/"
+        : req.url === "/" && !site
           ? browserPage()
           : req.url === "/__fixture__/browser.html"
             ? browser.fixturePage
@@ -493,11 +505,28 @@ export function listenIdentity(
         res.end();
         return;
       }
+      if (site && !req.headers.upgrade) {
+        site(req.url ?? "", origin.replace(/^http/, "ws"), req.headers["if-none-match"]).then(
+          (reply) => {
+            if (!reply) return refuse(req, res);
+            res.writeHead(reply.status, reply.headers);
+            res.end(req.method === "HEAD" ? undefined : (reply.body ?? undefined));
+          },
+          () => {
+            res.writeHead(500);
+            res.end();
+          },
+        );
+        return;
+      }
     }
+    refuse(req, res);
+  };
+  function refuse(req: IncomingMessage, res: ServerResponse) {
     const d = admission(req);
     res.writeHead(d.kind === "reject" ? d.status : 400);
     res.end();
-  };
+  }
   const server = browser?.binding.tls ? createTLS(browser.binding.tls, serve) : createServer(serve);
   server.on("upgrade", (req, socket, head) => {
     const d = admission(req);

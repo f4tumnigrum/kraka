@@ -6,6 +6,7 @@ export { browserAssets } from "../src/connection/browser-listener";
 export { preflight } from "../src/connection/browser-listener";
 export { listenFlow } from "../src/connection/flow-socket";
 export { listenIdentity } from "../src/connection/identity";
+export { listenBrowserDaemon } from "../src/connection/browser-daemon";
 export type { SocketApplication } from "../src/connection/flow-socket";
 export { SubscriptionWriter } from "../src/connection/subscription-writer";
 export { executorPublicKey } from "../src/executor/executor-tool-host";

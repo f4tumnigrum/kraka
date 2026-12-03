@@ -1,29 +1,47 @@
-import {
-  type AccountQuota,
-  type Catalog,
-  type Connection,
-  disconnected,
-  emptyCatalog,
-} from "@kraka/interface-core";
+import type { Connection } from "@kraka/interface-core";
 import { Store } from "../../lib/store";
 import type { WorkClient } from "../contract";
+import { catalogFeed } from "./catalog-feed";
+import { connectionOf } from "./connection-state";
 import type { EnvironmentLink } from "./link";
-import { notConnected } from "./refusals";
+import { quotaFeed } from "./quota-feed";
+import { addProject, openScratch, startWork } from "./start-work";
+import { readUsage } from "./usage-feed";
 
 export type WorkPart = Omit<
   WorkClient,
   "openThread" | "listFiles" | "searchFiles" | "projectBranches"
 >;
 
-export function workClient(_link: EnvironmentLink): WorkPart {
+export function workClient(link: EnvironmentLink): WorkPart {
+  let connected = false;
+  let environment: string | null = null;
+  const follow = (): Connection => {
+    const state = link.state.get();
+    const id = state.environment?.id ?? null;
+    if (id !== null && id !== environment) {
+      environment = id;
+      connected = false;
+    }
+    const next = connectionOf(state, connected);
+    if (next.link === "connected") connected = true;
+    if (next.link === "offline") connected = false;
+    return next;
+  };
+  const connection = new Store<Connection>(follow());
+  link.state.subscribe(() => {
+    connection.set(follow());
+  });
+  const catalog = catalogFeed(link);
+  const quotas = quotaFeed(link);
   return {
-    connection: new Store<Connection>({ ...disconnected, problem: "local.client.offline" }),
-    catalog: new Store<Catalog>(emptyCatalog),
-    quotas: new Store<readonly AccountQuota[]>([]),
-    refreshQuota: notConnected,
-    usageHistory: notConnected,
-    startThread: notConnected,
-    addProject: notConnected,
-    openScratch: notConnected,
+    connection,
+    catalog: catalog.catalog,
+    quotas: quotas.quotas,
+    refreshQuota: quotas.refresh,
+    usageHistory: (period) => readUsage(link, period, Date.now()),
+    startThread: (start) => startWork(link, catalog.catalog.get(), start),
+    addProject: (path) => addProject(link, catalog, path),
+    openScratch: () => openScratch(link, catalog),
   };
 }

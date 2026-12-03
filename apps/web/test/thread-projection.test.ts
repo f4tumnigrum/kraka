@@ -2,14 +2,25 @@ import { expect, test } from "bun:test";
 import { emptyThread } from "@kraka/interface-core";
 import {
   CheckpointCaptureSchema,
+  ChildOverviewSchema,
+  DescendantRequestSchema,
   MessageSchema,
   RoundSchema,
+  RoundUsageSchema,
   TimelineItemSchema,
   TodoReplyContentSchema,
   TodoRequestSchema,
+  UsageBucketSchema,
 } from "@kraka/protocol";
 import * as v from "valibot";
-import { type ThreadObjects, emptyObjects, projectThread } from "../src/platform/thread-projection";
+import {
+  type ThreadObjects,
+  childFactsOf,
+  descendantFactsOf,
+  emptyObjects,
+  projectThread,
+  usageOf,
+} from "../src/platform/thread-projection";
 
 const root = { root: { sessionId: "s1", id: "root1", beganAt: 1_000 }, receipt: null };
 
@@ -278,4 +289,131 @@ test("thread facts pass through and keep their identity while they are equal", (
   );
   expect(switched.facts?.executor).toEqual({ instanceId: "pi", model: null });
   expect(switched.rounds).toBe(first.rounds);
+});
+
+test("round usage prefers the rollup, then round buckets, then the sum of step buckets", () => {
+  const bucket = (scope: unknown, model: string, total: number | null, observedAt: number) =>
+    v.parse(UsageBucketSchema, {
+      instanceId: "codex",
+      threadId: "t1",
+      nativeSessionId: "s1",
+      sourceId: "x",
+      scope,
+      model,
+      observedAt,
+      counters: {
+        uncachedInput: 3,
+        cacheRead: null,
+        cacheWrite: null,
+        output: 1,
+        reasoning: null,
+        total,
+      },
+      amount: null,
+      currency: null,
+      priceSource: "unknown",
+      priceVersion: null,
+      unpricedRecords: 1,
+    });
+  const usage = usageOf(
+    [
+      bucket({ kind: "round", roundId: "r1" }, "gpt", 100, 1),
+      bucket({ kind: "round", roundId: "r1" }, "gpt-mini", 20, 2),
+      bucket({ kind: "step", roundId: "r1", stepId: "a" }, "other", 999, 3),
+      bucket({ kind: "step", roundId: "r2", stepId: "a" }, "gpt", 10, 1),
+      bucket({ kind: "step", roundId: "r2", stepId: "b" }, "gpt", null, 2),
+      bucket({ kind: "session" }, "gpt", 5_000, 4),
+      bucket({ kind: "step", roundId: "r3", stepId: "a" }, "pi", 7, 1),
+    ],
+    [
+      v.parse(RoundUsageSchema, {
+        roundId: "r3",
+        basis: "steps",
+        records: 1,
+        counters: {
+          uncachedInput: null,
+          cacheRead: null,
+          cacheWrite: null,
+          output: null,
+          reasoning: null,
+          total: 8,
+        },
+        amount: null,
+        currency: null,
+        incomplete: true,
+      }),
+    ],
+  );
+  expect(Object.fromEntries(usage)).toEqual({
+    r1: { model: "gpt-mini", tokens: 120 },
+    r2: { model: "gpt", tokens: 14 },
+    r3: { model: "pi", tokens: 8 },
+  });
+});
+
+test("child overviews and descendant requests become the facts the agent panel reads", () => {
+  const child = childFactsOf(
+    v.parse(ChildOverviewSchema, {
+      taskId: "task-1",
+      parentThreadId: "t1",
+      parentRoundId: "r1",
+      childThreadId: "c1",
+      title: "Child",
+      instruction: "Do it",
+      state: { kind: "waitingApproval", roundId: "cr", requestId: "q" },
+      activity: { kind: "waiting", roundId: "cr", requestId: "q" },
+      instanceId: null,
+      model: null,
+      effectiveMode: "ask",
+      checkout: "shared",
+      startedAt: null,
+      endedAt: null,
+      deletedAt: null,
+      createdPosition: "3",
+      version: "4",
+    }),
+  );
+  expect(child).toMatchObject({
+    title: "Child",
+    roundId: "r1",
+    activity: "waiting",
+    executor: null,
+    mode: "ask",
+    isolated: false,
+  });
+  const request = (id: string, state: unknown) =>
+    v.parse(TodoRequestSchema, {
+      id,
+      threadId: "g1",
+      roundId: "gr",
+      body: { kind: "question", questions: [{ key: "k", text: "Why?", choices: [] }] },
+      state,
+      version: "1",
+    });
+  const open = {
+    kind: "open",
+    route: {
+      kind: "message",
+      subject: "question",
+      questions: ["qm"],
+      nodeId: "n",
+    },
+  };
+  const entry = (id: string, state: unknown) =>
+    v.parse(DescendantRequestSchema, {
+      ancestorThreadId: "t1",
+      childTaskId: "task-1",
+      threadId: "g1",
+      title: "Grandchild",
+      answerable: true,
+      request: request(id, state),
+    });
+  const facts = descendantFactsOf([
+    entry("q1", open),
+    entry("q2", open),
+    entry("q3", { kind: "expired", reason: "gone" }),
+  ]);
+  expect(facts.map((held) => [held.threadId, held.childTaskId, held.requests.length])).toEqual([
+    ["g1", "task-1", 2],
+  ]);
 });

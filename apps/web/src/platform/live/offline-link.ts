@@ -1,7 +1,7 @@
 import { emptyThreadCache } from "@kraka/client-runtime";
 import { Refusal } from "@kraka/interface-core";
 import { Store } from "../../lib/store";
-import type { EnvironmentLink, InputQueue, LinkState, ScopeState } from "./link";
+import type { EnvironmentLink, InputQueue, LinkState, PairingStep, ScopeState } from "./link";
 
 const stale: ScopeState = { phase: "stale", permissions: [], problem: null };
 
@@ -18,6 +18,12 @@ export function offlineLink(): EnvironmentLink {
       permissions: [],
       pairing: null,
     }),
+    pairing: {
+      step: new Store<PairingStep | null>(null),
+      offer: () => false,
+      proceed: async () => undefined,
+      cancel: () => undefined,
+    },
     rpc: refuse,
     openList: () => ({
       reading: new Store(null),

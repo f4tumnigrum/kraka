@@ -18,6 +18,8 @@ function unpairedProblem(reason: Unpaired): MessageKey {
       return "local.web.maybe_lost";
     case "keyUnusable":
       return "local.web.key_unusable";
+    case "pendingExchange":
+      return "local.client.pairing_waiting";
     default:
       return "local.client.needs_pairing";
   }
@@ -106,9 +108,9 @@ function failureProblem(failure: Failure): MessageKey {
         case "unsupportedFormat":
           return "local.web.storage_unavailable";
         case "catalogChanged":
-          return "err.generic.retryable";
+          return "local.web.catalog_changed";
         case "originMismatch":
-          return "err.auth.peer_rejected";
+          return "local.web.origin_mismatch";
       }
       return "err.generic.final";
     case "credentials":
@@ -170,7 +172,7 @@ const plainReasons: Readonly<Record<string, MessageKey>> = {
   crossRepository: "err.forge.foreignLocator",
   invalidState: "err.log.intervened",
   idConflict: "err.proto.cmd_conflict",
-  expired: "err.log.intervened",
+  expired: "err.generic.expired",
   queueHeld: "err.queue.changed",
   notQueueHead: "err.queue.mismatch",
   unsafeToRetry: "err.proto.cmd_outcome_unknown",

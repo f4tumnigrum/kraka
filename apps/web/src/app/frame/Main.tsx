@@ -4,6 +4,7 @@ import { StartView } from "../../features/chat/StartView";
 import { cn } from "../../lib/utils";
 import type { Platform } from "../../platform/contract";
 import { SettingsView } from "../../features/settings/SettingsView";
+import { ConnectionNotice } from "../../features/pairing/ConnectionNotice";
 import { HostNotice } from "./HostNotice";
 import { tabPanel } from "./TabStrip";
 import type { Route } from "../../navigation/route";
@@ -80,6 +81,7 @@ export function Main({
         aria-labelledby={panel ?? undefined}
       >
         <HostNotice platform={platform} />
+        <ConnectionNotice platform={platform} />
         <TitlebarSlot value={slot}>
           <View
             route={route}

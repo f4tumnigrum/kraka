@@ -15,7 +15,7 @@ import type { CommandGroup, CommandId } from "../commands";
 import type { FontId, PresetId } from "../fonts";
 import type { BaseThemeId, ThemeSource } from "../theme";
 import type { Role, Weight } from "../typography";
-import type { Checkout, PermissionMode, SwitchRefusal } from "../work/work";
+import type { Checkout, PairingStage, PermissionMode, SwitchRefusal } from "../work/work";
 import type {
   ChangeScope,
   CheckState,
@@ -712,6 +712,31 @@ export function textOf(say: Say) {
         safe_mode: say("say.conn.safe_mode"),
         stopping: say("say.conn.stopping"),
       },
+    },
+    pairing: {
+      title: say("say.pair.web.title"),
+      steps: {
+        identify: say("say.pair.web.step.identify"),
+        request: say("say.pair.web.step.request"),
+        approve: say("say.pair.web.step.approve"),
+      } satisfies Record<PairingStage, string>,
+      identify: say("say.pair.web.identify"),
+      environment: say("say.pair.web.environment"),
+      key: say("say.pair.web.key"),
+      noInvite: say("say.pair.web.no_invite"),
+      link: say("say.pair.web.link"),
+      useLink: say("act.pair.use_link"),
+      badLink: say("local.web.pair_bad_code"),
+      trust: say("act.pair.trust"),
+      request: say("say.pair.web.request"),
+      requestAction: say("act.pair.request"),
+      code: (code: string): string => say("say.pair.web.code", { code }),
+      waiting: say("local.client.pairing_waiting"),
+      contacting: say("say.conn.connecting"),
+      stopped: say("say.pair.web.stopped"),
+      resume: say("act.pair.resume"),
+      cancel: say("act.common.cancel"),
+      retry: say("act.common.retry"),
     },
     time: {
       now: say("say.time.now"),

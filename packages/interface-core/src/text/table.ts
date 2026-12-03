@@ -194,6 +194,10 @@ export type MessageKey =
   | "act.pair.begin"
   | "act.pair.confirm"
   | "act.pair.reject"
+  | "act.pair.request"
+  | "act.pair.resume"
+  | "act.pair.trust"
+  | "act.pair.use_link"
   | "act.park.continue"
   | "act.park.retry"
   | "act.park.rewind"
@@ -1035,6 +1039,7 @@ export type MessageKey =
   | "err.fs.symlink_loop"
   | "err.fs.timeout"
   | "err.fs.too_large"
+  | "err.generic.expired"
   | "err.generic.final"
   | "err.generic.retryable"
   | "err.git.auth_required"
@@ -1462,6 +1467,7 @@ export type MessageKey =
   | "local.client.pairing_abandoned/link_fp_mismatch"
   | "local.client.pairing_abandoned/nonce_changed"
   | "local.client.pairing_refused"
+  | "local.client.pairing_waiting"
   | "local.client.request_too_large"
   | "local.client.resend_window_passed"
   | "local.client.scope_denied"
@@ -1477,11 +1483,13 @@ export type MessageKey =
   | "local.web.a2hs_ios"
   | "local.web.already_paired"
   | "local.web.camera_unavailable"
+  | "local.web.catalog_changed"
   | "local.web.crypto_unavailable"
   | "local.web.insecure_context"
   | "local.web.ios_two_devices"
   | "local.web.key_unusable"
   | "local.web.maybe_lost"
+  | "local.web.origin_mismatch"
   | "local.web.pair_bad_code"
   | "local.web.pair_busy"
   | "local.web.pair_other_origin"
@@ -2413,6 +2421,18 @@ export type MessageKey =
   | "say.pair.sas_show"
   | "say.pair.state_waiting_claim"
   | "say.pair.state_waiting_you"
+  | "say.pair.web.code"
+  | "say.pair.web.environment"
+  | "say.pair.web.identify"
+  | "say.pair.web.key"
+  | "say.pair.web.link"
+  | "say.pair.web.no_invite"
+  | "say.pair.web.request"
+  | "say.pair.web.step.approve"
+  | "say.pair.web.step.identify"
+  | "say.pair.web.step.request"
+  | "say.pair.web.stopped"
+  | "say.pair.web.title"
   | "say.pair.withheld"
   | "say.park.call_not_started"
   | "say.park.call_start_unseen"
@@ -3507,6 +3527,7 @@ export interface MessageArgs {
   readonly "say.obs.approvals.sandbox_escapes": "executor";
   readonly "say.obs.degraded": "items";
   readonly "say.pair.sas_show": "code";
+  readonly "say.pair.web.code": "code";
   readonly "say.park.jobs_ended": "labels";
   readonly "say.park.subagents": "n";
   readonly "say.park.title_interrupted": "reason_text";
@@ -3863,6 +3884,10 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.pair.begin": "Pair a new device",
     "act.pair.confirm": "Confirm pairing",
     "act.pair.reject": "Reject",
+    "act.pair.request": "Request access",
+    "act.pair.resume": "Resume",
+    "act.pair.trust": "Trust this host",
+    "act.pair.use_link": "Use link",
     "act.park.continue": "Continue",
     "act.park.retry": "Retry",
     "act.park.rewind": "Rewind",
@@ -4816,6 +4841,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "err.fs.symlink_loop": "The symbolic links loop or nest too deeply.",
     "err.fs.timeout": "The file operation timed out; a write may have partly happened.",
     "err.fs.too_large": "This exceeds the operation's limit.",
+    "err.generic.expired": "This has expired.",
     "err.generic.final": "Something went wrong, and this did not complete.",
     "err.generic.retryable": "Something went wrong. Retrying.",
     "err.git.auth_required":
@@ -5410,6 +5436,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "local.client.pairing_abandoned/nonce_changed":
       "After reconnecting, the other side's replies no longer matched, so this pairing was abandoned and the code cannot be reused.",
     "local.client.pairing_refused": "The other side did not accept this pairing.",
+    "local.client.pairing_waiting": "Waiting for approval on the host.",
     "local.client.request_too_large": "This exceeds what this device may send, so it was not sent.",
     "local.client.resend_window_passed":
       "This command's result is still unknown after 24 hours, so it will not be resent. Please check.",
@@ -5432,6 +5459,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "local.web.already_paired": "This browser is already a device of this Kraka ({name}).",
     "local.web.camera_unavailable":
       "No camera is available. Paste the link or enter the pairing code instead.",
+    "local.web.catalog_changed": "The saved routes changed while connecting. Try again.",
     "local.web.crypto_unavailable": "This browser cannot create a protected device key.",
     "local.web.insecure_context":
       "Open Kraka with an https address: over plain http to an IP, or with a certificate the browser does not trust, the browser provides neither device keys nor push.",
@@ -5441,6 +5469,8 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
       "The device key in this browser can no longer be used. Pair again, and revoke the old device from a device with full permission.",
     "local.web.maybe_lost":
       "If this browser was paired before, the browser may have cleared its device key: the old device is still in the device list, so revoke it from a device with full permission.",
+    "local.web.origin_mismatch":
+      "This page is not served from the address this browser trusts for Kraka. Open Kraka from your host's address.",
     "local.web.pair_bad_code": "The pairing code or link is not in the right format.",
     "local.web.pair_busy": "Another tab is pairing right now.",
     "local.web.pair_other_origin":
@@ -6678,6 +6708,19 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.pair.sas_show": "Enter these 6 digits on a paired device: {code}",
     "say.pair.state_waiting_claim": "Waiting for the new device to scan or enter the code",
     "say.pair.state_waiting_you": "Waiting for your confirmation",
+    "say.pair.web.code": "Confirm the code {code} on your host.",
+    "say.pair.web.environment": "Environment",
+    "say.pair.web.identify": "Check that this is the Kraka your host shows, then trust it.",
+    "say.pair.web.key": "Identity key",
+    "say.pair.web.link": "Pairing link",
+    "say.pair.web.no_invite": "Open the pairing link your host printed, or paste it here.",
+    "say.pair.web.request": "Ask the host to let this browser in.",
+    "say.pair.web.step.approve": "Approve on the host",
+    "say.pair.web.step.identify": "Confirm the host",
+    "say.pair.web.step.request": "Request access",
+    "say.pair.web.stopped":
+      "Pairing is paused. Resume when you are ready to approve it on the host.",
+    "say.pair.web.title": "Connect this browser to Kraka",
     "say.pair.withheld":
       "The pairing code was already shown and cannot be shown again. Generate a new one.",
     "say.park.call_not_started": "Did not start.",
@@ -7824,6 +7867,10 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.pair.begin": "配对新设备",
     "act.pair.confirm": "确认配对",
     "act.pair.reject": "拒绝",
+    "act.pair.request": "请求接入",
+    "act.pair.resume": "继续",
+    "act.pair.trust": "信任这台主机",
+    "act.pair.use_link": "使用链接",
     "act.park.continue": "继续",
     "act.park.retry": "重试",
     "act.park.rewind": "回退",
@@ -8700,6 +8747,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "err.fs.symlink_loop": "符号链接成环或层数过多。",
     "err.fs.timeout": "文件操作超时；写操作可能已经落了一部分。",
     "err.fs.too_large": "超过了这个操作的上限。",
+    "err.generic.expired": "已经过期了。",
     "err.generic.final": "出了问题，这次没有做成。",
     "err.generic.retryable": "出了问题，正在重试。",
     "err.git.auth_required": "远端要凭据，而凭据助手给不出。",
@@ -9166,6 +9214,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "local.client.pairing_abandoned/nonce_changed":
       "重新连上之后对方的答复与先前不一致，这次配对已放弃，这个码不能再用。",
     "local.client.pairing_refused": "对方没有接受这次配对。",
+    "local.client.pairing_waiting": "正在等待主机批准。",
     "local.client.request_too_large": "内容超过了这台设备能发的上限，没有发出。",
     "local.client.resend_window_passed": "这条命令发出超过 24 小时仍不知道结果，不再重发，请核对。",
     "local.client.scope_denied": "这台设备不能看这里的内容。",
@@ -9182,6 +9231,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "local.web.a2hs_ios": '点底部的分享按钮，选"添加到主屏幕"，然后从主屏幕打开 Kraka。',
     "local.web.already_paired": "这个浏览器已经是这个 Kraka 的一台设备（{name}）。",
     "local.web.camera_unavailable": "没有可用的摄像头，可以粘贴链接或输入配对码。",
+    "local.web.catalog_changed": "连接时保存的路线变了，请再试一次。",
     "local.web.crypto_unavailable": "这个浏览器不能生成受保护的设备密钥。",
     "local.web.insecure_context":
       "请用 https 地址打开 Kraka：用 IP 加 http 访问，或证书不被浏览器信任时，浏览器不提供设备密钥与推送。",
@@ -9191,6 +9241,8 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
       "这个浏览器里的设备密钥用不了了，请重新配对；旧的那台设备请在全权设备上吊销。",
     "local.web.maybe_lost":
       "如果这个浏览器以前配对过，它的设备密钥可能已被浏览器清掉：旧的那台设备仍在设备列表里，请在一台全权设备上吊销它。",
+    "local.web.origin_mismatch":
+      "这个页面不是从这个浏览器信任的 Kraka 地址打开的。请从主机给出的地址打开 Kraka。",
     "local.web.pair_bad_code": "配对码或链接的格式不对。",
     "local.web.pair_busy": "另一个标签页正在配对。",
     "local.web.pair_other_origin":
@@ -10264,6 +10316,18 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.pair.sas_show": "在已配对的设备上输入这 6 位数字：{code}",
     "say.pair.state_waiting_claim": "等待新设备扫码或输入",
     "say.pair.state_waiting_you": "等待你确认",
+    "say.pair.web.code": "请在主机上确认代码 {code}。",
+    "say.pair.web.environment": "环境",
+    "say.pair.web.identify": "请确认这是主机上显示的 Kraka，然后信任它。",
+    "say.pair.web.key": "身份密钥",
+    "say.pair.web.link": "配对链接",
+    "say.pair.web.no_invite": "打开主机给出的配对链接，或者把它粘贴到这里。",
+    "say.pair.web.request": "请主机允许这个浏览器接入。",
+    "say.pair.web.step.approve": "在主机上批准",
+    "say.pair.web.step.identify": "确认主机",
+    "say.pair.web.step.request": "请求接入",
+    "say.pair.web.stopped": "配对已暂停。准备好在主机上批准时再继续。",
+    "say.pair.web.title": "把这个浏览器连接到 Kraka",
     "say.pair.withheld": "配对码已生成过，不能再次显示。请重新生成。",
     "say.park.call_not_started": "没有开始执行。",
     "say.park.call_start_unseen": "Kraka 没有看到它开始。",

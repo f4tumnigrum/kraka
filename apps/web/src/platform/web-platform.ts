@@ -14,6 +14,7 @@ import {
 } from "@kraka/interface-core";
 import { BrowserWallpapers } from "./wallpapers";
 
+import type { EnvironmentLink } from "./live/link";
 import { browserSettings } from "./settings-storage";
 import { workFor } from "./work";
 
@@ -35,6 +36,15 @@ function osOf(platform: string): Os {
   return name.includes("linux") ? "linux" : "other";
 }
 
+async function liveLink(): Promise<EnvironmentLink | null> {
+  if (process.env.NODE_ENV !== "production" && process.env.KRAKA_WEB_WORK !== "live") return null;
+  const [{ openWorkLink }, { browserLink }] = await Promise.all([
+    import("@kraka/browser-host"),
+    import("./live/browser-link"),
+  ]);
+  return browserLink(openWorkLink());
+}
+
 export async function webPlatform(): Promise<Platform> {
   const settings = browserSettings();
   const saved = settings.appearance.state;
@@ -50,7 +60,7 @@ export async function webPlatform(): Promise<Platform> {
   window.addEventListener("languagechange", resolve);
   const files = await BrowserWallpapers.open();
   await files.load(saved.get().wallpaper.images);
-  const { work, threads } = await workFor(language.get().language, null);
+  const { work, threads } = await workFor(language.get().language, await liveLink());
   saved.subscribe(() => {
     void files.load(saved.get().wallpaper.images);
   });

@@ -25,6 +25,7 @@ import {
 import * as v from "valibot";
 import { openAccessHost } from "../connection/access";
 import { browserAssets, preflight } from "../connection/browser-listener";
+import { discoverInterface } from "../connection/static-interface";
 import type { ExecutorInstances } from "../executor/executor-instances";
 import { threadWork } from "../work/thread-work";
 import { listenIdentity } from "../connection/identity";
@@ -327,6 +328,7 @@ async function openForeground(
     const listener = listenIdentity(host.port, 0, browserOrigin ? [browserOrigin] : [], undefined, {
       binding: await preflight({ host: "127.0.0.1", port: 0 }),
       asset: await browserAssets(),
+      interface: await discoverInterface(),
     });
     cleanup.push(listener.close);
     mark("listener");
