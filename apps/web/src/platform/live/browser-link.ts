@@ -1,6 +1,6 @@
 import type { SessionSnapshot } from "@kraka/client-runtime";
 import { type MessageKey, Refusal } from "@kraka/interface-core";
-import type { EnvironmentIdentity, PermissionItem } from "@kraka/protocol";
+import type { EnvironmentIdentity, PermissionItem, ProjectId } from "@kraka/protocol";
 import { Store } from "../../lib/store";
 import type { Readable } from "../contract";
 import type {
@@ -19,6 +19,7 @@ export interface WorkState {
   readonly identity: EnvironmentIdentity | null;
   readonly local: boolean;
   readonly permissions: readonly PermissionItem[];
+  readonly project: ProjectId | null;
   readonly reconnecting: boolean;
   readonly pairing: PairingStep | null;
 }
@@ -57,9 +58,11 @@ function linkState(work: WorkSource): LinkState {
   const state = work.state.get();
   return {
     session: state.session,
-    environment: state.identity === null ? null : { id: state.identity.id, name: null },
+    environment: state.identity === null ? null : { id: state.identity.id },
     local: state.local,
     permissions: state.permissions,
+    project: state.project,
+    reconnecting: state.reconnecting,
     pairing: state.pairing?.stage === "approve" ? state.pairing.pending : null,
   };
 }
@@ -78,6 +81,7 @@ export function browserLink(work: WorkSource): EnvironmentLink {
       offer: work.pairing.offer,
       proceed: refused(work.pairing.proceed),
       cancel: work.pairing.cancel,
+      restart: refused(work.pairing.restart),
     },
     rpc: <M extends LinkMethod>(method: M, payload: LinkPayload<M>) =>
       work.rpc(method, payload).catch((error: unknown) => {

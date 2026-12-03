@@ -3,6 +3,7 @@ import type { ListThread } from "@kraka/interface-core";
 import {
   AttentionFactsSchema,
   EarlierSettledPageSchema,
+  ProjectIdSchema,
   RequestResultSchema,
 } from "@kraka/protocol";
 import * as v from "valibot";
@@ -175,6 +176,31 @@ test("before and after a session the list is empty and actions are refused", asy
   expect(await rejection(list.search("hello"))).toMatchObject({ key: "local.client.offline" });
   link.disconnect();
   expect(list.state.get().link).toBe("offline");
+});
+
+test("a device bound to a project lists and pages that project", async () => {
+  const link = new LinkDouble();
+  const list = threadList(link);
+  const everything = link.list(null);
+  link.connect({ project: v.parse(ProjectIdSchema, "project") });
+  expect(everything.closed).toBe(1);
+  const bound = link.list(v.parse(ProjectIdSchema, "project"));
+  expect(bound.opened).toBe(1);
+  await bound.install([...thread("thread-a", "A"), counts({ active: 1 })]);
+  expect(list.state.get().rows.map((row) => row.summary.threadId)).toEqual(["thread-a"]);
+  link.answer("thread.readPage", () =>
+    result({
+      kind: "threadPage",
+      page: { verifiedAt: bound.reading.get()?.head, rows: [], next: null },
+    }),
+  );
+  await list.readArchived();
+  expect(link.callsOf("thread.readPage").map((call) => call.query)).toEqual([
+    { kind: "archived", projectId: v.parse(ProjectIdSchema, "project") },
+  ]);
+  link.setState({ project: null });
+  expect(bound.closed).toBe(1);
+  expect(list.state.get().rows).toEqual([]);
 });
 
 test("earlier settled threads page in until the last page", async () => {

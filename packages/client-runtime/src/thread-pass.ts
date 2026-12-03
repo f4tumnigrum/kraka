@@ -3,6 +3,7 @@ import type {
   ChildResultTransfer,
   DescendantRequest,
   ThreadContext,
+  ThreadSession,
 } from "@kraka/protocol";
 import * as v from "valibot";
 import {
@@ -244,6 +245,7 @@ export interface ThreadCache {
   descendantRequests?: Record<string, DescendantRequest>;
   contextOperations?: Record<string, import("@kraka/protocol").ContextOperation>;
   contexts?: Record<string, ThreadContext>;
+  sessions?: Record<string, ThreadSession>;
   summaries: Record<string, Extract<ObjectChange, { kind: "thread.summary" }>["summary"]>;
 }
 export function emptyThreadCache(): ThreadCache {
@@ -272,6 +274,9 @@ export function descendantRequestsOf(cache: ThreadCache, environmentId: string, 
 }
 export function threadContextOf(cache: ThreadCache, environmentId: string, threadId: string) {
   return cache.contexts?.[JSON.stringify([environmentId, threadId])] ?? null;
+}
+export function threadSessionOf(cache: ThreadCache, environmentId: string, threadId: string) {
+  return cache.sessions?.[JSON.stringify([environmentId, threadId])] ?? null;
 }
 export interface ThreadCacheStore {
   transact<T>(edit: (current: ThreadCache) => { next: ThreadCache; result: T }): Promise<T>;
@@ -376,6 +381,10 @@ export async function installThreadPass(
         const { [held]: _replaced, ...others } = cache.contexts;
         cache.contexts = others;
       }
+      if (cache.sessions?.[held]) {
+        const { [held]: _replaced, ...others } = cache.sessions;
+        cache.sessions = others;
+      }
     }
     const scope: Membership = {
       cursor: begin.through,
@@ -429,6 +438,7 @@ export async function installThreadPass(
             break;
           case "timeline.reasoning":
           case "timeline.plan":
+          case "timeline.sessionSwitch":
             saveRow(cache, { objectType: "timelineItem", value: change.item });
             break;
           case "executor.observation":
@@ -496,6 +506,19 @@ export async function installThreadPass(
             const earlier = cache.contexts?.[id];
             if (!earlier || comparePositions(context.version, earlier.version) >= 0)
               cache.contexts = { ...cache.contexts, [id]: context };
+            break;
+          }
+          case "thread.session": {
+            const session = change.session;
+            if (
+              begin.through.scope.kind !== "thread" ||
+              session.threadId !== begin.through.scope.threadId
+            )
+              throw Error("Session binding outside thread");
+            const id = JSON.stringify([begin.through.environmentId, session.threadId]);
+            const earlier = cache.sessions?.[id];
+            if (!earlier || comparePositions(session.version, earlier.version) >= 0)
+              cache.sessions = { ...cache.sessions, [id]: session };
             break;
           }
           case "context.operation": {

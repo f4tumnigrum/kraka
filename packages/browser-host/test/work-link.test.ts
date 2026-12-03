@@ -100,10 +100,11 @@ function serve(environment: FakeEnvironment) {
   environment.content.set(threadKey(second), threadContent(second));
 }
 
-function start(environment: FakeEnvironment, invite: string | null) {
+function start(environment: FakeEnvironment, invite: string | null, gitPollMs?: number) {
   const socket = environment.thread();
   const dials = { count: 0 };
   const link = openWorkLink({
+    ...(gitPollMs === undefined ? {} : { gitPollMs }),
     socket: (url, events) => {
       dials.count += 1;
       return socket(url, events);
@@ -118,11 +119,12 @@ function start(environment: FakeEnvironment, invite: string | null) {
 const phase = (link: WorkLink) => link.state.get().session.phase;
 const current = (scope: { readonly get: () => WorkScope }) => scope.get().phase === "current";
 
-async function paired() {
+async function paired(options: { readonly minor?: number; readonly gitPollMs?: number } = {}) {
   installBrowser();
   const environment = await FakeEnvironment.create();
+  if (options.minor !== undefined) environment.version = { major: 1, minor: options.minor };
   serve(environment);
-  const started = start(environment, environment.invite);
+  const started = start(environment, environment.invite, options.gitPollMs);
   const { link } = started;
   await until(() => link.state.get().pairing?.stage === "identify", "identify");
   await link.pairing.proceed();
@@ -206,6 +208,19 @@ test("a rejected pairing surfaces as a handshake failure", async () => {
     failure: { stage: "handshake", reason: "expired" },
   });
   expect(link.state.get().pairing).toMatchObject({ stage: "approve", waiting: false });
+  const refused = environment.requested();
+
+  await link.pairing.restart();
+  await until(() => link.state.get().pairing?.stage === "request", "request again");
+  expect(link.state.get().pairing).toEqual({ stage: "request", invite: null });
+  expect(link.state.get().session).toMatchObject({ phase: "unpaired", reason: "notRegistered" });
+  expect(link.pairing.offer(environment.invite)).toBe(true);
+  environment.pairingRequest = null;
+  await link.pairing.proceed();
+  await until(() => environment.pairingRequest !== null, "a fresh pairing request");
+  expect(environment.requested()).not.toBe(refused);
+  environment.approve();
+  await until(() => phase(link) === "sendable", "sendable");
 }, 15000);
 
 test("one connection carries the list, two threads and an rpc", async () => {
@@ -213,10 +228,15 @@ test("one connection carries the list, two threads and an rpc", async () => {
   const list = link.openList(projectId);
   const one = link.openThread(first);
   const two = link.openThread(second);
+  const shared = link.openThread(first);
+  expect(link.state.get().project).toBe(projectId);
   await until(
     () => current(list.scope) && current(one.scope) && current(two.scope),
     "current feeds",
   );
+  expect(shared.scope).toBe(one.scope);
+  shared.close();
+  expect(current(one.scope)).toBe(true);
   expect(list.reading.get()?.rows.map((row) => row.summary.title)).toEqual(["Second", "First"]);
   expect(one.scope.get().permissions).toEqual(granted);
   const rows = one.cache.get().rows;
@@ -243,6 +263,20 @@ test("a dropped socket keeps cached feeds and resubscribes every feed from its c
   const threadCursor = cursors[threadKey(first)]?.cursor;
   expect(listCursor).toBeDefined();
   expect(threadCursor).toBeDefined();
+  environment.answers.set("thread.readEarlierSettled", () => ({
+    kind: "accepted",
+    result: {
+      kind: "earlierSettled",
+      page: {
+        through: listCursor,
+        threads: [],
+        counts: { active: 2, settled: 0, archived: 0, pinned: 0, snoozed: 0 },
+        next: null,
+      },
+    },
+  }));
+  expect(await list.readEarlier()).toBe(false);
+  expect(list.earlier.get()).toHaveLength(1);
 
   environment.down = true;
   environment.drop();
@@ -280,6 +314,7 @@ test("a dropped socket keeps cached feeds and resubscribes every feed from its c
   );
   expect(secondOpen).toBeDefined();
   expect(link.state.get().reconnecting).toBe(false);
+  expect(list.earlier.get()).toEqual([]);
 }, 15000);
 
 test("input queued while offline is sent when the connection returns", async () => {
@@ -363,11 +398,97 @@ test("an environment on another major protocol version fails the version gate", 
       diagnostic: {
         detail: {
           stage: "protocolVersion",
-          localVersion: { major: 1, minor: 10 },
+          localVersion: { major: 1 },
           remoteVersion: { major: 2, minor: 0 },
         },
       },
     },
   });
   expect(link.state.get().reconnecting).toBe(false);
+}, 15000);
+
+function answerGit(environment: FakeEnvironment, sequence: () => number) {
+  environment.answers.set("git.readStatus", (request) =>
+    request.method === "git.readStatus" && request.payload.target.threadId === second
+      ? { kind: "rejected", failure: { kind: "notFound" } }
+      : {
+          kind: "accepted",
+          result: {
+            kind: "gitStatus",
+            snapshot: {
+              kind: "notRepository",
+              target: worktree,
+              granularity: "detailed",
+              sequence: sequence(),
+            },
+          },
+        },
+  );
+}
+
+const worktree = { kind: "thread", threadId: first, directoryId: "directory-1", generation: "1" };
+
+test("below minor 11 git status is polled only while watched", async () => {
+  const { link, environment } = await paired({ gitPollMs: 20 });
+  answerGit(environment, () => 1);
+  const stop = link.watchGit(
+    { target: worktree, granularity: "detailed" } as never,
+    () => undefined,
+    () => undefined,
+  );
+  await until(() => environment.of("git.readStatus").length >= 3, "polls");
+  expect(environment.of("git.readStatus")[0]?.payload).toEqual({
+    target: worktree,
+    granularity: "detailed",
+  });
+  const refused: string[] = [];
+  const other = link.watchGit(
+    { target: { ...worktree, threadId: second }, granularity: "detailed" } as never,
+    () => undefined,
+    (receipt) => refused.push(receipt.kind),
+  );
+  await until(() => refused.length === 1, "refusal");
+  const asked = () =>
+    environment
+      .of("git.readStatus")
+      .filter(
+        (request) =>
+          request.method === "git.readStatus" && request.payload.target.threadId === second,
+      ).length;
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  expect(asked()).toBe(1);
+  other();
+  stop();
+  const after = environment.of("git.readStatus").length;
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  expect(environment.of("git.readStatus").length).toBeLessThanOrEqual(after + 1);
+}, 15000);
+
+test("git status is pushed from minor 11 and unwatched when the last watcher leaves", async () => {
+  const { link, environment } = await paired({ minor: 11, gitPollMs: 20 });
+  let sequence = 1;
+  answerGit(environment, () => sequence);
+  const seen: number[] = [];
+  const stop = link.watchGit(
+    { target: worktree, granularity: "detailed" } as never,
+    (status) => seen.push("sequence" in status ? status.sequence : -1),
+    () => undefined,
+  );
+  await until(() => seen.length === 1, "first status");
+  const reads = () => environment.of("git.readStatus").map((request) => request.payload);
+  expect(reads()).toEqual([{ target: worktree, granularity: "detailed", watch: true }]);
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  expect(reads()).toHaveLength(1);
+  sequence = 2;
+  environment.notify({
+    kind: "git.statusChanged",
+    target: worktree,
+    granularity: "detailed",
+    sequence: 2,
+  } as never);
+  await until(() => seen.length === 2, "pushed status");
+  expect(reads()[1]).toEqual({ target: worktree, granularity: "detailed" });
+  stop();
+  await until(() => reads().length === 3, "unwatch");
+  expect(reads()[2]).toEqual({ target: worktree, granularity: "detailed", watch: false });
 }, 15000);

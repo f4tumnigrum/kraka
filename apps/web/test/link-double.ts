@@ -331,6 +331,8 @@ export class LinkDouble implements EnvironmentLink {
       environment: null,
       local: false,
       permissions: [],
+      project: null,
+      reconnecting: false,
       pairing: null,
     },
     now,
@@ -339,6 +341,7 @@ export class LinkDouble implements EnvironmentLink {
   readonly offers: string[] = [];
   proceeded = 0;
   cancelled = 0;
+  restarted = 0;
   readonly pairing: LinkPairing = {
     step: this.pairingStep,
     offer: (link) => {
@@ -350,6 +353,9 @@ export class LinkDouble implements EnvironmentLink {
     },
     cancel: () => {
       this.cancelled += 1;
+    },
+    restart: async () => {
+      this.restarted += 1;
     },
   };
   readonly calls: RpcCall[] = [];
@@ -366,6 +372,7 @@ export class LinkDouble implements EnvironmentLink {
   private readonly gitWatchers = new Set<{
     readonly watch: GitWatch;
     readonly listener: (status: GitStatus) => void;
+    readonly problem: (receipt: CommandReceipt) => void;
   }>();
   private readonly noticeListeners = new Set<(message: ControlMessage) => void>();
   private readonly liveListeners = new Set<(frame: RoundLiveFrame) => void>();
@@ -377,13 +384,16 @@ export class LinkDouble implements EnvironmentLink {
       readonly features?: readonly string[];
       readonly permissions?: readonly PermissionItem[];
       readonly local?: boolean;
+      readonly project?: ProjectId | null;
     } = {},
   ): void {
     this.state.set({
       session: sendable(options),
-      environment: { id: session.hello.identity.id, name: "Studio" },
+      environment: { id: session.hello.identity.id },
       local: options.local ?? true,
       permissions: options.permissions ?? allPermissions,
+      project: options.project ?? null,
+      reconnecting: false,
       pairing: null,
     });
   }
@@ -447,6 +457,14 @@ export class LinkDouble implements EnvironmentLink {
     for (const watcher of [...this.gitWatchers])
       if (canonicalJson(watcher.watch.target) === canonicalJson(status.target))
         watcher.listener(status);
+  }
+
+  gitRefused(target: GitWatch["target"], failure: Rejection): void {
+    for (const watcher of [...this.gitWatchers])
+      if (canonicalJson(watcher.watch.target) === canonicalJson(target))
+        watcher.problem(
+          v.parse(CommandReceiptSchema, { kind: "rejected", commandId: "double-git", failure }),
+        );
   }
 
   notice(message: ControlMessage): void {
@@ -533,8 +551,12 @@ export class LinkDouble implements EnvironmentLink {
     return this.uploaded(upload);
   };
 
-  readonly watchGit = (watch: GitWatch, listener: (status: GitStatus) => void): (() => void) => {
-    const watcher = { watch, listener };
+  readonly watchGit = (
+    watch: GitWatch,
+    listener: (status: GitStatus) => void,
+    problem: (receipt: CommandReceipt) => void,
+  ): (() => void) => {
+    const watcher = { watch, listener, problem };
     this.gitWatchers.add(watcher);
     return () => {
       this.gitWatchers.delete(watcher);

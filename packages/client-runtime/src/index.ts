@@ -68,6 +68,7 @@ export {
   returnsForInput,
   scopeKey,
   threadContextOf,
+  threadSessionOf,
 } from "./thread-pass";
 export type { ThreadCache, ThreadCacheStore } from "./thread-pass";
 export { ThreadReplica } from "./thread-replica";

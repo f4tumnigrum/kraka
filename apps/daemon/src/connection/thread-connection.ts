@@ -10,6 +10,7 @@ import * as v from "valibot";
 import {
   canonicalJson,
   DEFAULT_DEVICE_PERMISSIONS,
+  LINK_FACTS_MINOR,
   sendLogicalRequest,
   type PermissionItem,
   type PrivateSecretRequest,
@@ -239,6 +240,9 @@ export async function threadConnection(
             connectionId: epoch,
             environmentSessionId: session.environmentSessionId,
             transportLimits: TRANSPORT_LIMITS,
+            ...(m.protocolVersion.minor >= LINK_FACTS_MINOR
+              ? { daemonVersion: store.writer.version }
+              : {}),
           });
           if (executor) {
             if (!store.services.executorTools.isCurrent(executor))

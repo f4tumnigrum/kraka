@@ -195,6 +195,7 @@ export type MessageKey =
   | "act.pair.confirm"
   | "act.pair.reject"
   | "act.pair.request"
+  | "act.pair.restart"
   | "act.pair.resume"
   | "act.pair.trust"
   | "act.pair.use_link"
@@ -3885,6 +3886,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.pair.confirm": "Confirm pairing",
     "act.pair.reject": "Reject",
     "act.pair.request": "Request access",
+    "act.pair.restart": "Start over",
     "act.pair.resume": "Resume",
     "act.pair.trust": "Trust this host",
     "act.pair.use_link": "Use link",
@@ -7868,6 +7870,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.pair.confirm": "确认配对",
     "act.pair.reject": "拒绝",
     "act.pair.request": "请求接入",
+    "act.pair.restart": "重新开始",
     "act.pair.resume": "继续",
     "act.pair.trust": "信任这台主机",
     "act.pair.use_link": "使用链接",

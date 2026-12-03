@@ -96,6 +96,7 @@ test("the offers keep the order and the minors server.hello has always sent", ()
     { minor: 8 },
     { minor: 9 },
     { minor: 10 },
+    { minor: 11 },
     { feature: "liveContent", minor: 0 },
   ]);
 }, 5000);

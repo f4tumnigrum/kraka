@@ -8,6 +8,7 @@ import {
 } from "./context";
 import { readProject, type LocalActor } from "@kraka/environment";
 import {
+  LINK_FACTS_MINOR,
   REQUEST_METHODS,
   executorRefreshedForProtocol,
   type CommandReceipt,
@@ -42,10 +43,13 @@ export const executor: SourceHandler<"executor.configure" | "executor.refresh" |
   const { store, executors } = c;
   const actor = requester(c);
   const ctx = { actor, commandId: req.commandId, transaction: store };
-  const target =
+  const projectId =
     req.method === "executor.refresh" || req.method === "thread.start"
-      ? { kind: "project" as const, projectId: req.payload.projectId }
-      : { kind: "environment" as const, environmentId: actor.environmentId };
+      ? req.payload.projectId
+      : null;
+  const target = projectId
+    ? { kind: "project" as const, projectId }
+    : { kind: "environment" as const, environmentId: actor.environmentId };
   const allowed = () =>
     actor.allows(
       req.method === "executor.refresh"
@@ -58,6 +62,8 @@ export const executor: SourceHandler<"executor.configure" | "executor.refresh" |
   const execute = async (): Promise<CommandReceipt> => {
     if (req.method === "thread.start") return c.startThread(actor, req);
     if (req.method === "executor.configure") return executors.configure(ctx, req.payload);
+    if (req.payload.projectId === null && req.protocolVersion.minor < LINK_FACTS_MINOR)
+      return { kind: "rejected", commandId: req.commandId, failure: { kind: "unsupported" } };
     return executors.refresh(ctx, req.payload, c.owner);
   };
   void executors.track(execute()).then(

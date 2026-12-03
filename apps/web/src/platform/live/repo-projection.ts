@@ -64,7 +64,7 @@ export function repoStatusOf(snapshot: GitStatus, before: RepoStatus): RepoStatu
         head: headOf(snapshot.head),
         dirty: { files: paths.size, added, removed },
         remote:
-          snapshot.remote.kind === "verified"
+          snapshot.remote.kind !== "unverified"
             ? {
                 upstream: strip(snapshot.remote.upstream, remotes),
                 ahead: snapshot.remote.ahead,

@@ -6,6 +6,10 @@ Samples are grouped by family under `executors/<family>/`. Each JSONL file start
 
 The `frame` field preserves the native protocol JSON unchanged. When implementing an adapter, check its samples against that family's upstream protocol at the revision named in the header.
 
+## Replay scripts
+
+`replay-scripts/*.jsonl` drive the replay executor family (`createReplayScriptFamily` in `@kraka/adapter-replay`) through the ordinary executor path. Line 1 is a header with `family: "replay"`, `protocol: "Kraka replay script v1"`, `sourceRevision`, `scenario` (the file name), `description`, `model` (`id` and `displayName`; the family lists one model per script and a thread picks a script by choosing its model) and `derivedFrom` (the native samples whose wording and tool facts the script reuses; empty when authored). Every following line is one step numbered by `seq` from 1. A `turn` step starts a turn that one input consumes; its `prompt` is the recorded input and is not enforced. Inside a turn, `text` and `reasoning` stream their `deltas` and then the joined text, `command` reports a command with streamed `output`, `exitCode` and optional `cwd` and `durationMs`, `edit` reports file `changes` with patches, `approval` and `question` open a request and wait for its answer, `task` reports a sub-agent call, `wait` pauses for `ms`, and `hold` waits until the turn is stopped or released. A step with `when: "allow"` or `when: "deny"` runs only after the turn's latest approval got that decision. Every turn ends completed unless it is stopped. Turns advance per native session and an input after the last turn is refused.
+
 ## User scenarios
 
 In `kraka-scenario-v2`, executor events identify the reporting instance and terminal events carry the native root ID and end time. The reader also accepts `kraka-scenario-v1`. Its older executor events retain only the evidence recorded at the time.

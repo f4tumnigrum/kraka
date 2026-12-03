@@ -1,0 +1,7 @@
+{"kind":"header","family":"replay","protocol":"Kraka replay script v1","sourceRevision":"bb5b9c6","scenario":"queued-input","description":"Keep the first turn running until released so a second input queues, then answer the queued input.","model":{"id":"replay-queue","displayName":"Replay: queued input"},"derivedFrom":["fixtures/executors/codex/steer.jsonl"]}
+{"kind":"turn","seq":1,"prompt":"Choose a label for the jar."}
+{"kind":"text","seq":2,"id":"sample-progress","deltas":["Looking at the jar."]}
+{"kind":"hold","seq":3}
+{"kind":"text","seq":4,"id":"sample-label","deltas":["A plain label fits."]}
+{"kind":"turn","seq":5,"prompt":"Use a green label."}
+{"kind":"text","seq":6,"id":"sample-answer","deltas":["Switched to a ","green label."]}

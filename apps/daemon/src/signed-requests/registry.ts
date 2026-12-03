@@ -25,6 +25,7 @@ import {
   toolFactsOffer,
   childControlOffer,
   usageContextOffer,
+  linkFactsOffer,
   liveContentOffer,
 } from "./subscriptions";
 import { branches } from "./branches";
@@ -80,6 +81,7 @@ export const offers: readonly Offer[] = [
   toolFactsOffer,
   childControlOffer,
   usageContextOffer,
+  linkFactsOffer,
   liveContentOffer,
 ];
 

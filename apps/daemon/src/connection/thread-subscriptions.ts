@@ -1,6 +1,7 @@
 import * as v from "valibot";
 import {
   CHILD_CONTROL_MINOR,
+  LINK_FACTS_MINOR,
   USAGE_CONTEXT_MINOR,
   listShapeVersion,
   objectChangeForProtocol,
@@ -40,6 +41,7 @@ import {
   readThread,
   readManaged,
   managedView,
+  sessionChanges,
   planThreadPass,
   planListPass,
   earlierSettledPage,
@@ -499,6 +501,15 @@ export class ThreadSubscriptions {
       if (this.access.protocolMinor >= USAGE_CONTEXT_MINOR)
         plan.changes.push(
           ...contextChanges(
+            this.store,
+            open.threadId,
+            open.after?.through ?? null,
+            plan.through.through,
+          ),
+        );
+      if (this.access.protocolMinor >= LINK_FACTS_MINOR)
+        plan.changes.push(
+          ...sessionChanges(
             this.store,
             open.threadId,
             open.after?.through ?? null,

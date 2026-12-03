@@ -247,7 +247,7 @@ async function registration(tx: IDBTransaction, environmentId: EnvironmentId) {
   const raw: unknown = await read(tx.objectStore(DEVICE_DATABASE.registrations).get(environmentId));
   return raw === undefined ? null : v.parse(DeviceRegistrationSchema, raw);
 }
-type WriteDecision = "stored" | "unchanged" | "alreadyRegistered" | "conflict";
+type WriteDecision = "stored" | "unchanged" | "alreadyRegistered" | "conflict" | "removed";
 export function createBrowserCredentials({
   origin,
   environmentId,
@@ -347,6 +347,19 @@ export function createBrowserCredentials({
         if (plan.kind !== "store") return plan.kind;
         tx.objectStore(DEVICE_DATABASE.registrations).put(plan.registration);
         return "stored";
+      });
+    },
+    abandon(pending) {
+      return write(pending, (tx, current) => {
+        if (
+          current?.kind !== "pendingExchange" ||
+          canonicalJson({ ...current, claimId: null }) !==
+            canonicalJson({ ...pending, claimId: null })
+        )
+          return "conflict";
+        tx.objectStore(DEVICE_DATABASE.registrations).delete(environmentId);
+        tx.objectStore(DEVICE_DATABASE.keys).delete([environmentId, pending.keyId]);
+        return "removed";
       });
     },
     async discover(id): Promise<CredentialDiscovery> {

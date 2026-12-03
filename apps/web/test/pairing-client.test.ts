@@ -47,7 +47,7 @@ const pending: PairingPending = v.parse(PairingPendingSchema, {
   confirmationCode: "424242",
 });
 
-test("the pairing view follows each stage and keeps pairing out of the problem line", () => {
+test("the pairing view follows each stage and keeps pairing out of the problem line", async () => {
   const link = new LinkDouble();
   const client = pairingClient(link);
   expect(client.state.get()).toMatchObject({ stage: null, problem: null });
@@ -97,7 +97,8 @@ test("the pairing view follows each stage and keeps pairing out of the problem l
   void client.proceed();
   client.cancel();
   client.retry();
-  expect([link.proceeded, link.cancelled, link.retries]).toEqual([1, 1, 1]);
+  await client.restart();
+  expect([link.proceeded, link.cancelled, link.retries, link.restarted]).toEqual([1, 1, 1, 1]);
 });
 
 test("a connection problem outside pairing comes from the session", () => {
@@ -134,6 +135,7 @@ test("the browser link maps work state and refuses with sentence keys", async ()
       identity: null,
       local: false,
       permissions: [],
+      project: null,
       reconnecting: false,
       pairing: null,
     },
@@ -176,6 +178,7 @@ test("the browser link maps work state and refuses with sentence keys", async ()
       },
       proceed: async () => undefined,
       cancel: () => undefined,
+      restart: async () => undefined,
     },
     retry: () => {
       retried += 1;
@@ -201,7 +204,7 @@ test("the browser link maps work state and refuses with sentence keys", async ()
     pairing: { stage: "approve", waiting: true, pending },
   });
   expect(link.state.get()).toMatchObject({
-    environment: { id: "studio", name: null },
+    environment: { id: "studio" },
     local: true,
     pairing: { confirmationCode: "424242" },
   });

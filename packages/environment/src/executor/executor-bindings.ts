@@ -6,7 +6,11 @@ import {
   NativeSessionIdSchema,
   AttemptIdSchema,
   ExecutorInstanceIdSchema,
+  ObjectVersionSchema,
   ThreadIdSchema,
+  comparePositions,
+  type ObjectChange,
+  type SyncPosition,
   type ThreadId,
   type Round,
 } from "@kraka/protocol";
@@ -42,13 +46,48 @@ export function replaceBinding(
     !Bun.deepEquals(savedBinding(store, next.threadId), expected)
   )
     return false;
-  return (
+  if (
     store.db.run("INSERT INTO codex_bindings VALUES(?,?,?)", [
       next.threadId,
       next.epoch,
       canonicalJson(next),
-    ]).changes === 1
+    ]).changes !== 1
+  )
+    return false;
+  store.db.run(
+    "INSERT INTO thread_session_changes VALUES(?,?) ON CONFLICT(thread) DO UPDATE SET changed=excluded.changed",
+    [next.threadId, store.sync.advanceClock()],
   );
+  store.sync.notify();
+  return true;
+}
+export function sessionChanges(
+  store: EnvironmentStore,
+  threadId: ThreadId,
+  after: SyncPosition | null,
+  through: SyncPosition,
+): ObjectChange[] {
+  const saved = savedBinding(store, threadId);
+  if (!saved) return [];
+  const changed =
+    store.db
+      .query<{ changed: string }, [string]>(
+        "SELECT changed FROM thread_session_changes WHERE thread=?",
+      )
+      .get(threadId)?.changed ?? null;
+  if (
+    changed !== null &&
+    (comparePositions(changed, through) > 0 ||
+      (after !== null && comparePositions(changed, after) <= 0))
+  )
+    return [];
+  const { context: _context, ...binding } = saved;
+  return [
+    {
+      kind: "thread.session",
+      session: { threadId, binding, version: v.parse(ObjectVersionSchema, changed ?? "0") },
+    },
+  ];
 }
 export function latestFrozenSession(store: EnvironmentStore, round: Round) {
   const row = store.db

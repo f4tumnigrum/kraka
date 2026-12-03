@@ -9,6 +9,7 @@ import {
   EnvironmentIdentitySchema,
   hasMethodPermissions,
   keyString,
+  LINK_FACTS_MINOR,
   PairingInviteIdSchema,
   PairingRequestIdSchema,
   PrivateSecretRequestSchema,
@@ -27,6 +28,7 @@ import {
   type EarlierSettledRequest,
   type EnvironmentIdentity,
   type GitStatus,
+  type GitStatusChanged,
   type HistoryAnchorId,
   type HistoryPage,
   type InputContent,
@@ -100,6 +102,7 @@ export interface WorkLinkState {
   readonly identity: EnvironmentIdentity | null;
   readonly local: boolean;
   readonly permissions: readonly PermissionItem[];
+  readonly project: ProjectId | null;
   readonly reconnecting: boolean;
   readonly pairing: WorkPairing | null;
 }
@@ -160,6 +163,7 @@ export interface WorkPairingActions {
   readonly offer: (link: string) => boolean;
   readonly proceed: () => Promise<void>;
   readonly cancel: () => void;
+  readonly restart: () => Promise<void>;
 }
 
 export interface WorkLink {
@@ -173,7 +177,11 @@ export interface WorkLink {
   readonly editQueued: (edit: Payload<"input.editQueued">) => Promise<CommandReceipt>;
   readonly submitSecret: (target: SecretTarget, secret: string | null) => Promise<CommandReceipt>;
   readonly uploadAttachment: (upload: Upload) => Promise<UploadedAttachment>;
-  readonly watchGit: (watch: GitWatch, listener: (status: GitStatus) => void) => () => void;
+  readonly watchGit: (
+    watch: GitWatch,
+    listener: (status: GitStatus) => void,
+    problem: (receipt: CommandReceipt) => void,
+  ) => () => void;
   readonly notices: (listener: (message: ControlMessage) => void) => () => void;
   readonly live: (listener: (frame: RoundLiveFrame) => void) => () => void;
   readonly pairing: WorkPairingActions;
@@ -249,6 +257,18 @@ type Entry = {
 );
 type ListEntry = Extract<Entry, { kind: "list" }>;
 type ThreadEntry = Extract<Entry, { kind: "thread" }>;
+
+type GitWatcher = {
+  readonly watch: GitWatch;
+  readonly listener: (status: GitStatus) => void;
+  readonly problem: (receipt: CommandReceipt) => void;
+  last: string | null;
+  sequence: number | null;
+  busy: boolean;
+  armed: ThreadReplica | null;
+  stale: boolean;
+  refused: ThreadReplica | null;
+};
 
 type Connection = {
   readonly session: SessionHandle;
@@ -347,6 +367,7 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
     identity: null,
     local: false,
     permissions: [],
+    project: null,
     reconnecting: false,
     pairing: null,
   });
@@ -370,12 +391,7 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
   const entries = new Map<string, Entry>();
   const noticeListeners = new Set<(message: ControlMessage) => void>();
   const liveListeners = new Set<(frame: RoundLiveFrame) => void>();
-  const watches = new Set<{
-    readonly watch: GitWatch;
-    readonly listener: (status: GitStatus) => void;
-    last: string | null;
-    busy: boolean;
-  }>();
+  const watches = new Set<GitWatcher>();
   let gitTimer: ReturnType<typeof setTimeout> | undefined;
 
   const store: ThreadCacheStore = {
@@ -608,6 +624,10 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
     if (!replica || entries.get(entry.key) !== entry) return;
     entry.installation = null;
     entry.problem = null;
+    if (entry.kind === "list") {
+      entry.next = null;
+      entry.earlier.set([]);
+    }
     refresh();
     try {
       const cursor = cursorOf(entry);
@@ -647,6 +667,7 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
   function noticed(kind: string, message: unknown) {
     if (kind === "subscription.page") return;
     const notice = message as ControlMessage;
+    if (notice.kind === "git.statusChanged") gitChanged(notice);
     if (notice.kind === "subscription.reset" || notice.kind === "subscription.ended") {
       for (const entry of entries.values())
         if (entry.installation?.state.request.payload.subscriptionId === notice.subscriptionId) {
@@ -941,6 +962,7 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
         identity: invite?.identity ?? null,
         pairing: { stage: "identify", invite },
         permissions: [],
+        project: null,
         reconnecting: false,
       });
       refresh();
@@ -961,6 +983,7 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
             invite: invite && sameEnvironmentIdentity(invite.identity, identity) ? invite : null,
           },
           permissions: [],
+          project: null,
           reconnecting: false,
         });
         break;
@@ -979,7 +1002,10 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
       case "keyUnusable":
         publish({
           session: synthetic({ phase: "unpaired", reason: found.kind }),
-          pairing: null,
+          pairing:
+            found.registration.kind === "pendingExchange"
+              ? { stage: "approve", waiting: false, pending: null }
+              : null,
           reconnecting: false,
         });
         break;
@@ -990,7 +1016,11 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
           break;
         }
         registration = device;
-        publish({ pairing: null, permissions: device.permissions });
+        publish({
+          pairing: null,
+          permissions: device.permissions,
+          project: device.target.projectId,
+        });
         await loadCache(device);
         if (mine !== turn || closed) return;
         for (const entry of entries.values())
@@ -1089,6 +1119,38 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
     publish({ pairing: { stage: pairing.stage, invite: null } });
   }
 
+  async function restart() {
+    const pairing = state.get().pairing;
+    const current = target;
+    if (closed || pairing?.stage !== "approve" || pairing.waiting || current === null) return;
+    const mine = ++turn;
+    const session = pairingSession;
+    pairingSession = null;
+    session?.close();
+    const credentials = createBrowserCredentials({ origin, environmentId: current.identity.id });
+    const found = await credentials.discover(current.identity.id);
+    if (mine !== turn || closed) return;
+    const held =
+      found.kind === "available" || found.kind === "keyMissing" || found.kind === "keyUnusable"
+        ? found.registration
+        : null;
+    if (held?.kind === "pendingExchange") {
+      const removed = await credentials.abandon(held);
+      if (mine !== turn || closed) return;
+      if (removed === "commitFailed") {
+        publish({
+          session: synthetic({
+            phase: "failed",
+            failure: { stage: "credentials", reason: "storageUnavailable" },
+          }),
+        });
+        return;
+      }
+    }
+    pending = null;
+    await evaluate();
+  }
+
   function offer(link: string): boolean {
     const offered = readInvite(link);
     if (offered === null) return false;
@@ -1104,22 +1166,73 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
     return true;
   }
 
+  function pushedGit(): boolean {
+    const snapshot = conn?.session.snapshot();
+    return (
+      snapshot?.phase === "sendable" &&
+      snapshot.authorization.protocolVersion.minor >= LINK_FACTS_MINOR
+    );
+  }
+
+  function sameWatch(a: GitWatch, b: GitWatch): boolean {
+    return a.granularity === b.granularity && canonicalJson(a.target) === canonicalJson(b.target);
+  }
+
+  function gitChanged(notice: GitStatusChanged) {
+    let wanted = false;
+    for (const watcher of watches)
+      if (
+        watcher.watch.granularity === notice.granularity &&
+        canonicalJson(watcher.watch.target) === canonicalJson(notice.target) &&
+        watcher.sequence !== notice.sequence
+      ) {
+        watcher.stale = true;
+        wanted = true;
+      }
+    if (wanted) void pollGit();
+  }
+
+  function unwatchGit(watcher: GitWatcher) {
+    const replica = sendable();
+    if (!replica || watcher.armed !== replica) return;
+    if (
+      [...watches].some((other) => other.armed === replica && sameWatch(other.watch, watcher.watch))
+    )
+      return;
+    void replica.rpc("git.readStatus", { ...watcher.watch, watch: false }).catch(() => undefined);
+  }
+
   async function pollGit() {
     clearTimeout(gitTimer);
     gitTimer = undefined;
     const replica = sendable();
     if (!replica || watches.size === 0 || closed) return;
+    const pushed = pushedGit();
     await Promise.all(
       [...watches].map(async (watcher) => {
-        if (watcher.busy) return;
+        if (watcher.busy || watcher.refused === replica) return;
+        if (pushed && watcher.armed === replica && !watcher.stale) return;
         watcher.busy = true;
+        watcher.stale = false;
         try {
-          const receipt = await replica.rpc("git.readStatus", watcher.watch);
-          if (receipt.kind !== "accepted" || receipt.result.kind !== "gitStatus") return;
-          const seen = canonicalJson(receipt.result.snapshot);
-          if (seen === watcher.last || !watches.has(watcher)) return;
+          const arm = pushed && watcher.armed !== replica;
+          const receipt = await replica.rpc(
+            "git.readStatus",
+            arm ? { ...watcher.watch, watch: true } : watcher.watch,
+          );
+          if (!watches.has(watcher)) return;
+          if (receipt.kind !== "accepted" || receipt.result.kind !== "gitStatus") {
+            watcher.refused = replica;
+            watcher.problem(receipt);
+            return;
+          }
+          if (arm) watcher.armed = replica;
+          const snapshot = receipt.result.snapshot;
+          watcher.sequence = "sequence" in snapshot ? snapshot.sequence : null;
+          const seen = canonicalJson(snapshot);
+          if (seen === watcher.last) return;
           watcher.last = seen;
-          watcher.listener(receipt.result.snapshot);
+          watcher.listener(snapshot);
         } catch {
           return;
         } finally {
@@ -1127,7 +1240,10 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
         }
       }),
     );
-    if (!closed && watches.size > 0 && gitTimer === undefined)
+    const polling = [...watches].some(
+      (watcher) => watcher.refused !== replica && (!pushed || watcher.armed !== replica),
+    );
+    if (!closed && polling && gitTimer === undefined && sendable() === replica)
       gitTimer = setTimeout(() => void pollGit(), gitPollMs);
   }
 
@@ -1382,12 +1498,27 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
         ? guarded(replica.uploadAttachment(upload))
         : Promise.reject(failure("offline"));
     },
-    watchGit: (watch, listener) => {
-      const watcher = { watch, listener, last: null, busy: false };
+    watchGit: (watch, listener, problem) => {
+      const watcher: GitWatcher = {
+        watch,
+        listener,
+        problem,
+        last: null,
+        sequence: null,
+        busy: false,
+        armed: null,
+        stale: false,
+        refused: null,
+      };
       watches.add(watcher);
       void pollGit();
       return () => {
-        watches.delete(watcher);
+        if (!watches.delete(watcher)) return;
+        unwatchGit(watcher);
+        if (watches.size === 0) {
+          clearTimeout(gitTimer);
+          gitTimer = undefined;
+        }
       };
     },
     notices: (listener) => {
@@ -1402,7 +1533,7 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
         liveListeners.delete(listener);
       };
     },
-    pairing: { offer, proceed, cancel },
+    pairing: { offer, proceed, cancel, restart },
     retry: () => {
       attempts = 0;
       void evaluate();

@@ -47,6 +47,7 @@ export interface BrowserCredentials extends DeviceCredentialProvider {
     identity: EnvironmentIdentity,
     reply: Extract<DevicePairingResult, { kind: "pairing.completed" }>,
   ): Promise<"stored" | "alreadyRegistered" | "conflict" | "commitFailed">;
+  abandon(pending: PendingRegistration): Promise<"removed" | "conflict" | "commitFailed">;
 }
 import type { BrowserSocketFactory } from "./control-socket";
 export type { BrowserSocketFactory, SocketEvent } from "./control-socket";

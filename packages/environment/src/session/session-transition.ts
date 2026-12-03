@@ -4,7 +4,11 @@ import {
   ChildModelSchema,
   ContextTransferIdSchema,
   DeliveryIdSchema,
+  ExecutorInstanceIdSchema,
   MessageIdSchema,
+  SessionSwitchHistoryItemSchema,
+  TimelineItemIdSchema,
+  canonicalJson,
   ObjectVersionSchema,
   RoundIdSchema,
   MessageSchema,
@@ -106,6 +110,51 @@ export function readSessionTransition(
     )
     .get(threadId, operationId);
   return row ? v.parse(SessionTransitionReadSchema, JSON.parse(row.data)) : null;
+}
+function recordSwitch(
+  store: EnvironmentStore,
+  p: ApprovedPreview,
+  roundId: ReturnType<typeof fileInputRound>["id"],
+  operationId: CommandId,
+) {
+  const prior = store.db
+    .query<{ instance: string; model: string }, [string]>(
+      "SELECT e.instance,e.model FROM round_executors e JOIN rounds r ON r.id=e.round WHERE json_extract(r.data,'$.threadId')=? ORDER BY r.rowid DESC LIMIT 1",
+    )
+    .get(p.threadId);
+  const from = prior
+    ? {
+        instanceId: v.parse(ExecutorInstanceIdSchema, prior.instance),
+        model: v.parse(ChildModelSchema, JSON.parse(prior.model)),
+      }
+    : null;
+  const to = { instanceId: p.target.instanceId, model: p.target.model };
+  const changes = [
+    ...(from?.instanceId === to.instanceId ? [] : ["instance"]),
+    ...(from?.model.id === to.model.id ? [] : ["model"]),
+    ...(canonicalJson(from?.model.options ?? {}) === canonicalJson(to.model.options)
+      ? []
+      : ["options"]),
+  ];
+  if (!changes.length) return;
+  store.sync.record([
+    {
+      objectType: "timelineItem",
+      value: v.parse(SessionSwitchHistoryItemSchema, {
+        kind: "sessionSwitch",
+        id: v.parse(TimelineItemIdSchema, `switch-${operationId}`),
+        threadId: p.threadId,
+        roundId,
+        operationId,
+        from,
+        to,
+        changes,
+        at: Date.now(),
+        createdPosition: store.sync.nextPosition(),
+        version: "1",
+      }),
+    },
+  ]);
 }
 function readback(p: ApprovedPreview, operationId: CommandId): SessionTransitionRead {
   const base = {
@@ -308,6 +357,7 @@ export async function switchThreadSession(
     if (!current() || loadQueue(store, threadId, true).rows.length) return receipt;
     const roundId = v.parse(RoundIdSchema, crypto.randomUUID());
     const commit = new SessionBindings(store, channel.context, (binding) => {
+      recordSwitch(store, p, roundId, commandId);
       const message = v.parse(MessageSchema, {
         ...input,
         threadId,

@@ -1,7 +1,8 @@
 const ulid = "[0-9A-HJKMNP-TV-Z]{26}";
+const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
-export const conversationPattern = new RegExp(`^cnv_${ulid}$`);
-export const projectPattern = new RegExp(`^prj_${ulid}$`);
+export const conversationPattern = new RegExp(`^(?:cnv_${ulid}|${uuid})$`);
+export const projectPattern = new RegExp(`^(?:prj_${ulid}|${uuid})$`);
 
 export type Page =
   | { readonly kind: "home" }

@@ -1,9 +1,10 @@
 import type { UsageBucket, UsageHistory, UsagePeriod } from "@kraka/interface-core";
 import { type UsageHistory as UsageRead, USAGE_CONTEXT_MINOR } from "@kraka/protocol";
 import type { EnvironmentLink } from "./link";
-import { minorOf, refusal, requestResult, sendableOf } from "./work-request";
+import { minorOf, refusal, requestResult, sendableSoon } from "./work-request";
 
 const hour = 3_600_000;
+const connectWait = 15_000;
 
 export interface UsageWindow {
   readonly from: number;
@@ -67,8 +68,7 @@ export async function readUsage(
   period: UsagePeriod,
   now: number,
 ): Promise<UsageHistory> {
-  const session = sendableOf(link);
-  if (session === null) throw refusal("local.client.offline");
+  const session = await sendableSoon(link, connectWait);
   if (minorOf(session) < USAGE_CONTEXT_MINOR) throw refusal("local.client.daemon_too_old");
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const result = await requestResult(

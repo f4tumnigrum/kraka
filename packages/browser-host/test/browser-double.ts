@@ -192,6 +192,7 @@ export class FakeEnvironment {
   private pairingReply: ((message: unknown) => void) | null = null;
   private passes = 0;
   private readonly sockets = new Set<() => void>();
+  private readonly controls = new Set<(message: ControlMessage) => void>();
 
   static async create() {
     const environment = new FakeEnvironment();
@@ -381,6 +382,7 @@ export class FakeEnvironment {
         if (!open) return;
         open = false;
         this.sockets.delete(close);
+        this.controls.delete(control);
         setTimeout(() => events.closed(1006), 0);
       };
       this.sockets.add(close);
@@ -404,6 +406,7 @@ export class FakeEnvironment {
           message,
         });
       };
+      this.controls.add(control);
       const data = (streamId: number, message: unknown) => {
         if (!hello) return;
         write({
@@ -528,6 +531,10 @@ export class FakeEnvironment {
       return;
     }
     accept({ kind: "actionAccepted" });
+  }
+
+  notify(message: ControlMessage) {
+    for (const control of this.controls) control(message);
   }
 
   of(method: SignedRequest["method"]): Signed[] {

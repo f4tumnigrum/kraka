@@ -87,7 +87,12 @@ export const ListCountsSchema = v.strictObject({
   active: count,
   pinned: count,
   snoozed: count,
-  settled: count,
+  settled: v.pipe(
+    count,
+    v.description(
+      "Unarchived settled root threads, the rows the recent and earlier settled groups can hold. Settled child threads are not counted.",
+    ),
+  ),
   archived: count,
 });
 const cursor = v.strictObject({

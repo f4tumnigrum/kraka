@@ -20,6 +20,38 @@ export function sendableOf(link: EnvironmentLink): Sendable | null {
   return session.phase === "sendable" ? session : null;
 }
 
+function opening(link: EnvironmentLink): boolean {
+  const state = link.state.get();
+  const session = state.session;
+  const phase = session.phase;
+  return (
+    phase === "opening" ||
+    (phase === "helloVerified" && session.unpairedReason === null) ||
+    phase === "authorizedAwaitingConfiguration" ||
+    (phase === "failed" && state.reconnecting)
+  );
+}
+
+export function sendableSoon(link: EnvironmentLink, waitMs: number): Promise<Sendable> {
+  return new Promise((resolve, reject) => {
+    let stop = (): void => undefined;
+    const timer = setTimeout(() => {
+      stop();
+      reject(refusal("local.client.offline"));
+    }, waitMs);
+    const check = (): boolean => {
+      const session = sendableOf(link);
+      if (session === null && opening(link)) return false;
+      clearTimeout(timer);
+      stop();
+      if (session === null) reject(refusal("local.client.offline"));
+      else resolve(session);
+      return true;
+    };
+    if (!check()) stop = link.state.subscribe(check);
+  });
+}
+
 export function minorOf(session: Sendable): number {
   return session.authorization.protocolVersion.minor;
 }

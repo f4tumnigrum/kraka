@@ -198,6 +198,8 @@ function replacement(row: HistoryRow): ObjectChange {
       return { kind: "timeline.reasoning", item: row.value };
     case "plan":
       return { kind: "timeline.plan", item: row.value };
+    case "sessionSwitch":
+      return { kind: "timeline.sessionSwitch", item: row.value };
     case "executorObservation":
       return { kind: "executor.observation", observation: row.value };
   }

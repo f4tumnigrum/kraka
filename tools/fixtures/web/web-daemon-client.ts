@@ -10,7 +10,11 @@ const readySchema = v.object({
   inviteId: v.string(),
   projectId: v.string(),
   threadId: v.string(),
+  threads: v.record(v.string(), v.string()),
   stateDir: v.string(),
+  restarted: v.boolean(),
+  instanceId: v.string(),
+  models: v.record(v.string(), v.string()),
 });
 const responseSchema = v.object({
   response: v.string(),
@@ -19,7 +23,12 @@ const responseSchema = v.object({
 });
 export type WebDaemonReady = v.InferOutput<typeof readySchema>;
 
-export async function startWebDaemon(options: { interfaceDirectory: string; stateDir?: string }) {
+export async function startWebDaemon(options: {
+  interfaceDirectory: string;
+  stateDir?: string;
+  port?: number;
+  paceMs?: number;
+}) {
   const events: unknown[] = [];
   const waiting = new Map<string, ReturnType<typeof Promise.withResolvers<unknown>>>();
   const ready = Promise.withResolvers<WebDaemonReady>();
@@ -30,6 +39,8 @@ export async function startWebDaemon(options: { interfaceDirectory: string; stat
       "--interface",
       options.interfaceDirectory,
       ...(options.stateDir ? ["--state-dir", options.stateDir] : []),
+      ...(options.port === undefined ? [] : ["--port", String(options.port)]),
+      ...(options.paceMs === undefined ? [] : ["--pace", String(options.paceMs)]),
     ],
     {
       stdin: "ignore",
@@ -57,7 +68,7 @@ export async function startWebDaemon(options: { interfaceDirectory: string; stat
     for (const pending of waiting.values()) pending.reject(failure);
     waiting.clear();
   });
-  function request(op: "invite" | "pending" | "approve" | "stop", extra: object = {}) {
+  function request(op: "invite" | "pending" | "approve" | "release" | "stop", extra: object = {}) {
     const id = crypto.randomUUID();
     const answer = Promise.withResolvers<unknown>();
     waiting.set(id, answer);

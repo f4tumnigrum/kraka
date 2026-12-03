@@ -145,6 +145,7 @@ export interface PairingClient {
   readonly offer: (link: string) => boolean;
   readonly proceed: () => Promise<void>;
   readonly cancel: () => void;
+  readonly restart: () => Promise<void>;
   readonly retry: () => void;
 }
 

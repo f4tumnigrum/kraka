@@ -14,7 +14,7 @@ import {
   PrincipalIdSchema,
 } from "./ids";
 import { EnvironmentSchema } from "./objects";
-import { EnvironmentDescriptionSchema, UpgradeViewSchema } from "./upgrades";
+import { EnvironmentDescriptionSchema, ReleaseVersionSchema, UpgradeViewSchema } from "./upgrades";
 import { TransportLimitsSchema } from "./wire/transport-limits";
 
 export const ConnectionChallengeSchema = v.pipe(
@@ -111,6 +111,14 @@ export const SessionConfigurationSchema = v.strictObject({
   version: ObjectVersionSchema,
   transportLimits: TransportLimitsSchema,
   executors: v.array(ExecutorCapabilitiesSchema),
+  daemonVersion: v.optional(
+    v.pipe(
+      ReleaseVersionSchema,
+      v.description(
+        "From protocol minor 11. The release version of the daemon serving the session.",
+      ),
+    ),
+  ),
 });
 
 export type SessionConfiguration = v.InferOutput<typeof SessionConfigurationSchema>;

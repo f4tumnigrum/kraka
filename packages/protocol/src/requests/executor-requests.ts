@@ -65,7 +65,12 @@ export const executorMethods = {
     "thread.view",
     "project",
     v.strictObject({
-      projectId: ProjectIdSchema,
+      projectId: v.pipe(
+        v.nullable(ProjectIdSchema),
+        v.description(
+          "From protocol minor 11 null refreshes the instance without a project: it probes in a private empty directory, needs thread.view on the environment and does not make the instance a project default.",
+        ),
+      ),
       instanceId: ExecutorInstanceIdSchema,
       force: v.optional(v.boolean()),
     }),

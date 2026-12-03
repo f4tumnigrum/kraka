@@ -157,6 +157,20 @@ test("the connection follows the session, its problem and pairing", () => {
   expect(work.connection.get().permissions).toContain("thread.send");
   link.setSession({ generation: 3, phase: "opening" });
   expect(work.connection.get().link).toBe("reconnecting");
+  link.setState({
+    session: {
+      generation: 4,
+      phase: "failed",
+      failure: { stage: "route", reason: "connectionRefused" } as never,
+    },
+    reconnecting: true,
+  });
+  expect(work.connection.get().link).toBe("reconnecting");
+  link.setState({ reconnecting: false });
+  expect(work.connection.get().link).toBe("offline");
+  link.setState({ reconnecting: true });
+  expect(work.connection.get().link).toBe("connecting");
+  link.setState({ reconnecting: false });
   link.disconnect();
   expect(work.connection.get()).toMatchObject({
     link: "offline",
@@ -169,6 +183,10 @@ test("the connection follows the session, its problem and pairing", () => {
     problem: "local.web.maybe_lost",
     pairing: { stage: "identify", code: null, permissions: [] },
   });
+  link.setSession({ generation: 5, phase: "unpaired", reason: "notRegistered" });
+  expect(work.connection.get().pairing).toEqual({ stage: "request", code: null, permissions: [] });
+  link.setSession({ generation: 6, phase: "unpaired", reason: "pendingExchange" });
+  expect(work.connection.get().pairing).toEqual({ stage: "approve", code: null, permissions: [] });
   link.setState({
     pairing: { confirmationCode: "123456", permissions: ["thread.view", "thread.send"] } as never,
   });
@@ -500,6 +518,27 @@ test("usage history maps buckets, prices only dollars and refuses old daemons", 
   old.connect({ minor: 9 });
   expect(await rejection(legacy.usageHistory("day"))).toMatchObject({
     key: "local.client.daemon_too_old",
+  });
+
+  const early = new LinkDouble();
+  const waiting = workClient(early);
+  early.answer("usage.readHistory", () =>
+    result({
+      kind: "usageHistory",
+      grain: "hour",
+      starts: [],
+      buckets: [],
+      threads: [],
+      threadCount: 0,
+      observedAt: 1,
+    }),
+  );
+  const pending = waiting.usageHistory("day");
+  early.connect();
+  expect(await pending).toMatchObject({ grain: "hour", buckets: [], threadCount: 0 });
+  early.disconnect();
+  expect(await rejection(waiting.usageHistory("day"))).toMatchObject({
+    key: "local.client.offline",
   });
 });
 

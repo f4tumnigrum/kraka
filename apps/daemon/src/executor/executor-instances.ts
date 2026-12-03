@@ -1,3 +1,5 @@
+import { mkdirSync, realpathSync } from "node:fs";
+import { join } from "node:path";
 import * as v from "valibot";
 import type { InstanceEntry } from "./instance-entry";
 import { LoginController, systemLoginClock, type LoginClock } from "./instance-login";
@@ -270,6 +272,11 @@ export class ExecutorInstances {
     this.entries.set(entryKey(entry.reg.instanceId, entry.cwd), entry);
     this.latest.set(entry.reg.instanceId, entry);
   }
+  neutralDirectory() {
+    const path = join(this.store.writer.stateDirectory, "executor-probe");
+    mkdirSync(path, { recursive: true, mode: 0o700 });
+    return realpathSync.native(path);
+  }
   profileDirectory(reg: ExecutorRegistration) {
     return (
       this.latest.get(reg.instanceId)?.cwd ??
@@ -371,7 +378,9 @@ export class ExecutorInstances {
   ) {
     const { projectId, instanceId } = payload,
       { actor, commandId } = ctx;
-    const target = { kind: "project", projectId } as const;
+    const target = projectId
+      ? ({ kind: "project", projectId } as const)
+      : ({ kind: "environment", environmentId: actor.environmentId } as const);
     const operation = REQUEST_METHODS.refreshExecutor;
     if (!actor.allows(operation.permission, target))
       return {
@@ -380,21 +389,19 @@ export class ExecutorInstances {
         failure: { kind: "missingPermission", permission: operation.permission, target },
       } as const;
     const reg =
-        visibleRegistration(this.registry.current(instanceId), actor.id) ??
-        visibleRegistration(this.registry.current(instanceId), owner),
-      project = readProject(this.store.db, projectId);
-    const cwd = projectDirectory(this.store, projectId);
-    let entry =
-      reg && cwd && project?.environmentId === actor.environmentId
-        ? this.current(instanceId, owner, cwd)
-        : null;
-    if ((!entry || payload.force) && reg && cwd && project?.environmentId === actor.environmentId)
-      entry = await this.probe(
-        reg,
-        () => projectDirectory(this.store, projectId),
-        cwd,
-        owner,
-        () => actor.allows(operation.permission, target),
+      visibleRegistration(this.registry.current(instanceId), actor.id) ??
+      visibleRegistration(this.registry.current(instanceId), owner);
+    const located = projectId
+      ? readProject(this.store.db, projectId)?.environmentId === actor.environmentId
+      : actor.environmentId === this.store.writer.environmentId;
+    const directory = projectId
+      ? () => projectDirectory(this.store, projectId)
+      : () => this.neutralDirectory();
+    const cwd = located ? directory() : null;
+    let entry = reg && cwd ? this.current(instanceId, owner, cwd) : null;
+    if ((!entry || payload.force) && reg && cwd)
+      entry = await this.probe(reg, directory, cwd, owner, () =>
+        actor.allows(operation.permission, target),
       );
     return recordCommand(
       ctx,
@@ -410,7 +417,7 @@ export class ExecutorInstances {
           };
         const { probe, snapshot } = entry;
         const registration = entry.reg;
-        if (registration.enabled) this.registry.setDefault(projectId, instanceId);
+        if (registration.enabled && projectId) this.registry.setDefault(projectId, instanceId);
         return {
           kind: "executorRefreshed",
           displayName: registration.displayName,

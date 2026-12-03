@@ -13,8 +13,15 @@ import {
 import { CommandReceiptSchema } from "./requests/request-results";
 import { PrivateSecretRequestSchema, readPrivateSecretRequest } from "./requests/todo-requests";
 import { EarlierSettledPageSchema } from "./thread-list";
-import { DataMessageSchema } from "./wire/transport";
-import { WorkspaceFileReadSchema, WorkspaceSearchResultSchema } from "./workspace";
+import { LINK_FACTS_MINOR } from "./link-facts";
+import { ControlMessageSchema, DataMessageSchema } from "./wire/transport";
+import {
+  GitStatusRequestSchema,
+  GitStatusSchema,
+  gitStatusForProtocol,
+  WorkspaceFileReadSchema,
+  WorkspaceSearchResultSchema,
+} from "./workspace";
 const signed = {
   kind: "signedRequest",
   protocolVersion: { major: 1, minor: 0 },
@@ -93,6 +100,39 @@ test("keeps file prefixes, partial searches, and Git updates explicitly scoped",
       },
     }).success,
   ).toBe(true);
+});
+test("sends upstream counts from local refs only from minor 11 and offers a status watch", () => {
+  const head = { kind: "branch" as const, name: "main", tip: "a".repeat(40) };
+  const detailed = v.parse(v.variant("kind", [GitStatusSchema.options[3]]), {
+    kind: "detailed",
+    target: workspace,
+    sequence: 3,
+    head,
+    staged: [],
+    unstaged: [],
+    untracked: [],
+    remote: { kind: "local", upstream: "origin/main", ahead: 2, behind: 1 },
+  });
+  expect(LINK_FACTS_MINOR).toBe(11);
+  expect(gitStatusForProtocol(detailed, LINK_FACTS_MINOR)).toBe(detailed);
+  expect(gitStatusForProtocol(detailed, LINK_FACTS_MINOR - 1)).toEqual({
+    ...detailed,
+    remote: { kind: "unverified" },
+  });
+  const verified = {
+    ...detailed,
+    remote: { kind: "verified" as const, upstream: "origin/main", ahead: 0, behind: 0 },
+  };
+  expect(gitStatusForProtocol(verified, LINK_FACTS_MINOR - 1)).toBe(verified);
+  const branch = v.parse(GitStatusSchema, { kind: "branch", target: workspace, sequence: 1, head });
+  expect(gitStatusForProtocol(branch, 0)).toBe(branch);
+  const request = { target: workspace, granularity: "detailed" };
+  expect(v.safeParse(GitStatusRequestSchema, request).success).toBe(true);
+  expect(v.safeParse(GitStatusRequestSchema, { ...request, watch: true }).success).toBe(true);
+  expect(v.safeParse(GitStatusRequestSchema, { ...request, watch: "yes" }).success).toBe(false);
+  const notice = { kind: "git.statusChanged", target: workspace, granularity: "detailed" };
+  expect(v.safeParse(ControlMessageSchema, { ...notice, sequence: 4 }).success).toBe(true);
+  expect(v.safeParse(ControlMessageSchema, notice).success).toBe(false);
 });
 test("keeps cross-round boundaries, patch truncation and file recovery permission independent", () => {
   expect(

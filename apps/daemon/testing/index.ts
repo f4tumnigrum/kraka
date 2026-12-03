@@ -19,3 +19,4 @@ export { nativeService } from "../src/service/host";
 export { nativeCommand } from "../src/service/native";
 export type { ServiceSpec } from "../src/service/native";
 export { standInEntries } from "./stand-in-entries";
+export { replayScriptExecutor } from "./replay-scripts";

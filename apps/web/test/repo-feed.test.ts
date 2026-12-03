@@ -356,6 +356,10 @@ test("a status push becomes the repository state of the thread's own worktree", 
 
   link.git({ kind: "notRepository", target: worktreeTarget, sequence: 5, granularity: "detailed" });
   expect(session.repo.get().status).toEqual({ kind: "none" });
+  link.gitRefused(worktreeTarget, { kind: "notFound" });
+  expect(session.repo.get().status).toMatchObject({ kind: "unavailable" });
+  link.git(detailed(worktreeTarget, { sequence: 6 }));
+  expect(session.repo.get().status).toMatchObject({ kind: "ready" });
   stop();
   session.close();
 });

@@ -50,7 +50,12 @@ export type {
   PermissionEffectiveAt,
   SessionSetup,
 } from "./adapter-types";
-export { latestFrozenSession, replaceBinding, savedBinding } from "./executor-bindings";
+export {
+  latestFrozenSession,
+  replaceBinding,
+  savedBinding,
+  sessionChanges,
+} from "./executor-bindings";
 export type { ExecutorBinding } from "./executor-bindings";
 export { OwnedChild } from "./executor-child";
 export type { ChildBinding } from "./executor-child";

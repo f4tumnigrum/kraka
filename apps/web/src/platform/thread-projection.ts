@@ -454,12 +454,11 @@ export function projectThread(objects: ThreadObjects, before: ThreadSnapshot): T
   const calls = new Map<string, number>();
   const items: ThreadItem[] = [];
   for (const item of objects.items) {
-    const roundId =
-      item.kind === "plan"
-        ? item.roundId
-        : item.assignment.kind === "attempt"
-          ? (roundOf.get(item.assignment.attemptId) ?? null)
-          : null;
+    const roundId = !("assignment" in item)
+      ? item.roundId
+      : item.assignment.kind === "attempt"
+        ? (roundOf.get(item.assignment.attemptId) ?? null)
+        : null;
     switch (item.kind) {
       case "toolActivity": {
         calls.set(item.source.callId, item.createdAt);

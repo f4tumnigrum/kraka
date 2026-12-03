@@ -42,7 +42,7 @@ const denied = (reason: "unsupported" | "invalidState" | "alreadyClosed") =>
   ({ kind: "rejected", reason, message: null }) as const;
 const ok = <T>(value: T) => ({ kind: "ok", value }) as const;
 
-function declaration(at: number, providesTools: boolean): CapabilityDeclaration<"replay"> {
+export function declaration(at: number, providesTools: boolean): CapabilityDeclaration<"replay"> {
   const supported = [
     "startSession",
     "submitTextInput",

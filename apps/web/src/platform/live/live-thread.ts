@@ -1,4 +1,4 @@
-import type { ThreadCache } from "@kraka/client-runtime";
+import { type ThreadCache, threadSessionOf } from "@kraka/client-runtime";
 import {
   type ExecutorPick,
   type InputDraft,
@@ -12,6 +12,7 @@ import {
   type AttentionFacts,
   AttachmentIdSchema,
   ChildModelSchema,
+  CommandIdSchema,
   type CommandReceipt,
   type ControlMessage,
   ExecutorInstanceIdSchema,
@@ -206,11 +207,14 @@ export function openThread(link: EnvironmentLink, threadId: string): ThreadPart 
   let lastCache: ThreadCache | null = null;
   let parts: CacheParts = cacheParts(feed.cache.get(), threadId);
   let usage: UsageRead | null = null;
-  let review: string | null = null;
+  let readFacts: AttentionFacts | null = null;
+  let attentionServed = true;
+  let dismissed: string | null = null;
   let more = true;
   let ended = "";
   let queueVersion: ObjectVersion = firstVersion;
   let dirty = false;
+  const waits = new Set<() => void>();
 
   const failed = (error: unknown): Refusal => {
     if (error instanceof Refusal) {
@@ -307,6 +311,9 @@ export function openThread(link: EnvironmentLink, threadId: string): ThreadPart 
         unresponsive.add(attemptId);
       }
     }
+    const facts = readFacts ?? parts.attention;
+    const found = facts === null ? null : reviewOf(facts);
+    const review = found === dismissed ? null : found;
     const reading = readThread(parts, {
       inputs: feed.inputs.get(),
       scope: feed.scope.get(),
@@ -350,11 +357,26 @@ export function openThread(link: EnvironmentLink, threadId: string): ThreadPart 
   });
 
   const rereadAttention = single(async () => {
-    const read = resultOf(
-      await request("attention.read", { threadId: id, selection: { kind: "current" } }),
-      "attentionFacts",
+    if (!attentionServed) {
+      return;
+    }
+    const answer = await receipt(() =>
+      link.rpc("attention.read", { threadId: id, selection: { kind: "current" } }),
     );
-    review = reviewOf(read.facts);
+    if (answer.kind === "rejected" && answer.failure.kind === "unsupported") {
+      attentionServed = false;
+      readFacts = null;
+      schedule();
+      return;
+    }
+    const refused = refusalOf(answer);
+    if (refused !== null) {
+      throw refused;
+    }
+    if (answer.kind !== "accepted") {
+      throw refuse("err.generic.final");
+    }
+    readFacts = resultOf(answer.result, "attentionFacts").facts;
     schedule();
   });
 
@@ -394,6 +416,36 @@ export function openThread(link: EnvironmentLink, threadId: string): ThreadPart 
   }
   rereadUsage();
   rereadAttention();
+
+  const current = (): Promise<void> =>
+    new Promise<void>((resolve, reject) => {
+      const check = (): boolean => {
+        if (closed) {
+          reject(refuse("err.sync.not_subscribed"));
+          return true;
+        }
+        const phase = feed.scope.get().phase;
+        if (phase === "refused") {
+          reject(failed(null));
+          return true;
+        }
+        if (phase === "current") {
+          resolve();
+          return true;
+        }
+        return false;
+      };
+      if (check()) {
+        return;
+      }
+      const stop = feed.scope.subscribe(() => {
+        if (check()) {
+          stop();
+          waits.delete(stop);
+        }
+      });
+      waits.add(stop);
+    });
 
   const roundOf = (roundId: string): Round => {
     const round = parts.rounds.find((held) => held.id === roundId);
@@ -518,10 +570,26 @@ export function openThread(link: EnvironmentLink, threadId: string): ThreadPart 
   };
 
   const stopRound = async (round: Round): Promise<StopResult> => {
-    const stop = resultOf(
-      await request("round.stop", { threadId: id, attemptId: round.attempt.attemptId }),
-      "stopResult",
+    const answer = await receipt(() =>
+      link.rpc("round.stop", { threadId: id, attemptId: round.attempt.attemptId }),
     );
+    const refused = refusalOf(answer);
+    if (refused !== null) {
+      throw refused;
+    }
+    if (answer.kind !== "accepted") {
+      throw refuse("err.generic.final");
+    }
+    const stop =
+      answer.result.kind === "stopResult"
+        ? answer.result
+        : resultOf(
+            await request("round.readStop", {
+              threadId: id,
+              stopCommandId: v.parse(CommandIdSchema, answer.commandId),
+            }),
+            "stopResult",
+          );
     stops.set(round.attempt.attemptId, stop);
     schedule();
     return stop;
@@ -675,7 +743,10 @@ export function openThread(link: EnvironmentLink, threadId: string): ThreadPart 
         targetInstanceId: instance.output,
         model: model.output,
         proposedInput: { text: "", references: [], attachments: [] },
-        expectedBinding: null,
+        expectedBinding:
+          parts.environmentId === null
+            ? null
+            : (threadSessionOf(feed.cache.get(), parts.environmentId, id)?.binding ?? null),
       }),
       "sessionTransitionPreview",
     );
@@ -693,11 +764,15 @@ export function openThread(link: EnvironmentLink, threadId: string): ThreadPart 
       for (const stop of stopFeeds) {
         stop();
       }
+      for (const stop of waits) {
+        stop();
+      }
       live.close();
       feed.close();
     },
     older: async () => {
       try {
+        await current();
         more = await feed.older();
       } catch (error) {
         throw failed(error);
@@ -870,7 +945,8 @@ export function openThread(link: EnvironmentLink, threadId: string): ThreadPart 
       if (refused !== null) {
         throw refused;
       }
-      review = null;
+      const facts = readFacts ?? parts.attention;
+      dismissed = facts === null ? null : reviewOf(facts);
       schedule();
       rereadAttention();
     },

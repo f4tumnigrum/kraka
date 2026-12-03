@@ -19,6 +19,7 @@ export interface RepoRemote {
 export type RepoStatus =
   | { readonly kind: "pending" }
   | { readonly kind: "none" }
+  | { readonly kind: "unavailable"; readonly problem: string }
   | {
       readonly kind: "ready";
       readonly head: RepoHead;
@@ -194,7 +195,7 @@ export function commitBarrier(state: RepoState): PublishBarrier | null {
   if (state.status.kind === "pending") {
     return "pending";
   }
-  if (state.status.kind === "none") {
+  if (state.status.kind === "none" || state.status.kind === "unavailable") {
     return "none";
   }
   if (state.status.head.kind === "detached") {

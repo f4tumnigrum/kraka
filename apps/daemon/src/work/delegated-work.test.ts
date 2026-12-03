@@ -7,8 +7,11 @@ import {
   ChildReceiptSchema,
   ChildTaskIdSchema,
   CommandIdSchema,
+  descendantRequestForProtocol,
   ExecutorInstanceIdSchema,
   HostInstanceIdSchema,
+  LINK_FACTS_MINOR,
+  objectChangeForProtocol,
   NativeSessionIdSchema,
   P256PublicKeySchema,
   PrincipalIdSchema,
@@ -591,6 +594,7 @@ function ask(
   child: { threadId: ThreadId; roundId: RoundId },
   id: string,
   kind: "approval" | "secret" = "approval",
+  binding: object = {},
 ) {
   const todo = v.parse(TodoRequestSchema, {
     id,
@@ -610,7 +614,11 @@ function ask(
     version: "1",
   });
   f.store.db.transaction(() => {
-    f.store.db.run("INSERT INTO todo_requests VALUES(?,?,?)", [id, JSON.stringify(todo), "{}"]);
+    f.store.db.run("INSERT INTO todo_requests VALUES(?,?,?)", [
+      id,
+      JSON.stringify(todo),
+      JSON.stringify(binding),
+    ]);
     f.store.sync.record([{ objectType: "todoRequest", value: todo }]);
   })();
   return todo;
@@ -822,7 +830,13 @@ test("the open requests of every delegated descendant reach each ancestor and no
   fromSibling();
 
   const deep = ask(f, grandchild, "deep-approval");
-  const secret = ask(f, sibling, "sibling-secret", "secret");
+  const siblingAttempt = readRound(f.store.db, sibling.roundId)?.attempt.attemptId;
+  const projectId = readThread(f.store.db, sibling.threadId)?.projectId;
+  if (!siblingAttempt || !projectId) throw Error("Missing sibling facts");
+  const secret = ask(f, sibling, "sibling-secret", "secret", {
+    instanceId: "primary",
+    attemptId: siblingAttempt,
+  });
   const seen = fromParent();
   expect(seen.overviews.map((item) => item.taskId)).toEqual([sibling.taskId]);
   expect(seen.requests).toEqual([
@@ -833,6 +847,11 @@ test("the open requests of every delegated descendant reach each ancestor and no
       title: "sibling",
       answerable: false,
       request: secret,
+      answerTarget: {
+        projectId,
+        attemptId: siblingAttempt,
+        instanceId: v.parse(ExecutorInstanceIdSchema, "primary"),
+      },
     },
     {
       ancestorThreadId: parent.threadId,
@@ -843,6 +862,15 @@ test("the open requests of every delegated descendant reach each ancestor and no
       request: deep,
     },
   ]);
+  const [held] = seen.requests;
+  if (!held) throw Error("Missing the sibling request");
+  expect(descendantRequestForProtocol(held, LINK_FACTS_MINOR)).toBe(held);
+  expect(descendantRequestForProtocol(held, LINK_FACTS_MINOR - 1)).not.toHaveProperty(
+    "answerTarget",
+  );
+  expect(
+    objectChangeForProtocol({ kind: "descendant.request", request: held }, LINK_FACTS_MINOR - 1),
+  ).toEqual({ kind: "descendant.request", request: { ...held, answerTarget: undefined } });
   expect(fromChild().requests).toEqual([
     {
       ancestorThreadId: child.threadId,

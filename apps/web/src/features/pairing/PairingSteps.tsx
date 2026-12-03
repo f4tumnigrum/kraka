@@ -20,14 +20,15 @@ export function PairingSteps({
   const text = useText();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const proceed = () => {
+  const run = (task: () => Promise<void>) => () => {
     setBusy(true);
     setFailure(null);
-    pairing
-      .proceed()
+    task()
       .catch((error: unknown) => setFailure(describe(error)))
       .finally(() => setBusy(false));
   };
+  const proceed = run(pairing.proceed);
+  const restart = run(pairing.restart);
   const cancel = (
     <Button size="sm" variant="ghost" onClick={pairing.cancel} disabled={busy}>
       {text.pairing.cancel}
@@ -71,6 +72,9 @@ export function PairingSteps({
               <p className="min-w-0 flex-1 text-ui-caption text-muted-foreground">
                 {notice === null ? text.pairing.stopped : null}
               </p>
+              <Button size="sm" variant="ghost" onClick={restart} disabled={busy}>
+                {text.pairing.restart}
+              </Button>
               <Button size="sm" onClick={proceed} disabled={busy}>
                 {text.pairing.resume}
               </Button>

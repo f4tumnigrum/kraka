@@ -8,6 +8,7 @@ import {
   SubscriptionIdSchema,
 } from "./ids";
 import { GitObjectIdSchema, WorkspaceRelativePathSchema } from "./git-types";
+import { LINK_FACTS_MINOR } from "./link-facts";
 
 const text = v.pipe(v.string(), v.minLength(1));
 const count = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
@@ -68,10 +69,16 @@ const pathChange = v.strictObject({
   insertions: v.nullable(count),
   deletions: v.nullable(count),
 });
-const remote = v.variant("kind", [
-  v.strictObject({ kind: v.literal("unverified") }),
-  v.strictObject({ kind: v.literal("verified"), upstream: text, ahead: count, behind: count }),
-]);
+const remote = v.pipe(
+  v.variant("kind", [
+    v.strictObject({ kind: v.literal("unverified") }),
+    v.strictObject({ kind: v.literal("verified"), upstream: text, ahead: count, behind: count }),
+    v.strictObject({ kind: v.literal("local"), upstream: text, ahead: count, behind: count }),
+  ]),
+  v.description(
+    "How the branch compares with its upstream. verified counts commits against the tip the remote reported. local, from protocol minor 11, counts commits against the remote-tracking ref already in the checkout, without asking the remote, so it is only as fresh as the last fetch. unverified means there is no upstream, HEAD is detached, or the counts are not known; clients below minor 11 receive unverified in place of local.",
+  ),
+);
 const gitAddress = { target: WorkspaceTargetSchema, sequence: count };
 export const GitStatusSchema = v.variant("kind", [
   v.strictObject({
@@ -96,7 +103,29 @@ export const GitStatusSchema = v.variant("kind", [
   }),
 ]);
 const gitRequest = { target: WorkspaceTargetSchema, granularity: GitGranularitySchema };
-export const GitStatusRequestSchema = v.strictObject(gitRequest);
+export const GitStatusRequestSchema = v.strictObject({
+  ...gitRequest,
+  watch: v.optional(
+    v.pipe(
+      v.boolean(),
+      v.description(
+        "From protocol minor 11. true also starts a watch: while it holds, the connection sends git.statusChanged after the status of this target and granularity changes. false stops that watch. Omitted reads without changing watches. A connection holds at most 16 watches.",
+      ),
+    ),
+  ),
+});
+export const GIT_STATUS_WATCH_LIMIT = 16;
+export const GitStatusChangedSchema = v.pipe(
+  v.strictObject({
+    kind: v.literal("git.statusChanged"),
+    target: WorkspaceTargetSchema,
+    granularity: GitGranularitySchema,
+    sequence: count,
+  }),
+  v.description(
+    "Sent from protocol minor 11 on a connection that started a watch with git.readStatus and watch true, after the status of the target at that granularity changed. sequence is the status sequence now current. Read git.readStatus again when it differs from the one last read. The watch ends without notice when the connection loses read access to the target.",
+  ),
+);
 export const GitSubscribeSchema = v.strictObject({
   ...gitRequest,
   subscriptionId: SubscriptionIdSchema,
@@ -204,6 +233,13 @@ export const WorkspaceRefusalSchema = v.strictObject({
   ]),
 });
 export type GitStatus = v.InferOutput<typeof GitStatusSchema>;
+export type GitStatusChanged = v.InferOutput<typeof GitStatusChangedSchema>;
+
+export function gitStatusForProtocol(status: GitStatus, minor: number): GitStatus {
+  if (minor >= LINK_FACTS_MINOR || status.kind !== "detailed" || status.remote.kind !== "local")
+    return status;
+  return { ...status, remote: { kind: "unverified" } };
+}
 export type WorkspaceFileRead = v.InferOutput<typeof WorkspaceFileReadSchema>;
 export type WorkspaceTarget = v.InferOutput<typeof WorkspaceTargetSchema>;
 export type WorkspaceDirectory = v.InferOutput<typeof WorkspaceDirectorySchema>;
@@ -227,6 +263,7 @@ export const workspaceSchemas = {
   GitStatus: GitStatusSchema,
   GitStatusRequest: GitStatusRequestSchema,
   GitSubscribe: GitSubscribeSchema,
+  GitStatusChanged: GitStatusChangedSchema,
   WorkspaceFileRead: WorkspaceFileReadSchema,
   WorkspaceSearchResult: WorkspaceSearchResultSchema,
   WorkspaceDirectory: WorkspaceDirectorySchema,

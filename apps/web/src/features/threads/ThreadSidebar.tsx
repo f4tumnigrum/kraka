@@ -3,6 +3,7 @@ import {
   useEffect,
   useId,
   useMemo,
+  useReducer,
   useRef,
   useState,
   type KeyboardEvent,
@@ -145,6 +146,7 @@ const bulk: readonly ThreadAction[] = [
 const stack = "flex flex-col gap-(--sidebar-item-gap)";
 const section = `min-w-0 ${stack}`;
 const undoFor = 5000;
+const readDelay = 250;
 const guardFor = 450;
 const back: Readonly<Record<Undoable, ListChange>> = {
   settle: { kind: "reopen" },
@@ -264,45 +266,60 @@ export function ThreadSidebar({
   const scope = settings.scope !== null && projects.has(settings.scope) ? settings.scope : null;
   const within = (thread: ListThread): boolean => scope === null || thread.projectId === scope;
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: results are read again whenever the list changes
+  const [touched, touch] = useReducer((count: number) => count + 1, 0);
+  const listed = useMemo(
+    () =>
+      [...list.rows.map((row) => row.summary), ...list.earlier]
+        .map((thread) => `${thread.threadId}:${thread.version}`)
+        .join(","),
+    [list],
+  );
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: results are read again whenever a listed thread changes
   useEffect(() => {
     if (!searching) {
       setSearch(null);
       return;
     }
     let current = true;
-    client.search(query).then(
-      (found) => {
-        if (current) setSearch({ query, ...found });
-      },
-      (error: unknown) => {
-        if (current) setFailure({ error });
-      },
-    );
+    const timer = setTimeout(() => {
+      client.search(query).then(
+        (found) => {
+          if (current) setSearch({ query, ...found });
+        },
+        (error: unknown) => {
+          if (current) setFailure({ error });
+        },
+      );
+    }, readDelay);
     return () => {
       current = false;
+      clearTimeout(timer);
     };
-  }, [client, query, searching, list]);
+  }, [client, query, searching, listed, touched]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: results are read again whenever the list changes
+  // biome-ignore lint/correctness/useExhaustiveDependencies: results are read again whenever a listed thread changes
   useEffect(() => {
     if (!layout.archived) {
       setArchived(null);
       return;
     }
     let current = true;
-    client.readArchived().then(
-      (threads) => {
-        if (current) setArchived(threads);
-      },
-      (error: unknown) => {
-        if (current) setFailure({ error });
-      },
-    );
+    const timer = setTimeout(() => {
+      client.readArchived().then(
+        (threads) => {
+          if (current) setArchived(threads);
+        },
+        (error: unknown) => {
+          if (current) setFailure({ error });
+        },
+      );
+    }, readDelay);
     return () => {
       current = false;
+      clearTimeout(timer);
     };
-  }, [client, layout.archived, list]);
+  }, [client, layout.archived, listed, touched]);
 
   const sections = useMemo(() => threadSections(list.rows, now, scope), [list, now, scope]);
   const live = useMemo(
@@ -878,7 +895,7 @@ export function ThreadSidebar({
     setRenaming(null);
     focusRow(thread.threadId);
     const title = next?.trim() ?? "";
-    if (title !== "" && title !== thread.title) attempt(client.rename(thread, title));
+    if (title !== "" && title !== thread.title) attempt(client.rename(thread, title).then(touch));
   };
 
   const nameOf = (thread: ListThread): string | null => projects.get(thread.projectId) ?? null;
@@ -902,7 +919,7 @@ export function ThreadSidebar({
         state={entry.state}
         needsHuman={entry.needsHuman}
         moment={momentOf(entry.thread, now)}
-        project={named ? name : null}
+        project={named ? name : false}
         slim={slim}
         selected={id === selected}
         picked={picked.has(id)}
@@ -1251,6 +1268,7 @@ export function ThreadSidebar({
         onConfirm={(thread) => {
           attempt(
             client.remove(thread).then(() => {
+              touch();
               if (visible.current === thread.threadId) {
                 onNavigate({ kind: "home" });
               }

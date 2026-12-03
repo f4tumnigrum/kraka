@@ -33,7 +33,6 @@ export type LinkPayload<M extends LinkMethod> = Extract<SignedRequest, { method:
 
 export interface LinkEnvironment {
   readonly id: EnvironmentId;
-  readonly name: string | null;
 }
 
 export interface LinkState {
@@ -41,6 +40,8 @@ export interface LinkState {
   readonly environment: LinkEnvironment | null;
   readonly local: boolean;
   readonly permissions: readonly PermissionItem[];
+  readonly project: ProjectId | null;
+  readonly reconnecting: boolean;
   readonly pairing: PairingPending | null;
 }
 
@@ -123,6 +124,7 @@ export interface LinkPairing {
   readonly offer: (link: string) => boolean;
   readonly proceed: () => Promise<void>;
   readonly cancel: () => void;
+  readonly restart: () => Promise<void>;
 }
 
 export interface EnvironmentLink {
@@ -140,7 +142,11 @@ export interface EnvironmentLink {
   readonly editQueued: (edit: QueueEdit) => Promise<CommandReceipt>;
   readonly submitSecret: (target: SecretTarget, secret: string | null) => Promise<CommandReceipt>;
   readonly uploadAttachment: (upload: AttachmentUpload) => Promise<UploadedAttachment>;
-  readonly watchGit: (watch: GitWatch, listener: (status: GitStatus) => void) => () => void;
+  readonly watchGit: (
+    watch: GitWatch,
+    listener: (status: GitStatus) => void,
+    problem: (receipt: CommandReceipt) => void,
+  ) => () => void;
   readonly notices: (listener: (message: ControlMessage) => void) => () => void;
   readonly live: (listener: (frame: RoundLiveFrame) => void) => () => void;
   readonly retry: () => void;

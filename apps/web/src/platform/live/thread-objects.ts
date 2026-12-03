@@ -6,6 +6,7 @@ import {
 } from "@kraka/client-runtime";
 import type { ThreadFacts } from "@kraka/interface-core";
 import {
+  type AttentionFacts,
   type CheckpointCapture,
   type ContextOperation,
   type Message,
@@ -47,6 +48,7 @@ export interface CacheParts {
   readonly context: ThreadContext | null;
   readonly answers: ReadonlyMap<string, string>;
   readonly thoughts: ReadonlyMap<string, string>;
+  readonly attention: AttentionFacts | null;
 }
 
 export interface ObjectExtras {
@@ -137,6 +139,17 @@ export function cacheParts(cache: ThreadCache, threadId: string): CacheParts {
         break;
     }
   }
+  const factKey = JSON.stringify(threadId);
+  let attention: AttentionFacts | null = null;
+  for (const held of Object.values(cache.scopes)) {
+    const facts = held.facts?.[factKey];
+    if (
+      facts !== undefined &&
+      (attention === null || BigInt(facts.through) > BigInt(attention.through))
+    ) {
+      attention = facts;
+    }
+  }
   const owned = new Set(rounds.map((round) => round.id as string));
   messages.sort((first, second) => (first.createdAt ?? 0) - (second.createdAt ?? 0));
   rounds.sort((first, second) => Number(BigInt(first.place) - BigInt(second.place)));
@@ -188,6 +201,7 @@ export function cacheParts(cache: ThreadCache, threadId: string): CacheParts {
     context,
     answers,
     thoughts,
+    attention,
   };
 }
 
@@ -195,7 +209,7 @@ export function executorOf(parts: CacheParts, attemptId: string | null): string 
   if (attemptId !== null) {
     for (const item of parts.items) {
       if (
-        item.kind !== "plan" &&
+        "assignment" in item &&
         item.assignment.kind === "attempt" &&
         item.assignment.attemptId === attemptId
       ) {
@@ -308,7 +322,19 @@ export function readThread(parts: CacheParts, extras: ObjectExtras): ThreadReadi
     items: parts.items,
     captures: parts.captures,
     operations: parts.operations,
-    switches: [],
+    switches: parts.items.flatMap((item) =>
+      item.kind === "sessionSwitch"
+        ? [
+            {
+              id: item.id,
+              at: item.at,
+              name: item.changes.includes("instance")
+                ? `${item.to.instanceId} · ${item.to.model.id}`
+                : item.to.model.id,
+            },
+          ]
+        : [],
+    ),
     children: parts.children,
     returns: parts.returns,
     descendants: parts.descendants,

@@ -30,6 +30,16 @@ export const SessionBindingSchema = v.strictObject({
   threadId: ThreadIdSchema,
   attemptId: AttemptIdSchema,
 });
+export const ThreadSessionSchema = v.pipe(
+  v.strictObject({
+    threadId: ThreadIdSchema,
+    binding: SessionBindingSchema,
+    version: ObjectVersionSchema,
+  }),
+  v.description(
+    "The thread's current executor session binding, exactly as thread.previewSession expects it in expectedBinding. version grows each time the binding changes. A thread that has never bound a session has none, and a preview for it sends a null expectedBinding.",
+  ),
+);
 export const HandoffEntrySchema = v.strictObject({
   id: MessageIdSchema,
   version: ObjectVersionSchema,
@@ -155,9 +165,11 @@ export type HandoffEntry = v.InferOutput<typeof HandoffEntrySchema>;
 export type SessionTransitionPreview = v.InferOutput<typeof SessionTransitionPreviewSchema>;
 export type SessionTransitionRead = v.InferOutput<typeof SessionTransitionReadSchema>;
 export type ForkTransfer = v.InferOutput<typeof ForkTransferSchema>;
+export type ThreadSession = v.InferOutput<typeof ThreadSessionSchema>;
 export const sessionTransitionSchemas = {
   SessionTransitionPreview: SessionTransitionPreviewSchema,
   SessionTransitionRead: SessionTransitionReadSchema,
   ForkTransfer: ForkTransferSchema,
+  ThreadSession: ThreadSessionSchema,
   HandoffEntry: HandoffEntrySchema,
 };

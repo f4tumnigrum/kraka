@@ -1,33 +1,33 @@
-import { createInterface } from "node:readline";
-import { Readable } from "node:stream";
 import { existsSync } from "node:fs";
-import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { mkdir, mkdtemp, realpath, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import * as v from "valibot";
-import { InstancePublicationSchema, readInstancePublication } from "@kraka/environment";
-import { openAccessHost } from "@kraka/daemon/testing";
+import { basename, delimiter, dirname, join, resolve } from "node:path";
+import { createInterface } from "node:readline";
+import { Readable } from "node:stream";
 import { openDeviceCredentials } from "@kraka/cli-client";
+import { daemonVersion } from "@kraka/daemon/build";
+import { openAccessHost } from "@kraka/daemon/testing";
+import { InstancePublicationSchema, readInstancePublication } from "@kraka/environment";
 import {
   DeviceIdSchema,
   DeviceKeyIdSchema,
-  P256PublicKeySchema,
-  EnvironmentIdentitySchema,
   DevicePrincipalSchema,
+  EnvironmentIdentitySchema,
+  P256PublicKeySchema,
 } from "@kraka/protocol";
-import {
-  captureStderr,
-  removeFixtureState,
-  stopConnectedChild,
-  within,
-} from "../shared/replay-process";
+import * as v from "valibot";
 import {
   buildArtifact,
   hostTarget,
   installArtifact,
   readArtifact,
 } from "../../release/package-release";
-import { daemonVersion } from "@kraka/daemon/build";
+import {
+  captureStderr,
+  removeFixtureState,
+  stopConnectedChild,
+  within,
+} from "../shared/replay-process";
 
 export async function releaseForRoot(root: string, outputDirectory: string) {
   const child = Bun.spawn(
@@ -48,10 +48,15 @@ export async function releaseForRoot(root: string, outputDirectory: string) {
   if (code !== 0) throw Error("Build failed: " + err);
   return readArtifact(v.parse(v.object({ archive: v.string() }), JSON.parse(out)).archive);
 }
-export async function hostRelease(out: string) {
+export async function hostRelease(out: string, interfaceDirectory?: string) {
   return process.env.KRAKA_TEST_ARCHIVE
     ? readArtifact(resolve(process.env.KRAKA_TEST_ARCHIVE))
-    : buildArtifact({ ...hostTarget(), version: daemonVersion, outputDirectory: out });
+    : buildArtifact({
+        ...hostTarget(),
+        version: daemonVersion,
+        outputDirectory: out,
+        ...(interfaceDirectory ? { interfaceDirectory } : {}),
+      });
 }
 export async function installedDirectory(dir: string, bin: string) {
   const cwd = join(dir, "workspace"),

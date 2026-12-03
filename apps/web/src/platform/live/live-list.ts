@@ -23,7 +23,8 @@ function hitThread(hit: SearchHit): string {
 }
 
 export function threadList(link: EnvironmentLink): ThreadListClient {
-  const feed = link.openList(null);
+  let project = link.state.get().project;
+  let feed = link.openList(project);
   let overlays = new Map<string, Overlay>();
   const removed = new Set<string>();
   let archived: readonly ListThread[] = [];
@@ -58,10 +59,31 @@ export function threadList(link: EnvironmentLink): ThreadListClient {
   const publish = (): void => {
     state.set(build());
   };
-  feed.reading.subscribe(publish);
-  feed.scope.subscribe(publish);
-  feed.earlier.subscribe(publish);
-  link.state.subscribe(publish);
+  const follow = (): (() => void) => {
+    const stops = [
+      feed.reading.subscribe(publish),
+      feed.scope.subscribe(publish),
+      feed.earlier.subscribe(publish),
+    ];
+    return () => {
+      for (const stop of stops) stop();
+    };
+  };
+  let unfollow = follow();
+  link.state.subscribe(() => {
+    const next = link.state.get().project;
+    if (next !== project) {
+      unfollow();
+      feed.close();
+      project = next;
+      feed = link.openList(project);
+      overlays = new Map();
+      removed.clear();
+      archived = [];
+      unfollow = follow();
+    }
+    publish();
+  });
 
   const known = (threadId: string): ListThread | undefined => {
     const list = state.get();
@@ -106,7 +128,7 @@ export function threadList(link: EnvironmentLink): ThreadListClient {
   };
 
   const readArchived = async (): Promise<readonly ListThread[]> => {
-    const rows = await pages({ kind: "archived", projectId: null }, archivePages, () => false);
+    const rows = await pages({ kind: "archived", projectId: project }, archivePages, () => false);
     archived = rows
       .filter((thread) => thread.lifecycle.archivedAt !== null)
       .sort(
@@ -144,7 +166,7 @@ export function threadList(link: EnvironmentLink): ThreadListClient {
     const extra =
       missing().length === 0
         ? []
-        : await pages({ kind: "settled", projectId: null }, settledPages, (rows) =>
+        : await pages({ kind: "settled", projectId: project }, settledPages, (rows) =>
             missing().every((id) => rows.some((thread) => thread.threadId === id)),
           );
     const threads = ids

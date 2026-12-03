@@ -14,7 +14,7 @@ import {
 import * as v from "valibot";
 import { rejection } from "../../../tools/fixtures/shared/settled";
 import { openThread } from "../src/platform/live/live-thread";
-import { LinkDouble } from "./link-double";
+import { LinkDouble, listCounts, listThread } from "./link-double";
 import {
   childChange,
   descendantChange,
@@ -286,11 +286,14 @@ test("stop, force stop and their failures map to requests and refusals", async (
   expect(await refusedKey(session.stop())).toBe("err.turn.not_active");
   await double.install([roundChange("r1", 1, phases.working())]);
   await tick();
-  link.answer("round.stop", stopResult("pending", 7));
+  link.answer("round.stop", result({ kind: "actionAccepted" }));
   link.reject("round.stop", { kind: "invalidState" });
   link.fault("round.stop");
+  link.answer("round.readStop", stopResult("pending", 7));
   await session.stop();
   expect<unknown>(link.callsOf("round.stop")).toEqual([{ threadId, attemptId: "r1-attempt" }]);
+  const stopped = link.calls.find((call) => call.method === "round.stop")?.receipt.commandId;
+  expect<unknown>(link.callsOf("round.readStop")).toEqual([{ threadId, stopCommandId: stopped }]);
   await tick();
   expect(session.state.get().rounds[0]).toMatchObject({ state: "stopping", unresponsive: true });
   link.answer("round.forceStop", () =>
@@ -809,6 +812,56 @@ test("scope problems, older pages, tool detail, review and close", async () => {
   await double.install([roundChange("r2", 2, phases.working())]);
   await tick();
   expect(session.state.get()).toBe(before);
+});
+
+test("older pages wait for the subscription, and review falls back to the list's facts", async () => {
+  const link = new LinkDouble();
+  link.connect();
+  link.answer("thread.readUsage", () => usageRead(1, 1));
+  link.reject("attention.read", { kind: "unsupported" });
+  const double = link.thread(branded);
+  const session = openThread(link, threadId);
+  double.olderPages = 1;
+  let paged = false;
+  const older = session.older().then(() => {
+    paged = true;
+  });
+  await tick();
+  expect(paged).toBe(false);
+  const list = link.list(null);
+  const reviewed = {
+    round: {
+      id: "r1",
+      attempt: { attemptId: "r1-attempt", deliveryId: "d", phase: phases.finished() },
+    },
+    changedAt: "4",
+    quota: null,
+    review: { kind: "work", deferredAtEnd: false },
+  };
+  await list.install([
+    ...listThread(threadId, "Seed").map((change) => {
+      const held = change as { kind: string; facts?: { root: object } };
+      return held.kind === "attention.facts" && held.facts !== undefined
+        ? { ...held, facts: { ...held.facts, root: { ...held.facts.root, rounds: [reviewed] } } }
+        : change;
+    }),
+    listCounts(1),
+  ]);
+  double.cache.set({
+    ...double.cache.get(),
+    scopes: { ...double.cache.get().scopes, ...list.cache.get().scopes },
+  });
+  await double.install([threadChange(1), roundChange("r1", 1, phases.finished())]);
+  await older;
+  expect(paged).toBe(true);
+  await tick();
+  expect(session.state.get().review).toBe("r1");
+  expect(link.callsOf("attention.read")).toHaveLength(1);
+  await session.markReviewed();
+  await tick();
+  expect(session.state.get().review).toBeNull();
+  expect(link.callsOf("attention.read")).toHaveLength(1);
+  session.close();
 });
 
 test("nothing throws synchronously and a bad thread id is refused", async () => {

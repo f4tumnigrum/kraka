@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { createPublicKey, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as v from "valibot";
@@ -10,6 +10,8 @@ import {
   canonicalJson,
   CHANGE_LINES_MINOR,
   CHILD_CONTROL_MINOR,
+  GIT_STATUS_WATCH_LIMIT,
+  LINK_FACTS_MINOR,
   TOOL_FACTS_MINOR,
   USAGE_CONTEXT_MINOR,
   NativeSessionIdSchema,
@@ -32,6 +34,7 @@ import {
   RoundIdSchema,
   RoundPhaseSchema,
   sendLogicalRequest,
+  SessionSwitchHistoryItemSchema,
   ThreadIdSchema,
   TodoRequestSchema,
   type CommandReceipt,
@@ -52,6 +55,7 @@ import {
   readThread,
   registerProject,
   renameThread,
+  replaceBinding,
   setRoundPhase,
   type ExecutorToolGrant,
 } from "@kraka/environment";
@@ -60,6 +64,7 @@ import {
   descendantRequestsOf,
   emptyThreadCache,
   threadContextOf,
+  threadSessionOf,
   ThreadInstallation,
 } from "@kraka/client-runtime";
 import { AccountQuota } from "../executor/account-quota";
@@ -422,6 +427,7 @@ async function fixture() {
     store,
     host,
     projectId,
+    root,
     workspace,
     threadId,
     calls,
@@ -466,12 +472,26 @@ const failure = (receipt: ControlMessage | null) =>
   receipt?.kind === "rejected" ? receipt.failure.kind : receipt?.kind;
 
 test(
-  "the hello lists fourteen features in a fixed order at minor 10",
+  "the hello lists fourteen features in a fixed order at minor 11",
   () =>
     withFixture(async (f) => {
       const phone = await f.connect("device", 3, every);
       expect(phone.hello.features).toEqual([...every]);
-      expect(phone.hello.protocolVersion).toEqual({ major: 1, minor: 10 });
+      expect(phone.hello.protocolVersion).toEqual({ major: 1, minor: 11 });
+    }),
+  limit,
+);
+
+test(
+  "the session configuration names the daemon version from minor 11",
+  () =>
+    withFixture(async (f) => {
+      const configuration = (minor: number) =>
+        f
+          .connect("device", minor, every)
+          .then((c) => c.received.find((m) => m.kind === "session.configuration"));
+      expect(await configuration(LINK_FACTS_MINOR)).toMatchObject({ daemonVersion: "0.1.0" });
+      expect(await configuration(LINK_FACTS_MINOR - 1)).not.toHaveProperty("daemonVersion");
     }),
   limit,
 );
@@ -1583,6 +1603,95 @@ test(
 );
 
 test(
+  "a thread's subscription carries the session binding a preview expects and each switch from minor 11",
+  () =>
+    withFixture(async (f) => {
+      const environmentId = f.host.identity.id;
+      const binding = (epoch: number) => ({
+        family: "codex" as const,
+        instanceId: v.parse(ExecutorInstanceIdSchema, "primary"),
+        nativeSessionId: v.parse(NativeSessionIdSchema, `native-${epoch}`),
+        attemptId: v.parse(AttemptIdSchema, `attempt-${epoch}`),
+        threadId: f.threadId,
+        epoch,
+        context: "",
+      });
+      expect(replaceBinding(f.store, null, binding(1))).toBe(true);
+      const phone = await f.connect("device", LINK_FACTS_MINOR, every);
+      const thread = await replica(phone, 1, f.threadId);
+      const first = threadSessionOf(await thread.sync(), environmentId, f.threadId);
+      if (!first) throw Error("Missing session");
+      const { context: _first, ...bound } = binding(1);
+      expect<unknown>(first).toEqual({
+        threadId: f.threadId,
+        binding: bound,
+        version: first.version,
+      });
+      const preview = async (expectedBinding: unknown) => {
+        const receipt = await phone.ask("thread.previewSession", {
+          threadId: f.threadId,
+          sourceRoundId: null,
+          targetInstanceId: "primary",
+          model: { id: "model-a", options: {} },
+          expectedBinding,
+          proposedInput: { text: "next", references: [], attachments: [] },
+        });
+        if (receipt?.kind !== "accepted" || receipt.result.kind !== "sessionTransitionPreview")
+          throw Error(`Missing preview: ${failure(receipt)}`);
+        return receipt.result.preview;
+      };
+      const invalid = { kind: "reject", reason: "invalidState" };
+      expect(await preview(first.binding)).not.toMatchObject(invalid);
+      expect(await preview(null)).toMatchObject(invalid);
+
+      expect(replaceBinding(f.store, binding(1), binding(2))).toBe(true);
+      const second = threadSessionOf(await thread.sync(), environmentId, f.threadId);
+      if (!second) throw Error("Missing switched session");
+      expect(second.binding).toMatchObject({ epoch: 2, nativeSessionId: "native-2" });
+      expect(BigInt(second.version)).toBeGreaterThan(BigInt(first.version));
+      expect(await preview(first.binding)).toMatchObject(invalid);
+      expect(await preview(second.binding)).not.toMatchObject(invalid);
+
+      const item = v.parse(SessionSwitchHistoryItemSchema, {
+        kind: "sessionSwitch",
+        id: "switch-1",
+        threadId: f.threadId,
+        roundId: "round",
+        operationId: "operation",
+        from: { instanceId: "primary", model: { id: "model-a", options: {} } },
+        to: { instanceId: "primary", model: { id: "model-a", options: { effort: "high" } } },
+        changes: ["options"],
+        at: 10,
+        createdPosition: f.store.sync.nextPosition(),
+        version: "1",
+      });
+      f.store.db.transaction(() =>
+        f.store.sync.record([{ objectType: "timelineItem", value: item }]),
+      )();
+      f.store.sync.notify();
+      const cache = await thread.sync();
+      expect(
+        Object.values(cache.rows).flatMap((saved) =>
+          saved.row?.objectType === "timelineItem" && saved.row.value.kind === "sessionSwitch"
+            ? [saved.row.value]
+            : [],
+        ),
+      ).toEqual([item]);
+
+      const older = await f.connect("device", LINK_FACTS_MINOR - 1, every);
+      await older.subscribe(1, f.threadId);
+      await older.settle();
+      expect(
+        changesOf(older).filter(
+          (change) => change.kind === "thread.session" || change.kind === "timeline.sessionSwitch",
+        ),
+      ).toEqual([]);
+      expect(changesOf(older).length).toBeGreaterThan(0);
+    }),
+  limit,
+);
+
+test(
   "a thread's subscription carries its context state and announces usage changes from minor 10",
   () =>
     withFixture(async (f) => {
@@ -1755,6 +1864,124 @@ test(
         kind: "missingPermission",
         permission: "thread.view",
       });
+    }),
+  limit,
+);
+
+test(
+  "git status reports upstream counts from local refs from minor 11 and pushes changes to a watch",
+  () =>
+    withFixture(async (f) => {
+      const config = join(f.root, "..", "gitconfig");
+      writeFileSync(config, "");
+      const git = (...args: string[]) => {
+        const result = Bun.spawnSync(["git", "-C", f.root, ...args], {
+          stdout: "pipe",
+          stderr: "pipe",
+          env: {
+            ...process.env,
+            GIT_CONFIG_GLOBAL: config,
+            GIT_CONFIG_NOSYSTEM: "1",
+            GIT_AUTHOR_NAME: "fixture",
+            GIT_AUTHOR_EMAIL: "fixture@example.invalid",
+            GIT_COMMITTER_NAME: "fixture",
+            GIT_COMMITTER_EMAIL: "fixture@example.invalid",
+          },
+        });
+        if (result.exitCode !== 0) throw Error(result.stderr.toString());
+        return result.stdout.toString().trim();
+      };
+      git("init", "-q", "-b", "main");
+      git("commit", "--allow-empty", "-qm", "base");
+      git("config", "remote.origin.url", join(f.root, "..", "missing.git"));
+      git("config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*");
+      git("config", "branch.main.remote", "origin");
+      git("config", "branch.main.merge", "refs/heads/main");
+      git("update-ref", "refs/remotes/origin/main", "HEAD");
+      const request = { target: f.workspace, granularity: "detailed" };
+      const status = async (client: Phone, payload: object = request) => {
+        const receipt = await client.ask("git.readStatus", payload);
+        if (receipt?.kind !== "accepted" || receipt.result.kind !== "gitStatus")
+          throw Error(`Missing status: ${failure(receipt)}`);
+        if (receipt.result.snapshot.kind !== "detailed") throw Error("Expected detailed status");
+        return receipt.result.snapshot;
+      };
+      const notices = (client: Phone) =>
+        client.received.filter((message) => message.kind === "git.statusChanged");
+      const until = async (client: Phone, count: number, rounds = 80) => {
+        for (let round = 0; round < rounds && notices(client).length < count; round++) {
+          await Bun.sleep(50);
+          await client.settle();
+        }
+        return notices(client);
+      };
+
+      const older = await f.connect("device", LINK_FACTS_MINOR - 1, every);
+      expect((await status(older)).remote).toEqual({ kind: "unverified" });
+      expect(failure(await older.ask("git.readStatus", { ...request, watch: true }))).toBe(
+        "unsupported",
+      );
+
+      const phone = await f.connect("device", LINK_FACTS_MINOR, every);
+      const first = await status(phone, { ...request, watch: true });
+      expect(first.remote).toEqual({ kind: "local", upstream: "origin/main", ahead: 0, behind: 0 });
+
+      git("commit", "--allow-empty", "-qm", "local");
+      const [ahead] = await until(phone, 1);
+      expect(ahead).toEqual({
+        kind: "git.statusChanged",
+        target: f.workspace,
+        granularity: "detailed",
+        sequence: first.sequence + 1,
+      });
+      const afterCommit = await status(phone);
+      expect(afterCommit).toMatchObject({
+        sequence: first.sequence + 1,
+        remote: { kind: "local", ahead: 1, behind: 0 },
+      });
+
+      const theirs = git("commit-tree", "HEAD~1^{tree}", "-p", "HEAD~1", "-m", "theirs");
+      git("update-ref", "refs/remotes/origin/main", theirs);
+      expect((await until(phone, 2)).at(-1)?.sequence).toBe(first.sequence + 2);
+      expect((await status(phone)).remote).toEqual({
+        kind: "local",
+        upstream: "origin/main",
+        ahead: 1,
+        behind: 1,
+      });
+      expect((await status(older)).remote).toEqual({ kind: "unverified" });
+      expect(notices(older)).toEqual([]);
+
+      await status(phone, { ...request, watch: false });
+      git("commit", "--allow-empty", "-qm", "unwatched");
+      expect(await until(phone, 3, 30)).toHaveLength(2);
+
+      const generation = (n: number) => ({ ...f.workspace, generation: String(100 + n) });
+      for (let n = 0; n < GIT_STATUS_WATCH_LIMIT; n++)
+        expect(
+          (await phone.ask("git.readStatus", { ...request, target: generation(n), watch: true }))
+            ?.kind,
+        ).toBe("accepted");
+      expect(
+        failure(
+          await phone.ask("git.readStatus", {
+            ...request,
+            target: generation(GIT_STATUS_WATCH_LIMIT),
+            watch: true,
+          }),
+        ),
+      ).toBe("invalidState");
+      await phone.ask("git.readStatus", { ...request, target: generation(0), watch: false });
+      await status(phone, { ...request, watch: true });
+      git("commit", "--allow-empty", "-qm", "watched again");
+      expect(await until(phone, 3)).toHaveLength(3);
+
+      f.denyAll();
+      f.accessChanged();
+      await phone.settle();
+      git("commit", "--allow-empty", "-qm", "after revoke");
+      expect(await until(phone, 4, 30)).toHaveLength(3);
+      expect(failure(await phone.ask("git.readStatus", request))).toBe("missingPermission");
     }),
   limit,
 );

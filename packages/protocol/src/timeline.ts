@@ -1,6 +1,8 @@
 import * as v from "valibot";
+import { ChildModelSchema } from "./executor-tools";
 import {
   AttemptIdSchema,
+  CommandIdSchema,
   ExecutorInstanceIdSchema,
   NativeItemIdSchema,
   NativeRequestIdSchema,
@@ -12,6 +14,7 @@ import {
   ThreadIdSchema,
   TimelineItemIdSchema,
 } from "./ids";
+import { LINK_FACTS_MINOR } from "./link-facts";
 
 export const TIMELINE_DETAIL_MINOR = 5;
 export const TOOL_FACTS_MINOR = 8;
@@ -177,11 +180,35 @@ export const PlanHistoryItemSchema = v.strictObject({
   createdPosition: SyncPositionSchema,
   version: ObjectVersionSchema,
 });
+const SessionPointSchema = v.strictObject({
+  instanceId: ExecutorInstanceIdSchema,
+  model: ChildModelSchema,
+});
+const SessionSwitchChangeSchema = v.picklist(["instance", "model", "options"]);
+export const SessionSwitchHistoryItemSchema = v.strictObject({
+  kind: v.literal("sessionSwitch"),
+  id: TimelineItemIdSchema,
+  threadId: ThreadIdSchema,
+  roundId: RoundIdSchema,
+  operationId: CommandIdSchema,
+  from: v.nullable(SessionPointSchema),
+  to: SessionPointSchema,
+  changes: v.pipe(
+    v.array(SessionSwitchChangeSchema),
+    v.description(
+      "What differs between from and to, where options are the model options such as effort. The item records a switch of the thread's executor session that took effect, written when thread.switchSession committed the new binding: from is the executor and model of the thread's latest round before the switch, or null when it had none, to is the switch target, roundId the round the switch filed and operationId the switch command. The item is sent only from protocol minor 11.",
+    ),
+  ),
+  at: time,
+  createdPosition: SyncPositionSchema,
+  version: ObjectVersionSchema,
+});
 export const TimelineItemSchema = v.variant("kind", [
   ExecutorSessionObservationSchema,
   ToolActivityHistoryItemSchema,
   ReasoningHistoryItemSchema,
   PlanHistoryItemSchema,
+  SessionSwitchHistoryItemSchema,
 ]);
 export type ExecutorSessionObservationPayload = v.InferOutput<
   typeof ExecutorSessionObservationPayloadSchema
@@ -190,8 +217,10 @@ export type ExecutorSessionObservation = v.InferOutput<typeof ExecutorSessionObs
 export type ToolActivityHistoryItem = v.InferOutput<typeof ToolActivityHistoryItemSchema>;
 export type ReasoningHistoryItem = v.InferOutput<typeof ReasoningHistoryItemSchema>;
 export type PlanHistoryItem = v.InferOutput<typeof PlanHistoryItemSchema>;
+export type SessionSwitchHistoryItem = v.InferOutput<typeof SessionSwitchHistoryItemSchema>;
 export type TimelineItem = v.InferOutput<typeof TimelineItemSchema>;
 export function sendsTimelineItem(item: TimelineItem, minor: number) {
+  if (item.kind === "sessionSwitch") return minor >= LINK_FACTS_MINOR;
   if (item.kind === "toolActivity")
     return minor >= TOOL_FACTS_MINOR || item.parentItemId === undefined;
   return minor >= TIMELINE_DETAIL_MINOR || (item.kind !== "reasoning" && item.kind !== "plan");
@@ -222,5 +251,6 @@ export const timelineSchemas = {
   ToolActivityHistoryItem: ToolActivityHistoryItemSchema,
   ReasoningHistoryItem: ReasoningHistoryItemSchema,
   PlanHistoryItem: PlanHistoryItemSchema,
+  SessionSwitchHistoryItem: SessionSwitchHistoryItemSchema,
   TimelineItem: TimelineItemSchema,
 };

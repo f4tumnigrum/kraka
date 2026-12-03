@@ -1,30 +1,21 @@
-import { activateRelease } from "@kraka/client-runtime/installed-release";
-import { productionClosure, type DependencyObservation } from "../perf/perf-dependencies";
-import { releaseExecutable } from "./release-archive";
 import { Database } from "bun:sqlite";
-import { createReadStream } from "node:fs";
 import { createHash } from "node:crypto";
-import {
-  chmod,
-  lstat,
-  mkdir,
-  mkdtemp,
-  readFile,
-  rename,
-  rm,
-  stat,
-  writeFile,
-} from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { chmod, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import * as v from "valibot";
+import { activateRelease } from "@kraka/client-runtime/installed-release";
+import { compileDaemon, daemonVersion } from "@kraka/daemon/build";
 import {
-  ReleaseVersionSchema,
   ActiveReleasePointerSchema,
+  ReleaseVersionSchema,
   releaseDirectory,
 } from "@kraka/protocol";
-import { compileDaemon, daemonVersion } from "@kraka/daemon/build";
+import * as v from "valibot";
 import { repositoryRoot } from "../fixtures/shared/repository";
+import { type DependencyObservation, productionClosure } from "../perf/perf-dependencies";
+import { interfacePath, interfaceRoot, packRelease, releaseContents } from "./release-archive";
+import { buildReleaseInterface, collectInterface } from "./release-interface";
 
 const platform = {
   os: v.picklist(["darwin", "linux", "win32"]),
@@ -38,6 +29,23 @@ const targetSchema = v.pipe(
 export type ReleaseTarget = v.InferOutput<typeof targetSchema>;
 const bytes = v.pipe(v.number(), v.safeInteger(), v.minValue(1));
 const digest = v.pipe(v.string(), v.regex(/^[0-9a-f]{64}$/));
+const interfaceFilesSchema = v.pipe(
+  v.array(
+    v.strictObject({
+      path: v.pipe(v.string(), v.check(interfacePath)),
+      bytes: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
+      sha256: digest,
+    }),
+  ),
+  v.check(
+    (files) => files.every((file, i) => i === 0 || (files[i - 1]?.path ?? "") < file.path),
+    "Interface files must be sorted and unique",
+  ),
+  v.check(
+    (files) => files.some((file) => file.path === "index.html" && file.bytes > 0),
+    "The interface must contain index.html",
+  ),
+);
 const reportSchema = v.strictObject({
   target: targetSchema,
   version: ReleaseVersionSchema,
@@ -47,6 +55,7 @@ const reportSchema = v.strictObject({
   executableName: v.picklist(["kraka", "kraka.exe"]),
   executableBytes: bytes,
   executableSha256: digest,
+  interfaceFiles: interfaceFilesSchema,
 });
 export type Artifact = v.InferOutput<typeof reportSchema>;
 export function hostTarget(): ReleaseTarget {
@@ -71,22 +80,13 @@ async function sha256(path: string) {
   for await (const buf of createReadStream(path)) hash.update(buf);
   return hash.digest("hex");
 }
-async function packExecutable(directory: string, archiveName: string, executableName: string) {
-  const child = Bun.spawn(["tar", "--format=ustar", "-czf", archiveName, executableName], {
-    cwd: directory,
-    env: { ...process.env, COPYFILE_DISABLE: "1" },
-    stdout: "ignore",
-    stderr: "pipe",
-  });
-  const [code, err] = await Promise.all([child.exited, new Response(child.stderr).text()]);
-  if (code !== 0) throw Error("Archive creation failed: " + err.trim());
-}
 export async function buildArtifact(
   {
     version,
     outputDirectory,
+    interfaceDirectory,
     ...input
-  }: ReleaseTarget & { version: string; outputDirectory: string },
+  }: ReleaseTarget & { version: string; outputDirectory: string; interfaceDirectory?: string },
   entrypoint?: string,
   upgradeFixture: "A" | "B" | false = false,
 ): Promise<Artifact> {
@@ -97,6 +97,11 @@ export async function buildArtifact(
   await mkdir(out, { recursive: true });
   const stage = await mkdtemp(join(out, ".build-"));
   try {
+    const site = await collectInterface(
+      interfaceDirectory
+        ? resolve(interfaceDirectory)
+        : await buildReleaseInterface(join(stage, interfaceRoot)),
+    );
     const executableName = target.os === "win32" ? "kraka.exe" : "kraka";
     const file = join(stage, executableName);
     const compileTarget: Bun.Build.CompileTarget =
@@ -111,17 +116,30 @@ export async function buildArtifact(
     const name = `kraka-${version}-${targetLabel(target)}.tar.gz`;
     const archive = join(out, name),
       temp = join(stage, name);
-    await chmod(file, 0o755);
-    await packExecutable(stage, name, executableName);
+    const executable = await readFile(file);
+    const compressed = packRelease([
+      { path: executableName, data: executable, mode: 0o755 },
+      ...site.map((entry) => ({
+        path: `${interfaceRoot}/${entry.path}`,
+        data: entry.data,
+        mode: 0o644 as const,
+      })),
+    ]);
+    await writeFile(temp, compressed);
     const result = v.parse(reportSchema, {
       target,
       version,
       archive,
-      archiveBytes: (await stat(temp)).size,
-      sha256: await sha256(temp),
+      archiveBytes: compressed.length,
+      sha256: Bun.SHA256.hash(compressed, "hex"),
       executableName,
-      executableBytes: (await stat(file)).size,
-      executableSha256: await sha256(file),
+      executableBytes: executable.length,
+      executableSha256: Bun.SHA256.hash(executable, "hex"),
+      interfaceFiles: site.map((entry) => ({
+        path: entry.path,
+        bytes: entry.data.length,
+        sha256: Bun.SHA256.hash(entry.data, "hex"),
+      })),
     });
     await writeFile(temp + ".json", JSON.stringify({ ...result, archive: name }) + "\n");
     await rename(temp, archive);
@@ -140,7 +158,7 @@ export async function readArtifact(archive: string) {
     throw Error("Release target or name mismatch");
   return { ...report, archive: resolve(archive) };
 }
-async function verifiedExecutable(artifact: Artifact) {
+async function verifiedRelease(artifact: Artifact) {
   if (artifact.executableName !== (artifact.target.os === "win32" ? "kraka.exe" : "kraka"))
     throw Error("Release target or name mismatch");
   const compressed = await readFile(artifact.archive);
@@ -149,19 +167,27 @@ async function verifiedExecutable(artifact: Artifact) {
     Bun.SHA256.hash(compressed, "hex") !== artifact.sha256
   )
     throw Error("Archive digest mismatch");
-  const executable = releaseExecutable(
-    compressed,
-    artifact.executableName,
-    artifact.executableBytes,
-  );
-  if (Bun.SHA256.hash(executable, "hex") !== artifact.executableSha256)
+  const contents = releaseContents(compressed, {
+    executableName: artifact.executableName,
+    executableBytes: artifact.executableBytes,
+    interfaceFiles: artifact.interfaceFiles,
+  });
+  if (Bun.SHA256.hash(contents.executable, "hex") !== artifact.executableSha256)
     throw Error("Extracted executable digest mismatch");
-  return executable;
+  for (const file of artifact.interfaceFiles)
+    if (Bun.SHA256.hash(contents.interfaceFiles.get(file.path) ?? "", "hex") !== file.sha256)
+      throw Error(`Extracted interface file ${file.path} digest mismatch`);
+  return contents;
 }
 export async function inspectArchive(report: Artifact) {
   const artifact = v.parse(reportSchema, report);
-  const executable = await verifiedExecutable(artifact);
-  return { archiveBytes: artifact.archiveBytes, executableBytes: executable.length };
+  const { executable, interfaceFiles } = await verifiedRelease(artifact);
+  return {
+    archiveBytes: artifact.archiveBytes,
+    executableBytes: executable.length,
+    interfaceFiles: interfaceFiles.size,
+    interfaceBytes: [...interfaceFiles.values()].reduce((total, data) => total + data.length, 0),
+  };
 }
 export async function installArtifact(
   report: Artifact,
@@ -171,7 +197,7 @@ export async function installArtifact(
   const artifact = v.parse(reportSchema, report);
   if (!Bun.deepEquals(artifact.target, hostTarget()))
     throw Error("Release target does not match host");
-  const executable = await verifiedExecutable(artifact);
+  const { executable, interfaceFiles } = await verifiedRelease(artifact);
   const entry = artifact.executableName;
   const versionDir = join(
     prefix,
@@ -191,7 +217,21 @@ export async function installArtifact(
       )
         throw Error("Installed executable digest mismatch");
     };
+    const verifyInterface = async (directory: string) => {
+      for (const file of artifact.interfaceFiles) {
+        const path = join(directory, interfaceRoot, ...file.path.split("/"));
+        const s = await lstat(path).catch(() => null);
+        if (!s?.isFile() || s.size !== file.bytes || (await sha256(path)) !== file.sha256)
+          throw Error(`Installed interface file ${file.path} digest mismatch`);
+      }
+    };
+    for (const file of artifact.interfaceFiles) {
+      const path = join(stage, interfaceRoot, ...file.path.split("/"));
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, interfaceFiles.get(file.path) ?? "", { flag: "wx", mode: 0o644 });
+    }
     await verify(join(stage, entry));
+    await verifyInterface(stage);
     await chmod(join(stage, entry), 0o755);
     await writeFile(join(stage, "active.json"), selected, { flag: "wx" });
     const db = new Database(join(prefix, "install.lock.sqlite"), { create: true });
@@ -213,6 +253,7 @@ export async function installArtifact(
       }
       if (await Bun.file(join(versionDir, entry)).exists()) {
         await verify(join(versionDir, entry));
+        await verifyInterface(versionDir);
         const installed = v.parse(
           ActiveReleasePointerSchema,
           await Bun.file(join(versionDir, "active.json")).json(),
@@ -244,6 +285,7 @@ if (import.meta.main) {
       libc: { type: "string" },
       install: { type: "string" },
       prefix: { type: "string" },
+      interface: { type: "string" },
     },
     allowPositionals: false,
   });
@@ -251,7 +293,9 @@ if (import.meta.main) {
     console.log(await installArtifact(await readArtifact(values.install), resolve(values.prefix)));
   else {
     if (!values.out || (values.host && (values.os || values.arch || values.libc)))
-      throw Error("Expected --host or --os OS --arch CPU [--libc ABI], and --out DIR");
+      throw Error(
+        "Expected --host or --os OS --arch CPU [--libc ABI], and --out DIR [--interface DIR]",
+      );
     const target = values.host
       ? hostTarget()
       : v.parse(targetSchema, { os: values.os, arch: values.arch, libc: values.libc ?? null });
@@ -259,6 +303,7 @@ if (import.meta.main) {
       ...target,
       version: daemonVersion,
       outputDirectory: values.out,
+      ...(values.interface ? { interfaceDirectory: values.interface } : {}),
     });
     if (values.budgets) {
       const sizes = await inspectArchive(artifact);

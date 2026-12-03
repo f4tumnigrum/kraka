@@ -236,7 +236,7 @@ export interface ThreadRowProps {
   readonly state: ThreadState | null;
   readonly needsHuman: boolean;
   readonly moment: Moment;
-  readonly project: string | null;
+  readonly project: string | null | false;
   readonly slim: boolean;
   readonly selected: boolean;
   readonly picked: boolean;
@@ -292,7 +292,13 @@ export function ThreadRow({
   const where = slim ? null : (
     <span className={sub}>
       <Where
-        project={project === null && branch === null ? text.list.noProject : project}
+        project={
+          project === false
+            ? null
+            : project === null && branch === null
+              ? text.list.noProject
+              : project
+        }
         branch={branch}
       />
       {stateMark}

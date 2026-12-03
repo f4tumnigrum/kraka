@@ -14,6 +14,9 @@ import {
   type Round,
   type SyncPosition,
   type Thread,
+  type AttemptId,
+  type ExecutorInstanceId,
+  type ProjectId,
   type ThreadId,
   type ThreadLineage,
   type TodoRequest,
@@ -49,6 +52,18 @@ function rounds(store: EnvironmentStore, source: ThreadId) {
     });
 }
 
+function answerTarget(store: EnvironmentStore, projectId: ProjectId, request: TodoRequest) {
+  if (request.state.kind !== "open" || request.state.route.kind !== "live") return {};
+  let binding: { attemptId: AttemptId; instanceId: ExecutorInstanceId } | undefined;
+  try {
+    binding = store.services.todos.get(request.id)?.binding;
+  } catch {
+    return {};
+  }
+  return binding
+    ? { answerTarget: { projectId, attemptId: binding.attemptId, instanceId: binding.instanceId } }
+    : {};
+}
 function requests(store: EnvironmentStore, source: ThreadId, after: SyncPosition | null) {
   const saved =
     after === null
@@ -210,8 +225,9 @@ export function childChanges(options: {
     if (!canRead(thread)) continue;
     try {
       const origin = latest(store, thread, "thread");
-      const title = readThread(store.db, thread)?.title;
-      if (!origin || title === undefined) continue;
+      const held = readThread(store.db, thread);
+      const title = held?.title;
+      if (!origin || !held || title === undefined) continue;
       const found = new Map<string, TodoRequest>();
       if (after === null || newer(origin.changed))
         for (const request of requests(store, thread, null)) found.set(request.id, request);
@@ -227,6 +243,7 @@ export function childChanges(options: {
             title,
             answerable: request.state.kind === "open" && canAnswer(request),
             request,
+            ...answerTarget(store, held.projectId, request),
           },
         });
     } catch (error) {

@@ -10410,6 +10410,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "description": "Sent from protocol minor 10 on a connection with an open subscription to the thread, after the thread's usage records changed. Read thread.readUsage again when the version is above the one last read."
     },
     {
+      "$ref": "#/$defs/GitStatusChanged"
+    },
+    {
       "$ref": "#/$defs/TerminalGap"
     },
     {
@@ -11092,6 +11095,27 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     },
     "request": {
       "$ref": "#/$defs/TodoRequest"
+    },
+    "answerTarget": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "$ref": "#/$defs/ProjectId"
+        },
+        "attemptId": {
+          "$ref": "#/$defs/AttemptId"
+        },
+        "instanceId": {
+          "$ref": "#/$defs/ExecutorInstanceId"
+        }
+      },
+      "required": [
+        "projectId",
+        "attemptId",
+        "instanceId"
+      ],
+      "additionalProperties": false,
+      "description": "From protocol minor 11. While the request is open on a live route: the descendant thread's project, and the attempt and executor instance the request is bound to, which todo.submitSecret's target needs beyond the request itself."
     }
   },
   "required": [
@@ -21444,8 +21468,38 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                 "behind"
               ],
               "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "local"
+                },
+                "upstream": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "ahead": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "behind": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "kind",
+                "upstream",
+                "ahead",
+                "behind"
+              ],
+              "additionalProperties": false
             }
-          ]
+          ],
+          "description": "How the branch compares with its upstream. verified counts commits against the tip the remote reported. local, from protocol minor 11, counts commits against the remote-tracking ref already in the checkout, without asking the remote, so it is only as fresh as the last fetch. unverified means there is no upstream, HEAD is detached, or the counts are not known; clients below minor 11 receive unverified in place of local."
         }
       },
       "required": [
@@ -21464,6 +21518,42 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## GitStatusChanged
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "git.statusChanged"
+    },
+    "target": {
+      "$ref": "#/$defs/WorkspaceTarget"
+    },
+    "granularity": {
+      "enum": [
+        "branch",
+        "detailed"
+      ],
+      "type": "string"
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    }
+  },
+  "required": [
+    "kind",
+    "target",
+    "granularity",
+    "sequence"
+  ],
+  "additionalProperties": false,
+  "description": "Sent from protocol minor 11 on a connection that started a watch with git.readStatus and watch true, after the status of the target at that granularity changed. sequence is the status sequence now current. Read git.readStatus again when it differs from the one last read. The watch ends without notice when the connection loses read access to the target."
+}
+```
+
 ## GitStatusRequest
 
 ```json
@@ -21479,6 +21569,10 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
         "detailed"
       ],
       "type": "string"
+    },
+    "watch": {
+      "type": "boolean",
+      "description": "From protocol minor 11. true also starts a watch: while it holds, the connection sends git.statusChanged after the status of this target and granularity changes. false stops that watch. Omitted reads without changing watches. A connection holds at most 16 watches."
     }
   },
   "required": [
@@ -22053,7 +22147,8 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "settled": {
       "type": "integer",
       "minimum": 0,
-      "maximum": 9007199254740991
+      "maximum": 9007199254740991,
+      "description": "Unarchived settled root threads, the rows the recent and earlier settled groups can hold. Settled child threads are not counted."
     },
     "archived": {
       "type": "integer",
@@ -23115,6 +23210,23 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "type": "object",
       "properties": {
         "kind": {
+          "const": "timeline.sessionSwitch"
+        },
+        "item": {
+          "$ref": "#/$defs/SessionSwitchHistoryItem"
+        }
+      },
+      "required": [
+        "kind",
+        "item"
+      ],
+      "additionalProperties": false,
+      "description": "Sent in a thread subscription from protocol minor 11."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
           "const": "child.resultTransfer"
         },
         "transfer": {
@@ -23177,6 +23289,23 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       ],
       "additionalProperties": false,
       "description": "Sent in a thread subscription from protocol minor 10. A replacing pass carries the thread's context state when one is known; a merging pass carries it when it changed."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "thread.session"
+        },
+        "session": {
+          "$ref": "#/$defs/ThreadSession"
+        }
+      },
+      "required": [
+        "kind",
+        "session"
+      ],
+      "additionalProperties": false,
+      "description": "Sent in a thread subscription from protocol minor 11. A replacing pass carries the thread's session binding when it has one; a merging pass carries it when it changed."
     },
     {
       "type": "object",
@@ -31525,6 +31654,11 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "items": {
         "$ref": "#/$defs/ExecutorCapabilities"
       }
+    },
+    "daemonVersion": {
+      "type": "string",
+      "pattern": "^[0-9A-Za-z][0-9A-Za-z._+-]*$",
+      "description": "From protocol minor 11. The release version of the daemon serving the session."
     }
   },
   "required": [
@@ -31564,6 +31698,167 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
   "required": [
     "kind",
     "reason"
+  ],
+  "additionalProperties": false
+}
+```
+
+## SessionSwitchHistoryItem
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "sessionSwitch"
+    },
+    "id": {
+      "$ref": "#/$defs/TimelineItemId"
+    },
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "roundId": {
+      "$ref": "#/$defs/RoundId"
+    },
+    "operationId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "from": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "instanceId": {
+              "$ref": "#/$defs/ExecutorInstanceId"
+            },
+            "model": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "options": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "options"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "instanceId",
+            "model"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "to": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "$ref": "#/$defs/ExecutorInstanceId"
+        },
+        "model": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "options": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              }
+            }
+          },
+          "required": [
+            "id",
+            "options"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "instanceId",
+        "model"
+      ],
+      "additionalProperties": false
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "instance",
+          "model",
+          "options"
+        ],
+        "type": "string"
+      },
+      "description": "What differs between from and to, where options are the model options such as effort. The item records a switch of the thread's executor session that took effect, written when thread.switchSession committed the new binding: from is the executor and model of the thread's latest round before the switch, or null when it had none, to is the switch target, roundId the round the switch filed and operationId the switch command. The item is sent only from protocol minor 11."
+    },
+    "at": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "createdPosition": {
+      "$ref": "#/$defs/SyncPosition"
+    },
+    "version": {
+      "$ref": "#/$defs/ObjectVersion"
+    }
+  },
+  "required": [
+    "kind",
+    "id",
+    "threadId",
+    "roundId",
+    "operationId",
+    "from",
+    "to",
+    "changes",
+    "at",
+    "createdPosition",
+    "version"
   ],
   "additionalProperties": false
 }
@@ -43243,6 +43538,7 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                             "type": "integer",
                             "minimum": 0,
                             "maximum": 9007199254740991,
+                            "description": "Unarchived settled root threads, the rows the recent and earlier settled groups can hold. Settled child threads are not counted.",
                             "default": 0
                           },
                           "archived": {
@@ -48078,6 +48374,70 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## ThreadSession
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "binding": {
+      "type": "object",
+      "properties": {
+        "family": {
+          "$ref": "#/$defs/AdapterFamily"
+        },
+        "instanceId": {
+          "$ref": "#/$defs/ExecutorInstanceId"
+        },
+        "nativeSessionId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NativeSessionId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "attemptId": {
+          "$ref": "#/$defs/AttemptId"
+        }
+      },
+      "required": [
+        "family",
+        "instanceId",
+        "nativeSessionId",
+        "epoch",
+        "threadId",
+        "attemptId"
+      ],
+      "additionalProperties": false
+    },
+    "version": {
+      "$ref": "#/$defs/ObjectVersion"
+    }
+  },
+  "required": [
+    "threadId",
+    "binding",
+    "version"
+  ],
+  "additionalProperties": false,
+  "description": "The thread's current executor session binding, exactly as thread.previewSession expects it in expectedBinding. version grows each time the binding changes. A thread that has never bound a session has none, and a preview for it sends a null expectedBinding."
+}
+```
+
 ## ThreadSummary
 
 ```json
@@ -48221,6 +48581,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     },
     {
       "$ref": "#/$defs/PlanHistoryItem"
+    },
+    {
+      "$ref": "#/$defs/SessionSwitchHistoryItem"
     }
   ]
 }
@@ -57640,7 +58003,15 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "type": "object",
       "properties": {
         "projectId": {
-          "$ref": "#/$defs/ProjectId"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProjectId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "From protocol minor 11 null refreshes the instance without a project: it probes in a private empty directory, needs thread.view on the environment and does not make the instance a project default."
         },
         "instanceId": {
           "$ref": "#/$defs/ExecutorInstanceId"

@@ -1,11 +1,12 @@
-import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 import * as v from "valibot";
 import { createReplayAdapter, parseReplayRecording } from "@kraka/adapter-replay";
-import { listenBrowserDaemon, openAccessHost } from "@kraka/daemon/testing";
+import { listenBrowserDaemon, openAccessHost, replayScriptExecutor } from "@kraka/daemon/testing";
 import { createPairingInvite } from "@kraka/environment";
 import {
   CommandIdSchema,
@@ -14,6 +15,10 @@ import {
   P256PublicKeySchema,
   PairingInviteIdSchema,
   PairingRequestIdSchema,
+  ExecutorInstanceIdSchema,
+  ProjectIdSchema,
+  ThreadIdSchema,
+  type ThreadId,
   type PairingPending,
   type ProjectId,
 } from "@kraka/protocol";
@@ -28,8 +33,22 @@ const control = v.variant("op", [
   v.object({ op: v.literal("invite") }),
   v.object({ op: v.literal("pending") }),
   v.object({ op: v.literal("approve"), requestId: v.optional(PairingRequestIdSchema) }),
+  v.object({ op: v.literal("release") }),
   v.object({ op: v.literal("stop") }),
 ]);
+const seeded = v.object({
+  projectId: ProjectIdSchema,
+  threadId: ThreadIdSchema,
+  threads: v.record(v.string(), ThreadIdSchema),
+});
+const scenarios = [
+  { name: "tool-turn", text: "Run the marker command and note it.", settle: true },
+  { name: "conversation", text: "Save the flag color cobalt.", settle: true },
+  { name: "long-turn", text: "Describe three shades of blue.", settle: false },
+  { name: "queued-input", text: "Choose a label for the jar.", settle: false },
+  { name: "approval-turn", text: "Run the marker command after approval.", settle: false },
+  { name: "question-task", text: "Ask me which label color to use.", settle: false },
+] as const;
 
 const { values } = parseArgs({
   args: process.argv.slice(2),
@@ -37,8 +56,10 @@ const { values } = parseArgs({
     "state-dir": { type: "string" },
     interface: { type: "string" },
     port: { type: "string" },
+    pace: { type: "string" },
   },
 });
+if (values.pace !== undefined && !/^\d+$/.test(values.pace)) throw Error("Expected --pace MS");
 if (values.port !== undefined && !/^\d+$/.test(values.port)) throw Error("Expected --port N");
 const channel = process.send ? "ipc" : "stdio";
 const emit = (message: unknown) => {
@@ -49,8 +70,15 @@ const emit = (message: unknown) => {
 const scratch = await mkdtemp(join(tmpdir(), "kraka-web-daemon-"));
 const stateDir = values["state-dir"] ?? join(scratch, "state");
 const site = values.interface ?? join(scratch, "web");
+const seedFile = join(stateDir, "web-fixture.json");
+const restarted = existsSync(seedFile);
 if (!values.interface) await buildInterface(site);
-await configureLocalOwner(stateDir);
+await configureLocalOwner(stateDir, [
+  "workspace.change",
+  "thread.send",
+  "thread.view",
+  "settings.change",
+]);
 const host = await openAccessHost(stateDir, {
   present: async () => true,
   approve: async () => true,
@@ -68,10 +96,12 @@ const owner = {
   ),
 };
 if (
+  !restarted &&
   (await host.trusted.confirm({ kind: "bootstrap", environment: host.identity, ...owner })) ===
-  "denied"
+    "denied"
 )
   throw Error("The fixture owner was refused");
+const scripts = replayScriptExecutor({ paceMs: Number(values.pace ?? "0") });
 const recording = parseReplayRecording(await Bun.file(join(repositoryRoot, fixture)).text());
 const daemon = await listenBrowserDaemon(
   stateDir,
@@ -82,6 +112,7 @@ const daemon = await listenBrowserDaemon(
   },
   {
     access: host,
+    families: [scripts.family],
     replay: {
       adapter: createReplayAdapter(recording),
       expectedText: recording.expectedText,
@@ -90,27 +121,88 @@ const daemon = await listenBrowserDaemon(
   },
 );
 if (!daemon.instance) throw Error("The browser daemon has no writer");
-const client = await connectLocalOwner(stateDir, daemon.instance);
-const projectDirectory = join(stateDir, "project");
-await mkdir(projectDirectory, { recursive: true });
-const project = accepted(
-  (await client.send("project.register", { realPath: await realpath(projectDirectory) })).receipt,
-  "projectRegistered",
-).project;
-const projectId: ProjectId = project.id;
-host.store.provisionProject(projectId);
-const started = accepted(
-  (
-    await client.send("thread.start", {
-      projectId,
-      worktreeId: null,
-      content: sampleRequest.input,
-    })
-  ).receipt,
-  "threadStarted",
-);
-host.store.ensureThread(started.threadId, projectId);
-await finishedCapture(client, started);
+const instance = daemon.instance;
+const ignore = () => undefined;
+const client = await connectLocalOwner(stateDir, instance, ignore);
+async function git(cwd: string, ...args: string[]) {
+  const child = Bun.spawn(["git", ...args], {
+    cwd,
+    stdin: "ignore",
+    stdout: "ignore",
+    stderr: "pipe",
+    env: {
+      ...process.env,
+      GIT_AUTHOR_NAME: "Kraka Fixture",
+      GIT_AUTHOR_EMAIL: "fixture@kraka.invalid",
+      GIT_COMMITTER_NAME: "Kraka Fixture",
+      GIT_COMMITTER_EMAIL: "fixture@kraka.invalid",
+    },
+  });
+  if ((await child.exited) !== 0)
+    throw Error(`git ${args.join(" ")} failed: ${await new Response(child.stderr).text()}`);
+}
+
+async function seed() {
+  const projectDirectory = join(stateDir, "project");
+  await mkdir(join(projectDirectory, "src"), { recursive: true });
+  await writeFile(join(projectDirectory, "README.md"), "# Fixture project\n");
+  await writeFile(join(projectDirectory, "src", "amber.ts"), 'export const marker = "amber";\n');
+  await git(projectDirectory, "init", "--quiet", "--initial-branch=main");
+  await git(projectDirectory, "add", ".");
+  await git(projectDirectory, "commit", "--quiet", "-m", "Seed the fixture project");
+  await writeFile(join(projectDirectory, "notes.txt"), "uncommitted\n");
+  accepted(
+    (await client.send("executor.configure", scripts.configure())).receipt,
+    "executorConfigured",
+  );
+  const project = accepted(
+    (await client.send("project.register", { realPath: await realpath(projectDirectory) })).receipt,
+    "projectRegistered",
+  ).project;
+  host.store.provisionProject(project.id);
+  const started = accepted(
+    (
+      await client.send("thread.start", {
+        projectId: project.id,
+        worktreeId: null,
+        content: sampleRequest.input,
+      })
+    ).receipt,
+    "threadStarted",
+  );
+  host.store.ensureThread(started.threadId, project.id);
+  await finishedCapture(client, started);
+  const threads: Record<string, ThreadId> = {};
+  for (const scenario of scenarios) {
+    const model = scripts.models[scenario.name];
+    if (model === undefined) throw Error(`No replay script ${scenario.name}`);
+    const sender = scenario.settle ? client : await connectLocalOwner(stateDir, instance, ignore);
+    const begun = accepted(
+      (
+        await sender.send("thread.start", {
+          projectId: project.id,
+          worktreeId: null,
+          instanceId: v.parse(ExecutorInstanceIdSchema, scripts.instanceId),
+          model: { id: model, options: {} },
+          content: { text: scenario.text, references: [], attachments: [] },
+        })
+      ).receipt,
+      "threadStarted",
+    );
+    host.store.ensureThread(begun.threadId, project.id);
+    if (scenario.settle) await finishedCapture(client, begun);
+    else sender.close();
+    threads[scenario.name] = begun.threadId;
+  }
+  const held = { projectId: project.id, threadId: started.threadId, threads };
+  await writeFile(seedFile, JSON.stringify(held));
+  return held;
+}
+
+const held = restarted
+  ? v.parse(seeded, JSON.parse(await readFile(seedFile, "utf8")))
+  : await seed();
+const projectId: ProjectId = held.projectId;
 
 const applications = new Map<string, PairingPending>();
 host.port.pairingPending = (pending) => {
@@ -176,6 +268,8 @@ async function act(raw: unknown) {
       return [...applications.values()];
     case "approve":
       return approve(message.requestId);
+    case "release":
+      return scripts.release();
     case "stop":
       return stop();
   }
@@ -213,6 +307,10 @@ emit({
   pairingUrl: first.url,
   inviteId: first.inviteId,
   projectId,
-  threadId: started.threadId,
+  threadId: held.threadId,
+  threads: held.threads,
   stateDir,
+  restarted,
+  instanceId: scripts.instanceId,
+  models: scripts.models,
 });

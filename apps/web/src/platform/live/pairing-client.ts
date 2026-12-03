@@ -36,6 +36,7 @@ export function pairingClient(link: EnvironmentLink): PairingClient {
     offer: link.pairing.offer,
     proceed: link.pairing.proceed,
     cancel: link.pairing.cancel,
+    restart: link.pairing.restart,
     retry: link.retry,
   };
 }

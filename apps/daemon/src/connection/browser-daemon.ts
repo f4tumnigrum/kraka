@@ -1,6 +1,6 @@
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
-import type { InstancePublication } from "@kraka/environment";
+import type { ExecutorFamily, InstancePublication } from "@kraka/environment";
 import { openAccessHost } from "./access";
 import { listenIdentity } from "./identity";
 import { identityRequests } from "./identity-source";
@@ -12,6 +12,7 @@ import { PrivatePreviewRoutes } from "../preview/private-preview-routes";
 export interface BrowserDaemonParts {
   replay?: Parameters<typeof startWriter>[1];
   access?: Awaited<ReturnType<typeof openAccessHost>>;
+  families?: readonly ExecutorFamily[];
 }
 
 export async function listenBrowserDaemon(
@@ -42,6 +43,7 @@ export async function listenBrowserDaemon(
       const writer = await startWriter(stateDir, parts.replay ?? null, {
         options: {
           accessHost: host,
+          ...(parts.families ? { families: parts.families } : {}),
           ...(binding.tls
             ? {
                 previewRoutes: new PrivatePreviewRoutes({

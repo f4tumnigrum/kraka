@@ -1,0 +1,7 @@
+{"kind":"header","family":"replay","protocol":"Kraka replay script v1","sourceRevision":"bb5b9c6","scenario":"tool-turn","description":"Run one command with output and exit code, edit one file with a patch, and stream a reply.","model":{"id":"replay-tools","displayName":"Replay: tool calls"},"derivedFrom":["fixtures/executors/codex/basic-turn.jsonl"]}
+{"kind":"turn","seq":1,"prompt":"Print the word amber and report what appeared."}
+{"kind":"reasoning","seq":2,"id":"sample-reasoning","deltas":["Run the marker command, ","then record it."]}
+{"kind":"command","seq":3,"id":"sample-command","command":"printf 'amber\\n'","cwd":"/sample/workspace","output":["amber\n"],"exitCode":0,"durationMs":50}
+{"kind":"edit","seq":4,"id":"sample-edit","changes":[{"path":"notes.txt","change":"modified","destination":null,"patch":"@@ -1 +1,2 @@\n markers\n+amber\n"}]}
+{"kind":"command","seq":5,"id":"sample-check","command":"grep -c amber notes.txt","cwd":"/sample/workspace","output":["1\n"],"exitCode":0,"durationMs":20}
+{"kind":"text","seq":6,"id":"sample-answer","deltas":["The marker was ","amber."]}

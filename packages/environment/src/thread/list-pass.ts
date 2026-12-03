@@ -56,9 +56,9 @@ function windowAt(view: ListView) {
       const { snoozedUntil } = lifecycle.state;
       if (snoozedUntil !== null && snoozedUntil > view.readAt) counts.snoozed++;
       members.add(threadId);
-    } else {
+    } else if (parentThreadId === null) {
       counts.settled++;
-      if (parentThreadId === null && isSettled(summary)) settled.push(summary);
+      if (isSettled(summary)) settled.push(summary);
     }
   }
   settled.sort(

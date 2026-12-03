@@ -7,12 +7,14 @@ import {
   ExecutorSessionObservationSchema,
   PlanHistoryItemSchema,
   ReasoningHistoryItemSchema,
+  SessionSwitchHistoryItemSchema,
   ToolActivityHistoryItemSchema,
   TimelineItemSchema,
 } from "../timeline";
+import { ThreadSessionSchema } from "../session-transitions";
 import { ChildOverviewSchema, ChildResultTransferSchema } from "../executor-tools";
 import { ThreadSummarySchema, ListCountsSchema } from "../thread-list";
-import { GitStatusSchema } from "../workspace";
+import { GitStatusChangedSchema, GitStatusSchema } from "../workspace";
 import { ForgeProgressSchema, ForgeHistorySchema } from "../forge";
 import { RollbackProgressSchema } from "../checkpoints";
 import {
@@ -171,6 +173,7 @@ export const ControlMessageSchema = v.union([
     version: safeCounter,
   }),
   ThreadUsageChangedSchema,
+  GitStatusChangedSchema,
   TerminalGapSchema,
   v.strictObject({
     kind: v.literal("terminal.state"),
@@ -272,6 +275,13 @@ export const ObjectChangeSchema = v.union([
   v.strictObject({ kind: v.literal("tool.activity"), item: ToolActivityHistoryItemSchema }),
   v.strictObject({ kind: v.literal("timeline.reasoning"), item: ReasoningHistoryItemSchema }),
   v.strictObject({ kind: v.literal("timeline.plan"), item: PlanHistoryItemSchema }),
+  v.pipe(
+    v.strictObject({
+      kind: v.literal("timeline.sessionSwitch"),
+      item: SessionSwitchHistoryItemSchema,
+    }),
+    v.description("Sent in a thread subscription from protocol minor 11."),
+  ),
   v.strictObject({ kind: v.literal("child.resultTransfer"), transfer: ChildResultTransferSchema }),
   v.pipe(
     v.strictObject({ kind: v.literal("child.overview"), overview: ChildOverviewSchema }),
@@ -289,6 +299,12 @@ export const ObjectChangeSchema = v.union([
     v.strictObject({ kind: v.literal("thread.context"), context: ThreadContextSchema }),
     v.description(
       "Sent in a thread subscription from protocol minor 10. A replacing pass carries the thread's context state when one is known; a merging pass carries it when it changed.",
+    ),
+  ),
+  v.pipe(
+    v.strictObject({ kind: v.literal("thread.session"), session: ThreadSessionSchema }),
+    v.description(
+      "Sent in a thread subscription from protocol minor 11. A replacing pass carries the thread's session binding when it has one; a merging pass carries it when it changed.",
     ),
   ),
   v.strictObject({ kind: v.literal("app.noteRead"), observation: AppNoteReadSchema }),

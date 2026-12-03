@@ -30,7 +30,7 @@ import { Store } from "../../lib/store";
 import type { Readable, ThreadSession } from "../contract";
 import { type ThreadTarget, holdCheckout } from "./checkout-targets";
 import type { EnvironmentLink, ThreadFeed } from "./link";
-import { scopeProblem } from "./refusals";
+import { refusalOf, scopeProblem } from "./refusals";
 import { type Answer, accepted, ask, refuse } from "./repo-ask";
 import { baseOf, preparingOf, publicationsOf, roundDiffOf, threadRowOf } from "./repo-cache";
 import {
@@ -275,13 +275,26 @@ export function repoSession(
     if (row?.worktreeId !== null && row?.worktreeId !== undefined) {
       releaseCheckout = holdCheckout(link, row.worktreeId, target);
     }
-    stopWatch = link.watchGit({ target, granularity: "detailed" }, (snapshot: GitStatus) => {
-      if (watched !== key || canonicalJson(snapshot.target) !== key) {
-        return;
-      }
-      status = repoStatusOf(snapshot, status);
-      publish();
-    });
+    stopWatch = link.watchGit(
+      { target, granularity: "detailed" },
+      (snapshot: GitStatus) => {
+        if (watched !== key || canonicalJson(snapshot.target) !== key) {
+          return;
+        }
+        status = repoStatusOf(snapshot, status);
+        publish();
+      },
+      (receipt) => {
+        if (watched !== key) {
+          return;
+        }
+        status = {
+          kind: "unavailable",
+          problem: refusalOf(receipt)?.key ?? "err.proto.unavailable",
+        };
+        publish();
+      },
+    );
   };
 
   const loadForge = (projectId: string): Forged => {

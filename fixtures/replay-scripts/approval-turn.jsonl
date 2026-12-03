@@ -1,0 +1,6 @@
+{"kind":"header","family":"replay","protocol":"Kraka replay script v1","sourceRevision":"bb5b9c6","scenario":"approval-turn","description":"Ask to approve one command; run it and report when allowed, end without running it when declined.","model":{"id":"replay-approval","displayName":"Replay: approval"},"derivedFrom":["fixtures/executors/codex/command-approval.jsonl"]}
+{"kind":"turn","seq":1,"prompt":"Run the marker command after approval."}
+{"kind":"approval","seq":2,"id":"sample-command","tool":"command","command":"printf 'coral\\n'","paths":[],"reason":"Allow the sample command to print its marker."}
+{"kind":"command","seq":3,"id":"sample-command","command":"printf 'coral\\n'","cwd":"/sample/workspace","output":["coral\n"],"exitCode":0,"durationMs":50,"when":"allow"}
+{"kind":"text","seq":4,"id":"sample-answer","deltas":["The marker was ","coral."],"when":"allow"}
+{"kind":"text","seq":5,"id":"sample-answer","deltas":["The command was not run."],"when":"deny"}

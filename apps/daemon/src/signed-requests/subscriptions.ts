@@ -3,6 +3,7 @@ import {
   CHANGE_LINES_MINOR,
   CHILD_CONTROL_MINOR,
   LIST_BRANCH_EXECUTOR_MINOR,
+  LINK_FACTS_MINOR,
   LIST_THREAD_VERSION_MINOR,
   TIMELINE_DETAIL_MINOR,
   TOOL_ACTIVITY_DETAIL_MINOR,
@@ -29,6 +30,7 @@ export const changeLinesOffer = { minor: CHANGE_LINES_MINOR } as const satisfies
 export const toolFactsOffer = { minor: TOOL_FACTS_MINOR } as const satisfies Offer;
 export const childControlOffer = { minor: CHILD_CONTROL_MINOR } as const satisfies Offer;
 export const usageContextOffer = { minor: USAGE_CONTEXT_MINOR } as const satisfies Offer;
+export const linkFactsOffer = { minor: LINK_FACTS_MINOR } as const satisfies Offer;
 export const liveContentOffer = {
   feature: "liveContent",
   minor: 0,

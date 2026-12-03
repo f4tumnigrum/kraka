@@ -735,6 +735,7 @@ export function textOf(say: Say) {
       contacting: say("say.conn.connecting"),
       stopped: say("say.pair.web.stopped"),
       resume: say("act.pair.resume"),
+      restart: say("act.pair.restart"),
       cancel: say("act.common.cancel"),
       retry: say("act.common.retry"),
     },

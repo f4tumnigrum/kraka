@@ -16,6 +16,8 @@ export function offlineLink(): EnvironmentLink {
       environment: null,
       local: false,
       permissions: [],
+      project: null,
+      reconnecting: false,
       pairing: null,
     }),
     pairing: {
@@ -23,6 +25,7 @@ export function offlineLink(): EnvironmentLink {
       offer: () => false,
       proceed: async () => undefined,
       cancel: () => undefined,
+      restart: async () => undefined,
     },
     rpc: refuse,
     openList: () => ({

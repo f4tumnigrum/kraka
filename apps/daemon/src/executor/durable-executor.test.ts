@@ -87,8 +87,15 @@ const turn = {
   codex_bindings: 1,
   input_guarantees: 1,
   queues: 1,
+  thread_session_changes: 1,
 };
-const noCapture = { capture_sources: 1, codex_bindings: 1, input_guarantees: 1, queues: 1 };
+const noCapture = {
+  capture_sources: 1,
+  codex_bindings: 1,
+  input_guarantees: 1,
+  queues: 1,
+  thread_session_changes: 1,
+};
 const unconfirmed = {
   kind: "executor.failed",
   reason: "unsafeToRetry",

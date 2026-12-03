@@ -244,7 +244,17 @@ test(
               publication.environmentId,
             );
             const page = await fetch(url, { headers: { connection: "close" } });
-            expect((await page.text()).includes("startBrowserPage")).toBe(true);
+            const html = await page.text();
+            expect(page.headers.get("content-security-policy")).toContain("script-src 'self'");
+            expect(html).toContain("<title>Kraka</title>");
+            expect(html).toContain('<div id="root"></div>');
+            expect(html.includes("startBrowserPage")).toBe(false);
+            const script = /<script type="module" crossorigin src="(\/[^"]+\.js)"/.exec(html)?.[1];
+            if (!script) throw Error("The installed interface page names no module script");
+            const bundle = await fetch(new URL(script, url), { headers: { connection: "close" } });
+            expect(bundle.ok).toBe(true);
+            expect(bundle.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
+            await bundle.text();
             const asset = await fetch(new URL("/assets/browser-host.js", url), {
               headers: { connection: "close" },
             });

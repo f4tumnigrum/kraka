@@ -4,9 +4,11 @@ import { USAGE_CONTEXT_MINOR } from "../account-usage";
 import { contextOperationForProtocol } from "../context-operations";
 import { CHANGE_LINES_MINOR } from "../checkpoints";
 import { CHILD_CONTROL_MINOR } from "../executor-tools";
+import { LINK_FACTS_MINOR } from "../link-facts";
 import {
   ObjectKeySchema,
   captureForProtocol,
+  descendantRequestForProtocol,
   messageForProtocol,
   threadForProtocol,
   todoRequestForProtocol,
@@ -52,6 +54,8 @@ export function keyString(key: ObjectKey) {
   );
 }
 export function sendsObjectChange(change: ObjectChange, minor: number) {
+  if (change.kind === "thread.session" || change.kind === "timeline.sessionSwitch")
+    return minor >= LINK_FACTS_MINOR;
   if (change.kind === "thread.context") return minor >= USAGE_CONTEXT_MINOR;
   return (
     minor >= CHILD_CONTROL_MINOR ||
@@ -59,6 +63,10 @@ export function sendsObjectChange(change: ObjectChange, minor: number) {
   );
 }
 export function objectChangeForProtocol(change: ObjectChange, minor: number): ObjectChange {
+  if (change.kind === "descendant.request") {
+    const request = descendantRequestForProtocol(change.request, minor);
+    if (request !== change.request) return { kind: change.kind, request };
+  }
   if (minor >= USAGE_CONTEXT_MINOR) return change;
   if (change.kind === "context.operation") {
     const operation = contextOperationForProtocol(change.operation, minor);

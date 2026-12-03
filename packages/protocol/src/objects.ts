@@ -3,6 +3,7 @@ import { PermissionModeSchema } from "./access";
 import { CHANGE_LINES_MINOR, CheckpointResultSchema } from "./checkpoints";
 import { CHILD_CONTROL_MINOR } from "./executor-tools";
 import { HistoryCoverageSchema } from "./handoffs";
+import { LINK_FACTS_MINOR } from "./link-facts";
 import {
   AttachmentIdSchema,
   AttemptIdSchema,
@@ -279,6 +280,18 @@ export const DescendantRequestSchema = v.pipe(
       v.description("Whether the subscriber may settle the request now."),
     ),
     request: TodoRequestSchema,
+    answerTarget: v.optional(
+      v.pipe(
+        v.strictObject({
+          projectId: ProjectIdSchema,
+          attemptId: AttemptIdSchema,
+          instanceId: ExecutorInstanceIdSchema,
+        }),
+        v.description(
+          "From protocol minor 11. While the request is open on a live route: the descendant thread's project, and the attempt and executor instance the request is bound to, which todo.submitSecret's target needs beyond the request itself.",
+        ),
+      ),
+    ),
   }),
   v.description(
     "A request of a delegated descendant thread, sent in the subscription of an ancestor thread from protocol minor 9. An open request is shown; one that is no longer open ends its showing.",
@@ -303,6 +316,14 @@ export type Project = v.InferOutput<typeof ProjectSchema>;
 export type Worktree = v.InferOutput<typeof WorktreeSchema>;
 export type ThreadLineage = v.InferOutput<typeof ThreadLineageSchema>;
 export type Thread = v.InferOutput<typeof ThreadSchema>;
+export function descendantRequestForProtocol(
+  request: DescendantRequest,
+  minor: number,
+): DescendantRequest {
+  if (minor >= LINK_FACTS_MINOR || request.answerTarget === undefined) return request;
+  const { answerTarget: _answerTarget, ...known } = request;
+  return known;
+}
 export function threadForProtocol(thread: Thread, minor: number): Thread {
   const { lineage } = thread;
   if (minor >= CHILD_CONTROL_MINOR || lineage.kind !== "child") return thread;
