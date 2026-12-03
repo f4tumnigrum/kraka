@@ -7,12 +7,14 @@ import {
 import { Boxes, ChevronLeft, Gauge, SquareTerminal, UserRound, Wrench } from "lucide-react";
 import { useState } from "react";
 import { familyMarks } from "../../components/marks/marks";
+import { LiquidGlass } from "../../components/ui/liquid-glass";
 import { Button } from "../../components/ui/button";
 import { Badge } from "../../design-system/Badge";
 import { ControlRow, Section } from "../../design-system/controls";
 import { timeLabel } from "../../shared/i18n/conversations";
 import { useText } from "../../shared/i18n/text";
 import { askQuiet } from "../chat/asks/AskStrip";
+import { composerGlassIntensity } from "../chat/composer/chrome";
 import { QuotaMeter } from "../usage/QuotaMeter";
 import { inkOf } from "../usage/usage-colors";
 import { tokensLabel } from "../usage/usage-format";
@@ -61,18 +63,26 @@ export function ExecutorDetail({
           {text.settings.executors}
         </Button>
       </div>
-      <header className="mb-2 flex min-w-0 items-center gap-3 px-1">
-        <Mark className="size-8 shrink-0" />
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <h1 className="min-w-0 truncate text-heading">{instance.name}</h1>
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            <ExecutorStatusBadge instance={instance} />
-            {detail.version === null ? null : <Badge>{detail.version}</Badge>}
-            <Badge>{detail.source === "added" ? words.added : words.found}</Badge>
+      <LiquidGlass
+        intensity={composerGlassIntensity}
+        className="mb-1 min-w-0 overflow-hidden rounded-xl shadow-none!"
+      >
+        <Mark
+          aria-hidden
+          className="pointer-events-none absolute top-1/2 right-16 z-0 size-28 -translate-y-1/2 -rotate-6 opacity-[0.12] [mask-image:linear-gradient(to_left,black_25%,transparent)]"
+        />
+        <header className="relative z-10 flex min-h-[7.5rem] min-w-0 items-end gap-3 p-4">
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <h1 className="min-w-0 truncate text-heading">{instance.name}</h1>
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+              <ExecutorStatusBadge instance={instance} />
+              {detail.version === null ? null : <Badge>{detail.version}</Badge>}
+              <Badge>{detail.source === "added" ? words.added : words.found}</Badge>
+            </div>
           </div>
-        </div>
-        <ExecutorSwitch instance={instance} help={help} />
-      </header>
+          <ExecutorSwitch instance={instance} help={help} />
+        </header>
+      </LiquidGlass>
       {stepped ? (
         <Section icon={Wrench} title={words.next}>
           <div className="px-2.5 py-2.5">
