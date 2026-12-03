@@ -62776,10 +62776,21 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
         "executable": {
           "anyOf": [
             {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 4096,
-              "pattern": "^(?:\\/|[A-Za-z]:[\\\\/]|\\\\\\\\[^\\\\]+\\\\[^\\\\]+)"
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096,
+                  "pattern": "^(?:\\/|~(?:[\\\\/]|$)|[A-Za-z]:[\\\\/]|\\\\\\\\[^\\\\]+\\\\[^\\\\]+)",
+                  "description": "An absolute path on the host, or one starting with ~ for the host user's home."
+                },
+                {
+                  "type": "string",
+                  "maxLength": 255,
+                  "pattern": "^(?!\\.+$)[A-Za-z0-9._+-]+$",
+                  "description": "A command name the host looks up on its PATH."
+                }
+              ]
             },
             {
               "type": "null"
@@ -62792,7 +62803,8 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "type": "string",
               "minLength": 1,
               "maxLength": 4096,
-              "pattern": "^(?:\\/|[A-Za-z]:[\\\\/]|\\\\\\\\[^\\\\]+\\\\[^\\\\]+)"
+              "pattern": "^(?:\\/|~(?:[\\\\/]|$)|[A-Za-z]:[\\\\/]|\\\\\\\\[^\\\\]+\\\\[^\\\\]+)",
+              "description": "An absolute path on the host, or one starting with ~ for the host user's home."
             },
             {
               "type": "null"
@@ -64552,10 +64564,21 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
         "executable": {
           "anyOf": [
             {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 4096,
-              "pattern": "^(?:\\/|[A-Za-z]:[\\\\/]|\\\\\\\\[^\\\\]+\\\\[^\\\\]+)"
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096,
+                  "pattern": "^(?:\\/|~(?:[\\\\/]|$)|[A-Za-z]:[\\\\/]|\\\\\\\\[^\\\\]+\\\\[^\\\\]+)",
+                  "description": "An absolute path on the host, or one starting with ~ for the host user's home."
+                },
+                {
+                  "type": "string",
+                  "maxLength": 255,
+                  "pattern": "^(?!\\.+$)[A-Za-z0-9._+-]+$",
+                  "description": "A command name the host looks up on its PATH."
+                }
+              ]
             },
             {
               "type": "null"
@@ -64568,7 +64591,8 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "type": "string",
               "minLength": 1,
               "maxLength": 4096,
-              "pattern": "^(?:\\/|[A-Za-z]:[\\\\/]|\\\\\\\\[^\\\\]+\\\\[^\\\\]+)"
+              "pattern": "^(?:\\/|~(?:[\\\\/]|$)|[A-Za-z]:[\\\\/]|\\\\\\\\[^\\\\]+\\\\[^\\\\]+)",
+              "description": "An absolute path on the host, or one starting with ~ for the host user's home."
             },
             {
               "type": "null"

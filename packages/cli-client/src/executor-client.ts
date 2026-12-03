@@ -12,6 +12,14 @@ import {
 import { connectGitClient } from "./git-client";
 import { withOwnerClient } from "./owner-session";
 
+function pathArgument(value: string) {
+  return /^~(?:[\\/]|$)/.test(value) ? value : resolve(value);
+}
+
+function programArgument(value: string) {
+  return /^(?!\.+$)[A-Za-z0-9._+-]+$/.test(value) ? value : pathArgument(value);
+}
+
 export type ExecutorAddOptions = {
   name?: string | undefined;
   executable?: string | undefined;
@@ -48,8 +56,8 @@ export function registerPayload(familyName: string, options: ExecutorAddOptions)
     throw Error("Expected either --agent or --executable with --arg");
   return {
     family: family.output,
-    executable: options.executable === undefined ? null : resolve(options.executable),
-    configurationRoot: options.configRoot === undefined ? null : resolve(options.configRoot),
+    executable: options.executable === undefined ? null : programArgument(options.executable),
+    configurationRoot: options.configRoot === undefined ? null : pathArgument(options.configRoot),
     displayName: options.name ?? null,
     ceiling,
     ...(options.ownAccount ? { ownAccount: true } : {}),

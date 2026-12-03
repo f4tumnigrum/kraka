@@ -106,11 +106,12 @@ export const claudeCodeFamily: ExecutorFamily = {
       if (opened.kind === "ok") {
         const session = opened.value;
         try {
-          binaryVersion = session.handle.cliVersion;
-          verifiedCli = { executable: session.handle.executable, version: binaryVersion };
           sdkVersion = session.handle.sdkVersion;
           d.readiness = { ...d.readiness, installed: ready };
           const info = await within(session.handle.connection.initializationResult(), 10000);
+          binaryVersion = info.claude_code_version ?? session.handle.cliVersion;
+          if (binaryVersion !== null)
+            verifiedCli = { executable: session.handle.executable, version: binaryVersion };
           launch.commands = info.commands.map((command) => command.name);
           const advertised = await createClaudeCodeAdapter(launch).capabilities(instance);
           if (advertised.kind === "ok") d.matrix = advertised.value.matrix;

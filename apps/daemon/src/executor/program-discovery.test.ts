@@ -11,6 +11,8 @@ import {
   discoverySteps,
   dismissalKey,
   hostFacts,
+  hostPathOf,
+  programPathOf,
   type HostFacts,
 } from "./program-discovery";
 
@@ -26,6 +28,7 @@ function stub(path: string) {
   return path;
 }
 const codex = stub(join(bin, "codex"));
+const wrapper = stub(join(bin, "reclaude"));
 const pi = stub(join(bin, "pi"));
 const claude = stub(join(home, ".local", "bin", "claude"));
 writeFileSync(join(bin, "not-runnable"), "");
@@ -192,4 +195,21 @@ test("host facts add the remembered login-shell PATH to the daemon's own", () =>
   const found = hostFacts(state, { PATH: "/usr/bin" });
   expect(found.path.split(":")).toEqual(["/usr/bin", "/remembered/bin"]);
   expect(hostFacts(join(dir, "missing"), { PATH: "/usr/bin" }).path).toBe("/usr/bin");
+}, 10_000);
+
+test("a program may be a command on the host PATH and a path may start with the host's ~", () => {
+  expect(programPathOf("reclaude", facts())).toBe(wrapper);
+  expect(programPathOf("missing-program", facts())).toBeNull();
+  expect(programPathOf("~/.local/bin/claude", facts())).toBe(claude);
+  expect(programPathOf(wrapper, facts())).toBe(wrapper);
+  expect(hostPathOf("~", home)).toBe(home);
+  expect(hostPathOf("~/.reclaude", home)).toBe(join(home, ".reclaude"));
+  const registration = buildRegistration(
+    withSetup(registered.claudeCode),
+    { ...choice, executable: "reclaude", configurationRoot: "~/.reclaude" },
+    [],
+    facts(),
+  );
+  expect(registration?.driver.executable).toBe(wrapper);
+  expect(registration?.driver.configurationRoot).toBe(join(home, ".reclaude"));
 }, 10_000);

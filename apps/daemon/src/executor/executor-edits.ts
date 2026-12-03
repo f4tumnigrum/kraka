@@ -1,4 +1,4 @@
-import { basename, isAbsolute, join, resolve } from "node:path";
+import { basename, isAbsolute, join } from "node:path";
 import * as v from "valibot";
 import { acpAgentProfiles, acpFamily, type AcpAgentProfile } from "@kraka/adapter-acp";
 import type { ExecutorFamily, ExecutorRegistration, FamilyProbe } from "@kraka/environment";
@@ -13,7 +13,14 @@ import {
   type PrincipalId,
   type SignedRequest,
 } from "@kraka/protocol";
-import { effectiveRoot, locateProgram, runnable, type HostFacts } from "./program-discovery";
+import {
+  effectiveRoot,
+  hostPathOf,
+  locateProgram,
+  programPathOf,
+  runnable,
+  type HostFacts,
+} from "./program-discovery";
 
 export type ChangePayload = Extract<SignedRequest, { method: "executor.change" }>["payload"];
 type Failure = Extract<CommandReceipt, { kind: "rejected" }>["failure"];
@@ -194,8 +201,8 @@ export function applyChange(
   ) {
     const wanted = payload.executable ?? null;
     if (wanted !== null) {
-      const path = resolve(wanted);
-      if (!runnable(path)) return refuse("programNotFound", path);
+      const path = programPathOf(wanted, c.facts);
+      if (path === null || !runnable(path)) return refuse("programNotFound", wanted);
       driver.executable = path;
     } else if (driver.endpoint === null) {
       const found = detectProgram(c.family, reg, c.facts);
@@ -208,7 +215,13 @@ export function applyChange(
       if (payload.configurationRoot !== null) return unsupported;
     } else {
       const before = effectiveRoot(setup, reg.driver.configurationRoot, c.facts.home);
-      const root = effectiveRoot(setup, payload.configurationRoot, c.facts.home);
+      const root = effectiveRoot(
+        setup,
+        payload.configurationRoot === null
+          ? null
+          : hostPathOf(payload.configurationRoot, c.facts.home),
+        c.facts.home,
+      );
       driver.configurationRoot =
         payload.configurationRoot === null && setup.configurationRoot.stored !== "always"
           ? null

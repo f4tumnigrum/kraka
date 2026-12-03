@@ -55,6 +55,7 @@ export const packageLayouts: readonly PackageLayout[] = [
       "claude-recorded.test.ts",
       "claude-sdk-drift.test.ts",
       "claude-sign-in.test.ts",
+      "claude-version.test.ts",
       "claude-workflow-stop.test.ts",
       "family.ts",
       "history-actions.ts",

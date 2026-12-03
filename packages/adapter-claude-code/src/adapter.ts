@@ -341,7 +341,6 @@ export function createClaudeCodeAdapter(
           : await claudeCliVersion(executable, setup.workingDirectory, setup.environment).catch(
               () => null,
             );
-      if (!cliVersion) return rejected("unsupported", "Claude executable version unavailable");
       const epoch = (epochs.get(instance.instanceId) ?? launch?.previousEpoch ?? 0) + 1;
       const binding = {
         ...instance,

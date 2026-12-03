@@ -1,6 +1,6 @@
 import { mkdirSync, realpathSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, isAbsolute, join, resolve } from "node:path";
+import { basename, isAbsolute, join } from "node:path";
 import { acpAgentProfiles } from "@kraka/adapter-acp";
 import * as v from "valibot";
 import type { InstanceEntry } from "./instance-entry";
@@ -26,6 +26,7 @@ import {
   effectiveRoot,
   hostFacts,
   locateProgram,
+  programPathOf,
   runnable,
   sameExecutable,
   sameProgram,
@@ -430,8 +431,9 @@ export class ExecutorInstances {
             name = profile.name;
           } else {
             if (payload.executable === null) return reject("unsupported");
-            const executable = resolve(payload.executable);
-            if (!runnable(executable)) return refuse(refused("programNotFound", executable));
+            const executable = programPathOf(payload.executable, facts);
+            if (executable === null || !runnable(executable))
+              return refuse(refused("programNotFound", payload.executable));
             launch = { executable, args: [...(payload.args ?? [])] };
             name =
               profileOf({

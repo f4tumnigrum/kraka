@@ -13,12 +13,22 @@ export const EXECUTOR_EDIT_MINOR = 19;
 const text = v.pipe(v.string(), v.minLength(1));
 const time = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 const count = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
-const absolute = v.pipe(
+const hostPath = v.pipe(
   v.string(),
   v.minLength(1),
   v.maxLength(4096),
-  v.regex(/^(?:\/|[A-Za-z]:[\\/]|\\\\[^\\]+\\[^\\]+)/),
+  v.regex(/^(?:\/|~(?:[\\/]|$)|[A-Za-z]:[\\/]|\\\\[^\\]+\\[^\\]+)/),
+  v.description("An absolute path on the host, or one starting with ~ for the host user's home."),
 );
+const programPath = v.union([
+  hostPath,
+  v.pipe(
+    v.string(),
+    v.maxLength(255),
+    v.regex(/^(?!\.+$)[A-Za-z0-9._+-]+$/),
+    v.description("A command name the host looks up on its PATH."),
+  ),
+]);
 
 const variableName = v.pipe(
   v.string(),
@@ -184,8 +194,8 @@ export const ExecutorRecheckSchema = v.strictObject({
 export const ExecutorRegisterPayloadSchema = v.pipe(
   v.strictObject({
     family: AdapterFamilySchema,
-    executable: v.nullable(absolute),
-    configurationRoot: v.nullable(absolute),
+    executable: v.nullable(programPath),
+    configurationRoot: v.nullable(hostPath),
     displayName: v.nullable(v.pipe(text, v.maxLength(200))),
     ceiling: v.nullable(PermissionModeSchema),
     ownAccount: v.optional(
@@ -260,8 +270,8 @@ export const ExecutorChangePayloadSchema = v.pipe(
     instanceId: ExecutorInstanceIdSchema,
     expectedVersion: ObjectVersionSchema,
     displayName: v.optional(v.pipe(text, v.maxLength(200))),
-    executable: v.optional(v.nullable(absolute)),
-    configurationRoot: v.optional(v.nullable(absolute)),
+    executable: v.optional(v.nullable(programPath)),
+    configurationRoot: v.optional(v.nullable(hostPath)),
     args: v.optional(launchArguments),
     endpoint: v.optional(v.nullable(endpointAddress)),
     variables: v.optional(v.pipe(v.array(ChangeVariableSchema), v.maxLength(64))),

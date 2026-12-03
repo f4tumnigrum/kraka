@@ -37,6 +37,19 @@ export function hostFacts(stateDirectory: string | null, variables = process.env
   return { home: homedir(), path: [...new Set(entries)].join(delimiter), variables };
 }
 
+export function hostPathOf(value: string, home: string) {
+  if (value === "~") return home;
+  return /^~[\\/]/.test(value) ? join(home, value.slice(2)) : resolve(value);
+}
+
+export function programPathOf(value: string, facts: HostFacts) {
+  if (/^(?!\.+$)[A-Za-z0-9._+-]+$/.test(value)) {
+    const found = Bun.which(value, { PATH: facts.path });
+    return found !== null && isAbsolute(found) ? found : null;
+  }
+  return hostPathOf(value, facts.home);
+}
+
 export function runnable(path: string) {
   try {
     if (!statSync(path).isFile()) return false;
@@ -100,9 +113,14 @@ export function buildRegistration(
 ): Registration | null {
   const { setup } = family;
   const executable =
-    choice.executable === null ? locateProgram(setup, facts) : resolve(choice.executable);
+    choice.executable === null
+      ? locateProgram(setup, facts)
+      : programPathOf(choice.executable, facts);
   if (executable === null || !runnable(executable)) return null;
-  const givenRoot = choice.configurationRoot ?? named(setup, facts);
+  const givenRoot =
+    choice.configurationRoot === null
+      ? named(setup, facts)
+      : hostPathOf(choice.configurationRoot, facts.home);
   const root = effectiveRoot(setup, givenRoot, facts.home);
   const configurationRoot =
     setup.configurationRoot.stored === "always" ? root : givenRoot === null ? null : root;

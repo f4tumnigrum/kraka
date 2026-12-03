@@ -162,6 +162,7 @@ export class ClaudeCodeSessionHandle {
   private readonly outbox: Outgoing[] = [];
   private inputWake = Promise.withResolvers<void>();
   private readonly policyReady = Promise.withResolvers<boolean>();
+  cliVersion: string | null;
   private readonly children = new Set<ChildProcessWithoutNullStreams>();
   private readonly childClosures = new Set<Promise<void>>();
   private readonly consumed = new Map<string, string>();
@@ -198,9 +199,10 @@ export class ClaudeCodeSessionHandle {
     private setup: OpenSessionInput<"claude-code">["setup"],
     readonly executable: string,
     sdkVersion: string,
-    readonly cliVersion: string,
+    cliVersion: string | null,
     readonly resumed = false,
   ) {
+    this.cliVersion = cliVersion;
     this.sdkVersion = sdkVersion;
     this.approvals = new ClaudeApprovals(
       binding,
@@ -558,8 +560,8 @@ export class ClaudeCodeSessionHandle {
       if (!this.fresh(frame.source, raw)) return;
       if (frame.payload.kind === "init") {
         const init = frame.payload.value;
+        this.cliVersion = init.claude_code_version;
         if (
-          init.claude_code_version !== this.cliVersion ||
           init.permissionMode !== sdkMode[this.setup.permission.selected] ||
           !claudeModelMatches(init.model, this.setup.model.id, this.offered) ||
           realpathSync.native(init.cwd) !== realpathSync.native(this.setup.workingDirectory)
