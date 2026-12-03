@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { parseRoute, pathOf } from "./route";
+import { parseRoute, pathOf } from "../src/navigation/route-path";
 
 test("an executor's own page keeps its id through the address", () => {
   const route = parseRoute("/settings/executors/exe%2Fone");

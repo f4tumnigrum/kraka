@@ -106,7 +106,7 @@ export function ExecutorsPage({
                 startsOpen={open}
               >
                 {listed.map((instance) => {
-                  const route: Route = { ...list, item: instance.id };
+                  const route: Route = { kind: "settings", page: "executors", item: instance.id };
                   return (
                     <ExecutorCard
                       key={instance.id}
