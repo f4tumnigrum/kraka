@@ -65,6 +65,27 @@ export function shownInMenu(readiness: ExecutorReadiness): boolean {
   return readiness.state === "missing" ? readiness.wasReady : readiness.state !== "disabled";
 }
 
+export const executorGroups = ["attention", "installed", "absent"] as const;
+
+export type ExecutorGroup = (typeof executorGroups)[number];
+
+export function groupOf(instance: {
+  readonly readiness: ExecutorReadiness;
+  readonly detail: Pick<ExecutorDetail, "source">;
+}): ExecutorGroup {
+  const { readiness, detail } = instance;
+  switch (readiness.state) {
+    case "ready":
+    case "unknown":
+    case "disabled":
+      return "installed";
+    case "missing":
+      return readiness.wasReady || detail.source === "added" ? "attention" : "absent";
+    default:
+      return "attention";
+  }
+}
+
 export type StepAction = "copy" | "signIn" | "enable" | "check";
 
 export interface StepView {

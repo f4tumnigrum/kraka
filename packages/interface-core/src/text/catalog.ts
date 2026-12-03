@@ -16,7 +16,7 @@ import type { FontId, PresetId } from "../fonts";
 import type { ThemeSource } from "../theme";
 import type { Role, Weight } from "../typography";
 import type { Checkout, PairingStage, PermissionMode, SwitchRefusal } from "../work/work";
-import type { ExecutorState } from "../work/executor-health";
+import type { ExecutorGroup, ExecutorState } from "../work/executor-health";
 import type {
   ChangeScope,
   CheckState,
@@ -955,12 +955,18 @@ export function textOf(say: Say) {
       found: say("say.exec.found"),
       added: say("say.exec.added"),
       program: say("say.exec.program"),
-      account: say("say.exec.account"),
       checked: (when: string): string => say("say.exec.checked", { when }),
       none: say("say.exec.none"),
       forgetTitle: (name: string): string => say("say.exec.forget_title", { name }),
       forgetBody: say("say.exec.forget_body"),
       toggleUnavailable: say("say.exec.toggle_unavailable"),
+      groups: {
+        attention: say("say.exec.group.attention"),
+        installed: say("say.exec.group.installed"),
+        absent: say("say.exec.group.absent"),
+      } satisfies Record<ExecutorGroup, string>,
+      limits: say("say.exec.limits"),
+      models: say("say.exec.models"),
     },
     devices: {
       description: say("say.set.devices"),

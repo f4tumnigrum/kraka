@@ -608,7 +608,6 @@ export type MessageKey =
   | "say.dev.this_device"
   | "say.dev.unnamed"
   | "say.dev.wants"
-  | "say.exec.account"
   | "say.exec.added"
   | "say.exec.checked"
   | "say.exec.checking"
@@ -616,6 +615,11 @@ export type MessageKey =
   | "say.exec.forget_body"
   | "say.exec.forget_title"
   | "say.exec.found"
+  | "say.exec.group.absent"
+  | "say.exec.group.attention"
+  | "say.exec.group.installed"
+  | "say.exec.limits"
+  | "say.exec.models"
   | "say.exec.none"
   | "say.exec.none_ready"
   | "say.exec.program"
@@ -2234,7 +2238,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.dev.this_device": "this device",
     "say.dev.unnamed": "A new device",
     "say.dev.wants": "{name} wants to connect",
-    "say.exec.account": "Account",
     "say.exec.added": "Added by hand",
     "say.exec.checked": "Checked {when}",
     "say.exec.checking": "Checking",
@@ -2243,6 +2246,11 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
       "It leaves the model menu. Threads that used it keep their history but cannot continue with it.",
     "say.exec.forget_title": "Forget {name}?",
     "say.exec.found": "Found automatically",
+    "say.exec.group.absent": "Not installed",
+    "say.exec.group.attention": "Needs attention",
+    "say.exec.group.installed": "Installed",
+    "say.exec.limits": "Limits",
+    "say.exec.models": "Models",
     "say.exec.none": "No executors found on this computer",
     "say.exec.none_ready": "No executor is ready yet",
     "say.exec.program": "Program",
@@ -3710,7 +3718,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.dev.this_device": "本机",
     "say.dev.unnamed": "新设备",
     "say.dev.wants": "{name} 请求连接",
-    "say.exec.account": "账号",
     "say.exec.added": "手动添加",
     "say.exec.checked": "{when}检查过",
     "say.exec.checking": "正在检查",
@@ -3718,6 +3725,11 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.exec.forget_body": "它会从模型菜单中消失，用过它的对话会保留记录，但无法继续使用它。",
     "say.exec.forget_title": "移除 {name}？",
     "say.exec.found": "自动发现",
+    "say.exec.group.absent": "未安装",
+    "say.exec.group.attention": "需要处理",
+    "say.exec.group.installed": "已安装",
+    "say.exec.limits": "额度",
+    "say.exec.models": "模型",
     "say.exec.none": "这台电脑上还没有找到执行器",
     "say.exec.none_ready": "还没有可用的执行器",
     "say.exec.program": "程序",

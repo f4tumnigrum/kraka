@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import {
+  groupOf,
+  plainDetail,
   readyReadiness,
   recheckDue,
   shownInMenu,
@@ -56,4 +58,28 @@ test("a sign-in settles when it ends one way or another", () => {
   expect(signInSettled({ ...signInStarting, phase: "open" })).toBe(false);
   for (const phase of ["done", "failed", "cancelled", "expired"] as const)
     expect(signInSettled({ ...signInStarting, phase })).toBe(true);
+});
+
+test("an executor is listed by what the reader can do about it", () => {
+  const found = { detail: plainDetail };
+  const of = (state: Parameters<typeof groupOf>[0]["readiness"]["state"], wasReady = true) =>
+    groupOf({ ...found, readiness: { ...readyReadiness, state, wasReady } });
+  expect([of("ready"), of("unknown"), of("disabled")]).toEqual([
+    "installed",
+    "installed",
+    "installed",
+  ]);
+  expect([of("signedOut"), of("updateNeeded"), of("failing"), of("missing")]).toEqual([
+    "attention",
+    "attention",
+    "attention",
+    "attention",
+  ]);
+  expect(of("missing", false)).toBe("absent");
+  expect(
+    groupOf({
+      detail: { source: "added" },
+      readiness: { ...readyReadiness, state: "missing", wasReady: false },
+    }),
+  ).toBe("attention");
 });
