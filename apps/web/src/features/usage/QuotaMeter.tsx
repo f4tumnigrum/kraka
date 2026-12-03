@@ -18,8 +18,10 @@ export function QuotaMeter({
   language,
   now,
   roomy = false,
+  ink,
 }: {
   readonly roomy?: boolean;
+  readonly ink?: string;
   readonly line: QuotaLine;
   readonly language: Language;
   readonly now: number;
@@ -33,7 +35,7 @@ export function QuotaMeter({
       </span>
       <InkLine
         share={(line.remaining ?? 0) / 100}
-        ink={inks[line.tone]}
+        ink={line.tone === "plain" && ink !== undefined ? ink : inks[line.tone]}
         className={roomy ? "h-6" : "h-5"}
       >
         <span

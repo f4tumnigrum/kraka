@@ -91,6 +91,7 @@ export type MessageKey =
   | "act.exec.back"
   | "act.exec.check_again"
   | "act.exec.copy"
+  | "act.exec.copy_path"
   | "act.exec.forget"
   | "act.exec.get"
   | "act.exec.open"
@@ -609,7 +610,6 @@ export type MessageKey =
   | "say.dev.unnamed"
   | "say.dev.wants"
   | "say.exec.added"
-  | "say.exec.checked"
   | "say.exec.checking"
   | "say.exec.copied"
   | "say.exec.forget_body"
@@ -618,10 +618,9 @@ export type MessageKey =
   | "say.exec.group.absent"
   | "say.exec.group.attention"
   | "say.exec.group.installed"
-  | "say.exec.models"
+  | "say.exec.more"
   | "say.exec.none"
   | "say.exec.none_ready"
-  | "say.exec.program"
   | "say.exec.signin.cancelled"
   | "say.exec.signin.code"
   | "say.exec.signin.done"
@@ -1474,8 +1473,8 @@ export interface MessageArgs {
   readonly "say.dev.revoke_title": "name";
   readonly "say.dev.seen": "when";
   readonly "say.dev.wants": "name";
-  readonly "say.exec.checked": "when";
   readonly "say.exec.forget_title": "name";
+  readonly "say.exec.more": "name";
   readonly "say.exec.step.update_to": "version";
   readonly "say.exec.still": "state";
   readonly "say.exec.title": "name" | "state";
@@ -1684,6 +1683,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.exec.back": "Back",
     "act.exec.check_again": "Check again",
     "act.exec.copy": "Copy",
+    "act.exec.copy_path": "Copy program path",
     "act.exec.forget": "Forget",
     "act.exec.get": "Download",
     "act.exec.open": "Open",
@@ -2238,7 +2238,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.dev.unnamed": "A new device",
     "say.dev.wants": "{name} wants to connect",
     "say.exec.added": "Added by hand",
-    "say.exec.checked": "Checked {when}",
     "say.exec.checking": "Checking",
     "say.exec.copied": "Copied",
     "say.exec.forget_body":
@@ -2248,10 +2247,9 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.exec.group.absent": "Not installed",
     "say.exec.group.attention": "Needs attention",
     "say.exec.group.installed": "Installed",
-    "say.exec.models": "Models",
+    "say.exec.more": "More for {name}",
     "say.exec.none": "No executors found on this computer",
     "say.exec.none_ready": "No executor is ready yet",
-    "say.exec.program": "Program",
     "say.exec.signin.cancelled": "Sign-in cancelled",
     "say.exec.signin.code": "Open this address and enter the code",
     "say.exec.signin.done": "Signed in",
@@ -3185,6 +3183,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.exec.back": "返回",
     "act.exec.check_again": "再检查一次",
     "act.exec.copy": "复制",
+    "act.exec.copy_path": "复制程序路径",
     "act.exec.forget": "移除",
     "act.exec.get": "下载",
     "act.exec.open": "打开",
@@ -3717,7 +3716,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.dev.unnamed": "新设备",
     "say.dev.wants": "{name} 请求连接",
     "say.exec.added": "手动添加",
-    "say.exec.checked": "{when}检查过",
     "say.exec.checking": "正在检查",
     "say.exec.copied": "已复制",
     "say.exec.forget_body": "它会从模型菜单中消失，用过它的对话会保留记录，但无法继续使用它。",
@@ -3726,10 +3724,9 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.exec.group.absent": "未安装",
     "say.exec.group.attention": "需要处理",
     "say.exec.group.installed": "已安装",
-    "say.exec.models": "模型",
+    "say.exec.more": "{name} 的更多操作",
     "say.exec.none": "这台电脑上还没有找到执行器",
     "say.exec.none_ready": "还没有可用的执行器",
-    "say.exec.program": "程序",
     "say.exec.signin.cancelled": "已取消登录",
     "say.exec.signin.code": "打开这个地址并输入代码",
     "say.exec.signin.done": "已登录",

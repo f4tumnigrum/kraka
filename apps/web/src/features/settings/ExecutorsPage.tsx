@@ -1,13 +1,12 @@
-import { executorGroups, groupOf, quotaAccounts } from "@kraka/interface-core";
+import { executorGroups, groupOf, quotaAccounts, usableExecutor } from "@kraka/interface-core";
 import { RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { Button } from "../../components/ui/button";
 import { useReadable } from "../../hooks/use-readable";
 import type { Platform, WorkAccess } from "../../platform/contract";
 import { useText } from "../../shared/i18n/text";
-import { ExecutorBand } from "../executors/ExecutorBand";
-import { ExecutorRow } from "../executors/ExecutorRow";
-import { ExecutorsHero } from "../executors/ExecutorsHero";
+import { ExecutorCard } from "../executors/ExecutorCard";
+import { ExecutorGrid } from "../executors/ExecutorGrid";
 import { type HelpHost, useExecutorHelp } from "../executors/use-executor-help";
 import { SettingsHeader } from "./SettingsHeader";
 
@@ -24,23 +23,22 @@ export function ExecutorsPage({ platform }: { readonly platform: ExecutorsHost }
   const help = useExecutorHelp(platform);
   const [now] = useState(Date.now);
   const accounts = quotaAccounts(catalog, quotas, now);
+  const all = catalog.executors;
   const groups = executorGroups
-    .map((group) => ({
-      group,
-      listed: catalog.executors.filter((instance) => groupOf(instance) === group),
-    }))
+    .map((group) => ({ group, listed: all.filter((instance) => groupOf(instance) === group) }))
     .filter(({ listed }) => listed.length > 0);
-  const checking = catalog.executors.some((instance) => instance.readiness.checking);
-  const fine = groups
-    .filter(({ group }) => group !== "installed")
-    .map(({ group, listed }) => `${words.groups[group]} ${String(listed.length)}`)
-    .join(" · ");
+  const checking = all.some((instance) => instance.readiness.checking);
   return (
     <div data-slot="executors-page" className="@container/roster flex min-w-0 flex-col gap-4">
       <SettingsHeader
         title={text.settings.executors}
+        note={
+          all.length === 0
+            ? undefined
+            : `${String(all.filter(usableExecutor).length)}/${String(all.length)} ${words.usable}`
+        }
         action={
-          catalog.executors.length === 0 ? undefined : (
+          all.length === 0 ? undefined : (
             <Button
               variant="ghost"
               size="icon-sm"
@@ -48,9 +46,7 @@ export function ExecutorsPage({ platform }: { readonly platform: ExecutorsHost }
               title={words.checkAgain}
               disabled={checking}
               onClick={() => {
-                help.client
-                  .recheck(catalog.executors.map((instance) => instance.id))
-                  .catch(() => undefined);
+                help.client.recheck(all.map((instance) => instance.id)).catch(() => undefined);
               }}
             >
               <RefreshCw />
@@ -61,17 +57,16 @@ export function ExecutorsPage({ platform }: { readonly platform: ExecutorsHost }
       {groups.length === 0 ? (
         <p className="px-1 py-16 text-ui-body text-muted-foreground">{words.none}</p>
       ) : (
-        <div className="flex min-w-0 flex-col gap-10 px-1 pt-3">
-          <ExecutorsHero executors={groups.flatMap(({ listed }) => listed)} fine={fine} />
+        <div className="flex min-w-0 flex-col gap-8 pt-2">
           {groups.map(({ group, listed }) => (
-            <ExecutorBand
+            <ExecutorGrid
               key={group}
               group={group}
               title={words.groups[group]}
-              roomy={group === "installed"}
+              count={listed.length}
             >
               {listed.map((instance) => (
-                <ExecutorRow
+                <ExecutorCard
                   key={instance.id}
                   instance={instance}
                   group={group}
@@ -81,7 +76,7 @@ export function ExecutorsPage({ platform }: { readonly platform: ExecutorsHost }
                   now={now}
                 />
               ))}
-            </ExecutorBand>
+            </ExecutorGrid>
           ))}
         </div>
       )}

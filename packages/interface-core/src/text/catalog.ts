@@ -953,8 +953,6 @@ export function textOf(say: Say) {
       title: (name: string, state: string): string => say("say.exec.title", { name, state }),
       found: say("say.exec.found"),
       added: say("say.exec.added"),
-      program: say("say.exec.program"),
-      checked: (when: string): string => say("say.exec.checked", { when }),
       none: say("say.exec.none"),
       forgetTitle: (name: string): string => say("say.exec.forget_title", { name }),
       forgetBody: say("say.exec.forget_body"),
@@ -965,7 +963,8 @@ export function textOf(say: Say) {
         absent: say("say.exec.group.absent"),
       } satisfies Record<ExecutorGroup, string>,
       usable: say("say.exec.usable"),
-      models: say("say.exec.models"),
+      copyPath: say("act.exec.copy_path"),
+      more: (name: string): string => say("say.exec.more", { name }),
     },
     devices: {
       description: say("say.set.devices"),
