@@ -1198,7 +1198,14 @@ describe("the desktop interface window in Electron against a replay daemon", () 
     async () => {
       const secret = "kraka-live-secret-4711";
       const secrets = join(place().stateDir, "executor-secrets.json");
-      const stored = () => (existsSync(secrets) ? readFileSync(secrets, "utf8") : "");
+      const stored = () => {
+        try {
+          return readFileSync(secrets, "utf8");
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code === "ENOENT") return "";
+          throw error;
+        }
+      };
       const openExecutor = async (title: string) => {
         await navigate("/settings/executors");
         const card = page().locator("[data-executor]").filter({ hasText: title }).first();
