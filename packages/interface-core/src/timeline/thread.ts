@@ -294,6 +294,20 @@ export interface ThreadMark {
   readonly detail: string | null;
 }
 
+export interface ContextUse {
+  readonly usedTokens: number | null;
+  readonly windowTokens: number | null;
+  readonly estimated: boolean;
+  readonly autoCompactAt: number | null;
+}
+
+export interface PendingSend {
+  readonly id: string;
+  readonly text: string;
+  readonly attachments: number;
+  readonly state: "queued" | "sending" | "accepted";
+}
+
 export interface ThreadSnapshot {
   readonly ready: boolean;
   readonly older: boolean;
@@ -306,6 +320,9 @@ export interface ThreadSnapshot {
   readonly origin: ThreadOrigin | null;
   readonly marks: readonly ThreadMark[];
   readonly review: string | null;
+  readonly context: ContextUse | null;
+  readonly pending: readonly PendingSend[];
+  readonly problem: string | null;
 }
 
 export const emptyThread: ThreadSnapshot = {
@@ -320,6 +337,9 @@ export const emptyThread: ThreadSnapshot = {
   origin: null,
   marks: [],
   review: null,
+  context: null,
+  pending: [],
+  problem: null,
 };
 
 export interface DiffFile {

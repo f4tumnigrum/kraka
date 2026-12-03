@@ -713,6 +713,9 @@ class Book {
       streaming: this.streaming,
       stopping: this.stopping,
       unresponsive: new Set(),
+      context: null,
+      pending: [],
+      problem: null,
     };
   }
 

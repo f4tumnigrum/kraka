@@ -802,6 +802,8 @@ export function sampleWork(options: SampleOptions): Pick<Platform, "work" | "thr
       "access.give",
       "owner.decide",
     ],
+    problem: null,
+    pairing: null,
   });
   const executors = executorsOf(options.language);
   const catalog = new Store<Catalog>({ projects, executors });

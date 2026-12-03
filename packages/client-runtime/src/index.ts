@@ -5,7 +5,7 @@ export { listConnection } from "./list-connection";
 export type { ListReading } from "./list-connection";
 export { newTaskDefault, newTaskRead, newWorkRequest } from "./new-work";
 export { InputOutbox, inputScopeKey } from "./outbox";
-export type { InputScope, OutboxConnection, TransactionalState } from "./outbox";
+export type { InputScope, OutboxConnection, PendingInput, TransactionalState } from "./outbox";
 export type {
   ClientPlatformCapabilities,
   CreatedDeviceKey,

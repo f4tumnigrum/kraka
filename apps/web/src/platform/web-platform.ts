@@ -50,7 +50,7 @@ export async function webPlatform(): Promise<Platform> {
   window.addEventListener("languagechange", resolve);
   const files = await BrowserWallpapers.open();
   await files.load(saved.get().wallpaper.images);
-  const { work, threads } = await workFor(language.get().language);
+  const { work, threads } = await workFor(language.get().language, null);
   saved.subscribe(() => {
     void files.load(saved.get().wallpaper.images);
   });

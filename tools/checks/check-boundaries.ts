@@ -96,6 +96,7 @@ export function findBoundaryViolations(
 
   for (const manifest of packages) {
     const browser = manifest.name === "@kraka/browser-host";
+    const hosted = manifest.name === "@kraka/web";
     const page = manifest.kraka.role === "interface" && manifest.kraka.runtime.join() === "browser";
     const config = packageConfigs[manifest.name];
     if (
@@ -112,6 +113,7 @@ export function findBoundaryViolations(
       violations.push(`${manifest.name} must compile without DOM libraries.`);
     if (
       !browser &&
+      !hosted &&
       (workspaceDependencies(manifest).includes("@kraka/browser-host") ||
         sourceImports[manifest.name]?.includes("@kraka/browser-host"))
     ) {
@@ -128,7 +130,12 @@ export function findBoundaryViolations(
     if (manifest.kraka.role === "interface" || manifest.kraka.role === "cli-client") {
       const names =
         manifest.kraka.role === "interface"
-          ? ["@kraka/protocol", "@kraka/client-runtime", "@kraka/interface-core"]
+          ? [
+              "@kraka/protocol",
+              "@kraka/client-runtime",
+              "@kraka/interface-core",
+              ...(hosted ? ["@kraka/browser-host"] : []),
+            ]
           : ["@kraka/protocol", "@kraka/client-runtime"];
       const allowed = new Set(names);
       const listed = `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;

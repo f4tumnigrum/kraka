@@ -19,12 +19,24 @@ export const permissions = [
 
 export type Permission = (typeof permissions)[number];
 
+export const pairingStages = ["identify", "request", "approve"] as const;
+
+export type PairingStage = (typeof pairingStages)[number];
+
+export interface Pairing {
+  readonly stage: PairingStage;
+  readonly code: string | null;
+  readonly permissions: readonly Permission[];
+}
+
 export interface Connection {
   readonly link: Link;
   readonly environmentId: string | null;
   readonly local: boolean;
   readonly version: string | null;
   readonly permissions: readonly Permission[];
+  readonly problem: string | null;
+  readonly pairing: Pairing | null;
 }
 
 export const disconnected: Connection = {
@@ -33,6 +45,8 @@ export const disconnected: Connection = {
   local: false,
   version: null,
   permissions: [],
+  problem: null,
+  pairing: null,
 };
 
 export type Barrier = "offline" | "forbidden";

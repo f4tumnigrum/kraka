@@ -14,7 +14,7 @@ if (root !== null) {
     });
   } else {
     void bridge.open().then(async (opening) => {
-      const clients = await workFor(opening.info.language.language);
+      const clients = await workFor(opening.info.language.language, null);
       window.history.replaceState(null, "", opening.route);
       mount(root, desktopPlatform(bridge, opening, clients));
     });

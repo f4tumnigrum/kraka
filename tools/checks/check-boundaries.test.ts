@@ -280,6 +280,60 @@ test("only browser-only interface packages compile with DOM, and shared packages
   ).toEqual(["@kraka/web must compile without DOM libraries."]);
 });
 
+test("only the web interface may depend on and import the browser host", () => {
+  const host: WorkspacePackage = {
+    name: "@kraka/browser-host",
+    kraka: { kind: "library", role: "interface", runtime: ["browser"] },
+    dependencies: { "@kraka/protocol": "workspace:*", "@kraka/client-runtime": "workspace:*" },
+  };
+  const page: WorkspacePackage = {
+    name: "@kraka/web",
+    kraka: { kind: "application", role: "interface", runtime: ["browser"] },
+    dependencies: { "@kraka/browser-host": "workspace:*", "@kraka/client-runtime": "workspace:*" },
+  };
+  const other: WorkspacePackage = {
+    name: "@kraka/other-page",
+    kraka: { kind: "application", role: "interface", runtime: ["browser"] },
+    dependencies: { "@kraka/browser-host": "workspace:*" },
+  };
+  const dom = { lib: ["ES2022", "DOM"], types: [] };
+  const configs = { [host.name]: dom, [page.name]: dom, [other.name]: dom };
+  expect(
+    findBoundaryViolations(
+      [...validPackages, host, page],
+      clientRuntimeOptions,
+      { [page.name]: [host.name, "@kraka/client-runtime"] },
+      [],
+      configs,
+    ),
+  ).toEqual([]);
+  expect(
+    findBoundaryViolations(
+      [...validPackages, host, page, other],
+      clientRuntimeOptions,
+      { [other.name]: [host.name] },
+      [],
+      configs,
+    ),
+  ).toEqual([
+    "@kraka/other-page must not import browser host types.",
+    "@kraka/other-page may depend only on @kraka/protocol, @kraka/client-runtime and @kraka/interface-core. Found @kraka/browser-host.",
+    "@kraka/other-page source may import only @kraka/protocol, @kraka/client-runtime and @kraka/interface-core. Found @kraka/browser-host.",
+  ]);
+  expect(
+    findBoundaryViolations(
+      [...validPackages, { ...host, dependencies: { "@kraka/web": "workspace:*" } }, page],
+      clientRuntimeOptions,
+      { [host.name]: [page.name] },
+      [],
+      configs,
+    ),
+  ).toEqual([
+    "@kraka/browser-host may depend only on @kraka/protocol, @kraka/client-runtime and @kraka/interface-core. Found @kraka/web.",
+    "@kraka/browser-host source may import only @kraka/protocol, @kraka/client-runtime and @kraka/interface-core. Found @kraka/web.",
+  ]);
+});
+
 test("the interface core stands alone: no workspace package and no interface framework", () => {
   const core = (dependencies: Record<string, string>): WorkspacePackage => ({
     name: "@kraka/interface-core",

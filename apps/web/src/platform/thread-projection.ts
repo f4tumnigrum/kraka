@@ -1,5 +1,8 @@
+import type { PendingInput } from "@kraka/client-runtime";
 import {
+  type ContextUse,
   type DiffFile,
+  type PendingSend,
   type RequestBody,
   type RequestReply,
   type RoundState,
@@ -33,6 +36,7 @@ import type {
   ToolActivityBody,
   ToolActivityHistoryItem,
   TodoReplyContent,
+  ThreadContext,
   TodoRequest,
   UsageBucket,
 } from "@kraka/protocol";
@@ -103,6 +107,9 @@ export interface ThreadObjects {
   readonly streaming: ReadonlySet<string>;
   readonly stopping: ReadonlySet<string>;
   readonly unresponsive: ReadonlySet<string>;
+  readonly context: ThreadContext | null;
+  readonly pending: readonly PendingInput[];
+  readonly problem: string | null;
 }
 
 export const emptyObjects: ThreadObjects = {
@@ -129,6 +136,9 @@ export const emptyObjects: ThreadObjects = {
   streaming: new Set(),
   stopping: new Set(),
   unresponsive: new Set(),
+  context: null,
+  pending: [],
+  problem: null,
 };
 
 interface Times {
@@ -311,6 +321,26 @@ function keep<T extends { readonly id: string }>(
 }
 
 const last = Number.MAX_SAFE_INTEGER;
+
+function contextUse(context: ThreadContext | null): ContextUse | null {
+  return context === null
+    ? null
+    : {
+        usedTokens: context.usedTokens,
+        windowTokens: context.windowTokens,
+        estimated: context.windowSource === "estimated",
+        autoCompactAt: context.autoCompactAt,
+      };
+}
+
+function pendingSend(input: PendingInput): PendingSend {
+  return {
+    id: input.localKey,
+    text: input.content.text,
+    attachments: input.content.attachments.length,
+    state: input.progress.kind,
+  };
+}
 
 export function projectThread(objects: ThreadObjects, before: ThreadSnapshot): ThreadSnapshot {
   const roundOf = new Map<string, string>();
@@ -582,6 +612,8 @@ export function projectThread(objects: ThreadObjects, before: ThreadSnapshot): T
     marks.push({ id: change.id, order: change.at, kind: "switched", detail: change.name });
   }
 
+  const context = contextUse(objects.context);
+  const pending = objects.pending.map(pendingSend);
   const next: ThreadSnapshot = {
     ready: objects.ready,
     older: objects.older,
@@ -594,6 +626,9 @@ export function projectThread(objects: ThreadObjects, before: ThreadSnapshot): T
     origin: sameValue(origin, before.origin) ? before.origin : origin,
     marks: keep(marks, before.marks),
     review: objects.review,
+    context: sameValue(context, before.context) ? before.context : context,
+    pending: keep(pending, before.pending),
+    problem: objects.problem,
   };
   return next.ready === before.ready &&
     next.older === before.older &&
@@ -605,7 +640,10 @@ export function projectThread(objects: ThreadObjects, before: ThreadSnapshot): T
     next.children === before.children &&
     next.origin === before.origin &&
     next.marks === before.marks &&
-    next.review === before.review
+    next.review === before.review &&
+    next.context === before.context &&
+    next.pending === before.pending &&
+    next.problem === before.problem
     ? before
     : next;
 }

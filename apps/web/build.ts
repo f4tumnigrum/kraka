@@ -3,7 +3,7 @@ import { join } from "node:path";
 import tailwind from "./tailwind-plugin";
 import { fontPackageDirectory, fontPackages } from "./font-files";
 
-export async function buildWeb(out: string): Promise<void> {
+export async function buildWeb(out: string): Promise<readonly string[]> {
   const define = { "process.env.NODE_ENV": JSON.stringify("production") };
   await rm(out, { recursive: true, force: true });
   const page = await Bun.build({
@@ -14,6 +14,7 @@ export async function buildWeb(out: string): Promise<void> {
     publicPath: "/",
     define,
     plugins: [tailwind],
+    metafile: true,
   });
   if (!page.success) throw new AggregateError(page.logs, "Web build failed");
   const worker = await Bun.build({
@@ -24,6 +25,7 @@ export async function buildWeb(out: string): Promise<void> {
     format: "esm",
     minify: true,
     define,
+    metafile: true,
   });
   if (!worker.success) throw new AggregateError(worker.logs, "Highlighter worker build failed");
   for (const name of fontPackages) {
@@ -36,6 +38,7 @@ export async function buildWeb(out: string): Promise<void> {
       },
     });
   }
+  return [page, worker].flatMap((result) => Object.keys(result.metafile?.inputs ?? {}));
 }
 
 if (import.meta.main) await buildWeb(join(import.meta.dir, "../../.build/web"));
