@@ -67,14 +67,14 @@ export const claudeCodeFamily: ExecutorFamily = {
       ...(reg.driver.configurationRoot ? { CLAUDE_CONFIG_DIR: reg.driver.configurationRoot } : {}),
     };
     const instance = { family: "claude-code" as const, instanceId: reg.instanceId };
-    async function discover(): Promise<FamilyProbe> {
+    async function discover(place: string): Promise<FamilyProbe> {
       const now = Date.now(),
         launch: ClaudeLaunch = {
           executable: reg.driver.executable ?? "claude",
           instanceId: reg.instanceId,
           environment,
           capabilityVersion: now,
-          workingDirectory: cwd,
+          workingDirectory: place,
           model: reg.model?.id ?? null,
         };
       const adapter = createClaudeCodeAdapter(launch);
@@ -96,7 +96,7 @@ export const claudeCodeFamily: ExecutorFamily = {
         attemptId: v.parse(AttemptIdSchema, crypto.randomUUID()),
         resume: null,
         setup: {
-          workingDirectory: cwd,
+          workingDirectory: place,
           additionalDirectories: [],
           environment,
           model: configModel,
@@ -132,7 +132,7 @@ export const claudeCodeFamily: ExecutorFamily = {
           await adapter.close(session, "finished");
         }
       }
-      return {
+      const shape = (spot: string): FamilyProbe => ({
         declaration: d,
         binaryVersion,
         models,
@@ -146,7 +146,7 @@ export const claudeCodeFamily: ExecutorFamily = {
         bindingContext: canonicalJson({
           instance: reg.instanceId,
           credential: reg.credential,
-          cwd,
+          cwd: spot,
           configurationRoot: reg.driver.configurationRoot,
           historyRoot: reg.driver.historyRoot,
         }),
@@ -160,12 +160,14 @@ export const claudeCodeFamily: ExecutorFamily = {
             ? selected
             : null;
         },
-        refresh: discover,
+        refresh: () => discover(spot),
+        at: shape,
         driver: (previousEpoch) =>
           bindExecutorAdapter(
             instance,
             createClaudeCodeAdapter({
               ...launch,
+              workingDirectory: spot,
               previousEpoch,
               ...(verifiedCli && { verifiedCli }),
             }),
@@ -221,8 +223,9 @@ export const claudeCodeFamily: ExecutorFamily = {
               },
             }),
           ),
-      };
+      });
+      return shape(place);
     }
-    return discover();
+    return discover(cwd);
   },
 };

@@ -155,6 +155,7 @@ export interface FamilyProbe
   selectModel(selection: Model | null): Model | null;
   driver(previousEpoch: number): ExecutorDriver;
   refresh(scope?: ProbeScope): Promise<FamilyProbe>;
+  at?(cwd: string): FamilyProbe;
 }
 export type ProbeScope = {
   onClose?: (cleanup: () => Promise<void>) => void;

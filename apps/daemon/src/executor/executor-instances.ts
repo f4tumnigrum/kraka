@@ -68,6 +68,7 @@ import {
   type SignedRequest,
 } from "@kraka/protocol";
 const entryKey = (id: ExecutorInstanceId, cwd: string) => JSON.stringify([id, cwd]);
+const leaseMs = 60_000;
 export function declaredSessionPolicy(declaration: FamilyProbe["declaration"]) {
   return {
     supportedModes: v.parse(v.array(PermissionModeSchema), declaration.permission.modes),
@@ -100,6 +101,8 @@ export class ExecutorInstances {
   private readonly queues = new Map<string, Promise<unknown>>();
   private readonly freshness = new Map<ExecutorInstanceId, Freshness>();
   private readonly checking = new Set<ExecutorInstanceId>();
+  private readonly probedAt = new Map<string, number>();
+  private readonly leases = new Map<string, number>();
   private upkeep: ReturnType<typeof setTimeout> | null = null;
   private discovering: Promise<ExecutorInstanceId[]> | null = null;
   readonly folders = new RecentFolders();
@@ -762,9 +765,12 @@ export class ExecutorInstances {
     this.cleanup.clear();
   }
   current(id: ExecutorInstanceId, owner: PrincipalId, cwd: string) {
-    const entry = this.entries.get(entryKey(id, cwd)),
+    const key = entryKey(id, cwd),
+      entry = this.entries.get(key),
       reg = visibleRegistration(this.registry.current(id), owner);
-    return entry && reg?.version === entry.reg.version && entry.probe.retryAt > this.clock.now()
+    return entry &&
+      reg?.version === entry.reg.version &&
+      Math.max(entry.probe.retryAt, this.leases.get(key) ?? 0) > this.clock.now()
       ? entry
       : null;
   }
@@ -777,13 +783,44 @@ export class ExecutorInstances {
     const cwd = directory(),
       reg = visibleRegistration(this.registry.current(id), actor);
     if (!cwd || !reg) return null;
-    const cached = this.current(id, actor, cwd);
+    const cached = this.current(id, actor, cwd) ?? this.reuse(reg, cwd);
     if (cached) return cached;
     return this.serialize(reg, async () => {
       if (this.closed || directory() !== cwd || this.registry.current(id)?.version !== reg.version)
         return null;
-      return this.current(id, actor, cwd) ?? this.discover(reg, directory, cwd, actor);
+      return (
+        this.current(id, actor, cwd) ??
+        this.reuse(reg, cwd) ??
+        this.discover(reg, directory, cwd, actor)
+      );
     });
+  }
+  private reuse(reg: ExecutorRegistration, cwd: string) {
+    const now = this.clock.now();
+    const age = (entry: InstanceEntry) =>
+      now - (this.probedAt.get(entryKey(reg.instanceId, entry.cwd)) ?? Number.NEGATIVE_INFINITY);
+    const [newest] = [...this.entries.values()]
+      .filter(
+        (entry) =>
+          entry.reg.instanceId === reg.instanceId &&
+          entry.reg.version === reg.version &&
+          (entry.cwd === cwd || entry.probe.at !== undefined) &&
+          this.usable(entry) &&
+          age(entry) < FRESHNESS.readyMs,
+      )
+      .sort((a, b) => age(a) - age(b));
+    const key = entryKey(reg.instanceId, cwd);
+    if (!newest || newest.cwd === cwd) {
+      if (newest) this.leases.set(key, now + leaseMs);
+      return newest ?? null;
+    }
+    const probe = newest.probe.at?.(cwd);
+    if (!probe) return null;
+    const entry = { ...newest, cwd, probe };
+    this.entries.set(key, entry);
+    this.probedAt.set(key, now - age(newest));
+    this.leases.set(key, now + leaseMs);
+    return entry;
   }
   select(
     entry: InstanceEntry | null,
@@ -893,6 +930,8 @@ export class ExecutorInstances {
   private remember(entry: InstanceEntry) {
     const id = entry.reg.instanceId;
     this.entries.set(entryKey(id, entry.cwd), entry);
+    this.probedAt.set(entryKey(id, entry.cwd), this.clock.now());
+    this.leases.delete(entryKey(id, entry.cwd));
     this.latest.set(id, entry);
     const prior = this.freshness.get(id);
     const ready = this.usable(entry);
@@ -979,7 +1018,9 @@ export class ExecutorInstances {
     for (const [key, other] of this.entries)
       if (
         other.reg.instanceId === reg.instanceId &&
-        (other.reg.version !== reg.version || other.probe.retryAt <= this.clock.now())
+        (other.reg.version !== reg.version ||
+          this.clock.now() - (this.probedAt.get(key) ?? Number.NEGATIVE_INFINITY) >=
+            FRESHNESS.readyMs)
       )
         this.entries.delete(key);
     this.remember(entry);
@@ -1013,10 +1054,18 @@ export class ExecutorInstances {
       : () => this.neutralDirectory();
     const cwd = located ? directory() : null;
     let entry = reg && cwd ? this.current(instanceId, owner, cwd) : null;
-    if ((!entry || payload.force) && reg && cwd)
-      entry = await this.probe(reg, directory, cwd, owner, () =>
-        actor.allows(operation.permission, target),
+    const authorize = () => actor.allows(operation.permission, target);
+    if (reg && cwd && payload.force)
+      entry = await this.probe(reg, directory, cwd, owner, authorize);
+    else if (reg && cwd && !entry) {
+      const found = await this.serialize(
+        reg,
+        async () =>
+          this.current(instanceId, owner, cwd) ??
+          (authorize() ? this.discover(reg, directory, cwd, owner) : null),
       );
+      entry = found && authorize() ? found : null;
+    }
     return recordCommand(
       ctx,
       operation,

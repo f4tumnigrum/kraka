@@ -90,7 +90,11 @@ export class AccountQuota {
     }
     const cwd = join(this.store.writer.stateDirectory, "quota-probe");
     const work = mkdir(cwd, { recursive: true, mode: 0o700 }).then(async () => {
-      const work = this.executors.probe(reg, () => cwd, cwd, reg.credential?.ownerId ?? actor);
+      const work = this.executors.serialize(reg, async () =>
+        this.executors.verified(id)
+          ? null
+          : this.executors.discover(reg, () => cwd, cwd, reg.credential?.ownerId ?? actor),
+      );
       this.quotaReads.add(work);
       try {
         return await work;
