@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { NativeItemIdSchema, NativeSessionIdSchema } from "@kraka/protocol";
+import { NativeItemIdSchema, NativeSessionIdSchema, type NativeSessionId } from "@kraka/protocol";
 import type { AdapterJsonValue } from "@kraka/environment";
 import type { OpenCodeEvent, OpenCodeHistoryRow, OpenCodeReceipt } from "./native";
 
@@ -7,15 +7,125 @@ const id = v.pipe(v.string(), v.minLength(1));
 const count = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 const location = v.object({ directory: v.string() });
 const rules = v.array(v.object({ action: v.string(), resource: v.string(), effect: v.string() }));
+const legacyQuestion = v.object({
+  key: id,
+  text: v.string(),
+  options: v.optional(v.array(v.string())),
+});
+const formField = v.looseObject({
+  key: id,
+  type: v.string(),
+  title: v.optional(v.string()),
+  description: v.optional(v.string()),
+  custom: v.optional(v.boolean()),
+  options: v.optional(
+    v.array(
+      v.object({
+        value: v.string(),
+        label: v.optional(v.string()),
+        description: v.optional(v.string()),
+      }),
+    ),
+  ),
+});
+const formInfo = v.looseObject({
+  id,
+  sessionID: NativeSessionIdSchema,
+  title: v.optional(v.string()),
+  metadata: v.optional(
+    v.looseObject({
+      tool: v.optional(v.object({ messageID: v.optional(NativeItemIdSchema), id: v.optional(id) })),
+    }),
+  ),
+  fields: v.array(formField),
+});
+export type OpenCodeQuestion = NonNullable<OpenCodeEvent["data"]["questions"]>[number];
+function formQuestions(fields: v.InferOutput<typeof formField>[]): OpenCodeQuestion[] | null {
+  const questions: OpenCodeQuestion[] = [];
+  for (const field of fields) {
+    if (field.type !== "string") return null;
+    const text = field.description ?? field.title;
+    if (!text) return null;
+    questions.push({
+      key: field.key,
+      text,
+      ...(field.title !== undefined && field.description !== undefined && { header: field.title }),
+      custom: field.custom ?? !field.options?.length,
+      ...(field.options && {
+        options: field.options.map((option) => ({
+          value: option.value,
+          label: option.label ?? option.value,
+          description: option.description ?? null,
+        })),
+      }),
+    });
+  }
+  return questions;
+}
+export type PendingForm = {
+  id: string;
+  sessionID: NativeSessionId;
+  questions: OpenCodeQuestion[];
+  source?: OpenCodeEvent["data"]["source"];
+};
+export function nativeForm(raw: unknown): PendingForm | null {
+  const form = v.safeParse(formInfo, raw);
+  if (form.success) {
+    const questions = formQuestions(form.output.fields);
+    const tool = form.output.metadata?.tool;
+    return {
+      id: form.output.id,
+      sessionID: form.output.sessionID,
+      questions: questions ?? [],
+      ...(tool?.messageID && {
+        source: { type: "tool", messageID: tool.messageID, ...(tool.id && { id: tool.id }) },
+      }),
+    };
+  }
+  const legacy = v.safeParse(
+    v.object({
+      id,
+      sessionID: NativeSessionIdSchema,
+      questions: v.array(legacyQuestion),
+      source: v.optional(
+        v.object({
+          type: v.string(),
+          messageID: v.optional(NativeItemIdSchema),
+          id: v.optional(v.string()),
+        }),
+      ),
+    }),
+    raw,
+  );
+  if (!legacy.success) return null;
+  return {
+    ...legacy.output,
+    questions: legacy.output.questions.map((q) => ({
+      key: q.key,
+      text: q.text,
+      custom: !q.options?.length,
+      ...(q.options && {
+        options: q.options.map((label) => ({ value: label, label, description: null })),
+      }),
+    })),
+  };
+}
+
 export const sessionInfo = v.object({
   data: v.object({
     id: NativeSessionIdSchema,
     location,
-    permissions: rules,
+    permissions: v.optional(rules, []),
     projectID: v.optional(v.string()),
     parentID: v.optional(v.string()),
     time: v.optional(v.object({ created: v.optional(count) })),
-    model: v.optional(v.object({ id: v.string(), variant: v.nullable(v.string()) })),
+    model: v.optional(
+      v.object({
+        id: v.string(),
+        providerID: v.optional(v.string()),
+        variant: v.nullish(v.string()),
+      }),
+    ),
     revert: v.optional(v.nullable(v.object({ messageID: v.string() }))),
   }),
 });
@@ -36,6 +146,16 @@ export const nativeReceipt = (raw: unknown): OpenCodeReceipt | null => {
   const parsed = v.safeParse(receiptSchema, raw);
   return parsed.success ? parsed.output : null;
 };
+export function modelRef(model: {
+  id: string;
+  providerID?: string | undefined;
+  variant?: string | null | undefined;
+}) {
+  return {
+    id: model.providerID ? model.providerID + "/" + model.id : model.id,
+    variant: model.variant && model.variant !== "default" ? model.variant : null,
+  };
+}
 export const compactionReceipt = v.object({
   data: v.object({
     id,
@@ -94,13 +214,11 @@ const eventFields = v.looseObject({
       id: v.optional(v.string()),
     }),
   ),
-  questions: v.optional(
-    v.array(v.object({ key: id, text: v.string(), options: v.optional(v.array(v.string())) })),
-  ),
   error: v.optional(
-    v.object({
+    v.looseObject({
       type: v.string(),
       message: v.optional(v.string()),
+      status: v.optional(v.number()),
       retryAfterMs: v.optional(count),
     }),
   ),
@@ -109,9 +227,14 @@ const eventFields = v.looseObject({
   files: v.optional(v.array(v.string())),
 });
 export function sessionEvent(frame: v.InferOutput<typeof envelope>): OpenCodeEvent | null {
+  const { id, type, created, durable, location } = frame;
+  if (type === "form.created") {
+    const form = nativeForm(frame.data.form ?? frame.data);
+    if (!form) return null;
+    return { id, type, created, durable, location, data: { ...form, id: form.id as never } };
+  }
   const parsed = v.safeParse(eventFields, frame.data);
   if (!parsed.success) return null;
-  const { id, type, created, durable, location } = frame;
   return { id, type, created, durable, location, data: parsed.output };
 }
 const projection = v.object({
@@ -127,6 +250,13 @@ const projection = v.object({
   firstKeptID: v.optional(v.string()),
   reason: v.optional(v.string()),
   outcome: v.optional(v.string()),
+  error: v.optional(
+    v.looseObject({
+      type: v.string(),
+      message: v.optional(v.string()),
+      retryAfterMs: v.optional(count),
+    }),
+  ),
   parts: v.optional(
     v.array(
       v.object({
@@ -137,15 +267,49 @@ const projection = v.object({
       }),
     ),
   ),
+  content: v.optional(v.array(v.looseObject({ type: v.string(), text: v.optional(v.string()) }))),
   time: v.optional(v.object({ created: v.optional(count), completed: v.optional(count) })),
 });
 export function historyRow(raw: unknown): OpenCodeHistoryRow | null {
   const parsed = v.safeParse(projection, raw);
-  return parsed.success ? parsed.output : null;
+  if (!parsed.success) return null;
+  const { content, ...row } = parsed.output;
+  if (row.parts || !content) return row;
+  const counters = { text: 0, reasoning: 0 };
+  const parts = content.flatMap((part) => {
+    if ((part.type !== "text" && part.type !== "reasoning") || part.text === undefined) return [];
+    return [{ type: part.type, ordinal: counters[part.type]++, text: part.text }];
+  });
+  return { ...row, parts };
+}
+export function linkRows(raw: readonly unknown[]) {
+  const rows = raw.flatMap((value) => {
+    const row = historyRow(value);
+    return row ? [row] : [];
+  });
+  if (rows.some((row) => row.parentID || row.executionID)) return rows;
+  const ordered = [...rows].sort(
+    (a, b) => (a.time?.created ?? 0) - (b.time?.created ?? 0) || (a.id < b.id ? -1 : 1),
+  );
+  let execution: OpenCodeHistoryRow["id"] | null = null;
+  return ordered.map((row) => {
+    if (row.type === "user" && execution === null) {
+      execution = row.id;
+      return { ...row, executionID: row.id };
+    }
+    if (execution === null || row.type === "user") return row;
+    const linked = { ...row, parentID: execution, executionID: execution };
+    if (row.type !== "idle") return linked;
+    execution = null;
+    return {
+      ...linked,
+      time: { ...row.time, completed: row.time?.completed ?? row.time?.created },
+    };
+  });
 }
 export const page = v.object({
   data: v.array(v.unknown()),
-  cursor: v.object({ next: v.optional(v.string()) }),
+  cursor: v.object({ next: v.nullish(v.string()) }),
 });
 export const pendingPermission = v.object({
   id,
@@ -161,20 +325,6 @@ export const pendingPermission = v.object({
     }),
   ),
 });
-export const pendingForm = v.object({
-  id,
-  sessionID: NativeSessionIdSchema,
-  questions: v.array(
-    v.object({ key: id, text: v.string(), options: v.optional(v.array(v.string())) }),
-  ),
-  source: v.optional(
-    v.object({
-      type: v.string(),
-      messageID: v.optional(NativeItemIdSchema),
-      id: v.optional(v.string()),
-    }),
-  ),
-});
 export const modelList = v.object({
   data: v.array(
     v.object({
@@ -182,8 +332,9 @@ export const modelList = v.object({
       name: v.optional(v.string()),
       enabled: v.optional(v.boolean(), true),
       status: v.optional(v.string()),
+      providerID: v.optional(v.string()),
       variants: v.optional(v.array(v.object({ id })), []),
-      limit: v.optional(v.object({ context: v.optional(count) })),
+      limit: v.optional(v.object({ context: v.optional(count), output: v.optional(count) })),
     }),
   ),
 });

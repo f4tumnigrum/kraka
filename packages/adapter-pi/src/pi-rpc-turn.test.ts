@@ -21,7 +21,6 @@ import {
 } from "@kraka/protocol";
 import {
   firstPending,
-  promoteSessionObservation,
   recordAdapterActivity,
   transitionRound,
   type AdapterCommand,
@@ -192,7 +191,7 @@ test("A dead callback cannot answer a new process", async () => {
     await f.close();
   }
 }, 30_000);
-test("Promotion preserves the observed timeline item", async () => {
+test("A Pi tool call inside a round becomes one tool activity in the thread journal", async () => {
   const f = await piFixture(exe, "beforeHistoryLink"),
     db = new Database(":memory:");
   try {
@@ -227,78 +226,30 @@ test("Promotion preserves the observed timeline item", async () => {
           },
           "owner",
         )
-        .rows.flatMap((r) =>
-          r.row.objectType === "timelineItem" && r.row.value.kind === "executorObservation"
-            ? [r.row.value]
-            : [],
-        );
+        .rows.flatMap((r) => (r.row.objectType === "timelineItem" ? [r.row.value.kind] : []));
     await h.prompt("observe");
-    expect((await next(h)).payload.kind).toBe("roundStarted");
-    const event = await next(h);
-    record(event);
-    const [original] = rows();
-    if (!original) throw Error("Missing persisted observation");
-    expect(original.assignment).toEqual({ kind: "session" });
-    expect(original.version).toBe(v.parse(ObjectVersionSchema, "1"));
-    f.release();
-    const proof = await next(h);
-    record(proof);
-    record(proof);
-    if (proof.payload.kind !== "sessionObservationLinked") throw Error("Expected history evidence");
-    const link = {
-      kind: "attempt" as const,
-      source: original.source,
-      attemptId: h.attemptId,
-      relationship: proof.payload.relationship,
-    };
-    const promoted = {
-      ...original,
-      version: v.parse(ObjectVersionSchema, "2"),
-      assignment: {
-        kind: "attempt",
-        attemptId: h.attemptId,
-        relationship: {
-          kind: "item",
-          nativeItemId: v.parse(NativeItemIdSchema, "assistant-native-8"),
-        },
+    const started = await next(h);
+    expect(started.payload.kind).toBe("roundStarted");
+    const tool = await next(h);
+    expect(tool.payload).toMatchObject({
+      kind: "toolActivity",
+      callId: "call-7",
+      phase: "started",
+      tool: { name: "read", hint: "read" },
+      input: { path: "private" },
+      relationship: {
+        kind: "root",
+        nativeRootTurnId:
+          started.payload.kind === "roundStarted" ? started.payload.nativeRootTurnId : null,
       },
-    } as const;
-    expect(rows()).toEqual([promoted]);
-    for (const change of [
-      { instanceId: v.parse(ExecutorInstanceIdSchema, "other") },
-      { nativeSessionId: v.parse(NativeSessionIdSchema, "other") },
-      { epoch: 99 },
-      { eventId: "other" },
-      { sourceId: "other" },
-    ]) {
-      expect(
-        promoteSessionObservation(original, { ...link, source: { ...original.source, ...change } }),
-      ).toEqual({ kind: "rejected", reason: "wrongAttempt" });
-    }
-    const linkedPayload = proof.payload;
-    const competing = v.parse(AttemptIdSchema, "foreign");
-    expect(
-      recordAdapterActivity(
-        journal,
-        { ...binding, attemptId: competing },
-        round,
-        { ...proof, payload: { ...linkedPayload, attemptId: competing } },
-        null,
-      ),
-    ).toBe("idConflict");
-    expect(rows()).toEqual([promoted]);
-    await f.adapter.close(h.session, "restart");
-    const reopened = await f.open(h.session.nativeSessionId);
+    });
+    expect(record(tool)).toBe("stored");
+    expect(record(tool)).toBe("unchanged");
+    expect(rows()).toEqual(["toolActivity"]);
     expect(() =>
-      recordAdapterActivity(
-        journal,
-        { ...reopened.session, attemptId: reopened.attemptId, threadId: thread.id },
-        round,
-        proof,
-        null,
-      ),
+      recordAdapterActivity(journal, { ...binding, epoch: 99 }, round, tool, null),
     ).toThrow("Foreign");
-    expect(rows()).toEqual([promoted]);
+    f.release();
   } finally {
     db.close(true);
     await f.close();

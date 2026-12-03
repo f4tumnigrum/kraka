@@ -10,7 +10,12 @@ import {
 import { canonicalJson } from "@kraka/protocol";
 import { ServiceOwner, databaseIdentity } from "./service";
 import { createOpenCodeAdapter } from "./adapter";
-import { declaration, type OpenCodeFacts } from "./capabilities";
+import {
+  declaration,
+  openCodeMinimumVersion,
+  openCodeVerifiedVersion,
+  type OpenCodeFacts,
+} from "./capabilities";
 import {
   OpenCodeLogins,
   checkAuthentication,
@@ -56,16 +61,22 @@ const opencodeSetup: ExecutorSetup = {
   },
   historyRoot: null,
   markers: (root, _named, home) => [
-    join(home, ".local", "share", "opencode", "auth.json"),
+    join(home, ".local", "share", "opencode", "opencode.db"),
     join(root, "opencode.json"),
+    join(root, "opencode.jsonc"),
   ],
   history: null,
-  install: "curl -fsSL https://opencode.ai/install | bash",
-  signIn: { command: "opencode auth login", inProgram: null },
+  install: "curl -fsSL https://opencode.ai/v2/install | bash",
+  signIn: { command: "opencode auth login", inProgram: "/connect" },
   loginInteractions: ["browser"],
-  update: "opencode upgrade",
-  supportedVersion: null,
-  recommendedVersion: null,
+  update: {
+    npm: "npm install -g @opencode/cli@latest",
+    bun: "bun install -g --trust @opencode/cli@latest",
+    homebrew: "brew upgrade anomalyco/tap/opencode-v2",
+    standalone: "opencode upgrade",
+  },
+  supportedVersion: openCodeMinimumVersion,
+  recommendedVersion: openCodeVerifiedVersion,
 };
 export const opencodeFamily: ExecutorFamily = {
   family: "opencode",
@@ -138,7 +149,7 @@ export const opencodeFamily: ExecutorFamily = {
             info = await service.info();
           facts.version = info.version;
           facts.local = service.local;
-          database = databaseIdentity(info);
+          database = databaseIdentity(info, service.child ? environment : null);
           facts.persistent = database !== null;
           if (/^2\./.test(info.version)) {
             const [catalog, auth, oauth, limits] = await Promise.allSettled([

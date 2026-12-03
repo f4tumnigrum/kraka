@@ -154,7 +154,23 @@ export function piCapabilityRows(q: PiQueries): Record<CapabilityId, Row> {
     configureEnvironment: "native",
   };
 }
-const thinkingLevels = ["off", "minimal", "low", "medium", "high", "xhigh"];
+export const piMinimumVersion = "1.1.0";
+export const piVerifiedVersion = "1.8.0";
+export function parsePiVersion(output: string) {
+  return output.trim().match(/^(?:pi\s+)?v?(\d+\.\d+\.\d+)(?:[-+][\w.]+)?$/i)?.[1] ?? null;
+}
+const thinkingLevels = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
+export function piThinkingLevels(model: {
+  reasoning?: boolean | undefined;
+  thinkingLevelMap?: Readonly<Record<string, unknown>> | undefined;
+}) {
+  if (!model.reasoning) return [];
+  return thinkingLevels.filter((level) => {
+    const mapped = model.thinkingLevelMap?.[level];
+    if (mapped === null) return false;
+    return level === "xhigh" || level === "max" ? mapped !== undefined : true;
+  });
+}
 export async function probePi(
   launch: PiLaunch,
   permission: InstancePermission,
@@ -177,9 +193,12 @@ export async function probePi(
   try {
     const version = await cli(launch, ["--version"]);
     readiness.installed = dated(version.code === 0 ? "yes" : "no");
-    const match = version.output.trim().match(/^(?:pi\s+)?(\d+\.\d+\.\d+)$/i);
-    binaryVersion = match?.[1] ?? null;
-    if (!binaryVersion || Bun.semver.order(binaryVersion, "0.84.3") < 0 || version.code !== 0)
+    binaryVersion = parsePiVersion(version.output);
+    if (
+      !binaryVersion ||
+      Bun.semver.order(binaryVersion, piMinimumVersion) < 0 ||
+      version.code !== 0
+    )
       compatibilityAdvisory = "unsupported";
     else {
       const peer = await openPiProcess(launch, 1, permission.selected, { kind: "probe" });
@@ -194,7 +213,9 @@ export async function probePi(
             displayName: m.name,
             isDefault: m.id === current?.id && m.provider === current.provider,
             ...(m.contextWindow ? { contextWindowTokens: m.contextWindow } : {}),
-            options: m.reasoning ? { thinkingLevel: { kind: "enum", values: thinkingLevels } } : {},
+            options: piThinkingLevels(m).length
+              ? { thinkingLevel: { kind: "enum", values: piThinkingLevels(m) } }
+              : {},
           })),
         };
         queries.hostTools = peer.hostTools;

@@ -17,8 +17,8 @@ import type {
 } from "@kraka/environment";
 import { OpenCodeSessionHandle } from "./session";
 import { ServiceOwner, databaseIdentity } from "./service";
-import { declaration } from "./capabilities";
-import { sessionInfo } from "./wire";
+import { declaration, verifiedVersion } from "./capabilities";
+import { modelRef, sessionInfo } from "./wire";
 import { permissionRules } from "./translate";
 import { OpenCodeLogins, checkAuthentication, discover, listModels, readLimits } from "./instance";
 export { OpenCodeSessionHandle } from "./session";
@@ -101,7 +101,8 @@ export function createOpenCodeAdapter(
               service,
               request,
               options.account ?? "opencode-service",
-              databaseIdentity(info) ?? service.url,
+              databaseIdentity(info, service.child ? options.owner.config.environment : null) ??
+                service.url,
             ),
           );
         }
@@ -255,10 +256,11 @@ export function createOpenCodeAdapter(
           info.paths.tmp,
         ]);
         handle = new OpenCodeSessionHandle(lease, binding, attemptId, identity, {
-          database: databaseIdentity(info),
+          database: databaseIdentity(info, lease.value.child ? owner.config.environment : null),
           local: lease.value.local,
           title: setup.threadTitle ?? "",
           permission: setup.permission,
+          linking: verifiedVersion.test(info.version) ? "order" : "fields",
         });
         await handle.subscribe();
         const mode = setup.permission.selected,
@@ -286,7 +288,7 @@ export function createOpenCodeAdapter(
           !Bun.deepEquals(data.permissions, permissions)
         )
           throw Error("OpenCode session binding or permission mismatch");
-        if (data.model) handle.model = data.model;
+        if (data.model) handle.model = modelRef(data.model);
         const variant = setup.model.options.variant;
         const wanted = {
           id: setup.model.id,

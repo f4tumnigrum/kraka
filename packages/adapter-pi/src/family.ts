@@ -8,13 +8,16 @@ import {
 } from "@kraka/environment";
 import { canonicalJson } from "@kraka/protocol";
 import { createPiAdapter, type PiShared } from "./adapter";
-import { probePi, type PiProbe } from "./discovery";
+import { piMinimumVersion, piVerifiedVersion, probePi, type PiProbe } from "./discovery";
 import type { PiLaunch } from "./launch";
 
 const piSetup: ExecutorSetup = {
   label: "Pi",
   command: "pi",
-  installLocations: (home) => commonProgramLocations(home, "pi"),
+  installLocations: (home) => [
+    join(home, ".pi", "agent", "bin", "pi"),
+    ...commonProgramLocations(home, "pi"),
+  ],
   configurationRoot: {
     variable: "PI_CODING_AGENT_DIR",
     fallback: (home) => join(home, ".pi", "agent"),
@@ -33,15 +36,17 @@ const piSetup: ExecutorSetup = {
     layout: "folderPerProject",
     directory: (root, history) => history ?? join(root, "sessions"),
   },
-  install: "npm install -g @mariozechner/pi-coding-agent",
-  signIn: { command: "pi", inProgram: "/login" },
+  install: "curl -fsSL https://pi.dev/install.sh | sh",
+  signIn: { command: "pi auth login", inProgram: "/login" },
   loginInteractions: [],
   update: {
-    npm: "npm install -g @mariozechner/pi-coding-agent@latest",
-    bun: "bun add -g @mariozechner/pi-coding-agent@latest",
+    npm: "npm install -g --ignore-scripts @earendil-works/pi-coding-agent@latest",
+    bun: "bun add -g @earendil-works/pi-coding-agent@latest",
+    homebrew: "brew upgrade pi-coding-agent",
+    standalone: "pi update",
   },
-  supportedVersion: null,
-  recommendedVersion: null,
+  supportedVersion: piMinimumVersion,
+  recommendedVersion: piVerifiedVersion,
 };
 export const piFamily: ExecutorFamily = {
   family: "pi",

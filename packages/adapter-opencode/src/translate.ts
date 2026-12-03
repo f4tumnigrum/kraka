@@ -14,6 +14,7 @@ import type {
   NativeRequestId,
   NativeRootTurnId,
   ToolActivityFileChange,
+  ToolKind,
 } from "@kraka/protocol";
 import type {
   OpenCodeNativeFrame,
@@ -84,28 +85,35 @@ export function classifyFailure(
   at?: number,
 ): AdapterFailure {
   const message = error?.message ?? "OpenCode execution failed";
+  const resetAt =
+    at === undefined || error?.retryAfterMs === undefined ? null : at + error.retryAfterMs;
   switch (error?.type) {
     case "provider.auth":
       return { kind: "authentication", message: "Upstream provider account: " + message };
     case "provider.quota":
-      return {
-        kind: "usageLimit",
-        resetAt:
-          at === undefined || error.retryAfterMs === undefined ? null : at + error.retryAfterMs,
-      };
+    case "provider.free-limit":
+    case "provider.go-limit":
+    case "provider.budget-limit":
+    case "provider.model-budget-limit":
+    case "provider.chatgpt-limit":
+    case "provider.chatgpt-workspace-limit":
+      return { kind: "usageLimit", resetAt };
     case "provider.rate-limit":
-      return {
-        kind: "operationRejected",
-        message:
-          "provider.rate-limit" +
-          (error.retryAfterMs === undefined ? "" : ` retryAfterMs=${error.retryAfterMs}`) +
-          ": " +
-          message,
-      };
+      return resetAt === null
+        ? { kind: "operationRejected", message: "provider.rate-limit: " + message }
+        : { kind: "usageLimit", resetAt };
     case "provider.transport":
+    case "provider.timeout":
       return { kind: "transportError", message };
     case "protocol":
+    case "provider.invalid-output":
       return { kind: "protocolError", message };
+    case "provider.content-filter":
+    case "provider.invalid-request":
+    case "provider.unsupported-operation":
+    case "provider.no-route":
+    case "permission.rejected":
+      return { kind: "operationRejected", message: error.type + ": " + message };
     default:
       return { kind: "unknown", message: error ? error.type + ": " + message : message };
   }
@@ -214,13 +222,21 @@ export function approvalRequest(request: {
   };
 }
 export function questionRequest(form: {
-  questions: readonly { key: string; text: string; options?: readonly string[] | undefined }[];
+  questions: NonNullable<OpenCodeEvent["data"]["questions"]>;
 }): Opened | null {
   const [first, ...rest] = form.questions.map((q) => ({
     key: q.key,
     text: q.text,
-    choices: [...(q.options ?? [])],
-    ...(q.options ? { options: q.options.map((label) => ({ label, description: null })) } : {}),
+    ...(q.header !== undefined && { header: q.header }),
+    choices: (q.options ?? []).map((option) => option.value),
+    ...(q.options
+      ? {
+          options: q.options.map((option) => ({
+            label: option.label,
+            description: option.description,
+          })),
+        }
+      : {}),
   }));
   if (!first || new Set(form.questions.map((q) => q.key)).size !== form.questions.length)
     return null;
@@ -232,13 +248,34 @@ export function observeCompaction(
   evidence:
     | { kind: "history"; row: OpenCodeHistoryRow }
     | { kind: "sessionEnd"; at: number }
-    | { kind: "interrupted"; at: number },
+    | { kind: "interrupted"; at: number }
+    | { kind: "ended"; at: number; summary: string }
+    | { kind: "failed"; at: number; reason: string },
 ): ContextOperationObservation | null {
   const base = {
     action: "compact",
     threadId: pending.threadId,
     deliveryId: pending.deliveryId,
   } as const;
+  if (evidence.kind === "ended")
+    return {
+      ...base,
+      state: {
+        kind: "completed",
+        completedAt: evidence.at,
+        summary: evidence.summary || null,
+        firstKeptEntryId: null,
+      },
+    };
+  if (evidence.kind === "failed")
+    return {
+      ...base,
+      state: {
+        kind: "failed",
+        failedAt: evidence.at,
+        reason: evidence.reason || "operationRejected",
+      },
+    };
   if (evidence.kind !== "history")
     return { ...base, state: { kind: "unknown", observedAt: evidence.at } };
   const row = evidence.row;
@@ -306,8 +343,54 @@ function toolText(value: AdapterJsonValue | undefined) {
   }
   return JSON.stringify(value);
 }
-function toolChanges(metadata: Fields | undefined): ToolActivityFileChange[] {
+const toolHints: Readonly<Record<string, ToolKind>> = {
+  shell: "command",
+  bash: "command",
+  read: "read",
+  glob: "search",
+  grep: "search",
+  list: "search",
+  edit: "edit",
+  write: "edit",
+  patch: "edit",
+  apply_patch: "edit",
+  webfetch: "fetch",
+  websearch: "webSearch",
+  subagent: "agent",
+  task: "agent",
+  todowrite: "plan",
+  todo: "plan",
+};
+const fileStatus = { added: "created", deleted: "deleted", modified: "modified" } as const;
+function toolChanges(
+  metadata: Fields | undefined,
+  name?: string,
+  input?: AdapterJsonValue,
+  text?: string | null,
+): ToolActivityFileChange[] {
   if (!metadata) return [];
+  if (Array.isArray(metadata.files)) {
+    const changes = metadata.files.flatMap((raw: AdapterJsonValue): ToolActivityFileChange[] => {
+      if (!isFields(raw) || typeof raw.file !== "string" || !raw.file) return [];
+      const status = typeof raw.status === "string" ? raw.status : "modified";
+      if (status !== "added" && status !== "deleted" && status !== "modified") return [];
+      return [
+        {
+          path: raw.file,
+          change: fileStatus[status],
+          destination: null,
+          patch: typeof raw.patch === "string" && raw.patch ? raw.patch : null,
+        },
+      ];
+    });
+    if (changes.length) return changes;
+  }
+  if (name === "write" && isFields(input) && typeof input.path === "string" && text)
+    return /^Created file\b/.test(text)
+      ? [{ path: input.path, change: "created", destination: null, patch: null }]
+      : /^Wrote file\b/.test(text)
+        ? [{ path: input.path, change: "modified", destination: null, patch: null }]
+        : [];
   const file = isFields(metadata.filediff) ? metadata.filediff : {};
   const path = [file.file, metadata.filepath, metadata.filePath].find(
     (value) => typeof value === "string" && value.length,
@@ -326,17 +409,26 @@ function toolChanges(metadata: Fields | undefined): ToolActivityFileChange[] {
     },
   ];
 }
+const cutMarker = /\[lines \d+-\d+ of \d+ cut \([^)]*\); full output saved to ([^\]\n]+)\]/;
 function toolEnd(e: OpenCodeEvent): AdapterJsonValue {
   const failed = e.type.endsWith(".failed");
-  const exit = [e.data.metadata?.exit, e.data.metadata?.exitCode].find(
+  const metadata = e.data.metadata;
+  const exit = [metadata?.exit, metadata?.exitCode].find(
     (value) => typeof value === "number" && Number.isSafeInteger(value),
   );
+  const text =
+    toolText(e.data.output ?? e.data.content) ?? (failed ? (e.data.error?.message ?? null) : null);
+  const saved = [metadata?.fullOutputPath, metadata?.outputPath].find(
+    (value): value is string => typeof value === "string" && value.length > 0,
+  );
+  const fullOutputPath = saved ?? (text ? cutMarker.exec(text)?.[1] : undefined);
+  const truncated = metadata?.truncated === true || fullOutputPath !== undefined;
   return {
-    text:
-      toolText(e.data.output ?? e.data.content) ??
-      (failed ? (e.data.error?.message ?? null) : null),
+    text,
     status: failed ? "failed" : "completed",
     ...(typeof exit === "number" ? { exitCode: exit } : {}),
+    ...(truncated ? { truncated } : {}),
+    ...(fullOutputPath !== undefined ? { fullOutputPath } : {}),
   };
 }
 function linked(
@@ -393,20 +485,36 @@ function linked(
         },
       ];
   }
+  if (
+    /^session\.tool\.input\.(started|delta|ended)$|^session\.step\.(started|first-token|streamed)$|^session\.(text|reasoning)\.started$/.test(
+      e.type,
+    )
+  )
+    return [];
   if (e.type.startsWith("session.tool.") && e.data.id) {
     const ended = e.type.endsWith(".success") || e.type.endsWith(".failed");
-    const changes = e.type.endsWith(".success") ? toolChanges(e.data.metadata) : [];
+    const name = e.data.name ?? frame.toolName;
+    const output = ended ? toolEnd(e) : (e.data.output ?? e.data.content ?? null);
+    const changes = e.type.endsWith(".success")
+      ? toolChanges(
+          e.data.metadata,
+          name,
+          e.data.input ?? frame.toolInput,
+          isFields(output) && typeof output.text === "string" ? output.text : null,
+        )
+      : [];
     const child = e.data.metadata?.sessionID;
+    const hint = name ? toolHints[name] : undefined;
     const events: AdapterEventPayload[] = [
       {
         kind: "toolActivity",
         attemptId,
         callId: e.data.id,
         relationship,
-        ...(e.data.name ? { tool: { name: e.data.name } } : {}),
+        ...(name ? { tool: { name, ...(hint && { hint }) } } : {}),
         phase: ended ? "ended" : e.type.endsWith(".progress") ? "progress" : "started",
         input: e.data.input ?? null,
-        output: ended ? toolEnd(e) : (e.data.output ?? e.data.content ?? null),
+        output,
         ...(changes.length ? { changes } : {}),
         ...(typeof child === "string" && child.length ? { facts: { taskId: child } } : {}),
       },

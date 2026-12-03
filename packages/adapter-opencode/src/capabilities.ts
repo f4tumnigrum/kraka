@@ -8,7 +8,10 @@ import {
 } from "@kraka/protocol";
 import * as v from "valibot";
 
-export const verifiedVersion = /^2\.3\./;
+export const openCodeMinimumVersion = "2.4.0";
+export const openCodeVerifiedVersion = "2.4.4";
+export const verifiedVersion = /^2\.4\./;
+export const decodedVersion = /^2\.[34]\./;
 export type OpenCodeFacts = {
   version: string | null;
   failure: string | null;
@@ -52,7 +55,7 @@ function unavailable(id: CapabilityId, f: OpenCodeFacts): string | null {
       return f.todo
         ? null
         : f.owned
-          ? "The todo tool is off by default in 2.3.0; set OPENCODE_FLAGS=todo on this instance"
+          ? "The todo tool is off by default; set OPENCODE_FLAGS=todo on this instance"
           : "An external service's todo flag cannot be read from here";
     case "isolateAccounts":
       return !f.owned
@@ -82,7 +85,7 @@ function unavailable(id: CapabilityId, f: OpenCodeFacts): string | null {
 }
 export function matrixFor(f: OpenCodeFacts) {
   const current = f.version !== null && /^2\./.test(f.version);
-  const full = current && verifiedVersion.test(f.version ?? "");
+  const full = current && decodedVersion.test(f.version ?? "");
   return v.parse(
     CapabilityMatrixSchema,
     Object.fromEntries(
@@ -92,7 +95,7 @@ export function matrixFor(f: OpenCodeFacts) {
         if (!current)
           return [id, off(`OpenCode ${f.version} is not a 2.x service this package decodes`)];
         if (!full && !basic.has(id))
-          return [id, off(`Not verified on OpenCode ${f.version}; the recorded sample is 2.3.0`)];
+          return [id, off(`Not verified on OpenCode ${f.version}; the verified release is 2.4.4`)];
         const reason = unavailable(id, f);
         if (reason) return [id, off(reason)];
         return [

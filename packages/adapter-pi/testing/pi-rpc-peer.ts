@@ -384,8 +384,25 @@ async function runPrompt(text: string, images: unknown, reply: (data: object) =>
           type: "tool_execution_end",
           toolCallId,
           toolName,
-          isError: false,
-          result: toolName === "edit" ? { details: { diff: "-old\n+new" } } : {},
+          isError: toolName === "bash",
+          durationMs: 4.6,
+          result:
+            toolName === "edit"
+              ? {
+                  content: [
+                    { type: "text", text: "Successfully replaced 1 block(s) in kept.txt." },
+                  ],
+                  details: {
+                    diff: "-1 old\n+1 new",
+                    patch: "--- kept.txt\n+++ kept.txt\n@@ -1 +1 @@\n-old\n+new\n",
+                  },
+                }
+              : toolName === "bash"
+                ? {
+                    content: [{ type: "text", text: "done\n\n\nCommand exited with code 2" }],
+                    structuredContent: { output: "done\n", truncated: false, exit_code: 2 },
+                  }
+                : { content: [{ type: "text", text: `Successfully wrote to ${path}` }] },
         });
       }
       answer("Changed two files.");

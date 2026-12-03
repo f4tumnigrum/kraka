@@ -1,10 +1,18 @@
-import type { AdapterEventPayload, AdapterSessionBinding, RoundEnd } from "@kraka/environment";
+import type {
+  AdapterEventPayload,
+  AdapterFailure,
+  AdapterJsonValue,
+  AdapterSessionBinding,
+  RoundEnd,
+} from "@kraka/environment";
 import type {
   AttemptId,
   ContextOperationObservation,
   MessageId,
   NativeItemId,
   NativeRootTurnId,
+  ToolActivityFileChange,
+  ToolKind,
 } from "@kraka/protocol";
 import type { PiCompaction, PiNativeFrame, PiPromptDisposition, UiRequest } from "./native";
 
@@ -16,6 +24,7 @@ export function observePiSettlement(input: {
   promptDisposition: PiPromptDisposition;
   activeRoot: Root | null;
   lastAssistantReason: string | null;
+  lastAssistantError?: string | null;
   settledFrame: Settled;
   observedAt: number;
 }): Extract<AdapterEventPayload, { kind: "roundEnded" }> | { kind: "unresolved" } {
@@ -31,14 +40,15 @@ export function observePiSettlement(input: {
   )
     return { kind: "unresolved" };
   let outcome: RoundEnd;
-  if (input.settledFrame.aborted) outcome = { reason: "stopped", nativeReason: reason };
+  if (input.settledFrame.aborted || reason === "aborted")
+    outcome = { reason: "stopped", nativeReason: reason };
   else if (reason === "stop" || reason === "length")
     outcome = { reason: "completed", nativeReason: reason };
   else if (reason === "error")
     outcome = {
       reason: "failed",
       nativeReason: reason,
-      failure: { kind: "unknown", message: "Pi reported an assistant error" },
+      failure: classifyPiError(input.lastAssistantError ?? null, observedAt),
     };
   else outcome = { reason: "unknown", nativeReason: reason };
   return {
@@ -53,6 +63,57 @@ export function observePiSettlement(input: {
     },
     outcome,
   };
+}
+const overflow =
+  /prompt (?:is )?too long|request_too_large|exceeds the context window|maximum context length|context window exceeded|context[_ ]length[_ ]exceeded|input token count.*exceeds the maximum|too many tokens|token limit exceeded|longer than the model'?s context length|greater than the context length|exceeds the available context size/i;
+function retryAfterMs(message: string) {
+  const match = message.match(
+    /(?:retry|try again)[^0-9]{0,20}?(\d+(?:\.\d+)?)\s*(ms|milliseconds?|s|sec|seconds?|m|min|minutes?|h|hours?)\b/i,
+  );
+  if (!match?.[1] || !match[2]) return null;
+  const unit = match[2].toLowerCase();
+  const scale =
+    unit.startsWith("ms") || unit.startsWith("milli")
+      ? 1
+      : unit.startsWith("h")
+        ? 3_600_000
+        : unit.startsWith("m")
+          ? 60_000
+          : 1000;
+  return Math.round(Number(match[1]) * scale);
+}
+export function classifyPiError(message: string | null, observedAt: number): AdapterFailure {
+  const text = message ?? "Pi reported an assistant error";
+  const status = text.match(/^(\d{3})\b/)?.[1] ?? null;
+  if (
+    status === "401" ||
+    status === "403" ||
+    /invalid api key|unauthorized|authentication|not logged in|no api key|credentials? (?:not configured|expired|missing)/i.test(
+      text,
+    )
+  )
+    return { kind: "authentication", message: text };
+  if (overflow.test(text))
+    return { kind: "operationRejected", message: "Context overflow: " + text };
+  if (
+    status === "429" ||
+    /rate.?limit|too many requests|quota|usage limit|insufficient_quota/i.test(text)
+  ) {
+    const wait = retryAfterMs(text);
+    if (wait !== null) return { kind: "usageLimit", resetAt: observedAt + wait };
+    if (/quota|usage limit|insufficient_quota/i.test(text))
+      return { kind: "usageLimit", resetAt: null };
+    return { kind: "operationRejected", message: text };
+  }
+  if (status === "404" || /model[_ ]not[_ ]found|model .* (?:does not exist|not found)/i.test(text))
+    return { kind: "operationRejected", message: text };
+  if (
+    /ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|fetch failed|socket hang up|network|upstream SSE stream failed|terminated/i.test(
+      text,
+    )
+  )
+    return { kind: "transportError", message: text };
+  return { kind: "unknown", message: text };
 }
 export type Prompt = {
   attemptId: AttemptId;
@@ -74,6 +135,8 @@ export type PiState = {
   prompt: Prompt | null;
   root: Root | null;
   lastAssistantReason: string | null;
+  lastAssistantError?: string | null;
+  contextWindow?: number | null;
   messagePosition: number | null;
   approvalTitle: string;
   displayId: (message: number, block: number) => NativeItemId;
@@ -136,15 +199,76 @@ const toolArguments = (raw: unknown) =>
   typeof raw === "object" && raw !== null && "path" in raw && typeof raw.path === "string"
     ? raw.path
     : null;
+type Fields = { readonly [key: string]: unknown };
+const fields = (raw: unknown): Fields | null =>
+  typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Fields) : null;
+function jsonValue(raw: unknown): AdapterJsonValue {
+  if (raw === null || typeof raw === "boolean" || typeof raw === "string") return raw;
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : null;
+  if (Array.isArray(raw)) return raw.map(jsonValue);
+  const object = fields(raw);
+  if (!object) return null;
+  const out: Record<string, AdapterJsonValue> = {};
+  for (const [key, value] of Object.entries(object))
+    if (value !== undefined) out[key] = jsonValue(value);
+  return out;
+}
+type AdapterToolFacts = NonNullable<
+  Extract<AdapterEventPayload, { kind: "toolActivity" }>["facts"]
+>;
+const piToolHints: Readonly<Record<string, ToolKind>> = {
+  bash: "command",
+  read: "read",
+  grep: "search",
+  find: "search",
+  ls: "search",
+  edit: "edit",
+  write: "edit",
+};
+function resultText(raw: unknown) {
+  const content = fields(raw)?.content;
+  if (!Array.isArray(content)) return null;
+  const texts = content.flatMap((block: unknown) => {
+    const text = fields(block)?.text;
+    return typeof text === "string" ? [text] : [];
+  });
+  return texts.length ? texts.join("\n") : null;
+}
 function resultPatch(raw: unknown) {
-  if (typeof raw !== "object" || raw === null || !("details" in raw)) return null;
-  const details = raw.details;
-  return typeof details === "object" &&
-    details !== null &&
-    "diff" in details &&
-    typeof details.diff === "string"
-    ? details.diff
-    : null;
+  const patch = fields(fields(raw)?.details)?.patch;
+  return typeof patch === "string" && patch.length ? patch : null;
+}
+function toolOutput(raw: unknown, ended: boolean, isError: boolean | undefined) {
+  const details = fields(fields(raw)?.details);
+  const structured = fields(fields(raw)?.structuredContent);
+  const exit = structured?.exit_code;
+  const fullOutputPath = details?.fullOutputPath;
+  return {
+    text: resultText(raw),
+    ...(ended ? { status: isError ? "failed" : "completed" } : {}),
+    ...(typeof exit === "number" && Number.isSafeInteger(exit) ? { exitCode: exit } : {}),
+    ...(fields(details?.truncation)?.truncated === true ? { truncated: true } : {}),
+    ...(typeof fullOutputPath === "string" ? { fullOutputPath } : {}),
+  };
+}
+function toolFacts(event: Extract<PiNativeFrame["event"], { type: `tool_execution_${string}` }>) {
+  const facts: { -readonly [K in keyof AdapterToolFacts]: AdapterToolFacts[K] } = {};
+  if (event.type === "tool_execution_end" && event.durationMs !== undefined)
+    facts.durationMs = Math.round(event.durationMs);
+  const args = fields(event.args);
+  if (
+    event.toolName === "read" &&
+    typeof args?.offset === "number" &&
+    Number.isSafeInteger(args.offset)
+  )
+    facts.startLine = args.offset;
+  if (
+    event.toolName === "read" &&
+    typeof args?.limit === "number" &&
+    Number.isSafeInteger(args.limit)
+  )
+    facts.lineCount = args.limit;
+  return Object.keys(facts).length ? facts : null;
 }
 function approvalInput(message: string | undefined): Readonly<Record<string, unknown>> | null {
   const at = message?.indexOf(" ") ?? -1;
@@ -282,20 +406,9 @@ export function translatePiFrame(
     event.type === "tool_execution_update" ||
     event.type === "tool_execution_end"
   ) {
-    events.push({
-      kind: "sessionObservation",
-      sourceId: event.toolCallId,
-      category: "toolActivity",
-      observedAt,
-      redactedSummary:
-        event.type === "tool_execution_start"
-          ? "Pi reported a tool start."
-          : event.type === "tool_execution_update"
-            ? "Pi reported tool progress."
-            : "Pi reported a tool result.",
-    });
     const started = previous.fileTools?.[event.toolCallId];
     const path = toolArguments(event.args);
+    let changes: ToolActivityFileChange[] = [];
     if (
       event.type === "tool_execution_start" &&
       path !== null &&
@@ -314,17 +427,58 @@ export function translatePiFrame(
           : started.existed === false
             ? "created"
             : null;
-      if (root && change && event.isError === false)
-        events.push({
-          kind: "fileChanged",
-          itemId: event.toolCallId,
-          attemptId: root.attemptId,
-          path: started.path,
-          change,
-          destination: null,
-          patch: resultPatch(event.result),
-        });
+      if (change && event.isError === false)
+        changes = [
+          { path: started.path, change, destination: null, patch: resultPatch(event.result) },
+        ];
     }
+    if (root) {
+      const ended = event.type === "tool_execution_end";
+      const facts = toolFacts(event);
+      const hint = event.toolName ? piToolHints[event.toolName] : undefined;
+      events.push({
+        kind: "toolActivity",
+        attemptId: root.attemptId,
+        callId: event.toolCallId,
+        relationship: { kind: "root", nativeRootTurnId: root.id },
+        ...(event.toolName ? { tool: { name: event.toolName, ...(hint ? { hint } : {}) } } : {}),
+        ...(event.parentToolCallId ? { parentCallId: event.parentToolCallId } : {}),
+        phase: ended ? "ended" : event.type === "tool_execution_update" ? "progress" : "started",
+        input: event.args === undefined ? null : jsonValue(event.args),
+        output: ended
+          ? toolOutput(event.result, true, event.isError)
+          : event.type === "tool_execution_update" && event.partialResult !== undefined
+            ? toolOutput(event.partialResult, false, undefined)
+            : null,
+        ...(changes.length ? { changes } : {}),
+        ...(facts ? { facts } : {}),
+      });
+    } else
+      events.push({
+        kind: "sessionObservation",
+        sourceId: event.toolCallId,
+        category: "toolActivity",
+        observedAt,
+        redactedSummary:
+          event.type === "tool_execution_start"
+            ? "Pi reported a tool start."
+            : event.type === "tool_execution_update"
+              ? "Pi reported tool progress."
+              : "Pi reported a tool result.",
+      });
+  } else if (event.type === "unrecognized" || event.type === "extension_error") {
+    events.push({
+      kind: "sessionObservation",
+      sourceId: `pi:${position}`,
+      category: "other",
+      observedAt,
+      redactedSummary:
+        event.type === "extension_error"
+          ? "A Pi extension handler failed."
+          : event.malformed
+            ? `Pi sent a record this adapter could not read${event.nativeType ? ` (${event.nativeType})` : ""}.`
+            : `Pi sent an unknown record kind (${event.nativeType}).`,
+    });
   } else if (event.type === "extension_ui_request") {
     if (root) events.push(piRequest(event, root.attemptId, state.approvalTitle));
     else
@@ -337,7 +491,12 @@ export function translatePiFrame(
       });
   } else if (root && prompt) {
     const attemptId = root.attemptId;
-    if (event.type === "auto_retry_start") state.lastAssistantReason = null;
+    if (event.type === "auto_retry_start") {
+      state.lastAssistantReason = null;
+      state.lastAssistantError = null;
+    }
+    if (event.type === "auto_retry_end" && !event.success && event.finalError)
+      state.lastAssistantError = event.finalError;
     const steers = previous.steers ?? [];
     if (steers.length && event.type === "queue_update") {
       const queued = [...event.steering, ...event.followUp];
@@ -370,6 +529,7 @@ export function translatePiFrame(
     if (event.type === "message_start" && event.message.role === "assistant") {
       state.messagePosition = position;
       state.lastAssistantReason = null;
+      state.lastAssistantError = null;
     }
     if (event.type === "message_update" && state.messagePosition !== null) {
       const block = event.assistantMessageEvent;
@@ -391,12 +551,14 @@ export function translatePiFrame(
     }
     if (event.type === "message_end" && event.message.role === "assistant") {
       state.lastAssistantReason = event.message.stopReason ?? null;
+      state.lastAssistantError = event.message.errorMessage ?? null;
       const used = event.message.usage;
       const total =
         used?.totalTokens ??
         (used ? used.input + used.output + (used.cacheRead ?? 0) + (used.cacheWrite ?? 0) : 0);
       if (used && total > 0) {
-        const cost = used.cost && used.cost.total > 0 ? used.cost.total : null;
+        const reported = used.cost?.totalFromProvider === true;
+        const cost = used.cost && (used.cost.total > 0 || reported) ? used.cost.total : null;
         events.push({
           kind: "usageUpdated",
           sourceId: state.displayId(state.messagePosition ?? position, 0),
@@ -411,12 +573,12 @@ export function translatePiFrame(
             cacheRead: used.cacheRead ?? null,
             cacheWrite: used.cacheWrite ?? null,
             output: used.output,
-            reasoning: null,
+            reasoning: used.reasoning ?? null,
             total,
           },
           cost,
           currency: cost === null ? null : "USD",
-          priceSource: cost === null ? "unknown" : "estimated",
+          priceSource: cost === null ? "unknown" : reported ? "reported" : "estimated",
         });
       }
       const content = event.message.content;
@@ -433,7 +595,13 @@ export function translatePiFrame(
               finalText: value,
             });
         });
-      if (used && total > 0) events.push({ kind: "contextUpdated", attemptId, usedTokens: total });
+      if (used && total > 0)
+        events.push({
+          kind: "contextUpdated",
+          attemptId,
+          usedTokens: total,
+          ...(state.contextWindow ? { windowTokens: state.contextWindow } : {}),
+        });
       state.messagePosition = null;
     }
     if (event.type === "agent_settled") {
@@ -443,6 +611,7 @@ export function translatePiFrame(
         promptDisposition: prompt.disposition,
         activeRoot: root,
         lastAssistantReason: state.lastAssistantReason,
+        lastAssistantError: state.lastAssistantError ?? null,
         settledFrame: event,
         observedAt,
       });
@@ -450,6 +619,7 @@ export function translatePiFrame(
       state.root = null;
       state.prompt = null;
       state.lastAssistantReason = null;
+      state.lastAssistantError = null;
       state.messagePosition = null;
       state.steers = [];
       state.fileTools = {};

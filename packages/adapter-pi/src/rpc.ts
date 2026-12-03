@@ -161,11 +161,17 @@ export class PiRpc {
       this.onFrame({ event: frame, position, observedAt });
       return;
     }
-    const reply = this.pending.get(frame.id);
-    if (!reply || reply.command !== frame.command) return;
+    const reply = frame.id === undefined ? undefined : this.pending.get(frame.id);
+    if (!reply || frame.id === undefined || reply.command !== frame.command) return;
     this.pending.delete(frame.id);
     if (frame.success) reply.resolve(frame.data, position);
-    else reply.reject(new PiError("operationRejected", `Pi rejected ${reply.command}`));
+    else
+      reply.reject(
+        new PiError(
+          "operationRejected",
+          `Pi rejected ${reply.command}` + (frame.error ? `: ${frame.error.slice(0, 500)}` : ""),
+        ),
+      );
   }
   async write(frame: object) {
     if (this.failure || this.closing) throw new PiError("unsafeToRetry", "Pi RPC is closed");

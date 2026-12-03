@@ -22,22 +22,38 @@ async function read(service: OpenCodeService, path: string, init: RequestInit = 
 const directoryQuery = (directory: string) =>
   "?location[directory]=" + encodeURIComponent(directory);
 
+export const warmup = { attempts: 8, delayMs: 400 };
 export async function listModels(
   service: OpenCodeService,
   directory: string,
   now: number,
 ): Promise<NonNullable<FamilyProbe["models"]>> {
-  const { data } = v.parse(
-    modelList,
-    await read(service, "/api/model" + directoryQuery(directory)),
+  let { data } = v.parse(modelList, await read(service, "/api/model" + directoryQuery(directory)));
+  for (let attempt = 0; !data.length && attempt < warmup.attempts; attempt++) {
+    await delay(warmup.delayMs);
+    ({ data } = v.parse(modelList, await read(service, "/api/model" + directoryQuery(directory))));
+  }
+  const qualified = (model: { id: string; providerID?: string | undefined }) =>
+    model.providerID ? model.providerID + "/" + model.id : model.id;
+  const fallback = await read(service, "/api/model/default" + directoryQuery(directory)).then(
+    (raw) => {
+      const parsed = v.safeParse(
+        v.object({ data: v.nullable(v.object({ id: text, providerID: v.optional(text) })) }),
+        raw,
+      );
+      return parsed.success && parsed.output.data ? qualified(parsed.output.data) : null;
+    },
+    () => null,
   );
+  const ids = data.map(qualified);
+  const preferred = fallback !== null && ids.includes(fallback) ? fallback : ids[0];
   return {
     checkedAt: now,
     models: data.map((model, index) => ({
-      id: model.id,
+      id: ids[index] ?? model.id,
       displayName: model.name ?? model.id,
-      slug: model.id,
-      isDefault: index === 0,
+      slug: ids[index] ?? model.id,
+      isDefault: ids[index] === preferred,
       ...(!model.enabled || (model.status && model.status !== "active")
         ? { unavailableReason: model.enabled ? "Model status is " + model.status : "Disabled" }
         : {}),
@@ -54,6 +70,42 @@ const credential = v.object({
   label: v.optional(text),
   active: v.optional(v.boolean()),
 });
+const formField = v.looseObject({
+  key: text,
+  hidden: v.optional(v.boolean()),
+  required: v.optional(v.boolean()),
+  default: v.optional(v.unknown()),
+});
+const method = v.looseObject({
+  type: v.string(),
+  id: v.optional(text),
+  form: v.optional(v.array(formField)),
+});
+const integration = v.looseObject({
+  id: text,
+  oauth: v.optional(v.boolean()),
+  methods: v.optional(v.array(method)),
+  connections: v.optional(
+    v.array(
+      v.looseObject({
+        type: v.string(),
+        id: v.optional(text),
+        name: v.optional(text),
+        label: v.optional(v.string()),
+      }),
+    ),
+  ),
+});
+async function integrations(service: OpenCodeService) {
+  const { data } = v.parse(
+    v.object({ data: v.array(v.unknown()) }),
+    await read(service, "/api/integration"),
+  );
+  return data.flatMap((raw) => {
+    const parsed = v.safeParse(integration, raw);
+    return parsed.success ? [parsed.output] : [];
+  });
+}
 export async function checkAuthentication(
   service: OpenCodeService,
   now: number,
@@ -65,33 +117,48 @@ export async function checkAuthentication(
     );
     const active = data.flatMap((raw) => {
       const parsed = v.safeParse(credential, raw);
-      return parsed.success && parsed.output.active ? [parsed.output] : [];
+      return parsed.success && parsed.output.active
+        ? [
+            (parsed.output.integrationID ?? "opencode") +
+              ":" +
+              (parsed.output.label ?? parsed.output.id),
+          ]
+        : [];
     });
-    const [only, ...others] = active;
+    const environment = await integrations(service).then(
+      (list) =>
+        list.flatMap((entry) =>
+          (entry.connections ?? []).flatMap((c) =>
+            c.type === "env" && c.name ? [entry.id + ":env:" + c.name] : [],
+          ),
+        ),
+      () => [],
+    );
+    const accounts = [...active, ...environment];
+    const [only, ...others] = accounts;
     if (!only) return { status: { state: "no", verifiedAt: now }, account: null };
-    return {
-      status: { state: "yes", verifiedAt: now },
-      account: others.length
-        ? null
-        : (only.integrationID ?? "opencode") + ":" + (only.label ?? only.id),
-    };
+    return { status: { state: "yes", verifiedAt: now }, account: others.length ? null : only };
   } catch {
     return { status: { state: "unknown", verifiedAt: now }, account: null };
   }
 }
-const integration = v.object({
-  id: text,
-  oauth: v.optional(v.boolean()),
-  connected: v.optional(v.boolean()),
-});
-export async function oauthIntegration(service: OpenCodeService) {
-  const { data } = v.parse(
-    v.object({ data: v.array(v.unknown()) }),
-    await read(service, "/api/integration"),
-  );
-  for (const raw of data) {
-    const parsed = v.safeParse(integration, raw);
-    if (parsed.success && parsed.output.oauth) return parsed.output.id;
+export type OAuthTarget = {
+  integration: string;
+  method: string | null;
+  answer: Record<string, unknown>;
+};
+export async function oauthIntegration(service: OpenCodeService): Promise<OAuthTarget | null> {
+  const list = await integrations(service);
+  const ordered = [...list.filter((entry) => entry.id === "opencode"), ...list];
+  for (const entry of ordered) {
+    if (entry.oauth) return { integration: entry.id, method: null, answer: {} };
+    for (const m of entry.methods ?? []) {
+      if (m.type !== "oauth" || !m.id) continue;
+      const fields = m.form ?? [];
+      if (fields.some((f) => f.default === undefined && (f.required || !f.hidden))) continue;
+      const answer = Object.fromEntries(fields.map((f) => [f.key, f.default]));
+      return { integration: entry.id, method: m.id, answer };
+    }
   }
   return null;
 }
@@ -102,9 +169,35 @@ const meter = v.object({
   limit: v.pipe(v.number(), v.minValue(0)),
   resetsInMs: v.optional(count),
 });
-const limits = v.object({
-  data: v.nullable(v.object({ workspace: v.object({ id: text }), windows: v.array(v.unknown()) })),
+const goMeter = v.object({
+  percent: v.pipe(v.number(), v.minValue(0), v.maxValue(100)),
+  limited: v.boolean(),
+  resetsAt: v.number(),
 });
+const budget = v.looseObject({
+  id: text,
+  limit: v.number(),
+  spent: v.number(),
+  coverage: v.optional(v.string()),
+  models: v.optional(v.array(v.looseObject({ name: v.optional(v.string()) }))),
+  resetsAt: v.number(),
+});
+const limits = v.object({
+  data: v.nullable(
+    v.looseObject({
+      workspace: v.object({ id: text }),
+      windows: v.optional(v.array(v.unknown())),
+      go: v.optional(v.record(v.string(), v.unknown())),
+      budgets: v.optional(v.array(v.unknown())),
+    }),
+  ),
+});
+const goWindows: Readonly<Record<string, { minutes: number | null; label: string }>> = {
+  rolling: { minutes: 300, label: "OpenCode Go 5-hour" },
+  weekly: { minutes: 10080, label: "OpenCode Go weekly" },
+  monthly: { minutes: null, label: "OpenCode Go monthly" },
+};
+const percentUsed = (value: number) => Math.min(100, Math.max(0, Math.round(value)));
 export const quotaAccount = (workspace: string) =>
   "workspace:" + new Bun.CryptoHasher("sha256").update(workspace).digest("hex").slice(0, 16);
 export async function readLimits(service: OpenCodeService, now: number, signal?: AbortSignal) {
@@ -118,7 +211,48 @@ export async function readLimits(service: OpenCodeService, now: number, signal?:
   if (!data) return null;
   const windows: QuotaWindow[] = [];
   let skipped = 0;
-  for (const raw of data.windows) {
+  for (const [name, raw] of Object.entries(data.go ?? {})) {
+    const parsed = v.safeParse(goMeter, raw);
+    const known = goWindows[name];
+    if (!parsed.success || !known) {
+      skipped++;
+      continue;
+    }
+    const used = percentUsed(parsed.output.percent);
+    windows.push({
+      id: "go-" + name,
+      kind: "go-" + name,
+      unit: "percent",
+      durationMinutes: known.minutes,
+      used,
+      remaining: 100 - used,
+      resetAt: Math.round(parsed.output.resetsAt),
+      label: known.label,
+    });
+  }
+  for (const raw of data.budgets ?? []) {
+    const parsed = v.safeParse(budget, raw);
+    if (!parsed.success || parsed.output.limit <= 0) {
+      skipped++;
+      continue;
+    }
+    const b = parsed.output,
+      used = percentUsed((b.spent / b.limit) * 100);
+    const names = (b.models ?? []).flatMap((m) => (m.name ? [m.name] : []));
+    windows.push({
+      id: "budget-" + b.id,
+      kind: "budget",
+      unit: "percent",
+      durationMinutes: null,
+      used,
+      remaining: 100 - used,
+      resetAt: Math.round(b.resetsAt),
+      label: b.coverage === "models" && names.length ? names.join(", ") : "Workspace budget",
+      usedAmount: b.spent,
+      limitAmount: b.limit,
+    });
+  }
+  for (const raw of data.windows ?? []) {
     const parsed = v.safeParse(meter, raw);
     if (!parsed.success || parsed.output.limit === 0) {
       skipped++;
@@ -147,20 +281,21 @@ export async function readLimits(service: OpenCodeService, now: number, signal?:
 const attemptStatus = v.object({
   data: v.object({
     status: v.picklist(["pending", "complete", "failed", "expired"]),
-    time: v.optional(v.object({ expires: v.optional(count) })),
+    time: v.optional(v.object({ expires: v.optional(v.number()) })),
   }),
 });
 const connected = v.object({
   data: v.object({
     attemptID: text,
     url: v.pipe(text, v.url()),
-    time: v.optional(v.object({ expires: v.optional(count) })),
+    mode: v.optional(v.string()),
+    time: v.optional(v.object({ expires: v.optional(v.number()) })),
   }),
 });
 export class OpenCodeLogins {
   private readonly running = new Map<
     string,
-    { result: LoginResult; integration: string; stop: () => void }
+    { result: LoginResult; integration: OAuthTarget; stop: () => void }
   >();
   constructor(private readonly pollMs = 1000) {}
   async invoke(
@@ -180,26 +315,48 @@ export class OpenCodeLogins {
       )
         throw Error("Unknown login");
       active.stop();
-      await read(
-        service,
-        `/api/integration/${encodeURIComponent(active.integration)}/oauth/${encodeURIComponent(req.nativeLoginId)}/cancel`,
-        { method: "POST" },
-      );
+      const base = `/api/integration/${encodeURIComponent(active.integration.integration)}`;
+      if (active.integration.method === null)
+        await read(service, `${base}/oauth/${encodeURIComponent(req.nativeLoginId)}/cancel`, {
+          method: "POST",
+        });
+      else {
+        const response = await service.request(
+          `${base}/connect/oauth/${encodeURIComponent(req.nativeLoginId)}`,
+          { method: "DELETE" },
+        );
+        if (response.status !== 204 && response.status !== 200 && response.status !== 404)
+          throw Error("Unexpected OpenCode HTTP status " + response.status);
+      }
       return { ...active.result, status: { kind: "cancelled" } };
     }
     const { observer } = req;
     const allowed = () => !observer.signal.aborted && observer.authorize();
     if (!allowed()) throw Error("Instance authority changed");
     if (flow.interaction !== "browser") throw Error("OpenCode sign-in opens a browser page");
-    const integrationId = await oauthIntegration(service);
-    if (!integrationId) throw Error("No OAuth integration");
-    const base = `/api/integration/${encodeURIComponent(integrationId)}/oauth`;
-    const reply = v.parse(connected, await read(service, base, { method: "POST" }));
+    const target = await oauthIntegration(service);
+    if (!target) throw Error("No OAuth integration");
+    const base =
+      `/api/integration/${encodeURIComponent(target.integration)}` +
+      (target.method === null ? "/oauth" : "/connect/oauth");
+    const reply = v.parse(
+      connected,
+      await read(service, base, {
+        method: "POST",
+        ...(target.method !== null && {
+          body: JSON.stringify({ methodID: target.method, answer: target.answer }),
+        }),
+      }),
+    );
+    if (reply.data.mode === "code")
+      throw Error("This OpenCode sign-in needs a pasted code, which this client cannot collect");
     if (!allowed()) throw Error("Instance authority changed");
     const nativeLoginId = reply.data.attemptID;
     const result: LoginResult = {
       ...flow,
-      expiresAt: reply.data.time?.expires ?? flow.expiresAt,
+      expiresAt: Number.isFinite(reply.data.time?.expires)
+        ? Math.round(reply.data.time?.expires ?? flow.expiresAt)
+        : flow.expiresAt,
       nativeLoginId,
       status: { kind: "browser", url: reply.data.url },
     };
@@ -226,7 +383,7 @@ export class OpenCodeLogins {
     observer.track(closed);
     this.running.set(flow.flowId, {
       result,
-      integration: integrationId,
+      integration: target,
       stop: () => stopped.abort(),
     });
     return result;

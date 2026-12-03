@@ -83,7 +83,6 @@ export async function openPiProcess(
   pi.on("tool_call", async (event, ctx) => {
     const name = event.toolName;
     const file = name === "edit" || name === "write";
-    // The host's own tool is checked by the host against the grant of this attempt.
     if (name === ${JSON.stringify(piBridgeTool)}) return;
     if (readonly.has(name) || (file && mode === "edits") || mode === "open") return;
     const title = ${JSON.stringify(approvalTitle)} + (file ? " file" : " command");

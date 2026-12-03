@@ -219,16 +219,14 @@ test("Reasoning, tools, the plan, usage, file changes, child work and the end re
   expect(
     s.payloads().flatMap((p) => (p.kind === "toolActivity" ? [[p.phase, p.input, p.output]] : [])),
   ).toEqual([
-    ["started", null, null],
     ["started", { command: "printf seed" }, null],
     ["progress", null, null],
     ["ended", null, { text: "seed", status: "completed" }],
   ]);
   expect(s.payloads().flatMap((p) => (p.kind === "toolActivity" ? [p.tool] : []))).toEqual([
-    { name: "shell" },
-    undefined,
-    undefined,
-    undefined,
+    { name: "shell", hint: "command" },
+    { name: "shell", hint: "command" },
+    { name: "shell", hint: "command" },
   ]);
 
   await peer.emit("session.tool.failed", session, {
@@ -398,8 +396,20 @@ test("Reasoning, tools, the plan, usage, file changes, child work and the end re
   expect(kinds("provider.auth")).toMatchObject({ kind: "authentication" });
   expect(kinds("provider.rate-limit")).toEqual({
     kind: "operationRejected",
-    message: "provider.rate-limit retryAfterMs=500: m",
+    message: "provider.rate-limit: m",
   });
+  expect(
+    classifyFailure({ type: "provider.rate-limit", message: "m", retryAfterMs: 500 }, 1000),
+  ).toEqual({
+    kind: "usageLimit",
+    resetAt: 1500,
+  });
+  expect(classifyFailure({ type: "provider.go-limit", message: "m" }, 1000)).toEqual({
+    kind: "usageLimit",
+    resetAt: null,
+  });
+  expect(kinds("provider.timeout")).toMatchObject({ kind: "transportError" });
+  expect(kinds("provider.content-filter")).toMatchObject({ kind: "operationRejected" });
   expect(kinds("provider.quota")).toEqual({ kind: "usageLimit", resetAt: null });
   expect(classifyFailure({ type: "provider.quota", retryAfterMs: 500 }, 1000)).toEqual({
     kind: "usageLimit",

@@ -104,7 +104,6 @@ export class PiSessionHandle {
   private pending: PiNativeFrame[] | null = null;
   private readonly callbacks = new Map<NativeRequestId, Callback>();
   private readonly seenRequests = new Set<NativeRequestId>();
-  private readonly toolSources = new Map<NativeItemId, string[]>();
   private wake = Promise.withResolvers<void>();
   private readonly log: Envelope[] = [];
   private offset = 0;
@@ -149,6 +148,7 @@ export class PiSessionHandle {
       prompt: null,
       root: null,
       lastAssistantReason: null,
+      contextWindow: model?.contextWindow ?? null,
       approvalTitle: process.approvalTitle,
       messagePosition: null,
       displayId: (pos, i) => v.parse(NativeItemIdSchema, `pi:${this.epoch}:${pos}:${i}`),
@@ -229,6 +229,21 @@ export class PiSessionHandle {
         this.compactEvidence({
           event: native.aborted ? "aborted" : (native.result ?? "aborted"),
         });
+      if (native.reason !== "manual")
+        this.emit(read.position, 1, {
+          kind: "sessionObservation",
+          sourceId: `pi:compaction:${read.position}`,
+          category: "history",
+          observedAt: read.observedAt,
+          redactedSummary:
+            native.type === "compaction_start"
+              ? `Pi began ${native.reason} compaction.`
+              : native.result
+                ? `Pi compacted the context (${native.reason}).`
+                : native.aborted
+                  ? `Pi ${native.reason} compaction was aborted.`
+                  : `Pi ${native.reason} compaction failed.`,
+        });
       return;
     }
     let fileExisted: boolean | undefined;
@@ -282,7 +297,6 @@ export class PiSessionHandle {
       }
       if (payload.kind === "roundEnded") {
         this.callbacks.clear();
-        this.toolSources.clear();
         this.leaf = undefined;
         const lookup = this.delivery?.lookup;
         if (lookup) {
@@ -298,12 +312,7 @@ export class PiSessionHandle {
           continue;
         }
       }
-      const id = this.emit(frame.position, i + 1, payload);
-      if (payload.kind === "sessionObservation" && "toolCallId" in native) {
-        const sources = this.toolSources.get(native.toolCallId) ?? [];
-        sources.push(id);
-        this.toolSources.set(native.toolCallId, sources);
-      }
+      this.emit(frame.position, i + 1, payload);
     }
     const delivery = this.delivery;
     if (
@@ -316,17 +325,6 @@ export class PiSessionHandle {
       native.message.role === "user"
     )
       delivery.lookup = this.locateInput(delivery);
-    if (
-      state.root &&
-      native.type === "message_end" &&
-      native.message.role === "assistant" &&
-      Array.isArray(native.message.content)
-    ) {
-      const calls = native.message.content.flatMap((b) =>
-        b.type === "toolCall" && b.id ? [b.id] : [],
-      );
-      if (calls.some((id) => this.toolSources.has(id))) this.linkTools(calls, state.root.attemptId);
-    }
   }
   private locateInput(delivery: NonNullable<PiSessionHandle["delivery"]>) {
     return this.process.rpc
@@ -350,42 +348,6 @@ export class PiSessionHandle {
         () => {},
         () => {},
       );
-  }
-  private linkTools(calls: NativeItemId[], attemptId: AttemptId) {
-    void this.process.rpc
-      .request("get_entries", {}, 30_000, (raw, pos) => {
-        const { entries, leafId } = v.parse(historySchema, raw);
-        const byId = new Map(entries.map((e) => [e.id, e]));
-        if (byId.size !== entries.length) return;
-        const branch = new Set<(typeof entries)[number]>();
-        for (let id = leafId; id !== null; ) {
-          const entry = byId.get(id);
-          if (!entry || branch.has(entry)) return;
-          branch.add(entry);
-          id = entry.parentId;
-        }
-        let index = 0;
-        for (const id of calls) {
-          const matches = entries.filter(
-            (e) =>
-              e.type === "message" &&
-              e.message?.role === "assistant" &&
-              Array.isArray(e.message.content) &&
-              e.message.content.some((b) => b.type === "toolCall" && b.id === id),
-          );
-          const [item] = matches;
-          if (matches.length !== 1 || !item || !branch.has(item)) continue;
-          for (const eventId of this.toolSources.get(id) ?? []) {
-            this.emit(pos, ++index, {
-              kind: "sessionObservationLinked",
-              attemptId,
-              observation: { eventId, sourceId: id },
-              relationship: { kind: "item", nativeItemId: item.id },
-            });
-          }
-        }
-      })
-      .catch(() => {});
   }
   private async content(input: AdapterInput, carriers: readonly AdapterAttachment[] = []) {
     const sent: { type: "image"; data: string; mimeType: string }[] = [];
@@ -595,6 +557,7 @@ export class PiSessionHandle {
       throw new PiError("unsafeToRetry", "Pi session changed during the model switch");
     this.model = `${state.model.provider}/${state.model.id}`;
     this.thinkingLevel = state.thinkingLevel ?? null;
+    this.state = { ...this.state, contextWindow: state.model.contextWindow ?? null };
     const complete = this.model === target.id && (level === null || this.thinkingLevel === level);
     const actual: Model = {
       id: this.model,

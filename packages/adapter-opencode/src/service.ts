@@ -1,3 +1,5 @@
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
 import * as v from "valibot";
@@ -18,10 +20,16 @@ const infoSchema = v.object({
   database: v.optional(v.string()),
 });
 export type ServiceInfo = v.InferOutput<typeof infoSchema>;
-export function databaseIdentity(info: ServiceInfo) {
-  return info.database === undefined && info.paths.data === undefined
-    ? null
-    : JSON.stringify([info.database ?? null, info.paths.data ?? null]);
+export function databaseIdentity(
+  info: ServiceInfo,
+  environment: Readonly<Record<string, string>> | null = null,
+) {
+  if (info.database !== undefined || info.paths.data !== undefined)
+    return JSON.stringify([info.database ?? null, info.paths.data ?? null]);
+  const file = environment?.OPENCODE_DB;
+  if (!environment || file === ":memory:") return null;
+  const data = environment.XDG_DATA_HOME || join(environment.HOME || homedir(), ".local", "share");
+  return JSON.stringify([resolve(data, "opencode", file || "opencode.db"), null]);
 }
 type Child = ReturnType<typeof spawnService>;
 function spawnService(c: ServiceConfig, password: string) {

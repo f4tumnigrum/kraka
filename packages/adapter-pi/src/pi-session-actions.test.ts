@@ -815,7 +815,7 @@ test("File changes, usage, cost and the input receipt come from Pi's own records
       if (event.done) throw Error("Pi stream ended before the round");
       const payload = event.value.payload;
       seen.push(payload);
-      if (payload.kind === "sessionObservation" && payload.sourceId === "call-write")
+      if (payload.kind === "toolActivity" && payload.callId === "call-write")
         f.release("beforeWrite");
       if (payload.kind === "roundEnded") break;
     }
@@ -826,9 +826,46 @@ test("File changes, usage, cost and the input receipt come from Pi's own records
         receipt: { kind: "input", sessionId: h.session.nativeSessionId, itemId: started.entry },
       },
     ]);
-    expect(of("fileChanged")).toMatchObject([
-      { path: "kept.txt", change: "modified", patch: "-old\n+new", itemId: "call-edit" },
-      { path: "made.txt", change: "created", patch: null },
+    expect(of("fileChanged")).toEqual([]);
+    expect(
+      of("toolActivity")
+        .filter((p) => p.phase === "ended")
+        .map(({ callId, tool, output, changes, facts }) => ({
+          callId: String(callId),
+          tool,
+          output,
+          changes,
+          facts,
+        })),
+    ).toEqual([
+      {
+        callId: "call-edit",
+        tool: { name: "edit", hint: "edit" },
+        output: { text: "Successfully replaced 1 block(s) in kept.txt.", status: "completed" },
+        changes: [
+          {
+            path: "kept.txt",
+            change: "modified",
+            destination: null,
+            patch: "--- kept.txt\n+++ kept.txt\n@@ -1 +1 @@\n-old\n+new\n",
+          },
+        ],
+        facts: { durationMs: 5 },
+      },
+      {
+        callId: "call-write",
+        tool: { name: "write", hint: "edit" },
+        output: { text: "Successfully wrote to made.txt", status: "completed" },
+        changes: [{ path: "made.txt", change: "created", destination: null, patch: null }],
+        facts: { durationMs: 5 },
+      },
+      {
+        callId: "call-bash",
+        tool: { name: "bash", hint: "command" },
+        output: { text: "done\n\n\nCommand exited with code 2", status: "failed", exitCode: 2 },
+        changes: undefined,
+        facts: { durationMs: 5 },
+      },
     ]);
     expect(existsSync(join(f.cwd, "made.txt"))).toBe(true);
     expect(of("usageUpdated")).toMatchObject([
@@ -842,7 +879,7 @@ test("File changes, usage, cost and the input receipt come from Pi's own records
       },
     ]);
     expect(of("contextUpdated").map(({ attemptId: _, ...rest }) => rest)).toEqual([
-      { kind: "contextUpdated", usedTokens: 23 },
+      { kind: "contextUpdated", usedTokens: 23, windowTokens: 64000 },
     ]);
     expect(seen.map((p) => p.kind).indexOf("deliveryReceived")).toBeLessThan(seen.length - 1);
     const service = (capability: "reportTokenUsage" | "reportCost", scope: "round" | "session") =>

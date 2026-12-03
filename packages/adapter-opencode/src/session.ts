@@ -53,7 +53,7 @@ import type {
 import { deadline, type ServiceOwner } from "./service";
 import {
   page,
-  historyRow,
+  linkRows,
   readSse,
   sessionEvent,
   nativeReceipt,
@@ -61,11 +61,14 @@ import {
   sessionInfo,
   compactionReceipt,
   pendingPermission,
-  pendingForm,
+  nativeForm,
+  modelRef,
   diffList,
+  type PendingForm,
 } from "./wire";
 import { contentKey, recoverHistory, recoveryBufferLimit } from "./recovery";
 import { openToolBridge, type ToolBridge } from "./tools-bridge";
+import { openCodeEventStatus } from "./native";
 type Lease = Awaited<ReturnType<ServiceOwner["borrow"]>>;
 type Event = AdapterEventEnvelope<"opencode">;
 type Send = Extract<AdapterCommand, { kind: "deliverInput" | "steer" }>;
@@ -73,7 +76,7 @@ type Write = { prompt: FrozenPrompt; committed: boolean; buffered: Event[]; comm
 type Result = AdapterCallResult<InvocationResult>;
 type Request =
   | { kind: "permission"; attemptId: AttemptId; native: v.InferOutput<typeof pendingPermission> }
-  | { kind: "form"; attemptId: AttemptId; native: v.InferOutput<typeof pendingForm> };
+  | { kind: "form"; attemptId: AttemptId; native: PendingForm };
 const uncertain = {
   kind: "rejected",
   reason: "unsafeToRetry",
@@ -88,6 +91,12 @@ export type SessionFacts = {
   local: boolean;
   title: string;
   permission: SessionSetup["permission"];
+  linking?: "order" | "fields" | undefined;
+};
+type Live = {
+  started: OpenCodeEvent | null;
+  root: NativeRootTurnId | null;
+  user: NativeItemId | null;
 };
 
 export class OpenCodeSessionHandle {
@@ -111,7 +120,10 @@ export class OpenCodeSessionHandle {
   private readonly assistants = new Map<string, NativeItemId>();
   private readonly requests = new Map<string, Request>();
   private readonly waiting = new Map<string, OpenCodeEvent>();
+  private readonly tools = new Map<string, { name?: string; input?: AdapterJsonValue }>();
+  private live: Live | null = null;
   private readonly diffed = new Set<string>();
+  private readonly answered = new Set<string>();
   private recovery: { buffer: OpenCodeEvent[]; overflowed: boolean } | null = null;
   private recovering: Promise<void> = Promise.resolve();
   private generation = 0;
@@ -154,6 +166,10 @@ export class OpenCodeSessionHandle {
       value = text ? JSON.parse(text) : null;
     } catch {}
     return { status: response.status, value };
+  }
+  private async settle(method: string, path: string, body?: unknown) {
+    const { status } = await this.http(method, path, body);
+    if (status !== 200 && status !== 204) throw Error("Unexpected OpenCode HTTP status " + status);
   }
   async request(path: string, body?: unknown, method = body === undefined ? "GET" : "POST") {
     const { status, value } = await this.http(method, path, body);
@@ -375,14 +391,14 @@ export class OpenCodeSessionHandle {
         await this.request(this.path("/form")),
       );
       for (const raw of forms.data) {
-        const f = v.safeParse(pendingForm, raw);
-        if (!f.success) continue;
-        live.add(f.output.id);
-        if (!this.requests.has(f.output.id) && !this.waiting.has(f.output.id))
+        const f = nativeForm(raw);
+        if (!f) continue;
+        live.add(f.id);
+        if (!this.requests.has(f.id) && !this.waiting.has(f.id))
           await this.onEvent({
-            id: "pending:" + f.output.id,
+            id: "pending:" + f.id,
             type: "form.created",
-            data: { ...f.output, id: v.parse(NativeItemIdSchema, f.output.id) },
+            data: { ...f, id: v.parse(NativeItemIdSchema, f.id) },
           });
       }
     } catch {
@@ -421,10 +437,10 @@ export class OpenCodeSessionHandle {
     return rows;
   }
   private decoded(rows: readonly unknown[]) {
-    return rows.flatMap((raw) => {
-      const row = historyRow(raw);
-      return row ? [row] : [];
-    });
+    return linkRows(rows);
+  }
+  private get ordered() {
+    return this.facts.linking === "order";
   }
   private learn(rows: readonly OpenCodeHistoryRow[]) {
     for (const row of rows) {
@@ -466,6 +482,13 @@ export class OpenCodeSessionHandle {
         relationship: { kind: "item", nativeItemId: assistant },
         userItemId: known,
       });
+    const live = this.live;
+    if (!links.length && live?.root && live.user && e.type.startsWith("session.execution."))
+      links.push({
+        source,
+        relationship: { kind: "root", nativeRootTurnId: live.root },
+        userItemId: live.user,
+      });
     return links;
   }
   private deliver(event: Event) {
@@ -484,6 +507,7 @@ export class OpenCodeSessionHandle {
     else this.emit(event);
   }
   private needsHistory(e: OpenCodeEvent) {
+    if (this.ordered) return false;
     if (e.type.startsWith("session.inbox.")) return this.observations.size > 0;
     const assistant = eventAssistant(e);
     if (assistant && this.assistants.has(assistant))
@@ -500,11 +524,74 @@ export class OpenCodeSessionHandle {
     }
     this.learn(rows);
     this.promote(rows);
-    if (this.compactionEvent(e, observedAt)) {
+    if (await this.compactionEvent(e, observedAt)) {
       this.applied.add(e.id);
       return;
     }
+    if (this.ordered && (await this.follow(e, rows))) return;
+    const closed =
+      e.type === "permission.replied"
+        ? e.data.requestID
+        : e.type === "form.replied" || e.type === "form.cancelled"
+          ? e.data.id
+          : undefined;
+    if (
+      this.ordered &&
+      (openCodeEventStatus(e.type)?.status === "ignored" ||
+        (closed !== undefined && this.answered.delete(closed)))
+    ) {
+      this.applied.add(e.id);
+      return;
+    }
+    await this.translateEvent(e, rows, observedAt);
+    if (this.ordered && /^session\.execution\.(succeeded|failed|interrupted)$/.test(e.type))
+      this.live = null;
+  }
+  private async follow(e: OpenCodeEvent, rows: readonly OpenCodeHistoryRow[]) {
+    const live = this.live;
+    if (e.type === "session.execution.started") {
+      this.live = { started: e, root: null, user: null };
+      this.applied.add(e.id);
+      return true;
+    }
+    if (e.type === "session.inbox.delivered" && live && !live.root && e.data.inboxID) {
+      const prompt = this.prompts.get(e.data.inboxID);
+      if (prompt) {
+        live.root = v.parse(NativeRootTurnIdSchema, prompt.itemId);
+        live.user = prompt.itemId;
+        const started = live.started;
+        live.started = null;
+        if (started) await this.translateEvent(started, rows, Date.now());
+      }
+      return false;
+    }
+    if (live?.started && /^session\.execution\.(succeeded|failed|interrupted)$/.test(e.type)) {
+      const started = live.started;
+      live.started = null;
+      await this.translateEvent(started, rows, Date.now());
+    }
     const assistant = eventAssistant(e);
+    if (live?.user && assistant && !this.assistants.has(assistant))
+      this.assistants.set(assistant, live.user);
+    return false;
+  }
+  private noteTool(e: OpenCodeEvent) {
+    const id = e.data.id;
+    if (!id || !e.type.startsWith("session.tool.")) return undefined;
+    const prior = this.tools.get(id) ?? {};
+    if (e.type === "session.tool.input.started" && e.data.name)
+      this.tools.set(id, { ...prior, name: e.data.name });
+    if (e.type === "session.tool.called" && e.data.input !== undefined)
+      this.tools.set(id, { ...prior, input: e.data.input });
+    return this.tools.get(id);
+  }
+  private async translateEvent(
+    e: OpenCodeEvent,
+    rows: readonly OpenCodeHistoryRow[],
+    observedAt: number,
+  ) {
+    const assistant = eventAssistant(e);
+    const tool = this.noteTool(e);
     const frame: OpenCodeNativeFrame = {
       binding: this.binding,
       lease: this.identity,
@@ -513,6 +600,8 @@ export class OpenCodeSessionHandle {
       historyLinks: this.links(rows, e),
       ...(this.root && { root: this.root }),
       requests: new Map([...this.requests].map(([id, r]) => [id, r.attemptId])),
+      ...(tool?.name !== undefined && { toolName: tool.name }),
+      ...(tool?.input !== undefined && { toolInput: tool.input }),
       ...(assistant &&
         e.data.ordinal !== undefined && {
           contentItemId: v.parse(
@@ -560,7 +649,7 @@ export class OpenCodeSessionHandle {
       if (p.kind === "requestOpened") this.track(e, p.attemptId);
       if (p.kind === "requestClosed") this.requests.delete(p.requestId);
       this.deliver(item);
-      if (p.kind === "usageUpdated" && e.data.files?.length && assistant)
+      if (!this.ordered && p.kind === "usageUpdated" && e.data.files?.length && assistant)
         await this.fileChanges(assistant, p.attemptId);
     }
   }
@@ -602,10 +691,17 @@ export class OpenCodeSessionHandle {
       const native = v.safeParse(pendingPermission, e.data);
       if (native.success)
         this.requests.set(id, { kind: "permission", attemptId, native: native.output });
-    } else {
-      const native = v.safeParse(pendingForm, e.data);
-      if (native.success) this.requests.set(id, { kind: "form", attemptId, native: native.output });
-    }
+    } else if (e.data.questions)
+      this.requests.set(id, {
+        kind: "form",
+        attemptId,
+        native: {
+          id,
+          sessionID: v.parse(NativeSessionIdSchema, e.data.sessionID),
+          questions: [...e.data.questions],
+          ...(e.data.source && { source: e.data.source }),
+        },
+      });
   }
   private open(e: OpenCodeEvent, attemptId: AttemptId, eventId: string) {
     const id = e.data.id;
@@ -632,18 +728,54 @@ export class OpenCodeSessionHandle {
       }),
     );
   }
-  private compactionEvent(e: OpenCodeEvent, observedAt: number) {
+  private async compactionEvent(e: OpenCodeEvent, observedAt: number) {
     const pending = this.compaction;
     if (!pending || !e.type.startsWith("session.compaction.")) return false;
     if (e.type === "session.compaction.started" && e.data.inputID === pending.inputId) {
       pending.started = true;
       return true;
     }
+    if (e.type === "session.compaction.failed" && e.data.inputID === pending.inputId) {
+      this.compaction = null;
+      const result = observeCompaction(pending, {
+        kind: "failed",
+        at: e.created ?? observedAt,
+        reason: e.data.error?.message ?? e.data.error?.type ?? "operationRejected",
+      });
+      if (result) this.operation(result, e.id);
+      return true;
+    }
     if (e.type === "session.compaction.ended" && this.compaction === pending) {
-      const result = observeCompaction(pending, { kind: "sessionEnd", at: observedAt });
+      const summary =
+        this.ordered && pending.started ? await this.compactionSummary(pending) : null;
+      const result = observeCompaction(
+        pending,
+        summary !== null
+          ? { kind: "ended", at: e.created ?? observedAt, summary }
+          : { kind: "sessionEnd", at: observedAt },
+      );
+      if (result?.state.kind === "completed") this.compaction = null;
       if (result) this.operation(result, e.id);
     }
     return false;
+  }
+  private async compactionSummary(pending: PendingCompaction) {
+    try {
+      const { data } = v.parse(
+        v.object({
+          data: v.looseObject({
+            id: v.literal(pending.inputId),
+            type: v.literal("compaction"),
+            status: v.literal("completed"),
+            summary: v.string(),
+          }),
+        }),
+        await this.request(this.path("/message/" + encodeURIComponent(pending.inputId))),
+      );
+      return data.summary;
+    } catch {
+      return null;
+    }
   }
   private async fileChanges(assistant: NativeItemId, attemptId: AttemptId) {
     if (this.diffed.has(assistant)) return;
@@ -808,7 +940,9 @@ export class OpenCodeSessionHandle {
         data: {
           sessionID: this.binding.nativeSessionId,
           reason: end.reason,
-          ...(end.outcome === "failed" && { error: { type: end.reason ?? "unknown" } }),
+          ...(end.outcome === "failed" && {
+            error: end.error ?? { type: end.reason ?? "unknown" },
+          }),
         },
       });
       this.root = target;
@@ -975,11 +1109,16 @@ export class OpenCodeSessionHandle {
       if (
         !questions.every((q) => {
           const a = answers.get(q.key);
-          return a !== undefined && (!q.options?.length || q.options.includes(a));
+          return (
+            a !== undefined &&
+            (q.custom || !q.options?.length || q.options.some((option) => option.value === a))
+          );
         })
       )
         return denied("unsupported");
-      body = { answers: Object.fromEntries(answers) };
+      body = this.ordered
+        ? { answer: Object.fromEntries(answers) }
+        : { answers: Object.fromEntries(answers) };
     }
     let status: number;
     try {
@@ -997,6 +1136,7 @@ export class OpenCodeSessionHandle {
     }
     if (status !== 204) return denied("operationRejected", "OpenCode refused the answer");
     this.requests.delete(c.requestId);
+    this.answered.add(c.requestId);
     this.emit(
       this.envelope(JSON.stringify([this.identity, "answer", c.deliveryId]), {
         kind: "deliveryReceived",
@@ -1047,6 +1187,23 @@ export class OpenCodeSessionHandle {
       this.model ??= { id: "default", variant };
       return this.model;
     }
+    if (this.ordered) {
+      const slash = model.id.indexOf("/");
+      if (slash <= 0) throw Error("OpenCode model IDs name their provider");
+      const ref = {
+        id: model.id.slice(slash + 1),
+        providerID: model.id.slice(0, slash),
+        ...(variant !== null && { variant }),
+      };
+      const { status } = await this.http("POST", this.path("/model"), { model: ref });
+      if (status !== 200 && status !== 204) throw Error("OpenCode refused the model");
+      const { data } = v.parse(sessionInfo, await this.request(this.path("")));
+      const applied = data.model ? modelRef(data.model) : null;
+      if (applied?.id !== model.id || applied.variant !== variant)
+        throw Error("OpenCode confirmed a different model");
+      this.model = applied;
+      return applied;
+    }
     const reply = v.parse(
       v.object({
         data: v.object({ model: v.object({ id: v.string(), variant: v.nullable(v.string()) }) }),
@@ -1070,6 +1227,13 @@ export class OpenCodeSessionHandle {
     }
   }
   async quiet() {
+    if (this.ordered) {
+      const { data } = v.parse(
+        v.object({ data: v.record(v.string(), v.unknown()) }),
+        await this.request("/api/session/active"),
+      );
+      return !(this.binding.nativeSessionId in data);
+    }
     const reply = v.parse(
       v.object({ data: v.object({ active: v.boolean() }) }),
       await this.request(this.path("/active")),
@@ -1085,7 +1249,9 @@ export class OpenCodeSessionHandle {
         const execution = this.executions(rows).get(target);
         if (!execution) return denied("notFound", "Round is not in OpenCode history");
         const at = rows.findIndex((row) => row.id === execution.parent);
-        before = rows.slice(at + 1).find((row) => row.type === "user")?.id;
+        before = rows
+          .slice(at + 1)
+          .find((row) => row.type === "user" && (!this.ordered || row.executionID === row.id))?.id;
       }
       const { data } = v.parse(
         sessionInfo,
@@ -1125,16 +1291,21 @@ export class OpenCodeSessionHandle {
         boundary = first === undefined ? undefined : before.executions.get(first)?.parent;
       if (!tail(seen, c.roots) || !boundary || !mayWrite() || !(await this.quiet()))
         return outcome("failed");
-      const stage = v.parse(
-        sessionInfo,
-        await this.request(this.path("/revert"), { messageID: boundary, files: false }),
-      );
+      const revertedTo = this.ordered
+        ? v.parse(
+            v.object({ data: v.object({ messageID: v.string() }) }),
+            await this.request(this.path("/revert/stage"), { messageID: boundary, files: false }),
+          ).data.messageID
+        : v.parse(
+            sessionInfo,
+            await this.request(this.path("/revert"), { messageID: boundary, files: false }),
+          ).data.revert?.messageID;
       staged = true;
-      if (stage.data.revert?.messageID !== boundary || !mayWrite()) {
-        await this.request(this.path("/revert"), undefined, "DELETE");
+      if (revertedTo !== boundary || !mayWrite()) {
+        await this.settle("DELETE", this.path("/revert"));
         return outcome("failed");
       }
-      await this.request(this.path("/revert/commit"), {});
+      await this.settle("POST", this.path("/revert/commit"), {});
       const after = await roots();
       return outcome(
         c.roots.slice(c.keep).some((root) => after.executions.has(root)) ? "unknown" : "succeeded",
@@ -1159,7 +1330,6 @@ export class OpenCodeSessionHandle {
     const inputId = "msg_" + hex(deliveryId);
     const pending: PendingCompaction = { inputId, deliveryId, threadId, started: false };
     const accepted = () => {
-      this.compaction = pending;
       return {
         kind: "ok",
         value: {
@@ -1181,6 +1351,7 @@ export class OpenCodeSessionHandle {
         receipt.output.data.sessionID === this.binding.nativeSessionId
       );
     };
+    this.compaction = pending;
     try {
       const reply = v.parse(
         v.object({ data: v.unknown() }),
@@ -1195,7 +1366,6 @@ export class OpenCodeSessionHandle {
       );
       if (inbox.data.some(matches)) return accepted();
     } catch {}
-    this.compaction = pending;
     return denied("unsafeToRetry", "OpenCode compaction receipt could not be confirmed");
   }
   async clear(
@@ -1264,6 +1434,41 @@ export class OpenCodeSessionHandle {
     const missing = (registered: false | null) =>
       ok({ kind: "service", result: { registered, connection: null, tools: [] } });
     try {
+      if (this.ordered) {
+        const where = "?location[directory]=" + encodeURIComponent(this.binding.directory);
+        const config = { type: "remote", url: bridge.url, headers: bridge.headers, oauth: false };
+        const put = await this.http(
+          "PUT",
+          "/api/experimental/mcp/" + encodeURIComponent(bridge.name) + where,
+          { config },
+        );
+        const listed = v.safeParse(
+          v.object({
+            data: v.array(
+              v.looseObject({ name: v.string(), status: v.looseObject({ status: v.string() }) }),
+            ),
+          }),
+          put.status === 204 || put.status === 200
+            ? (await this.http("GET", "/api/mcp" + where)).value
+            : null,
+        );
+        const server = listed.success
+          ? listed.output.data.find((entry) => entry.name === bridge.name)
+          : undefined;
+        if (!server) {
+          bridge.close();
+          this.bridge = null;
+          return missing(false);
+        }
+        return ok({
+          kind: "service",
+          result: {
+            registered: true,
+            connection: server.status.status,
+            tools: tools.map((t) => t.name),
+          },
+        });
+      }
       const { status, value } = await this.http("POST", "/api/experimental/mcp", {
         name: bridge.name,
         config: { type: "remote", url: bridge.url, headers: bridge.headers },
