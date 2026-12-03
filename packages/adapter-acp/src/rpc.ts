@@ -4,33 +4,38 @@ import { AcpProtocolError } from "./transport";
 const idSchema = v.union([v.pipe(v.number(), v.safeInteger()), v.string()]);
 export type RpcId = v.InferOutput<typeof idSchema>;
 const base = { jsonrpc: v.literal("2.0") };
+const failure = v.object({
+  code: v.pipe(v.number(), v.integer()),
+  message: v.fallback(v.string(), ""),
+  data: v.optional(v.unknown()),
+});
 const rpc = v.union([
-  v.strictObject({
+  v.object({
     ...base,
     method: v.pipe(v.string(), v.nonEmpty()),
     params: v.optional(v.unknown()),
     id: v.optional(idSchema),
   }),
-  v.strictObject({ ...base, id: idSchema, result: v.nonOptional(v.unknown()) }),
-  v.strictObject({
-    ...base,
-    id: idSchema,
-    error: v.object({
-      code: v.pipe(v.number(), v.integer()),
-      message: v.string(),
-      data: v.optional(v.unknown()),
-    }),
-  }),
+  v.object({ ...base, id: idSchema, result: v.nonOptional(v.unknown()) }),
+  v.object({ ...base, id: idSchema, error: failure }),
+  v.object({ ...base, id: v.null(), error: failure }),
 ]);
 export type Reply =
   | { id: RpcId; result: unknown; cursor: string }
-  | { id: RpcId; code: number; cursor: string };
+  | { id: RpcId; code: number; message: string; detail: string | null; cursor: string };
+const detailLimit = 2048;
+function detail(message: string, data: unknown) {
+  const extra = data === undefined ? "" : typeof data === "string" ? data : JSON.stringify(data);
+  const joined = [message, extra ?? ""].filter(Boolean).join(" ");
+  return joined ? joined.slice(0, detailLimit) : null;
+}
 export type Call = { id: RpcId; method: string; params: unknown; cursor: string };
 type Pending = {
   method: string;
   finish: (r: Reply) => void;
   fail: (error: Error) => void;
   timer: ReturnType<typeof setTimeout> | undefined;
+  timeout: number;
 };
 export class AcpDuplex {
   private next = 1;
@@ -69,6 +74,7 @@ export class AcpDuplex {
         throw new AcpProtocolError("Invalid ACP RPC envelope");
       const f = decoded.output,
         cursor = entry.cursor;
+      if (!("method" in f) && f.id === null) continue;
       if ("method" in f) {
         if (f.id === undefined) this.onNotice(f.method, f.params, cursor);
         else {
@@ -78,26 +84,33 @@ export class AcpDuplex {
             await this.reply(f.id, { error: { code: -32601, message: "Method not supported" } });
         }
       } else {
-        const p = this.pending.get(f.id);
+        const fid = f.id as RpcId;
+        const p = this.pending.get(fid);
         const key = Bun.CryptoHasher.hash(
           "sha256",
           JSON.stringify("error" in f ? f.error : f.result),
           "hex",
         );
         if (!p) {
-          const first = this.settled.get(f.id);
+          const first = this.settled.get(fid);
           if (first !== undefined && first !== key)
             throw new AcpProtocolError("Conflicting terminal ACP replies");
           continue;
         }
         const result: Reply =
           "error" in f
-            ? { id: f.id, code: f.error.code, cursor }
-            : { id: f.id, result: f.result, cursor };
+            ? {
+                id: fid,
+                code: f.error.code,
+                message: f.error.message,
+                detail: detail(f.error.message, f.error.data),
+                cursor,
+              }
+            : { id: fid, result: f.result, cursor };
         p.finish(result);
-        this.settled.set(f.id, key);
+        this.settled.set(fid, key);
         clearTimeout(p.timer);
-        this.pending.delete(f.id);
+        this.pending.delete(fid);
       }
     }
   }
@@ -114,6 +127,7 @@ export class AcpDuplex {
       onReply?: (r: Reply) => void;
       prepare?: (id: RpcId) => void;
       deadline?: false;
+      timeout?: number;
     } = {},
   ) {
     const id = options.id ?? this.next++;
@@ -128,6 +142,7 @@ export class AcpDuplex {
       },
       fail: done.reject,
       timer: undefined,
+      timeout: options.timeout ?? 10000,
     };
     options.prepare?.(id);
     this.pending.set(id, p);
@@ -141,7 +156,7 @@ export class AcpDuplex {
     const p = this.pending.get(id);
     if (!p) return;
     clearTimeout(p.timer);
-    p.timer = setTimeout(() => this.fail(Error("ACP request timed out")), 10000);
+    p.timer = setTimeout(() => this.fail(Error(`ACP request ${p.method} timed out`)), p.timeout);
   }
   async reply(id: RpcId, body: { result: object } | { error: { code: number; message: string } }) {
     if (!this.incoming.delete(id)) throw Error("Expired ACP reverse request");

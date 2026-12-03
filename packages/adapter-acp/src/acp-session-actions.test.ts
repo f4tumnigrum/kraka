@@ -129,8 +129,8 @@ function agent(
     methods: () => sent.flatMap((f) => (f.method ? [f.method] : [])),
   };
 }
-function negotiated(capabilities: Parameters<typeof negotiate>[0]["agentCapabilities"]) {
-  return negotiate({ agentCapabilities: capabilities, authMethods: [] });
+function negotiated(capabilities: object) {
+  return negotiate({ protocolVersion: 1, agentCapabilities: capabilities, authMethods: [] });
 }
 const baseline = negotiated({ loadSession: false });
 const capable = negotiated({
@@ -208,8 +208,13 @@ test("A missing optional boolean is false and an empty object enables its capabi
     manualCompact: null,
   });
   const peer = v.parse(
-    v.object({ agentCapabilities: v.any(), authMethods: v.optional(v.array(v.any()), []) }),
+    v.object({
+      protocolVersion: v.number(),
+      agentCapabilities: v.any(),
+      authMethods: v.optional(v.array(v.any()), []),
+    }),
     {
+      protocolVersion: 1,
       agentCapabilities: {
         loadSession: false,
         sessionCapabilities: { resume: {}, list: {} },

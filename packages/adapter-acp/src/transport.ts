@@ -143,6 +143,8 @@ export function createAcpTransport(): AcpTransport<AcpConnection> {
       let position = 0;
       for await (const frame of decodeAcpLines(p.child.stdout))
         yield { cursor: String(++position), frame };
+      if (!p.closing)
+        await deadline(p.child.exited, 2000, "ACP child kept running").catch(() => {});
       if (!p.closing && (p.child.exitCode !== null || p.child.signalCode !== null))
         throw new AcpExit(
           p.child.exitCode,

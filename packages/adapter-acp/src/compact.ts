@@ -1,3 +1,4 @@
+import type { AdapterFamily } from "@kraka/protocol";
 import type { ActionPermit, AdapterSessionBinding } from "@kraka/environment";
 import type { AcpCommand } from "./native";
 import { manualCompactMethod, type AcpNegotiation } from "./negotiation";
@@ -17,8 +18,11 @@ export type ManualCompactPlan =
   | { kind: "refused"; reason: "unsupported" | "invalidState"; message: string };
 
 export function planManualCompact(input: {
-  binding: AdapterSessionBinding<"acp">;
-  permit: Pick<ActionPermit<"acp", "compactContext">, "instanceId" | "capability" | "support">;
+  binding: AdapterSessionBinding;
+  permit: Pick<
+    ActionPermit<AdapterFamily, "compactContext">,
+    "instanceId" | "capability" | "support"
+  >;
   commands: readonly AcpCommand[];
   extension: AcpNegotiation["manualCompact"];
   instructions: string | null;

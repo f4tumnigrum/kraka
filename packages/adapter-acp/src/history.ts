@@ -8,8 +8,13 @@ import type {
   NativeDiscoveryRequest,
 } from "@kraka/environment";
 import type { AcpConnection, AcpLaunchSpec, AcpTransport } from "./acp";
-import { initialized, validated } from "./native";
-import { acpHistorySupport, clientCapabilities, negotiate } from "./negotiation";
+import { validated } from "./native";
+import {
+  acpHistorySupport,
+  acpProtocolVersion,
+  clientCapabilities,
+  negotiate,
+} from "./negotiation";
 import { AcpDuplex, type Reply } from "./rpc";
 
 const listed = v.object({
@@ -27,7 +32,7 @@ const replayed = v.object({
   update: v.object({
     sessionUpdate: v.string(),
     content: v.optional(v.unknown()),
-    messageId: v.optional(v.string()),
+    messageId: v.optional(v.nullable(v.string())),
   }),
 });
 const textContent = v.object({ type: v.literal("text"), text: v.string() });
@@ -56,12 +61,15 @@ export async function discoverAcpHistory(
   if (opened.kind === "rejected") return opened;
   const rpc = new AcpDuplex(transport, opened.value);
   try {
-    const hello = rpc.request("initialize", { protocolVersion: 1, clientCapabilities });
+    const hello = rpc.request("initialize", {
+      protocolVersion: acpProtocolVersion,
+      clientCapabilities,
+    });
     await hello.written;
-    const peer = validated(initialized, result(await hello.reply));
-    const support = acpHistorySupport(negotiate(peer));
+    const peer = negotiate(result(await hello.reply));
+    const support = acpHistorySupport(peer);
     if (support.kind === "unsupported") return rejected("unsupported", support.reason);
-    const account = acpAccount(launch, peer.agentInfo?.name ?? null);
+    const account = acpAccount(launch, peer.agent?.name ?? null);
     const summary = (raw: unknown): NativeDiscoveredSession | null => {
       const parsed = v.safeParse(info, raw);
       if (!parsed.success) return null;

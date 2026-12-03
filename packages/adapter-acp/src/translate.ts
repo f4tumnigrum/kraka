@@ -1,4 +1,4 @@
-import type { AdapterEventPayload, RoundEnd } from "@kraka/environment";
+import type { AdapterEventPayload, AdapterJsonValue, RoundEnd } from "@kraka/environment";
 import type {
   NativeSessionId,
   NativeRootTurnId,
@@ -7,7 +7,14 @@ import type {
   AttemptId,
   ContextOperationObservation,
   ThreadId,
+  ToolActivityFileChange,
+  ToolKind,
 } from "@kraka/protocol";
+import type { AcpBlock, AcpPromptUsage, AcpToolContent, AcpUpdate } from "./native";
+
+type ToolActivity = Extract<AdapterEventPayload, { kind: "toolActivity" }>;
+type AdapterToolName = NonNullable<ToolActivity["tool"]>;
+type AdapterToolFacts = NonNullable<ToolActivity["facts"]>;
 
 export type AcpTurnState = {
   sessionId: NativeSessionId;
@@ -19,8 +26,21 @@ export type AcpTurnState = {
   ended: boolean;
 };
 export type PromptEnd =
-  | { stopReason: string; observedAt: number }
-  | { code: number; observedAt: number; safeMessage: string };
+  | { stopReason: string; observedAt: number; usage?: AcpPromptUsage | null; sourceId?: string }
+  | { code: number; observedAt: number; safeMessage: string; detail?: string | null };
+const usageWords =
+  /\b(quota|rate[ _-]?limit(ed)?|usage[ _-]?limit|resource[ _-]?exhausted|too many requests|429)\b/i;
+export function acpFailure(code: number, safeMessage: string, detail: string | null) {
+  if (code === -32000) return { kind: "authentication", message: safeMessage } as const;
+  if (detail !== null && usageWords.test(detail))
+    return { kind: "usageLimit", resetAt: null } as const;
+  return { kind: "operationRejected", message: safeMessage } as const;
+}
+const stopMessages: Readonly<Record<string, string>> = {
+  max_tokens: "The agent reached its maximum number of tokens for this turn.",
+  max_turn_requests: "The agent reached its maximum number of requests for this turn.",
+  refusal: "The agent refused to continue this turn.",
+};
 export function translateAcpFrame(
   frame: PromptEnd,
   state: AcpTurnState,
@@ -28,6 +48,7 @@ export function translateAcpFrame(
   if (state.ended) return { state, events: [] };
   const { sessionId, itemId, attemptId, deliveryId } = state;
   let outcome: RoundEnd;
+  const usage: AdapterEventPayload[] = [];
   if ("code" in frame) {
     outcome =
       frame.code === -32800 && state.cancelled
@@ -35,26 +56,43 @@ export function translateAcpFrame(
         : {
             reason: "failed",
             nativeReason: String(frame.code),
-            failure: {
-              kind: frame.code === -32000 ? "authentication" : "operationRejected",
-              message: frame.safeMessage,
-            },
+            failure: acpFailure(frame.code, frame.safeMessage, frame.detail ?? null),
           };
   } else {
     const reason = frame.stopReason;
     if (reason === "end_turn" || reason === "cancelled")
       outcome = { reason: reason === "end_turn" ? "completed" : "stopped", nativeReason: reason };
-    else if (["max_tokens", "max_turn_requests", "refusal"].includes(reason))
+    else if (stopMessages[reason])
       outcome = {
         reason: "failed",
         nativeReason: reason,
-        failure: { kind: "operationRejected", message: reason },
+        failure: { kind: "operationRejected", message: stopMessages[reason] ?? reason },
       };
     else outcome = { reason: "unknown", nativeReason: reason };
+    const u = frame.usage;
+    if (u && frame.sourceId)
+      usage.push({
+        kind: "usageUpdated",
+        sourceId: frame.sourceId,
+        attemptId,
+        scope: "round",
+        counters: {
+          uncachedInput: u.cachedRead === null && u.cachedWrite === null ? u.input : null,
+          cacheRead: u.cachedRead,
+          cacheWrite: u.cachedWrite,
+          output: u.output,
+          reasoning: u.thought,
+          total: u.total,
+        },
+        cost: null,
+        currency: null,
+        priceSource: "unknown",
+      });
   }
   return {
     state: { ...state, ended: true },
     events: [
+      ...usage,
       {
         kind: "deliveryReceived",
         attemptId,
@@ -75,6 +113,364 @@ export function translateAcpFrame(
       },
     ],
   };
+}
+
+type PlanItem = { id: string; text: string; state: "pending" | "active" | "complete" };
+type ToolMemory = {
+  name: AdapterToolName | null;
+  sent: string;
+  diffs: readonly Extract<AcpToolContent, { type: "diff" }>[];
+};
+export type AcpLiveState = {
+  attemptId: AttemptId;
+  root: NativeRootTurnId | null;
+  key: string;
+  tools: ReadonlyMap<string, ToolMemory>;
+  plans: readonly { planId: string; items: readonly PlanItem[] }[];
+};
+export function emptyLive(attemptId: AttemptId, key: string): AcpLiveState {
+  return { attemptId, root: null, key, tools: new Map(), plans: [] };
+}
+const toolKinds: Readonly<Record<string, ToolKind>> = {
+  read: "read",
+  edit: "edit",
+  delete: "edit",
+  move: "edit",
+  search: "search",
+  execute: "command",
+  fetch: "fetch",
+  think: "other",
+  switch_mode: "plan",
+  other: "other",
+};
+export function acpToolName(
+  title: string | null,
+  name: string | null,
+  kind: string | null,
+): AdapterToolName | null {
+  const label = title || name || kind;
+  if (!label) return null;
+  if (kind === null) return { name: label };
+  return { name: label, hint: toolKinds[kind] ?? "other" };
+}
+const planStates: Readonly<Record<string, PlanItem["state"]>> = {
+  pending: "pending",
+  in_progress: "active",
+  completed: "complete",
+};
+function lines(text: string) {
+  const parts = text.split("\n");
+  if (parts.at(-1) === "") parts.pop();
+  return parts;
+}
+const diffLimit = 4_000_000;
+export function unifiedPatch(path: string, oldText: string | null, newText: string): string {
+  const a = oldText === null ? [] : lines(oldText);
+  const b = lines(newText);
+  const header = [`--- ${oldText === null ? "/dev/null" : `a/${path}`}`, `+++ b/${path}`];
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  let endA = a.length;
+  let endB = b.length;
+  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) {
+    endA--;
+    endB--;
+  }
+  const midA = a.slice(start, endA);
+  const midB = b.slice(start, endB);
+  const body: string[] = [];
+  if (midA.length * midB.length > diffLimit) {
+    for (const line of midA) body.push(`-${line}`);
+    for (const line of midB) body.push(`+${line}`);
+  } else {
+    const table: number[][] = Array.from({ length: midA.length + 1 }, () =>
+      new Array<number>(midB.length + 1).fill(0),
+    );
+    for (let i = midA.length - 1; i >= 0; i--)
+      for (let j = midB.length - 1; j >= 0; j--)
+        (table[i] as number[])[j] =
+          midA[i] === midB[j]
+            ? ((table[i + 1] as number[])[j + 1] ?? 0) + 1
+            : Math.max((table[i + 1] as number[])[j] ?? 0, (table[i] as number[])[j + 1] ?? 0);
+    let i = 0;
+    let j = 0;
+    while (i < midA.length || j < midB.length) {
+      if (i < midA.length && j < midB.length && midA[i] === midB[j]) {
+        body.push(` ${midA[i]}`);
+        i++;
+        j++;
+      } else if (
+        i < midA.length &&
+        (j >= midB.length ||
+          ((table[i + 1] as number[])[j] ?? 0) >= ((table[i] as number[])[j + 1] ?? 0))
+      ) {
+        body.push(`-${midA[i]}`);
+        i++;
+      } else {
+        body.push(`+${midB[j]}`);
+        j++;
+      }
+    }
+  }
+  const context = 3;
+  const before = a.slice(Math.max(0, start - context), start);
+  const afterA = a.slice(endA, endA + context);
+  const hunk = [...before.map((l) => ` ${l}`), ...body, ...afterA.map((l) => ` ${l}`)];
+  const oldCount = before.length + midA.length + afterA.length;
+  const newCount = before.length + midB.length + afterA.length;
+  const oldStart = oldCount ? start - before.length + 1 : 0;
+  const newStart = newCount ? start - before.length + 1 : 0;
+  return [...header, `@@ -${oldStart},${oldCount} +${newStart},${newCount} @@`, ...hunk, ""].join(
+    "\n",
+  );
+}
+function toolText(content: readonly AcpToolContent[] | null) {
+  if (content === null) return null;
+  const parts = content.flatMap((c) => {
+    if (c.type !== "content") return [];
+    const t = blockOf(c.block);
+    return t === null ? [] : [t];
+  });
+  return parts.length ? parts.join("") : null;
+}
+function blockOf(b: AcpBlock): string | null {
+  if (b.type === "text") return b.text;
+  if (b.type === "resource_link") return `[${b.name}](${b.uri})`;
+  if (b.type === "resource") return b.text;
+  return null;
+}
+function numberField(record: { readonly [key: string]: unknown } | null, ...names: string[]) {
+  for (const name of names) {
+    const value = record?.[name];
+    if (typeof value === "number" && Number.isSafeInteger(value)) return value;
+  }
+  return null;
+}
+function stringField(record: { readonly [key: string]: unknown } | null, name: string) {
+  const value = record?.[name];
+  return typeof value === "string" ? value : null;
+}
+export function translateAcpUpdate(
+  update: AcpUpdate,
+  state: AcpLiveState,
+  at: { cursor: string; observedAt: number },
+): { state: AcpLiveState; events: AdapterEventPayload[] } {
+  const { attemptId, root } = state;
+  const sourceId = (what: string) => JSON.stringify([state.key, what, at.cursor]);
+  const observe = (
+    category: "turn" | "content" | "toolActivity" | "other",
+    summary: string,
+  ): AdapterEventPayload => ({
+    kind: "sessionObservation",
+    sourceId: sourceId(category),
+    category,
+    observedAt: at.observedAt,
+    redactedSummary: summary,
+  });
+  const none = { state, events: [] };
+  switch (update.kind) {
+    case "message": {
+      if (update.role === "user" || root === null) return none;
+      const text = blockOf(update.block);
+      if (text === null)
+        return {
+          state,
+          events: [
+            observe(
+              "content",
+              update.block.type === "image" || update.block.type === "audio"
+                ? `The agent sent ${update.block.type} content (${update.block.mimeType}) that is not shown as text.`
+                : `The agent sent a ${update.block.type === "other" ? update.block.name : update.block.type} content block that is not shown as text.`,
+            ),
+          ],
+        };
+      const itemId = update.messageId ?? (JSON.stringify([root, update.role]) as NativeItemId);
+      return {
+        state,
+        events: [
+          { kind: "contentDelta", attemptId, itemId, role: update.role, text, finalText: null },
+        ],
+      };
+    }
+    case "tool": {
+      if (root === null) return none;
+      const memory = state.tools.get(update.callId);
+      const name = acpToolName(update.title, update.name, update.toolKind) ?? memory?.name ?? null;
+      const phase: "started" | "progress" | "ended" =
+        update.status === "completed" || update.status === "failed"
+          ? "ended"
+          : !memory || update.status === "pending"
+            ? "started"
+            : "progress";
+      const paths = update.locations?.map((l) => l.path) ?? [];
+      const diffs = [
+        ...(memory?.diffs ?? []).filter(
+          (d) => !update.content?.some((c) => c.type === "diff" && c.path === d.path),
+        ),
+        ...(update.content?.flatMap((c) => (c.type === "diff" ? [c] : [])) ?? []),
+      ];
+      const full = toolText(update.content) ?? update.outputText;
+      const sent = memory?.sent ?? "";
+      let output: AdapterJsonValue = null;
+      let nextSent = sent;
+      if (phase === "ended") {
+        const exitCode = numberField(update.output, "exitCode", "exit_code", "code");
+        output = {
+          text: full ?? (sent.length ? sent : null),
+          status: update.status === "failed" ? "failed" : "completed",
+          ...(exitCode === null ? {} : { exitCode }),
+        };
+        nextSent = "";
+      } else if (phase === "started") {
+        output = full === null ? null : { text: full };
+        nextSent = full ?? sent;
+      } else if (full !== null && full.startsWith(sent) && full.length > sent.length) {
+        output = { text: full.slice(sent.length) };
+        nextSent = full;
+      }
+      const facts: AdapterToolFacts = {};
+      const cwd = stringField(update.input, "cwd");
+      if (cwd) facts.cwd = cwd;
+      const line = update.locations?.[0]?.line;
+      if (typeof line === "number") facts.startLine = line;
+      const stdout = stringField(update.output, "stdout");
+      const stderr = stringField(update.output, "stderr");
+      if (stdout !== null || stderr !== null)
+        facts.streams = { stdout: stdout ?? "", stderr: stderr ?? "" };
+      const changes: ToolActivityFileChange[] =
+        phase === "ended" && update.status === "completed"
+          ? diffs.map((d) => ({
+              path: d.path,
+              change: d.oldText === null ? "created" : "modified",
+              destination: null,
+              patch: unifiedPatch(d.path, d.oldText, d.newText),
+            }))
+          : [];
+      const tools = new Map(state.tools);
+      if (phase === "ended") tools.delete(update.callId);
+      else tools.set(update.callId, { name, sent: nextSent, diffs });
+      const input =
+        update.input ??
+        (update.title
+          ? { command: update.title, ...(paths.length ? { paths } : {}) }
+          : paths.length
+            ? { paths }
+            : null);
+      return {
+        state: { ...state, tools },
+        events: [
+          {
+            kind: "toolActivity",
+            attemptId,
+            callId: update.callId,
+            relationship: { kind: "root", nativeRootTurnId: root },
+            ...(name ? { tool: name } : {}),
+            ...(Object.keys(facts).length ? { facts } : {}),
+            ...(changes.length ? { changes } : {}),
+            phase,
+            input,
+            output,
+          },
+        ],
+      };
+    }
+    case "plan":
+    case "planMarkdown":
+    case "planRemoved": {
+      const planId = update.kind === "plan" ? (update.planId ?? "plan") : update.planId;
+      const rest = state.plans.filter((p) => p.planId !== planId);
+      if (update.kind === "planRemoved" && rest.length === state.plans.length) return none;
+      const items: PlanItem[] =
+        update.kind === "plan"
+          ? update.entries.map((e, index) => ({
+              id: `${planId}:${index}`,
+              text: e.content,
+              state: planStates[e.status] ?? "pending",
+            }))
+          : update.kind === "planMarkdown"
+            ? [{ id: `${planId}:markdown`, text: update.content, state: "pending" }]
+            : [];
+      const plans = update.kind === "planRemoved" ? rest : [...rest, { planId, items }];
+      return {
+        state: { ...state, plans },
+        events: [{ kind: "planChanged", attemptId, items: plans.flatMap((p) => p.items) }],
+      };
+    }
+    case "usage": {
+      const events: AdapterEventPayload[] = [
+        { kind: "contextUpdated", attemptId, usedTokens: update.used, windowTokens: update.size },
+      ];
+      if (update.cost)
+        events.push({
+          kind: "usageUpdated",
+          sourceId: sourceId("cost"),
+          attemptId,
+          scope: "session",
+          counters: {},
+          cost: null,
+          currency: update.cost.currency,
+          priceSource: "reported",
+          sessionCost: { total: update.cost.amount, fresh: false },
+        });
+      return { state, events };
+    }
+    case "notice":
+      return {
+        state,
+        events: [
+          observe(
+            "other",
+            `${update.severity}: ${update.title}${update.description ? `. ${update.description}` : ""}`,
+          ),
+        ],
+      };
+    case "mode":
+      return {
+        state,
+        events: [observe("other", `The agent is now in its "${update.modeId}" mode.`)],
+      };
+    case "sessionInfo":
+      return typeof update.title === "string"
+        ? { state, events: [observe("other", `The agent titled the session "${update.title}".`)] }
+        : none;
+    case "subagent":
+      return {
+        state,
+        events: [
+          observe(
+            "turn",
+            `The agent reported subagent session ${update.childSessionId}${update.state ? ` (${update.state})` : ""}. Subagents are not negotiated, so its work is not shown.`,
+          ),
+        ],
+      };
+    case "sessionMessage":
+      return {
+        state,
+        events: [observe("content", "The agent reported a message between its sessions.")],
+      };
+    case "unknown":
+      return {
+        state,
+        events: [
+          observe(
+            "other",
+            `The agent sent a session update of kind "${update.sessionUpdate}" that this client does not recognise; the turn continues.`,
+          ),
+        ],
+      };
+    case "malformed":
+      return {
+        state,
+        events: [
+          observe(
+            "other",
+            `The agent sent a "${update.sessionUpdate}" update this client could not read; it was skipped and the turn continues.`,
+          ),
+        ],
+      };
+    default:
+      return none;
+  }
 }
 
 type CompactObservation = Extract<ContextOperationObservation, { action: "compact" }>;
