@@ -11,7 +11,7 @@ import {
   type NativeRequestId,
   type NativeRootTurnId,
 } from "@kraka/protocol";
-import type { AdapterCommand, AdapterEventPayload, FamilyProbe } from "@kraka/environment";
+import type { AdapterCommand, FamilyProbe } from "@kraka/environment";
 import {
   fresh,
   nativeItem,
@@ -96,10 +96,6 @@ async function assistant(s: Session, id: string, parent: string) {
     },
   });
 }
-const of =
-  <K extends AdapterEventPayload["kind"]>(kind: K) =>
-  (p: AdapterEventPayload): p is Extract<AdapterEventPayload, { kind: K }> =>
-    p.kind === kind;
 const unsupported = (probe: FamilyProbe) =>
   Object.fromEntries(
     Object.entries(probe.declaration.matrix).flatMap(([id, support]) =>

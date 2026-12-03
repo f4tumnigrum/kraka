@@ -13,7 +13,6 @@ import {
   GitObjectIdSchema,
   type DiffRequest,
   type DiffResult,
-  type GitStatus,
   type CommandReceipt,
 } from "@kraka/protocol";
 import type { GitStatusUpdate } from "@kraka/client-runtime";

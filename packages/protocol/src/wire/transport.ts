@@ -442,12 +442,6 @@ export const RoundLiveFrameSchema = v.strictObject({
 });
 export type RoundLiveFrame = v.InferOutput<typeof RoundLiveFrameSchema>;
 
-const positiveFrameLength = v.pipe(
-  v.number(),
-  v.safeInteger(),
-  v.minValue(1),
-  v.maxValue(TRANSPORT_LIMITS.maxDataChunkBytes),
-);
 export const DataMessageSchema = v.union([
   v.strictObject({
     kind: v.literal("git.status"),

@@ -33,7 +33,7 @@ import type { AdapterCallResult, ReadinessLayer } from "./adapter-contract";
 import type { Readiness } from "./adapter-types";
 import type { ActionPermit, SessionSetup } from "./adapter-types";
 import type { InstanceServiceCommand, InstanceServiceResult } from "./adapter-services";
-import { checkCommand, commandIntent, reject, type LocalActor } from "../store/command-receipts";
+import { checkCommand, reject, type LocalActor } from "../store/command-receipts";
 import type { ModelCatalog } from "./adapter-services";
 import { type EnvironmentStore, readProject, readThread } from "../store/store";
 import { settingsSnapshot } from "../settings/setting-store";

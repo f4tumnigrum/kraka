@@ -6,11 +6,7 @@ import { join } from "node:path";
 import { inflateSync } from "node:zlib";
 import { chromium } from "playwright";
 import * as v from "valibot";
-import {
-  PortObservationResultSchema,
-  type PortObservation,
-  type PreviewTabSnapshot,
-} from "@kraka/protocol";
+import { type PortObservation, type PreviewTabSnapshot } from "@kraka/protocol";
 import { accepted } from "../../fixtures/common/writer-fixture";
 import {
   previewBuild,

@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import * as v from "valibot";
 import {
-  canonicalJson,
   CommandIdSchema,
   SecretTargetSchema,
   TodoAnswerSchema,

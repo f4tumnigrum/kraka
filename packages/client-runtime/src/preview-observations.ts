@@ -1,6 +1,5 @@
 import * as v from "valibot";
 import {
-  ContentTransferIdSchema,
   ControlMessageSchema,
   TRANSPORT_LIMITS,
   type CommandReceipt,

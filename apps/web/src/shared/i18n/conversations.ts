@@ -32,10 +32,6 @@ export function timeLabel(text: Text, language: Language, now: number, then: num
   }
 }
 
-export function sentences(language: Language, parts: readonly string[]): string {
-  return parts.join(language === "zh" ? "" : " ");
-}
-
 export function phrases(language: Language, parts: readonly string[]): string {
   const say = sayIn(language);
   const [first = "", ...rest] = parts;

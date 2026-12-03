@@ -221,7 +221,6 @@ const ServedSchema = v.strictObject({
   port: v.pipe(v.number(), v.safeInteger(), v.minValue(1), v.maxValue(65535)),
   target: v.pipe(v.string(), v.regex(/^http:\/\/127\.0\.0\.1:\d{1,5}$/)),
 });
-export type ServedMapping = v.InferOutput<typeof ServedSchema>;
 const HostSettingsSchema = v.strictObject({
   tailscaleReach: v.boolean(),
   idleExitMinutes: LifecycleSettingsSchema.entries.idleExitMinutes,

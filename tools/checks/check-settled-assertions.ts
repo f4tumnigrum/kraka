@@ -1,4 +1,3 @@
-import { resolve } from "node:path";
 import { closing, codeOnly, processTestFiles } from "./check-test-timeouts";
 import { repositoryRoot } from "../fixtures/shared/repository";
 

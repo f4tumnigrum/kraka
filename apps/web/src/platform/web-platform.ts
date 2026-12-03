@@ -3,7 +3,6 @@ import { Store } from "../lib/store";
 import type { FolderPicker, Imported, NoteAccess, Platform, Surface } from "./contract";
 import {
   type HostState,
-  type Language,
   type Os,
   addImages,
   applyPatch,

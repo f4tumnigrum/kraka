@@ -9,7 +9,6 @@ import {
   REQUEST_METHODS,
   ROUTE_LIMITS,
   sameHead,
-  type CommandReceipt,
   type ControlMessage,
   type DesktopWorkFailure,
   type DesktopWorkPush,
@@ -1525,5 +1524,3 @@ export function openWorkService(options: {
     },
   };
 }
-
-export type WorkService = ReturnType<typeof openWorkService>;

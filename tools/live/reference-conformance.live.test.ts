@@ -1,7 +1,7 @@
 // Live cases 1; required groups []
 import { expect, test } from "bun:test";
 import { cp, readFile, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { terminate, within, withState } from "../fixtures/shared/replay-process";
 import { fixture, launch, sampleRequest } from "../fixtures/replay/replay-launch";
 import { readReplayFromReference, validateNamed } from "../protocol/reference-client";

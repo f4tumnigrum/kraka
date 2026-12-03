@@ -17,7 +17,6 @@ import {
   type CommandReceipt,
   type PermissionItem,
   type TodoRequest,
-  type TodoReplyContent,
   type TodoReplyRecord,
   type SecretReceipt,
   type CommandId,

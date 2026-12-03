@@ -63,8 +63,6 @@ export function CreateView({ scope }: { readonly scope: PaletteScope }) {
       create();
     }
   };
-  const marker = "\u0000";
-  const [before = "", after = ""] = t.createsAt(marker).split(marker);
   const rest =
     parent === null
       ? ""

@@ -26,7 +26,6 @@ import {
   readDeviceKey,
   registeredEnvironments,
   workGate,
-  type WorkClient,
 } from "@kraka/desktop/testing";
 import { beginApplication } from "../fixtures/common/paired-project";
 import { configureLocalOwner } from "../fixtures/common/local-owner";

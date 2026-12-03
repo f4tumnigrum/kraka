@@ -253,7 +253,6 @@ export function reviewPeer(
     },
   };
 }
-export type ReviewPeer = ReturnType<typeof reviewPeer>;
 
 export function reviewAccounts(
   routes: (call: Call, request: unknown) => Promise<Response | undefined>,

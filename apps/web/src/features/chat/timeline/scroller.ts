@@ -68,7 +68,7 @@ export class Scroller {
   }
 
   attach(surface: Surface): () => void {
-    const { viewport, sentinel, content } = surface;
+    const { viewport, sentinel } = surface;
     const abort = new AbortController();
     const range = new IntersectionObserver(this.#ranged, {
       root: viewport,

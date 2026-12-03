@@ -4,7 +4,6 @@ import {
   type CommandId,
   CommandIdSchema,
   type CommandReceipt,
-  isTerminalRoundPhase,
   type ObjectVersion,
   ObjectVersionSchema,
   type PermissionItem,

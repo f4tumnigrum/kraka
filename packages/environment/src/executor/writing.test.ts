@@ -15,7 +15,6 @@ import {
   RequestResultSchema,
   SessionBindingSchema,
   TextReturnedEventSchema,
-  ThreadIdSchema,
   ThreadSchema,
   WRITING_MODEL_SETTINGS,
   WRITING_TASKS,

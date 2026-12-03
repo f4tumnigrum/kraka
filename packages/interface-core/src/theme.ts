@@ -10,10 +10,6 @@ export type ThemeSource = "base" | "tweakcn" | "saved";
 export const baseThemeIds = ["kraka", "neutral", "paper", "slate"] as const;
 export type BaseThemeId = (typeof baseThemeIds)[number];
 
-export function isBaseThemeId(id: string): id is BaseThemeId {
-  return (baseThemeIds as readonly string[]).includes(id);
-}
-
 export interface Theme {
   readonly id: string;
   readonly name: string;
@@ -380,15 +376,6 @@ export const tweakcnEditor = "https://tweakcn.com/editor/theme";
 export function tweakcnUrl(theme: Theme): string {
   const preset = tweakcnPreset(theme);
   return preset === null ? tweakcnEditor : `${tweakcnEditor}?theme=${preset}`;
-}
-
-export function matchesTheme(theme: Theme, query: string): boolean {
-  const words = query
-    .toLowerCase()
-    .split(/\s+/)
-    .filter((word) => word !== "");
-  const haystack = `${theme.name} ${theme.id}`.toLowerCase();
-  return words.every((word) => haystack.includes(word));
 }
 
 export function windowColors(theme: Theme, scheme: Scheme): WindowColors {

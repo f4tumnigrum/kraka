@@ -27,7 +27,7 @@ import {
 import type {
   CheckpointCapture,
   ChildOverview,
-  ChildStatusSchema,
+  ChildStatus,
   ContextOperation,
   DescendantRequest,
   DiffResult,
@@ -36,7 +36,7 @@ import type {
   Round,
   RoundPhase,
   ThreadLineage,
-  TimelineItemSchema,
+  TimelineItem,
   ToolActivityBody,
   ToolActivityHistoryItem,
   TodoReplyContent,
@@ -45,10 +45,6 @@ import type {
   UsageBucket,
   RoundUsage as UsageTotal,
 } from "@kraka/protocol";
-import type { InferOutput } from "valibot";
-
-type TimelineItem = InferOutput<typeof TimelineItemSchema>;
-type ChildStatus = InferOutput<typeof ChildStatusSchema>;
 
 export interface AttachmentFacts {
   readonly name: string | null;

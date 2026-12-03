@@ -172,4 +172,3 @@ export async function desktopWorkHost(input: {
     },
   };
 }
-export type DesktopWorkHost = Awaited<ReturnType<typeof desktopWorkHost>>;

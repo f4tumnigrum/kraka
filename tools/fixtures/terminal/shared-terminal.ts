@@ -128,7 +128,6 @@ export async function launchPhone(executable: string, profileDir: string, startU
     throw error;
   }
 }
-type Phone = Awaited<ReturnType<typeof launchPhone>>;
 
 async function phase(page: Page, name: string) {
   await page.locator("output").getByText(name, { exact: true }).waitFor({ timeout: 15000 });
@@ -521,4 +520,3 @@ export async function childGrid(
     ends,
   );
 }
-export type { Phone };

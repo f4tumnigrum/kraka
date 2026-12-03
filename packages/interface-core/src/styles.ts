@@ -57,7 +57,6 @@ export const styleKeys = [
 
 export const sharedKeys = [...fontKeys, "radius", "letter-spacing", "spacing"] as const;
 
-export type ColorKey = (typeof colorKeys)[number];
 export type StyleKey = (typeof styleKeys)[number];
 export type StyleProps = Readonly<Record<StyleKey, string>>;
 
@@ -154,8 +153,6 @@ const defaultDark: StyleProps = {
   "sidebar-border": "oklch(0.275 0 0)",
   "sidebar-ring": "oklch(0.439 0 0)",
 };
-
-export const defaultStyles: ThemeStyles = { light: defaultLight, dark: defaultDark };
 
 export function completeStyles(partial: PartialStyles): ThemeStyles {
   return {
@@ -264,12 +261,6 @@ export function normalizeStyles(partial: {
 export function parseStyles(value: unknown): ThemeStyles | null {
   const raw = fieldsOf(value);
   return raw === null ? null : normalizeStyles({ light: raw["light"], dark: raw["dark"] });
-}
-
-export function sameStyles(first: ThemeStyles, second: ThemeStyles): boolean {
-  return styleKeys.every(
-    (key) => first.light[key] === second.light[key] && first.dark[key] === second.dark[key],
-  );
 }
 
 export const shadowNames = [

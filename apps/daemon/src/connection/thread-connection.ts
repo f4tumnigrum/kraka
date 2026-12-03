@@ -49,7 +49,6 @@ import {
   pairedDevicesFullAccess,
   readProject,
   readThread,
-  type EnvironmentStore,
 } from "@kraka/environment";
 import { ThreadSubscriptions } from "./thread-subscriptions";
 import { AttachmentTransfers } from "./attachment-transfers";

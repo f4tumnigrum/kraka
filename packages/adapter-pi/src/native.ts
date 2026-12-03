@@ -139,9 +139,6 @@ export const historySchema = v.object({
 export const cancelledSchema = v.object({ cancelled: v.boolean() });
 export const selectedModelSchema = v.object({ id: text, provider: text });
 export const levelsSchema = v.object({ levels: v.array(text) });
-export const messagesSchema = v.object({
-  messages: v.array(v.object({ role: text, content: v.optional(v.unknown()) })),
-});
 export const statsSchema = v.object({
   sessionId: v.pipe(v.string(), v.uuid()),
   tokens: v.object({

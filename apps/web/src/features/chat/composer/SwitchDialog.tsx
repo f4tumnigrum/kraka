@@ -1,16 +1,10 @@
 import { ArrowLeftRight } from "lucide-react";
-import { type Language, type SwitchPreview, languageTags } from "@kraka/interface-core";
+import type { Language, SwitchPreview } from "@kraka/interface-core";
 import { Button } from "../../../components/ui/button";
 import { SettingsDialog } from "../../../design-system/dialogs";
 import { explain } from "../../../shared/i18n/conversations";
 import { useText } from "../../../shared/i18n/text";
-
-function tokens(language: Language, count: number): string {
-  return new Intl.NumberFormat(languageTags[language], {
-    notation: "compact",
-    maximumFractionDigits: 1,
-  }).format(count);
-}
+import { countLabel } from "../timeline/words";
 
 export function SwitchDialog({
   name,
@@ -44,8 +38,8 @@ export function SwitchDialog({
           preview.coverage === "unknown" ? t.unknown : null,
           preview.historyTokens !== null && preview.windowTokens !== null
             ? t.window(
-                tokens(language, preview.historyTokens),
-                tokens(language, preview.windowTokens),
+                countLabel(language, preview.historyTokens),
+                countLabel(language, preview.windowTokens),
               )
             : null,
           preview.effectiveAt === "nextTurn" ? t.nextTurn : null,

@@ -6,7 +6,6 @@ import {
   PortNumberSchema,
   PortObservationResultSchema,
   PortServiceIdSchema,
-  type PortService,
   type ProcessIdentity,
   type ThreadId,
   type ExecutorInstanceId,

@@ -1,6 +1,6 @@
 import { realpathSync } from "node:fs";
 import { mkdir, mkdtemp } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import * as v from "valibot";
 import {
   AttemptIdSchema,

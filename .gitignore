@@ -2,3 +2,4 @@ node_modules/
 .build/
 
 .*.bun-build
+.DS_Store

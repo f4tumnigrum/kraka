@@ -163,14 +163,6 @@ export function saveStepProof(
     ],
   );
 }
-export function readStepAttempt(db: Database, operation: string, step: ForgeProof["step"]) {
-  const row = db
-    .query<{ attempt: string }, [string, string]>(
-      "SELECT attempt FROM publication_step_history WHERE operation=? AND step=?",
-    )
-    .get(operation, step);
-  return row ? v.parse(AttemptIdSchema, row.attempt) : null;
-}
 export function grantRepositoryReader(
   db: Database,
   principal: PrincipalId,

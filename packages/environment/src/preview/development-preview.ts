@@ -453,7 +453,7 @@ export function beginPreview({
           timeoutMs: PREVIEW_LIMITS.navigationTimeoutMs,
           recheckService,
         });
-      } catch (e) {
+      } catch {
         return previews.change(tab.address, (snapshot) => ({
           ...snapshot,
           availability: "hostDisconnected",

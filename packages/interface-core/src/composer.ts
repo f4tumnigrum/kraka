@@ -3,7 +3,6 @@ import type { Page } from "./tabs";
 export const maxInputParts = 64;
 export const maxTextBytes = 1_048_576;
 export const maxPartBytes = 5_242_880;
-export const maxNameLength = 255;
 export const imageMedia: readonly string[] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
 export interface Staged {

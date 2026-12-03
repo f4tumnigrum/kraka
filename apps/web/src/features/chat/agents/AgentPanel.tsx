@@ -14,12 +14,6 @@ import { NativeAgentView } from "./NativeAgentView";
 const iconButton =
   "grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none transition-colors duration-100 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring/60";
 
-function pickOf(agent: Agent): AgentPick {
-  return agent.kind === "thread"
-    ? { kind: "thread", threadId: agent.child.threadId }
-    : { kind: "native", toolId: agent.id };
-}
-
 function matches(agent: Agent, pick: AgentPick): boolean {
   return pick.kind === "thread"
     ? agent.kind === "thread" && agent.child.threadId === pick.threadId

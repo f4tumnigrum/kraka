@@ -26,9 +26,11 @@ Run all required checks before an automated merge.
 bun run format:check
 bun run lint
 bun run typecheck
-bun test
+bun run test
 bun run build
 bun run protocol:reference:check
 ```
+
+`bun run test` leaves out the live suites (`*.live.test.ts`); never run a bare `bun test`, which starts them. Run a live suite with `bun tools/live/run-live.ts suite FILE`, for example `tools/live/web-interface.live.test.ts` or `tools/live/desktop-interface.live.test.ts`.
 
 CI is the merge gate. Automation merges only when every required check passes. Human review is not required for a merge.

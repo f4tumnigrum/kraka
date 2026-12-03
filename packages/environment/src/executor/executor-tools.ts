@@ -10,7 +10,6 @@ import {
   PrincipalIdSchema,
   P256PublicKeySchema,
   ThreadIdSchema,
-  canonicalJson,
   hasMethodPermissions,
   withinPrincipalCeiling,
   type CommandReceipt,

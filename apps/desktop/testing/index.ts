@@ -8,4 +8,3 @@ export { desktopWorkHost } from "../src/work-host";
 export { readDeviceKey, registeredEnvironments } from "../src/device-key";
 export { workGate } from "../src/interface/work-gate";
 export { openWorkService } from "../src/interface/work-service";
-export type { WorkClient } from "../src/interface/work-service";

@@ -225,10 +225,6 @@ export function isJumpCommand(id: CommandId): id is JumpCommand {
   return (jumpCommands as readonly string[]).includes(id);
 }
 
-export function jumpIndex(id: JumpCommand): number {
-  return jumpCommands.indexOf(id);
-}
-
 export function isTabCommand(id: CommandId): id is TabCommand {
   return (tabCommands as readonly string[]).includes(id);
 }
@@ -243,8 +239,4 @@ export type Family = (typeof families)[number];
 
 export function familyOf(id: CommandId): Family | null {
   return isJumpCommand(id) ? "jumps" : isTabCommand(id) ? "tabs" : null;
-}
-
-export function familyCommands(family: Family): readonly CommandId[] {
-  return family === "jumps" ? jumpCommands : tabCommands;
 }

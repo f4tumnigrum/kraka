@@ -11,11 +11,9 @@ import {
   RollbackProgressSchema,
   type CommandId,
   type DeviceId,
-  type RollbackProgress,
   type SignedRequest,
   type ThreadId,
   type CommandReceipt,
-  type RoundId,
   type DialogueRollbackTarget,
   type PermissionItem,
 } from "@kraka/protocol";

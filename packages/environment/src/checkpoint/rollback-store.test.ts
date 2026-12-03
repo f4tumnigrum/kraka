@@ -13,7 +13,6 @@ import {
   REQUEST_METHODS,
   RoundPhaseSchema,
   RollbackTargetSchema,
-  type RollbackProgress,
 } from "@kraka/protocol";
 import { openWriter } from "../store/writer";
 import { readThread, readRound } from "../store/store";

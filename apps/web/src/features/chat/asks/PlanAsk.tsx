@@ -8,7 +8,6 @@ import { onceOf } from "./ApprovalAsk";
 import { cn } from "../../../lib/utils";
 import {
   type AskFrame,
-  AskNote,
   AskSource,
   AskStrip,
   AskTitle,

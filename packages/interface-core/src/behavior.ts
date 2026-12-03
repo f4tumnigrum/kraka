@@ -28,12 +28,6 @@ export function parseBehavior(value: unknown): Behavior {
   };
 }
 
-export function sameBehavior(left: Behavior, right: Behavior): boolean {
-  return (
-    left.notify === right.notify && left.keepAwake === right.keepAwake && left.clock === right.clock
-  );
-}
-
 export function shows(mode: NotifyMode): boolean {
   return mode === "banner" || mode === "both";
 }

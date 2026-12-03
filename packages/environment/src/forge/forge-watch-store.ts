@@ -4,7 +4,6 @@ import {
   ForgeHistorySchema,
   ForgeWatchNoticeSchema,
   ForgeWatchWakeSchema,
-  ThreadPullLinkSchema,
   type CommandId,
   type ForgeHistory,
   type ForgeHistorySource,

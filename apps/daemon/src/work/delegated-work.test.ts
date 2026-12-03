@@ -24,7 +24,6 @@ import {
   ThreadSchema,
   TodoRequestSchema,
   type AttemptId,
-  type CommandId,
   type CommandReceipt,
   type PermissionMode,
   type RoundId,

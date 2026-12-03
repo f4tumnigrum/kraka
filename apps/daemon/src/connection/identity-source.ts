@@ -1,6 +1,6 @@
 import { readProject, readThread, type LocalActor } from "@kraka/environment";
 import type { CommandReceipt } from "@kraka/protocol";
-import type { Request, SourceContext, WriterServices } from "../signed-requests/context";
+import type { SourceContext, WriterServices } from "../signed-requests/context";
 import { dispatchShared, sharedMethods, traitsOf } from "../signed-requests/registry";
 import { writerProbe } from "../work/writer-probe";
 import type { IdentityPort } from "./identity";

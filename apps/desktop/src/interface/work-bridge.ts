@@ -114,5 +114,3 @@ export function startWorkBridge(control: {
     },
   };
 }
-
-export type WorkBridge = ReturnType<typeof startWorkBridge>;

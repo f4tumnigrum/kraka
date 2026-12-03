@@ -480,4 +480,3 @@ export function acpProfiles() {
     },
   };
 }
-export type AcpProfiles = ReturnType<typeof acpProfiles>;

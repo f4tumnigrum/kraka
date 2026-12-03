@@ -25,7 +25,7 @@
   },
   "overrides": [
     {
-      "includes": ["apps/web/src/components/ui/**", "apps/web/src/lib/highlighter.tsx"],
+      "includes": ["apps/web/src/components/ui/**"],
       "linter": {
         "rules": {
           "a11y": {

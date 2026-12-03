@@ -3,12 +3,10 @@ import { closeSync, fstatSync, lstatSync, openSync, readFileSync, realpathSync }
 import { join, relative, resolve, sep } from "node:path";
 import * as v from "valibot";
 import {
-  AttachmentReferenceSchema,
   ATTACHMENT_TRANSFERS_MINOR,
   MAX_ATTACHMENT_BYTES,
   REQUEST_METHODS,
   WorkspaceRelativePathSchema,
-  type AttachmentTarget,
   type CommandReceipt,
   type SignedRequest,
   type RequestResult,

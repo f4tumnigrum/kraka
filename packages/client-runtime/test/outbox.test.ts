@@ -13,7 +13,6 @@ import {
   ThreadIdSchema,
   type CommandReceipt,
   type MessageId,
-  type SignedRequest,
 } from "@kraka/protocol";
 import { openLocalInputs } from "../hosts/sqlite";
 import {

@@ -1,6 +1,6 @@
 // Live cases 3; required groups []
 import { expect, test } from "bun:test";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { readFile, writeFile } from "node:fs/promises";
 import { CommandReceiptSchema } from "@kraka/protocol";
 import * as v from "valibot";

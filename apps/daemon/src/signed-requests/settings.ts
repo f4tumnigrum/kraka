@@ -3,8 +3,6 @@ import {
   SETTING_GENERATION_MINOR,
   settingReceiptForVersion,
   type CommandReceipt,
-  type InboundSettingWrite,
-  type SignedRequest,
 } from "@kraka/protocol";
 import {
   readProject,
@@ -13,7 +11,6 @@ import {
   type EnvironmentStore,
   type LocalActor,
 } from "@kraka/environment";
-import type { SettingIngress } from "../work/writer-probe";
 import {
   plain,
   type Offer,

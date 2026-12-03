@@ -6,7 +6,6 @@ import {
   type ExecutorModel,
   type ExecutorPick,
   type Language,
-  type ModelOption,
   type OptionValue,
   type Text,
   completePick,
@@ -19,7 +18,6 @@ import { familyMarks } from "../../../components/marks/marks";
 import { MenuSurface } from "../../../components/ui/menu-surface";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../components/ui/popover";
 import { cn } from "../../../lib/utils";
-import { phrases } from "../../../shared/i18n/conversations";
 import { useText } from "../../../shared/i18n/text";
 import type { ExecutorHelp } from "../../executors/executor-help";
 import { WaitingRow } from "../../executors/WaitingRow";

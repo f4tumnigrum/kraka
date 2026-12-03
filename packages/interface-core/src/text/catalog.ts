@@ -13,7 +13,7 @@ import type {
 import { brand } from "../brand";
 import type { CommandGroup, CommandId } from "../commands";
 import type { FontId, PresetId } from "../fonts";
-import type { BaseThemeId, ThemeSource } from "../theme";
+import type { ThemeSource } from "../theme";
 import type { Role, Weight } from "../typography";
 import type { Checkout, PairingStage, PermissionMode, SwitchRefusal } from "../work/work";
 import type { ExecutorState } from "../work/executor-health";
@@ -94,7 +94,6 @@ export function textOf(say: Say) {
     },
     repo: {
       panel: say("say.repo.panel"),
-      openPanel: say("act.repo.open_panel"),
       closePanel: say("act.repo.close_panel"),
       resizePanel: say("act.repo.resize_panel"),
       branch: say("act.repo.branch"),
@@ -116,14 +115,6 @@ export function textOf(say: Say) {
         unknown: say("say.repo.pull.unknown"),
       } satisfies Record<RepoPull["state"], string>,
       draft: say("say.repo.pull.draft"),
-      actions: {
-        commit: say("act.repo.commit"),
-        commitPush: say("act.repo.commit_push"),
-        commitPushPull: say("act.repo.commit_push_pull"),
-        push: say("act.repo.push"),
-        pushPull: say("act.repo.push_pull"),
-        pull: say("act.repo.pull_request"),
-      } satisfies Record<PublishAction, string>,
       shortActions: {
         commit: say("act.repo.short.commit"),
         commitPush: say("act.repo.short.commit_push"),
@@ -137,12 +128,10 @@ export function textOf(say: Say) {
         dirty: (n: number) => say("say.repo.signal.dirty", { n }),
         behind: (n: number) => say("say.repo.signal.behind", { n }),
       },
-      publishing: say("say.repo.publishing"),
       publishFailed: say("say.repo.publish_failed"),
       branchSearch: say("say.repo.branch_search"),
       baseSearch: say("say.repo.base_search"),
       createBranch: (name: string) => say("act.repo.create_branch", { name }),
-      branchCurrent: say("say.repo.branch_current"),
       branchElsewhere: say("say.repo.branch_elsewhere"),
       branchBusy: say("say.repo.branch_busy"),
       noBranches: say("say.repo.no_branches"),
@@ -150,11 +139,6 @@ export function textOf(say: Say) {
         changes: say("say.repo.tab.changes"),
         pulls: say("say.repo.tab.pulls"),
       },
-      scopes: {
-        workingTree: say("say.repo.scope.working"),
-        branch: say("say.repo.scope.branch"),
-        round: say("say.repo.scope.round"),
-      } satisfies Record<ChangeScope["kind"], string>,
       headings: {
         workingTree: say("say.repo.heading.working"),
         branch: say("say.repo.heading.branch"),
@@ -217,7 +201,6 @@ export function textOf(say: Say) {
       } satisfies Record<CheckState, string>,
       viewLog: (name: string) => say("act.repo.view_log", { name }),
       checksPartial: say("say.repo.checks_partial"),
-      noChecks: say("say.repo.no_checks"),
     },
     start: {
       buildIn: (project: string): string => say("say.start.build_in", { project }),
@@ -290,7 +273,6 @@ export function textOf(say: Say) {
             return key;
         }
       },
-      effort: say("say.composer.effort"),
       effortDefault: say("say.composer.effort_default"),
       effortName: (name: string): string => {
         switch (name) {
@@ -555,14 +537,12 @@ export function textOf(say: Say) {
       },
       openThread: say("act.tl.open_thread"),
       changedFiles: (n: number): string => say("say.tl.changed_files", { n }),
-      moreFiles: (n: number): string => say("say.tl.more_files", { n }),
       viewChanges: say("act.tl.view_changes"),
       diffUnavailable: say("say.tl.diff_unavailable"),
       queued: say("say.tl.queued"),
       sendNow: say("act.tl.send_now"),
       editQueued: say("act.tl.edit_queued"),
       removeQueued: say("act.tl.remove_queued"),
-      editingQueued: say("say.tl.editing_queued"),
       revertTitle: say("say.tl.revert_title"),
       revertTurns: (later: number): string =>
         later === 0 ? say("say.tl.revert_body") : say("say.tl.revert_turns", { n: later }),
@@ -579,7 +559,6 @@ export function textOf(say: Say) {
       title: say("say.home.title"),
       nothing: say("say.home.nothing"),
       navigationHint: say("say.home.navigation_hint"),
-      conversation: say("say.home.conversation"),
       newConversation: say("act.list.new"),
     },
     threads: {
@@ -593,7 +572,6 @@ export function textOf(say: Say) {
       until: (time: string): string => say("say.threads.until", { time }),
       settledAt: (time: string): string => say("say.threads.settled_at", { time }),
       todos: (n: number): string => say("say.threads.todos", { n }),
-      rounds: (n: number): string => say("say.threads.rounds", { n }),
       showArchived: say("act.threads.show_archived"),
       scope: say("act.threads.scope"),
       scopeAll: say("say.threads.scope_all"),
@@ -643,18 +621,6 @@ export function textOf(say: Say) {
         tomorrow: say("act.threads.snooze_tomorrow"),
         week: say("act.threads.snooze_week"),
       } satisfies Record<SnoozeChoice, string>,
-      badges: {
-        approval: say("say.threads.badge.approval"),
-        answer: say("say.threads.badge.answer"),
-        failure: say("say.threads.badge.failure"),
-        quota: say("say.threads.badge.quota"),
-        unknown: say("say.threads.badge.unknown"),
-        wait: say("say.threads.badge.wait"),
-        preparation: say("say.threads.badge.preparation"),
-        work: say("say.threads.badge.work"),
-        plan: say("say.threads.badge.plan"),
-        check: say("say.threads.badge.check"),
-      } satisfies Record<Exclude<ThreadState, "ready">, string>,
       states: {
         approval: say("say.threads.state.approval"),
         answer: say("say.threads.state.answer"),
@@ -689,18 +655,10 @@ export function textOf(say: Say) {
         rename: say("act.list.rename"),
         pin: say("act.list.pin"),
         unpin: say("act.list.unpin"),
-        read: say("act.list.mark_read"),
         archive: say("act.list.archive"),
-        unarchive: say("act.list.unarchive"),
-        convert: say("act.project.convert"),
-        copy_id: say("act.common.copy_id"),
-        remove: say("act.list.remove"),
       },
       reasons: {
         offline: say("say.conn.offline"),
-        need_restricted: say("say.tier.need_restricted"),
-        need_full: say("say.tier.need_full"),
-        has_conversations: say("say.list.project_in_use"),
       },
       removing: {
         title: say("say.list.remove.title"),
@@ -711,7 +669,6 @@ export function textOf(say: Say) {
     projects: {
       title: say("say.addp.title"),
       crumbs: say("say.addp.crumbs"),
-      back: say("act.addp.back"),
       close: say("act.addp.close"),
       keys: say("say.addp.keys"),
       sourcesPlaceholder: say("say.addp.sources_placeholder"),
@@ -746,7 +703,6 @@ export function textOf(say: Say) {
       noFolderMatch: say("say.addp.no_folder_match"),
       creates: (folders: string, base: string): string =>
         say("say.addp.creates", { folders, base }),
-      createsAt: (path: string): string => say("say.addp.creates_at", { path }),
       chooseFolder: say("act.addp.choose_folder"),
       primary: (label: PrimaryLabel): string => {
         switch (label.kind) {
@@ -811,7 +767,6 @@ export function textOf(say: Say) {
       repoUnparsed: say("why.addp.repo_unparsed"),
       looking: say("say.addp.looking"),
       yours: say("say.addp.yours"),
-      signedIn: (login: string): string => say("say.addp.signed_in", { login }),
       defaultBranch: (name: string): string => say("say.addp.branch", { name }),
       visibility: {
         public: say("say.addp.visibility.public"),
@@ -910,13 +865,11 @@ export function textOf(say: Say) {
       },
     },
     pairing: {
-      title: say("say.pair.web.title"),
       steps: {
         identify: say("say.pair.web.step.identify"),
         request: say("say.pair.web.step.request"),
         approve: say("say.pair.web.step.approve"),
       } satisfies Record<PairingStage, string>,
-      identify: say("say.pair.web.identify"),
       environment: say("say.pair.web.environment"),
       key: say("say.pair.web.key"),
       noInvite: say("say.pair.web.no_invite"),
@@ -924,14 +877,10 @@ export function textOf(say: Say) {
       useLink: say("act.pair.use_link"),
       badLink: say("local.web.pair_bad_code"),
       trust: say("act.pair.trust"),
-      request: say("say.pair.web.request"),
       requestAction: say("act.pair.request"),
-      code: (code: string): string => say("say.pair.web.code", { code }),
-      waiting: say("local.client.pairing_waiting"),
       contacting: say("say.conn.connecting"),
       stopped: say("say.pair.web.stopped"),
       resume: say("act.pair.resume"),
-      restart: say("act.pair.restart"),
       cancel: say("act.common.cancel"),
       retry: say("act.common.retry"),
       heading: say("say.pairx.title"),
@@ -1003,11 +952,9 @@ export function textOf(say: Say) {
       },
       noneReady: say("say.exec.none_ready"),
       title: (name: string, state: string): string => say("say.exec.title", { name, state }),
-      models: (n: number): string => say("say.exec.models", { n }),
       found: say("say.exec.found"),
       added: say("say.exec.added"),
       program: say("say.exec.program"),
-      version: say("say.exec.version"),
       account: say("say.exec.account"),
       checked: (when: string): string => say("say.exec.checked", { when }),
       none: say("say.exec.none"),
@@ -1037,7 +984,6 @@ export function textOf(say: Say) {
       unnamed: say("say.dev.unnamed"),
       label: (app: string, system: string): string => say("say.dev.label", { app, system }),
       thisDevice: say("say.dev.this_device"),
-      owner: say("say.dev.owner"),
       online: say("say.dev.online"),
       seen: (when: string): string => say("say.dev.seen", { when }),
       neverSeen: say("say.dev.never_seen"),
@@ -1076,11 +1022,7 @@ export function textOf(say: Say) {
       fullAccess: say("say.dev.full_access"),
       fullAccessOn: say("say.dev.full_access_on"),
       fullAccessOff: say("say.dev.full_access_off"),
-      invites: say("say.dev.invites"),
-      inviteRow: (expiry: string): string => say("say.dev.invite_row", { expiry }),
       requests: say("say.dev.requests"),
-      copyAddress: say("act.dev.copy_address"),
-      copied: say("say.exec.copied"),
       cancel: say("act.common.cancel"),
     },
     desk: {
@@ -1091,7 +1033,6 @@ export function textOf(say: Say) {
       askDetail: (name: string): string => say("say.desk.ask_detail", { name }),
       keep: say("act.desk.keep"),
       stop: say("act.desk.stop"),
-      windowsPairing: say("say.desk.windows_pairing"),
       cancel: say("act.common.cancel"),
       quitChoice: say("say.set.quit"),
       quitChoices: {
@@ -1113,7 +1054,6 @@ export function textOf(say: Say) {
     recent: {
       title: say("say.recent.title"),
       more: say("act.recent.more"),
-      adding: say("say.recent.adding"),
     },
     time: {
       now: say("say.time.now"),
@@ -1183,7 +1123,6 @@ export function textOf(say: Say) {
       },
       days: (n: number): string => say("say.quota.span.days", { n }),
       hours: (n: number): string => say("say.quota.span.hours", { n }),
-      about: say("say.quota.about"),
       refresh: say("say.quota.refresh"),
       updated: (when: string): string => say("say.quota.updated", { when }),
       unsupported: (names: string): string => say("say.quota.unsupported", { names }),
@@ -1210,12 +1149,10 @@ export function textOf(say: Say) {
       about: say("say.set.page.about"),
       restore: say("act.set.restore"),
       restoreRow: (name: string): string => say("act.set.restore_row", { name }),
-      search: say("say.set.search"),
-      searchNone: say("say.set.search_none"),
     },
     general: {
       description: say("say.set.general"),
-      region: { title: say("say.set.region"), description: say("say.set.region_description") },
+      region: { title: say("say.set.region") },
       clock: {
         title: say("say.clock.title"),
         example: (time: string): string => say("say.clock.example", { time }),
@@ -1227,7 +1164,6 @@ export function textOf(say: Say) {
       },
       notify: {
         title: say("say.notify.title"),
-        description: say("say.notify.description"),
         choice: say("say.notify.choice"),
         hint: say("say.notify.hint"),
         modes: {
@@ -1245,7 +1181,6 @@ export function textOf(say: Say) {
       },
       power: {
         title: say("say.power.title"),
-        description: say("say.power.description"),
         keepAwake: say("say.power.keep_awake"),
         keepAwakeHint: say("say.power.keep_awake_hint"),
       },
@@ -1295,11 +1230,6 @@ export function textOf(say: Say) {
           base: say("say.look.theme.groups.base"),
           tweakcn: say("say.look.theme.groups.tweakcn"),
           saved: say("say.look.theme.groups.saved"),
-        } satisfies Record<ThemeSource, string>,
-        kinds: {
-          base: say("say.look.theme.kinds.base"),
-          tweakcn: say("say.look.theme.kinds.tweakcn"),
-          saved: say("say.look.theme.kinds.saved"),
         } satisfies Record<ThemeSource, string>,
         importTheme: say("act.look.theme.import_theme"),
         more: say("act.look.theme.more"),
@@ -1354,7 +1284,6 @@ export function textOf(say: Say) {
       },
       wallpaper: {
         title: say("say.look.wallpaper.title"),
-        description: say("say.look.wallpaper.description"),
         add: say("act.look.wallpaper.add"),
         remove: say("act.look.wallpaper.remove"),
         clear: say("act.look.wallpaper.clear"),
@@ -1394,7 +1323,6 @@ export function textOf(say: Say) {
         opacity: say("say.look.wallpaper.opacity"),
         opacityHint: say("say.look.wallpaper.opacity_hint"),
         advanced: say("say.look.wallpaper.advanced"),
-        advancedHint: say("say.look.wallpaper.advanced_hint"),
         focal: say("say.look.wallpaper.focal"),
         focalHint: say("say.look.wallpaper.focal_hint"),
         points: [
@@ -1427,7 +1355,6 @@ export function textOf(say: Say) {
       },
       transparency: {
         title: say("say.look.transparency.title"),
-        description: say("say.look.transparency.description"),
         background: say("say.look.transparency.background"),
         backgrounds: {
           solid: say("say.look.transparency.backgrounds.solid"),
@@ -1440,12 +1367,6 @@ export function textOf(say: Say) {
           wallpaper: say("say.look.transparency.background_hints.wallpaper"),
         } satisfies Record<WindowBackground, string>,
         advanced: say("say.look.transparency.advanced"),
-        advancedHint: (os: Os): string =>
-          say(
-            os === "mac"
-              ? "say.look.transparency.advanced_hint.mac"
-              : "say.look.transparency.advanced_hint.other",
-          ),
         material: say("say.look.transparency.material"),
         materialHint: say("say.look.transparency.material_hint"),
         materialReduced: say("say.look.transparency.material_reduced"),
@@ -1522,7 +1443,6 @@ export function textOf(say: Say) {
       },
       typography: {
         title: say("say.look.typography.title"),
-        description: say("say.look.typography.description"),
         sample: say("say.look.typography.sample"),
         code: say("say.look.typography.code"),
         source: say("say.look.typography.source"),
@@ -1564,7 +1484,6 @@ export function textOf(say: Say) {
         ligatures: say("say.look.typography.ligatures"),
         ligaturesHint: say("say.look.typography.ligatures_hint"),
         advanced: say("say.look.typography.advanced"),
-        advancedHint: say("say.look.typography.advanced_hint"),
         role: say("say.look.typography.role"),
         resetRole: say("act.look.typography.reset_role"),
         size: say("say.look.typography.size"),
@@ -1591,12 +1510,6 @@ export function textOf(say: Say) {
         } satisfies Record<Role, string>,
       },
     },
-    themes: {
-      kraka: say("say.look.base_theme.kraka"),
-      neutral: say("say.look.base_theme.neutral"),
-      paper: say("say.look.base_theme.paper"),
-      slate: say("say.look.base_theme.slate"),
-    } satisfies Record<BaseThemeId, string>,
     fonts: {
       "theme-sans": say("say.look.font.theme_sans"),
       "theme-serif": say("say.look.font.theme_serif"),

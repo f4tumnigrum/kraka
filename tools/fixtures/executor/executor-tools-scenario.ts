@@ -7,7 +7,6 @@ import {
   CommandReceiptSchema,
   RequestSignerSchema,
   ExecutorPrincipalSchema,
-  MessageIdSchema,
   type ThreadId,
   type AttemptId,
   type CommandId,

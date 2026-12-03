@@ -164,7 +164,6 @@ const timelineHits = (page: SearchPage) =>
   page.hits.flatMap((hit) => (hit.kind === "timeline" ? [hit] : []));
 const threadsOf = (hits: SearchHit[]): string[] =>
   hits.map((hit) => (hit.kind === "timeline" ? hit.locator.viewingThreadId : hit.threadId));
-const same = (actual: unknown, expected: unknown) => expect(actual).toEqual(expected);
 const within = (threadId: string, text: string): SearchQuery => ({
   kind: "timeline",
   threadId: thread(threadId),

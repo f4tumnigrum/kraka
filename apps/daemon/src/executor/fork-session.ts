@@ -1,10 +1,5 @@
 import * as v from "valibot";
-import {
-  DeliveryIdSchema,
-  NativeSessionIdSchema,
-  type Round,
-  type ForkTransfer,
-} from "@kraka/protocol";
+import { DeliveryIdSchema, type Round, type ForkTransfer } from "@kraka/protocol";
 import {
   savedBinding,
   readRound,

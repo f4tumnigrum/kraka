@@ -216,8 +216,6 @@ export const ScenarioSchema = v.variant("format", [
   }),
 ]);
 export type ReplayScenario = v.InferOutput<typeof ScenarioSchema>;
-export type ScenarioEvent = v.InferOutput<typeof ScenarioEventSchema>;
-export type ScenarioMessage = v.InferOutput<typeof ScenarioMessageSchema>;
 
 function unique<T>(ids: readonly T[], field: string) {
   const result = new Set(ids);

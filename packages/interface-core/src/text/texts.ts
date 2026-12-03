@@ -1,8 +1,8 @@
 import type { Clock } from "../behavior";
 import { languages, type Language } from "../language";
 import { textOf, type Say, type Text } from "./catalog";
-import { format, type Value } from "./format";
-import { table, type MessageArgs, type MessageKey } from "./table";
+import { format } from "./format";
+import { table } from "./table";
 
 export type { Say, Text } from "./catalog";
 export type { MessageKey } from "./table";

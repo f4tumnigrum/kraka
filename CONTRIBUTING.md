@@ -16,7 +16,7 @@ Run every check before you submit a change.
 bun run format:check
 bun run lint
 bun run typecheck
-bun test
+bun run test
 bun run build
 bun run protocol:reference:check
 ```
