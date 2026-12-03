@@ -21,7 +21,13 @@ type TaskRecord = {
 export type ClaudeTaskState = {
   registered: ReadonlyMap<NativeRootTurnId, string | null>;
   tasks: ReadonlyMap<NativeRootTurnId, TaskRecord>;
+  work?: ReadonlySet<NativeRootTurnId>;
 };
+const childTypes = /agent|workflow|teammate/;
+export function claudeTaskIsChild(frame: ClaudeTaskFrame, tasks: ClaudeTaskState) {
+  if (tasks.work?.has(frame.taskId)) return false;
+  return frame.taskType === null || childTypes.test(frame.taskType);
+}
 export const emptyClaudeTasks: ClaudeTaskState = { registered: new Map(), tasks: new Map() };
 type Owner = { attemptId: AttemptId; root: NativeRootTurnId };
 type Child = Extract<AdapterEventPayload, { kind: "childChanged" }>;
@@ -141,6 +147,26 @@ export function translateClaudeTask(
   tasks: ClaudeTaskState,
   owner: Owner,
 ): { tasks: ClaudeTaskState; events: AdapterEventPayload[] } {
+  if (!claudeTaskIsChild(frame, tasks)) {
+    const work = tasks.work?.has(frame.taskId)
+      ? tasks
+      : { ...tasks, work: new Set(tasks.work).add(frame.taskId) };
+    return {
+      tasks: work,
+      events:
+        frame.summary === null
+          ? []
+          : [
+              {
+                kind: "sessionObservation",
+                sourceId: frame.source,
+                category: "toolActivity",
+                observedAt: frame.observedAt,
+                redactedSummary: frame.summary,
+              },
+            ],
+    };
+  }
   if (frame.state === null) return { tasks, events: [] };
   const unassigned = (summary: string): AdapterEventPayload => ({
     kind: "sessionObservation",
@@ -227,6 +253,9 @@ export type ClaudeTurnState = {
   steers?: ReadonlyMap<string, MessageId>;
   fresh?: boolean;
   contextModel?: string | null;
+  message?: { id: string; open: number | null; next: number; reported: number | null };
+  steps?: ReadonlySet<string>;
+  account?: string | null;
 };
 type ClaudeToolCall = {
   name: string;
@@ -379,6 +408,12 @@ function resultFacts(name: string, result: AdapterJsonValue | undefined): Activi
   );
   return { sources };
 }
+function outputText(value: AdapterJsonValue) {
+  if (typeof value === "string") return value;
+  if (Array.isArray(value) && value.every((part) => isFields(part) && part.type === "text"))
+    return value.map((part) => (isFields(part) ? (text(part.text) ?? "") : "")).join("\n");
+  return JSON.stringify(value);
+}
 function toolEnd(
   attemptId: AttemptId,
   root: NativeRootTurnId,
@@ -387,6 +422,7 @@ function toolEnd(
   result: AdapterJsonValue,
   alone: boolean,
   task?: NativeRootTurnId,
+  exitCode: number | null = null,
 ): Activity {
   const structured = alone ? result : undefined;
   const changes = output.error ? [] : fileChanges(call.name, call.edit, structured);
@@ -404,8 +440,11 @@ function toolEnd(
     ...(call.parent && { parentCallId: call.parent }),
     input: null,
     output: {
-      text: typeof output.value === "string" ? output.value : JSON.stringify(output.value),
+      text: outputText(output.value),
       status: output.error ? "failed" : "completed",
+      ...(call.name === "Bash" && exitCode !== null && { exitCode }),
+      ...(isFields(structured) &&
+        typeof structured.persistedOutputPath === "string" && { truncated: true }),
       result,
     },
     ...(changes.length ? { changes } : {}),
@@ -435,17 +474,31 @@ function nestedCalls(frame: ClaudeCodeNativeFrame, state: ClaudeTurnState, paren
       });
     }
   else {
-    const outputs = p.blocks.flatMap((b) => (b?.kind === "output" ? [b] : []));
+    const outputs = p.blocks.flatMap((b, i) =>
+      b?.kind === "output" ? [{ ...b, code: p.exitCodes[i] ?? null }] : [],
+    );
     for (const b of outputs) {
       const call = tools.get(b.id);
       if (call?.parent === undefined) continue;
-      events.push(toolEnd(attemptId, input.root, call, b, p.structured, outputs.length === 1));
+      events.push(
+        toolEnd(
+          attemptId,
+          input.root,
+          call,
+          b,
+          p.structured,
+          outputs.length === 1,
+          undefined,
+          b.code,
+        ),
+      );
     }
   }
   return { state: events.length ? { ...state, tools } : state, events };
 }
 export function linkClaudeTask(frame: ClaudeTaskFrame, state: ClaudeTurnState) {
   const events: AdapterEventPayload[] = [];
+  if (state.tasks.work?.has(frame.taskId)) return { state, events };
   const call = frame.toolUseId === null ? undefined : state.tools.get(frame.toolUseId);
   if (frame.toolUseId === null || !call || call.task !== undefined) return { state, events };
   events.push({
@@ -478,6 +531,39 @@ function plan(input: unknown): Plan | null {
   return items;
 }
 
+const signInStartup = [
+  "gateway_signin_required",
+  "gateway_access_denied",
+  "consumer_terms_review_in_terminal",
+  "consumer_terms_accept_on_web",
+  "org_verify_failed",
+];
+export function claudeSignInStartup(reason: string | undefined) {
+  return reason !== undefined && signInStartup.includes(reason);
+}
+type Notice = Extract<ClaudeCodeNativeFrame["payload"], { kind: "notice" | "unknown" }>;
+export function translateClaudeNotice(
+  frame: ClaudeCodeNativeFrame & { payload: Notice },
+): AdapterEventPayload {
+  const p = frame.payload;
+  return {
+    kind: "sessionObservation",
+    sourceId: frame.source,
+    category: p.kind === "notice" ? p.category : "other",
+    observedAt: frame.observedAt,
+    redactedSummary:
+      p.kind === "notice"
+        ? p.summary
+        : "Claude sent a native event this adapter does not read: " + p.name,
+  };
+}
+const windowMinutes: Readonly<Record<string, number>> = {
+  five_hour: 300,
+  seven_day: 10080,
+  seven_day_opus: 10080,
+  seven_day_sonnet: 10080,
+  seven_day_overage_included: 10080,
+};
 function outcome(
   p: Extract<ClaudeCodeNativeFrame["payload"], { kind: "result" }>,
   limit: ClaudeTurnState["limit"],
@@ -486,13 +572,18 @@ function outcome(
   if (nativeReason === "aborted_streaming" || nativeReason === "aborted_tools")
     return { reason: "stopped", nativeReason };
   if (p.is_error || p.subtype.startsWith("error_")) {
+    const message =
+      [p.startup_failure_reason, ...(p.errors ?? [])].filter(Boolean).join(": ") ||
+      p.result ||
+      p.subtype;
     const failure: Extract<RoundEnd, { reason: "failed" }>["failure"] = limit
       ? { kind: "usageLimit", resetAt: limit.resetAt }
       : p.error === "authentication_failed" ||
           p.api_error_status === 401 ||
-          p.api_error_status === 403
-        ? { kind: "authentication", message: p.subtype }
-        : { kind: "operationRejected", message: p.subtype };
+          p.api_error_status === 403 ||
+          claudeSignInStartup(p.startup_failure_reason)
+        ? { kind: "authentication", message }
+        : { kind: "operationRejected", message };
     return { reason: "failed", nativeReason, failure };
   }
   if (p.subtype === "success" && ["completed", "end_turn", "stop_sequence"].includes(nativeReason))
@@ -514,8 +605,38 @@ export function translateClaudeCodeFrame(frame: ClaudeCodeNativeFrame, state: Cl
   if (frame.parent !== null) return nestedCalls(frame, state, frame.parent);
   const p = frame.payload,
     { attemptId, input } = state;
-  if (p.kind === "limit")
+  if (p.kind === "limit") {
+    if (state.account && p.windows.length)
+      events.push({
+        kind: "quotaUpdated",
+        attemptId: state.attemptId,
+        account: state.account,
+        windows: p.windows.map((w) => ({
+          id: w.id,
+          kind: w.id,
+          unit: "percent" as const,
+          durationMinutes: windowMinutes[w.id] ?? null,
+          used: w.used,
+          remaining: w.used === null ? null : 100 - w.used,
+          resetAt: w.resetAt,
+        })),
+      });
+    if (p.warning || p.refused)
+      events.push({
+        kind: "sessionObservation",
+        sourceId: frame.source,
+        category: "turn",
+        observedAt: frame.observedAt,
+        redactedSummary:
+          (p.refused
+            ? "Claude refused the request at a usage limit"
+            : "Claude is near a usage limit") +
+          (p.resetAt === null ? "" : " until " + new Date(p.resetAt).toISOString()),
+      });
     return { state: p.refused ? { ...state, limit: { resetAt: p.resetAt } } : state, events };
+  }
+  if (p.kind === "notice" || p.kind === "unknown")
+    return { state, events: [translateClaudeNotice({ ...frame, payload: p })] };
   if (frame.firstAnswered !== null && frame.firstAnswered !== input.itemId)
     return { state: { ...state, answered: false, blocks: new Map() }, events };
   const answered = frame.firstAnswered === input.itemId;
@@ -556,17 +677,56 @@ export function translateClaudeCodeFrame(frame: ClaudeCodeNativeFrame, state: Cl
   }
   const relationship = { kind: "root", nativeRootTurnId: input.root } as const;
   switch (p.kind) {
+    case "message":
+      next = {
+        ...next,
+        blocks: new Map(),
+        message: { id: p.id, open: null, next: 0, reported: null },
+        ...(p.model && { contextModel: p.model }),
+      };
+      break;
+    case "messageEnd": {
+      if (next.steps?.has(p.id)) break;
+      next = { ...next, steps: new Set(next.steps).add(p.id) };
+      events.push({
+        kind: "usageUpdated",
+        sourceId: p.id,
+        attemptId,
+        scope: "step",
+        ...(next.contextModel && { model: next.contextModel }),
+        counters: p.counters,
+        cost: null,
+        currency: null,
+        priceSource: "unknown",
+      });
+      const used = [
+        p.counters.uncachedInput,
+        p.counters.cacheRead,
+        p.counters.cacheWrite,
+        p.counters.output,
+      ];
+      const usedTokens = used[0] === null ? 0 : used.reduce<number>((sum, n) => sum + (n ?? 0), 0);
+      if (usedTokens > 0 && usedTokens !== next.message?.reported) {
+        events.push({ kind: "contextUpdated", attemptId, usedTokens });
+        if (next.message) next = { ...next, message: { ...next.message, reported: usedTokens } };
+      }
+      break;
+    }
     case "block": {
       const blocks = new Map(next.blocks);
       if (p.value?.kind === "text" || p.value?.kind === "thinking")
-        blocks.set(p.index, frame.itemId);
+        blocks.set(p.index, p.itemId ?? frame.itemId);
       else blocks.delete(p.index);
-      next = { ...next, blocks };
+      next = {
+        ...next,
+        blocks,
+        ...(next.message && { message: { ...next.message, open: p.index } }),
+      };
       break;
     }
     case "delta": {
       const itemId = next.blocks.get(p.index);
-      if (itemId)
+      if (itemId && p.text)
         events.push({
           kind: "contentDelta",
           attemptId,
@@ -579,12 +739,18 @@ export function translateClaudeCodeFrame(frame: ClaudeCodeNativeFrame, state: Cl
     }
     case "assistant": {
       const tools = new Map(next.tools);
-      for (const [index, b] of p.blocks.entries()) {
-        if (b?.kind === "text" || b?.kind === "thinking") {
+      const message =
+        next.message?.id === p.messageId
+          ? next.message
+          : { id: p.messageId, open: null, next: 0, reported: null };
+      const first = p.blocks.length === 1 && message.open !== null ? message.open : message.next;
+      for (const [position, b] of p.blocks.entries()) {
+        const index = first + position;
+        if ((b?.kind === "text" || b?.kind === "thinking") && b.value) {
           events.push({
             kind: "contentDelta",
             attemptId,
-            itemId: next.blocks.get(index) ?? p.itemIds[index]!,
+            itemId: next.blocks.get(index) ?? p.itemAt(index),
             role: b.kind === "text" ? "assistant" : "reasoning",
             text: "",
             finalText: b.value,
@@ -609,9 +775,23 @@ export function translateClaudeCodeFrame(frame: ClaudeCodeNativeFrame, state: Cl
           });
         }
       }
-      next = { ...next, tools, blocks: new Map() };
-      if (p.contextTokens !== null) {
-        next = { ...next, contextModel: p.model };
+      const reported = message.reported;
+      next = {
+        ...next,
+        tools,
+        message: { ...message, open: null, next: first + p.blocks.length },
+      };
+      if (p.contextTokens !== null && p.contextTokens !== reported && p.model !== "<synthetic>") {
+        next = {
+          ...next,
+          contextModel: p.model,
+          message: {
+            ...message,
+            open: null,
+            next: first + p.blocks.length,
+            reported: p.contextTokens,
+          },
+        };
         events.push({ kind: "contextUpdated", attemptId, usedTokens: p.contextTokens });
       }
       break;
@@ -632,7 +812,9 @@ export function translateClaudeCodeFrame(frame: ClaudeCodeNativeFrame, state: Cl
       break;
     }
     case "outputs": {
-      const outputs = p.blocks.flatMap((b) => (b?.kind === "output" ? [b] : []));
+      const outputs = p.blocks.flatMap((b, i) =>
+        b?.kind === "output" ? [{ ...b, code: p.exitCodes[i] ?? null }] : [],
+      );
       for (const b of outputs) {
         const call = next.tools.get(b.id);
         if (!call || call.parent !== undefined) continue;
@@ -658,6 +840,7 @@ export function translateClaudeCodeFrame(frame: ClaudeCodeNativeFrame, state: Cl
             p.structured,
             outputs.length === 1,
             launched?.taskId,
+            b.code,
           ),
         );
       }

@@ -16,6 +16,7 @@ import {
   claudeSignIn,
 } from "./instance-services";
 import { within } from "./session";
+import sdk from "../node_modules/@anthropic-ai/claude-agent-sdk/package.json";
 
 const claudeSignInReason = {
   yes: null,
@@ -48,7 +49,7 @@ const claudeCodeSetup: ExecutorSetup = {
   loginInteractions: [],
   update: "claude update",
   supportedVersion: null,
-  recommendedVersion: null,
+  recommendedVersion: sdk.claudeCodeVersion,
 };
 export const claudeCodeFamily: ExecutorFamily = {
   family: "claude-code",
@@ -84,6 +85,7 @@ export const claudeCodeFamily: ExecutorFamily = {
         sdkVersion: string | null = null;
       let models: FamilyProbe["models"] = null,
         quotaAccount: string | null = null,
+        accountName: string | null = null,
         signIn: ReturnType<typeof claudeSignIn> | null = null;
       const ready = { state: "yes", verifiedAt: now } as const;
       const d = declaration.value;
@@ -114,6 +116,7 @@ export const claudeCodeFamily: ExecutorFamily = {
           if (advertised.kind === "ok") d.matrix = advertised.value.matrix;
           const rows = claudeModelRows(info.models, reg.model?.id ?? null);
           quotaAccount = claudeAccountKey(info.account);
+          accountName = info.account.email ?? null;
           models = { checkedAt: now, models: rows };
           signIn = claudeSignIn(info.account);
           const model = rows.some((m) => !reg.model || m.id === reg.model.id);
@@ -137,6 +140,7 @@ export const claudeCodeFamily: ExecutorFamily = {
         authenticationReason: signIn ? claudeSignInReason[signIn] : null,
         canStartWithUnknownAccountAndModel: signIn === "unknown",
         quotaAccount: signIn === "yes" ? quotaAccount : null,
+        accountName: signIn === "yes" ? accountName : null,
         retryAt: now + 60000,
         bindingContext: canonicalJson({
           instance: reg.instanceId,

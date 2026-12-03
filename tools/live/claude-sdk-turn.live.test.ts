@@ -68,7 +68,7 @@ test("1. Command approval and selected policy", async () => {
   try {
     expect(f.refresh).toMatchObject({
       binaryVersion: "2.1.332",
-      versionAdvisory: "Claude Agent SDK 0.3.332",
+      versionAdvisory: "Claude Agent SDK 0.3.335",
       snapshot: { family: "claude-code", permission: { ceiling: "ask", selected: "ask" } },
     });
     const ids = accepted(await f.start(), "threadStarted");

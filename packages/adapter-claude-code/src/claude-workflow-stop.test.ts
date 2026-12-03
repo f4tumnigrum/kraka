@@ -510,7 +510,7 @@ test("All 46 rows are published and a narrowed session keeps the basic turn", as
       slash_commands: [],
     });
     expect(q.handle.processId).toEqual(expect.any(Number));
-    expect(q.handle.sdkVersion).toBe("0.3.332");
+    expect(q.handle.sdkVersion).toBe("0.3.335");
     expect(
       await q.adapter.invoke(q.session, permit("compactContext"), {
         kind: "service",

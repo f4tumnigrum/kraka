@@ -1,4 +1,4 @@
-import type { PermissionResult } from "@anthropic-ai/claude-agent-sdk";
+import type { PermissionResult, PermissionUpdate } from "@anthropic-ai/claude-agent-sdk";
 import type {
   AdapterSessionBinding,
   AdapterCallResult,
@@ -41,10 +41,49 @@ const choices = (["allow", "deny"] as const).map((decision) => ({
   choiceKey: decision,
   scope: "once" as const,
 }));
+const forSession = {
+  kind: "approval" as const,
+  decision: "allow" as const,
+  choiceKey: "allowSession",
+  scope: "session" as const,
+};
+const ladder = ["ask", "edits", "open"] as const;
+const claudeFileTools = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
+export const claudeApprovable = [
+  ...claudeFileTools,
+  "Bash",
+  "AskUserQuestion",
+  "ExitPlanMode",
+  "WebFetch",
+];
+const nativeModes: Readonly<Record<string, (typeof ladder)[number]>> = {
+  default: "ask",
+  acceptEdits: "edits",
+  bypassPermissions: "open",
+};
+export function claudeSessionGrant(
+  suggestions: readonly PermissionUpdate[] | undefined,
+  ceiling: string,
+): PermissionUpdate[] | null {
+  if (!suggestions?.length) return null;
+  const top = ladder.findIndex((mode) => mode === ceiling);
+  const grant: PermissionUpdate[] = [];
+  for (const update of suggestions) {
+    if (update.type === "setMode") {
+      const mode = nativeModes[update.mode];
+      if (mode === undefined || ladder.indexOf(mode) > top) return null;
+      grant.push({ ...update, destination: "session" });
+    } else if (update.type === "addRules" && update.behavior === "allow")
+      grant.push({ ...update, destination: "session" });
+    else return null;
+  }
+  return grant;
+}
 type Pending = {
   binding: Binding;
   toolUseId: NativeItemId;
   input: Record<string, unknown>;
+  grant: PermissionUpdate[] | null;
   questions?: readonly string[];
   finish(result: PermissionResult): void;
 };
@@ -71,6 +110,7 @@ export class ClaudeApprovals {
     private binding: Binding,
     private attemptId: AttemptId,
     private publish: (source: string, p: AdapterEventPayload) => void,
+    private ceiling: string = "ask",
   ) {}
   open(
     name: string,
@@ -82,6 +122,7 @@ export class ClaudeApprovals {
       title?: string;
       decisionReason?: string;
       blockedPath?: string;
+      suggestions?: PermissionUpdate[];
     },
   ): Promise<PermissionResult> {
     const requestId = v.parse(NativeRequestIdSchema, opts.requestId),
@@ -89,18 +130,31 @@ export class ClaudeApprovals {
     const command = name === "Bash";
     const question = name === "AskUserQuestion" ? v.safeParse(asked, input) : null;
     const plan = name === "ExitPlanMode" && typeof input.plan === "string" ? input.plan : null;
-    const target = command ? input.command : question ? "" : plan !== null ? name : input.file_path;
+    const fetch = name === "WebFetch" && typeof input.url === "string" ? input.url : null;
+    const target = command
+      ? input.command
+      : question
+        ? ""
+        : plan !== null
+          ? name
+          : fetch !== null
+            ? fetch
+            : name === "NotebookEdit"
+              ? input.notebook_path
+              : input.file_path;
     if (
       typeof target !== "string" ||
       this.seen.has(requestId) ||
       opts.signal.aborted ||
       (question
         ? !question.success
-        : !(command || plan !== null || ["Edit", "Write", "MultiEdit"].includes(name)))
+        : !(command || plan !== null || fetch !== null || claudeFileTools.includes(name)))
     )
       return Promise.resolve({ behavior: "deny", message: "Request unavailable" });
     this.seen.add(requestId);
     const deferred = Promise.withResolvers<PermissionResult>();
+    const grant = question ? null : claudeSessionGrant(opts.suggestions, this.ceiling);
+    const offered = grant ? [choices[0]!, forSession, choices[1]!] : choices;
     const abort = () => {
       const pending = this.pending.get(requestId);
       if (!pending) return;
@@ -116,6 +170,7 @@ export class ClaudeApprovals {
       binding: { ...this.binding },
       toolUseId,
       input: structuredClone(input),
+      grant,
       ...(question?.success && { questions: question.output.questions.map((q) => q.question) }),
       finish: (result) => {
         opts.signal.removeEventListener("abort", abort);
@@ -156,7 +211,7 @@ export class ClaudeApprovals {
       recovery: "liveOnly",
       body: {
         kind: "approval",
-        tool: command ? "command" : plan !== null ? "other" : "file",
+        tool: command ? "command" : plan !== null || fetch !== null ? "other" : "file",
         requestedTool: { id: toolUseId, target },
         detail: {
           title: opts.title ?? null,
@@ -164,16 +219,16 @@ export class ClaudeApprovals {
           cwd: null,
           paths: [
             ...new Set([
-              ...(command || plan !== null ? [] : [target]),
+              ...(command || plan !== null || fetch !== null ? [] : [target]),
               ...(opts.blockedPath ? [opts.blockedPath] : []),
             ]),
           ],
           reason: opts.decisionReason ?? null,
           ...(plan !== null && { plan }),
         },
-        choices: choices.map((c) => ({ key: c.choiceKey, scope: c.scope, allowsEdit: false })),
+        choices: offered.map((c) => ({ key: c.choiceKey, scope: c.scope, allowsEdit: false })),
       },
-      approval: { permission: command ? "term.input" : "workspace.change", choices },
+      approval: { permission: command ? "term.input" : "workspace.change", choices: offered },
     });
     return deferred.promise;
   }
@@ -204,15 +259,29 @@ export class ClaudeApprovals {
       p.finish({ behavior: "allow", updatedInput: { ...p.input, answers } });
       return ok({ kind: "written" as const, deliveryId: r.deliveryId });
     }
-    const choice = choices.find((c) => Bun.deepEquals(c, r.answer));
+    const choice = [...choices, ...(p.grant ? [forSession] : [])].find((c) =>
+      Bun.deepEquals(c, r.answer),
+    );
     if (!choice) return rejected("unsupported");
     this.pending.delete(r.requestId);
     this.delivered.set(r.deliveryId, structuredClone(r));
     p.finish(
-      choice.decision === "allow"
-        ? { behavior: "allow", updatedInput: p.input }
-        : { behavior: "deny", message: "Denied by the user" },
+      choice.decision !== "allow"
+        ? { behavior: "deny", message: "Denied by the user" }
+        : choice.scope === "session" && p.grant
+          ? { behavior: "allow", updatedInput: p.input, updatedPermissions: p.grant }
+          : { behavior: "allow", updatedInput: p.input },
     );
+    const mode = [...(p.grant ?? [])].reverse().find((u) => u.type === "setMode");
+    if (choice.scope === "session" && mode?.type === "setMode" && nativeModes[mode.mode])
+      this.publish("callback/mode/" + r.requestId, {
+        kind: "permissionApplied",
+        attemptId: this.attemptId,
+        mode: nativeModes[mode.mode]!,
+        enforcement: "native",
+        effectiveAt: "nextTool",
+        toolId: p.toolUseId,
+      });
     return ok({ kind: "written" as const, deliveryId: r.deliveryId });
   }
   close() {

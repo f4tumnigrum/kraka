@@ -528,7 +528,7 @@ test("A failure names a usage limit or a rejected login only on its own evidence
     expect(await rejected.wait("roundEnded")).toMatchObject({
       outcome: {
         reason: "failed",
-        failure: { kind: "authentication", message: "error_during_execution" },
+        failure: { kind: "authentication", message: "Invalid credentials" },
       },
     });
   } finally {

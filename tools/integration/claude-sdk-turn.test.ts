@@ -116,7 +116,7 @@ test("One tool request accepts one decision", async () => {
     expect(opened.body).toMatchObject({
       requestedTool: { id: opened.nativeNode, target: "sleep 31 && printf cedar" },
     });
-    expect(f.handle.sdkVersion).toBe("0.3.332");
+    expect(f.handle.sdkVersion).toBe("0.3.335");
     expect(f.handle.init).toMatchObject({
       claude_code_version: "2.1.332",
       permissionMode: "default",
