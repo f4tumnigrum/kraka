@@ -32,6 +32,7 @@ interface Opened {
   readonly projectId: ProjectId | null;
   readonly feed: ListFeed;
   more: boolean;
+  last?: ListReading;
 }
 
 export function threadList(
@@ -75,8 +76,18 @@ export function threadList(
     return live.length === 0 && feeds.size > 0 ? "offline" : "connecting";
   };
 
+  const readingOf = (held: Opened): ListReading | null => {
+    const reading = held.feed.reading.get();
+    if (reading !== null) {
+      held.last = reading;
+      return reading;
+    }
+    if (held.feed.scope.get().phase === "refused") delete held.last;
+    return held.last ?? null;
+  };
+
   const build = (): ThreadList => {
-    const next = opened().map((held) => held.feed.reading.get());
+    const next = opened().map(readingOf);
     if (next.length !== readings.length || next.some((reading, at) => reading !== readings[at])) {
       readings = next;
       overlays = liveOverlays(overlays, next);
@@ -86,7 +97,7 @@ export function threadList(
     return projectList({
       link: linkOf(),
       parts: opened().map((held) => ({
-        reading: held.feed.reading.get(),
+        reading: readingOf(held),
         pages: held.feed.earlier.get(),
       })),
       overlays,

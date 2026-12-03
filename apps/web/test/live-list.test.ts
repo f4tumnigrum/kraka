@@ -562,3 +562,14 @@ test("the access facts choose the environment-wide list or one list per granted 
   scope.set("environment");
   expect([link.list(own).closed, link.list(other).closed, everything.opened]).toEqual([1, 1, 2]);
 });
+
+test("while a list catches up with its next sync position it keeps showing the last rows", async () => {
+  const { link, list } = await connected();
+  const feed = link.list(null);
+  const ids = () => list.state.get().rows.map((row) => row.summary.threadId);
+  const before = ids();
+  feed.reading.set(null);
+  expect(ids()).toEqual(before);
+  feed.scope.set({ phase: "refused", permissions: [], problem: null });
+  expect(ids()).toEqual([]);
+});

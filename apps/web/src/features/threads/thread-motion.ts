@@ -1,12 +1,20 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 
 const most = 40;
-const glide: KeyframeAnimationOptions = { duration: 180, easing: "cubic-bezier(0.2, 0, 0, 1)" };
-const arrive: KeyframeAnimationOptions = { duration: 160, easing: "ease-out" };
+const reach = 480;
+const glide: KeyframeAnimationOptions = { duration: 220, easing: "cubic-bezier(0.2, 0, 0, 1)" };
 
 interface Spot {
   readonly zone: string;
   readonly top: number;
+}
+
+function scrollerOf(row: HTMLElement) {
+  return row.closest<HTMLElement>("[data-scroll]");
+}
+
+function zoneScroller(area: HTMLElement, zone: string) {
+  return area.querySelector<HTMLElement>(`[data-scroll="${zone}"]`);
 }
 
 export function useRowMotion(area: RefObject<HTMLElement | null>, signature: string): void {
@@ -20,7 +28,7 @@ export function useRowMotion(area: RefObject<HTMLElement | null>, signature: str
     const now = new Map<string, Spot>();
     for (const row of rows) {
       const id = row.dataset["thread"];
-      const scroller = row.closest<HTMLElement>("[data-scroll]");
+      const scroller = scrollerOf(row);
       if (id === undefined || scroller === null) continue;
       now.set(id, {
         zone: scroller.dataset["scroll"] ?? "",
@@ -39,24 +47,29 @@ export function useRowMotion(area: RefObject<HTMLElement | null>, signature: str
       const spot = id === undefined ? undefined : now.get(id);
       if (id === undefined || spot === undefined) continue;
       const was = known.get(id);
-      if (was === undefined || was.zone !== spot.zone) {
-        moves.push(() =>
-          row.animate(
-            [
-              { opacity: 0, translate: "0 -6px" },
-              { opacity: 1, translate: "0 0" },
-            ],
-            arrive,
-          ),
-        );
-      } else if (Math.abs(was.top - spot.top) >= 1) {
-        moves.push(() =>
-          row.animate(
-            [{ translate: `0 ${String(was.top - spot.top)}px` }, { translate: "0 0" }],
-            glide,
-          ),
-        );
+      if (was === undefined) continue;
+      if (was.zone === spot.zone) {
+        if (Math.abs(was.top - spot.top) >= 1)
+          moves.push(() =>
+            row.animate(
+              [{ translate: `0 ${String(was.top - spot.top)}px` }, { translate: "0 0" }],
+              glide,
+            ),
+          );
+        continue;
       }
+      const from = zoneScroller(element, was.zone);
+      const shift =
+        from === null
+          ? null
+          : from.getBoundingClientRect().top +
+            was.top -
+            from.scrollTop -
+            row.getBoundingClientRect().top;
+      if (shift !== null && Math.abs(shift) <= reach)
+        moves.push(() =>
+          row.animate([{ translate: `0 ${String(shift)}px` }, { translate: "0 0" }], glide),
+        );
     }
     if (moves.length <= most) for (const move of moves) move();
   }, [area, signature]);
