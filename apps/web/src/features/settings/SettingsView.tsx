@@ -52,7 +52,7 @@ export function SettingsView({
       <div
         className={cn(
           "mx-auto flex w-full min-w-0 flex-col gap-3 px-4 pt-8 pb-14 sm:px-6",
-          page === "usage" ? "max-w-[880px]" : "max-w-[720px]",
+          page === "usage" || page === "executors" ? "max-w-[880px]" : "max-w-[720px]",
         )}
       >
         <Page page={page} platform={platform} />

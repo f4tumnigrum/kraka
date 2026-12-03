@@ -618,7 +618,6 @@ export type MessageKey =
   | "say.exec.group.absent"
   | "say.exec.group.attention"
   | "say.exec.group.installed"
-  | "say.exec.limits"
   | "say.exec.models"
   | "say.exec.none"
   | "say.exec.none_ready"
@@ -650,6 +649,7 @@ export type MessageKey =
   | "say.exec.still"
   | "say.exec.title"
   | "say.exec.toggle_unavailable"
+  | "say.exec.usable"
   | "say.frame.attention"
   | "say.frame.navigation"
   | "say.handoff.preparing_summary"
@@ -1113,7 +1113,6 @@ export type MessageKey =
   | "say.sample.tune_the_connection_pool"
   | "say.sample.why_is_the_cold_start_slow"
   | "say.set.devices"
-  | "say.set.executors"
   | "say.set.general"
   | "say.set.page.about"
   | "say.set.page.appearance"
@@ -2249,7 +2248,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.exec.group.absent": "Not installed",
     "say.exec.group.attention": "Needs attention",
     "say.exec.group.installed": "Installed",
-    "say.exec.limits": "Limits",
     "say.exec.models": "Models",
     "say.exec.none": "No executors found on this computer",
     "say.exec.none_ready": "No executor is ready yet",
@@ -2281,6 +2279,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.exec.still": "Still {state}",
     "say.exec.title": "{name} is {state}",
     "say.exec.toggle_unavailable": "This Kraka can't turn executors on or off yet.",
+    "say.exec.usable": "ready to use",
     "say.frame.attention": "A conversation is waiting for you",
     "say.frame.navigation": "Navigation",
     "say.handoff.preparing_summary": "Preparing the summary…",
@@ -2795,7 +2794,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.sample.tune_the_connection_pool": "Tune the connection pool",
     "say.sample.why_is_the_cold_start_slow": "Why is the cold start slow?",
     "say.set.devices": "The browsers and computers that reach this environment.",
-    "say.set.executors": "The coding agents this environment can run.",
     "say.set.general": "Settings that apply across Kraka.",
     "say.set.page.about": "About",
     "say.set.page.appearance": "Appearance",
@@ -3728,7 +3726,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.exec.group.absent": "未安装",
     "say.exec.group.attention": "需要处理",
     "say.exec.group.installed": "已安装",
-    "say.exec.limits": "额度",
     "say.exec.models": "模型",
     "say.exec.none": "这台电脑上还没有找到执行器",
     "say.exec.none_ready": "还没有可用的执行器",
@@ -3760,6 +3757,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.exec.still": "仍然{state}",
     "say.exec.title": "{name}{state}",
     "say.exec.toggle_unavailable": "这个 Kraka 还不能开关执行器。",
+    "say.exec.usable": "可以使用",
     "say.frame.attention": "有对话在等你查看",
     "say.frame.navigation": "导航",
     "say.handoff.preparing_summary": "正在准备对话摘要…",
@@ -4247,7 +4245,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.sample.tune_the_connection_pool": "调连接池",
     "say.sample.why_is_the_cold_start_slow": "冷启动为什么慢？",
     "say.set.devices": "能够连接到这个环境的浏览器和电脑。",
-    "say.set.executors": "这个环境可以运行的编程代理。",
     "say.set.general": "适用于整个 Kraka 的设置。",
     "say.set.page.about": "关于",
     "say.set.page.appearance": "外观",

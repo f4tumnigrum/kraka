@@ -1,23 +1,25 @@
-import type { ExecutorInstance, Language, QuotaAccount } from "@kraka/interface-core";
+import type { ExecutorInstance, Language } from "@kraka/interface-core";
 import { Button } from "../../components/ui/button";
 import { MiddleText } from "../../design-system/MiddleText";
+import { cn } from "../../lib/utils";
 import { timeLabel } from "../../shared/i18n/conversations";
 import { useText } from "../../shared/i18n/text";
 import { askQuiet } from "../chat/asks/AskStrip";
-import { QuotaMeter } from "../usage/QuotaMeter";
+import { note } from "../usage/usage-chrome";
+import { rosterDrop, rosterGrid, rosterIndent } from "./executor-chrome";
 
 const shownModels = 8;
-const term = "text-muted-foreground";
+const term = cn("min-w-0 truncate text-muted-foreground", rosterIndent);
 
 export function ExecutorFacts({
+  id,
   instance,
-  quota,
   language,
   now,
   onForget,
 }: {
+  readonly id: string;
   readonly instance: ExecutorInstance;
-  readonly quota: QuotaAccount | null;
   readonly language: Language;
   readonly now: number;
   readonly onForget: (() => void) | null;
@@ -25,7 +27,6 @@ export function ExecutorFacts({
   const text = useText();
   const words = text.executors;
   const { detail, readiness, models } = instance;
-  const lines = quota?.lines ?? [];
   const named = [...models].sort((a, b) => Number(b.isDefault) - Number(a.isDefault));
   const hidden = named.length - shownModels;
   const origin = [
@@ -37,51 +38,55 @@ export function ExecutorFacts({
     .filter((part) => part !== null)
     .join(" · ");
   return (
-    <div data-slot="executor-facts" className="flex min-w-0 flex-col gap-1.5">
-      <dl className="m-0 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-2 text-ui-caption">
-        {lines.length === 0 ? null : (
-          <>
-            <dt className={term}>{words.limits}</dt>
-            <dd className="m-0 -mt-0.5 grid min-w-0 grid-cols-2 gap-x-6 gap-y-1.5 @max-[30rem]/facts:grid-cols-1">
-              {lines.map((line) => (
-                <QuotaMeter key={line.id} line={line} language={language} now={now} />
-              ))}
-            </dd>
-          </>
-        )}
-        {named.length === 0 ? null : (
-          <>
-            <dt className={term}>{words.models}</dt>
-            <dd className="m-0 flex min-w-0 flex-wrap gap-x-3 gap-y-0.5 text-foreground/88">
-              {named.slice(0, shownModels).map((model) => (
-                <span key={model.id} className="min-w-0 truncate">
-                  {model.name}
-                </span>
-              ))}
-              {hidden > 0 ? (
-                <span className="text-muted-foreground tabular-nums">+{hidden}</span>
-              ) : null}
-            </dd>
-          </>
-        )}
-        {detail.program === null ? null : (
-          <>
-            <dt className={term}>{words.program}</dt>
-            <dd className="m-0 flex min-w-0 font-mono text-code text-foreground/88">
-              <MiddleText text={detail.program} tail={16} />
-            </dd>
-          </>
-        )}
-      </dl>
-      <div className="flex min-h-6 min-w-0 items-center gap-3">
-        <span className="min-w-0 flex-1 truncate text-ui-micro text-muted-foreground">
-          {origin}
+    <div id={id} data-slot="executor-facts" className="flex min-w-0 flex-col text-ui-caption">
+      {named.length === 0 ? null : (
+        <div className={cn(rosterGrid, "min-h-7 items-baseline py-1")}>
+          <span className={term}>{words.models}</span>
+          <span
+            className={cn(
+              "col-span-2 flex min-w-0 flex-wrap gap-x-3.5 gap-y-0.5 text-foreground/75",
+              rosterDrop,
+            )}
+          >
+            {named.slice(0, shownModels).map((model) => (
+              <span key={model.id} className="min-w-0 truncate">
+                {model.name}
+              </span>
+            ))}
+            {hidden > 0 ? (
+              <span className="text-muted-foreground tabular-nums">+{hidden}</span>
+            ) : null}
+          </span>
+          <span />
+        </div>
+      )}
+      <div className={cn(rosterGrid, "min-h-7")}>
+        <span className={term}>{detail.program === null ? origin : words.program}</span>
+        <span className={cn("flex min-w-0 items-baseline gap-3", rosterDrop)}>
+          {detail.program === null ? null : (
+            <>
+              <MiddleText
+                text={detail.program}
+                tail={16}
+                className="font-mono text-code text-foreground/75"
+              />
+              <span className={cn(note, "shrink-0")}>{origin}</span>
+            </>
+          )}
         </span>
-        {onForget === null ? null : (
-          <Button variant="ghost" size="xs" className={`${askQuiet} -mr-1.5`} onClick={onForget}>
-            {words.forget}
-          </Button>
-        )}
+        <span className="flex min-w-0 justify-end">
+          {onForget === null ? null : (
+            <Button
+              variant="ghost"
+              size="xs"
+              className={cn(askQuiet, "-mr-1.5")}
+              onClick={onForget}
+            >
+              {words.forget}
+            </Button>
+          )}
+        </span>
+        <span />
       </div>
     </div>
   );

@@ -905,7 +905,6 @@ export function textOf(say: Say) {
       startOver: say("act.pairx.start_over"),
     },
     executors: {
-      description: say("say.set.executors"),
       states: {
         ready: say("say.exec.state.ready"),
         unknown: say("say.exec.state.unknown"),
@@ -965,7 +964,7 @@ export function textOf(say: Say) {
         installed: say("say.exec.group.installed"),
         absent: say("say.exec.group.absent"),
       } satisfies Record<ExecutorGroup, string>,
-      limits: say("say.exec.limits"),
+      usable: say("say.exec.usable"),
       models: say("say.exec.models"),
     },
     devices: {

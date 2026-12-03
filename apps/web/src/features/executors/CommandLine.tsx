@@ -1,12 +1,15 @@
 import { Check, Copy } from "lucide-react";
 import { useEffect, useState } from "react";
 import { MiddleText } from "../../design-system/MiddleText";
+import { cn } from "../../lib/utils";
 import { useText } from "../../shared/i18n/text";
 
 export function CommandLine({
   command,
   onCopy,
+  quiet = false,
 }: {
+  readonly quiet?: boolean;
   readonly command: string;
   readonly onCopy: (text: string) => Promise<void>;
 }) {
@@ -24,9 +27,17 @@ export function CommandLine({
   return (
     <div
       data-slot="command-line"
-      className="flex h-7 min-w-0 items-center gap-1 rounded-[calc(var(--radius)-2px)] bg-foreground/[0.05] pr-0.5 pl-2"
+      className={cn(
+        "flex h-7 min-w-0 items-center gap-1",
+        quiet ? "-mr-1" : "rounded-[calc(var(--radius)-2px)] bg-foreground/[0.05] pr-0.5 pl-2",
+      )}
     >
-      <code className="flex min-w-0 flex-1 font-mono text-code text-foreground">
+      <code
+        className={cn(
+          "flex min-w-0 flex-1 font-mono text-code",
+          quiet ? "text-muted-foreground" : "text-foreground",
+        )}
+      >
         <MiddleText text={command} tail={18} />
       </code>
       <button
