@@ -1,15 +1,19 @@
-import { SearchProgress } from "@kraka/client-runtime";
+import { type ListReading, SearchProgress } from "@kraka/client-runtime";
 import { type ListThread, Refusal, maxTitle } from "@kraka/interface-core";
 import {
   ObjectVersionSchema,
+  type ProjectId,
+  ProjectIdSchema,
   type SearchHit,
   ThreadChangeSchema,
   ThreadIdSchema,
   type ThreadPageQuery,
 } from "@kraka/protocol";
 import { Store } from "../../lib/store";
-import type { ThreadList, ThreadListClient, ThreadSearch } from "../contract";
-import type { EnvironmentLink } from "./link";
+import * as v from "valibot";
+import type { Readable, ThreadList, ThreadListClient, ThreadSearch } from "../contract";
+import { type AccessScope, linkScope } from "./access-scope";
+import type { EnvironmentLink, ListFeed } from "./link";
 import { type Overlay, liveOverlays, projectList, threadOf, versionsOf } from "./list-projection";
 import { type ResultOf, parsed, refusal, requestResult, sendableOf } from "./work-request";
 
@@ -22,80 +26,136 @@ function hitThread(hit: SearchHit): string {
   return hit.kind === "timeline" ? hit.locator.viewingThreadId : hit.threadId;
 }
 
-export function threadList(link: EnvironmentLink): ThreadListClient {
-  let project = link.state.get().project;
-  let feed = link.openList(project);
+const noProjects: Readable<readonly string[]> = { get: () => [], subscribe: () => () => undefined };
+
+interface Opened {
+  readonly projectId: ProjectId | null;
+  readonly feed: ListFeed;
+  more: boolean;
+}
+
+export function threadList(
+  link: EnvironmentLink,
+  projects: Readable<readonly string[]> = noProjects,
+  scope: AccessScope = linkScope(link),
+): ThreadListClient {
+  let feeds = new Map<string, Opened>();
   let overlays = new Map<string, Overlay>();
   const removed = new Set<string>();
   let archived: readonly ListThread[] = [];
-  let reading = feed.reading.get();
+  let readings: readonly (ListReading | null)[] = [];
+  let unfollow: () => void = () => undefined;
+
+  const scopes = (): readonly (ProjectId | null)[] => {
+    const own = link.state.get().project;
+    if (scope.get() === "environment") return [null];
+    const granted = projects
+      .get()
+      .flatMap((id) => {
+        const parsedId = v.safeParse(ProjectIdSchema, id);
+        return parsedId.success ? [parsedId.output] : [];
+      })
+      .filter((id) => id !== own);
+    return own === null ? [...new Set(granted)] : [own, ...new Set(granted)];
+  };
+  const opened = (): Opened[] => [...feeds.values()];
+  const scopeIds = (): (ProjectId | null)[] => opened().map((held) => held.projectId);
 
   const linkOf = (): ThreadList["link"] => {
-    const scope = feed.scope.get();
-    if (feed.reading.get() !== null && scope.phase === "current") return "current";
+    const live = opened().filter((held) => held.feed.scope.get().phase !== "refused");
+    if (
+      live.length > 0 &&
+      live.every(
+        (held) => held.feed.reading.get() !== null && held.feed.scope.get().phase === "current",
+      )
+    )
+      return "current";
     const phase = link.state.get().session.phase;
     if (phase === "closed" || phase === "failed" || phase === "unpaired") return "offline";
-    return scope.phase === "refused" ? "offline" : "connecting";
+    return live.length === 0 && feeds.size > 0 ? "offline" : "connecting";
   };
 
   const build = (): ThreadList => {
-    const next = feed.reading.get();
-    if (next !== reading) {
-      reading = next;
+    const next = opened().map((held) => held.feed.reading.get());
+    if (next.length !== readings.length || next.some((reading, at) => reading !== readings[at])) {
+      readings = next;
       overlays = liveOverlays(overlays, next);
       const present = versionsOf(next);
       for (const id of [...removed]) if (!present.has(id)) removed.delete(id);
     }
     return projectList({
       link: linkOf(),
-      reading: next,
-      pages: feed.earlier.get(),
+      parts: opened().map((held) => ({
+        reading: held.feed.reading.get(),
+        pages: held.feed.earlier.get(),
+      })),
       overlays,
       removed,
     });
   };
 
-  const state = new Store<ThreadList>(build());
+  let state: Store<ThreadList> | null = null;
   const publish = (): void => {
-    state.set(build());
+    state?.set(build());
   };
   const follow = (): (() => void) => {
-    const stops = [
-      feed.reading.subscribe(publish),
-      feed.scope.subscribe(publish),
-      feed.earlier.subscribe(publish),
-    ];
+    const stops = opened().flatMap((held) => [
+      held.feed.reading.subscribe(publish),
+      held.feed.scope.subscribe(publish),
+      held.feed.earlier.subscribe(publish),
+    ]);
     return () => {
       for (const stop of stops) stop();
     };
   };
-  let unfollow = follow();
-  link.state.subscribe(() => {
-    const next = link.state.get().project;
-    if (next !== project) {
-      unfollow();
-      feed.close();
-      project = next;
-      feed = link.openList(project);
+  const reopen = (): void => {
+    const wanted = scopes();
+    const keys = wanted.map((id) => String(id));
+    const same = keys.length === feeds.size && keys.every((key) => feeds.has(key));
+    if (same) return;
+    unfollow();
+    const next = new Map<string, Opened>();
+    for (const projectId of wanted) {
+      const key = String(projectId);
+      next.set(key, feeds.get(key) ?? { projectId, feed: link.openList(projectId), more: true });
+    }
+    const dropped = [...feeds.entries()].filter(([key]) => !next.has(key));
+    for (const [, held] of dropped) held.feed.close();
+    const lostOwn = feeds.size > 0 && !feeds.has(keys[0] ?? "");
+    feeds = next;
+    if (lostOwn) {
       overlays = new Map();
       removed.clear();
       archived = [];
-      unfollow = follow();
     }
+    unfollow = follow();
+  };
+  reopen();
+  state = new Store<ThreadList>(build());
+  const list = state;
+  link.state.subscribe(() => {
+    reopen();
+    publish();
+  });
+  scope.subscribe(() => {
+    reopen();
+  });
+  projects.subscribe(() => {
+    reopen();
     publish();
   });
 
   const known = (threadId: string): ListThread | undefined => {
-    const list = state.get();
+    const shown = list.get();
     return (
-      list.rows.find((row) => row.summary.threadId === threadId)?.summary ??
-      list.earlier.find((thread) => thread.threadId === threadId) ??
+      shown.rows.find((row) => row.summary.threadId === threadId)?.summary ??
+      shown.earlier.find((thread) => thread.threadId === threadId) ??
       archived.find((thread) => thread.threadId === threadId)
     );
   };
 
   const overlay = (summary: ListThread, fresh: boolean): void => {
-    const seen = versionsOf(feed.reading.get()).get(summary.threadId) ?? null;
+    const seen = versionsOf(readings).get(summary.threadId) ?? null;
     if (fresh && seen === summary.version) return;
     overlays = new Map(overlays).set(summary.threadId, { summary, seen });
     publish();
@@ -128,7 +188,9 @@ export function threadList(link: EnvironmentLink): ThreadListClient {
   };
 
   const readArchived = async (): Promise<readonly ListThread[]> => {
-    const rows = await pages({ kind: "archived", projectId: project }, archivePages, () => false);
+    const rows: ListThread[] = [];
+    for (const projectId of scopeIds())
+      rows.push(...(await pages({ kind: "archived", projectId }, archivePages, () => false)));
     archived = rows
       .filter((thread) => thread.lifecycle.archivedAt !== null)
       .sort(
@@ -163,12 +225,15 @@ export function threadList(link: EnvironmentLink): ThreadListClient {
     }
     const ids = [...new Set(progress.hits().map(hitThread))];
     const missing = () => ids.filter((id) => known(id) === undefined);
-    const extra =
-      missing().length === 0
-        ? []
-        : await pages({ kind: "settled", projectId: project }, settledPages, (rows) =>
-            missing().every((id) => rows.some((thread) => thread.threadId === id)),
-          );
+    const extra: ListThread[] = [];
+    for (const projectId of scopeIds()) {
+      if (missing().every((id) => extra.some((thread) => thread.threadId === id))) break;
+      extra.push(
+        ...(await pages({ kind: "settled", projectId }, settledPages, (rows) =>
+          missing().every((id) => [...extra, ...rows].some((thread) => thread.threadId === id)),
+        )),
+      );
+    }
     const threads = ids
       .flatMap((id) => {
         const thread = known(id) ?? extra.find((held) => held.threadId === id);
@@ -179,7 +244,7 @@ export function threadList(link: EnvironmentLink): ThreadListClient {
   };
 
   return {
-    state,
+    state: list,
     change: async (thread, change) => {
       const baseVersion = baseOf(thread);
       const result = await requestResult(
@@ -220,10 +285,11 @@ export function threadList(link: EnvironmentLink): ThreadListClient {
       publish();
     },
     readEarlier: async () => {
-      if (sendableOf(link) === null || feed.reading.get() === null)
-        throw refusal("local.client.offline");
+      const ready = opened().filter((held) => held.feed.reading.get() !== null);
+      if (sendableOf(link) === null || ready.length === 0) throw refusal("local.client.offline");
       try {
-        await feed.readEarlier();
+        for (const held of ready)
+          if (held.more && list.get().moreEarlier) held.more = await held.feed.readEarlier();
       } catch (error) {
         throw error instanceof Refusal ? error : refusal("err.generic.retryable");
       }

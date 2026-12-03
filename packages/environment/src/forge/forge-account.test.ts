@@ -136,3 +136,92 @@ test("repository names do not replace permanent IDs", { timeout: 60000 }, () =>
     }
   }),
 );
+
+test(
+  "a repository lookup and the account's repositories come back as summaries",
+  { timeout: 60000 },
+  () =>
+    withState(async (root) => {
+      const body = (name: string, pushed: string, extra: object = {}) => ({
+        name,
+        owner: { login: "team" },
+        clone_url: `https://${first}/team/${name}.git`,
+        ssh_url: `git@${first}:team/${name}.git`,
+        default_branch: "main",
+        description: `${name} notes`,
+        private: false,
+        fork: false,
+        archived: false,
+        size: 12,
+        pushed_at: pushed,
+        ...extra,
+      });
+      const peer = await startForgeFixture({
+        root,
+        accounts,
+        routes: ({ path }) => {
+          if (path === "/repos/team/repo")
+            return Response.json(body("repo", "2026-11-01T00:00:00Z"));
+          if (path === "/repos/team/missing") return new Response("{}", { status: 404 });
+          if (path.startsWith("/user/repos?"))
+            return Response.json([
+              body("alpha", "2026-11-02T00:00:00Z", { private: true }),
+              body("beta", "2026-11-01T00:00:00Z", { fork: true }),
+            ]);
+          return undefined;
+        },
+      });
+      const driver = new GitHubAccounts({ config: () => peer.config, project: () => null });
+      try {
+        const found = await driver.lookupRepository({
+          kind: "url",
+          url: `https://${first}/team/repo/tree/main/src`,
+        });
+        expect(found).toEqual({
+          kind: "found",
+          repository: {
+            host: first,
+            owner: "team",
+            name: "repo",
+            httpsUrl: `https://${first}/team/repo.git`,
+            sshUrl: `git@${first}:team/repo.git`,
+            defaultBranch: "main",
+            description: "repo notes",
+            visibility: "public",
+            fork: false,
+            archived: false,
+            sizeKb: 12,
+            pushedAt: "2026-11-01T00:00:00Z",
+          },
+        });
+        expect(
+          await driver.lookupRepository({
+            kind: "name",
+            host: first,
+            owner: "team",
+            name: "missing",
+          }),
+        ).toMatchObject({ kind: "unavailable", reason: "notVisible" });
+        expect(
+          await driver.lookupRepository({ kind: "url", url: "not a repository" }),
+        ).toMatchObject({ kind: "unavailable", reason: "unsupportedRemote" });
+        expect(
+          await driver.lookupRepository({ kind: "name", owner: "team", name: "repo" }),
+        ).toMatchObject({ kind: "unavailable", reason: "hostNotConfigured" });
+        const listed = await driver.accountRepositories({
+          host: first,
+          filter: "ALP",
+          after: null,
+        });
+        expect(listed).toMatchObject({
+          kind: "listed",
+          next: null,
+          repositories: [{ name: "alpha", visibility: "private" }],
+        });
+        expect(JSON.stringify(listed)).not.toContain(alice.credential);
+      } finally {
+        await Promise.all(driver.stop());
+        await peer.close();
+      }
+    }),
+);

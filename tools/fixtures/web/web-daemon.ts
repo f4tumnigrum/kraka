@@ -7,7 +7,7 @@ import { parseArgs } from "node:util";
 import * as v from "valibot";
 import { createReplayAdapter, parseReplayRecording } from "@kraka/adapter-replay";
 import { listenBrowserDaemon, openAccessHost, replayScriptExecutor } from "@kraka/daemon/testing";
-import { createPairingInvite } from "@kraka/environment";
+import { createPairingInvite, runWorktreeWorker, worktreeWorkerCommand } from "@kraka/environment";
 import {
   CommandIdSchema,
   DeviceIdSchema,
@@ -34,6 +34,8 @@ const control = v.variant("op", [
   v.object({ op: v.literal("pending") }),
   v.object({ op: v.literal("approve"), requestId: v.optional(PairingRequestIdSchema) }),
   v.object({ op: v.literal("release") }),
+  v.object({ op: v.literal("folders") }),
+  v.object({ op: v.literal("fullAccess"), on: v.boolean() }),
   v.object({ op: v.literal("stop") }),
 ]);
 const seeded = v.object({
@@ -42,14 +44,62 @@ const seeded = v.object({
   threads: v.record(v.string(), ThreadIdSchema),
 });
 const scenarios = [
-  { name: "tool-turn", text: "Run the marker command and note it.", settle: true },
-  { name: "conversation", text: "Save the flag color cobalt.", settle: true },
-  { name: "long-turn", text: "Describe three shades of blue.", settle: false },
-  { name: "queued-input", text: "Choose a label for the jar.", settle: false },
-  { name: "approval-turn", text: "Run the marker command after approval.", settle: false },
-  { name: "question-task", text: "Ask me which label color to use.", settle: false },
+  {
+    name: "tool-turn",
+    script: "tool-turn",
+    text: "Run the marker command and note it.",
+    settle: true,
+  },
+  {
+    name: "conversation",
+    script: "conversation",
+    text: "Save the flag color cobalt.",
+    settle: true,
+  },
+  { name: "long-turn", script: "long-turn", text: "Describe three shades of blue.", settle: false },
+  {
+    name: "queued-input",
+    script: "queued-input",
+    text: "Choose a label for the jar.",
+    settle: false,
+  },
+  {
+    name: "approval-turn",
+    script: "approval-turn",
+    text: "Run the marker command after approval.",
+    settle: false,
+  },
+  {
+    name: "question-task",
+    script: "question-task",
+    text: "Ask me which label color to use.",
+    settle: false,
+  },
+  { name: "conversation@zh", script: "conversation", text: "保存旗帜颜色 cobalt。", settle: true },
+  { name: "long-turn@zh", script: "long-turn", text: "描述三种蓝色。", settle: false },
+  { name: "queued-input@zh", script: "queued-input", text: "给罐子选个标签。", settle: false },
+  {
+    name: "approval-turn@zh",
+    script: "approval-turn",
+    text: "批准后运行标记命令。",
+    settle: false,
+  },
+  {
+    name: "question-task@zh",
+    script: "question-task",
+    text: "问我用哪种标签颜色。",
+    settle: false,
+  },
+  { name: "revert", script: "conversation", text: "Remember the color teal.", settle: true },
+  { name: "compact", script: "conversation", text: "Note the color plum.", settle: true },
+  { name: "clear", script: "conversation", text: "Note the color sand.", settle: true },
+  { name: "returned", script: "conversation", text: "Note the color mint.", settle: true },
 ] as const;
 
+if (process.argv[2] === worktreeWorkerCommand) {
+  await runWorktreeWorker(process.argv[3]);
+  process.exit(0);
+}
 const { values } = parseArgs({
   args: process.argv.slice(2),
   options: {
@@ -174,7 +224,7 @@ async function seed() {
   await finishedCapture(client, started);
   const threads: Record<string, ThreadId> = {};
   for (const scenario of scenarios) {
-    const model = scripts.models[scenario.name];
+    const model = scripts.models[scenario.script];
     if (model === undefined) throw Error(`No replay script ${scenario.name}`);
     const sender = scenario.settle ? client : await connectLocalOwner(stateDir, instance, ignore);
     const begun = accepted(
@@ -245,6 +295,61 @@ function approve(requestId: string | undefined) {
   applications.delete(pending.requestId);
   return { requestId: pending.requestId, deviceId: pending.deviceId };
 }
+let folderTree: Promise<{
+  readonly root: string;
+  readonly bare: string;
+  readonly registered: string;
+}> | null = null;
+function folders() {
+  folderTree ??= (async () => {
+    const root = await realpath(await mkdtemp(join(scratch, "host-")));
+    await mkdir(join(root, "code", "existing-app", "src"), { recursive: true });
+    await mkdir(join(root, "code", "existing-archive"), { recursive: true });
+    const registered = join(root, "code", "registered");
+    await mkdir(registered, { recursive: true });
+    accepted(
+      (await client.send("project.register", { realPath: registered })).receipt,
+      "projectRegistered",
+    );
+    const seedWork = join(root, "seed-work");
+    await mkdir(seedWork, { recursive: true });
+    await writeFile(join(seedWork, "README.md"), "# Cloned fixture\n");
+    await git(seedWork, "init", "--quiet", "--initial-branch=main");
+    await git(seedWork, "add", ".");
+    await git(seedWork, "commit", "--quiet", "-m", "Seed the clone source");
+    const bare = join(root, "remote", "source.git");
+    await mkdir(join(root, "remote"), { recursive: true });
+    await git(root, "clone", "--quiet", "--bare", seedWork, bare);
+    return { root, bare, registered };
+  })();
+  return folderTree;
+}
+async function fullAccess(on: boolean) {
+  const target = { kind: "environment" as const, environmentId: host.identity.id };
+  const read = accepted(
+    (
+      await client.send("settings.read", {
+        field: "pairedDevicesFullAccess",
+        target,
+        checkout: null,
+      })
+    ).receipt,
+    "settingRead",
+  );
+  accepted(
+    (
+      await client.send("settings.write", {
+        field: "pairedDevicesFullAccess",
+        target,
+        checkout: null,
+        baseVersion: read.readback.fieldVersion,
+        change: { kind: "set", value: on },
+      })
+    ).receipt,
+    "settingSaved",
+  );
+  return on;
+}
 let stopping: Promise<boolean> | null = null;
 function stop() {
   stopping ??= (async () => {
@@ -270,6 +375,10 @@ async function act(raw: unknown) {
       return approve(message.requestId);
     case "release":
       return scripts.release();
+    case "folders":
+      return folders();
+    case "fullAccess":
+      return fullAccess(message.on);
     case "stop":
       return stop();
   }

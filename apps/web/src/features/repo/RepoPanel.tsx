@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
-import type { RepoState } from "@kraka/interface-core";
+import { Refusal, type RepoState } from "@kraka/interface-core";
+import { explain } from "../../shared/i18n/conversations";
 import { useText } from "../../shared/i18n/text";
 import { PanelShell } from "../chat/panel/PanelShell";
 import { useTimelineScope } from "../chat/timeline/timeline-context";
@@ -52,17 +53,27 @@ export function RepoPanel({
             <X className="size-4 stroke-[1.7]" aria-hidden />
           </button>
         </div>
-        <Segmented
-          label={text.repo.panel}
-          value={tab}
-          segments={[
-            { value: "changes", label: text.repo.tabs.changes },
-            { value: "pulls", label: text.repo.tabs.pulls, count: repo.pulls.length },
-          ]}
-          onChange={onTab}
-        />
+        {repo.status.kind === "unavailable" ? null : (
+          <Segmented
+            label={text.repo.panel}
+            value={tab}
+            segments={[
+              { value: "changes", label: text.repo.tabs.changes },
+              { value: "pulls", label: text.repo.tabs.pulls, count: repo.pulls.length },
+            ]}
+            onChange={onTab}
+          />
+        )}
       </header>
-      {tab === "changes" ? (
+      {repo.status.kind === "unavailable" ? (
+        <p
+          role="alert"
+          className="px-4 py-2 text-ui-caption text-destructive"
+          data-slot="repo-problem"
+        >
+          {explain(text, language, new Refusal(repo.status.problem))}
+        </p>
+      ) : tab === "changes" ? (
         <ChangesTab
           session={session}
           repo={repo}

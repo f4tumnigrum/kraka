@@ -12,6 +12,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import {
+  type Language,
+  Refusal,
   type RepoSignal,
   type RepoState,
   type Text,
@@ -20,6 +22,7 @@ import {
   shownPull,
 } from "@kraka/interface-core";
 import { cn } from "../../lib/utils";
+import { explain } from "../../shared/i18n/conversations";
 import { useText } from "../../shared/i18n/text";
 import { Tip } from "../conversations/sidebar/Tip";
 
@@ -121,16 +124,42 @@ const tones: Readonly<Record<Tone, string>> = {
 export function RepoButton({
   repo,
   shown,
+  language,
   onOpen,
   onAct,
 }: {
   readonly repo: RepoState;
+  readonly language: Language;
   readonly shown: RepoTab | null;
   readonly onOpen: (tab: RepoTab | null) => void;
   readonly onAct: () => void;
 }) {
   const text = useText();
   const { status } = repo;
+  if (status.kind === "unavailable") {
+    const problem = explain(text, language, new Refusal(status.problem));
+    return (
+      <Tip label={problem} side="bottom">
+        <button
+          type="button"
+          aria-label={problem}
+          aria-pressed={shown !== null}
+          data-slot="repo-button"
+          data-signal="unavailable"
+          data-tone="alert"
+          className={cn(
+            "grid size-7 shrink-0 place-items-center rounded-md outline-none transition-colors duration-100 focus-visible:ring-1 focus-visible:ring-ring/60",
+            tones.alert,
+          )}
+          onClick={() => {
+            onOpen(shown === null ? "changes" : null);
+          }}
+        >
+          <TriangleAlert className="size-4 stroke-[1.75]" aria-hidden />
+        </button>
+      </Tip>
+    );
+  }
   if (status.kind !== "ready") {
     return null;
   }

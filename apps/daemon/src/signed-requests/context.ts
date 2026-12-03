@@ -120,6 +120,7 @@ export interface RequestContext extends SourceContext {
   loginSession: import("../executor/instance-login").LoginSession;
   quotaViews: Map<string, () => void>;
   allowsEnvironmentView(): boolean;
+  allowsSomewhere(permission: PermissionItem): boolean;
   quotaSignal(): AbortSignal;
   deviceId: Extract<SessionAuthorized["signer"], { kind: "device" }>["deviceId"];
   session: SessionAuthorized;

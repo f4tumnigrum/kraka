@@ -1,4 +1,5 @@
 import {
+  realpathSync,
   lstatSync,
   mkdirSync,
   readdirSync,
@@ -38,6 +39,8 @@ import { gitEnvironment, runGit, revParseLines } from "../git/git-process";
 import { nextVersion } from "../thread/input-store";
 import { privateHooks } from "../git/private-git";
 import { cloneExitSchema } from "./project-clone-worker";
+import { cloneArguments, cloneEnvironment, cloneFailure, parseCloneSource } from "./clone-source";
+import { allowedPath } from "./host-browse";
 import { physicalDirectory, projectRoot } from "./project-directory";
 import { installProject, scratchProject, projectDirectory } from "./project-registration";
 import { removeTree } from "../store/remove-tree";
@@ -72,6 +75,7 @@ const rowSchema = v.strictObject({
       child: v.nullable(ProcessIdentitySchema),
       token: v.nullable(v.string()),
       cancelRequested: v.boolean(),
+      transport: v.optional(v.picklist(["file", "https", "ssh"])),
     }),
   ),
 });
@@ -243,6 +247,21 @@ export class ProjectCreations {
     this.wake(ctx.commandId);
     return { kind: "projectCreation", creation: row.creation };
   }
+  excluded() {
+    try {
+      return [realpathSync.native(this.store.writer.stateDirectory)];
+    } catch {
+      return [this.store.writer.stateDirectory];
+    }
+  }
+  unfinished(actor: LocalActor) {
+    return this.store.db
+      .query<{ id: string }, [string]>(
+        "SELECT id FROM project_creations WHERE actor=? AND unfinished=1 ORDER BY rowid",
+      )
+      .all(actor.id)
+      .flatMap(({ id }) => this.load(id)?.creation ?? []);
+  }
   private registered(path: string) {
     return !!this.store.db
       .query("SELECT 1 FROM projects WHERE environment=? AND path=?")
@@ -318,6 +337,8 @@ export class ProjectCreations {
       const files = starter.files.map((f) => ({ ...f, bytes: Buffer.from(f.text, "utf8") }));
       const parent = physicalDirectory(p.parentPath);
       if (!parent) return fail("validating", "parentUnavailable");
+      if (!allowedPath(parent.realPath, this.excluded()))
+        return fail("validating", "parentUnavailable");
       const root = join(parent.realPath, p.name);
       const existing = present(root);
       if (existing) {
@@ -349,6 +370,28 @@ export class ProjectCreations {
           const taken = e instanceof Error && "code" in e && e.code === "EEXIST";
           return fail("writing", taken ? "existingFile" : "writeFailed", f.path);
         }
+      }
+      if (p.git && runGit(root, ["rev-parse", "--git-dir"]).exitCode !== 0) {
+        const hooks = privateHooks(this.store.writer.stateDirectory);
+        if (runGit(root, ["-c", hooks, "init"]).exitCode !== 0)
+          return fail("initializing", "gitFailed");
+        if (
+          p.git.commit &&
+          files.length &&
+          (runGit(root, ["-c", hooks, "add", "--", ...files.map((f) => f.path)]).exitCode !== 0 ||
+            runGit(root, [
+              "-c",
+              hooks,
+              "-c",
+              "commit.gpgSign=false",
+              "commit",
+              "--no-verify",
+              "-q",
+              "-m",
+              "Initial commit",
+            ]).exitCode !== 0)
+        )
+          return fail("initializing", "gitFailed");
       }
       const disk = physicalDirectory(root);
       const installed =
@@ -390,11 +433,24 @@ export class ProjectCreations {
       if (this.load(ctx.commandId)) return reject(ctx.commandId, "idConflict");
       const fail = (reason: ProjectCreationFailure) =>
         this.record(ctx, "clone", { kind: "failed", stage: "validating", reason });
-      const source = localRepository(p.source);
-      if (!source) return fail("sourceUnavailable");
+      const parsed = parseCloneSource(p.source);
+      if (parsed.kind === "unsupported") return fail("unsupportedSource");
+      const local = parsed.kind === "local" ? localRepository(parsed.path) : null;
+      if (parsed.kind === "local" && !local) return fail("sourceUnavailable");
+      const origin = local
+        ? {
+            source: local.realPath,
+            url: pathToFileURL(local.realPath).href,
+            transport: "file" as const,
+          }
+        : parsed.kind === "remote"
+          ? { source: parsed.url, url: parsed.url, transport: parsed.transport }
+          : null;
+      if (!origin) return fail("unsupportedSource");
       const requested = resolve(p.destination);
       const parent = physicalDirectory(dirname(requested));
       if (!parent || requested === dirname(requested)) return fail("parentUnavailable");
+      if (!allowedPath(parent.realPath, this.excluded())) return fail("parentUnavailable");
       const target = join(parent.realPath, basename(requested));
       const busy = this.store.db
         .query("SELECT 1 FROM project_creations WHERE target=? AND unfinished=1")
@@ -405,8 +461,7 @@ export class ProjectCreations {
         "clone",
         { kind: "queued" },
         {
-          source: source.realPath,
-          url: pathToFileURL(source.realPath).href,
+          ...origin,
           target,
           parent,
           disk: null,
@@ -487,18 +542,13 @@ export class ProjectCreations {
       token: c.token,
       result: join(this.exits, `${c.token}.exit`),
       cwd: c.parent.realPath,
-      argv: [
-        "git",
-        ...(process.platform === "win32" ? ["-c", "core.longpaths=true"] : []),
-        "-c",
-        privateHooks(state),
-        "clone",
-        "--progress",
-        ...this.cloneOptions,
-        "--",
-        c.url,
-        c.target,
-      ],
+      argv: cloneArguments({
+        transport: c.transport ?? "file",
+        hooks: privateHooks(state),
+        url: c.url,
+        target: c.target,
+        extra: this.cloneOptions,
+      }),
       seconds: cloneSeconds,
     };
     const entry = this.helper ?? [
@@ -510,7 +560,7 @@ export class ProjectCreations {
       stdin: "pipe",
       stdout: "pipe",
       stderr: "pipe",
-      env: gitEnvironment(),
+      env: gitEnvironment(cloneEnvironment(c.transport ?? "file")),
     });
     const id = row.creation.operationId;
     const said = { helper: "", git: [] as string[] };
@@ -592,27 +642,40 @@ export class ProjectCreations {
       return e instanceof Error && "code" in e && e.code === "ESRCH";
     }
   }
+  private async discard(c: Clone) {
+    const disk = physicalDirectory(c.target);
+    if (!c.disk || disk?.realPath !== c.target || disk.identity !== c.disk.identity) return;
+    if (c.created) await removeTree(c.target, { retries: 8 }).catch(() => {});
+    else
+      for (const entry of readdirSync(c.target))
+        await removeTree(join(c.target, entry), { retries: 8 }).catch(() => {});
+  }
   private async settle(
     row: Row,
     c: Clone,
     exit: v.InferOutput<typeof cloneExitSchema> | null,
     observed: { helperExit: number; helper: string; git: string[] } | null,
   ) {
-    const fail = (stage: ProjectCreationStage, reason: ProjectCreationFailure) => {
+    const discard = () => this.discard(c);
+    const fail = async (stage: ProjectCreationStage, reason: ProjectCreationFailure) => {
       if (stage === "cloning")
         console.error(
           "Project clone did not complete " +
             JSON.stringify({ operationId: row.creation.operationId, reason, exit, ...observed }),
         );
+      if (reason !== "ownershipUnconfirmed") await discard();
       this.publish(row, { kind: "failed", stage, reason });
     };
     if (!(await this.groupGone(c, observed !== null)))
       return fail("cloning", "ownershipUnconfirmed");
     this.hook?.("groupExited", row.creation);
     if (c.token) rmSync(join(this.exits, `${c.token}.exit`), { force: true });
-    if (c.cancelRequested) return this.publish(row, { kind: "cancelled", stage: "cloning" });
+    if (c.cancelRequested) {
+      await discard();
+      return this.publish(row, { kind: "cancelled", stage: "cloning" });
+    }
     if (!exit || exit.stopped) return fail("cloning", "interrupted");
-    if (exit.code !== 0) return fail("cloning", "gitFailed");
+    if (exit.code !== 0) return fail("cloning", cloneFailure(observed?.git ?? []));
     this.publish(row, { kind: "started", stage: "verifying", progress: null });
     const disk = physicalDirectory(c.target);
     const git = (...args: string[]) => {
@@ -628,10 +691,12 @@ export class ProjectCreations {
       !top ||
       physicalDirectory(top)?.realPath !== c.target ||
       git("config", "--local", "--get", "remote.origin.url") !== c.url ||
-      (runGit(c.source, ["rev-parse", "--verify", "HEAD^{commit}"]).exitCode === 0 &&
+      ((c.transport ?? "file") === "file" &&
+        runGit(c.source, ["rev-parse", "--verify", "HEAD^{commit}"]).exitCode === 0 &&
         git("rev-parse", "--verify", "HEAD^{commit}") === null)
     )
       return fail("verifying", "verificationFailed");
+    let refused = false;
     const registered = this.store.db.transaction(() => {
       if (c.cancelRequested) {
         this.publish(row, { kind: "cancelled", stage: "registering" });
@@ -642,12 +707,19 @@ export class ProjectCreations {
         remote: c.source,
       });
       if (installed?.kind !== "created") {
-        fail("registering", "destinationOccupied");
+        refused = true;
         return false;
       }
       this.publish(row, { kind: "completed", project: installed.project });
       return true;
     })();
+    if (refused)
+      return this.publish(row, {
+        kind: "failed",
+        stage: "registering",
+        reason: "destinationOccupied",
+      });
+    if (!registered) await discard();
     if (registered) this.hook?.("registered", row.creation);
   }
 
@@ -736,6 +808,7 @@ export class ProjectCreations {
   }
   private async resume(row: Row, c: Clone) {
     if (!c.child) {
+      await this.discard(c);
       return this.publish(
         row,
         c.cancelRequested

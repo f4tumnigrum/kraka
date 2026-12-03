@@ -308,6 +308,12 @@ export interface PendingSend {
   readonly state: "queued" | "sending" | "accepted";
 }
 
+export interface ReturnedSend {
+  readonly id: string;
+  readonly text: string;
+  readonly attachments: number;
+}
+
 export interface ThreadSnapshot {
   readonly ready: boolean;
   readonly older: boolean;
@@ -322,6 +328,7 @@ export interface ThreadSnapshot {
   readonly review: string | null;
   readonly context: ContextUse | null;
   readonly pending: readonly PendingSend[];
+  readonly returned: readonly ReturnedSend[];
   readonly problem: string | null;
 }
 
@@ -339,6 +346,7 @@ export const emptyThread: ThreadSnapshot = {
   review: null,
   context: null,
   pending: [],
+  returned: [],
   problem: null,
 };
 

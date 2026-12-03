@@ -37,6 +37,7 @@ const extras: ObjectExtras = {
   unresponsive: new Set(),
   replies: new Map(),
   attachments: new Map(),
+  window: () => null,
 };
 
 function project(link: LinkDouble, patch: Partial<ObjectExtras> = {}) {
@@ -364,4 +365,29 @@ test("own requests carry their round and the cache keeps only this thread's rows
     state: "open",
     body: { kind: "question" },
   });
+});
+
+test("the context prefers the window the catalog reports for the thread's model", async () => {
+  const link = new LinkDouble();
+  await link.thread(branded).install([threadChange(1), contextChange(30_000, 1, "estimated")]);
+  const asked: string[] = [];
+  const window = (instanceId: string, model: string) => {
+    asked.push(`${instanceId}/${model}`);
+    return instanceId === "codex" && model === "gpt-5" ? 400_000 : null;
+  };
+  expect(project(link).snapshot.context).toEqual({
+    usedTokens: 30_000,
+    windowTokens: 128_000,
+    estimated: true,
+    autoCompactAt: 180_000,
+  });
+  expect(project(link, { window }).snapshot.context).toEqual({
+    usedTokens: 30_000,
+    windowTokens: 400_000,
+    estimated: false,
+    autoCompactAt: 180_000,
+  });
+  expect(asked).toEqual(["codex/gpt-5"]);
+  await link.thread(branded).install([contextChange(31_000, 2, "reported")]);
+  expect(project(link, { window }).snapshot.context?.windowTokens).toBe(200_000);
 });

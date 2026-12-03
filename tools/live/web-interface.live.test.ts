@@ -1,5 +1,6 @@
-// Live cases 17; skips allowed; required groups ["1.", "2.", "3.", "4.", "5.", "6.", "8.", "9.", "10.", "11.", "12.", "13.", "14.", "15.", "16.", "17.", "18."]
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+// Live cases 30; skips allowed; required groups ["1.", "2.", "3.", "4.", "5.", "6.", "7.", "8.", "9.", "10.", "11.", "12.", "13.", "14.", "15.", "16.", "17.", "18.", "19.", "20.", "21.", "22.", "23.", "24.", "25.", "26.", "27.", "28.", "29.", "30."]
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { connect } from "node:net";
 import { homedir, tmpdir } from "node:os";
@@ -7,14 +8,50 @@ import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { launchBrowser } from "../fixtures/shared/browser-selection";
 import { buildInterface } from "../fixtures/web/web-build";
+import { repositoryRoot } from "../fixtures/shared/repository";
 import { startWebDaemon } from "../fixtures/web/web-daemon-client";
 
 type Daemon = Awaited<ReturnType<typeof startWebDaemon>>;
+type Language = "en" | "zh";
+type Say = (key: string, args?: Readonly<Record<string, string | number>>) => string;
+let sayIn: (language: Language) => Say = () => {
+  throw Error("The interface text is not loaded");
+};
+const languages: readonly Language[] = ["en", "zh"];
+const locales: Readonly<Record<Language, string>> = { en: "en-US", zh: "zh-CN" };
 let scratch = "";
 let site = "";
 let daemon: Daemon | undefined;
 let browser: Browser | undefined;
-let live: Promise<{ readonly page: Page }> | undefined;
+const live = new Map<Language, Promise<Paired>>();
+
+interface Paired {
+  readonly page: Page;
+  readonly say: Say;
+  readonly language: Language;
+  readonly connected: RegExp;
+}
+
+function escaped(text: string) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function before(say: Say, key: string, args: Readonly<Record<string, string>>) {
+  const marker = "\u0000";
+  const filled = Object.fromEntries(Object.keys(args).map((name) => [name, marker]));
+  return say(key, filled).split(marker)[0] ?? "";
+}
+
+async function until<T>(read: () => T | Promise<T>, done: (value: T) => boolean, ms = 20_000) {
+  const end = Date.now() + ms;
+  let value = await read();
+  while (!done(value)) {
+    if (Date.now() > end) throw Error(`Timed out waiting, last saw ${JSON.stringify(value)}`);
+    await Bun.sleep(100);
+    value = await read();
+  }
+  return value;
+}
 
 function headlessShell() {
   const root =
@@ -95,47 +132,119 @@ const upgrade = (origin: string, from: string | null) =>
     ...(from === null ? [] : [`Origin: ${from}`]),
   ]);
 
-function paired() {
-  live ??= (async () => {
-    if (!browser) throw Error("The browser is not running");
-    const context = await browser.newContext({ viewport: { width: 1240, height: 860 } });
-    const page = await context.newPage();
-    page.setDefaultTimeout(15_000);
-    await page.goto(served().pairingUrl, { waitUntil: "load" });
-    await page.getByRole("button", { name: "Trust this host" }).click();
-    await page.getByRole("button", { name: "Request access" }).click();
-    await page
-      .getByText(/Confirm the code|code/i)
-      .first()
-      .waitFor();
-    for (let attempt = 0; attempt < 50; attempt++) {
-      const waiting = (await served().request("pending")) as unknown[];
-      if (waiting.length > 0) break;
-      await Bun.sleep(100);
-    }
-    await served().request("approve");
-    await page.getByText(/This computer · Connected/).waitFor({ timeout: 30_000 });
-    return { page };
-  })();
-  return live;
+function paired(language: Language = "en") {
+  let held = live.get(language);
+  if (held === undefined) {
+    const earlier = [...live.values()];
+    held = (async () => {
+      if (!browser) throw Error("The browser is not running");
+      const context = await browser.newContext({
+        viewport: { width: 1240, height: 860 },
+        locale: locales[language],
+      });
+      const page = await context.newPage();
+      page.setDefaultTimeout(15_000);
+      const say = sayIn(language);
+      const connected = new RegExp(
+        `${escaped(say("say.conn.local"))}.*${escaped(say("say.conn.connected"))}`,
+      );
+      for (const other of earlier) await other.catch(() => undefined);
+      const invited = (await served().request("invite")) as { readonly url: string };
+      await page.goto(invited.url, { waitUntil: "load" });
+      await page.getByRole("button", { name: say("act.pair.trust") }).click();
+      await page.getByRole("button", { name: say("act.pair.request") }).click();
+      for (let attempt = 0; attempt < 50; attempt++) {
+        const waiting = (await served().request("pending")) as unknown[];
+        if (waiting.length > 0) break;
+        await Bun.sleep(100);
+      }
+      await served().request("approve");
+      await page.getByText(connected).first().waitFor({ timeout: 30_000 });
+      return { page, say, language, connected };
+    })();
+    live.set(language, held);
+  }
+  return held;
 }
 
-async function openThread(page: Page, scenario: string) {
-  const id = served().threads[scenario];
+function threadOf(scenario: string, language: Language) {
+  const threads = served().threads;
+  const id = (language === "zh" ? threads[`${scenario}@zh`] : undefined) ?? threads[scenario];
   if (id === undefined) throw Error(`No seeded ${scenario} thread`);
+  return id;
+}
+
+async function shot(page: Page, name: string) {
+  const directory = process.env.KRAKA_WEB_SHOTS;
+  if (directory !== undefined) await page.screenshot({ path: join(directory, `${name}.png`) });
+}
+
+async function openThread(page: Page, id: string) {
   const row = page.locator(`nav#sidebar [data-thread="${id}"] a`).first();
-  if (await row.isVisible()) await row.click();
+  if (await row.isVisible()) await row.dispatchEvent("click");
   else await page.goto(new URL(`/c/${id}`, served().origin).href, { waitUntil: "load" });
   await page.waitForURL(`**/c/${id}`);
 }
 
-async function send(page: Page, text: string) {
-  await page.getByRole("textbox", { name: /Message/ }).click();
-  await page.keyboard.type(text);
-  await page.keyboard.press("Enter");
+function composer({ page, say }: Pick<Paired, "page" | "say">) {
+  return page.getByRole("textbox", { name: say("say.composer.label") });
+}
+
+async function send(paired: Paired, text: string) {
+  await composer(paired).click();
+  await paired.page.keyboard.type(text);
+  await paired.page.keyboard.press("Enter");
+}
+
+interface Folders {
+  readonly root: string;
+  readonly bare: string;
+  readonly registered: string;
+}
+
+function folders() {
+  return served().request("folders") as Promise<Folders>;
+}
+
+function palette(page: Page) {
+  return page.locator('[data-slot="palette"]');
+}
+
+function paletteInput(page: Page) {
+  return palette(page).locator('input[role="combobox"]');
+}
+
+async function openAdding(page: Page) {
+  await page.goto(new URL("/new", served().origin).href, { waitUntil: "load" });
+  await page.getByTestId("start").waitFor();
+  await until(
+    async () => {
+      if ((await palette(page).count()) === 0) await page.keyboard.press("ControlOrMeta+Shift+O");
+      await Bun.sleep(150);
+      return palette(page).count();
+    },
+    (count) => count > 0,
+  );
+  await paletteInput(page).waitFor();
+}
+
+async function startsIn(page: Page, name: string) {
+  await page.waitForURL(/\/new\/[^/]+$/, { timeout: 30_000 });
+  await page.locator('[data-slot="start-heading"]').getByText(name).waitFor({ timeout: 30_000 });
+  await palette(page).waitFor({ state: "detached" });
+}
+
+function scopeButton({ page, say }: Pick<Paired, "page" | "say">) {
+  return page.getByRole("button", { name: say("act.threads.scope") }).first();
 }
 
 beforeAll(async () => {
+  const texts = (await import(
+    join(repositoryRoot, "packages/interface-core/src/text/texts.ts")
+  )) as {
+    readonly sayIn: (language: Language) => Say;
+  };
+  sayIn = texts.sayIn;
   scratch = await mkdtemp(join(tmpdir(), "kraka-web-interface-"));
   site = await buildInterface(join(scratch, "web"));
   daemon = await startWebDaemon({ interfaceDirectory: site, stateDir: join(scratch, "state") });
@@ -144,6 +253,16 @@ beforeAll(async () => {
     ? await chromium.launch({ executablePath, headless: true })
     : await launchBrowser();
 }, 240_000);
+
+let finished = 0;
+afterEach(async () => {
+  finished += 1;
+  for (const [language, held] of live) {
+    const { page } = await held.catch(() => ({ page: null }));
+    if (page !== null)
+      await shot(page, `${String(finished).padStart(2, "0")}-${language}`).catch(() => undefined);
+  }
+}, 30_000);
 
 afterAll(async () => {
   try {
@@ -245,166 +364,581 @@ describe("the web interface served by the daemon", () => {
       expect([target, await get(origin, target)]).toEqual([target, "HTTP/1.1 404 Not Found"]);
   }, 30_000);
 
-  test("5. pairing completes through the interface", async () => {
-    const { page } = await paired();
-    await page.getByText(/This computer · Connected/).waitFor({ timeout: 20_000 });
-    expect(await page.getByTestId("pairing").count()).toBe(0);
-  }, 90_000);
-
-  test("6. the sidebar lists rows from the subscription and changes them", async () => {
-    const { page } = await paired();
-    const rows = page.locator("nav#sidebar [data-thread]");
-    await rows.first().waitFor();
-    const seeded = page.locator(`nav#sidebar [data-thread="${served().threadId}"]`);
-    expect(await seeded.innerText()).toContain("Print the word amber");
-    expect(await rows.count()).toBe(7);
-    await seeded.click({ button: "right" });
-    await page.getByRole("menuitem", { name: /^Rename/ }).click();
-    const field = seeded.locator("input");
-    await field.waitFor();
-    await field.fill("Renamed seed");
-    await field.press("Enter");
-    await seeded.getByText("Renamed seed").waitFor();
-    await seeded.click({ button: "right" });
-    await page.getByRole("menuitem", { name: /^Archive/ }).click();
-    await seeded.waitFor({ state: "detached" });
-    await page.getByRole("button", { name: /^Undo/ }).click();
-    await seeded.getByText("Renamed seed").waitFor();
-    await page.locator("nav#sidebar input").first().fill("cobalt");
-    await page.getByText("1 conversation").waitFor();
-    expect(await page.locator("nav#sidebar").innerText()).toContain("Save the flag color cobalt.");
-    await page.locator("nav#sidebar input").first().fill("");
-  }, 60_000);
-
-  test.skipIf(true)(
-    "7. a thread starts from the interface",
-    () => {
-      throw Error(
-        "Blocked by the backend: session.configuration.executors is always [] (apps/daemon/src/connection/access.ts:139), so the start screen offers no executor and no request lists the configured instances.",
-      );
-    },
-    60_000,
-  );
-
-  test("8. a sent message streams replayed text until the round ends", async () => {
-    const { page } = await paired();
-    await openThread(page, "conversation");
-    await page.getByText("Saved the flag color cobalt.").waitFor();
-    await send(page, "Which flag color did we save?");
-    await page.getByText("The flag was cobalt.").waitFor({ timeout: 20_000 });
-    await page.getByText(/Done, to review/).waitFor();
-  }, 60_000);
-
-  test("9. stop ends a running round", async () => {
-    const { page } = await paired();
-    await openThread(page, "long-turn");
-    await page.getByText("Navy is the darkest.").waitFor();
-    await page.getByRole("button", { name: "Interrupt this turn" }).click();
-    await page.getByText(/You stopped this response/).waitFor({ timeout: 20_000 });
-    expect(await page.getByText(/That did not work/).count()).toBe(0);
-  }, 60_000);
-
-  test("10. an approval is answered in the interface", async () => {
-    const { page } = await paired();
-    await openThread(page, "approval-turn");
-    await page.getByRole("button", { name: /^Approve/ }).click();
-    await page.getByText("The marker was coral.").waitFor({ timeout: 20_000 });
-  }, 60_000);
-
-  test("11. queued inputs wait for the running round and are sent after it", async () => {
-    const { page } = await paired();
-    await openThread(page, "queued-input");
-    await page.getByText("Looking at the jar.").waitFor();
-    await send(page, "Use a green label.");
-    await page.getByText(/1 queued/).waitFor({ timeout: 20_000 });
-    await served().request("release");
-    await page.getByText("Switched to a green label.").waitFor({ timeout: 20_000 });
-  }, 60_000);
-
-  test("12. fork from an answer opens the forked thread", async () => {
-    const { page } = await paired();
-    await openThread(page, "conversation");
-    const before = page.url();
-    await page.getByText("Saved the flag color cobalt.").hover();
-    await page.getByRole("button", { name: "Fork from here" }).first().click();
-    await page.getByText(/Forked from another conversation/).waitFor({ timeout: 20_000 });
-    expect(page.url()).not.toBe(before);
-    expect(new URL(page.url()).pathname).toMatch(/^\/c\/[0-9a-f-]{36}$/);
-  }, 60_000);
-
-  test("13. file search finds project files", async () => {
-    const { page } = await paired();
-    await openThread(page, "tool-turn");
-    await page.getByRole("textbox", { name: /Message/ }).click();
-    await page.keyboard.type("@amb");
-    await page.getByText("amber.ts").first().waitFor({ timeout: 20_000 });
-    await page.keyboard.press("Escape");
-  }, 60_000);
-
-  test("14. the usage page shows the refused history and the empty limits", async () => {
-    const { page } = await paired();
-    await page.goto(new URL("/settings/usage", served().origin).href, { waitUntil: "load" });
-    await page.getByText(/Past 24h/).waitFor();
-    await page.getByText("Usage could not be read.").waitFor({ timeout: 20_000 });
-    await page.getByText("Limits", { exact: true }).click();
-    await page.getByText("Remaining").waitFor();
-  }, 60_000);
-
-  test("15. tool detail opens for a tool row", async () => {
-    const { page } = await paired();
-    await openThread(page, "tool-turn");
-    await page.getByText("The marker was amber.").waitFor();
-    const summary = page.getByText(/Made 1 edit, ran 2 commands/);
-    if (!(await summary.isVisible()))
-      await page
-        .getByText(/^Worked/)
-        .first()
-        .click();
-    await summary.click();
-    await page
-      .getByText(/printf 'amber/)
-      .first()
-      .click();
-    await page.getByText("$ printf 'amber\\n'").waitFor();
-  }, 60_000);
-
-  test("18. a question is answered in the interface", async () => {
-    const { page } = await paired();
-    await openThread(page, "question-task");
-    await page.getByText("Which label color should I use?").waitFor();
-    await page.getByText("green", { exact: true }).click();
-    await page.getByRole("button", { name: "Submit" }).click();
-    await page.getByText("The helper wrote the label.").waitFor({ timeout: 20_000 });
-  }, 60_000);
-
-  test("16. the connection shows it is reconnecting and resubscribes after a restart", async () => {
-    const { page } = await paired();
-    await openThread(page, "conversation");
-    await page.getByText("Saved the flag color cobalt.").waitFor();
-    const before = served();
-    await before.kill();
-    await page
-      .getByText(/Reconnecting/i)
-      .first()
-      .waitFor({ timeout: 20_000 });
-    expect(await page.getByText("Saved the flag color cobalt.").count()).toBeGreaterThan(0);
-    daemon = await startWebDaemon({
-      interfaceDirectory: site,
-      stateDir: before.stateDir,
-      port: Number(new URL(before.origin).port),
-    });
-    expect(daemon.restarted).toBe(true);
-    await page.getByText(/This computer · Connected/).waitFor({ timeout: 60_000 });
-    await send(page, "Which flag color did we save?");
-    await page.getByText("The flag was cobalt.").first().waitFor({ timeout: 20_000 });
+  test("5. pairing completes through the interface in both languages", async () => {
+    for (const language of languages) {
+      const { page, connected } = await paired(language);
+      await page.getByText(connected).first().waitFor({ timeout: 20_000 });
+      expect(await page.getByTestId("pairing").count()).toBe(0);
+    }
   }, 120_000);
 
+  test("6. the sidebar lists rows from the subscription and changes them in both languages", async () => {
+    for (const language of languages) {
+      const { page, say } = await paired(language);
+      const rows = page.locator("nav#sidebar [data-thread]");
+      await rows.first().waitFor();
+      const seeded = page.locator(`nav#sidebar [data-thread="${served().threadId}"]`);
+      expect(await rows.count()).toBe(1 + Object.keys(served().threads).length);
+      const title = `Renamed ${language}`;
+      await seeded.click({ button: "right" });
+      await page
+        .getByRole("menuitem", { name: new RegExp(`^${escaped(say("act.list.rename"))}`) })
+        .click();
+      const field = seeded.locator("input");
+      await field.waitFor();
+      await field.fill(title);
+      await field.press("Enter");
+      await seeded.getByText(title).waitFor();
+      await seeded.click({ button: "right" });
+      await page
+        .getByRole("menuitem", { name: new RegExp(`^${escaped(say("act.list.archive"))}`) })
+        .click();
+      await seeded.waitFor({ state: "detached" });
+      await page
+        .getByRole("button", { name: new RegExp(`^${escaped(say("act.common.undo"))}`) })
+        .click();
+      await seeded.getByText(title).waitFor();
+      await page.locator("nav#sidebar input").first().fill("teal");
+      await page.getByText(say("say.list.count", { n: 1 })).waitFor();
+      expect(await page.locator("nav#sidebar").innerText()).toContain("Remember the color teal.");
+      await page.locator("nav#sidebar input").first().fill("");
+      const single = seeded.locator("[data-item]");
+      expect((await single.boundingBox())?.height ?? 0).toBeLessThan(40);
+    }
+  }, 120_000);
+
+  test("7. a thread starts from the start screen on the seeded project with a replay model", async () => {
+    for (const language of languages) {
+      const paired_ = await paired(language);
+      const { page, say } = paired_;
+      await page.goto(new URL("/new", served().origin).href, { waitUntil: "load" });
+      await page.getByTestId("start").waitFor();
+      await page
+        .getByRole("button", { name: say("say.composer.binding") })
+        .first()
+        .click();
+      const menu = page.locator("[data-slot=executor-menu]");
+      for (const name of [
+        "Replay: conversation",
+        "Replay: tool calls",
+        "Replay: approval",
+        "Replay: queued input",
+        "Replay: long-running turn",
+        "Replay: question and sub-agent",
+      ])
+        await menu.getByRole("button", { name }).waitFor();
+      await menu.getByRole("button", { name: "Replay: conversation" }).click();
+      await page
+        .getByRole("button", { name: say("say.composer.binding") })
+        .first()
+        .getByText("Replay: conversation")
+        .waitFor();
+      const text = `Save the flag color ${language === "en" ? "cobalt" : "coral"}.`;
+      await send(paired_, text);
+      await page.waitForURL(/\/c\/[0-9a-f-]{36}$/, { timeout: 20_000 });
+      await page.getByText("Saved the flag color cobalt.").waitFor({ timeout: 20_000 });
+      await page.getByText(say("say.ask.review")).waitFor({ timeout: 20_000 });
+      const id = new URL(page.url()).pathname.slice(3);
+      await page.locator(`nav#sidebar [data-thread="${id}"]`).waitFor();
+    }
+  }, 120_000);
+
+  test("8. a sent message streams replayed text until the round ends", async () => {
+    for (const language of languages) {
+      const paired_ = await paired(language);
+      const { page, say } = paired_;
+      await openThread(page, threadOf("conversation", language));
+      await page.getByText("Saved the flag color cobalt.").waitFor();
+      await send(paired_, "Which flag color did we save?");
+      await page.getByText("The flag was cobalt.").waitFor({ timeout: 20_000 });
+      await page.getByText(say("say.ask.review")).waitFor();
+    }
+  }, 90_000);
+
+  test("9. stop ends a running round", async () => {
+    for (const language of languages) {
+      const { page, say } = await paired(language);
+      await openThread(page, threadOf("long-turn", language));
+      await page
+        .getByText("Navy is the darkest.")
+        .waitFor()
+        .catch(async (error: unknown) => {
+          await shot(page, `stop-${language}`);
+          throw error;
+        });
+      await page.getByRole("button", { name: say("act.turn.interrupt") }).click();
+      await page.getByText(say("say.tl.stopped_plain")).waitFor({ timeout: 20_000 });
+      expect(await page.getByText(before(say, "say.list.failed", { reason: "" })).count()).toBe(0);
+    }
+  }, 90_000);
+
+  test("10. an approval is answered in the interface", async () => {
+    for (const language of languages) {
+      const { page, say } = await paired(language);
+      await openThread(page, threadOf("approval-turn", language));
+      await page
+        .getByRole("button", { name: new RegExp(`^${escaped(say("act.tl.approve"))}`) })
+        .click();
+      await page.getByText("The marker was coral.").waitFor({ timeout: 20_000 });
+    }
+  }, 90_000);
+
+  test("19. queued inputs are edited, reordered, cancelled and sent now while a round runs", async () => {
+    for (const language of languages) {
+      const paired_ = await paired(language);
+      const { page, say } = paired_;
+      await openThread(page, threadOf("queued-input", language));
+      await page.getByText("Looking at the jar.").waitFor();
+      await send(paired_, "Use a red label.");
+      await send(paired_, "Use a blue label.");
+      await send(paired_, "Use a pale label.");
+      const queued = page.locator("[data-slot=queued]");
+      await page.getByText(say("say.queue.count", { n: 3 })).waitFor({ timeout: 20_000 });
+      if ((await queued.count()) === 0)
+        await page.getByText(say("say.queue.count", { n: 3 })).click();
+      await queued.first().waitFor();
+      const row = (text: string) => queued.filter({ hasText: text });
+      const order = async () =>
+        (await queued.allInnerTexts()).map((held) => held.trim().split("\n").at(-1));
+      await row("Use a blue label.").hover();
+      await row("Use a blue label.")
+        .getByRole("button", { name: say("act.tl.edit_queued") })
+        .click();
+      const field = page.getByRole("textbox", { name: say("act.tl.edit_queued") });
+      await field.fill("Use a green label.");
+      await field.press("Enter");
+      await row("Use a green label.").waitFor({ timeout: 20_000 });
+      await row("Use a green label.").getByRole("button", { expanded: false }).press("Alt+ArrowUp");
+      await until(order, (texts) =>
+        Bun.deepEquals(texts, ["Use a green label.", "Use a red label.", "Use a pale label."]),
+      );
+      await row("Use a red label.").hover();
+      await row("Use a red label.")
+        .getByRole("button", { name: say("act.tl.remove_queued") })
+        .click();
+      await row("Use a red label.").waitFor({ state: "detached", timeout: 20_000 });
+      await row("Use a pale label.").hover();
+      await row("Use a pale label.")
+        .getByRole("button", { name: say("act.tl.send_now") })
+        .click();
+      await until(order, (texts) =>
+        Bun.deepEquals(texts, ["Use a pale label.", "Use a green label."]),
+      );
+      await row("Use a pale label.").hover();
+      await row("Use a pale label.")
+        .getByRole("button", { name: say("act.tl.remove_queued") })
+        .click();
+      await page.getByText(say("say.queue.count", { n: 1 })).waitFor({ timeout: 20_000 });
+      expect(await page.getByRole("alert").count()).toBe(0);
+    }
+  }, 120_000);
+
+  test("11. queued inputs wait for the running round and are sent after it", async () => {
+    for (const language of languages) {
+      const { page, say } = await paired(language);
+      await openThread(page, threadOf("queued-input", language));
+      await page.getByText(say("say.queue.count", { n: 1 })).waitFor({ timeout: 20_000 });
+    }
+    await served().request("release");
+    for (const language of languages) {
+      const { page } = await paired(language);
+      await page.getByText("Switched to a green label.").waitFor({ timeout: 20_000 });
+      expect(await page.getByText("Use a green label.").count()).toBeGreaterThan(0);
+    }
+  }, 90_000);
+
+  test("20. edit from here is not offered when the executor cannot roll rounds back", async () => {
+    for (const language of languages) {
+      const { page, say } = await paired(language);
+      await openThread(page, threadOf("revert", language));
+      const prompt = page
+        .locator("[data-slot=prompt]")
+        .filter({ hasText: "Remember the color teal." });
+      await prompt.hover();
+      await prompt.getByRole("button", { name: say("act.tl.copy_message") }).waitFor();
+      expect(await prompt.getByRole("button", { name: say("act.tl.edit_from_here") }).count()).toBe(
+        0,
+      );
+    }
+  }, 90_000);
+
+  test("21. compact and clear are offered only when the executor supports them", async () => {
+    for (const language of languages) {
+      const paired_ = await paired(language);
+      const { page, say } = paired_;
+      await openThread(page, threadOf("compact", language));
+      await page.getByText("Note the color plum.").first().waitFor();
+      await composer(paired_).click();
+      await page.keyboard.type("/");
+      const listed = page.locator("[role=listbox]").first();
+      await listed.getByText(say("act.composer.model")).first().waitFor();
+      const offered = await listed.innerText();
+      expect(offered).not.toContain(say("act.composer.clear"));
+      expect(offered).not.toContain(say("act.ctx.compact"));
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Backspace");
+    }
+  }, 90_000);
+
+  test("22. an input the daemon returns comes back to the composer", async () => {
+    const paired_ = await paired("en");
+    const { page, say } = paired_;
+    const id = threadOf("returned", "en");
+    await openThread(page, id);
+    await page.getByText("Note the color mint.").first().waitFor();
+    const row = page.locator(`nav#sidebar [data-thread="${id}"]`);
+    await row.click({ button: "right" });
+    await page
+      .getByRole("menuitem", { name: new RegExp(`^${escaped(say("act.list.remove"))}`) })
+      .click();
+    await page.getByRole("button", { name: say("act.list.remove_confirm") }).click();
+    await row.waitFor({ state: "detached", timeout: 20_000 });
+    await page.goto(new URL(`/c/${id}`, served().origin).href, { waitUntil: "load" });
+    await send(paired_, "Which color was it?");
+    const notice = page.locator("[data-slot=returned-input]");
+    await notice.waitFor({ timeout: 20_000 });
+    await notice.getByText("Which color was it?").waitFor();
+    await notice.getByRole("button", { name: say("act.tl.edit_queued") }).click();
+    await notice.waitFor({ state: "detached", timeout: 20_000 });
+    await until(
+      () => composer(paired_).inputValue(),
+      (text) => text.includes("Which color was it?"),
+    );
+  }, 90_000);
+
+  test("12. fork from an answer opens the forked thread", async () => {
+    for (const language of languages) {
+      const { page, say } = await paired(language);
+      await openThread(page, threadOf("conversation", "en"));
+      const before_ = page.url();
+      await page.getByText("Saved the flag color cobalt.").first().hover();
+      await page
+        .getByRole("button", { name: say("act.fork") })
+        .first()
+        .click();
+      await page.getByText(say("say.tl.mark.forked")).waitFor({ timeout: 20_000 });
+      expect(page.url()).not.toBe(before_);
+      expect(new URL(page.url()).pathname).toMatch(/^\/c\/[0-9a-f-]{36}$/);
+    }
+  }, 90_000);
+
+  test("13. file search finds project files", async () => {
+    for (const language of languages) {
+      const paired_ = await paired(language);
+      const { page } = paired_;
+      await openThread(page, threadOf("tool-turn", language));
+      await composer(paired_).click();
+      await page.keyboard.type("@amb");
+      await page.getByText("amber.ts").first().waitFor({ timeout: 20_000 });
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Control+A");
+      await page.keyboard.press("Backspace");
+    }
+  }, 90_000);
+
+  test("14. the usage page shows real history, the limits and the sidebar quota card", async () => {
+    for (const language of languages) {
+      const { page, say } = await paired(language);
+      await page.goto(new URL("/settings/usage", served().origin).href, { waitUntil: "load" });
+      await page.getByText(say("say.usage.period.day")).first().waitFor();
+      await page
+        .locator("[data-slot=usage-overview], [data-slot=usage-hero]")
+        .first()
+        .waitFor({ timeout: 20_000 })
+        .catch(() => undefined);
+      await page.waitForTimeout(1_500);
+      expect(await page.getByText(say("say.usage.failed")).count()).toBe(0);
+      await page.getByText(say("say.usage.metric.limits"), { exact: true }).click();
+      const limits = page.locator("[data-slot=usage-limits]");
+      await limits.getByText(say("say.quota.remaining")).waitFor();
+      expect((await limits.innerText()).length).toBeGreaterThan(say("say.quota.remaining").length);
+    }
+  }, 90_000);
+
+  test("15. tool detail opens for a tool row", async () => {
+    for (const language of languages) {
+      const { page, say } = await paired(language);
+      await openThread(page, threadOf("tool-turn", language));
+      await page.getByText("The marker was amber.").waitFor();
+      const summary = page.getByText(new RegExp(escaped(say("say.tl.sum.command", { n: 2 }))));
+      if (!(await summary.isVisible()))
+        await page
+          .getByText(
+            new RegExp(
+              `^(${escaped(say("say.tl.worked_plain"))}|${escaped(before(say, "say.tl.worked", { time: "" }))})`,
+            ),
+          )
+          .first()
+          .click();
+      await summary.click();
+      await page
+        .getByText(/printf 'amber/)
+        .first()
+        .click();
+      await page.getByText("$ printf 'amber\\n'").waitFor();
+    }
+  }, 90_000);
+
+  test("18. a question is answered in the interface", async () => {
+    for (const language of languages) {
+      const { page, say } = await paired(language);
+      await openThread(page, threadOf("question-task", language));
+      await page.getByText("Which label color should I use?").waitFor();
+      await page.getByText("green", { exact: true }).click();
+      await page.getByRole("button", { name: say("act.tl.submit") }).click();
+      await page.getByText("The helper wrote the label.").waitFor({ timeout: 20_000 });
+    }
+  }, 90_000);
+
+  test("23. an existing folder is added by typing its path with tab completion", async () => {
+    const { root } = await folders();
+    for (const language of languages) {
+      const { page, say } = await paired(language);
+      const [typed, next, name] =
+        language === "en" ? ["exis", "p", "existing-app"] : ["exis", "r", "existing-archive"];
+      await openAdding(page);
+      await paletteInput(page).fill(`${root}/code/${typed}`);
+      await palette(page).getByRole("option", { name: name }).waitFor();
+      await paletteInput(page).press("Tab");
+      await until(
+        () => paletteInput(page).inputValue(),
+        (value) => value === `${root}/code/existing-a`,
+      );
+      await paletteInput(page).press(next);
+      await palette(page).getByRole("option", { name: name }).waitFor();
+      await paletteInput(page).press("Tab");
+      await until(
+        () => paletteInput(page).inputValue(),
+        (value) => value === `${root}/code/${name}/`,
+      );
+      const add = palette(page).getByRole("button", { name: say("act.addp.add"), exact: true });
+      await until(
+        () => add.isEnabled(),
+        (enabled) => enabled,
+      );
+      await paletteInput(page).press("ControlOrMeta+Enter");
+      await startsIn(page, name);
+    }
+  }, 120_000);
+
+  test("24. a missing folder is created and added", async () => {
+    const { root } = await folders();
+    for (const language of languages) {
+      const { page, say } = await paired(language);
+      await openAdding(page);
+      await paletteInput(page).fill(`${root}/code/fresh-${language}/one`);
+      await palette(page).getByText(`fresh-${language}/one`).first().waitFor();
+      const create = palette(page).getByRole("button", { name: say("act.addp.create_add") });
+      await until(
+        () => create.isEnabled(),
+        (enabled) => enabled,
+      );
+      await create.click();
+      await startsIn(page, "one");
+      expect(existsSync(join(root, "code", `fresh-${language}`, "one"))).toBe(true);
+    }
+  }, 120_000);
+
+  test("25. choosing a folder that is already a project opens it", async () => {
+    const { registered } = await folders();
+    for (const language of languages) {
+      const { page, say } = await paired(language);
+      await openAdding(page);
+      await paletteInput(page).fill(registered);
+      const open = palette(page).getByRole("button", { name: say("act.addp.open") });
+      await until(
+        () => open.isEnabled(),
+        (enabled) => enabled,
+      );
+      await open.click();
+      await startsIn(page, "registered");
+    }
+  }, 120_000);
+
+  test("26. a new project is created with a git repository", async () => {
+    const { root } = await folders();
+    for (const language of languages) {
+      const { page, say } = await paired(language);
+      const name = `made-${language}`;
+      await openAdding(page);
+      await paletteInput(page).fill(say("say.addp.source.new"));
+      await paletteInput(page).press("Enter");
+      await palette(page).getByText(say("say.addp.git_init")).waitFor();
+      await paletteInput(page).fill(name);
+      await palette(page).locator("p button").first().click();
+      await paletteInput(page).fill(`${root}/code/`);
+      const use = palette(page).getByRole("button", { name: say("act.addp.use_folder") });
+      await until(
+        () => use.isEnabled(),
+        (enabled) => enabled,
+      );
+      await use.click();
+      await palette(page).getByText(say("say.addp.git_init")).waitFor();
+      await palette(page)
+        .getByRole("button", { name: say("act.addp.create"), exact: true })
+        .click();
+      await startsIn(page, name);
+      expect(existsSync(join(root, "code", name, ".git"))).toBe(true);
+    }
+  }, 120_000);
+
+  test("27. a local bare repository is cloned through the pending start screen into a draft", async () => {
+    const { root, bare } = await folders();
+    for (const language of languages) {
+      const { page, say } = await paired(language);
+      const destination = join(root, "code", `cloned-${language}`);
+      await openAdding(page);
+      await paletteInput(page).fill(`file://${bare}`);
+      await palette(page)
+        .getByRole("button", { name: say("act.addp.next") })
+        .waitFor();
+      const next = palette(page).getByRole("button", { name: say("act.addp.next") });
+      await until(
+        () => next.isEnabled(),
+        (enabled) => enabled,
+      );
+      await next.click();
+      await paletteInput(page).fill(destination);
+      const clone = palette(page).getByRole("button", { name: say("act.addp.create_clone") });
+      await until(
+        () => clone.isEnabled(),
+        (enabled) => enabled,
+      );
+      await clone.click();
+      await startsIn(page, `cloned-${language}`);
+      expect(existsSync(join(destination, "README.md"))).toBe(true);
+      await composer({ page, say }).waitFor();
+    }
+  }, 120_000);
+
+  test("28. a clone from a missing source fails in the drawer and can be dismissed", async () => {
+    const { root } = await folders();
+    for (const language of languages) {
+      const { page, say } = await paired(language);
+      await openAdding(page);
+      await paletteInput(page).fill(`file://${join(root, "remote", "missing.git")}`);
+      const next = palette(page).getByRole("button", { name: say("act.addp.next") });
+      await until(
+        () => next.isEnabled(),
+        (enabled) => enabled,
+      );
+      await next.click();
+      await paletteInput(page).fill(join(root, "code", `broken-${language}`));
+      const clone = palette(page).getByRole("button", { name: say("act.addp.create_clone") });
+      await until(
+        () => clone.isEnabled(),
+        (enabled) => enabled,
+      );
+      await clone.click();
+      const drawer = page.locator('[data-slot="composer-drawer"][data-kind="creation"]');
+      await drawer.getByText(say("say.creation.failed", { name: "missing" })).waitFor({
+        timeout: 30_000,
+      });
+      await drawer.getByRole("button", { name: say("act.common.retry") }).waitFor();
+      await drawer.getByRole("button", { name: say("act.creation.dismiss") }).click();
+      await drawer.waitFor({ state: "detached" });
+      expect(existsSync(join(root, "code", `broken-${language}`))).toBe(false);
+    }
+  }, 120_000);
+
+  test("29. a project is renamed and removed from the project menu", async () => {
+    for (const language of languages) {
+      const paired_ = await paired(language);
+      const { page, say } = paired_;
+      const name = language === "en" ? "existing-app" : "existing-archive";
+      const renamed = `Renamed ${language}`;
+      await page.goto(new URL("/new", served().origin).href, { waitUntil: "load" });
+      await scopeButton(paired_).click();
+      await page.getByRole("button", { name: say("act.project.more", { name }) }).click();
+      await page.getByRole("menuitem", { name: say("act.project.rename_more") }).click();
+      const field = page.getByRole("textbox", { name: say("say.addp.name_label") });
+      await field.fill(renamed);
+      await field.press("Enter");
+      await page.getByRole("button", { name: renamed }).first().waitFor();
+      await page.getByRole("button", { name: say("act.project.more", { name: renamed }) }).click();
+      await page.getByRole("menuitem", { name: say("act.project.remove_more") }).click();
+      await page.getByText(say("say.project.remove_body", { n: 0 })).waitFor();
+      await page.getByRole("button", { name: say("act.project.remove_confirm") }).click();
+      await scopeButton(paired_).click();
+      await page.getByRole("button", { name: say("act.list.project.add") }).waitFor();
+      expect(await page.getByRole("button", { name: renamed }).count()).toBe(0);
+      await page.keyboard.press("Escape");
+    }
+  }, 120_000);
+
+  test("30. adding is disabled with its reason when the owner limits paired devices", async () => {
+    await served().request("fullAccess", { on: false });
+    try {
+      for (const language of languages) {
+        const paired_ = await paired(language);
+        const { page, say, connected } = paired_;
+        await page.goto(new URL("/new", served().origin).href, { waitUntil: "load" });
+        await page.getByText(connected).first().waitFor({ timeout: 30_000 });
+        await scopeButton(paired_).click();
+        const add = page.getByRole("button", {
+          name: new RegExp(escaped(say("act.list.project.add"))),
+        });
+        await until(
+          () => add.isDisabled(),
+          (disabled) => disabled,
+        );
+        await page.getByText(say("why.addp.limited")).first().waitFor();
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("ControlOrMeta+Shift+O");
+        await Bun.sleep(300);
+        expect(await palette(page).count()).toBe(0);
+      }
+    } finally {
+      await served().request("fullAccess", { on: true });
+      for (const language of languages) {
+        const { page, connected } = await paired(language);
+        await page.goto(new URL("/new", served().origin).href, { waitUntil: "load" });
+        await page.getByText(connected).first().waitFor({ timeout: 30_000 });
+      }
+    }
+  }, 150_000);
+
+  test("16. the connection shows it is reconnecting and resubscribes after a restart", async () => {
+    const pages = await Promise.all(languages.map((language) => paired(language)));
+    for (const { page } of pages) {
+      await openThread(page, threadOf("conversation", "en"));
+      await page.getByText("Saved the flag color cobalt.").first().waitFor();
+    }
+    const old = served();
+    await old.kill();
+    for (const { page, say } of pages) {
+      await page
+        .getByText(
+          new RegExp(
+            `${escaped(say("say.conn.reconnecting_now"))}|${escaped(before(say, "say.conn.reconnecting", { seconds: "" }))}`,
+          ),
+        )
+        .first()
+        .waitFor({ timeout: 20_000 });
+      expect(await page.getByText("Saved the flag color cobalt.").count()).toBeGreaterThan(0);
+    }
+    daemon = await startWebDaemon({
+      interfaceDirectory: site,
+      stateDir: old.stateDir,
+      port: Number(new URL(old.origin).port),
+    });
+    expect(daemon.restarted).toBe(true);
+    for (const { page, connected } of pages)
+      await page.getByText(connected).first().waitFor({ timeout: 60_000 });
+    const english = pages[0];
+    if (english === undefined) throw Error("No English page");
+    await send(english, "Which flag color did we save?");
+    await english.page.getByText("The flag was cobalt.").first().waitFor({ timeout: 20_000 });
+  }, 150_000);
+
   test("17. a deep link and a reload restore a thread with a real id", async () => {
-    const { page } = await paired();
-    await openThread(page, "tool-turn");
-    await page.getByText("The marker was amber.").waitFor();
-    await page.reload({ waitUntil: "load" });
-    await page.getByText("The marker was amber.").waitFor({ timeout: 20_000 });
-    expect(new URL(page.url()).pathname).toBe(`/c/${served().threads["tool-turn"]}`);
-  }, 60_000);
+    for (const language of languages) {
+      const { page } = await paired(language);
+      await openThread(page, threadOf("tool-turn", language));
+      await page.getByText("The marker was amber.").waitFor();
+      await page.reload({ waitUntil: "load" });
+      await page.getByText("The marker was amber.").waitFor({ timeout: 20_000 });
+      expect(new URL(page.url()).pathname).toBe(`/c/${served().threads["tool-turn"]}`);
+    }
+  }, 90_000);
 });

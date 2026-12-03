@@ -67,6 +67,11 @@ export function noteOf(value: unknown): NoteRequest | null {
     : null;
 }
 
+export interface WorkBridge {
+  readonly request: (message: unknown, bytes?: Uint8Array) => Promise<unknown>;
+  readonly onPush: (listener: (message: unknown) => void) => () => void;
+}
+
 export interface KrakaBridge {
   readonly open: () => Promise<Opening>;
   readonly onInfo: (listener: (info: ShellInfo) => void) => () => void;
@@ -94,4 +99,7 @@ export interface KrakaBridge {
   readonly onCommand: (listener: (id: string) => void) => () => void;
   readonly onZoom: (listener: (percent: number) => void) => () => void;
   readonly setAttentionCount: (count: number) => void;
+  readonly chooseFolder: () => Promise<string | null>;
+  readonly droppedPath: (file: unknown) => string | null;
+  readonly work: WorkBridge;
 }

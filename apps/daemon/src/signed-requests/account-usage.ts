@@ -1,5 +1,6 @@
-import { readThreadUsage, readUsageHistory } from "@kraka/environment";
+import { readThreadUsage, readUsageHistory, visibleRegistration } from "@kraka/environment";
 import { quotaSnapshotForProtocol, usageReadForProtocol } from "@kraka/protocol";
+import type { ThreadId } from "@kraka/protocol";
 import { plain, type Handler } from "./context";
 
 export const quotaTraits = { ...plain, recheck: "beforeEverySend" } as const;
@@ -23,8 +24,8 @@ export const threadUsage: Handler<"thread.readUsage"> = (request, { store, allow
 
 export const usageHistory: Handler<"usage.readHistory"> = (m, c) => {
   const { commandId, payload } = m;
-  const allowed = c.allowsEnvironmentView;
-  if (!allowed())
+  const whole = c.allowsEnvironmentView();
+  if (!whole && !c.allowsSomewhere("thread.view"))
     return {
       kind: "rejected",
       commandId,
@@ -34,7 +35,19 @@ export const usageHistory: Handler<"usage.readHistory"> = (m, c) => {
         permission: "thread.view",
       },
     };
-  const history = readUsageHistory(c.store, payload, Date.now());
+  const covered = new Map<ThreadId, boolean>();
+  const covers = (threadId: ThreadId) => {
+    const known = covered.get(threadId);
+    if (known !== undefined) return known;
+    const visible = c.allows(threadId, "thread.view");
+    covered.set(threadId, visible);
+    return visible;
+  };
+  const allowed = whole
+    ? c.allowsEnvironmentView
+    : () =>
+        [...covered].every(([threadId, visible]) => !visible || c.allows(threadId, "thread.view"));
+  const history = readUsageHistory(c.store, payload, Date.now(), null, whole ? undefined : covers);
   if (history.kind === "invalid")
     return { kind: "rejected", commandId, failure: { kind: "invalidState" } };
   if (history.kind === "tooWide")
@@ -52,8 +65,16 @@ export const usageHistory: Handler<"usage.readHistory"> = (m, c) => {
 
 export const accountQuota: Handler<"executor.readQuota" | "executor.refreshQuota"> = (m, c) => {
   const service = c.accountQuota,
-    id = m.payload.instanceId,
-    allowed = c.allowsEnvironmentView;
+    id = m.payload.instanceId;
+  const startable = () => {
+    const stored = c.executors.registry.current(id);
+    const reg = visibleRegistration(stored, c.principal.id) ?? visibleRegistration(stored, c.owner);
+    return !!reg?.enabled && c.allowsSomewhere("thread.send");
+  };
+  const allowed =
+    m.method === "executor.refreshQuota"
+      ? c.allowsEnvironmentView
+      : () => c.allowsEnvironmentView() || startable();
   const target = { kind: "environment", environmentId: c.host.identity.id } as const;
   if (!allowed())
     return {

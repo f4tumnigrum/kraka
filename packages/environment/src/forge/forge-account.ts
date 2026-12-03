@@ -10,6 +10,10 @@ import {
   type ForgeUnavailableReason,
   type Project,
   type ProjectId,
+  type AccountRepositories,
+  type RepositoryLookup,
+  type RepositoryReference,
+  type RepositorySummary,
   type RepositorySource,
 } from "@kraka/protocol";
 import type { LocalActor } from "../store/command-receipts";
@@ -513,6 +517,56 @@ export class GitHubAccounts implements ForgeLookupDriver {
       })(),
     );
   }
+  lookupRepository(reference: RepositoryReference): Promise<RepositoryLookup> {
+    const named = repositoryName(reference);
+    if (!named) return Promise.resolve(forgeUnavailableView("unsupportedRemote"));
+    return this.track(
+      this.operate(named.host, async ({ request }) => {
+        const found = await request({
+          path: `/repos/${encodeURIComponent(named.owner)}/${encodeURIComponent(named.name)}`,
+        });
+        if (found.kind === "failed") return unavailable(found.reason);
+        const repository = repositorySummary(named.host, found.body);
+        return repository
+          ? ({ kind: "found", repository } as const)
+          : unavailable("unexpectedResponse");
+      }),
+    ).then((result) => (result.kind === "found" ? result : publicStatus(result.reason)));
+  }
+  accountRepositories(input: {
+    host?: string | undefined;
+    filter?: string | undefined;
+    after: string | null;
+  }): Promise<AccountRepositories> {
+    const host = input.host ?? "github.com";
+    const page = input.after === null ? 1 : Number(input.after);
+    if (!Number.isSafeInteger(page) || page < 1 || page > 100)
+      return Promise.resolve(forgeUnavailableView("unexpectedResponse"));
+    const filter = input.filter?.trim().toLowerCase() ?? "";
+    return this.track(
+      this.operate(host, async ({ request }) => {
+        const listed = await request({
+          path: `/user/repos?sort=pushed&direction=desc&affiliation=owner,collaborator,organization_member&per_page=${filter ? 100 : 30}&page=${page}`,
+        });
+        if (listed.kind === "failed") return unavailable(listed.reason);
+        if (!Array.isArray(listed.body)) return unavailable("unexpectedResponse");
+        const repositories = listed.body.flatMap((raw) => {
+          const summary = repositorySummary(host, raw);
+          return summary &&
+            (!filter ||
+              `${summary.owner}/${summary.name}`.toLowerCase().includes(filter) ||
+              summary.description?.toLowerCase().includes(filter))
+            ? [summary]
+            : [];
+        });
+        return {
+          kind: "listed",
+          repositories,
+          next: listed.next ? String(page + 1) : null,
+        } as const;
+      }),
+    ).then((result) => (result.kind === "listed" ? result : publicStatus(result.reason)));
+  }
   withGitHubAccount<T>(
     scope: { actor: LocalActor } & Pick<ForgeScope, "projectId"> &
       Partial<Pick<ForgeScope, "repository">>,
@@ -555,4 +609,68 @@ export class GitHubAccounts implements ForgeLookupDriver {
       ),
     );
   }
+}
+
+const repositoryBody = v.object({
+  name: text,
+  owner: v.object({ login: text }),
+  clone_url: text,
+  ssh_url: text,
+  default_branch: v.optional(v.nullable(v.string())),
+  description: v.optional(v.nullable(v.string())),
+  private: v.boolean(),
+  visibility: v.optional(v.string()),
+  fork: v.optional(v.boolean()),
+  archived: v.optional(v.boolean()),
+  size: v.optional(v.nullable(v.number())),
+  pushed_at: v.optional(v.nullable(v.string())),
+});
+export function repositorySummary(host: string, raw: unknown): RepositorySummary | null {
+  const parsed = v.safeParse(repositoryBody, raw);
+  if (!parsed.success) return null;
+  const r = parsed.output;
+  return {
+    host,
+    owner: r.owner.login,
+    name: r.name,
+    httpsUrl: r.clone_url,
+    sshUrl: r.ssh_url,
+    defaultBranch: r.default_branch || null,
+    description: r.description ?? null,
+    visibility: r.visibility === "internal" ? "internal" : r.private ? "private" : "public",
+    fork: r.fork ?? false,
+    archived: r.archived ?? false,
+    sizeKb:
+      typeof r.size === "number" && Number.isSafeInteger(r.size) && r.size >= 0 ? r.size : null,
+    pushedAt: r.pushed_at ?? null,
+  };
+}
+const ownerName = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+const repoName = /^[A-Za-z0-9._-]+$/;
+export function repositoryName(reference: RepositoryReference) {
+  let host = "github.com",
+    owner: string | undefined,
+    name: string | undefined;
+  if (reference.kind === "name") {
+    host = reference.host ?? host;
+    owner = reference.owner;
+    name = reference.name.replace(/\.git$/, "");
+  } else {
+    const typed = reference.url.trim();
+    const bare = /^[A-Za-z0-9][A-Za-z0-9_-]*\/[A-Za-z0-9._-]+$/.test(typed);
+    const identity = remoteIdentity(
+      bare
+        ? `https://github.com/${typed}`
+        : /^[A-Za-z0-9.-]+\//.test(typed)
+          ? `https://${typed}`
+          : typed,
+    );
+    if (!identity || identity.port !== null) return null;
+    host = identity.host;
+    [owner, name] = identity.path.split("/");
+    name = name?.replace(/\.git$/, "");
+  }
+  return owner && name && ownerName.test(owner) && repoName.test(name) && !/^\.+$/.test(name)
+    ? { host, owner, name }
+    : null;
 }

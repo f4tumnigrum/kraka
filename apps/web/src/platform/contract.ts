@@ -1,5 +1,13 @@
 import type {
   AccountQuota,
+  AddedProject,
+  Creation,
+  FolderListing,
+  ForgeAccount,
+  HostPlaces,
+  ProjectAccess,
+  RepositoryList,
+  RepositoryLookup,
   AppearancePatch,
   ApprovalScope,
   Behavior,
@@ -100,6 +108,7 @@ export interface ThreadSession {
   readonly forceStop: () => Promise<void>;
   readonly decide: (requestId: string, decision: ApprovalDecision) => Promise<void>;
   readonly answer: (requestId: string, answers: readonly QuestionAnswer[]) => Promise<void>;
+  readonly readReply: (requestId: string) => Promise<void>;
   readonly submitSecret: (requestId: string, secret: string | null) => Promise<void>;
   readonly sendQueuedNow: (roundId: string) => Promise<void>;
   readonly editQueued: (roundId: string, text: string) => Promise<void>;
@@ -128,6 +137,7 @@ export interface ThreadSession {
   readonly switchSession: (previewId: string) => Promise<void>;
   readonly clear: () => Promise<void>;
   readonly markReviewed: () => Promise<void>;
+  readonly takeReturned: (id: string) => Promise<string>;
 }
 
 export interface PairingView {
@@ -149,6 +159,30 @@ export interface PairingClient {
   readonly retry: () => void;
 }
 
+export interface ProjectsClient {
+  readonly access: Readable<ProjectAccess>;
+  readonly places: () => Promise<HostPlaces>;
+  readonly browse: (path: string) => Promise<FolderListing>;
+  readonly add: (path: string, create: boolean) => Promise<AddedProject>;
+  readonly forge: () => Promise<ForgeAccount>;
+  readonly lookup: (reference: string) => Promise<RepositoryLookup>;
+  readonly repositories: (filter: string) => Promise<RepositoryList>;
+  readonly clone: (source: string, destination: string, name: string) => Promise<string>;
+  readonly create: (parent: string, name: string, git: boolean) => Promise<string>;
+  readonly creations: Readable<readonly Creation[]>;
+  readonly cancel: (creationId: string) => Promise<void>;
+  readonly retry: (creationId: string) => Promise<string>;
+  readonly dismiss: (creationId: string) => void;
+  readonly rename: (projectId: string, name: string | null) => Promise<void>;
+  readonly conversations: (projectId: string) => Promise<number>;
+  readonly remove: (projectId: string, conversations: number) => Promise<void>;
+}
+
+export interface FolderPicker {
+  readonly choose: () => Promise<string | null>;
+  readonly dropped: (file: File) => string | null;
+}
+
 export interface WorkClient {
   readonly connection: Readable<Connection>;
   readonly pairing?: PairingClient;
@@ -158,7 +192,7 @@ export interface WorkClient {
   readonly usageHistory: (period: UsagePeriod) => Promise<UsageHistory>;
   readonly openThread: (threadId: string) => ThreadSession;
   readonly startThread: (start: ThreadStart) => Promise<string>;
-  readonly addProject: (path: string) => Promise<string>;
+  readonly projects: ProjectsClient;
   readonly openScratch: () => Promise<string>;
   readonly projectBranches: (projectId: string) => Promise<ProjectBranches>;
   readonly listFiles: (target: FileTarget, directory: string) => Promise<readonly WorkFile[]>;
@@ -220,6 +254,7 @@ export interface Platform {
   readonly threads: ThreadListClient;
   readonly openLink: (url: string) => void;
   readonly copyText: (text: string) => Promise<void>;
+  readonly folders: FolderPicker | null;
   readonly onCommand: (listener: (id: CommandId) => void) => () => void;
   readonly onZoom?: (listener: (percent: number) => void) => () => void;
 }

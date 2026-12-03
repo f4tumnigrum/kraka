@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from "electron";
 import {
   type Behavior,
   type HostState,
@@ -12,6 +12,7 @@ import {
   attentionCount,
   bytesOf,
   channel,
+  folderPathOf,
   isPictureSize,
   isRecord,
   maxLinkBytes,
@@ -21,6 +22,7 @@ import {
 
 const maxPictureBytes = 52_428_800;
 const maxIdLength = 36;
+const maxChunkBytes = 1_048_576;
 
 function subscribe(name: string, listener: (value: unknown) => void): () => void {
   const receive = (_event: IpcRendererEvent, value: unknown): void => {
@@ -168,6 +170,31 @@ const bridge: KrakaBridge = {
       ipcRenderer.send(channel.attentionCount, count);
     }
   },
+  chooseFolder: async () => folderPathOf(await ipcRenderer.invoke(channel.chooseFolder)),
+  droppedPath: (file) => {
+    if (!(file instanceof File)) {
+      return null;
+    }
+    try {
+      return folderPathOf(webUtils.getPathForFile(file));
+    } catch {
+      return null;
+    }
+  },
+  work: Object.freeze({
+    request: (message: unknown, bytes?: Uint8Array): Promise<unknown> => {
+      if (!isRecord(message) || typeof message["kind"] !== "string") {
+        return refuse("the work request");
+      }
+      if (bytes === undefined) {
+        return ipcRenderer.invoke(channel.workRequest, message);
+      }
+      return bytes instanceof Uint8Array && bytes.byteLength <= maxChunkBytes
+        ? ipcRenderer.invoke(channel.workRequest, message, bytes)
+        : refuse("the work bytes");
+    },
+    onPush: (listener: (message: unknown) => void) => subscribe(channel.workPush, listener),
+  }),
 };
 
 contextBridge.exposeInMainWorld("kraka", Object.freeze(bridge));

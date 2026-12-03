@@ -44,6 +44,7 @@ import {
   sessionChanges,
   planThreadPass,
   planListPass,
+  currentAttentionFacts,
   earlierSettledPage,
   type ListOpen,
   type EnvironmentStore,
@@ -130,6 +131,11 @@ export class ThreadSubscriptions {
       this.access.canAnswer,
       listShapeVersion(this.access.protocolMinor),
     );
+  }
+  attentionFacts(threadId: ThreadId) {
+    const thread = readThread(this.store.db, threadId);
+    if (!thread || !this.access.canRead(threadId)) return null;
+    return currentAttentionFacts(this.list(thread.projectId), this.access.principal, threadId);
   }
   recheckAccess() {
     const visibility = this.access.visibility();

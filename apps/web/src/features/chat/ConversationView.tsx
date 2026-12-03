@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import {
   type AgentPick,
   type ListChange,
+  type ThreadFacts,
   agentAsk,
   agentsOf,
   agentsSignal,
@@ -21,6 +22,7 @@ import { conversationCommands } from "./composer/conversation-commands";
 import { ExecutorControl } from "./composer/ExecutorControl";
 import { ModeControl } from "./composer/ModeControl";
 import { QueueDrawer } from "./composer/QueueDrawer";
+import { ReturnedNotice } from "./composer/ReturnedNotice";
 import { recentPanel, rememberPanel } from "../repo/panel-memory";
 import { RepoPanel } from "../repo/RepoPanel";
 import { RepoButton, type RepoTab } from "../repo/RepoButton";
@@ -37,6 +39,22 @@ type ChatHost = Pick<Platform, "language" | "copyText" | "openLink" | "threads">
 
 function openThread(id: string): void {
   navigate({ kind: "conversation", id });
+}
+
+function withListedModel(
+  facts: ThreadFacts,
+  listed: { readonly instanceId: string; readonly model: string | null } | null,
+): ThreadFacts {
+  const executor = facts.executor;
+  if (
+    executor === null ||
+    executor.model !== null ||
+    listed?.model == null ||
+    listed.instanceId !== executor.instanceId
+  ) {
+    return facts;
+  }
+  return { ...facts, executor: { ...executor, model: { id: listed.model, options: {} } } };
 }
 
 export function ConversationView({
@@ -167,7 +185,11 @@ export function ConversationView({
     return asks.filter((ask) => !("request" in ask) || !elsewhere.has(ask.request.id));
   }, [agentsShown, asks, agents, picked, snapshot]);
   const shownPanel =
-    embedded !== null || agentsShown || repo.status.kind !== "ready" ? null : panel;
+    embedded !== null ||
+    agentsShown ||
+    (repo.status.kind !== "ready" && repo.status.kind !== "unavailable")
+      ? null
+      : panel;
   const lastRound =
     [...timeline.blocks]
       .reverse()
@@ -273,6 +295,7 @@ export function ConversationView({
           <RepoButton
             repo={repo}
             shown={shownPanel}
+            language={language}
             onOpen={(next) => {
               setListing(false);
               setPicked(null);
@@ -314,6 +337,16 @@ export function ConversationView({
         locked={null}
         autoFocus={embedded === null}
         seed={seed}
+        top={
+          snapshot.returned.length === 0 ? undefined : (
+            <ReturnedNotice
+              returned={snapshot.returned}
+              session={held.session}
+              language={language}
+              onRestore={redraft}
+            />
+          )
+        }
         onCompleting={setCompleting}
         commands={conversationCommands({
           text,
@@ -353,7 +386,7 @@ export function ConversationView({
             <ExecutorControl
               session={held.session}
               catalog={catalog}
-              facts={facts}
+              facts={withListedModel(facts, thread?.executor ?? null)}
               language={language}
               open={choosing}
               onOpenChange={setChoosing}

@@ -124,23 +124,6 @@ export async function startWork(
   return result.threadId;
 }
 
-function absolute(path: string): boolean {
-  return path.startsWith("/") || /^[A-Za-z]:[\\/]/.test(path) || /^\\\\[^\\]+\\[^\\]+/.test(path);
-}
-
-export async function addProject(
-  link: EnvironmentLink,
-  feed: CatalogFeed,
-  path: string,
-): Promise<string> {
-  const realPath = path.trim();
-  if (!absolute(realPath)) throw refusal("err.workspace.root_invalid");
-  if (feed.catalog.get().projects.some((held) => held.root === realPath))
-    throw refusal("err.workspace.root_overlaps");
-  const result = await requestResult(link, "project.register", { realPath }, "projectRegistered");
-  return feed.added(result.project).id;
-}
-
 export async function openScratch(link: EnvironmentLink, feed: CatalogFeed): Promise<string> {
   const result = await requestResult(link, "project.scratch", {}, "projectRegistered");
   return feed.added(result.project).id;

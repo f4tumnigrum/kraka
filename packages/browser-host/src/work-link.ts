@@ -185,6 +185,12 @@ export interface WorkLink {
   readonly notices: (listener: (message: ControlMessage) => void) => () => void;
   readonly live: (listener: (frame: RoundLiveFrame) => void) => () => void;
   readonly pairing: WorkPairingActions;
+  readonly held: () => {
+    readonly feeds: number;
+    readonly notices: number;
+    readonly frames: number;
+    readonly watches: number;
+  };
   readonly retry: () => void;
   readonly close: () => void;
 }
@@ -1534,6 +1540,12 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
       };
     },
     pairing: { offer, proceed, cancel, restart },
+    held: () => ({
+      feeds: entries.size,
+      notices: noticeListeners.size,
+      frames: liveListeners.size,
+      watches: watches.size,
+    }),
     retry: () => {
       attempts = 0;
       void evaluate();

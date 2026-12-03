@@ -411,11 +411,19 @@ test(
       expect(realpathSync.native(f.worktree)).not.toBe(root.realPath);
       writeFileSync(join(f.worktree, "notes.txt"), treeNotes);
       const host = value(await files.browseHost(dirname(root.realPath)));
-      expect(host.entries).toContainEqual({ name: "repo", kind: "directory" });
+      if (host.kind !== "listed") throw Error("Missing host listing");
+      expect(host.entries).toContainEqual(
+        expect.objectContaining({ name: "repo", kind: "directory", git: true }),
+      );
       expect(JSON.stringify(host)).not.toContain("needle");
       const inside = value(await files.browseHost(root.realPath));
-      expect(inside.entries).toContainEqual({ name: "notes.txt", kind: "file" });
-      expect(inside.entries).toContainEqual({ name: "src", kind: "directory" });
+      if (inside.kind !== "listed") throw Error("Missing project listing");
+      expect(inside.entries).toContainEqual(
+        expect.objectContaining({ name: "notes.txt", kind: "file" }),
+      );
+      expect(inside.entries).toContainEqual(
+        expect.objectContaining({ name: "src", kind: "directory" }),
+      );
       const listed = value(await files.list(f.isolated)).entries;
       expect(listed.filter((entry) => entry.name !== ".git")).toEqual([
         { name: "src", kind: "directory" },

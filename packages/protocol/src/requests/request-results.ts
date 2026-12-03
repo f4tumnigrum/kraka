@@ -12,6 +12,7 @@ import {
 } from "../ids";
 import { TodoRequestSchema } from "../objects";
 import { PreviewRefusalSchema } from "../preview";
+import { ProjectRefusalSchema } from "../projects";
 import { QueueConflictSchema } from "../queue-changes";
 import { ScheduleFailureSchema } from "../scheduled-tasks";
 import { SettingWriteFailureSchema } from "../settings";
@@ -117,6 +118,7 @@ export const CommandReceiptSchema = v.variant("kind", [
       BranchOperationRefusalSchema,
       WorkspaceRefusalSchema,
       UsageWindowTooWideSchema,
+      ProjectRefusalSchema,
     ]),
   }),
   v.strictObject({

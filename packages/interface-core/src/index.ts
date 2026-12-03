@@ -101,11 +101,13 @@ export type {
   ShellInfo,
   WallpaperAdded,
   WallpaperPicture,
+  WorkBridge,
 } from "./desktop-bridge";
 export { channel } from "./desktop-channels";
 export {
   attentionCount,
   bytesOf,
+  folderPathOf,
   isPictureSize,
   isRecord,
   linkOf,
@@ -254,6 +256,7 @@ export type {
   Measure,
   Pace,
   PendingSend,
+  ReturnedSend,
   RequestBody,
   RequestReply,
   RoundState,
@@ -422,3 +425,53 @@ export type {
   UsageProvider,
   UsageReport,
 } from "./work/usage-history";
+export {
+  childOf,
+  crumbsOf,
+  lastSegmentOf,
+  normalPath,
+  parentOf,
+  shortPath,
+  tildePath,
+  typedPath,
+  withSeparator,
+} from "./projects/host-path";
+export type { Crumb, Separator } from "./projects/host-path";
+export { classifyInput, repositoryReference } from "./projects/palette-input";
+export { completeFolder, rankFolders } from "./projects/folder-match";
+export { folderVerdict } from "./projects/folder-verdict";
+export { paletteStart, paletteStep, topOf } from "./projects/palette-stack";
+export type {
+  FolderPurpose,
+  PaletteAction,
+  PaletteLevel,
+  PaletteState,
+  PaletteView,
+} from "./projects/palette-stack";
+export {
+  cloneDestination,
+  defaultParent,
+  displayNameProblem,
+  nameProblem,
+} from "./projects/project-name";
+export { parseRecentPlaces, rememberPlace } from "./projects/recent-places";
+export type { RecentPlaces } from "./projects/recent-places";
+export { creationView } from "./projects/creation-view";
+export type {
+  AddBlock,
+  AddedProject,
+  Creation,
+  CreationFailure,
+  CreationState,
+  FolderEntry,
+  FolderListing,
+  FolderProblem,
+  ForgeAccount,
+  ForgeProblem,
+  HostPlace,
+  HostPlaces,
+  ProjectAccess,
+  RepositoryList,
+  RepositoryLookup,
+  RepositorySummary,
+} from "./projects/project-types";

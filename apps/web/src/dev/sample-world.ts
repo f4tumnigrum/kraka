@@ -29,6 +29,7 @@ import {
 } from "@kraka/interface-core";
 import { Store } from "../lib/store";
 import type { Platform, ThreadList, ThreadListClient, WorkClient } from "../platform/contract";
+import { type SampleAccess, sampleProjects } from "./sample-projects";
 import type { RepoProject, RepoSeed } from "./sample-repo";
 import {
   type Scene,
@@ -45,6 +46,7 @@ export interface SampleOptions {
   readonly now?: number;
   readonly timers?: Timers;
   readonly pace?: number;
+  readonly access?: SampleAccess;
 }
 
 type SampleTitle = Exclude<
@@ -197,6 +199,7 @@ function executorsOf(language: Language): readonly ExecutorInstance[] {
           id: "claude-opus-5-5",
           name: "Claude Opus 5.5",
           isDefault: true,
+          contextWindowTokens: null,
           options: [effort],
           unavailable: null,
         },
@@ -204,6 +207,7 @@ function executorsOf(language: Language): readonly ExecutorInstance[] {
           id: "claude-sonnet-5-5",
           name: "Claude Sonnet 5.5",
           isDefault: false,
+          contextWindowTokens: null,
           options: [effort],
           unavailable: null,
         },
@@ -211,6 +215,7 @@ function executorsOf(language: Language): readonly ExecutorInstance[] {
           id: "claude-haiku-5",
           name: "Claude Haiku 5",
           isDefault: false,
+          contextWindowTokens: null,
           options: [thinking],
           unavailable: null,
         },
@@ -226,11 +231,19 @@ function executorsOf(language: Language): readonly ExecutorInstance[] {
       ceiling: "open",
       mode: "ask",
       models: [
-        { id: "gpt-5.5", name: "GPT-5.5", isDefault: true, options: [effort], unavailable: null },
+        {
+          id: "gpt-5.5",
+          name: "GPT-5.5",
+          isDefault: true,
+          contextWindowTokens: null,
+          options: [effort],
+          unavailable: null,
+        },
         {
           id: "gpt-5.5-mini",
           name: "GPT-5.5 mini",
           isDefault: false,
+          contextWindowTokens: null,
           options: [effort],
           unavailable: null,
         },
@@ -250,14 +263,23 @@ function executorsOf(language: Language): readonly ExecutorInstance[] {
           id: "anthropic/claude-sonnet-5-5",
           name: "Claude Sonnet 5.5",
           isDefault: true,
+          contextWindowTokens: null,
           options: [],
           unavailable: null,
         },
-        { id: "openai/gpt-5.5", name: "GPT-5.5", isDefault: false, options: [], unavailable: null },
+        {
+          id: "openai/gpt-5.5",
+          name: "GPT-5.5",
+          isDefault: false,
+          contextWindowTokens: null,
+          options: [],
+          unavailable: null,
+        },
         {
           id: "local/qwen3-coder-30b",
           name: "Qwen3 Coder 30B",
           isDefault: false,
+          contextWindowTokens: null,
           options: [],
           unavailable: unreachable,
         },
@@ -277,10 +299,18 @@ function executorsOf(language: Language): readonly ExecutorInstance[] {
           id: "claude-sonnet-5-5",
           name: "Claude Sonnet 5.5",
           isDefault: true,
+          contextWindowTokens: null,
           options: [thinking],
           unavailable: null,
         },
-        { id: "gpt-5.5", name: "GPT-5.5", isDefault: false, options: [], unavailable: null },
+        {
+          id: "gpt-5.5",
+          name: "GPT-5.5",
+          isDefault: false,
+          contextWindowTokens: null,
+          options: [],
+          unavailable: null,
+        },
       ],
       capabilities,
     },
@@ -297,6 +327,7 @@ function executorsOf(language: Language): readonly ExecutorInstance[] {
           id: "gemini-3-pro",
           name: "Gemini 3 Pro",
           isDefault: true,
+          contextWindowTokens: null,
           options: [],
           unavailable: null,
         },
@@ -304,6 +335,7 @@ function executorsOf(language: Language): readonly ExecutorInstance[] {
           id: "gemini-3-flash",
           name: "Gemini 3 Flash",
           isDefault: false,
+          contextWindowTokens: null,
           options: [],
           unavailable: null,
         },
@@ -774,15 +806,6 @@ function changed(
   }
 }
 
-function lastSegment(path: string): string {
-  return (
-    path
-      .split(/[\\/]/)
-      .filter((part) => part !== "")
-      .at(-1) ?? path
-  );
-}
-
 export function sampleWork(options: SampleOptions): Pick<Platform, "work" | "threads"> {
   const timers = options.timers ?? realTimers;
   const started = options.now ?? Date.now();
@@ -1072,25 +1095,26 @@ export function sampleWork(options: SampleOptions): Pick<Platform, "work" | "thr
       known(projectId)
         ? Promise.resolve(engine.branches(projectId))
         : refuse("err.project.not_active"),
-    addProject: (path) => {
-      const root = path.trim();
-      if (!root.startsWith("/") && !/^[A-Za-z]:[\\/]/.test(root)) {
-        return refuse("err.workspace.root_invalid");
-      }
-      if (catalog.get().projects.some((held) => held.root === root)) {
-        return refuse("err.workspace.root_overlaps");
-      }
-      serial += 1;
-      const added: WorkProject = {
-        id: sampleId("prj", serial),
-        name: lastSegment(root),
-        root,
-        repository: false,
-        scratch: false,
-      };
-      catalog.set({ ...catalog.get(), projects: [...catalog.get().projects, added] });
-      return Promise.resolve(added.id);
-    },
+    projects: sampleProjects({
+      catalog,
+      timers,
+      access: options.access ?? "full",
+      nextId: () => {
+        serial += 1;
+        return sampleId("prj", serial);
+      },
+      threadsOf: (projectId) =>
+        engine
+          .seeds()
+          .filter((seed) => seed.projectId === projectId)
+          .map((seed) => seed.id),
+      removeThread: (threadId) => {
+        engine.remove(threadId);
+        lifecycles.delete(threadId);
+        versions.delete(threadId);
+        publish();
+      },
+    }),
     listFiles: (target, folder) => {
       const entries = files[folder.replace(/^\/+|\/+$/g, "")];
       if (!known(target.projectId) || entries === undefined) {

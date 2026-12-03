@@ -10,7 +10,8 @@ export async function workFor(
 ): Promise<Pick<Platform, "work" | "threads">> {
   if (process.env.NODE_ENV !== "production" && process.env.KRAKA_WEB_WORK !== "live") {
     const { sampleWork } = await import("../dev/sample-world");
-    return sampleWork({ language });
+    const access = globalThis.localStorage?.getItem("kraka.sample.access");
+    return sampleWork({ language, access: access === "limited" ? "limited" : "full" });
   }
   return liveWork(link ?? offlineLink());
 }

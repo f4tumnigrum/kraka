@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { NativeItemIdSchema } from "@kraka/protocol";
+import { ExecutorInstanceIdSchema, NativeItemIdSchema } from "@kraka/protocol";
 import {
   advanceQueue,
   claimNext,
@@ -16,6 +16,7 @@ import {
   runReplayTurn,
   setRoundPhase,
   threadDirectory,
+  turnContent,
 } from "@kraka/environment";
 import type { CommandId, DeliveryId, Message, ReplayTurnUpdate, Round } from "@kraka/protocol";
 export type ActiveSteers = Map<
@@ -45,6 +46,7 @@ export async function dispatchReplay<H extends object>(
     return path;
   };
   let claimed = false;
+  const content = turnContent(store, initial, v.parse(ExecutorInstanceIdSchema, "replay"));
   try {
     await runReplayTurn({
       ...replay,
@@ -106,6 +108,8 @@ export async function dispatchReplay<H extends object>(
       emit(event) {
         if (event.kind === "rejected") throw Error(event.failure.kind);
         if ("commandId" in event) return;
+        if (event.kind === "assistant.final")
+          content(v.parse(NativeItemIdSchema, event.itemId), "", event.text);
         if (
           event.kind === "tool.started" ||
           event.kind === "tool.ended" ||

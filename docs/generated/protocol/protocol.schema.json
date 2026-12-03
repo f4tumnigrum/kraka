@@ -399,6 +399,76 @@
       ],
       "additionalProperties": false
     },
+    "AccountRepositories": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "listed"
+            },
+            "repositories": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/RepositorySummary"
+              }
+            },
+            "next": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "repositories",
+            "next"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "unavailable"
+            },
+            "reason": {
+              "enum": [
+                "hostNotConfigured",
+                "toolMissing",
+                "notLoggedIn",
+                "loginExpired",
+                "forbidden",
+                "rateLimited",
+                "notVisible",
+                "unreachable",
+                "unexpectedResponse",
+                "rootUnavailable",
+                "noRemote",
+                "unsupportedRemote"
+              ],
+              "type": "string"
+            },
+            "message": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind",
+            "reason",
+            "message"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
     "ActivePrincipal": {
       "oneOf": [
         {
@@ -5880,7 +5950,242 @@
                     "observedAt"
                   ],
                   "additionalProperties": false,
-                  "description": "Usage across every thread of the environment, deleted ones included. starts lists every bucket of the window in order, also the empty ones; buckets lists only the cells that have records, ordered by start, instance and model. threads counts the distinct threads with usage in the window for each instance, and threadCount counts them once overall."
+                  "description": "Usage across the threads the request covers: every thread of the environment, deleted ones included, for a reader with thread.view on the environment, otherwise the existing threads the reader may view. starts lists every bucket of the window in order, also the empty ones; buckets lists only the cells that have records, ordered by start, instance and model. threads counts the distinct threads with usage in the window for each instance, and threadCount counts them once overall."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "executorList"
+                    },
+                    "executors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "instanceId": {
+                            "$ref": "#/$defs/ExecutorInstanceId"
+                          },
+                          "family": {
+                            "$ref": "#/$defs/AdapterFamily"
+                          },
+                          "displayName": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "configurationVersion": {
+                            "$ref": "#/$defs/ObjectVersion"
+                          },
+                          "permission": {
+                            "$ref": "#/$defs/InstancePermission"
+                          },
+                          "snapshot": {
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/ExecutorInstanceSnapshot"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The capability snapshot of the latest probe of the current configuration, or null when the instance has not been probed since it was configured or the environment started."
+                          },
+                          "readiness": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "configured": {
+                                    "type": "object",
+                                    "properties": {
+                                      "state": {
+                                        "enum": [
+                                          "yes",
+                                          "no",
+                                          "unknown"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "verifiedAt": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "state",
+                                      "verifiedAt"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "installed": {
+                                    "type": "object",
+                                    "properties": {
+                                      "state": {
+                                        "enum": [
+                                          "yes",
+                                          "no",
+                                          "unknown"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "verifiedAt": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "state",
+                                      "verifiedAt"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "authenticated": {
+                                    "type": "object",
+                                    "properties": {
+                                      "state": {
+                                        "enum": [
+                                          "yes",
+                                          "no",
+                                          "unknown"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "verifiedAt": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "state",
+                                      "verifiedAt"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "model": {
+                                    "type": "object",
+                                    "properties": {
+                                      "state": {
+                                        "enum": [
+                                          "yes",
+                                          "no",
+                                          "unknown"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "verifiedAt": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "state",
+                                      "verifiedAt"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "operation": {
+                                    "type": "object",
+                                    "properties": {
+                                      "state": {
+                                        "enum": [
+                                          "yes",
+                                          "no",
+                                          "unknown"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "verifiedAt": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "state",
+                                      "verifiedAt"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "required": [
+                                  "configured",
+                                  "installed",
+                                  "authenticated",
+                                  "model",
+                                  "operation"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The readiness the latest probe of the current configuration found, signed-in state included as authenticated, or null when there is none."
+                          }
+                        },
+                        "required": [
+                          "instanceId",
+                          "family",
+                          "displayName",
+                          "enabled",
+                          "configurationVersion",
+                          "permission",
+                          "snapshot",
+                          "readiness"
+                        ],
+                        "additionalProperties": false,
+                        "description": "One configured executor instance as executor.list reports it."
+                      }
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "executors"
+                  ],
+                  "additionalProperties": false,
+                  "description": "From protocol minor 12. Every executor instance configured in the environment whose credentials belong to the reader or to the reader's owner, ordered by instance id. Disabled instances are listed with enabled false."
                 },
                 {
                   "type": "object",
@@ -7146,6 +7451,153 @@
                   "required": [
                     "kind",
                     "source"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "projectAccess"
+                    },
+                    "access": {
+                      "$ref": "#/$defs/ProjectAccess"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "access"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "projectAdded"
+                    },
+                    "added": {
+                      "$ref": "#/$defs/ProjectAdded"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "added"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "projectCreations"
+                    },
+                    "creations": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/ProjectCreation"
+                      }
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "creations"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "projectRenamed"
+                    },
+                    "project": {
+                      "$ref": "#/$defs/Project"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "project"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "projectRemoved"
+                    },
+                    "removed": {
+                      "type": "object",
+                      "properties": {
+                        "projectId": {
+                          "$ref": "#/$defs/ProjectId"
+                        },
+                        "threadIds": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/ThreadId"
+                          }
+                        }
+                      },
+                      "required": [
+                        "projectId",
+                        "threadIds"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "removed"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "repositoryLookup"
+                    },
+                    "lookup": {
+                      "$ref": "#/$defs/RepositoryLookup"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "lookup"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "accountRepositories"
+                    },
+                    "list": {
+                      "$ref": "#/$defs/AccountRepositories"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "list"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "hostPlaces"
+                    },
+                    "places": {
+                      "$ref": "#/$defs/HostPlaces"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "places"
                   ],
                   "additionalProperties": false
                 },
@@ -8669,6 +9121,22 @@
                   "type": "object",
                   "properties": {
                     "kind": {
+                      "const": "hostDirectoryListed"
+                    },
+                    "directory": {
+                      "$ref": "#/$defs/HostDirectory"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "directory"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
                       "const": "fileRead"
                     },
                     "file": {
@@ -9121,6 +9589,9 @@
                     "maxBuckets"
                   ],
                   "additionalProperties": false
+                },
+                {
+                  "$ref": "#/$defs/ProjectRefusal"
                 }
               ]
             }
@@ -9845,6 +10316,32 @@
           ],
           "additionalProperties": false,
           "description": "Sent from protocol minor 10 on a connection with an open subscription to the thread, after the thread's usage records changed. Read thread.readUsage again when the version is above the one last read."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor.listChanged"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false,
+          "description": "Sent from protocol minor 12 to a session that may read executor.list after an instance was configured, enabled or disabled, signed in or out, or its capability snapshot changed. Read executor.list again."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "project.listChanged"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false,
+          "description": "Sent from protocol minor 12 after a project the session may view was added or changed, or the set of projects it may view changed. Read project.list again."
         },
         {
           "$ref": "#/$defs/GitStatusChanged"
@@ -10711,6 +11208,1148 @@
         "state"
       ],
       "additionalProperties": false
+    },
+    "DesktopWorkPush": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "state"
+            },
+            "session": {},
+            "environment": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "$ref": "#/$defs/EnvironmentId"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "local": {
+              "type": "boolean"
+            },
+            "permissions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/PermissionItem"
+              }
+            },
+            "project": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "reconnecting": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "session",
+            "environment",
+            "local",
+            "permissions",
+            "project",
+            "reconnecting"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "cache.reset"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "cache": {}
+          },
+          "required": [
+            "kind",
+            "revision",
+            "cache"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "cache.delta"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "changes": {
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "op": {
+                        "const": "set"
+                      },
+                      "path": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 4096,
+                          "pattern": "^(?!__proto__$|constructor$|prototype$)"
+                        },
+                        "minItems": 1,
+                        "maxItems": 4
+                      },
+                      "value": {}
+                    },
+                    "required": [
+                      "op",
+                      "path",
+                      "value"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "op": {
+                        "const": "unset"
+                      },
+                      "path": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 4096,
+                          "pattern": "^(?!__proto__$|constructor$|prototype$)"
+                        },
+                        "minItems": 1,
+                        "maxItems": 4
+                      }
+                    },
+                    "required": [
+                      "op",
+                      "path"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "revision",
+            "changes"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "feed.scope"
+            },
+            "feed": {
+              "type": "string",
+              "pattern": "^f[1-9][0-9]{0,11}$"
+            },
+            "scope": {
+              "type": "object",
+              "properties": {
+                "phase": {
+                  "enum": [
+                    "opening",
+                    "current",
+                    "stale",
+                    "refused"
+                  ],
+                  "type": "string"
+                },
+                "permissions": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/PermissionItem"
+                  }
+                },
+                "problem": {
+                  "anyOf": [
+                    {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "reset"
+                            },
+                            "reason": {
+                              "enum": [
+                                "cursorExpired",
+                                "rangeChanged",
+                                "authorizationChanged",
+                                "databaseGenerationChanged",
+                                "shapeChanged"
+                              ],
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "ended"
+                            },
+                            "reason": {
+                              "enum": [
+                                "clientClosed",
+                                "authorizationRevoked",
+                                "backlogExceeded",
+                                "acknowledgementTimeout"
+                              ],
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "refused"
+                            },
+                            "receipt": {
+                              "$ref": "#/$defs/CommandReceipt"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "receipt"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "phase",
+                "permissions",
+                "problem"
+              ],
+              "additionalProperties": false
+            },
+            "installed": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SyncCursor"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "status": {
+              "enum": [
+                "empty",
+                "cached",
+                "syncing",
+                "current",
+                "gap"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "feed",
+            "scope",
+            "installed",
+            "status"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "feed.earlier"
+            },
+            "feed": {
+              "type": "string",
+              "pattern": "^f[1-9][0-9]{0,11}$"
+            },
+            "pages": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/EarlierSettledPage"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "feed",
+            "pages"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "feed.inputs"
+            },
+            "feed": {
+              "type": "string",
+              "pattern": "^f[1-9][0-9]{0,11}$"
+            },
+            "pending": {
+              "type": "array",
+              "items": {}
+            },
+            "returned": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "content": {
+                    "type": "object",
+                    "properties": {
+                      "text": {
+                        "type": "string"
+                      },
+                      "references": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/$defs/MessageReference"
+                        }
+                      },
+                      "attachments": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/$defs/AttachmentReference"
+                        }
+                      }
+                    },
+                    "required": [
+                      "text",
+                      "references",
+                      "attachments"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "revision",
+                  "content"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "feed",
+            "pending",
+            "returned"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "notice"
+            },
+            "message": {
+              "$ref": "#/$defs/ControlMessage"
+            }
+          },
+          "required": [
+            "kind",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "live"
+            },
+            "frame": {
+              "$ref": "#/$defs/RoundLiveFrame"
+            }
+          },
+          "required": [
+            "kind",
+            "frame"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "git.status"
+            },
+            "watch": {
+              "type": "string",
+              "pattern": "^w[1-9][0-9]{0,11}$"
+            },
+            "status": {
+              "$ref": "#/$defs/GitStatus"
+            }
+          },
+          "required": [
+            "kind",
+            "watch",
+            "status"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "git.problem"
+            },
+            "watch": {
+              "type": "string",
+              "pattern": "^w[1-9][0-9]{0,11}$"
+            },
+            "receipt": {
+              "$ref": "#/$defs/CommandReceipt"
+            }
+          },
+          "required": [
+            "kind",
+            "watch",
+            "receipt"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "DesktopWorkReply": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "done"
+            },
+            "value": {}
+          },
+          "required": [
+            "kind",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "failed"
+            },
+            "failure": {
+              "enum": [
+                "offline",
+                "unpaired",
+                "unsupported",
+                "expired",
+                "interrupted",
+                "refused",
+                "limit"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "failure"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "DesktopWorkRequest": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "attach"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "detach"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "retry"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "rpc"
+            },
+            "method": {
+              "enum": [
+                "access.listGrants",
+                "access.listChanges",
+                "access.grant",
+                "access.revoke",
+                "access.listSessions",
+                "app.callback",
+                "app.confirm",
+                "app.updateNote",
+                "attachment.status",
+                "attachment.release",
+                "attachment.download",
+                "checkpoint.previewRollback",
+                "checkpoint.readRollbackPart",
+                "checkpoint.retryDialogue",
+                "checkpoint.retryFiles",
+                "checkpoint.diff",
+                "checkpoint.rollbackDialogue",
+                "checkpoint.restoreFiles",
+                "checkpoint.rollback",
+                "device.pairing.listInvites",
+                "device.pairing.listApplications",
+                "device.pairing.cancel",
+                "device.pairing.invite",
+                "device.pairing.approve",
+                "device.revoke",
+                "executor.readQuota",
+                "executor.refreshQuota",
+                "usage.readHistory",
+                "executor.list",
+                "executor.startLogin",
+                "executor.readLogin",
+                "executor.cancelLogin",
+                "executor.configure",
+                "executor.refresh",
+                "executor.listNativeSessions",
+                "executor.importNativeSession",
+                "forge.account",
+                "forge.issues.search",
+                "forge.issue.read",
+                "forge.issue.link",
+                "forge.issue.unlink",
+                "forge.threadIssues",
+                "forge.issueThreads",
+                "forge.publish",
+                "forge.operation",
+                "forge.editPull",
+                "forge.editOperation",
+                "forge.fileReading",
+                "forge.markFile",
+                "forge.reviewWrite",
+                "forge.history",
+                "forge.linkPulls",
+                "forge.unlinkPulls",
+                "forge.links",
+                "forge.checkLookup",
+                "forge.failedLog",
+                "forge.watch",
+                "forge.stopWatch",
+                "forge.watchStatus",
+                "forge.pulls",
+                "forge.pull",
+                "forge.pullChecks",
+                "forge.pullPage",
+                "forge.pullFile",
+                "forge.checkoutPull",
+                "git.readStatus",
+                "git.subscribeStatus",
+                "git.listBranches",
+                "git.createBranch",
+                "git.checkoutBranch",
+                "git.pullFastForward",
+                "input.cancelQueued",
+                "input.reorderQueue",
+                "input.steer",
+                "input.releaseQueue",
+                "input.resendUnknown",
+                "input.dropUnknown",
+                "port.observe",
+                "preview.list",
+                "preview.open",
+                "preview.navigate",
+                "preview.resize",
+                "preview.takeControl",
+                "preview.releaseControl",
+                "preview.watch",
+                "preview.ackFrame",
+                "preview.read",
+                "preview.act",
+                "preview.wait",
+                "project.repositorySource",
+                "project.register",
+                "project.initialize",
+                "project.create",
+                "project.clone",
+                "project.creation",
+                "project.cancelCreation",
+                "project.list",
+                "project.scratch",
+                "project.access",
+                "project.add",
+                "project.creations",
+                "project.rename",
+                "project.remove",
+                "project.lookupRepository",
+                "project.accountRepositories",
+                "host.places",
+                "round.readStop",
+                "round.stop",
+                "round.forceStop",
+                "round.forceStopStatus",
+                "schedule.create",
+                "schedule.edit",
+                "schedule.list",
+                "schedule.subscribe",
+                "schedule.readTrigger",
+                "schedule.pause",
+                "schedule.resume",
+                "schedule.runNow",
+                "schedule.delete",
+                "environment.upgrade",
+                "settings.read",
+                "settings.write",
+                "history.pageSaved",
+                "terminal.list",
+                "terminal.open",
+                "terminal.attach",
+                "terminal.control",
+                "terminal.write",
+                "terminal.resize",
+                "terminal.ack",
+                "terminal.detach",
+                "terminal.close",
+                "thread.readEarlierSettled",
+                "thread.readPage",
+                "thread.search",
+                "thread.locateHit",
+                "thread.changeLifecycle",
+                "thread.previewSession",
+                "thread.switchSession",
+                "thread.readSessionTransition",
+                "thread.fork",
+                "thread.readRelationships",
+                "thread.compact",
+                "thread.clear",
+                "thread.inspectCheckout",
+                "thread.moveCheckout",
+                "thread.readCheckoutMove",
+                "thread.launchChildren",
+                "thread.readChild",
+                "thread.cancelChild",
+                "thread.stopChildren",
+                "thread.stopWorkflow",
+                "thread.readWorkflows",
+                "attention.read",
+                "thread.readUsage",
+                "writing.generate",
+                "thread.delete",
+                "thread.rename",
+                "thread.start",
+                "thread.readHistory",
+                "todo.readSecretReceipt",
+                "todo.readAnswer",
+                "todo.answer",
+                "todo.decide",
+                "workspace.list",
+                "workspace.readFile",
+                "workspace.writeFile",
+                "workspace.search",
+                "host.listDirectory",
+                "workspace.openEditor",
+                "worktree.prepare",
+                "worktree.prepareFromCheckout",
+                "worktree.retrySetup",
+                "worktree.clean",
+                "worktree.cancelSetup",
+                "worktree.inspect"
+              ],
+              "type": "string"
+            },
+            "payload": {}
+          },
+          "required": [
+            "kind",
+            "method",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "list.open"
+            },
+            "projectId": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "projectId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "thread.open"
+            },
+            "threadId": {
+              "$ref": "#/$defs/ThreadId"
+            }
+          },
+          "required": [
+            "kind",
+            "threadId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "feed.close"
+            },
+            "feed": {
+              "type": "string",
+              "pattern": "^f[1-9][0-9]{0,11}$"
+            }
+          },
+          "required": [
+            "kind",
+            "feed"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "list.earlier"
+            },
+            "feed": {
+              "type": "string",
+              "pattern": "^f[1-9][0-9]{0,11}$"
+            }
+          },
+          "required": [
+            "kind",
+            "feed"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "thread.older"
+            },
+            "feed": {
+              "type": "string",
+              "pattern": "^f[1-9][0-9]{0,11}$"
+            }
+          },
+          "required": [
+            "kind",
+            "feed"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "thread.markRead"
+            },
+            "feed": {
+              "type": "string",
+              "pattern": "^f[1-9][0-9]{0,11}$"
+            }
+          },
+          "required": [
+            "kind",
+            "feed"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "activity.read"
+            },
+            "threadId": {
+              "$ref": "#/$defs/ThreadId"
+            },
+            "itemId": {
+              "$ref": "#/$defs/TimelineItemId"
+            }
+          },
+          "required": [
+            "kind",
+            "threadId",
+            "itemId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "input.send"
+            },
+            "threadId": {
+              "$ref": "#/$defs/ThreadId"
+            },
+            "content": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                },
+                "references": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/MessageReference"
+                  }
+                },
+                "attachments": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/AttachmentReference"
+                  }
+                }
+              },
+              "required": [
+                "text",
+                "references",
+                "attachments"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "kind",
+            "threadId",
+            "content"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "input.recover"
+            },
+            "threadId": {
+              "$ref": "#/$defs/ThreadId"
+            },
+            "revision": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          "required": [
+            "kind",
+            "threadId",
+            "revision"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "queue.edit"
+            },
+            "edit": {
+              "type": "object",
+              "properties": {
+                "threadId": {
+                  "$ref": "#/$defs/ThreadId"
+                },
+                "roundId": {
+                  "$ref": "#/$defs/RoundId"
+                },
+                "baseVersion": {
+                  "$ref": "#/$defs/ObjectVersion"
+                },
+                "content": {
+                  "type": "object",
+                  "properties": {
+                    "text": {
+                      "type": "string"
+                    },
+                    "references": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/MessageReference"
+                      }
+                    },
+                    "attachments": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/AttachmentReference"
+                      }
+                    }
+                  },
+                  "required": [
+                    "text",
+                    "references",
+                    "attachments"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "threadId",
+                "roundId",
+                "baseVersion",
+                "content"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "kind",
+            "edit"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "secret.submit"
+            },
+            "target": {
+              "$ref": "#/$defs/SecretTarget"
+            },
+            "secret": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 65536
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "target",
+            "secret"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "upload.begin"
+            },
+            "attachmentId": {
+              "$ref": "#/$defs/AttachmentId"
+            },
+            "target": {
+              "$ref": "#/$defs/AttachmentTarget"
+            },
+            "mediaType": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "byteLength": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 20000000
+            }
+          },
+          "required": [
+            "kind",
+            "attachmentId",
+            "target",
+            "mediaType",
+            "byteLength"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "upload.chunk"
+            },
+            "upload": {
+              "type": "string",
+              "pattern": "^u[1-9][0-9]{0,11}$"
+            },
+            "byteLength": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1048576
+            }
+          },
+          "required": [
+            "kind",
+            "upload",
+            "byteLength"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "upload.finish"
+            },
+            "upload": {
+              "type": "string",
+              "pattern": "^u[1-9][0-9]{0,11}$"
+            }
+          },
+          "required": [
+            "kind",
+            "upload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "upload.cancel"
+            },
+            "upload": {
+              "type": "string",
+              "pattern": "^u[1-9][0-9]{0,11}$"
+            }
+          },
+          "required": [
+            "kind",
+            "upload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "git.watch"
+            },
+            "watch": {
+              "$ref": "#/$defs/GitStatusRequest"
+            }
+          },
+          "required": [
+            "kind",
+            "watch"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "git.unwatch"
+            },
+            "watch": {
+              "type": "string",
+              "pattern": "^w[1-9][0-9]{0,11}$"
+            }
+          },
+          "required": [
+            "kind",
+            "watch"
+          ],
+          "additionalProperties": false
+        }
+      ]
     },
     "DeviceId": {
       "type": "string",
@@ -20695,9 +22334,208 @@
       ],
       "additionalProperties": false
     },
+    "HostDirectory": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "listed"
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "parent": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "projectId": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "entries": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "kind": {
+                    "enum": [
+                      "file",
+                      "directory"
+                    ],
+                    "type": "string"
+                  },
+                  "hidden": {
+                    "type": "boolean"
+                  },
+                  "projectId": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/ProjectId"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "git": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "name",
+                  "kind",
+                  "hidden",
+                  "projectId",
+                  "git"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "next": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "path",
+            "parent",
+            "projectId",
+            "entries",
+            "next"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "missing"
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "nearest": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "remainder": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "creatable": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "path",
+            "nearest",
+            "remainder",
+            "creatable"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
     "HostInstanceId": {
       "type": "string",
       "minLength": 1
+    },
+    "HostPlaces": {
+      "type": "object",
+      "properties": {
+        "platform": {
+          "enum": [
+            "darwin",
+            "linux",
+            "win32",
+            "other"
+          ],
+          "type": "string"
+        },
+        "separator": {
+          "enum": [
+            "/",
+            "\\"
+          ],
+          "type": "string"
+        },
+        "home": {
+          "type": "string",
+          "minLength": 1
+        },
+        "places": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "home",
+                  "project",
+                  "projectParent",
+                  "root"
+                ],
+                "type": "string"
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "kind",
+              "path"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "platform",
+        "separator",
+        "home",
+        "places"
+      ],
+      "additionalProperties": false
     },
     "HostStatus": {
       "oneOf": [
@@ -24991,6 +26829,13 @@
             }
           ]
         },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^(?!\\s)[^\\x00-\\x1f\\x7f]*(?<!\\s)$",
+          "description": "Display name set by project.rename. Absent: show the folder name. From protocol minor 13."
+        },
         "id": {
           "$ref": "#/$defs/ProjectId"
         },
@@ -25005,6 +26850,50 @@
         "id",
         "environmentId",
         "version"
+      ],
+      "additionalProperties": false
+    },
+    "ProjectAccess": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "enum": [
+            "environment",
+            "project"
+          ],
+          "type": "string",
+          "description": "environment: every project and thread, the environment-wide thread list and usage. project: only the projects this device was granted; use per-project reads."
+        },
+        "pairedDevicesFullAccess": {
+          "type": "boolean",
+          "description": "The owner's switch. When false, paired devices fall back to project scope."
+        },
+        "addProjects": {
+          "type": "boolean"
+        },
+        "browseHost": {
+          "type": "boolean"
+        },
+        "manageProjects": {
+          "type": "boolean",
+          "description": "May rename and remove any project except the scratch project."
+        },
+        "refreshQuota": {
+          "type": "boolean"
+        },
+        "administerAccess": {
+          "type": "boolean",
+          "description": "May create invites, approve pairing requests, grant and revoke access."
+        }
+      },
+      "required": [
+        "scope",
+        "pairedDevicesFullAccess",
+        "addProjects",
+        "browseHost",
+        "manageProjects",
+        "refreshQuota",
+        "administerAccess"
       ],
       "additionalProperties": false
     },
@@ -25028,6 +26917,58 @@
         "id",
         "label",
         "command"
+      ],
+      "additionalProperties": false
+    },
+    "ProjectAdded": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "$ref": "#/$defs/Project"
+        },
+        "existing": {
+          "type": "boolean"
+        },
+        "createdDirectories": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "relations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "inside",
+                  "contains"
+                ],
+                "type": "string"
+              },
+              "projectId": {
+                "$ref": "#/$defs/ProjectId"
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "kind",
+              "projectId",
+              "path"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Registered projects whose folder holds this one (inside) or lies within it (contains). Adding is allowed; show a warning."
+        }
+      },
+      "required": [
+        "project",
+        "existing",
+        "createdDirectories",
+        "relations"
       ],
       "additionalProperties": false
     },
@@ -25139,6 +27080,7 @@
                 "validating",
                 "writing",
                 "cloning",
+                "initializing",
                 "verifying",
                 "registering"
               ],
@@ -25189,6 +27131,7 @@
                 "validating",
                 "writing",
                 "cloning",
+                "initializing",
                 "verifying",
                 "registering"
               ],
@@ -25208,7 +27151,12 @@
                 "gitFailed",
                 "verificationFailed",
                 "ownershipUnconfirmed",
-                "interrupted"
+                "interrupted",
+                "unsupportedSource",
+                "authenticationRequired",
+                "authenticationFailed",
+                "repositoryNotFound",
+                "hostUnreachable"
               ],
               "type": "string"
             },
@@ -25235,6 +27183,7 @@
                 "validating",
                 "writing",
                 "cloning",
+                "initializing",
                 "verifying",
                 "registering"
               ],
@@ -25252,6 +27201,51 @@
     "ProjectId": {
       "type": "string",
       "minLength": 1
+    },
+    "ProjectRefusal": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "projectRefused"
+        },
+        "operation": {
+          "enum": [
+            "add",
+            "rename",
+            "remove"
+          ],
+          "type": "string"
+        },
+        "reason": {
+          "enum": [
+            "missing",
+            "notDirectory",
+            "unreadable",
+            "privatePath",
+            "notCreatable",
+            "replacedDirectory",
+            "scratch",
+            "versionConflict",
+            "threadCountChanged",
+            "roundRunning"
+          ],
+          "type": "string"
+        },
+        "currentVersion": {
+          "$ref": "#/$defs/ObjectVersion"
+        },
+        "threadCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "reason"
+      ],
+      "additionalProperties": false
     },
     "ProjectRoot": {
       "type": "object",
@@ -26234,6 +28228,61 @@
       ],
       "additionalProperties": false
     },
+    "RepositoryLookup": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "found"
+            },
+            "repository": {
+              "$ref": "#/$defs/RepositorySummary"
+            }
+          },
+          "required": [
+            "kind",
+            "repository"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "unavailable"
+            },
+            "reason": {
+              "enum": [
+                "hostNotConfigured",
+                "toolMissing",
+                "notLoggedIn",
+                "loginExpired",
+                "forbidden",
+                "rateLimited",
+                "notVisible",
+                "unreachable",
+                "unexpectedResponse",
+                "rootUnavailable",
+                "noRemote",
+                "unsupportedRemote"
+              ],
+              "type": "string"
+            },
+            "message": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind",
+            "reason",
+            "message"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
     "RepositorySource": {
       "type": "object",
       "properties": {
@@ -26314,6 +28363,105 @@
         "root",
         "remote",
         "status"
+      ],
+      "additionalProperties": false
+    },
+    "RepositorySummary": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[a-z0-9.-]+$"
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "httpsUrl": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sshUrl": {
+          "type": "string",
+          "minLength": 1
+        },
+        "defaultBranch": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "visibility": {
+          "enum": [
+            "public",
+            "private",
+            "internal"
+          ],
+          "type": "string"
+        },
+        "fork": {
+          "type": "boolean"
+        },
+        "archived": {
+          "type": "boolean"
+        },
+        "sizeKb": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pushedAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "host",
+        "owner",
+        "name",
+        "httpsUrl",
+        "sshUrl",
+        "defaultBranch",
+        "description",
+        "visibility",
+        "fork",
+        "archived",
+        "sizeKb",
+        "pushedAt"
       ],
       "additionalProperties": false
     },
@@ -29680,7 +31828,8 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/ExecutorCapabilities"
-          }
+          },
+          "description": "Empty: a capability snapshot does not fit the control frame limit. From protocol minor 12 read executor.list and read it again after executor.listChanged."
         },
         "daemonVersion": {
           "type": "string",
@@ -32029,6 +34178,31 @@
           "type": "object",
           "properties": {
             "field": {
+              "const": "pairedDevicesFullAccess"
+            },
+            "source": {
+              "not": {}
+            },
+            "version": {
+              "$ref": "#/$defs/ObjectVersion"
+            },
+            "value": {
+              "type": "boolean",
+              "description": "When true, every paired device holds the working permissions it was paired with (view, send, reply, terminal, workspace change, approvals) on the whole environment, like the owner. Administering access, environment settings and upgrades stay with the owner. When false, paired devices keep only their pairing project."
+            }
+          },
+          "required": [
+            "field",
+            "source",
+            "version",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "field": {
               "const": "worktreeLocation"
             },
             "source": {
@@ -32635,6 +34809,72 @@
           ],
           "additionalProperties": false,
           "description": "Built-in value null. Writable at environment, project, checkout. Repository declarations: false. Administrator lock: true."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "field": {
+              "const": "pairedDevicesFullAccess"
+            },
+            "target": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "environment"
+                    },
+                    "environmentId": {
+                      "$ref": "#/$defs/EnvironmentId"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "environmentId"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "checkout": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "checkout"
+                    },
+                    "environmentId": {
+                      "$ref": "#/$defs/EnvironmentId"
+                    },
+                    "projectId": {
+                      "$ref": "#/$defs/ProjectId"
+                    },
+                    "worktreeId": {
+                      "$ref": "#/$defs/WorktreeId"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "environmentId",
+                    "projectId",
+                    "worktreeId"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "field",
+            "target",
+            "checkout"
+          ],
+          "additionalProperties": false,
+          "description": "Built-in value true. Writable at environment. Repository declarations: false. Administrator lock: false."
         },
         {
           "type": "object",
@@ -34528,6 +36768,186 @@
                             "kind",
                             "environmentId",
                             "policyId"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    "sourceVersion": {
+                      "$ref": "#/$defs/ObjectVersion"
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "source",
+                    "sourceVersion"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "readVersion": {
+              "$ref": "#/$defs/ObjectVersion"
+            }
+          },
+          "required": [
+            "field",
+            "target",
+            "checkout",
+            "atLayer",
+            "fieldVersion",
+            "effective",
+            "readVersion"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "field": {
+              "const": "pairedDevicesFullAccess"
+            },
+            "target": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "environment"
+                    },
+                    "environmentId": {
+                      "$ref": "#/$defs/EnvironmentId"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "environmentId"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "checkout": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "checkout"
+                    },
+                    "environmentId": {
+                      "$ref": "#/$defs/EnvironmentId"
+                    },
+                    "projectId": {
+                      "$ref": "#/$defs/ProjectId"
+                    },
+                    "worktreeId": {
+                      "$ref": "#/$defs/WorktreeId"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "environmentId",
+                    "projectId",
+                    "worktreeId"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "atLayer": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "absent"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "set"
+                    },
+                    "value": {
+                      "type": "boolean",
+                      "description": "When true, every paired device holds the working permissions it was paired with (view, send, reply, terminal, workspace change, approvals) on the whole environment, like the owner. Administering access, environment settings and upgrades stay with the owner. When false, paired devices keep only their pairing project."
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "fieldVersion": {
+              "$ref": "#/$defs/ObjectVersion"
+            },
+            "effective": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "boolean",
+                      "description": "When true, every paired device holds the working permissions it was paired with (view, send, reply, terminal, workspace change, approvals) on the whole environment, like the owner. Administering access, environment settings and upgrades stay with the owner. When false, paired devices keep only their pairing project."
+                    },
+                    "source": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "builtin"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "sourceVersion": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "source",
+                    "sourceVersion"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "boolean",
+                      "description": "When true, every paired device holds the working permissions it was paired with (view, send, reply, terminal, workspace change, approvals) on the whole environment, like the owner. Administering access, environment settings and upgrades stay with the owner. When false, paired devices keep only their pairing project."
+                    },
+                    "source": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "environment"
+                            },
+                            "environmentId": {
+                              "$ref": "#/$defs/EnvironmentId"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "environmentId"
                           ],
                           "additionalProperties": false
                         }
@@ -37379,6 +39799,77 @@
           "type": "object",
           "properties": {
             "field": {
+              "const": "pairedDevicesFullAccess"
+            },
+            "target": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "environment"
+                    },
+                    "environmentId": {
+                      "$ref": "#/$defs/EnvironmentId"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "environmentId"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "version": {
+              "$ref": "#/$defs/ObjectVersion"
+            },
+            "explicit": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "absent"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "set"
+                    },
+                    "value": {
+                      "type": "boolean",
+                      "description": "When true, every paired device holds the working permissions it was paired with (view, send, reply, terminal, workspace change, approvals) on the whole environment, like the owner. Administering access, environment settings and upgrades stay with the owner. When false, paired devices keep only their pairing project."
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": [
+            "field",
+            "target",
+            "version",
+            "explicit"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "field": {
               "const": "worktreeLocation"
             },
             "target": {
@@ -39029,6 +41520,109 @@
           "type": "object",
           "properties": {
             "field": {
+              "const": "pairedDevicesFullAccess"
+            },
+            "target": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "environment"
+                    },
+                    "environmentId": {
+                      "$ref": "#/$defs/EnvironmentId"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "environmentId"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "checkout": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "checkout"
+                    },
+                    "environmentId": {
+                      "$ref": "#/$defs/EnvironmentId"
+                    },
+                    "projectId": {
+                      "$ref": "#/$defs/ProjectId"
+                    },
+                    "worktreeId": {
+                      "$ref": "#/$defs/WorktreeId"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "environmentId",
+                    "projectId",
+                    "worktreeId"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "baseVersion": {
+              "$ref": "#/$defs/ObjectVersion"
+            },
+            "change": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "absent"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "set"
+                    },
+                    "value": {
+                      "type": "boolean",
+                      "description": "When true, every paired device holds the working permissions it was paired with (view, send, reply, terminal, workspace change, approvals) on the whole environment, like the owner. Administering access, environment settings and upgrades stay with the owner. When false, paired devices keep only their pairing project."
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": [
+            "field",
+            "target",
+            "checkout",
+            "baseVersion",
+            "change"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "field": {
               "const": "worktreeLocation"
             },
             "target": {
@@ -40571,6 +43165,9 @@
           "$ref": "#/$defs/usage.readHistory"
         },
         {
+          "$ref": "#/$defs/executor.list"
+        },
+        {
           "$ref": "#/$defs/executor.startLogin"
         },
         {
@@ -40782,6 +43379,30 @@
         },
         {
           "$ref": "#/$defs/project.scratch"
+        },
+        {
+          "$ref": "#/$defs/project.access"
+        },
+        {
+          "$ref": "#/$defs/project.add"
+        },
+        {
+          "$ref": "#/$defs/project.creations"
+        },
+        {
+          "$ref": "#/$defs/project.rename"
+        },
+        {
+          "$ref": "#/$defs/project.remove"
+        },
+        {
+          "$ref": "#/$defs/project.lookupRepository"
+        },
+        {
+          "$ref": "#/$defs/project.accountRepositories"
+        },
+        {
+          "$ref": "#/$defs/host.places"
         },
         {
           "$ref": "#/$defs/round.readStop"
@@ -52464,7 +55085,177 @@
           "const": "attention.read"
         },
         "payload": {
-          "$ref": "#/$defs/AttentionRead"
+          "type": "object",
+          "properties": {
+            "threadId": {
+              "$ref": "#/$defs/ThreadId"
+            },
+            "selection": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "current"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "object"
+                    },
+                    "databaseGeneration": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "object": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "request"
+                            },
+                            "requestId": {
+                              "$ref": "#/$defs/TodoRequestId"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "requestId"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "round"
+                            },
+                            "roundId": {
+                              "$ref": "#/$defs/RoundId"
+                            },
+                            "attemptId": {
+                              "$ref": "#/$defs/AttemptId"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "roundId",
+                            "attemptId"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "databaseGeneration",
+                    "object"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "since"
+                    },
+                    "installed": {
+                      "$ref": "#/$defs/SyncCursor"
+                    },
+                    "through": {
+                      "$ref": "#/$defs/SyncCursor"
+                    },
+                    "after": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "position": {
+                              "$ref": "#/$defs/SyncPosition"
+                            },
+                            "threadId": {
+                              "$ref": "#/$defs/ThreadId"
+                            },
+                            "object": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "const": "request"
+                                    },
+                                    "requestId": {
+                                      "$ref": "#/$defs/TodoRequestId"
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "requestId"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "const": "round"
+                                    },
+                                    "roundId": {
+                                      "$ref": "#/$defs/RoundId"
+                                    },
+                                    "attemptId": {
+                                      "$ref": "#/$defs/AttemptId"
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "roundId",
+                                    "attemptId"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "position",
+                            "threadId",
+                            "object"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "installed",
+                    "through",
+                    "after"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": [
+            "threadId",
+            "selection"
+          ],
+          "additionalProperties": false,
+          "description": "Answers the current selection with the thread's attentionFacts as the list subscription would carry them for this reader: the thread as root and its descendants the reader may view. The object and since selections are rejected with unsupported."
         },
         "signature": {
           "$ref": "#/$defs/P256Signature"
@@ -54809,6 +57600,110 @@
       "additionalProperties": false,
       "description": "Requires thread.send on project. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
     },
+    "executor.list": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "signedRequest"
+        },
+        "protocolVersion": {
+          "$ref": "#/$defs/ProtocolVersion"
+        },
+        "environmentId": {
+          "$ref": "#/$defs/EnvironmentId"
+        },
+        "connectionId": {
+          "$ref": "#/$defs/ConnectionId"
+        },
+        "challengeId": {
+          "$ref": "#/$defs/ConnectionChallengeId"
+        },
+        "challenge": {
+          "$ref": "#/$defs/ConnectionChallenge"
+        },
+        "signer": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "device"
+                },
+                "deviceId": {
+                  "$ref": "#/$defs/DeviceId"
+                },
+                "keyId": {
+                  "$ref": "#/$defs/DeviceKeyId"
+                }
+              },
+              "required": [
+                "kind",
+                "deviceId",
+                "keyId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "executor"
+                },
+                "principalId": {
+                  "$ref": "#/$defs/PrincipalId"
+                },
+                "keyId": {
+                  "$ref": "#/$defs/ExecutorKeyId"
+                }
+              },
+              "required": [
+                "kind",
+                "principalId",
+                "keyId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "commandId": {
+          "$ref": "#/$defs/CommandId"
+        },
+        "method": {
+          "const": "executor.list"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false,
+          "description": "From protocol minor 12. Needs thread.view on the environment or on at least one project; a reader with neither is rejected with missingPermission."
+        },
+        "signature": {
+          "$ref": "#/$defs/P256Signature"
+        }
+      },
+      "required": [
+        "kind",
+        "protocolVersion",
+        "environmentId",
+        "connectionId",
+        "challengeId",
+        "challenge",
+        "signer",
+        "sequence",
+        "commandId",
+        "method",
+        "payload",
+        "signature"
+      ],
+      "additionalProperties": false,
+      "description": "Requires thread.view on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+    },
     "executor.listNativeSessions": {
       "type": "object",
       "properties": {
@@ -55137,7 +58032,8 @@
           "required": [
             "instanceId"
           ],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "description": "Needs thread.view on the environment, or thread.send on at least one project while the instance is enabled."
         },
         "signature": {
           "$ref": "#/$defs/P256Signature"
@@ -59306,12 +62202,123 @@
                   "type": "null"
                 }
               ]
+            },
+            "directoriesOnly": {
+              "type": "boolean"
+            },
+            "prefix": {
+              "type": "string",
+              "maxLength": 255
             }
           },
           "required": [
             "directory",
             "after"
           ],
+          "additionalProperties": false,
+          "description": "Before protocol minor 13 the answer is directoryListed. From minor 13 it is hostDirectoryListed, which takes ~, directoriesOnly and prefix."
+        },
+        "signature": {
+          "$ref": "#/$defs/P256Signature"
+        }
+      },
+      "required": [
+        "kind",
+        "protocolVersion",
+        "environmentId",
+        "connectionId",
+        "challengeId",
+        "challenge",
+        "signer",
+        "sequence",
+        "commandId",
+        "method",
+        "payload",
+        "signature"
+      ],
+      "additionalProperties": false,
+      "description": "Requires thread.view on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+    },
+    "host.places": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "signedRequest"
+        },
+        "protocolVersion": {
+          "$ref": "#/$defs/ProtocolVersion"
+        },
+        "environmentId": {
+          "$ref": "#/$defs/EnvironmentId"
+        },
+        "connectionId": {
+          "$ref": "#/$defs/ConnectionId"
+        },
+        "challengeId": {
+          "$ref": "#/$defs/ConnectionChallengeId"
+        },
+        "challenge": {
+          "$ref": "#/$defs/ConnectionChallenge"
+        },
+        "signer": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "device"
+                },
+                "deviceId": {
+                  "$ref": "#/$defs/DeviceId"
+                },
+                "keyId": {
+                  "$ref": "#/$defs/DeviceKeyId"
+                }
+              },
+              "required": [
+                "kind",
+                "deviceId",
+                "keyId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "executor"
+                },
+                "principalId": {
+                  "$ref": "#/$defs/PrincipalId"
+                },
+                "keyId": {
+                  "$ref": "#/$defs/ExecutorKeyId"
+                }
+              },
+              "required": [
+                "kind",
+                "principalId",
+                "keyId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "commandId": {
+          "$ref": "#/$defs/CommandId"
+        },
+        "method": {
+          "const": "host.places"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {},
+          "required": [],
           "additionalProperties": false
         },
         "signature": {
@@ -61508,6 +64515,351 @@
       "additionalProperties": false,
       "description": "Requires thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
     },
+    "project.access": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "signedRequest"
+        },
+        "protocolVersion": {
+          "$ref": "#/$defs/ProtocolVersion"
+        },
+        "environmentId": {
+          "$ref": "#/$defs/EnvironmentId"
+        },
+        "connectionId": {
+          "$ref": "#/$defs/ConnectionId"
+        },
+        "challengeId": {
+          "$ref": "#/$defs/ConnectionChallengeId"
+        },
+        "challenge": {
+          "$ref": "#/$defs/ConnectionChallenge"
+        },
+        "signer": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "device"
+                },
+                "deviceId": {
+                  "$ref": "#/$defs/DeviceId"
+                },
+                "keyId": {
+                  "$ref": "#/$defs/DeviceKeyId"
+                }
+              },
+              "required": [
+                "kind",
+                "deviceId",
+                "keyId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "executor"
+                },
+                "principalId": {
+                  "$ref": "#/$defs/PrincipalId"
+                },
+                "keyId": {
+                  "$ref": "#/$defs/ExecutorKeyId"
+                }
+              },
+              "required": [
+                "kind",
+                "principalId",
+                "keyId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "commandId": {
+          "$ref": "#/$defs/CommandId"
+        },
+        "method": {
+          "const": "project.access"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "signature": {
+          "$ref": "#/$defs/P256Signature"
+        }
+      },
+      "required": [
+        "kind",
+        "protocolVersion",
+        "environmentId",
+        "connectionId",
+        "challengeId",
+        "challenge",
+        "signer",
+        "sequence",
+        "commandId",
+        "method",
+        "payload",
+        "signature"
+      ],
+      "additionalProperties": false,
+      "description": "Requires thread.view on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+    },
+    "project.accountRepositories": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "signedRequest"
+        },
+        "protocolVersion": {
+          "$ref": "#/$defs/ProtocolVersion"
+        },
+        "environmentId": {
+          "$ref": "#/$defs/EnvironmentId"
+        },
+        "connectionId": {
+          "$ref": "#/$defs/ConnectionId"
+        },
+        "challengeId": {
+          "$ref": "#/$defs/ConnectionChallengeId"
+        },
+        "challenge": {
+          "$ref": "#/$defs/ConnectionChallenge"
+        },
+        "signer": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "device"
+                },
+                "deviceId": {
+                  "$ref": "#/$defs/DeviceId"
+                },
+                "keyId": {
+                  "$ref": "#/$defs/DeviceKeyId"
+                }
+              },
+              "required": [
+                "kind",
+                "deviceId",
+                "keyId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "executor"
+                },
+                "principalId": {
+                  "$ref": "#/$defs/PrincipalId"
+                },
+                "keyId": {
+                  "$ref": "#/$defs/ExecutorKeyId"
+                }
+              },
+              "required": [
+                "kind",
+                "principalId",
+                "keyId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "commandId": {
+          "$ref": "#/$defs/CommandId"
+        },
+        "method": {
+          "const": "project.accountRepositories"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "host": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[a-z0-9.-]+$"
+            },
+            "filter": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "after": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "after"
+          ],
+          "additionalProperties": false
+        },
+        "signature": {
+          "$ref": "#/$defs/P256Signature"
+        }
+      },
+      "required": [
+        "kind",
+        "protocolVersion",
+        "environmentId",
+        "connectionId",
+        "challengeId",
+        "challenge",
+        "signer",
+        "sequence",
+        "commandId",
+        "method",
+        "payload",
+        "signature"
+      ],
+      "additionalProperties": false,
+      "description": "Requires thread.view on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+    },
+    "project.add": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "signedRequest"
+        },
+        "protocolVersion": {
+          "$ref": "#/$defs/ProtocolVersion"
+        },
+        "environmentId": {
+          "$ref": "#/$defs/EnvironmentId"
+        },
+        "connectionId": {
+          "$ref": "#/$defs/ConnectionId"
+        },
+        "challengeId": {
+          "$ref": "#/$defs/ConnectionChallengeId"
+        },
+        "challenge": {
+          "$ref": "#/$defs/ConnectionChallenge"
+        },
+        "signer": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "device"
+                },
+                "deviceId": {
+                  "$ref": "#/$defs/DeviceId"
+                },
+                "keyId": {
+                  "$ref": "#/$defs/DeviceKeyId"
+                }
+              },
+              "required": [
+                "kind",
+                "deviceId",
+                "keyId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "executor"
+                },
+                "principalId": {
+                  "$ref": "#/$defs/PrincipalId"
+                },
+                "keyId": {
+                  "$ref": "#/$defs/ExecutorKeyId"
+                }
+              },
+              "required": [
+                "kind",
+                "principalId",
+                "keyId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "commandId": {
+          "$ref": "#/$defs/CommandId"
+        },
+        "method": {
+          "const": "project.add"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "description": "An absolute host path, or ~ or ~/... for the host user's home directory."
+            },
+            "createMissing": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "path",
+            "createMissing"
+          ],
+          "additionalProperties": false
+        },
+        "signature": {
+          "$ref": "#/$defs/P256Signature"
+        }
+      },
+      "required": [
+        "kind",
+        "protocolVersion",
+        "environmentId",
+        "connectionId",
+        "challengeId",
+        "challenge",
+        "signer",
+        "sequence",
+        "commandId",
+        "method",
+        "payload",
+        "signature"
+      ],
+      "additionalProperties": false,
+      "description": "Requires workspace.change on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+    },
     "project.cancelCreation": {
       "type": "object",
       "properties": {
@@ -61698,7 +65050,9 @@
           "properties": {
             "source": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "maxLength": 2048,
+              "description": "A host path or file: URL of a repository on the host. From protocol minor 13 also an https:// or ssh:// URL, git@host:owner/repo, owner/repo on github.com, or a repository web page URL on github.com, gitlab.com, bitbucket.org or codeberg.org. Never include credentials: the host's own git credentials are used."
             },
             "destination": {
               "type": "string",
@@ -61825,6 +65179,19 @@
                 "$ref": "#/$defs/StarterFile"
               },
               "maxItems": 256
+            },
+            "git": {
+              "type": "object",
+              "properties": {
+                "commit": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "commit"
+              ],
+              "additionalProperties": false,
+              "description": "From protocol minor 13: run git init in the new folder, and with commit true record the starter files as the first commit."
             }
           },
           "required": [
@@ -61960,6 +65327,109 @@
             "after",
             "waitMs"
           ],
+          "additionalProperties": false
+        },
+        "signature": {
+          "$ref": "#/$defs/P256Signature"
+        }
+      },
+      "required": [
+        "kind",
+        "protocolVersion",
+        "environmentId",
+        "connectionId",
+        "challengeId",
+        "challenge",
+        "signer",
+        "sequence",
+        "commandId",
+        "method",
+        "payload",
+        "signature"
+      ],
+      "additionalProperties": false,
+      "description": "Requires thread.view on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+    },
+    "project.creations": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "signedRequest"
+        },
+        "protocolVersion": {
+          "$ref": "#/$defs/ProtocolVersion"
+        },
+        "environmentId": {
+          "$ref": "#/$defs/EnvironmentId"
+        },
+        "connectionId": {
+          "$ref": "#/$defs/ConnectionId"
+        },
+        "challengeId": {
+          "$ref": "#/$defs/ConnectionChallengeId"
+        },
+        "challenge": {
+          "$ref": "#/$defs/ConnectionChallenge"
+        },
+        "signer": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "device"
+                },
+                "deviceId": {
+                  "$ref": "#/$defs/DeviceId"
+                },
+                "keyId": {
+                  "$ref": "#/$defs/DeviceKeyId"
+                }
+              },
+              "required": [
+                "kind",
+                "deviceId",
+                "keyId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "executor"
+                },
+                "principalId": {
+                  "$ref": "#/$defs/PrincipalId"
+                },
+                "keyId": {
+                  "$ref": "#/$defs/ExecutorKeyId"
+                }
+              },
+              "required": [
+                "kind",
+                "principalId",
+                "keyId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "commandId": {
+          "$ref": "#/$defs/CommandId"
+        },
+        "method": {
+          "const": "project.creations"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {},
+          "required": [],
           "additionalProperties": false
         },
         "signature": {
@@ -62204,6 +65674,161 @@
       "additionalProperties": false,
       "description": "Requires thread.view on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
     },
+    "project.lookupRepository": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "signedRequest"
+        },
+        "protocolVersion": {
+          "$ref": "#/$defs/ProtocolVersion"
+        },
+        "environmentId": {
+          "$ref": "#/$defs/EnvironmentId"
+        },
+        "connectionId": {
+          "$ref": "#/$defs/ConnectionId"
+        },
+        "challengeId": {
+          "$ref": "#/$defs/ConnectionChallengeId"
+        },
+        "challenge": {
+          "$ref": "#/$defs/ConnectionChallenge"
+        },
+        "signer": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "device"
+                },
+                "deviceId": {
+                  "$ref": "#/$defs/DeviceId"
+                },
+                "keyId": {
+                  "$ref": "#/$defs/DeviceKeyId"
+                }
+              },
+              "required": [
+                "kind",
+                "deviceId",
+                "keyId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "executor"
+                },
+                "principalId": {
+                  "$ref": "#/$defs/PrincipalId"
+                },
+                "keyId": {
+                  "$ref": "#/$defs/ExecutorKeyId"
+                }
+              },
+              "required": [
+                "kind",
+                "principalId",
+                "keyId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "commandId": {
+          "$ref": "#/$defs/CommandId"
+        },
+        "method": {
+          "const": "project.lookupRepository"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "reference": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "name"
+                    },
+                    "host": {
+                      "type": "string",
+                      "minLength": 1,
+                      "pattern": "^[a-z0-9.-]+$"
+                    },
+                    "owner": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "owner",
+                    "name"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "url"
+                    },
+                    "url": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2048
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "url"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": [
+            "reference"
+          ],
+          "additionalProperties": false
+        },
+        "signature": {
+          "$ref": "#/$defs/P256Signature"
+        }
+      },
+      "required": [
+        "kind",
+        "protocolVersion",
+        "environmentId",
+        "connectionId",
+        "challengeId",
+        "challenge",
+        "signer",
+        "sequence",
+        "commandId",
+        "method",
+        "payload",
+        "signature"
+      ],
+      "additionalProperties": false,
+      "description": "Requires thread.view on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+    },
     "project.register": {
       "type": "object",
       "properties": {
@@ -62290,6 +65915,248 @@
           },
           "required": [
             "realPath"
+          ],
+          "additionalProperties": false
+        },
+        "signature": {
+          "$ref": "#/$defs/P256Signature"
+        }
+      },
+      "required": [
+        "kind",
+        "protocolVersion",
+        "environmentId",
+        "connectionId",
+        "challengeId",
+        "challenge",
+        "signer",
+        "sequence",
+        "commandId",
+        "method",
+        "payload",
+        "signature"
+      ],
+      "additionalProperties": false,
+      "description": "Requires workspace.change on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+    },
+    "project.remove": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "signedRequest"
+        },
+        "protocolVersion": {
+          "$ref": "#/$defs/ProtocolVersion"
+        },
+        "environmentId": {
+          "$ref": "#/$defs/EnvironmentId"
+        },
+        "connectionId": {
+          "$ref": "#/$defs/ConnectionId"
+        },
+        "challengeId": {
+          "$ref": "#/$defs/ConnectionChallengeId"
+        },
+        "challenge": {
+          "$ref": "#/$defs/ConnectionChallenge"
+        },
+        "signer": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "device"
+                },
+                "deviceId": {
+                  "$ref": "#/$defs/DeviceId"
+                },
+                "keyId": {
+                  "$ref": "#/$defs/DeviceKeyId"
+                }
+              },
+              "required": [
+                "kind",
+                "deviceId",
+                "keyId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "executor"
+                },
+                "principalId": {
+                  "$ref": "#/$defs/PrincipalId"
+                },
+                "keyId": {
+                  "$ref": "#/$defs/ExecutorKeyId"
+                }
+              },
+              "required": [
+                "kind",
+                "principalId",
+                "keyId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "commandId": {
+          "$ref": "#/$defs/CommandId"
+        },
+        "method": {
+          "const": "project.remove"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "projectId": {
+              "$ref": "#/$defs/ProjectId"
+            },
+            "expectedThreadCount": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "projectId",
+            "expectedThreadCount"
+          ],
+          "additionalProperties": false
+        },
+        "signature": {
+          "$ref": "#/$defs/P256Signature"
+        }
+      },
+      "required": [
+        "kind",
+        "protocolVersion",
+        "environmentId",
+        "connectionId",
+        "challengeId",
+        "challenge",
+        "signer",
+        "sequence",
+        "commandId",
+        "method",
+        "payload",
+        "signature"
+      ],
+      "additionalProperties": false,
+      "description": "Requires workspace.change on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+    },
+    "project.rename": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "signedRequest"
+        },
+        "protocolVersion": {
+          "$ref": "#/$defs/ProtocolVersion"
+        },
+        "environmentId": {
+          "$ref": "#/$defs/EnvironmentId"
+        },
+        "connectionId": {
+          "$ref": "#/$defs/ConnectionId"
+        },
+        "challengeId": {
+          "$ref": "#/$defs/ConnectionChallengeId"
+        },
+        "challenge": {
+          "$ref": "#/$defs/ConnectionChallenge"
+        },
+        "signer": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "device"
+                },
+                "deviceId": {
+                  "$ref": "#/$defs/DeviceId"
+                },
+                "keyId": {
+                  "$ref": "#/$defs/DeviceKeyId"
+                }
+              },
+              "required": [
+                "kind",
+                "deviceId",
+                "keyId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "executor"
+                },
+                "principalId": {
+                  "$ref": "#/$defs/PrincipalId"
+                },
+                "keyId": {
+                  "$ref": "#/$defs/ExecutorKeyId"
+                }
+              },
+              "required": [
+                "kind",
+                "principalId",
+                "keyId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "commandId": {
+          "$ref": "#/$defs/CommandId"
+        },
+        "method": {
+          "const": "project.rename"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "projectId": {
+              "$ref": "#/$defs/ProjectId"
+            },
+            "baseVersion": {
+              "$ref": "#/$defs/ObjectVersion"
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120,
+                  "pattern": "^(?!\\s)[^\\x00-\\x1f\\x7f]*(?<!\\s)$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "projectId",
+            "baseVersion",
+            "name"
           ],
           "additionalProperties": false
         },
@@ -70293,7 +74160,7 @@
             "timeZone"
           ],
           "additionalProperties": false,
-          "description": "From protocol minor 10. Times are epoch milliseconds. from is moved back to the start of its bucket and to is exclusive. Day buckets start at local midnight of the IANA time zone, hour buckets at its local hour. A window of more than 48 hour buckets or 92 day buckets is rejected with usageWindowTooWide; a window that ends at or before its start, or an unknown time zone, with invalidState."
+          "description": "With thread.view on the environment the history covers every thread, deleted and project-less ones included. Otherwise it covers the threads the reader may view and is rejected with missingPermission only when the reader may view no project."
         },
         "signature": {
           "$ref": "#/$defs/P256Signature"

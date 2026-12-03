@@ -1,6 +1,6 @@
 import { mount } from "./app/mount";
 import { loadBaseFonts } from "./design-system/appearance/appearance-fonts";
-import { desktopPlatform } from "./platform/desktop-platform";
+import { desktopPlatform, desktopWorkLink } from "./platform/desktop-platform";
 import { webPlatform } from "./platform/web-platform";
 import { workFor } from "./platform/work";
 
@@ -14,7 +14,7 @@ if (root !== null) {
     });
   } else {
     void bridge.open().then(async (opening) => {
-      const clients = await workFor(opening.info.language.language, null);
+      const clients = await workFor(opening.info.language.language, await desktopWorkLink(bridge));
       window.history.replaceState(null, "", opening.route);
       mount(root, desktopPlatform(bridge, opening, clients));
     });

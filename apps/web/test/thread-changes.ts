@@ -212,6 +212,30 @@ export function todo(
   };
 }
 
+export function answeredTodo(
+  id: string,
+  roundId: string,
+  kind: keyof typeof bodies,
+): Readonly<Record<string, unknown>> {
+  return {
+    ...todo(id, roundId, kind),
+    state: {
+      kind: "answered",
+      route: liveRoute(kind),
+      answer: {
+        authorId: "owner",
+        at: 3_000,
+        attemptId: `${roundId}-attempt`,
+        deliveryId: "d9",
+        content: { kind: "message", messageId: `${id}-reply` },
+      },
+      arrival: { kind: "recorded" },
+      previousAttempts: [],
+    },
+    version: "2",
+  };
+}
+
 export function todoChange(id: string, roundId: string, kind: keyof typeof bodies): unknown {
   return {
     kind: "object.replace",
@@ -219,7 +243,11 @@ export function todoChange(id: string, roundId: string, kind: keyof typeof bodie
   };
 }
 
-export function contextChange(usedTokens: number, version = 1): unknown {
+export function contextChange(
+  usedTokens: number,
+  version = 1,
+  windowSource: "reported" | "catalog" | "estimated" = "reported",
+): unknown {
   return {
     kind: "thread.context",
     context: {
@@ -227,8 +255,8 @@ export function contextChange(usedTokens: number, version = 1): unknown {
       instanceId: "codex",
       model: "gpt-5",
       usedTokens,
-      windowTokens: 200_000,
-      windowSource: "reported",
+      windowTokens: windowSource === "estimated" ? 128_000 : 200_000,
+      windowSource,
       autoCompactAt: 180_000,
       observedAt: 5,
       version: String(version),
@@ -270,6 +298,7 @@ export function descendantChange(
   childTaskId: string,
   holder: string,
   request: Readonly<Record<string, unknown>>,
+  answerTarget: Readonly<Record<string, unknown>> | null = null,
 ): unknown {
   return {
     kind: "descendant.request",
@@ -280,6 +309,7 @@ export function descendantChange(
       title: "Grandchild",
       answerable: true,
       request,
+      ...(answerTarget === null ? {} : { answerTarget }),
     },
   };
 }

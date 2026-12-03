@@ -5,3 +5,7 @@ export { openDesktopProfile } from "../src/profile";
 export { savedRoutes } from "../src/saved-routes";
 export type { CatalogRoute } from "../src/ssh-profiles";
 export { desktopWorkHost } from "../src/work-host";
+export { readDeviceKey, registeredEnvironments } from "../src/device-key";
+export { workGate } from "../src/interface/work-gate";
+export { openWorkService } from "../src/interface/work-service";
+export type { WorkClient } from "../src/interface/work-service";

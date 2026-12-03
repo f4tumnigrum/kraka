@@ -84,10 +84,13 @@ export function ExecutorMenu({
   const blocked = active === undefined ? null : whyNot(text, active);
   const elsewhere = active !== undefined && current !== undefined && active.id !== current.id;
   const refusal = blocked ?? (elsewhere ? (fixed ?? null) : null);
+  const missing = pick !== null && current === undefined;
   const label =
-    pick === null || current === undefined
+    pick === null
       ? text.start.pickExecutor
-      : (model?.name ?? current.name);
+      : current === undefined
+        ? (pick.model?.id ?? pick.instanceId)
+        : (model?.name ?? current.name);
   const Current = current === undefined ? null : familyMarks[current.family];
 
   const close = (): void => {
@@ -163,10 +166,13 @@ export function ExecutorMenu({
       >
         <PopoverTrigger
           aria-label={text.composer.binding}
+          title={missing ? text.start.unavailable : undefined}
+          data-unavailable={missing ? "" : undefined}
           className={cn(
             chip,
             "min-w-0 shrink gap-1.5 pr-1 pl-2",
             pick === null && "text-foreground",
+            missing && "text-muted-foreground",
           )}
         >
           {Current === null ? null : <Current className="size-3.5 shrink-0" />}
@@ -247,10 +253,28 @@ export function ExecutorMenu({
                 aria-label={text.composer.model}
                 className="scrollbar-none flex max-h-72 min-h-0 min-w-0 flex-col gap-0.5 overflow-y-auto overscroll-contain py-1"
               >
+                {missing && needle === "" ? (
+                  <button
+                    type="button"
+                    disabled
+                    aria-pressed
+                    className={cn(row, "cursor-not-allowed text-muted-foreground")}
+                  >
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="[overflow-wrap:anywhere]">{label}</span>
+                      <span className="text-ui-micro [overflow-wrap:anywhere]">
+                        {text.start.unavailable}
+                      </span>
+                    </span>
+                    <Check aria-hidden className="size-3 shrink-0 stroke-[2.2]" />
+                  </button>
+                ) : null}
                 {active === undefined || (models.length === 0 && needle !== "") ? (
-                  <div role="status" className="px-2 py-1 text-ui-caption text-muted-foreground">
-                    {text.composer.noMatch}
-                  </div>
+                  missing && needle === "" ? null : (
+                    <div role="status" className="px-2 py-1 text-ui-caption text-muted-foreground">
+                      {text.composer.noMatch}
+                    </div>
+                  )
                 ) : models.length === 0 ? (
                   <button
                     type="button"

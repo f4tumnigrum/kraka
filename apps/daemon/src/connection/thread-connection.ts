@@ -8,6 +8,7 @@ import type { WriterServices } from "../signed-requests/context";
 import { createPublicKey, randomBytes, verify } from "node:crypto";
 import * as v from "valibot";
 import {
+  CATALOG_CHANGES_MINOR,
   canonicalJson,
   DEFAULT_DEVICE_PERMISSIONS,
   LINK_FACTS_MINOR,
@@ -36,6 +37,7 @@ import {
   type GitStatusCache,
   LocalDiffService,
   type LocalActor,
+  pairedDevicesFullAccess,
   readProject,
   readThread,
   type EnvironmentStore,
@@ -65,6 +67,7 @@ export async function threadConnection(
 ): Promise<SocketApplication | null> {
   const { store, host, accepting } = services;
   if (host.identity.id !== store.writer.environmentId) return null;
+  host.store.pairedDevicesFullAccess = () => pairedDevicesFullAccess(store);
   const epoch = v.parse(ConnectionIdSchema, crypto.randomUUID());
   const fields = {
     kind: "server.hello",
@@ -137,6 +140,90 @@ export async function threadConnection(
         }
         return !!host.store.ceiling(session.principal.id, target, permission);
       };
+      const projectRows = () =>
+        store.db
+          .query<{ id: ProjectId; version: string }, [string]>(
+            "SELECT id,json_extract(data,'$.version') AS version FROM projects WHERE environment=? ORDER BY id",
+          )
+          .all(host.identity.id);
+      const projectsAllowed = (permission: PermissionItem) => {
+        if (!session || !usable(session.signer)) return [];
+        const principal = session.principal.id;
+        const rows = projectRows();
+        if (
+          host.store.ceiling(
+            principal,
+            { kind: "environment", environmentId: host.identity.id },
+            permission,
+          )
+        )
+          return rows;
+        const known = new Set(
+          host.store.db
+            .query<{ id: string }, []>("SELECT id FROM objects WHERE kind='project'")
+            .all()
+            .map(({ id }) => id),
+        );
+        return rows.filter(
+          ({ id }) =>
+            known.has(id) &&
+            !!host.store.ceiling(principal, { kind: "project", projectId: id }, permission),
+        );
+      };
+      const allowsSomewhere = (permission: PermissionItem) =>
+        projectsAllowed(permission).length > 0 ||
+        (!!session &&
+          !!usable(session.signer) &&
+          !!host.store.ceiling(
+            session.principal.id,
+            { kind: "environment", environmentId: host.identity.id },
+            permission,
+          ));
+      const catalog = {
+        executors: -1,
+        listed: "",
+        projects: "",
+        visible: "",
+      };
+      const listed = (principal: SessionAuthorized["principal"]) =>
+        services.executors.list(
+          principal.id,
+          principal.kind === "device" ? principal.ownerId : principal.id,
+        );
+      const executorPrint = (principal: SessionAuthorized["principal"]) =>
+        allowsSomewhere("thread.view")
+          ? JSON.stringify(
+              listed(principal).map(({ snapshot, readiness, ...listed }) => ({
+                ...listed,
+                snapshot: snapshot && { ...snapshot, checkedAt: 0 },
+                readiness: readiness && Object.values(readiness).map((layer) => layer.state),
+              })),
+            )
+          : "";
+      const projectPrint = () => JSON.stringify(projectRows());
+      const visibleProjects = () => JSON.stringify(projectsAllowed("thread.view"));
+      function observeCatalog(accessChanged: boolean) {
+        if (!session || session.protocolVersion.minor < CATALOG_CHANGES_MINOR) return;
+        const principal = session.principal;
+        const executors = services.executors.revision();
+        if (accessChanged || executors !== catalog.executors) {
+          catalog.executors = executors;
+          const print = executorPrint(principal);
+          if (print !== catalog.listed) {
+            catalog.listed = print;
+            if (print) peer.control({ kind: "executor.listChanged" });
+          }
+        }
+        const projects = projectPrint();
+        if (accessChanged || projects !== catalog.projects) {
+          catalog.projects = projects;
+          const visible = visibleProjects();
+          if (visible !== catalog.visible) {
+            catalog.visible = visible;
+            peer.control({ kind: "project.listChanged" });
+          }
+        }
+      }
       function visibility() {
         if (!session) throw Error("Visibility requires an authorized session");
         return host.store.visibilityGeneration(session.principal.id);
@@ -234,6 +321,10 @@ export async function threadConnection(
             features: m.features,
           });
           peer.control(session);
+          catalog.executors = services.executors.revision();
+          catalog.listed = executorPrint(session.principal);
+          catalog.projects = projectPrint();
+          catalog.visible = visibleProjects();
           peer.control({
             ...host.port.configuration,
             kind: "session.configuration",
@@ -427,6 +518,7 @@ export async function threadConnection(
               return quotaSession.signal;
             },
             allowsEnvironmentView,
+            allowsSomewhere,
             deviceId: device.deviceId,
             session,
             subs,
@@ -467,7 +559,9 @@ export async function threadConnection(
       }
       const version = host.store.db.query<{ data_version: number }, []>("PRAGMA data_version");
       let last = version.get()?.data_version,
-        expires = Infinity;
+        expires = Infinity,
+        full = host.store.pairedDevicesFullAccess(),
+        fullCheckedAt = 0;
       check = () => {
         if (!session) return;
         recheckTerminals(peer, allows);
@@ -484,7 +578,16 @@ export async function threadConnection(
           }
           return;
         }
-        const next = version.get()?.data_version;
+        let next = version.get()?.data_version;
+        if (Date.now() - fullCheckedAt >= 1000) {
+          fullCheckedAt = Date.now();
+          const now = host.store.pairedDevicesFullAccess();
+          if (now !== full) {
+            full = now;
+            next = Number.NaN;
+          }
+        }
+        observeCatalog(next !== last);
         for (const [id, d] of disclosures) {
           if (
             d.stream === undefined ? peer.send.pending.control === 0 : !peer.send.snapshot(d.stream)
@@ -499,7 +602,11 @@ export async function threadConnection(
           throw Error("Device registration ended");
         expires = device.deviceKey.state.expiresAt;
         if (next !== last) {
-          if ((quotaSession || quotaViews.size) && !allowsEnvironmentView()) {
+          if (
+            (quotaSession || quotaViews.size) &&
+            !allowsEnvironmentView() &&
+            !allowsSomewhere("thread.send")
+          ) {
             quotaSession?.abort();
             quotaSession = undefined;
             for (const detach of quotaViews.values()) detach();
@@ -508,7 +615,7 @@ export async function threadConnection(
           subs?.recheckAccess();
           gitStatus?.recheckAccess();
         }
-        last = next;
+        last = Number.isNaN(next) ? version.get()?.data_version : next;
       };
       const timer = setInterval(wake, 250);
       timer.unref();

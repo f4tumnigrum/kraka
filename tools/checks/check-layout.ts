@@ -252,6 +252,7 @@ export const packageLayouts: readonly PackageLayout[] = [
     rootFiles: [
       "bridge.test.ts",
       "bridge.ts",
+      "device-key.ts",
       "instance.ts",
       "main.ts",
       "open-receiver.test.ts",
@@ -322,7 +323,7 @@ export const packageLayouts: readonly PackageLayout[] = [
       "typography.ts",
       "window.ts",
     ],
-    domains: ["repo", "text", "threads", "timeline", "tweakcn", "work"],
+    domains: ["projects", "repo", "text", "threads", "timeline", "tweakcn", "work"],
     barrels: "none",
   },
   {
@@ -343,6 +344,8 @@ export const packageLayouts: readonly PackageLayout[] = [
       "context-operations.ts",
       "desktop-ipc.ts",
       "desktop-open.ts",
+      "desktop-work-ipc.test.ts",
+      "desktop-work-ipc.ts",
       "device-pairing.ts",
       "device-registration.ts",
       "executor-capabilities.ts",

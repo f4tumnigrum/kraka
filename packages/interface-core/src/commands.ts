@@ -36,6 +36,7 @@ export const commandIds = [
   "conversation.new",
   "conversation.newInProject",
   "list.search",
+  "project.add",
   "conversation.previous",
   "conversation.next",
   "conversation.attention",
@@ -120,6 +121,12 @@ const specs: Readonly<Record<CommandId, Spec & { readonly group: CommandGroup }>
     other: ["Ctrl+Shift+N"],
   },
   "list.search": { group: "conversations", mac: ["Command+K"], other: ["Ctrl+K"] },
+  "project.add": {
+    group: "conversations",
+    mac: ["Shift+Command+O"],
+    other: ["Ctrl+Shift+O"],
+    menu: "file",
+  },
   "conversation.previous": {
     group: "conversations",
     mac: ["Alt+Command+Up"],

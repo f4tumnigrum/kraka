@@ -1,4 +1,8 @@
 import { useEffect, useState } from "react";
+import { focusComposer } from "../projects/focus-composer";
+import { PendingDrawer } from "../projects/PendingDrawer";
+import { creationName } from "../projects/creation-label";
+import { useProjectPalette } from "../projects/project-palette-context";
 import { flushSync } from "react-dom";
 import {
   type Checkout,
@@ -27,12 +31,12 @@ import { StartOptions } from "./composer/StartOptions";
 import { recentStart, rememberStart } from "./composer/start-memory";
 import type { SlashCommand } from "./composer/useCompletion";
 
-type StartHost = Pick<Platform, "language"> &
+type StartHost = Pick<Platform, "language" | "copyText"> &
   WorkAccess<
     | "connection"
     | "catalog"
     | "startThread"
-    | "addProject"
+    | "projects"
     | "openScratch"
     | "projectBranches"
     | "listFiles"
@@ -64,6 +68,10 @@ export function StartView({
   const connection = useReadable(platform.work.connection);
   const catalog = useReadable(platform.work.catalog);
   const { language } = useReadable(platform.language);
+  const creations = useReadable(platform.work.projects.creations);
+  const palette = useProjectPalette();
+  const creation = creations.find((held) => held.id === project) ?? null;
+  const settledProject = creation?.state.kind === "done" ? creation.state.projectId : null;
   const [recent] = useState(recentStart);
   const [picked, setPicked] = useState<ExecutorPick | null>(null);
   const [checkout, setCheckout] = useState<Checkout>("current");
@@ -75,7 +83,8 @@ export function StartView({
   } | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [failure, setFailure] = useState<{ readonly error: unknown } | null>(null);
-  const projectId = startProjectOf(catalog, project, recent.projectId);
+  const listed = catalog.projects.some((known) => !known.scratch);
+  const projectId = creation === null ? startProjectOf(catalog, project, recent.projectId) : null;
   const home = catalog.projects.find((known) => known.id === projectId);
   const named = home === undefined || home.scratch ? undefined : home;
   const versioned = home?.repository === true ? home.id : null;
@@ -89,7 +98,6 @@ export function StartView({
     wanted !== null && withinCeiling(wanted, ceiling) ? wanted : (instance?.mode ?? "ask");
   const missing = missingOf(catalog, pick);
   const barrier = barrierOf(connection, "thread.send");
-  const canAdd = barrierOf(connection, "workspace.change") === null;
   const files =
     projectId === null
       ? null
@@ -99,6 +107,11 @@ export function StartView({
           search: (query: string) =>
             platform.work.searchFiles({ projectId, worktreeId: null }, query),
         };
+  useEffect(() => {
+    if (settledProject === null) return;
+    replace({ kind: "draft", project: settledProject });
+    focusComposer();
+  }, [settledProject]);
   useEffect(() => {
     if (versioned === null) {
       return;
@@ -148,21 +161,23 @@ export function StartView({
   const quietLink =
     "rounded-sm text-ui-body text-muted-foreground outline-none transition-colors duration-100 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 data-popup-open:text-foreground";
   const reason =
-    barrier !== null
-      ? barrierText(text, barrier)
-      : projectId === null
-        ? text.start.needProject
-        : missing === "executor"
-          ? text.start.needExecutor
-          : missing === "model"
-            ? text.start.needModel
-            : missing === "unavailable"
-              ? instance === undefined
-                ? text.start.unavailable
-                : instance.enabled
-                  ? text.start.signedOut
-                  : text.start.disabled
-              : null;
+    creation !== null
+      ? text.projects.creation.wait
+      : barrier !== null
+        ? barrierText(text, barrier)
+        : projectId === null
+          ? text.start.needProject
+          : missing === "executor"
+            ? text.start.needExecutor
+            : missing === "model"
+              ? text.start.needModel
+              : missing === "unavailable"
+                ? instance === undefined
+                  ? text.start.unavailable
+                  : instance.enabled
+                    ? text.start.signedOut
+                    : text.start.disabled
+                : null;
 
   const start = async (input: InputDraft): Promise<void> => {
     if (pick === null || projectId === null) {
@@ -196,16 +211,22 @@ export function StartView({
               named === undefined ? "text-foreground" : "text-muted-foreground",
             )}
           >
-            {named === undefined ? (
+            {creation !== null ? (
+              creation.state.kind === "running" ? (
+                text.projects.creation.settingUp(creationName(text, creation))
+              ) : (
+                creationName(text, creation)
+              )
+            ) : named === undefined ? (
               text.start.workOn
             ) : (
               <>
                 {before}
                 <ProjectMenu
                   platform={platform}
+                  language={language}
                   catalog={catalog}
                   project={projectId}
-                  canAdd={canAdd}
                   onProject={choose}
                   onScratch={unfile}
                   trigger={
@@ -218,8 +239,11 @@ export function StartView({
               </>
             )}
           </h1>
-          <p className="mt-2 flex h-6 items-center justify-center" data-slot="start-alternative">
-            {failure !== null ? (
+          <p
+            className="mt-2 flex min-h-6 flex-wrap items-center justify-center gap-x-3"
+            data-slot="start-alternative"
+          >
+            {creation !== null ? null : failure !== null ? (
               <span role="alert" className="text-ui-body text-destructive">
                 {explain(text, language, failure.error)}
               </span>
@@ -229,27 +253,49 @@ export function StartView({
                   {text.start.withoutProject}
                 </button>
               ) : null
-            ) : (
+            ) : listed ? (
               <ProjectMenu
                 platform={platform}
+                language={language}
                 catalog={catalog}
                 project={projectId}
-                canAdd={canAdd}
                 onProject={choose}
                 onScratch={unfile}
                 trigger={
                   <button type="button" aria-label={text.start.project} className={quietLink}>
-                    {catalog.projects.some((known) => !known.scratch)
-                      ? text.start.pickProject
-                      : text.list.addProject}
+                    {text.start.pickProject}
                   </button>
                 }
               />
+            ) : (
+              <>
+                <button
+                  type="button"
+                  data-slot="start-add-project"
+                  disabled={palette.block !== null}
+                  className={cn(quietLink, "font-medium text-foreground disabled:opacity-60")}
+                  onClick={() => {
+                    palette.open();
+                  }}
+                >
+                  {text.projects.addProject}
+                </button>
+                {barrier === null ? (
+                  <button type="button" className={quietLink} onClick={unfile}>
+                    {text.start.withoutProject}
+                  </button>
+                ) : null}
+                {palette.block === null ? null : (
+                  <span className="basis-full text-center text-ui-caption text-muted-foreground">
+                    {palette.block}
+                  </span>
+                )}
+              </>
             )}
           </p>
         </div>
         <Composer
-          key={projectId ?? "none"}
+          key={creation?.id ?? projectId ?? "none"}
           platform={platform}
           draftKey={draftKeyOf({ kind: "draft", project: projectId ?? "" }) ?? "draft"}
           placeholder={text.composer.placeholderNew}
@@ -260,6 +306,21 @@ export function StartView({
           commands={commands}
           files={files}
           onSend={start}
+          top={
+            creation === null || creation.state.kind === "done" ? undefined : (
+              <PendingDrawer
+                creation={creation}
+                projects={platform.work.projects}
+                language={language}
+                onRetried={(next) => {
+                  replace({ kind: "draft", project: next });
+                }}
+                onDismissed={() => {
+                  replace({ kind: "draft", project: null });
+                }}
+              />
+            )
+          }
           below={
             home?.repository === true ? (
               <StartOptions

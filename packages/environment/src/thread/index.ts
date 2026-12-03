@@ -15,7 +15,7 @@ export {
   loadQueue,
   recordInputEvidence,
 } from "./input-store";
-export { earlierSettledPage, planListPass } from "./list-pass";
+export { currentAttentionFacts, earlierSettledPage, planListPass } from "./list-pass";
 export type { ListOpen } from "./list-pass";
 export { lowerMode } from "./local-delegation";
 export { OrdinaryStops } from "./ordinary-stop";

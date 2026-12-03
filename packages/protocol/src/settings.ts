@@ -226,6 +226,18 @@ export const remoteSettings = [
     [environment, project, checkout],
     { repository: false, lockable: true },
   ),
+  remoteField(
+    "pairedDevicesFullAccess",
+    v.pipe(
+      v.boolean(),
+      v.description(
+        "When true, every paired device holds the working permissions it was paired with (view, send, reply, terminal, workspace change, approvals) on the whole environment, like the owner. Administering access, environment settings and upgrades stay with the owner. When false, paired devices keep only their pairing project.",
+      ),
+    ),
+    true,
+    [environment],
+    { repository: false, lockable: false, organizationDefault: false },
+  ),
   remoteField("worktreeLocation", WorktreeLocationSchema, { kind: "default" }, [environment], {
     repository: false,
     lockable: false,

@@ -173,6 +173,18 @@ export const ControlMessageSchema = v.union([
     version: safeCounter,
   }),
   ThreadUsageChangedSchema,
+  v.pipe(
+    v.strictObject({ kind: v.literal("executor.listChanged") }),
+    v.description(
+      "Sent from protocol minor 12 to a session that may read executor.list after an instance was configured, enabled or disabled, signed in or out, or its capability snapshot changed. Read executor.list again.",
+    ),
+  ),
+  v.pipe(
+    v.strictObject({ kind: v.literal("project.listChanged") }),
+    v.description(
+      "Sent from protocol minor 12 after a project the session may view was added or changed, or the set of projects it may view changed. Read project.list again.",
+    ),
+  ),
   GitStatusChangedSchema,
   TerminalGapSchema,
   v.strictObject({

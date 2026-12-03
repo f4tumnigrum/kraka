@@ -110,7 +110,12 @@ export const SessionConfigurationSchema = v.strictObject({
   environment: EnvironmentSchema,
   version: ObjectVersionSchema,
   transportLimits: TransportLimitsSchema,
-  executors: v.array(ExecutorCapabilitiesSchema),
+  executors: v.pipe(
+    v.array(ExecutorCapabilitiesSchema),
+    v.description(
+      "Empty: a capability snapshot does not fit the control frame limit. From protocol minor 12 read executor.list and read it again after executor.listChanged.",
+    ),
+  ),
   daemonVersion: v.optional(
     v.pipe(
       ReleaseVersionSchema,

@@ -1,10 +1,8 @@
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
-import { lstatSync } from "node:fs";
 import * as v from "valibot";
 import {
   canonicalJson,
-  DeviceRegistrationSchema,
   migrateRouteCatalog,
   type Route,
   type SshProfile,
@@ -12,7 +10,6 @@ import {
   type EnvironmentId,
   type ThreadId,
 } from "@kraka/protocol";
-import { signP256, verifyP256 } from "@kraka/protocol/web-crypto";
 import {
   emptyThreadCache,
   orderedCatalogRoutes,
@@ -27,6 +24,7 @@ import {
   type ThreadCacheStore,
 } from "@kraka/client-runtime";
 import { openLocalInputs } from "@kraka/client-runtime/sqlite";
+import { readDeviceKey } from "./device-key";
 import {
   SSH_PROFILES_KEY,
   planSshRoute,
@@ -41,53 +39,7 @@ export async function openDesktopProfile(
   environmentId: EnvironmentId,
   threadId: ThreadId,
 ) {
-  const file = join(directory, "device.sqlite"),
-    stat = lstatSync(file);
-  if (
-    !stat.isFile() ||
-    stat.nlink !== 1 ||
-    (process.platform !== "win32" &&
-      (stat.uid !== process.geteuid?.() || (stat.mode & 0o077) !== 0))
-  )
-    throw Error("Expected private desktop credential file");
-  const db = new DatabaseSync(file, { readOnly: true });
-  let key: CryptoKey;
-  const registration = await (async () => {
-    try {
-      const row = db
-        .prepare("SELECT device,key_id,public,secret FROM local_device WHERE id=1")
-        .get();
-      const record = db.prepare("SELECT body FROM registrations WHERE env=?").get(environmentId);
-      if (typeof record?.body !== "string" || typeof row?.secret !== "string")
-        throw Error("Desktop device registration missing");
-      const r = v.parse(DeviceRegistrationSchema, JSON.parse(record.body));
-      if (
-        r.kind !== "registered" ||
-        r.identity.id !== environmentId ||
-        r.deviceId !== row.device ||
-        r.keyId !== row.key_id ||
-        r.publicKey !== row.public ||
-        r.deviceKey.publicKey !== r.publicKey ||
-        r.principal.deviceId !== r.deviceId ||
-        r.deviceKey.id !== r.keyId ||
-        r.deviceKey.deviceId !== r.deviceId
-      )
-        throw Error("Desktop registration mismatch");
-      key = await crypto.subtle.importKey(
-        "pkcs8",
-        Buffer.from(row.secret, "base64url"),
-        { name: "ECDSA", namedCurve: "P-256" },
-        false,
-        ["sign"],
-      );
-      const nonce = crypto.randomUUID();
-      if (!(await verifyP256(r.publicKey, nonce, await signP256(key, nonce))))
-        throw Error("Desktop key mismatch");
-      return r;
-    } finally {
-      db.close();
-    }
-  })();
+  const { registration, sign } = await readDeviceKey(directory, environmentId);
   const local = openLocalInputs(join(directory, "state.sqlite"));
   const settingsDb = new DatabaseSync(join(directory, "settings.sqlite"));
   const deviceSettings = deviceSettingsStore(
@@ -251,7 +203,7 @@ export async function openDesktopProfile(
         return null;
       return entry.routes.find((r) => r.id === id && r.environmentId === environmentId) ?? null;
     },
-    sign: (text: string) => signP256(key, text),
+    sign,
     store,
     state: local.state,
     outbox: local.outbox,

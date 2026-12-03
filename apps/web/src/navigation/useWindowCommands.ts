@@ -122,6 +122,10 @@ export function useWindowCommands({
       case "view.zoomIn":
       case "view.zoomOut":
         return;
+      case "project.add":
+        if (settings !== null) navigate(navigation.page);
+        hub.run(id);
+        return;
       case "conversation.newInProject":
       case "conversation.previous":
       case "conversation.next":

@@ -715,6 +715,7 @@ class Book {
       unresponsive: new Set(),
       context: null,
       pending: [],
+      returned: [],
       problem: null,
     };
   }
@@ -982,6 +983,7 @@ export function sampleThreads(options: ThreadSampleOptions): SampleThreads {
                 childTaskId: task.id,
                 title: seeds.get(task.threadId)?.title ?? task.title,
                 requests: open,
+                targets: new Map(),
               },
             ];
       return [
@@ -2249,6 +2251,7 @@ export function sampleThreads(options: ThreadSampleOptions): SampleThreads {
       forceStop: missing,
       decide: missing,
       answer: missing,
+      readReply: missing,
       submitSecret: missing,
       sendQueuedNow: missing,
       editQueued: missing,
@@ -2277,6 +2280,7 @@ export function sampleThreads(options: ThreadSampleOptions): SampleThreads {
       switchSession: missing,
       clear: missing,
       markReviewed: missing,
+      takeReturned: missing,
     };
   };
 
@@ -2573,6 +2577,8 @@ export function sampleThreads(options: ThreadSampleOptions): SampleThreads {
         publish(book);
         return Promise.resolve();
       },
+      takeReturned: () => refuse("err.conv.not_found"),
+      readReply: () => Promise.resolve(),
     };
   };
 

@@ -1,5 +1,10 @@
 import { registerProject } from "@kraka/environment";
-import type { CommandReceipt, SignedRequest } from "@kraka/protocol";
+import {
+  projectCreationForProtocol,
+  projectForProtocol,
+  type CommandReceipt,
+  type SignedRequest,
+} from "@kraka/protocol";
 import type { SourceHandler } from "./context";
 
 type Method =
@@ -63,15 +68,38 @@ export const projects: SourceHandler<Method> = (req, context) => {
         return service.scratch(ctx);
     }
   }
-  void execute(req).then(
-    (result) => {
-      if (result.kind === "accepted" && result.result.kind === "projectRegistered")
-        context.projectRegistered(result.result.project.id);
-      if (!context.active()) return;
-      const allowed = disclosure(result);
-      context.settle(result, allowed);
-      context.wake();
-    },
-    () => context.failed(commandId),
-  );
+  const minor = req.protocolVersion.minor;
+  function forClient(receipt: CommandReceipt): CommandReceipt {
+    if (receipt.kind !== "accepted") return receipt;
+    const { result } = receipt;
+    if (result.kind === "projectRegistered")
+      return {
+        ...receipt,
+        result: { ...result, project: projectForProtocol(result.project, minor) },
+      };
+    if (result.kind === "projectList")
+      return {
+        ...receipt,
+        result: { ...result, projects: result.projects.map((p) => projectForProtocol(p, minor)) },
+      };
+    if (result.kind === "projectCreation")
+      return {
+        ...receipt,
+        result: { ...result, creation: projectCreationForProtocol(result.creation, minor) },
+      };
+    return receipt;
+  }
+  void execute(req)
+    .then(forClient)
+    .then(
+      (result) => {
+        if (result.kind === "accepted" && result.result.kind === "projectRegistered")
+          context.projectRegistered(result.result.project.id);
+        if (!context.active()) return;
+        const allowed = disclosure(result);
+        context.settle(result, allowed);
+        context.wake();
+      },
+      () => context.failed(commandId),
+    );
 };

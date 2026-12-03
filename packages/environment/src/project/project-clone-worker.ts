@@ -77,9 +77,10 @@ export async function runCloneWorker(raw: unknown) {
     for await (const chunk of child.stderr) {
       pending += decoder.decode(chunk, { stream: true });
       const parts = pending.split(/[\r\n]+/);
-      pending = parts.pop() ?? "";
+      pending = (parts.pop() ?? "").slice(-4096);
       for (const text of parts)
-        if (text.trim()) process.stdout.write(`${JSON.stringify({ progress: text.trim() })}\n`);
+        if (text.trim())
+          process.stdout.write(`${JSON.stringify({ progress: text.trim().slice(0, 1024) })}\n`);
     }
   })().catch(() => {});
   const limit = setTimeout(stop, task.seconds * 1000);

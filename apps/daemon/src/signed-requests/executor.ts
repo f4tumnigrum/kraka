@@ -8,6 +8,7 @@ import {
 } from "./context";
 import { readProject, type LocalActor } from "@kraka/environment";
 import {
+  CATALOG_CHANGES_MINOR,
   LINK_FACTS_MINOR,
   REQUEST_METHODS,
   executorRefreshedForProtocol,
@@ -114,5 +115,30 @@ export const executorLogin: Handler<
       c.wake();
     },
     () => c.failed(req.commandId),
+  );
+};
+
+export const executorList: Handler<"executor.list"> = (req, c) => {
+  const { commandId } = req;
+  if (req.protocolVersion.minor < CATALOG_CHANGES_MINOR)
+    return { kind: "rejected", commandId, failure: { kind: "unsupported" } };
+  const allowed = () => c.allowsSomewhere("thread.view");
+  if (!allowed())
+    return {
+      kind: "rejected",
+      commandId,
+      failure: {
+        kind: "missingPermission",
+        target: { kind: "environment", environmentId: c.host.identity.id },
+        permission: "thread.view",
+      },
+    };
+  c.disclose(
+    {
+      kind: "accepted",
+      commandId,
+      result: { kind: "executorList", executors: c.executors.list(c.principal.id, c.owner) },
+    },
+    allowed,
   );
 };

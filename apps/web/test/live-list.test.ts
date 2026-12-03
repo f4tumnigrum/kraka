@@ -8,6 +8,7 @@ import {
 } from "@kraka/protocol";
 import * as v from "valibot";
 import { rejection } from "../../../tools/fixtures/shared/settled";
+import { Store } from "../src/lib/store";
 import { threadList } from "../src/platform/live/live-list";
 import { LinkDouble, listCounts, listThread } from "./link-double";
 
@@ -462,4 +463,102 @@ test("search pages through hits and resolves threads from the list and settled p
   ]);
   expect(link.callsOf("thread.readPage")[0]?.query).toEqual({ kind: "settled", projectId: null });
   expect(await list.search("   ")).toEqual({ threads: [], complete: true });
+});
+
+test("a device granted several projects lists, counts, pages and archives all of them", async () => {
+  const link = new LinkDouble();
+  const own = v.parse(ProjectIdSchema, "project");
+  const other = v.parse(ProjectIdSchema, "project-b");
+  const projects = new Store<readonly string[]>([], (flush) => flush());
+  const list = threadList(link, projects);
+  link.connect({ project: own });
+  projects.set(["project", "project-b", "project"]);
+  const first = link.list(own);
+  const second = link.list(other);
+  expect([first.opened, second.opened]).toEqual([1, 1]);
+  await first.install([
+    ...thread("thread-a", "A", { at: 1_000 }),
+    counts({ active: 1, settled: 2 }),
+  ]);
+  expect(list.state.get().link).toBe("connecting");
+  await second.install([
+    ...thread("thread-b", "B", { at: 2_000 }),
+    counts({ active: 1, archived: 3 }),
+  ]);
+  const state = list.state.get();
+  expect(state.link).toBe("current");
+  expect(state.rows.map((row) => row.summary.threadId)).toEqual(["thread-b", "thread-a"]);
+  expect(state.counts).toEqual({ active: 2, pinned: 0, snoozed: 0, settled: 2, archived: 3 });
+  expect(state.moreEarlier).toBe(true);
+  const settled = (id: string, project: string) =>
+    v.parse(EarlierSettledPageSchema, {
+      through: first.reading.get()?.head,
+      threads: [
+        {
+          ...(thread(id, id)[1] as { summary: Change }).summary,
+          projectId: project,
+          lifecycle: { archivedAt: null, state: { kind: "settled", at: 50, reason: "idle" } },
+        },
+      ],
+      counts: { active: 1, pinned: 0, snoozed: 0, settled: 2, archived: 0 },
+      next: null,
+    });
+  first.pages.push(settled("old-a", "project"));
+  await list.readEarlier();
+  expect(list.state.get().earlier.map((held) => held.threadId)).toEqual(["old-a"]);
+  expect(list.state.get().moreEarlier).toBe(false);
+  link.answer("thread.readPage", () =>
+    result({
+      kind: "threadPage",
+      page: { verifiedAt: first.reading.get()?.head, rows: [], next: null },
+    }),
+  );
+  await list.readArchived();
+  expect(link.callsOf("thread.readPage").map((call) => call.query)).toEqual([
+    { kind: "archived", projectId: own },
+    { kind: "archived", projectId: other },
+  ]);
+  projects.set(["project"]);
+  expect(second.closed).toBe(1);
+  expect(list.state.get().rows.map((row) => row.summary.threadId)).toEqual(["thread-a"]);
+  second.scope.set({ phase: "refused", permissions: [], problem: null });
+  link.setState({ project: null });
+  expect(first.closed).toBe(1);
+  expect(link.list(null).opened).toBe(2);
+});
+
+test("a refused project leaves the rest of the list current", async () => {
+  const link = new LinkDouble();
+  const projects = new Store<readonly string[]>(["project", "project-b"], (flush) => flush());
+  const list = threadList(link, projects);
+  link.connect({ project: v.parse(ProjectIdSchema, "project") });
+  await link
+    .list(v.parse(ProjectIdSchema, "project"))
+    .install([...thread("thread-a", "A"), counts({ active: 1 })]);
+  link.list(v.parse(ProjectIdSchema, "project-b")).scope.set({
+    phase: "refused",
+    permissions: [],
+    problem: null,
+  });
+  expect(list.state.get().link).toBe("current");
+  expect(list.state.get().rows).toHaveLength(1);
+});
+
+test("the access facts choose the environment-wide list or one list per granted project", () => {
+  const link = new LinkDouble();
+  const own = v.parse(ProjectIdSchema, "project");
+  const other = v.parse(ProjectIdSchema, "project-b");
+  const scope = new Store<"environment" | "project">("environment", (flush) => flush());
+  const projects = new Store<readonly string[]>(["project", "project-b"], (flush) => flush());
+  threadList(link, projects, scope);
+  link.connect({ project: own });
+  const everything = link.list(null);
+  expect([everything.opened, link.list(own).opened, link.list(other).opened]).toEqual([1, 0, 0]);
+  scope.set("project");
+  expect(everything.closed).toBe(1);
+  expect([link.list(own).opened, link.list(other).opened]).toEqual([1, 1]);
+  link.setState({ project: null });
+  expect(link.list(own).closed).toBe(0);
+  scope.set("environment");
+  expect([link.list(own).closed, link.list(other).closed, everything.opened]).toEqual([1, 1, 2]);
 });

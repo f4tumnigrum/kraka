@@ -1,11 +1,13 @@
 import { type ThreadCache, threadSessionOf } from "@kraka/client-runtime";
 import {
+  type Catalog,
   type ExecutorPick,
   type InputDraft,
   type MessageKey,
   Refusal,
   type SwitchPreview,
   type ThreadSnapshot,
+  emptyCatalog,
   emptyThread,
 } from "@kraka/interface-core";
 import {
@@ -36,7 +38,7 @@ import {
 } from "@kraka/protocol";
 import * as v from "valibot";
 import { Store } from "../../lib/store";
-import type { ThreadSession } from "../contract";
+import type { Readable, ThreadSession } from "../contract";
 import { type AttachmentFacts, projectThread, projectToolDetail } from "../thread-projection";
 import type { EnvironmentLink, LinkMethod, LinkPayload } from "./link";
 import { type LiveTextStore, liveText } from "./live-text";
@@ -74,6 +76,7 @@ function offline(key: MessageKey): ThreadPart {
     forceStop: refused,
     decide: refused,
     answer: refused,
+    readReply: refused,
     submitSecret: refused,
     sendQueuedNow: refused,
     editQueued: refused,
@@ -91,6 +94,7 @@ function offline(key: MessageKey): ThreadPart {
     switchSession: refused,
     clear: refused,
     markReviewed: refused,
+    takeReturned: refused,
   };
 }
 
@@ -179,7 +183,21 @@ function queued(parts: CacheParts): Round[] {
   return parts.rounds.filter((round) => round.attempt.phase.kind === "filed");
 }
 
-export function openThread(link: EnvironmentLink, threadId: string): ThreadPart {
+const noCatalog: Readable<Catalog> = { get: () => emptyCatalog, subscribe: () => () => undefined };
+
+function windowOf(catalog: Catalog, instanceId: string, model: string): number | null {
+  return (
+    catalog.executors
+      .find((held) => held.id === instanceId)
+      ?.models.find((held) => held.id === model)?.contextWindowTokens ?? null
+  );
+}
+
+export function openThread(
+  link: EnvironmentLink,
+  threadId: string,
+  catalog: Readable<Catalog> = noCatalog,
+): ThreadPart {
   const parsed = v.safeParse(ThreadIdSchema, threadId);
   if (!parsed.success) {
     return offline("err.conv.not_found");
@@ -202,6 +220,7 @@ export function openThread(link: EnvironmentLink, threadId: string): ThreadPart 
   const state = new Store<ThreadSnapshot>(emptyThread);
   const stops = new Map<string, StopResult>();
   const replies = new Map<string, TodoReplyContent>();
+  const replyReads = new Map<string, Promise<void>>();
   const attachments = new Map<string, AttachmentFacts>();
   let closed = false;
   let lastCache: ThreadCache | null = null;
@@ -253,6 +272,7 @@ export function openThread(link: EnvironmentLink, threadId: string): ThreadPart 
 
   const sendable = (): boolean => link.state.get().session.phase === "sendable";
 
+  const deferred = new Set<() => void>();
   const single = (task: () => Promise<void>): (() => void) => {
     let busy = false;
     let again = false;
@@ -260,6 +280,11 @@ export function openThread(link: EnvironmentLink, threadId: string): ThreadPart 
       if (closed || !sendable()) {
         return;
       }
+      if (feed.scope.get().phase === "opening") {
+        deferred.add(run);
+        return;
+      }
+      deferred.delete(run);
       if (busy) {
         again = true;
         return;
@@ -326,6 +351,7 @@ export function openThread(link: EnvironmentLink, threadId: string): ThreadPart 
       unresponsive,
       replies,
       attachments,
+      window: (instanceId, model) => windowOf(catalog.get(), instanceId, model),
     });
     live.name(reading.aliases);
     state.set(projectThread(reading.objects, state.get()));
@@ -401,10 +427,15 @@ export function openThread(link: EnvironmentLink, threadId: string): ThreadPart 
   };
 
   const stopFeeds = [
+    feed.scope.subscribe(() => {
+      if (feed.scope.get().phase === "opening") return;
+      for (const run of [...deferred]) run();
+    }),
     feed.cache.subscribe(schedule),
     feed.scope.subscribe(schedule),
     feed.inputs.subscribe(schedule),
     live.entries.subscribe(schedule),
+    catalog.subscribe(schedule),
     link.notices(heard),
     link.state.subscribe(linkChanged),
   ];
@@ -468,12 +499,16 @@ export function openThread(link: EnvironmentLink, threadId: string): ThreadPart 
   const requestTarget = (requestId: string) => {
     const own = ownRequest(requestId);
     if (own !== undefined) {
-      return { threadId: id, request: own };
+      return { threadId: id, request: own, target: null };
     }
     for (const descendant of parts.descendants) {
       const found = descendant.requests.find((held) => held.id === requestId);
       if (found !== undefined) {
-        return { threadId: found.threadId, request: found };
+        return {
+          threadId: found.threadId,
+          request: found,
+          target: descendant.targets.get(found.id) ?? null,
+        };
       }
     }
     throw refuse("err.conv.not_found");
@@ -691,26 +726,39 @@ export function openThread(link: EnvironmentLink, threadId: string): ThreadPart 
     return rolled.draft?.text ?? contentOfMessage(round, parts)?.text ?? "";
   };
 
-  const submitSecret = async (requestId: string, secret: string | null): Promise<void> => {
-    const todo = ownRequest(requestId);
-    if (todo === undefined) {
-      requestTarget(requestId);
-      throw refuse("err.proto.unavailable");
+  const bindingOf = (requestId: string) => {
+    const found = requestTarget(requestId);
+    if (found.threadId === id) {
+      const round = roundOf(found.request.roundId);
+      return {
+        owner: found.threadId,
+        todo: found.request,
+        projectId: parts.thread?.projectId,
+        attemptId: round.attempt.attemptId,
+        instanceId: executorOf(parts, round.attempt.attemptId),
+      };
     }
+    if (found.target === null) {
+      throw refuse("err.proto.version_unsupported");
+    }
+    return { owner: found.threadId, todo: found.request, ...found.target };
+  };
+
+  const submitSecret = async (requestId: string, secret: string | null): Promise<void> => {
+    const { owner, todo, projectId, attemptId, instanceId } = bindingOf(requestId);
     const body = todo.body;
     const route = todo.state.kind === "open" ? todo.state.route : null;
     if (body.kind !== "secret" || route === null || route.kind !== "live") {
       throw refuse("err.turn.input_invalid");
     }
-    const round = roundOf(todo.roundId);
     const target = v.safeParse(SecretTargetSchema, {
       environmentId: link.state.get().environment?.id,
-      projectId: parts.thread?.projectId,
-      threadId: id,
+      projectId,
+      threadId: owner,
       todoRequestId: todo.id,
       version: todo.version,
-      attemptId: round.attempt.attemptId,
-      instanceId: executorOf(parts, round.attempt.attemptId),
+      attemptId,
+      instanceId,
       sessionId: route.sessionId,
       requestId: route.requestId,
       purpose: body.purpose,
@@ -723,7 +771,7 @@ export function openThread(link: EnvironmentLink, threadId: string): ThreadPart 
       "secretReceipt",
     );
     await request("todo.decide", {
-      threadId: id,
+      threadId: owner,
       todoRequestId: todo.id,
       decision: { kind: "secret", receiptCommandId: stored.receipt.receiptCommandId },
     });
@@ -838,6 +886,32 @@ export function openThread(link: EnvironmentLink, threadId: string): ThreadPart 
       replies.set(todo.id, { kind: "question", answers: [first, ...rest] });
       schedule();
     },
+    readReply: (requestId) => {
+      const known = replyReads.get(requestId);
+      if (known !== undefined) {
+        return known;
+      }
+      const read = (async () => {
+        const { threadId: owner, request: todo } = requestTarget(requestId);
+        if (replies.has(todo.id) || todo.state.kind !== "answered") {
+          return;
+        }
+        const answer = await request("todo.readAnswer", {
+          threadId: owner,
+          todoRequestId: todo.id,
+        });
+        if (answer.kind !== "todoAnswerRead" && answer.kind !== "executorAnswerRead") {
+          throw refuse("err.generic.final");
+        }
+        replies.set(todo.id, answer.content);
+        schedule();
+      })();
+      replyReads.set(requestId, read);
+      read.catch(() => {
+        replyReads.delete(requestId);
+      });
+      return read;
+    },
     submitSecret,
     sendQueuedNow,
     editQueued: async (roundId, text) => {
@@ -949,6 +1023,16 @@ export function openThread(link: EnvironmentLink, threadId: string): ThreadPart 
       dismissed = facts === null ? null : reviewOf(facts);
       schedule();
       rereadAttention();
+    },
+    takeReturned: async (returnedId) => {
+      if (!feed.inputs.get().returned.some((held) => held.revision === returnedId)) {
+        throw refuse("err.queue.changed");
+      }
+      try {
+        return (await link.recoverInput(id, returnedId)).text;
+      } catch (error) {
+        throw failed(error);
+      }
     },
   };
 }

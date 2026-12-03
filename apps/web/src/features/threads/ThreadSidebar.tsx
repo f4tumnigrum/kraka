@@ -54,12 +54,11 @@ import {
 } from "@kraka/interface-core";
 import { useText } from "../../shared/i18n/text";
 import { barrierText, explain } from "../../shared/i18n/conversations";
-import { AddProjectDialog } from "../../shared/projects/AddProjectDialog";
 import { SidebarFooter } from "../conversations/sidebar/Footer";
 import { UsageButton } from "../usage/UsageButton";
 import { ListHeader } from "../conversations/sidebar/ListHeader";
-import type { MenuEntry, MenuSections } from "../conversations/sidebar/menus";
 import { Tip } from "../conversations/sidebar/Tip";
+import { ScopePicker } from "./ScopePicker";
 import { ThreadCard } from "./thread-card";
 import { RemoveThreadDialog, SnoozeDialog } from "./thread-dialogs";
 import { useThreadDrag, type Dropped } from "./thread-drag";
@@ -86,7 +85,7 @@ export type ThreadSidebarHost = Pick<
   Platform,
   "kind" | "keys" | "os" | "language" | "copyText" | "threads"
 > &
-  WorkAccess<"connection" | "catalog" | "quotas" | "addProject">;
+  WorkAccess<"connection" | "catalog" | "quotas" | "projects">;
 
 export interface ThreadSidebarProps {
   readonly platform: ThreadSidebarHost;
@@ -229,7 +228,6 @@ export function ThreadSidebar({
   const [renaming, setRenaming] = useState<string | null>(null);
   const [removing, setRemoving] = useState<ListThread | null>(null);
   const [snoozing, setSnoozing] = useState<ListThread | null>(null);
-  const [adding, setAdding] = useState(false);
   const [paging, setPaging] = useState(false);
   const [failure, setFailure] = useState<{ readonly error: unknown } | null>(null);
   const [undone, setUndone] = useState<Undone | null>(null);
@@ -725,38 +723,6 @@ export function ThreadSidebar({
     steady.release();
     onLayout((current) => ({ ...current, threads: { ...current.threads, scope: next } }));
   };
-  const addReason = barrierText(text, barrierOf(connection, "workspace.change"));
-  const scoping = (id: string | null, label: string): MenuEntry => ({
-    id: id ?? "all",
-    label,
-    reason: null,
-    destructive: false,
-    checked: scope === id,
-    run: () => {
-      choose(() => {
-        rescope(id);
-      });
-    },
-  });
-  const scopeMenu: MenuSections = [
-    [scoping(null, text.threads.scopeAll)],
-    scopes.map(([id, name]) => scoping(id, name)),
-    [
-      {
-        id: "add_project",
-        label: text.list.addProject,
-        reason: addReason,
-        destructive: false,
-        checked: null,
-        run: () => {
-          choose(() => {
-            setAdding(true);
-          });
-        },
-      },
-    ],
-  ];
-
   const reveal = (id: string): void => {
     const entry = shown.get(id);
     if (entry !== undefined && !searching) {
@@ -920,7 +886,7 @@ export function ThreadSidebar({
         needsHuman={entry.needsHuman}
         moment={momentOf(entry.thread, now)}
         project={named ? name : false}
-        slim={slim}
+        slim={slim || (!named && (entry.thread.branch ?? null) === null)}
         selected={id === selected}
         picked={picked.has(id)}
         active={menuOpen && target === id}
@@ -1108,7 +1074,18 @@ export function ThreadSidebar({
       <ListHeader
         query={query}
         scope={scope === null ? null : (projects.get(scope) ?? null)}
-        scopes={scopeMenu}
+        scopeControl={
+          <ScopePicker
+            platform={platform}
+            language={language}
+            catalog={catalog}
+            scope={scope}
+            onScope={rescope}
+            onPending={(project) => {
+              onNavigate({ kind: "draft", project });
+            }}
+          />
+        }
         newReason={newReason}
         shortcut={shortcutOf(keys, "conversation.new")}
         searchShortcut={shortcutOf(keys, "list.search")}
@@ -1116,7 +1093,6 @@ export function ThreadSidebar({
         resultsId={listId}
         onQuery={setQuery}
         onSearchKeyDown={searchKeys}
-        onSettled={settle}
         onNew={() => {
           onNavigate({ kind: "draft", project: scope });
         }}
@@ -1290,14 +1266,6 @@ export function ThreadSidebar({
             "snooze",
           );
         }}
-      />
-      <AddProjectDialog
-        open={adding}
-        explain={explainError}
-        onClose={() => {
-          setAdding(false);
-        }}
-        onAdd={platform.work.addProject}
       />
       <SidebarFooter
         connection={connection}

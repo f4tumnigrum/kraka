@@ -1,4 +1,8 @@
-import { workspaceAuthorizationTarget, type CommandReceipt } from "@kraka/protocol";
+import {
+  PROJECT_ADDING_MINOR,
+  workspaceAuthorizationTarget,
+  type CommandReceipt,
+} from "@kraka/protocol";
 import { hostEditor } from "../host/host-editor";
 import type { Handler } from "./context";
 
@@ -22,7 +26,10 @@ export const workspaceFiles: Handler<Method> = (req, context) => {
   function execute(): CommandReceipt | Promise<CommandReceipt> {
     switch (req.method) {
       case "host.listDirectory":
-        return service.listHost({ actor, commandId, ...req.payload });
+        return service.listHost(
+          { actor, commandId, ...req.payload },
+          req.protocolVersion.minor >= PROJECT_ADDING_MINOR,
+        );
       case "workspace.list":
         return service.list({ actor, commandId, ...req.payload });
       case "workspace.readFile":

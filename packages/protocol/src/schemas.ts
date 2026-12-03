@@ -7,6 +7,7 @@ import { attentionSchemas } from "./attention";
 import { checkpointSchemas } from "./checkpoints";
 import { contextOperationSchemas } from "./context-operations";
 import { desktopOpenSchemas } from "./desktop-open";
+import { desktopWorkIpcSchemas } from "./desktop-work-ipc";
 import { devicePairingSchemas } from "./device-pairing";
 import { deviceRegistrationSchemas } from "./device-registration";
 import { executorCapabilitySchemas } from "./executor-capabilities";
@@ -81,6 +82,7 @@ export const protocolSchemas: SchemaTable = {
     checkpointSchemas,
     contextOperationSchemas,
     desktopOpenSchemas,
+    desktopWorkIpcSchemas,
     devicePairingSchemas,
     deviceRegistrationSchemas,
     executorCapabilitySchemas,

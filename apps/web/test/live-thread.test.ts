@@ -16,6 +16,7 @@ import { rejection } from "../../../tools/fixtures/shared/settled";
 import { openThread } from "../src/platform/live/live-thread";
 import { LinkDouble, listCounts, listThread } from "./link-double";
 import {
+  answeredTodo,
   childChange,
   descendantChange,
   messageChange,
@@ -872,4 +873,149 @@ test("nothing throws synchronously and a bad thread id is refused", async () => 
   const live = openThread(link, threadId);
   expect(() => live.stop().catch(() => undefined)).not.toThrow();
   live.close();
+});
+
+test("a returned input shows in the snapshot and is taken back once, or refused when it changed", async () => {
+  const { link, double, session } = opened();
+  link.answer("thread.readUsage", usageRead(1, 0));
+  await double.install([threadChange(1)]);
+  const content = { text: "Use a green label.", references: [], attachments: [] };
+  double.inputs.set({ pending: [], returned: [{ revision: "rev-1", content }] });
+  await tick();
+  expect(session.state.get().returned).toEqual([
+    { id: "rev-1", text: "Use a green label.", attachments: 0 },
+  ]);
+  expect(await refusedKey(session.takeReturned("rev-0"))).toBe("err.queue.changed");
+  expect(await session.takeReturned("rev-1")).toBe("Use a green label.");
+  await tick();
+  expect(session.state.get().returned).toEqual([]);
+  expect(await refusedKey(session.takeReturned("rev-1"))).toBe("err.queue.changed");
+  double.inputs.set({ pending: [], returned: [{ revision: "rev-2", content }] });
+  link.disconnect();
+  await tick();
+  expect(await refusedKey(session.takeReturned("rev-3"))).toBe("err.queue.changed");
+  session.close();
+});
+
+test("an answer given elsewhere is read once on demand, and a failed read can be tried again", async () => {
+  const { link, double, session } = opened();
+  link.answer("thread.readUsage", usageRead(1, 0));
+  await double.install([
+    threadChange(1),
+    roundChange("r1", 1, phases.finished()),
+    {
+      kind: "object.replace",
+      object: { objectType: "todoRequest", value: answeredTodo("ask-done", "r1", "approval") },
+    },
+    {
+      kind: "object.replace",
+      object: { objectType: "todoRequest", value: answeredTodo("ask-said", "r1", "question") },
+    },
+    todoChange("ask-open", "r1", "approval"),
+  ]);
+  await tick();
+  const replyOf = (id: string) => session.state.get().requests.find((r) => r.id === id)?.reply;
+  expect(replyOf("ask-done")).toBeNull();
+  expect(link.callsOf("todo.readAnswer")).toEqual([]);
+  const record = (todoRequestId: string, content: unknown) =>
+    result({
+      kind: "todoAnswerRead",
+      todoRequestId,
+      messageId: `${todoRequestId}-reply`,
+      authorId: "owner",
+      deviceId: "other-device",
+      at: 3_000,
+      content,
+    });
+  link.reject("todo.readAnswer", { kind: "notFound" });
+  link.answer("todo.readAnswer", ({ todoRequestId }) =>
+    todoRequestId === "ask-done"
+      ? record("ask-done", {
+          kind: "approval",
+          choiceKey: "no",
+          decision: "deny",
+          scope: "once",
+        })
+      : record("ask-said", { kind: "question", answers: [{ questionKey: "pick", answer: "b" }] }),
+  );
+  expect(await refusedKey(session.readReply("ask-done"))).toBe("local.client.scope_removed");
+  await Promise.all([session.readReply("ask-done"), session.readReply("ask-done")]);
+  await session.readReply("ask-said");
+  await session.readReply("ask-open");
+  await tick();
+  expect(replyOf("ask-done")).toEqual({ kind: "approval", decision: "deny", scope: "once" });
+  expect(replyOf("ask-said")).toEqual({
+    kind: "question",
+    answers: [{ key: "pick", answer: "b" }],
+  });
+  expect<unknown>(link.callsOf("todo.readAnswer")).toEqual([
+    { threadId, todoRequestId: "ask-done" },
+    { threadId, todoRequestId: "ask-done" },
+    { threadId, todoRequestId: "ask-said" },
+  ]);
+  expect(await refusedKey(session.readReply("missing"))).toBe("err.conv.not_found");
+  session.close();
+});
+
+test("a descendant's secret is submitted to the descendant with its answer target, or refused without one", async () => {
+  const { link, double, session } = opened({ minor: 11 });
+  link.answer("thread.readUsage", usageRead(1, 0));
+  await double.install([
+    threadChange(1),
+    roundChange("r1", 1, phases.working()),
+    childChange("task-2", "child-2", { kind: "working" }),
+    descendantChange("task-2", "grandchild", todo("grand-secret", "g1", "secret", "grandchild"), {
+      projectId: "other-project",
+      attemptId: "g1-attempt",
+      instanceId: "claude",
+    }),
+    descendantChange("task-2", "old-child", todo("old-secret", "o1", "secret", "old-child")),
+  ]);
+  await tick();
+  link.reject("todo.submitSecret", { kind: "notFound" });
+  link.answer("todo.submitSecret", ({ target }) =>
+    result({
+      kind: "secretReceipt",
+      receipt: {
+        receiptCommandId: "grand-receipt",
+        ownerId: "owner",
+        target,
+        savedAt: 1,
+        expiresAt: 2,
+        decision: "stored",
+      },
+    }),
+  );
+  link.answer("todo.decide", result({ kind: "todoAnswerStored", todoRequestId: "grand-secret" }));
+  expect(await refusedKey(session.submitSecret("grand-secret", "x"))).toBe(
+    "local.client.scope_removed",
+  );
+  expect(link.callsOf("todo.decide")).toHaveLength(0);
+  link.secrets.length = 0;
+  await session.submitSecret("grand-secret", "hunter2");
+  expect<unknown>(link.secrets.map((held) => held.target)).toEqual([
+    {
+      environmentId: link.state.get().environment?.id,
+      projectId: "other-project",
+      threadId: "grandchild",
+      todoRequestId: "grand-secret",
+      version: "1",
+      attemptId: "g1-attempt",
+      instanceId: "claude",
+      sessionId: "native-session",
+      requestId: "native-secret",
+      purpose: { kind: "toolOnce", tool: "lookup" },
+    },
+  ]);
+  expect<unknown>(link.callsOf("todo.decide")).toEqual([
+    {
+      threadId: "grandchild",
+      todoRequestId: "grand-secret",
+      decision: { kind: "secret", receiptCommandId: "grand-receipt" },
+    },
+  ]);
+  expect(await refusedKey(session.submitSecret("old-secret", "x"))).toBe(
+    "err.proto.version_unsupported",
+  );
+  session.close();
 });

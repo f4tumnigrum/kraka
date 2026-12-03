@@ -1,4 +1,5 @@
 import type { PictureSize } from "./desktop-bridge";
+import { absolutePath } from "./projects/host-path";
 
 export const maxLinkBytes = 4096;
 export const maxPatchBytes = 1_048_576;
@@ -33,4 +34,15 @@ export function attentionCount(value: unknown): number | null {
 export function bytesOf(value: unknown, limit: number): Uint8Array | null {
   const bytes = value instanceof ArrayBuffer ? new Uint8Array(value) : value;
   return bytes instanceof Uint8Array && bytes.length > 0 && bytes.length <= limit ? bytes : null;
+}
+
+export const maxFolderPath = 4096;
+
+export function folderPathOf(value: unknown): string | null {
+  return typeof value === "string" &&
+    value.length <= maxFolderPath &&
+    !control.test(value) &&
+    absolutePath(value)
+    ? value
+    : null;
 }

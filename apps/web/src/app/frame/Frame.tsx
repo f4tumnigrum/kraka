@@ -16,6 +16,7 @@ import { useText } from "../../shared/i18n/text";
 import { AppMenu } from "./AppMenu";
 import { CommandContext, CommandHub } from "../../navigation/command-hub";
 import { Main } from "./Main";
+import { ProjectPaletteHost } from "../../features/projects/ProjectPaletteHost";
 import { useMediaQuery } from "./media";
 import { navigate, type Route, type SettingsPage } from "../../navigation/route";
 import { useWindowNavigation } from "../../navigation/useWindowNavigation";
@@ -155,83 +156,90 @@ export function Frame({ platform }: { readonly platform: Platform }) {
 
   return (
     <CommandContext value={hub}>
-      <div
-        ref={frame}
-        className="frame"
-        data-wide={wide ? "" : undefined}
-        data-sidebar={shown ? "open" : "closed"}
-        data-resizing={resizing ? "" : undefined}
-        style={style}
+      <ProjectPaletteHost
+        platform={platform}
+        onOpenProject={(project) => {
+          visit({ kind: "draft", project });
+        }}
       >
-        <Sidebar
-          id={sidebarId}
-          route={route}
-          shown={shown}
-          drawer={!wide}
-          platform={platform}
-          layout={layout}
-          onLayout={navigation.updateLayout}
-          onNavigate={visit}
-          onOpenTab={openInTab}
-          onSettings={openSettings}
-          onBack={back}
-        />
-        {wide && layout.open ? (
-          <Splitter
-            width={layout.width}
-            controls={sidebarId}
-            onResize={(width) => {
-              navigation.updateLayout((current) => ({ ...current, width }));
-            }}
-            onCollapse={() => {
-              navigation.updateLayout((current) => ({ ...current, open: false }));
-            }}
-            onResizing={setResizing}
+        <div
+          ref={frame}
+          className="frame"
+          data-wide={wide ? "" : undefined}
+          data-sidebar={shown ? "open" : "closed"}
+          data-resizing={resizing ? "" : undefined}
+          style={style}
+        >
+          <Sidebar
+            id={sidebarId}
+            route={route}
+            shown={shown}
+            drawer={!wide}
+            platform={platform}
+            layout={layout}
+            onLayout={navigation.updateLayout}
+            onNavigate={visit}
+            onOpenTab={openInTab}
+            onSettings={openSettings}
+            onBack={back}
           />
-        ) : null}
-        {!wide && drawer ? (
-          <div
-            className="fixed inset-0 z-30 bg-black/20 dark:bg-black/40"
-            aria-hidden
-            onClick={() => {
-              setDrawer(false);
+          {wide && layout.open ? (
+            <Splitter
+              width={layout.width}
+              controls={sidebarId}
+              onResize={(width) => {
+                navigation.updateLayout((current) => ({ ...current, width }));
+              }}
+              onCollapse={() => {
+                navigation.updateLayout((current) => ({ ...current, open: false }));
+              }}
+              onResizing={setResizing}
+            />
+          ) : null}
+          {!wide && drawer ? (
+            <div
+              className="fixed inset-0 z-30 bg-black/20 dark:bg-black/40"
+              aria-hidden
+              onClick={() => {
+                setDrawer(false);
+              }}
+            />
+          ) : null}
+          <Main
+            route={route}
+            platform={platform}
+            panelWidth={layout.panel}
+            onPanelWidth={(panel) => {
+              navigation.updateLayout((current) => ({ ...current, panel }));
             }}
+            leading={!(wide && layout.open)}
+            panel={tabbed ? tabId(tabs.active) : null}
+            header={
+              !tabbed ? (
+                <span className="truncate pr-1 pl-1 text-ui-body font-semibold text-sidebar-foreground/85">
+                  {title ?? ""}
+                </span>
+              ) : (
+                <TabStrip
+                  platform={platform}
+                  tabs={tabs}
+                  keys={keys}
+                  onSelect={navigation.select}
+                  onClose={navigation.close}
+                  onCloseOthers={navigation.closeOthers}
+                  onCloseAfter={navigation.closeAfter}
+                  onNew={() => {
+                    run("tab.new");
+                  }}
+                  onMove={navigation.move}
+                />
+              )
+            }
           />
-        ) : null}
-        <Main
-          route={route}
-          platform={platform}
-          panelWidth={layout.panel}
-          onPanelWidth={(panel) => {
-            navigation.updateLayout((current) => ({ ...current, panel }));
-          }}
-          leading={!(wide && layout.open)}
-          panel={tabbed ? tabId(tabs.active) : null}
-          header={
-            !tabbed ? (
-              <span className="truncate pr-1 pl-1 text-ui-body font-semibold text-sidebar-foreground/85">
-                {title ?? ""}
-              </span>
-            ) : (
-              <TabStrip
-                platform={platform}
-                tabs={tabs}
-                keys={keys}
-                onSelect={navigation.select}
-                onClose={navigation.close}
-                onCloseOthers={navigation.closeOthers}
-                onCloseAfter={navigation.closeAfter}
-                onNew={() => {
-                  run("tab.new");
-                }}
-                onMove={navigation.move}
-              />
-            )
-          }
-        />
-        <Controls platform={platform} keys={keys} shown={shown} calling={calling} run={run} />
-        <ZoomToast platform={platform} />
-      </div>
+          <Controls platform={platform} keys={keys} shown={shown} calling={calling} run={run} />
+          <ZoomToast platform={platform} />
+        </div>
+      </ProjectPaletteHost>
     </CommandContext>
   );
 }

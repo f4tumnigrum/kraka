@@ -6,6 +6,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { activateRelease } from "@kraka/client-runtime/installed-release";
 import { compileDaemon, daemonVersion } from "@kraka/daemon/build";
+import { installInterface, interfaceMatches } from "@kraka/environment";
 import {
   ActiveReleasePointerSchema,
   ReleaseVersionSchema,
@@ -218,18 +219,15 @@ export async function installArtifact(
         throw Error("Installed executable digest mismatch");
     };
     const verifyInterface = async (directory: string) => {
-      for (const file of artifact.interfaceFiles) {
-        const path = join(directory, interfaceRoot, ...file.path.split("/"));
-        const s = await lstat(path).catch(() => null);
-        if (!s?.isFile() || s.size !== file.bytes || (await sha256(path)) !== file.sha256)
-          throw Error(`Installed interface file ${file.path} digest mismatch`);
-      }
+      if (!(await interfaceMatches(directory, artifact.interfaceFiles)))
+        throw Error("Installed interface does not match the release manifest");
     };
-    for (const file of artifact.interfaceFiles) {
-      const path = join(stage, interfaceRoot, ...file.path.split("/"));
-      await mkdir(dirname(path), { recursive: true });
-      await writeFile(path, interfaceFiles.get(file.path) ?? "", { flag: "wx", mode: 0o644 });
-    }
+    const readInterface = async (file: { path: string }) => {
+      const data = interfaceFiles.get(file.path);
+      if (!data) throw Error(`Release interface file ${file.path} is missing`);
+      return data;
+    };
+    await installInterface(stage, artifact.interfaceFiles, readInterface);
     await verify(join(stage, entry));
     await verifyInterface(stage);
     await chmod(join(stage, entry), 0o755);
@@ -253,12 +251,13 @@ export async function installArtifact(
       }
       if (await Bun.file(join(versionDir, entry)).exists()) {
         await verify(join(versionDir, entry));
-        await verifyInterface(versionDir);
         const installed = v.parse(
           ActiveReleasePointerSchema,
           await Bun.file(join(versionDir, "active.json")).json(),
         );
         if (installed.version !== artifact.version) throw Error("Installed version mismatch");
+        await installInterface(versionDir, artifact.interfaceFiles, readInterface);
+        await verifyInterface(versionDir);
       } else await rename(stage, versionDir);
       await beforeActivate?.();
       return (

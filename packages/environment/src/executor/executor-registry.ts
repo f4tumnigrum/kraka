@@ -59,6 +59,12 @@ export class WriterExecutorRegistry implements ExecutorRegistry {
       .get(id);
     return row ? v.parse(StoredRegistrationSchema, JSON.parse(row.data)) : null;
   }
+  all() {
+    return this.store.db
+      .query<{ data: string }, []>("SELECT data FROM executor_registrations ORDER BY id")
+      .all()
+      .map((row) => v.parse(StoredRegistrationSchema, JSON.parse(row.data)));
+  }
   async read(id: ExecutorInstanceId) {
     return this.current(id);
   }

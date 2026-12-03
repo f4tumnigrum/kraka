@@ -40,6 +40,7 @@ import {
   readRound,
   readThread,
   GitStatusCache,
+  pairedDevicesFullAccess,
   projectDirectory,
   setRoundPhase,
   threadDirectory,
@@ -84,6 +85,7 @@ export function threadWork<H extends object>(
   queueChanged?: (threadId: ThreadId) => void,
 ) {
   const { executors, stops, portDiscovery } = features;
+  authHost.store.pairedDevicesFullAccess = () => pairedDevicesFullAccess(transaction);
   stops.resumePending();
   const probe = writerProbe(setup?.probe);
   const accountQuota = new AccountQuota(

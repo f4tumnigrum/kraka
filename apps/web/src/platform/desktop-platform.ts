@@ -7,6 +7,7 @@ import {
 } from "../design-system/appearance/pictures";
 import { Store } from "../lib/store";
 import type { Imported, Platform, Surface } from "./contract";
+import type { EnvironmentLink } from "./live/link";
 import {
   type KrakaBridge,
   type Opening,
@@ -29,6 +30,12 @@ declare global {
   interface Window {
     readonly kraka?: KrakaBridge;
   }
+}
+
+export async function desktopWorkLink(bridge: KrakaBridge): Promise<EnvironmentLink | null> {
+  if (process.env.NODE_ENV !== "production" && process.env.KRAKA_WEB_WORK !== "live") return null;
+  const { desktopLink } = await import("./live/desktop-link");
+  return desktopLink(bridge.work);
 }
 
 function surfaceOf(info: ShellInfo): Surface {
@@ -270,6 +277,10 @@ export function desktopPlatform(
       bridge.openLink(url);
     },
     copyText: (text) => navigator.clipboard.writeText(text),
+    folders: {
+      choose: () => bridge.chooseFolder(),
+      dropped: (file) => bridge.droppedPath(file),
+    },
     onCommand: (listener) =>
       bridge.onCommand((id) => {
         if (isCommandId(id)) {

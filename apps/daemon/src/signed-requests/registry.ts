@@ -27,11 +27,14 @@ import {
   usageContextOffer,
   linkFactsOffer,
   liveContentOffer,
+  catalogChangesOffer,
+  projectAddingOffer,
 } from "./subscriptions";
 import { branches } from "./branches";
 import { answerTraits, secretOffer, secretTraits, todo } from "./todos";
 import { attachment, attachmentOffer, namesAttachment, uploadTraits } from "./attachments";
-import { executor, executorLogin, loginTraits, startTraits } from "./executor";
+import { executor, executorList, executorLogin, loginTraits, startTraits } from "./executor";
+import { attentionRead } from "./attention-read";
 import { forceStop } from "./force-stop";
 import { forgeIssues } from "./forge-issues";
 import { nativeSessions } from "./native-sessions";
@@ -46,6 +49,7 @@ import { previewActions } from "./preview-actions";
 import { schedule, scheduleOffer } from "./schedule";
 import { upgrade, upgradeTraits } from "./upgrade";
 import { projects } from "./projects";
+import { projectCatalog } from "./project-catalog";
 import { readWorkflows, stopWorkflow } from "./workflows";
 import { workspaceFiles } from "./workspace-files";
 import { checkoutStartOffer, deletion, worktree } from "./worktrees";
@@ -83,6 +87,8 @@ export const offers: readonly Offer[] = [
   usageContextOffer,
   linkFactsOffer,
   liveContentOffer,
+  catalogChangesOffer,
+  projectAddingOffer,
 ];
 
 type Route = Pick<RouteTraits<Request["method"]>, "whileNotAccepting" | "recheck"> & {
@@ -148,6 +154,7 @@ const routes = new Map<Request["method"], Route>([
   route("attachment.status", attachment, namesAttachment),
   route("attachment.release", attachment, namesAttachment),
   route("attachment.download", attachment, namesAttachment),
+  route("attention.read", attentionRead, plain),
   route("checkpoint.diff", checkpoint, plain),
   route("checkpoint.previewRollback", rollback, plain),
   route("checkpoint.readRollbackPart", rollback, plain),
@@ -160,6 +167,7 @@ const routes = new Map<Request["method"], Route>([
   route("executor.cancelLogin", executorLogin, loginTraits),
   shared("executor.configure", executor, plain),
   route("executor.importNativeSession", nativeSessions, plain),
+  route("executor.list", executorList, plain),
   route("executor.listNativeSessions", nativeSessions, plain),
   route("executor.readLogin", executorLogin, loginTraits),
   route("executor.readQuota", accountQuota, quotaTraits),
@@ -202,6 +210,7 @@ const routes = new Map<Request["method"], Route>([
   route("git.readStatus", git, statusTraits),
   route("git.subscribeStatus", git, plain),
   route("host.listDirectory", workspaceFiles, plain),
+  route("host.places", projectCatalog, plain),
   route("history.pageSaved", subscription, plain),
   shared("input.cancelQueued", editQueue, plain),
   shared("input.dropUnknown", queueDecision, plain),
@@ -211,13 +220,20 @@ const routes = new Map<Request["method"], Route>([
   shared("input.resendUnknown", queueDecision, plain),
   shared("input.send", input, sendTraits),
   shared("input.steer", roundControl, plain),
+  route("project.access", projectCatalog, plain),
+  route("project.accountRepositories", projectCatalog, plain),
+  route("project.add", projectCatalog, plain),
   route("project.cancelCreation", projects, plain),
   route("project.clone", projects, plain),
   route("project.create", projects, plain),
   route("project.creation", projects, plain),
+  route("project.creations", projectCatalog, plain),
   route("project.initialize", projects, plain),
   route("project.list", projects, plain),
+  route("project.lookupRepository", projectCatalog, plain),
   shared("project.register", projects, plain),
+  route("project.remove", projectCatalog, plain),
+  route("project.rename", projectCatalog, plain),
   shared("project.repositorySource", forgeRead, plain),
   route("project.scratch", projects, plain),
   route("port.observe", preview, plain),

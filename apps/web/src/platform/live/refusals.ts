@@ -166,6 +166,21 @@ const workspaceReasons: Readonly<
   editorUnavailable: "local.client.desktop.editor_not_found",
 };
 
+const projectReasons: Readonly<
+  Record<Extract<Rejection, { kind: "projectRefused" }>["reason"], MessageKey>
+> = {
+  missing: "why.addp.missing",
+  notDirectory: "why.addp.notDirectory",
+  unreadable: "why.addp.unreadable",
+  privatePath: "why.addp.private",
+  notCreatable: "why.addp.missing",
+  replacedDirectory: "err.generic.retryable",
+  scratch: "err.project.scratch_fixed",
+  versionConflict: "err.project.version_conflict",
+  threadCountChanged: "err.project.thread_count_changed",
+  roundRunning: "err.project.round_running",
+};
+
 const plainReasons: Readonly<Record<string, MessageKey>> = {
   unsupported: "err.proto.unavailable",
   notFound: "local.client.scope_removed",
@@ -204,6 +219,8 @@ export function rejectionProblem(failure: Rejection): MessageKey {
       return `err.git.${failure.reason}`;
     case "workspaceRefused":
       return workspaceReasons[failure.reason];
+    case "projectRefused":
+      return projectReasons[failure.reason];
     case "usageWindowTooWide":
       return "err.usage.query_too_large";
     case "settingVersionConflict":

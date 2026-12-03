@@ -29,4 +29,7 @@ export const channel = {
   command: `${prefix}command`,
   zoomChanged: `${prefix}zoom-changed`,
   attentionCount: `${prefix}attention-count`,
+  chooseFolder: `${prefix}choose-folder`,
+  workRequest: `${prefix}work-request`,
+  workPush: `${prefix}work-push`,
 } as const;

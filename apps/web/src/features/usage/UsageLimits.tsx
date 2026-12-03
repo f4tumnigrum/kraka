@@ -17,6 +17,9 @@ export function UsageLimits({
   return (
     <div data-slot="usage-limits" className="flex min-w-0 flex-col gap-9 px-1 pt-2">
       <p className={`${label} -mb-4`}>{text.quota.remaining}</p>
+      {accounts.length === 0 ? (
+        <p className="text-ui-caption text-muted-foreground">{text.quota.none}</p>
+      ) : null}
       {accounts
         .filter((account) => account.standing !== "unsupported")
         .map((account) => (

@@ -11,8 +11,8 @@ function declaring(trait: keyof typeof plain) {
     .map(([method]) => method);
 }
 
-test("the registry holds 161 methods, and these are the ones that are not plain", () => {
-  expect(registered.size).toBe(161);
+test("the registry holds 171 methods, and these are the ones that are not plain", () => {
+  expect(registered.size).toBe(171);
   expect(declaring("needs")).toEqual([
     "attachment.upload",
     "attachment.status",
@@ -98,6 +98,8 @@ test("the offers keep the order and the minors server.hello has always sent", ()
     { minor: 10 },
     { minor: 11 },
     { feature: "liveContent", minor: 0 },
+    { minor: 12 },
+    { minor: 13 },
   ]);
 }, 5000);
 

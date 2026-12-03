@@ -1,11 +1,14 @@
 import type { Connection } from "@kraka/interface-core";
 import { Store } from "../../lib/store";
 import type { WorkClient } from "../contract";
+import { accessScope } from "./access-scope";
 import { catalogFeed } from "./catalog-feed";
 import { connectionOf } from "./connection-state";
 import type { EnvironmentLink } from "./link";
 import { quotaFeed } from "./quota-feed";
-import { addProject, openScratch, startWork } from "./start-work";
+import { storedCreationNotes } from "./creation-notes";
+import { type CreationNotes, projectAdding } from "./project-adding";
+import { openScratch, startWork } from "./start-work";
 import { readUsage } from "./usage-feed";
 
 export type WorkPart = Omit<
@@ -13,7 +16,10 @@ export type WorkPart = Omit<
   "openThread" | "listFiles" | "searchFiles" | "projectBranches"
 >;
 
-export function workClient(link: EnvironmentLink): WorkPart {
+export function workClient(
+  link: EnvironmentLink,
+  notes: CreationNotes = storedCreationNotes,
+): WorkPart {
   let connected = false;
   let environment: string | null = null;
   const follow = (): Connection => {
@@ -33,7 +39,8 @@ export function workClient(link: EnvironmentLink): WorkPart {
     connection.set(follow());
   });
   const catalog = catalogFeed(link);
-  const quotas = quotaFeed(link);
+  const projects = projectAdding(link, catalog, notes);
+  const quotas = quotaFeed(link, catalog.catalog, accessScope(projects.access));
   return {
     connection,
     catalog: catalog.catalog,
@@ -41,7 +48,7 @@ export function workClient(link: EnvironmentLink): WorkPart {
     refreshQuota: quotas.refresh,
     usageHistory: (period) => readUsage(link, period, Date.now()),
     startThread: (start) => startWork(link, catalog.catalog.get(), start),
-    addProject: (path) => addProject(link, catalog, path),
+    projects,
     openScratch: () => openScratch(link, catalog),
   };
 }

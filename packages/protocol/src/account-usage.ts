@@ -279,7 +279,7 @@ export const UsageHistorySchema = v.pipe(
     observedAt: count,
   }),
   v.description(
-    "Usage across every thread of the environment, deleted ones included. starts lists every bucket of the window in order, also the empty ones; buckets lists only the cells that have records, ordered by start, instance and model. threads counts the distinct threads with usage in the window for each instance, and threadCount counts them once overall.",
+    "Usage across the threads the request covers: every thread of the environment, deleted ones included, for a reader with thread.view on the environment, otherwise the existing threads the reader may view. starts lists every bucket of the window in order, also the empty ones; buckets lists only the cells that have records, ordered by start, instance and model. threads counts the distinct threads with usage in the window for each instance, and threadCount counts them once overall.",
   ),
 );
 export type UsageHistory = v.InferOutput<typeof UsageHistorySchema>;

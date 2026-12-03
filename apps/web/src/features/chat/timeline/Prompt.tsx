@@ -1,6 +1,6 @@
 import { Copy, Pencil } from "lucide-react";
 import { memo, useState } from "react";
-import type { ThreadMessage, Turn } from "@kraka/interface-core";
+import { type ThreadMessage, type Turn, supports } from "@kraka/interface-core";
 import { cn } from "../../../lib/utils";
 import { useText } from "../../../shared/i18n/text";
 import { Bubble } from "./Bubble";
@@ -18,11 +18,14 @@ export const Prompt = memo(function Prompt({
   readonly message: ThreadMessage;
 }) {
   const text = useText();
-  const { platform, session, language, busy, redraft, held } = useTimelineScope();
+  const { platform, session, language, busy, redraft, held, catalog } = useTimelineScope();
   const [reverting, setReverting] = useState(false);
   const images = message.attachments.filter((attachment) => attachment.kind === "image");
   const files = message.attachments.filter((attachment) => attachment.kind !== "image");
-  const settled = turn.phase === "settled" && !turn.round.rolledBack;
+  const executorId = session.state.get().facts?.executor?.instanceId;
+  const executor = catalog.executors.find((known) => known.id === executorId);
+  const rewinds = executor === undefined || supports(executor, "rollbackRounds");
+  const settled = turn.phase === "settled" && !turn.round.rolledBack && rewinds;
   const later = (): readonly Turn[] => {
     const { blocks } = held.timeline.get();
     const from = blocks.findIndex((block) => block.type === "turn" && block.turn.key === turn.key);

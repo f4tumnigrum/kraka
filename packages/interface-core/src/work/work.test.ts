@@ -25,11 +25,19 @@ function instance(id: string, fields: Partial<ExecutorInstance> = {}): ExecutorI
     ceiling: "open",
     mode: "edits",
     models: [
-      { id: "small", name: "Small", isDefault: false, options: [], unavailable: null },
+      {
+        id: "small",
+        name: "Small",
+        isDefault: false,
+        contextWindowTokens: null,
+        options: [],
+        unavailable: null,
+      },
       {
         id: "large",
         name: "Large",
         isDefault: true,
+        contextWindowTokens: null,
         options: [
           { key: "effort", kind: "enum", values: ["low", "high"] },
           { key: "fast", kind: "boolean", values: [] },
@@ -88,8 +96,22 @@ test("completing a pick keeps valid options and drops the rest", () => {
 test("an unavailable default model is skipped", () => {
   const broken = instance("c", {
     models: [
-      { id: "x", name: "X", isDefault: true, options: [], unavailable: "retired" },
-      { id: "y", name: "Y", isDefault: false, options: [], unavailable: null },
+      {
+        id: "x",
+        name: "X",
+        isDefault: true,
+        contextWindowTokens: null,
+        options: [],
+        unavailable: "retired",
+      },
+      {
+        id: "y",
+        name: "Y",
+        isDefault: false,
+        contextWindowTokens: null,
+        options: [],
+        unavailable: null,
+      },
     ],
   });
   expect(modelOf(broken, null)?.id).toBe("y");
@@ -125,7 +147,16 @@ test("a pick reports what is missing before a thread can start", () => {
     ...catalog,
     executors: [
       instance("a", {
-        models: [{ id: "x", name: "X", isDefault: true, options: [], unavailable: "retired" }],
+        models: [
+          {
+            id: "x",
+            name: "X",
+            isDefault: true,
+            contextWindowTokens: null,
+            options: [],
+            unavailable: "retired",
+          },
+        ],
       }),
     ],
   };

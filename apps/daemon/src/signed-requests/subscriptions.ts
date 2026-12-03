@@ -3,6 +3,8 @@ import {
   CHANGE_LINES_MINOR,
   CHILD_CONTROL_MINOR,
   LIST_BRANCH_EXECUTOR_MINOR,
+  CATALOG_CHANGES_MINOR,
+  PROJECT_ADDING_MINOR,
   LINK_FACTS_MINOR,
   LIST_THREAD_VERSION_MINOR,
   TIMELINE_DETAIL_MINOR,
@@ -31,6 +33,8 @@ export const toolFactsOffer = { minor: TOOL_FACTS_MINOR } as const satisfies Off
 export const childControlOffer = { minor: CHILD_CONTROL_MINOR } as const satisfies Offer;
 export const usageContextOffer = { minor: USAGE_CONTEXT_MINOR } as const satisfies Offer;
 export const linkFactsOffer = { minor: LINK_FACTS_MINOR } as const satisfies Offer;
+export const catalogChangesOffer = { minor: CATALOG_CHANGES_MINOR } as const satisfies Offer;
+export const projectAddingOffer = { minor: PROJECT_ADDING_MINOR } as const satisfies Offer;
 export const liveContentOffer = {
   feature: "liveContent",
   minor: 0,

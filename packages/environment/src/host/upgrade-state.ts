@@ -18,6 +18,7 @@ import {
   type Release,
   type UpgradeBackup,
 } from "../store/migrations";
+import type { InterfaceFile } from "./upgrade-interface";
 
 const text = v.pipe(v.string(), v.minLength(1));
 const directory = { environmentId: EnvironmentIdSchema, stateDirectory: text };
@@ -127,7 +128,7 @@ export type ReleaseVerifier = {
     manifest: unknown;
     executable: Uint8Array;
     targetVersion: string;
-  }): Promise<{ release: Release }>;
+  }): Promise<{ release: Release; interfaceFiles: InterfaceFile[] | null }>;
 };
 
 export function recoverUpgrade(

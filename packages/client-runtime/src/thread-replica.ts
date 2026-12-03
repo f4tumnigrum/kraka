@@ -207,6 +207,38 @@ export class ThreadReplica {
     }
     return done.promise;
   }
+  private releaseHeld: (() => void) | null = null;
+  private readonly sending = new Set<Promise<unknown>>();
+  private gate: ReturnType<typeof deferred<void>> | null = null;
+  private allocation = Promise.resolve();
+  private async reserve() {
+    const previous = this.allocation;
+    const turn = deferred<void>();
+    this.allocation = turn.promise;
+    await previous;
+    while (!this.closed && (this.sending.size > 0 || this.commands.size > 0))
+      await Promise.allSettled([
+        ...this.sending,
+        ...[...this.commands.values()].map((command) => command.done.promise),
+      ]);
+    this.releaseHeld = () => {
+      this.releaseHeld = null;
+      this.gate?.resolve();
+      this.gate = null;
+      turn.resolve();
+    };
+  }
+  private signAllocating(method: SignedRequest["method"], payload: unknown) {
+    const signed = this.sign(method, payload);
+    const gate = deferred<void>();
+    this.gate = gate;
+    const chain = this.signing;
+    this.signing = chain.then(() => gate.promise);
+    return signed;
+  }
+  private release() {
+    this.releaseHeld?.();
+  }
   private settingListeners = new Set<(r: CommandReceipt) => Promise<void>>();
   onSettingReceipt(receive: (r: CommandReceipt) => Promise<void>) {
     this.settingListeners.add(receive);
@@ -222,6 +254,12 @@ export class ThreadReplica {
       () => {},
       () => {},
     );
+    const settled = signed.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.sending.add(settled);
+    void settled.then(() => this.sending.delete(settled));
     return signed;
   }
   private streamTurn = Promise.resolve();
@@ -474,6 +512,19 @@ export class ThreadReplica {
     cold = false,
     mayReset = true,
   ) {
+    await this.reserve();
+    try {
+      return await this.openReserved(scope, cached, cold, mayReset);
+    } finally {
+      this.release();
+    }
+  }
+  private async openReserved(
+    scope: { kind: "list"; projectId: ProjectId | null } | { kind: "thread"; threadId: ThreadId },
+    cached: SyncCursor | null,
+    cold: boolean,
+    mayReset: boolean,
+  ) {
     const cache = this.host.read();
     const streamId = ++this.lastId,
       subscriptionId = this.host.id();
@@ -543,7 +594,7 @@ export class ThreadReplica {
         TRANSPORT_LIMITS.maxPendingDataBytes
     )
       open = intent(null);
-    const req = await this.sign(open.method, open.payload);
+    const req = await this.signAllocating(open.method, open.payload);
     if (req.method !== "subscription.openThread" && req.method !== "subscription.openList")
       throw Error("Unexpected signed intent");
     const sub = new ThreadInstallation(
@@ -591,7 +642,9 @@ export class ThreadReplica {
     this.streams.set(streamId, sub);
     this.host.opened?.(sub);
     this.peer.receive.open(streamId);
-    return { sub, receipt: this.request(req), streamId };
+    const receipt = this.request(req);
+    this.release();
+    return { sub, receipt, streamId };
   }
   async earlier(head: SyncCursor, after: EarlierSettledRequest["after"] = null) {
     if (head.scope.kind !== "list" || head.environmentId !== this.hello.identity.id)
@@ -622,8 +675,21 @@ export class ThreadReplica {
     allows: Parameters<typeof installHistoryPage>[2]["allows"],
   ) {
     if (head.scope.kind !== "thread") throw Error("Expected thread history");
+    await this.reserve();
+    try {
+      return await this.readReserved(head, anchor, allows);
+    } finally {
+      this.release();
+    }
+  }
+  private async readReserved(
+    head: SyncCursor,
+    anchor: HistoryPage["anchor"] | null,
+    allows: Parameters<typeof installHistoryPage>[2]["allows"],
+  ) {
+    if (head.scope.kind !== "thread") throw Error("Expected thread history");
     const streamId = ++this.lastId,
-      request = await this.sign("thread.readHistory", {
+      request = await this.signAllocating("thread.readHistory", {
         threadId: head.scope.threadId,
         streamId,
         anchor,
@@ -633,7 +699,9 @@ export class ThreadReplica {
     const result = deferred<HistoryPage>();
     this.reads.set(streamId, { request, head, bound: false, page: null, allows, result });
     try {
-      const receipt = await this.request(request);
+      const pending = this.request(request);
+      this.release();
+      const receipt = await pending;
       if (
         receipt.kind !== "accepted" ||
         receipt.result.kind !== "historyReadStarted" ||
@@ -663,6 +731,16 @@ export class ThreadReplica {
     options: Parameters<ThreadReplica["readActivity"]>[0],
   ): Promise<ToolActivityReadOutcome> {
     if (!this.configured || this.closed) throw Error("Session unavailable");
+    await this.reserve();
+    try {
+      return await this.activityReserved(options);
+    } finally {
+      this.release();
+    }
+  }
+  private async activityReserved(
+    options: Parameters<ThreadReplica["readActivity"]>[0],
+  ): Promise<ToolActivityReadOutcome> {
     if (
       this.expected.protocolVersion.minor < TOOL_ACTIVITY_DETAIL_MINOR ||
       !this.expected.features.includes("timelineItems")
@@ -670,7 +748,7 @@ export class ThreadReplica {
       return { kind: "unsupported" };
     const streamId = ++this.lastId;
     const subscriptionId = this.host.id();
-    const request = await this.sign("tool.readActivity", {
+    const request = await this.signAllocating("tool.readActivity", {
       threadId: options.threadId,
       itemId: options.itemId,
       expectedVersion: options.expectedVersion,
@@ -692,7 +770,9 @@ export class ThreadReplica {
     this.activityReads.set(streamId, state);
     this.peer.receive.open(streamId);
     try {
-      const receipt = await this.request(request);
+      const pending = this.request(request);
+      this.release();
+      const receipt = await pending;
       if (receipt.kind === "rejected") {
         if (receipt.failure.kind === "notFound" || receipt.failure.kind === "missingPermission")
           await this.clearActivity(options.itemId);

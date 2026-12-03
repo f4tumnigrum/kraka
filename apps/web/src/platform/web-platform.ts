@@ -151,6 +151,7 @@ export async function webPlatform(): Promise<Platform> {
       window.open(url, "_blank", "noopener,noreferrer");
     },
     copyText: (text) => navigator.clipboard.writeText(text),
+    folders: null,
     onCommand: () => () => undefined,
   };
 }

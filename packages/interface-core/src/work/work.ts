@@ -98,6 +98,7 @@ export interface ExecutorModel {
   readonly id: string;
   readonly name: string;
   readonly isDefault: boolean;
+  readonly contextWindowTokens: number | null;
   readonly options: readonly ModelOption[];
   readonly unavailable: string | null;
 }

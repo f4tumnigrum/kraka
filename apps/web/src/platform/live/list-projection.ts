@@ -8,10 +8,14 @@ export interface Overlay {
   readonly seen: string | null;
 }
 
-export interface ListSources {
-  readonly link: ThreadList["link"];
+export interface ListPart {
   readonly reading: ListReading | null;
   readonly pages: readonly EarlierSettledPage[];
+}
+
+export interface ListSources {
+  readonly link: ThreadList["link"];
+  readonly parts: readonly ListPart[];
   readonly overlays: ReadonlyMap<string, Overlay>;
   readonly removed: ReadonlySet<string>;
 }
@@ -73,15 +77,19 @@ function settledShown(thread: ListThread): boolean {
   return thread.lifecycle.archivedAt === null && thread.lifecycle.state.kind === "settled";
 }
 
-export function versionsOf(reading: ListReading | null): ReadonlyMap<string, string> {
-  return new Map((reading?.rows ?? []).map((row) => [row.summary.threadId, row.summary.version]));
+export function versionsOf(readings: readonly (ListReading | null)[]): ReadonlyMap<string, string> {
+  return new Map(
+    readings.flatMap((reading) =>
+      (reading?.rows ?? []).map((row) => [row.summary.threadId, row.summary.version] as const),
+    ),
+  );
 }
 
 export function liveOverlays(
   overlays: ReadonlyMap<string, Overlay>,
-  reading: ListReading | null,
+  readings: readonly (ListReading | null)[],
 ): Map<string, Overlay> {
-  const versions = versionsOf(reading);
+  const versions = versionsOf(readings);
   const kept = new Map<string, Overlay>();
   for (const [id, overlay] of overlays) {
     const now = versions.get(id) ?? null;
@@ -90,17 +98,46 @@ export function liveOverlays(
   return kept;
 }
 
+function sumCounts(parts: readonly ListPart[]): ListCounts {
+  let total = noCounts;
+  for (const part of parts) {
+    const counts = part.reading?.counts;
+    if (counts === undefined) continue;
+    total = {
+      active: total.active + counts.active,
+      pinned: total.pinned + counts.pinned,
+      snoozed: total.snoozed + counts.snoozed,
+      settled: total.settled + counts.settled,
+      archived: total.archived + counts.archived,
+    };
+  }
+  return total;
+}
+
+function moreOf(part: ListPart): boolean {
+  const last = part.pages.at(-1);
+  if (last !== undefined) return last.next !== null;
+  const reading = part.reading;
+  if (reading === null) return false;
+  const settledRows = reading.rows.filter(
+    (row) =>
+      row.summary.lifecycle.archivedAt === null && row.summary.lifecycle.state.kind === "settled",
+  ).length;
+  return reading.counts.settled > settledRows;
+}
+
 export function projectList(sources: ListSources): ThreadList {
-  const { reading, overlays, removed } = sources;
+  const { parts, overlays, removed } = sources;
   const rows = new Map<string, ListRow>();
-  for (const row of reading?.rows ?? [])
-    rows.set(row.summary.threadId, {
-      summary: threadOf(row.summary),
-      state: row.state,
-      needsHuman: row.needsHuman,
-    });
+  for (const part of parts)
+    for (const row of part.reading?.rows ?? [])
+      rows.set(row.summary.threadId, {
+        summary: threadOf(row.summary),
+        state: row.state,
+        needsHuman: row.needsHuman,
+      });
   const earlier = new Map<string, ListThread>();
-  for (const thread of earlierOf(sources.pages))
+  for (const thread of earlierOf(parts.flatMap((part) => part.pages)))
     if (!rows.has(thread.threadId)) earlier.set(thread.threadId, thread);
   for (const [id, { summary }] of overlays) {
     const row = rows.get(id);
@@ -121,15 +158,11 @@ export function projectList(sources: ListSources): ThreadList {
       (row) => row.summary.lifecycle.archivedAt === null && !removed.has(row.summary.threadId),
     )
     .sort((a, b) => compareThreads(a.summary, b.summary));
-  const counts = reading?.counts ?? noCounts;
-  const last = sources.pages.at(-1);
-  const settledRows = listed.filter((row) => settledShown(row.summary)).length;
   return {
     link: sources.link,
     rows: listed,
-    counts,
+    counts: sumCounts(parts),
     earlier: [...earlier.values()].filter((thread) => !removed.has(thread.threadId)),
-    moreEarlier:
-      last === undefined ? reading !== null && counts.settled > settledRows : last.next !== null,
+    moreEarlier: parts.some(moreOf),
   };
 }

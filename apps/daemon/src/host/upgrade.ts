@@ -13,17 +13,21 @@ import {
 } from "@kraka/protocol";
 import {
   ENVIRONMENT_MIGRATION_CATALOG,
+  InterfaceFilesSchema,
   ReleaseSchema,
   UpgradeCoordinator,
   UpgradeBackupSchema,
   type ReleaseVerifier,
   type DirectoryWriter,
+  type InterfaceFile,
   type LocalActor,
   type Migration,
   type Release,
   type UpgradeObservation,
   type UpgradeState,
   createVerifiedBackup,
+  installInterface,
+  interfaceMatches,
   markStartupDetail,
   readDatabaseHeader,
   restoreVerifiedBackup,
@@ -44,6 +48,7 @@ const repositorySchema = v.strictObject({
 });
 const manifestSchema = v.strictObject({
   release: ReleaseSchema,
+  interfaceFiles: v.optional(InterfaceFilesSchema),
   signature: v.pipe(v.string(), v.regex(/^[A-Za-z0-9_-]+$/)),
 });
 type SignedManifest = v.InferOutput<typeof manifestSchema>;
@@ -74,7 +79,7 @@ async function readRepository(stateDirectory: string): Promise<Repository> {
   return { ...source, baseUrl: url.href.endsWith("/") ? url.href : url.href + "/" };
 }
 
-async function readWithIdleTimeout(url: URL) {
+async function readWithIdleTimeout(url: URL, expectedBytes?: number) {
   const controller = new AbortController();
   const timeout = Promise.withResolvers<never>();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -101,10 +106,15 @@ async function readWithIdleTimeout(url: URL) {
       if (part.value.byteLength) {
         chunks.push(part.value);
         total += part.value.byteLength;
+        if (expectedBytes !== undefined && total > expectedBytes) {
+          controller.abort();
+          throw Error("Release repository returned a larger file than its manifest");
+        }
         resetTimer();
       }
     }
-    if (total === 0) throw Error("Release repository returned an empty artifact");
+    if (total === 0 && expectedBytes !== 0)
+      throw Error("Release repository returned an empty artifact");
     const bytes = new Uint8Array(total);
     let offset = 0;
     for (const chunk of chunks) {
@@ -117,6 +127,16 @@ async function readWithIdleTimeout(url: URL) {
   }
 }
 
+function signedManifestPayload(manifest: Omit<SignedManifest, "signature">) {
+  return Buffer.from(
+    canonicalJson(
+      manifest.interfaceFiles
+        ? { release: manifest.release, interfaceFiles: manifest.interfaceFiles }
+        : manifest.release,
+    ),
+  );
+}
+
 export function releaseVerifier(repository: Repository) {
   const verifier: ReleaseVerifier = {
     async verify(input: { manifest: unknown; executable: Uint8Array; targetVersion: string }) {
@@ -127,7 +147,7 @@ export function releaseVerifier(repository: Repository) {
       if (
         !verify(
           null,
-          Buffer.from(canonicalJson(envelope.release)),
+          signedManifestPayload(envelope),
           key,
           Buffer.from(envelope.signature, "base64url"),
         )
@@ -135,13 +155,24 @@ export function releaseVerifier(repository: Repository) {
         throw Error("Release manifest signature is invalid");
       if (digest(input.executable) !== envelope.release.digest)
         throw Error("Release executable digest does not match its manifest");
-      return { release: envelope.release };
+      return { release: envelope.release, interfaceFiles: envelope.interfaceFiles ?? null };
     },
   };
   return verifier;
 }
 
-async function downloadRelease(stateDirectory: string, targetVersion: string) {
+function interfaceReader(repository: Repository, version: string) {
+  return (file: InterfaceFile) =>
+    readWithIdleTimeout(
+      new URL(
+        ["interface", version, ...file.path.split("/")].map(encodeURIComponent).join("/"),
+        repository.baseUrl,
+      ),
+      file.bytes,
+    );
+}
+
+export async function downloadRelease(stateDirectory: string, targetVersion: string) {
   const repository = await readRepository(stateDirectory);
   const manifestUrl = new URL("manifest/" + encodeURIComponent(targetVersion), repository.baseUrl);
   const executableUrl = new URL(
@@ -160,12 +191,29 @@ async function downloadRelease(stateDirectory: string, targetVersion: string) {
     manifest: v.parse(manifestSchema, manifest),
     release: verified.release,
     executable,
+    readInterface: interfaceReader(repository, targetVersion),
   };
 }
 
-async function publishRelease(
+async function replaceManifest(releaseRoot: string, manifest: SignedManifest) {
+  const path = join(releaseRoot, "release.json");
+  const temporary = path + "." + randomUUID();
+  try {
+    await writeFile(temporary, JSON.stringify(manifest) + "\n", { flag: "wx", mode: 0o600 });
+    await rename(temporary, path);
+  } finally {
+    await rm(temporary, { force: true });
+  }
+}
+
+export async function publishRelease(
   installRoot: string,
-  target: { release: Release; executable: Uint8Array; manifest: SignedManifest },
+  target: {
+    release: Release;
+    executable: Uint8Array;
+    manifest: SignedManifest;
+    readInterface: (file: InterfaceFile) => Promise<Uint8Array>;
+  },
 ) {
   const root = await realpath(installRoot);
   const releaseRoot = join(root, releaseDirectory({ version: target.release.version }));
@@ -173,16 +221,23 @@ async function publishRelease(
   const finalExecutable = join(releaseRoot, executableName);
   try {
     const stat = await lstat(finalExecutable);
-    const installedManifest: unknown = JSON.parse(
-      await readFile(join(releaseRoot, "release.json"), "utf8"),
+    const installedManifest = v.parse(
+      manifestSchema,
+      JSON.parse(await readFile(join(releaseRoot, "release.json"), "utf8")),
     );
     if (
       !stat.isFile() ||
       stat.isSymbolicLink() ||
       digest(await readFile(finalExecutable)) !== target.release.digest ||
-      canonicalJson(v.parse(manifestSchema, installedManifest)) !== canonicalJson(target.manifest)
+      canonicalJson(installedManifest.release) !== canonicalJson(target.release)
     )
       throw Error("Installed release directory conflicts with the verified artifact");
+    const files = target.manifest.interfaceFiles;
+    if (files) {
+      await installInterface(releaseRoot, files, target.readInterface);
+      if (canonicalJson(installedManifest) !== canonicalJson(target.manifest))
+        await replaceManifest(releaseRoot, target.manifest);
+    }
     return { version: target.release.version, executable: finalExecutable, directory: releaseRoot };
   } catch (error) {
     if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
@@ -203,6 +258,8 @@ async function publishRelease(
       flag: "wx",
       mode: 0o600,
     });
+    if (target.manifest.interfaceFiles)
+      await installInterface(staging, target.manifest.interfaceFiles, target.readInterface);
     if (digest(await readFile(executable)) !== target.release.digest)
       throw Error("Staged release digest changed before publication");
     await rename(staging, releaseRoot);
@@ -212,7 +269,7 @@ async function publishRelease(
   }
 }
 
-async function verifiedInstalledRelease(
+export async function verifiedInstalledRelease(
   stateDirectory: string,
   installRoot: string,
   version: string,
@@ -228,6 +285,8 @@ async function verifiedInstalledRelease(
     executable: await readFile(executablePath),
     targetVersion: version,
   });
+  if (verified.interfaceFiles && !(await interfaceMatches(directory, verified.interfaceFiles)))
+    throw Error("Installed release interface does not match its manifest");
   return { release: verified.release, executablePath, directory };
 }
 

@@ -4,7 +4,16 @@ import {
   UsageHistoryQuerySchema,
   UsageHistorySchema,
 } from "../account-usage";
-import { ExecutorRefreshedSchema, RegistrationInputSchema } from "../executor-instance";
+import {
+  AdapterFamilySchema,
+  ExecutorInstanceSnapshotSchema,
+  InstancePermissionSchema,
+} from "../executor-capabilities";
+import {
+  ExecutorRefreshedSchema,
+  ReadinessSchema,
+  RegistrationInputSchema,
+} from "../executor-instance";
 import { ExecutorInstanceIdSchema, ObjectVersionSchema, ProjectIdSchema } from "../ids";
 import { InstanceLoginResultSchema, LoginTargetSchema, StartLoginSchema } from "../instance-login";
 import {
@@ -14,12 +23,53 @@ import {
 } from "../native-sessions";
 import { type RequestMethodDefinition, defineRequestMethod } from "./define";
 
+const ExecutorListingSchema = v.pipe(
+  v.strictObject({
+    instanceId: ExecutorInstanceIdSchema,
+    family: AdapterFamilySchema,
+    displayName: v.pipe(v.string(), v.minLength(1)),
+    enabled: v.boolean(),
+    configurationVersion: ObjectVersionSchema,
+    permission: InstancePermissionSchema,
+    snapshot: v.pipe(
+      v.nullable(ExecutorInstanceSnapshotSchema),
+      v.description(
+        "The capability snapshot of the latest probe of the current configuration, or null when the instance has not been probed since it was configured or the environment started.",
+      ),
+    ),
+    readiness: v.pipe(
+      v.nullable(ReadinessSchema),
+      v.description(
+        "The readiness the latest probe of the current configuration found, signed-in state included as authenticated, or null when there is none.",
+      ),
+    ),
+  }),
+  v.description("One configured executor instance as executor.list reports it."),
+);
+
+export type ExecutorListing = v.InferOutput<typeof ExecutorListingSchema>;
+
+const ExecutorListSchema = v.pipe(
+  v.strictObject({
+    kind: v.literal("executorList"),
+    executors: v.array(ExecutorListingSchema),
+  }),
+  v.description(
+    "From protocol minor 12. Every executor instance configured in the environment whose credentials belong to the reader or to the reader's owner, ordered by instance id. Disabled instances are listed with enabled false.",
+  ),
+);
+
 export const executorMethods = {
   readQuota: defineRequestMethod(
     "executor.readQuota",
     "thread.view",
     "environment",
-    v.strictObject({ instanceId: ExecutorInstanceIdSchema, subscribe: v.optional(v.boolean()) }),
+    v.pipe(
+      v.strictObject({ instanceId: ExecutorInstanceIdSchema, subscribe: v.optional(v.boolean()) }),
+      v.description(
+        "Needs thread.view on the environment, or thread.send on at least one project while the instance is enabled.",
+      ),
+    ),
   ),
   refreshQuota: defineRequestMethod(
     "executor.refreshQuota",
@@ -31,7 +81,23 @@ export const executorMethods = {
     "usage.readHistory",
     "thread.view",
     "environment",
-    UsageHistoryQuerySchema,
+    v.pipe(
+      UsageHistoryQuerySchema,
+      v.description(
+        "With thread.view on the environment the history covers every thread, deleted and project-less ones included. Otherwise it covers the threads the reader may view and is rejected with missingPermission only when the reader may view no project.",
+      ),
+    ),
+  ),
+  listExecutors: defineRequestMethod(
+    "executor.list",
+    "thread.view",
+    "environment",
+    v.pipe(
+      v.strictObject({}),
+      v.description(
+        "From protocol minor 12. Needs thread.view on the environment or on at least one project; a reader with neither is rejected with missingPermission.",
+      ),
+    ),
   ),
   startLogin: defineRequestMethod(
     "executor.startLogin",
@@ -93,6 +159,7 @@ export const executorRequestResults = [
   v.strictObject({ kind: v.literal("accountQuota"), snapshot: AccountQuotaSnapshotSchema }),
   ...nativeSessionResults,
   UsageHistorySchema,
+  ExecutorListSchema,
   ExecutorRefreshedSchema,
   InstanceLoginResultSchema,
   v.strictObject({

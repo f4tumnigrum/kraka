@@ -8,9 +8,13 @@ import * as v from "valibot";
 import {
   AttemptIdSchema,
   canonicalJson,
+  CapabilityMatrixSchema,
+  CATALOG_CHANGES_MINOR,
   CHANGE_LINES_MINOR,
   CHILD_CONTROL_MINOR,
+  DEFAULT_DEVICE_PERMISSIONS,
   GIT_STATUS_WATCH_LIMIT,
+  PROJECT_ADDING_MINOR,
   LINK_FACTS_MINOR,
   TOOL_FACTS_MINOR,
   USAGE_CONTEXT_MINOR,
@@ -31,6 +35,7 @@ import {
   NativeItemIdSchema,
   P256PublicKeySchema,
   PrincipalIdSchema,
+  ProjectIdSchema,
   RoundIdSchema,
   RoundPhaseSchema,
   sendLogicalRequest,
@@ -227,6 +232,7 @@ async function fixture() {
     minor: number,
     features: readonly string[],
     overrides: Overrides = {},
+    identity: { signer: typeof signer; privateKey: KeyObject } | null = null,
   ) {
     const nonce = "n".repeat(43);
     const app = await threadConnection(
@@ -345,9 +351,10 @@ async function fixture() {
       connectionId: hello.connectionId,
       challengeId: hello.challengeId,
       challenge: hello.challenge,
-      signer: as === "device" ? signer : executorSigner,
+      signer: as === "device" ? (identity?.signer ?? signer) : executorSigner,
     };
-    const key = as === "device" ? device.privateKey : executorKey.privateKey;
+    const key =
+      as === "device" ? (identity?.privateKey ?? device.privateKey) : executorKey.privateKey;
     let sequence = 0;
     client.control(
       signed(
@@ -436,6 +443,52 @@ async function fixture() {
     owner: owner.id,
     connect,
     admitExecutor,
+    pair(name: string, onProject = projectId) {
+      const keys = keyPair();
+      const paired = {
+        kind: "device" as const,
+        deviceId: v.parse(DeviceIdSchema, name),
+        keyId: v.parse(DeviceKeyIdSchema, `${name}-key`),
+      };
+      const principalId = v.parse(PrincipalIdSchema, `${name}-principal`);
+      const principal = {
+        kind: "device",
+        id: principalId,
+        deviceId: paired.deviceId,
+        ownerId: owner.ownerId,
+      };
+      const deviceKey = {
+        id: paired.keyId,
+        deviceId: paired.deviceId,
+        publicKey: keys.publicKey,
+        state: { kind: "usable", expiresAt: Date.now() + 86_400_000 },
+      };
+      host.store.db.run("INSERT INTO devices VALUES(?,?,?,?,?,0)", [
+        paired.deviceId,
+        paired.keyId,
+        principalId,
+        JSON.stringify(principal),
+        JSON.stringify(deviceKey),
+      ]);
+      host.store.provisionProject(onProject);
+      for (const permission of DEFAULT_DEVICE_PERMISSIONS) {
+        const grant = id();
+        host.store.db.run("INSERT INTO grants VALUES(?,?,?)", [
+          grant,
+          principalId,
+          JSON.stringify({
+            id: grant,
+            target: { kind: "project", projectId: onProject },
+            principalId,
+            permission,
+            inheritance: "children",
+            modeCeiling: "open",
+            grantedBy: { kind: "device", deviceId: signer.deviceId, principalId: owner.id },
+          }),
+        ]);
+      }
+      return { signer: paired, privateKey: keys.privateKey, principalId };
+    },
     denyAll() {
       host.store.ceiling = () => null;
     },
@@ -472,12 +525,12 @@ const failure = (receipt: ControlMessage | null) =>
   receipt?.kind === "rejected" ? receipt.failure.kind : receipt?.kind;
 
 test(
-  "the hello lists fourteen features in a fixed order at minor 11",
+  "the hello lists fourteen features in a fixed order at minor 13",
   () =>
     withFixture(async (f) => {
       const phone = await f.connect("device", 3, every);
       expect(phone.hello.features).toEqual([...every]);
-      expect(phone.hello.protocolVersion).toEqual({ major: 1, minor: 11 });
+      expect(phone.hello.protocolVersion).toEqual({ major: 1, minor: 13 });
     }),
   limit,
 );
@@ -766,6 +819,8 @@ test(
     withFixture(async (f) => {
       const login = {
         track: <T>(work: Promise<T>) => work,
+        revision: () => 0,
+        list: () => [],
         clock: { now: Date.now },
         login: {
           command: async (
@@ -1982,6 +2037,568 @@ test(
       git("commit", "--allow-empty", "-qm", "after revoke");
       expect(await until(phone, 4, 30)).toHaveLength(3);
       expect(failure(await phone.ask("git.readStatus", request))).toBe("missingPermission");
+    }),
+  limit,
+);
+
+type Fixture = Awaited<ReturnType<typeof fixture>>;
+function scopeTo(
+  f: Fixture,
+  projectId: string,
+  permissions: readonly string[] = ["thread.view"],
+  environmentRights: readonly string[] = [],
+) {
+  f.host.store.provisionProject(v.parse(ProjectIdSchema, projectId));
+  const original = f.host.store.ceiling.bind(f.host.store);
+  f.host.store.ceiling = (principal, target, permission) => {
+    if (target.kind === "environment")
+      return environmentRights.includes(permission) ? "open" : null;
+    if (!permissions.includes(permission)) return null;
+    const inside =
+      target.kind === "project"
+        ? target.projectId === projectId
+        : target.kind === "thread" &&
+          readThread(f.store.db, target.threadId)?.projectId === projectId;
+    return inside ? "open" : null;
+  };
+  f.accessChanged();
+  return () => {
+    f.host.store.ceiling = original;
+    f.accessChanged();
+  };
+}
+function otherProject(f: Fixture) {
+  const root = join(f.root, "..", `other-${id()}`);
+  mkdirSync(root);
+  const actor = { id: f.owner, environmentId: f.host.identity.id, allows: () => true };
+  const project = registerProject({
+    transaction: f.store,
+    environmentId: f.host.identity.id,
+    actor,
+    realPath: root,
+    commandId: v.parse(CommandIdSchema, id()),
+  });
+  if (project.kind !== "accepted" || project.result.kind !== "projectRegistered")
+    throw Error("Missing project");
+  const started = acceptFirstInput({
+    transaction: f.store,
+    verifiedActor: actor,
+    commandId: v.parse(CommandIdSchema, id()),
+    threadStart: {
+      projectId: project.result.project.id,
+      worktreeId: null,
+      content: { text: "other", references: [], attachments: [] },
+    },
+  });
+  if (started.kind !== "accepted" || started.result.kind !== "threadStarted")
+    throw Error("Missing thread");
+  f.host.store.provisionProject(project.result.project.id);
+  return { projectId: project.result.project.id, threadId: started.result.threadId, root };
+}
+const codexRegistration = (enabled: boolean, expectedVersion: string | null = null) => ({
+  expectedVersion,
+  registration: {
+    family: "codex",
+    instanceId: "codex-main",
+    displayName: "Codex",
+    enabled,
+    driver: {
+      executable: null,
+      endpoint: null,
+      historyRoot: null,
+      configurationRoot: null,
+      variables: {},
+    },
+    credential: null,
+    model: null,
+    permission: { ceiling: "edits", selected: "ask" },
+  },
+});
+
+test(
+  "executor.list reports the configured instances from minor 12 to the owner and to a project device, and a change is announced",
+  () =>
+    withFixture(async (f) => {
+      const listed = async (client: Phone) => {
+        const receipt = await client.ask("executor.list", {});
+        if (receipt?.kind !== "accepted" || receipt.result.kind !== "executorList")
+          throw Error(`Missing list: ${failure(receipt)}`);
+        return receipt.result.executors;
+      };
+      const notices = (client: Phone) =>
+        client.received.filter((message) => message.kind === "executor.listChanged");
+
+      const older = await f.connect("device", CATALOG_CHANGES_MINOR - 1, every);
+      expect(failure(await older.ask("executor.list", {}))).toBe("unsupported");
+
+      const owner = await f.connect("device", CATALOG_CHANGES_MINOR, every);
+      const configured = owner.received.find((m) => m.kind === "session.configuration");
+      expect(configured?.kind === "session.configuration" && configured.executors).toEqual([]);
+      expect(await listed(owner)).toEqual([]);
+
+      const saved = await owner.ask("executor.configure", codexRegistration(true));
+      expect(saved).toMatchObject({ kind: "accepted", result: { kind: "executorConfigured" } });
+      await owner.settle();
+      expect(notices(owner)).toHaveLength(1);
+      expect(notices(older)).toEqual([]);
+      expect<unknown>(await listed(owner)).toEqual([
+        {
+          instanceId: "codex-main",
+          family: "codex",
+          displayName: "Codex",
+          enabled: true,
+          configurationVersion: "1",
+          permission: { ceiling: "edits", selected: "ask" },
+          snapshot: null,
+          readiness: null,
+        },
+      ]);
+
+      const restore = scopeTo(f, f.projectId, ["thread.view"], ["settings.change"]);
+      const device = await f.connect("device", CATALOG_CHANGES_MINOR, every);
+      expect(await listed(device)).toHaveLength(1);
+      await owner.ask("executor.configure", codexRegistration(false, "1"));
+      await device.settle();
+      await owner.settle();
+      expect(notices(device)).toHaveLength(1);
+      expect((await listed(device))[0]).toMatchObject({
+        enabled: false,
+        configurationVersion: "2",
+      });
+
+      f.denyAll();
+      f.accessChanged();
+      const refused = await device.ask("executor.list", {});
+      expect(refused).toMatchObject({
+        kind: "rejected",
+        failure: { kind: "missingPermission", permission: "thread.view" },
+      });
+      restore();
+    }),
+  limit,
+);
+
+test(
+  "a sign-in change is announced, a new probe time alone is not, and the configuration stays within a control frame",
+  () =>
+    withFixture(async (f) => {
+      const snapshot = {
+        instanceId: "codex-main",
+        family: "codex",
+        version: 3,
+        checkedAt: 10,
+        matrix: Object.fromEntries(
+          Object.keys(CapabilityMatrixSchema.entries).map((key) => [key, { kind: "native" }]),
+        ),
+        permission: { ceiling: "edits", selected: "ask" },
+      };
+      const layer = (state: "yes" | "no") => ({ state, verifiedAt: 10 });
+      const readiness = (signedIn: "yes" | "no") => ({
+        configured: layer("yes"),
+        installed: layer("yes"),
+        authenticated: layer(signedIn),
+        model: layer("yes"),
+        operation: layer("yes"),
+      });
+      const listing = {
+        instanceId: "codex-main",
+        family: "codex",
+        displayName: "Codex",
+        enabled: true,
+        configurationVersion: "1",
+        permission: { ceiling: "edits", selected: "ask" },
+        snapshot,
+        readiness: readiness("yes"),
+      };
+      let revision = 1;
+      let current = [listing];
+      const executors = {
+        revision: () => revision,
+        list: () => current,
+      } as unknown as ExecutorInstances;
+      const owner = await f.connect("device", CATALOG_CHANGES_MINOR, every, { executors });
+      const configured = owner.received.find((m) => m.kind === "session.configuration");
+      expect(configured?.kind === "session.configuration" && configured.executors).toEqual([]);
+      const listed = await owner.ask("executor.list", {});
+      expect<unknown>(listed).toMatchObject({
+        kind: "accepted",
+        result: { kind: "executorList", executors: [listing] },
+      });
+      const notices = () => owner.received.filter((m) => m.kind === "executor.listChanged");
+      revision++;
+      current = [{ ...listing, snapshot: { ...snapshot, checkedAt: 20 } }];
+      await owner.settle();
+      expect(notices()).toEqual([]);
+      revision++;
+      current = [{ ...listing, readiness: readiness("no") }];
+      await owner.settle();
+      expect(notices()).toEqual([{ kind: "executor.listChanged" }]);
+    }),
+  limit,
+);
+
+test(
+  "a project device reads the usage of the threads it may view, and the owner reads all of it",
+  () =>
+    withFixture(async (f) => {
+      const other = otherProject(f);
+      const instanceId = v.parse(ExecutorInstanceIdSchema, "primary");
+      const spend = (thread: string, output: number) =>
+        f.store.services.accountUsage.recordUsage({
+          instanceId,
+          threadId: v.parse(ThreadIdSchema, thread),
+          nativeSessionId: v.parse(NativeSessionIdSchema, "native"),
+          sourceId: `step-${thread}`,
+          scope: { kind: "step", roundId: v.parse(RoundIdSchema, `round-${thread}`), stepId: "s" },
+          model: "model-a",
+          observedAt: 20,
+          counters: {
+            uncachedInput: 1,
+            cacheRead: 0,
+            cacheWrite: 0,
+            output,
+            reasoning: null,
+            total: null,
+          },
+          amount: null,
+          currency: null,
+          priceSource: "unknown",
+        });
+      spend(f.threadId, 10);
+      spend(other.threadId, 100);
+      spend("deleted-thread", 1000);
+      const query = { from: 0, to: 86_400_000, grain: "day", timeZone: "UTC" };
+      const history = async (client: Phone) => {
+        const receipt = await client.ask("usage.readHistory", query);
+        if (receipt?.kind !== "accepted" || receipt.result.kind !== "usageHistory")
+          return failure(receipt);
+        return {
+          output: receipt.result.buckets.map((bucket) => bucket.counters.output),
+          threads: receipt.result.threadCount,
+        };
+      };
+
+      const owner = await f.connect("device", USAGE_CONTEXT_MINOR, every);
+      expect(await history(owner)).toEqual({ output: [1110], threads: 3 });
+
+      const restore = scopeTo(f, f.projectId);
+      const device = await f.connect("device", USAGE_CONTEXT_MINOR, every);
+      expect(await history(device)).toEqual({ output: [10], threads: 1 });
+      restore();
+
+      scopeTo(f, "no-such-project");
+      expect(await history(device)).toBe("missingPermission");
+      const refused = await device.ask("usage.readHistory", query);
+      expect(refused).toMatchObject({
+        kind: "rejected",
+        failure: { kind: "missingPermission", permission: "thread.view" },
+      });
+    }),
+  limit,
+);
+
+test(
+  "a project device that may start threads reads an enabled instance's quota but not a disabled one, and never refreshes it",
+  () =>
+    withFixture(async (f) => {
+      const owner = await f.connect("device", CATALOG_CHANGES_MINOR, every);
+      await owner.ask("executor.configure", codexRegistration(true));
+      const read = { instanceId: "codex-main" };
+      expect(failure(await owner.ask("executor.readQuota", read))).toBe("accepted");
+
+      scopeTo(f, f.projectId, ["thread.view", "thread.send"]);
+      const sender = await f.connect("device", CATALOG_CHANGES_MINOR, every);
+      expect(failure(await sender.ask("executor.readQuota", read))).toBe("accepted");
+      expect(failure(await sender.ask("executor.refreshQuota", read))).toBe("missingPermission");
+
+      scopeTo(f, f.projectId, ["thread.view"]);
+      const viewer = await f.connect("device", CATALOG_CHANGES_MINOR, every);
+      expect(failure(await viewer.ask("executor.readQuota", read))).toBe("missingPermission");
+
+      scopeTo(f, f.projectId, ["thread.view", "thread.send"], ["settings.change"]);
+      await owner.ask("executor.configure", codexRegistration(false, "1"));
+      expect(failure(await sender.ask("executor.readQuota", read))).toBe("missingPermission");
+    }),
+  limit,
+);
+
+test(
+  "attention.read answers the current facts of a thread the reader may view",
+  () =>
+    withFixture(async (f) => {
+      const owner = await f.connect("device", 3, every);
+      const current = await owner.ask("attention.read", {
+        threadId: f.threadId,
+        selection: { kind: "current" },
+      });
+      expect(current).toMatchObject({
+        kind: "accepted",
+        result: {
+          kind: "attentionFacts",
+          facts: {
+            ownerId: f.owner,
+            environmentId: f.host.identity.id,
+            root: { threadId: f.threadId, grouping: "ordinary" },
+            descendants: [],
+          },
+        },
+      });
+      expect(
+        failure(
+          await owner.ask("attention.read", {
+            threadId: f.threadId,
+            selection: {
+              kind: "object",
+              databaseGeneration: "1",
+              object: { kind: "request", requestId: "r" },
+            },
+          }),
+        ),
+      ).toBe("unsupported");
+
+      const other = otherProject(f);
+      scopeTo(f, other.projectId);
+      expect(
+        failure(
+          await owner.ask("attention.read", {
+            threadId: f.threadId,
+            selection: { kind: "current" },
+          }),
+        ),
+      ).toBe("notFound");
+      expect(
+        await owner.ask("attention.read", {
+          threadId: other.threadId,
+          selection: { kind: "current" },
+        }),
+      ).toMatchObject({
+        kind: "accepted",
+        result: { facts: { root: { threadId: other.threadId } } },
+      });
+    }),
+  limit,
+);
+
+test(
+  "a project change is announced from minor 12 to the sessions that may view the project",
+  () =>
+    withFixture(async (f) => {
+      const notices = (client: Phone) =>
+        client.received.filter((message) => message.kind === "project.listChanged");
+      const owner = await f.connect("device", CATALOG_CHANGES_MINOR, every);
+      const older = await f.connect("device", CATALOG_CHANGES_MINOR - 1, every);
+      const spare = join(f.root, "..", "spare");
+      mkdirSync(spare);
+      const registered = await owner.ask("project.register", { realPath: spare });
+      expect(registered).toMatchObject({ result: { kind: "projectRegistered" } });
+      await owner.settle();
+      await older.settle();
+      expect(notices(owner)).toEqual([{ kind: "project.listChanged" }]);
+      expect(notices(older)).toEqual([]);
+
+      const restore = scopeTo(f, f.projectId);
+      const device = await f.connect("device", CATALOG_CHANGES_MINOR, every);
+      otherProject(f);
+      await device.settle();
+      expect(notices(device)).toEqual([]);
+      restore();
+      await device.settle();
+      expect(notices(device)).toEqual([{ kind: "project.listChanged" }]);
+    }),
+  limit,
+);
+
+test(
+  "a paired device works across the whole environment but does not administer access",
+  () =>
+    withFixture(async (f) => {
+      const outside = realpathSync.native(mkdtempSync(join(tmpdir(), "kraka-paired-")));
+      const otherRoot = join(outside, "other-project");
+      mkdirSync(otherRoot);
+      const other = registerProject({
+        transaction: f.store,
+        environmentId: f.host.identity.id,
+        actor: { id: f.owner, environmentId: f.host.identity.id, allows: () => true },
+        realPath: otherRoot,
+        commandId: v.parse(CommandIdSchema, id()),
+      });
+      if (other.kind !== "accepted" || other.result.kind !== "projectRegistered")
+        throw Error("Missing second project");
+      const otherId = other.result.project.id;
+      const browser = f.pair("browser");
+      const stranger = f.pair("stranger");
+      const device = await f.connect("device", PROJECT_ADDING_MINOR, every, {}, browser);
+      const accepted = async (method: string, payload: unknown) => {
+        const receipt = await device.ask(method, payload);
+        if (receipt?.kind !== "accepted") throw Error(`${method}: ${JSON.stringify(receipt)}`);
+        return receipt.result;
+      };
+      expect(await accepted("project.access", {})).toEqual({
+        kind: "projectAccess",
+        access: {
+          scope: "environment",
+          pairedDevicesFullAccess: true,
+          addProjects: true,
+          browseHost: true,
+          manageProjects: true,
+          refreshQuota: true,
+          administerAccess: false,
+        },
+      });
+      const listed = await accepted("project.list", {});
+      if (listed.kind !== "projectList") throw Error("Expected a project list");
+      expect(listed.projects.map((p) => p.id).sort()).toEqual([f.projectId, otherId].sort());
+      const usage = await accepted("usage.readHistory", {
+        from: 0,
+        to: 86_400_000,
+        grain: "day",
+        timeZone: "UTC",
+      });
+      expect(usage.kind).toBe("usageHistory");
+      const root = await accepted("host.listDirectory", {
+        directory: "/",
+        after: null,
+        directoriesOnly: true,
+      });
+      expect(root).toMatchObject({
+        kind: "hostDirectoryListed",
+        directory: { kind: "listed", path: "/" },
+      });
+      if (root.kind !== "hostDirectoryListed" || root.directory.kind !== "listed")
+        throw Error("Expected a listing");
+      expect(root.directory.entries.every((entry) => entry.kind === "directory")).toBe(true);
+      const state = await device.ask("host.listDirectory", {
+        directory: realpathSync.native(f.store.writer.stateDirectory),
+        after: null,
+      });
+      expect(state).toMatchObject({
+        kind: "rejected",
+        failure: { kind: "workspaceRefused", reason: "privatePath" },
+      });
+      const fresh = join(outside, "made", "by", "browser");
+      const added = await accepted("project.add", { path: fresh, createMissing: true });
+      if (added.kind !== "projectAdded") throw Error("Expected an added project");
+      expect(added.added).toMatchObject({ existing: false, createdDirectories: 3, relations: [] });
+      const renamed = await accepted("project.rename", {
+        projectId: otherId,
+        baseVersion: other.result.project.version,
+        name: "Other work",
+      });
+      expect(renamed).toMatchObject({ kind: "projectRenamed", project: { name: "Other work" } });
+      expect(
+        await accepted("project.remove", { projectId: otherId, expectedThreadCount: 0 }),
+      ).toEqual({ kind: "projectRemoved", removed: { projectId: otherId, threadIds: [] } });
+      const strangerView = await f.connect("device", PROJECT_ADDING_MINOR, every, {}, stranger);
+      const seen = await strangerView.ask("project.list", {});
+      if (seen?.kind !== "accepted" || seen.result.kind !== "projectList")
+        throw Error("Expected a list");
+      expect(seen.result.projects.map((p) => p.id).sort()).toEqual(
+        [f.projectId, added.added.project.id].sort(),
+      );
+      const browserActor = f.host.store.device(browser.signer.deviceId);
+      if (!browserActor) throw Error("Missing paired device");
+      const administer = (method: "device.pairing.invite" | "device.revoke", payload: object) =>
+        f.host.store.command(browserActor, {
+          method,
+          commandId: v.parse(CommandIdSchema, id()),
+          payload,
+        } as Parameters<typeof f.host.store.command>[1]);
+      expect(failure(administer("device.pairing.invite", { projectId: f.projectId }))).toBe(
+        "missingPermission",
+      );
+      expect(
+        failure(
+          administer("device.revoke", {
+            deviceId: stranger.signer.deviceId,
+            deviceKeyId: stranger.signer.keyId,
+          }),
+        ),
+      ).toBe("missingPermission");
+      expect(f.host.store.device(stranger.signer.deviceId)?.deviceKey.state.kind).toBe("usable");
+      rmSync(outside, { recursive: true, force: true });
+    }),
+  limit,
+);
+
+test(
+  "with the owner's switch off a paired device is scoped to its project again",
+  () =>
+    withFixture(async (f) => {
+      const browser = f.pair("browser");
+      const owner = await f.connect("device", PROJECT_ADDING_MINOR, every);
+      const target = { kind: "environment", environmentId: f.host.identity.id };
+      const read = await owner.ask("settings.read", {
+        field: "pairedDevicesFullAccess",
+        target,
+        checkout: null,
+      });
+      if (read?.kind !== "accepted" || read.result.kind !== "settingRead")
+        throw Error(JSON.stringify(read));
+      const write = await owner.ask("settings.write", {
+        field: "pairedDevicesFullAccess",
+        target,
+        checkout: null,
+        baseVersion: read.result.readback.fieldVersion,
+        change: { kind: "set", value: false },
+      });
+      expect(write?.kind).toBe("accepted");
+      const device = await f.connect("device", PROJECT_ADDING_MINOR, every, {}, browser);
+      expect(await device.ask("project.access", {})).toMatchObject({
+        kind: "accepted",
+        result: {
+          access: {
+            scope: "project",
+            pairedDevicesFullAccess: false,
+            addProjects: false,
+            browseHost: false,
+            manageProjects: false,
+          },
+        },
+      });
+      expect(
+        failure(await device.ask("project.add", { path: join(f.root, "x"), createMissing: true })),
+      ).toBe("missingPermission");
+      expect(failure(await device.ask("host.listDirectory", { directory: "/", after: null }))).toBe(
+        "missingPermission",
+      );
+      const listed = await device.ask("project.list", {});
+      expect(listed).toMatchObject({
+        kind: "accepted",
+        result: { projects: [{ id: f.projectId }] },
+      });
+    }),
+  limit,
+);
+
+test(
+  "revoking a paired device ends its session and every right",
+  () =>
+    withFixture(async (f) => {
+      const browser = f.pair("browser");
+      const device = await f.connect("device", PROJECT_ADDING_MINOR, every, {}, browser);
+      expect((await device.ask("project.access", {}))?.kind).toBe("accepted");
+      const ownerDevice = f.host.store.device(f.signer.deviceId);
+      if (!ownerDevice) throw Error("Missing owner");
+      expect(
+        f.host.store.revokeDevice({
+          actor: ownerDevice,
+          deviceId: browser.signer.deviceId,
+          deviceKeyId: browser.signer.keyId,
+          commandId: v.parse(CommandIdSchema, id()),
+        }).kind,
+      ).toBe("accepted");
+      expect(
+        f.host.store.ceiling(
+          browser.principalId,
+          { kind: "environment", environmentId: f.host.identity.id },
+          "thread.view",
+        ),
+      ).toBeNull();
+      const after = await device.ask("project.access", {}).then(
+        (receipt) => receipt?.kind ?? "none",
+        (error: unknown) => (error instanceof Error ? error.message : "failed"),
+      );
+      expect(after).toBe("Invalid signed session");
     }),
   limit,
 );

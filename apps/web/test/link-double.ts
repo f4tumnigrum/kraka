@@ -31,7 +31,8 @@ import {
 } from "@kraka/protocol";
 import * as v from "valibot";
 import { fixtureSession } from "../../../tools/fixtures/shared/flow-session";
-import { Store } from "../src/lib/store";
+import { type Schedule, Store } from "../src/lib/store";
+import type { Readable } from "../src/platform/contract";
 import type {
   ActivityItem,
   AttachmentUpload,
@@ -67,6 +68,29 @@ const now = (flush: () => void): void => {
 };
 
 const environmentId = "studio";
+
+class CountedStore<T> implements Readable<T> {
+  listening = 0;
+  private readonly inner: Store<T>;
+  constructor(value: T, schedule: Schedule) {
+    this.inner = new Store(value, schedule);
+  }
+  readonly get = (): T => this.inner.get();
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.listening += 1;
+    const stop = this.inner.subscribe(listener);
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      this.listening -= 1;
+      stop();
+    };
+  };
+  set(value: T): void {
+    this.inner.set(value);
+  }
+}
 
 const session = fixtureSession("browser", "epoch-double");
 
@@ -325,7 +349,7 @@ export class ThreadDouble {
 }
 
 export class LinkDouble implements EnvironmentLink {
-  readonly state = new Store<LinkState>(
+  readonly state = new CountedStore<LinkState>(
     {
       session: { generation: 0, phase: "opening" },
       environment: null,
@@ -365,6 +389,7 @@ export class LinkDouble implements EnvironmentLink {
   readonly activities = new Map<string, ToolActivityView>();
   retries = 0;
   closed = false;
+  fallback: Rejection | null = null;
   uploaded: ((upload: AttachmentUpload) => UploadedAttachment) | null = null;
   private readonly scripts = new Map<Scripted, Script[]>();
   private readonly lists = new Map<string, ListDouble>();
@@ -479,6 +504,25 @@ export class LinkDouble implements EnvironmentLink {
     return this.gitWatchers.size;
   }
 
+  get held(): {
+    readonly notices: number;
+    readonly frames: number;
+    readonly watches: number;
+    readonly state: number;
+    readonly feeds: number;
+  } {
+    let feeds = 0;
+    for (const thread of this.threads.values()) feeds += thread.opened - thread.closed;
+    for (const list of this.lists.values()) feeds += list.opened - list.closed;
+    return {
+      notices: this.noticeListeners.size,
+      frames: this.liveListeners.size,
+      watches: this.gitWatchers.size,
+      state: this.state.listening,
+      feeds,
+    };
+  }
+
   private script(method: Scripted, reply: Script): void {
     this.scripts.set(method, [...(this.scripts.get(method) ?? []), reply]);
   }
@@ -487,7 +531,10 @@ export class LinkDouble implements EnvironmentLink {
     if (this.state.get().session.phase !== "sendable")
       return Promise.reject(Error(`${method} sent while the double is not sendable`));
     const queue = this.scripts.get(method) ?? [];
-    const script = queue.length > 1 ? queue.shift() : queue[0];
+    const fallback = this.fallback;
+    const script =
+      (queue.length > 1 ? queue.shift() : queue[0]) ??
+      (fallback === null ? undefined : () => ({ failure: fallback }));
     if (script === undefined) return Promise.reject(Error(`No scripted answer for ${method}`));
     this.commands += 1;
     const commandId = `double-command-${this.commands}`;
@@ -511,9 +558,27 @@ export class LinkDouble implements EnvironmentLink {
 
   readonly openList = (projectId: ProjectId | null): ListFeed => this.list(projectId).feed();
 
-  readonly openThread = (threadId: ThreadId): ThreadFeed => this.thread(threadId).feed();
+  readonly openThread = (threadId: ThreadId): ThreadFeed => {
+    const feed = this.thread(threadId).feed();
+    return {
+      ...feed,
+      markRead: () => {
+        const failure = this.fallback;
+        return failure === null
+          ? feed.markRead()
+          : Promise.resolve(
+              v.parse(CommandReceiptSchema, {
+                kind: "rejected",
+                commandId: "double-read-refused",
+                failure,
+              }),
+            );
+      },
+    };
+  };
 
   readonly readActivity = (threadId: ThreadId, itemId: ActivityItem): Promise<ToolActivityView> => {
+    if (this.fallback !== null) return Promise.reject(Error("The double refuses every read"));
     const view = this.activities.get(canonicalJson([threadId, itemId]));
     return view === undefined
       ? Promise.reject(Error(`No scripted activity for ${itemId}`))
@@ -521,6 +586,7 @@ export class LinkDouble implements EnvironmentLink {
   };
 
   readonly sendInput = async (threadId: ThreadId, content: InputContent): Promise<void> => {
+    if (this.fallback !== null) throw Error("The double refuses every send");
     this.sent.push({ threadId, content });
     this.thread(threadId).queue(content);
   };

@@ -233,7 +233,12 @@ export const threadMethods = {
     "attention.read",
     "thread.view",
     "thread",
-    AttentionReadSchema,
+    v.pipe(
+      AttentionReadSchema,
+      v.description(
+        "Answers the current selection with the thread's attentionFacts as the list subscription would carry them for this reader: the thread as root and its descendants the reader may view. The object and since selections are rejected with unsupported.",
+      ),
+    ),
   ),
   readUsage: defineRequestMethod(
     "thread.readUsage",

@@ -1,14 +1,7 @@
-import { ListFilter, Search, SquarePen, X } from "lucide-react";
-import type { KeyboardEventHandler, RefObject } from "react";
+import { Search, SquarePen, X } from "lucide-react";
+import type { KeyboardEventHandler, ReactNode, RefObject } from "react";
 import { Button } from "../../../components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "../../../components/ui/dropdown-menu";
-import { cn } from "../../../lib/utils";
 import { useText } from "../../../shared/i18n/text";
-import { MenuItems, type MenuSections } from "./menus";
 import { Tip } from "./Tip";
 
 const glyph = "size-4 stroke-[1.6]";
@@ -16,7 +9,7 @@ const glyph = "size-4 stroke-[1.6]";
 export function ListHeader({
   query,
   scope,
-  scopes,
+  scopeControl,
   newReason,
   shortcut,
   searchShortcut,
@@ -24,12 +17,11 @@ export function ListHeader({
   resultsId,
   onQuery,
   onSearchKeyDown,
-  onSettled,
   onNew,
 }: {
   readonly query: string;
   readonly scope: string | null;
-  readonly scopes: MenuSections;
+  readonly scopeControl: ReactNode;
   readonly newReason: string | null;
   readonly shortcut: string | null;
   readonly searchShortcut: string | null;
@@ -37,7 +29,6 @@ export function ListHeader({
   readonly resultsId: string;
   readonly onQuery: (query: string) => void;
   readonly onSearchKeyDown: KeyboardEventHandler<HTMLInputElement>;
-  readonly onSettled: (open: boolean) => void;
   readonly onNew: () => void;
 }) {
   const text = useText();
@@ -87,25 +78,7 @@ export function ListHeader({
           </Tip>
         ) : null}
       </div>
-      <DropdownMenu onOpenChangeComplete={onSettled}>
-        <Tip label={text.threads.scope}>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                variant="sidebar"
-                size="icon-sm"
-                aria-label={text.threads.scope}
-                className={cn(scope !== null && "bg-(--sidebar-selected) text-sidebar-foreground")}
-              />
-            }
-          >
-            <ListFilter className={glyph} />
-          </DropdownMenuTrigger>
-        </Tip>
-        <DropdownMenuContent align="end" sideOffset={3} className="w-max max-w-64 min-w-[144px]">
-          <MenuItems kind="dropdown" sections={scopes} />
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {scopeControl}
       <Tip
         label={newReason ?? text.list.new}
         shortcut={newReason === null ? shortcut : null}

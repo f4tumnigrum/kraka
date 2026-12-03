@@ -3,6 +3,7 @@ import {
   type ContextUse,
   type DiffFile,
   type PendingSend,
+  type ReturnedSend,
   type RequestBody,
   type RequestReply,
   type RoundState,
@@ -30,6 +31,7 @@ import type {
   ContextOperation,
   DescendantRequest,
   DiffResult,
+  InputContent,
   Message,
   Round,
   RoundPhase,
@@ -73,11 +75,14 @@ export interface OriginFacts {
   readonly mode: PermissionMode | null;
 }
 
+type AnswerTarget = NonNullable<DescendantRequest["answerTarget"]>;
+
 export interface DescendantFacts {
   readonly threadId: string;
   readonly childTaskId: string | null;
   readonly title: string;
   readonly requests: readonly TodoRequest[];
+  readonly targets: ReadonlyMap<string, AnswerTarget>;
 }
 
 export interface SessionSwitch {
@@ -113,6 +118,7 @@ export interface ThreadObjects {
   readonly unresponsive: ReadonlySet<string>;
   readonly context: ThreadContext | null;
   readonly pending: readonly PendingInput[];
+  readonly returned: readonly ReturnedInput[];
   readonly problem: string | null;
 }
 
@@ -142,6 +148,7 @@ export const emptyObjects: ThreadObjects = {
   unresponsive: new Set(),
   context: null,
   pending: [],
+  returned: [],
   problem: null,
 };
 
@@ -343,6 +350,19 @@ function pendingSend(input: PendingInput): PendingSend {
     text: input.content.text,
     attachments: input.content.attachments.length,
     state: input.progress.kind,
+  };
+}
+
+interface ReturnedInput {
+  readonly revision: string;
+  readonly content: InputContent;
+}
+
+function returnedSend(input: ReturnedInput): ReturnedSend {
+  return {
+    id: input.revision,
+    text: input.content.text,
+    attachments: input.content.attachments.length,
   };
 }
 
@@ -611,6 +631,7 @@ export function projectThread(objects: ThreadObjects, before: ThreadSnapshot): T
 
   const context = contextUse(objects.context);
   const pending = objects.pending.map(pendingSend);
+  const returned = objects.returned.map(returnedSend);
   const next: ThreadSnapshot = {
     ready: objects.ready,
     older: objects.older,
@@ -625,6 +646,7 @@ export function projectThread(objects: ThreadObjects, before: ThreadSnapshot): T
     review: objects.review,
     context: sameValue(context, before.context) ? before.context : context,
     pending: keep(pending, before.pending),
+    returned: keep(returned, before.returned),
     problem: objects.problem,
   };
   return next.ready === before.ready &&
@@ -640,6 +662,7 @@ export function projectThread(objects: ThreadObjects, before: ThreadSnapshot): T
     next.review === before.review &&
     next.context === before.context &&
     next.pending === before.pending &&
+    next.returned === before.returned &&
     next.problem === before.problem
     ? before
     : next;
@@ -792,24 +815,30 @@ export function childFactsOf(overview: ChildOverview): ChildFacts {
   };
 }
 
+interface DescendantGroup extends DescendantFacts {
+  readonly requests: TodoRequest[];
+  readonly targets: Map<string, AnswerTarget>;
+}
+
 export function descendantFactsOf(entries: readonly DescendantRequest[]): DescendantFacts[] {
-  const groups = new Map<string, { facts: DescendantFacts; requests: TodoRequest[] }>();
+  const groups = new Map<string, DescendantGroup>();
   for (const entry of entries) {
     if (entry.request.state.kind !== "open") {
       continue;
     }
     const key = JSON.stringify([entry.threadId, entry.childTaskId]);
-    const group = groups.get(key) ?? {
-      facts: {
-        threadId: entry.threadId,
-        childTaskId: entry.childTaskId,
-        title: entry.title,
-        requests: [],
-      },
+    const group: DescendantGroup = groups.get(key) ?? {
+      threadId: entry.threadId,
+      childTaskId: entry.childTaskId,
+      title: entry.title,
       requests: [],
+      targets: new Map(),
     };
     group.requests.push(entry.request);
+    if (entry.answerTarget !== undefined) {
+      group.targets.set(entry.request.id, entry.answerTarget);
+    }
     groups.set(key, group);
   }
-  return [...groups.values()].map((group) => ({ ...group.facts, requests: group.requests }));
+  return [...groups.values()];
 }

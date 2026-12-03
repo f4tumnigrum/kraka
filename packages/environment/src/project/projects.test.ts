@@ -35,6 +35,8 @@ import { acceptFirstInput } from "../thread/thread-commands";
 import { registerProject } from "./project-register-command";
 import { classifyStarterFiles, cloneProgress, type ProjectCreationPoint } from "./projects";
 import { releaseScratch, restoreScratch } from "./project-registration";
+import { addProjectPath, removeProject, renameProject } from "./project-catalog";
+import { setRoundPhase } from "../thread/round-phase";
 import { removeFixtureState, within } from "../../../../tools/fixtures/shared/replay-process";
 import { Journal } from "../../../../tools/fixtures/shared/journal";
 import { startRelayController } from "../../../../tools/fixtures/shared/upload-pack-relay";
@@ -385,8 +387,11 @@ test(
       expect((await failure(join(dir, "missing.git"), join(dir, "x"))).reason).toBe(
         "sourceUnavailable",
       );
-      expect((await failure("https://example.invalid/r.git", join(dir, "x"))).reason).toBe(
-        "sourceUnavailable",
+      expect((await failure("ext::sh -c touch% /tmp/x", join(dir, "x"))).reason).toBe(
+        "unsupportedSource",
+      );
+      expect((await failure("--upload-pack=touch", join(dir, "x"))).reason).toBe(
+        "unsupportedSource",
       );
       expect((await failure(remote, join(dir, "no", "parent"))).reason).toBe("parentUnavailable");
       expect(existsSync(join(dir, "x"))).toBe(false);
@@ -413,6 +418,10 @@ test(
         ]);
         const target = { operationId: command.commandId };
         const stranger = { ...actor, id: v.parse(PrincipalIdSchema, "stranger") };
+        expect(service.unfinished(actor).map((c) => [c.operationId, c.state.kind])).toEqual([
+          [command.commandId, "started"],
+        ]);
+        expect(service.unfinished(stranger)).toEqual([]);
         expect(
           service.cancel({ actor: stranger, commandId: id(), transaction: store }, target),
         ).toMatchObject({ kind: "rejected", failure: { kind: "notFound" } });
@@ -459,6 +468,33 @@ test(
       }
     }),
   90000,
+);
+
+test(
+  "a failed clone removes only what it created and keeps a pre-existing empty folder",
+  () =>
+    withStore(async ({ dir, service, ctx, settled, projects }) => {
+      const { remote } = seedRemote(dir);
+      service.cloneOptions = ["--upload-pack", "kraka-missing-upload-pack"];
+      const attempt = async (destination: string) => {
+        const command = ctx();
+        accepted(service.clone(command, { source: remote, destination }), "projectCreation");
+        return (await settled(command.commandId)).at(-1)?.state;
+      };
+      const absent = join(dir, "absent");
+      expect(await attempt(absent)).toMatchObject({ kind: "failed", stage: "cloning" });
+      expect(existsSync(absent)).toBe(false);
+      const empty = join(dir, "empty");
+      mkdirSync(empty);
+      expect(await attempt(empty)).toMatchObject({ kind: "failed", stage: "cloning" });
+      expect(readdirSync(empty)).toEqual([]);
+      expect(projects()).toEqual([]);
+      service.cloneOptions = [];
+      const done = await attempt(empty);
+      if (done?.kind !== "completed") throw Error(JSON.stringify(done));
+      expect(done.project.source).toEqual({ kind: "clone", remote });
+    }),
+  60000,
 );
 
 async function crash(
@@ -530,7 +566,7 @@ test("an interrupted clone is reconciled after restart and never becomes a proje
       });
       expect(unfinished()).toEqual({ n: 0 });
       expect(f.projects()).toEqual([]);
-      expect(readdirSync(destination)).toEqual([]);
+      expect(existsSync(destination)).toBe(false);
       f.service.cloneOptions = relay.options;
       const retry = f.ctx();
       const following = f.settled(retry.commandId);
@@ -550,7 +586,7 @@ test("an interrupted clone is reconciled after restart and never becomes a proje
 }, 90000);
 
 test.skipIf(process.platform === "win32")(
-  "a partial clone left by a killed process group is reused only after its identity is reconciled",
+  "a partial clone left by a killed process group is removed only after its identity is reconciled",
   async () => {
     const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "kraka-projects-")));
     const relay = await startRelayController(dir);
@@ -579,7 +615,7 @@ test.skipIf(process.platform === "win32")(
           reason: "interrupted",
         });
         expect(f.projects()).toEqual([]);
-        expect(readdirSync(destination)).toEqual([".git"]);
+        expect(existsSync(destination)).toBe(false);
         f.service.cloneOptions = relay.options;
         const retry = f.ctx();
         const following = f.settled(retry.commandId);
@@ -774,3 +810,152 @@ test("the project list holds the projects its reader may view, and is empty rath
     await removeFixtureState(dir);
   }
 }, 60000);
+
+test(
+  "adding a path reports refusals, creates missing folders, and names nested projects",
+  () =>
+    withStore(async ({ dir, state, store, ctx }) => {
+      const excluded = [state];
+      const add = (path: string, createMissing = false) =>
+        addProjectPath(ctx(), { path, createMissing }, excluded);
+      const refused = (receipt: CommandReceipt) =>
+        receipt.kind === "rejected" && receipt.failure.kind === "projectRefused"
+          ? receipt.failure.reason
+          : JSON.stringify(receipt);
+      writeFileSync(join(dir, "file.txt"), "x");
+      expect(refused(add(join(dir, "absent")))).toBe("missing");
+      expect(refused(add(join(dir, "file.txt")))).toBe("notDirectory");
+      expect(refused(add(join(state, "inside"), true))).toBe("privatePath");
+      expect(refused(add(join(dir, "file.txt", "below"), true))).toBe("notCreatable");
+      const outer = accepted(add(join(dir, "outer", "deep"), true), "projectAdded").added;
+      expect(outer).toMatchObject({ existing: false, createdDirectories: 2, relations: [] });
+      const again = accepted(add(join(dir, "outer", "deep")), "projectAdded").added;
+      expect(again).toMatchObject({ existing: true, project: outer.project });
+      mkdirSync(join(dir, "outer", "deep", "inner"));
+      const inner = accepted(add(join(dir, "outer", "deep", "inner")), "projectAdded").added;
+      expect(inner.relations).toEqual([
+        { kind: "inside", projectId: outer.project.id, path: join(dir, "outer", "deep") },
+      ]);
+      const parent = accepted(add(join(dir, "outer")), "projectAdded").added;
+      expect(parent.relations.map((r) => [r.kind, r.projectId])).toEqual([
+        ["contains", outer.project.id],
+        ["contains", inner.project.id],
+      ]);
+      const renamed = accepted(
+        renameProject(ctx(), {
+          projectId: outer.project.id,
+          baseVersion: outer.project.version,
+          name: "Deep work",
+        }),
+        "projectRenamed",
+      ).project;
+      expect(renamed).toMatchObject({ name: "Deep work", version: "2" });
+      expect(
+        renameProject(ctx(), {
+          projectId: outer.project.id,
+          baseVersion: outer.project.version,
+          name: null,
+        }),
+      ).toMatchObject({
+        kind: "rejected",
+        failure: { kind: "projectRefused", reason: "versionConflict", currentVersion: "2" },
+      });
+      const cleared = accepted(
+        renameProject(ctx(), {
+          projectId: outer.project.id,
+          baseVersion: renamed.version,
+          name: null,
+        }),
+        "projectRenamed",
+      ).project;
+      expect(cleared).not.toHaveProperty("name");
+      expect(store.db.query("SELECT count(*) n FROM projects").get()).toEqual({ n: 3 });
+    }),
+  30000,
+);
+
+test(
+  "removing a project deletes its threads and never its files, and refuses while a round runs",
+  () =>
+    withStore(async ({ dir, store, actor, ctx, projects, service }) => {
+      const root = join(dir, "removable");
+      mkdirSync(root);
+      writeFileSync(join(root, "keep.txt"), "kept");
+      const project = accepted(
+        registerProject({ ...ctx(), environmentId: actor.environmentId, realPath: root }),
+        "projectRegistered",
+      ).project;
+      const started = accepted(
+        acceptFirstInput({
+          verifiedActor: actor,
+          commandId: id(),
+          transaction: store,
+          threadStart: v.parse(REQUEST_METHODS.startThread.schema.entries.payload, {
+            projectId: project.id,
+            worktreeId: null,
+            content: { text: "hello", references: [], attachments: [] },
+          }),
+        }),
+        "threadStarted",
+      );
+      const remove = (expectedThreadCount: number) =>
+        removeProject(ctx(), { projectId: project.id, expectedThreadCount }).receipt;
+      expect(remove(0)).toMatchObject({
+        failure: { kind: "projectRefused", reason: "threadCountChanged", threadCount: 1 },
+      });
+      expect(remove(1)).toMatchObject({
+        failure: { kind: "projectRefused", reason: "roundRunning" },
+      });
+      const round = readRound(store.db, started.roundId);
+      if (!round) throw Error("Missing round");
+      setRoundPhase(store, round, {
+        kind: "notDelivered",
+        reason: "threadDeleted",
+        lateReceipt: null,
+      });
+      expect(accepted(remove(1), "projectRemoved").removed).toEqual({
+        projectId: project.id,
+        threadIds: [started.threadId],
+      });
+      expect(readThread(store.db, started.threadId)?.deletedAt).toBeNumber();
+      expect(projects().map((p) => p.id)).not.toContain(project.id);
+      expect(readFileSync(join(root, "keep.txt"), "utf8")).toBe("kept");
+      const scratch = accepted(service.scratch(ctx()), "projectRegistered").project;
+      expect(
+        removeProject(ctx(), { projectId: scratch.id, expectedThreadCount: 0 }).receipt,
+      ).toMatchObject({
+        failure: { kind: "projectRefused", reason: "scratch" },
+      });
+    }),
+  30000,
+);
+
+test(
+  "a new project can start as a repository with its starter files committed",
+  () =>
+    withStore(async ({ dir, service, ctx }) => {
+      const command = ctx();
+      const created = accepted(
+        service.create(command, {
+          parentPath: dir,
+          name: "fresh",
+          files: [{ path: "README.md", text: "# fresh\n" }],
+          git: { commit: true },
+        }),
+        "projectCreation",
+      ).creation;
+      if (created.state.kind !== "completed") {
+        expect(created.state).toMatchObject({
+          kind: "failed",
+          stage: "initializing",
+          reason: "gitFailed",
+        });
+        return;
+      }
+      expect(created.state.project.root?.relativeToCheckout).toBe("");
+      expect(git(join(dir, "fresh"), "log", "--format=%s")).toBe("Initial commit");
+      expect(git(join(dir, "fresh"), "ls-files")).toBe("README.md");
+      expect(service.unfinished(command.actor)).toEqual([]);
+    }),
+  30000,
+);

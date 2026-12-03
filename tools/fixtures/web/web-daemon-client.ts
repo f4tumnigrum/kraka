@@ -68,7 +68,10 @@ export async function startWebDaemon(options: {
     for (const pending of waiting.values()) pending.reject(failure);
     waiting.clear();
   });
-  function request(op: "invite" | "pending" | "approve" | "release" | "stop", extra: object = {}) {
+  function request(
+    op: "invite" | "pending" | "approve" | "release" | "stop" | "folders" | "fullAccess",
+    extra: object = {},
+  ) {
     const id = crypto.randomUUID();
     const answer = Promise.withResolvers<unknown>();
     waiting.set(id, answer);

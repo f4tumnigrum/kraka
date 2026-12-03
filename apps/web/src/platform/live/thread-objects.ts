@@ -63,6 +63,7 @@ export interface ObjectExtras {
   readonly unresponsive: ReadonlySet<string>;
   readonly replies: ReadonlyMap<string, TodoReplyContent>;
   readonly attachments: ReadonlyMap<string, AttachmentFacts>;
+  readonly window: (instanceId: string, model: string) => number | null;
 }
 
 export interface ThreadReading {
@@ -238,20 +239,18 @@ function factsOf(parts: CacheParts): ThreadFacts | null {
   }
   const chosen = lastOf(parts.rounds, (round) => round.executor !== undefined)?.executor;
   const instanceId = executorOf(parts, null);
+  const switched = lastOf(parts.items, (item) => item.kind === "sessionSwitch");
+  const model =
+    parts.context !== null && parts.context.instanceId === instanceId
+      ? { id: parts.context.model, options: {} }
+      : switched?.kind === "sessionSwitch" && switched.to.instanceId === instanceId
+        ? { id: switched.to.model.id, options: switched.to.model.options }
+        : null;
   return {
     projectId: thread.projectId,
     worktreeId: thread.worktreeId,
     mode: chosen?.selectedMode ?? thread.requestedMode ?? null,
-    executor:
-      instanceId === null
-        ? null
-        : {
-            instanceId,
-            model:
-              parts.context === null || parts.context.instanceId !== instanceId
-                ? null
-                : { id: parts.context.model, options: {} },
-          },
+    executor: instanceId === null ? null : { instanceId, model },
   };
 }
 
@@ -270,6 +269,19 @@ function placeholder(parts: CacheParts, entry: LiveEntry, text: string): Message
     version: "1",
   });
   return parsed.success ? parsed.output : null;
+}
+
+function windowed(
+  context: ThreadContext | null,
+  window: ObjectExtras["window"],
+): ThreadContext | null {
+  if (context === null || context.windowSource === "reported") {
+    return context;
+  }
+  const stated = window(context.instanceId, context.model);
+  return stated === null || stated === context.windowTokens
+    ? context
+    : { ...context, windowTokens: stated, windowSource: "reported" };
 }
 
 export function readThread(parts: CacheParts, extras: ObjectExtras): ThreadReading {
@@ -347,10 +359,11 @@ export function readThread(parts: CacheParts, extras: ObjectExtras): ThreadReadi
     streaming,
     stopping: extras.stopping,
     unresponsive: extras.unresponsive,
-    context: parts.context,
+    context: windowed(parts.context, extras.window),
     pending: extras.inputs.pending.filter(
       (input) => input.progress.kind !== "accepted" || !written.has(input.progress.messageId),
     ),
+    returned: extras.inputs.returned,
     problem: scopeProblem(extras.scope.problem),
   };
   return { objects, aliases };

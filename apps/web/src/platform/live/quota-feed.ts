@@ -1,12 +1,14 @@
-import type { AccountQuota } from "@kraka/interface-core";
+import type { AccountQuota, Catalog } from "@kraka/interface-core";
 import {
   type AccountQuotaSnapshot,
   type ExecutorInstanceId,
   ExecutorInstanceIdSchema,
 } from "@kraka/protocol";
+import * as v from "valibot";
 import { Store } from "../../lib/store";
 import type { Readable } from "../contract";
 import { ended } from "./catalog-feed";
+import { type AccessScope, linkScope } from "./access-scope";
 import type { EnvironmentLink } from "./link";
 import { parsed, requestResult, sendableOf } from "./work-request";
 
@@ -50,15 +52,26 @@ export interface QuotaFeed {
   readonly refresh: (instanceId: string) => Promise<void>;
 }
 
-export function quotaFeed(link: EnvironmentLink): QuotaFeed {
+export function quotaFeed(
+  link: EnvironmentLink,
+  catalog: Readable<Catalog>,
+  scope: AccessScope = linkScope(link),
+): QuotaFeed {
   const store = new Store<readonly AccountQuota[]>([]);
   let observers = 0;
   let generation: number | null = null;
   let environment: string | null = null;
   const held = new Set<ExecutorInstanceId>();
 
-  const instances = (): readonly ExecutorInstanceId[] =>
-    sendableOf(link)?.configuration.executors.map((executor) => executor.instanceId) ?? [];
+  const instances = (): readonly ExecutorInstanceId[] => {
+    const listed = catalog.get().executors.flatMap((executor) => {
+      const id = v.safeParse(ExecutorInstanceIdSchema, executor.id);
+      return id.success ? [id.output] : [];
+    });
+    return listed.length > 0
+      ? listed
+      : (sendableOf(link)?.configuration.executors.map((executor) => executor.instanceId) ?? []);
+  };
 
   const put = (snapshot: AccountQuotaSnapshot): void => {
     const quota = quotaOf(snapshot, Date.now());
@@ -121,6 +134,8 @@ export function quotaFeed(link: EnvironmentLink): QuotaFeed {
     hold();
   });
 
+  catalog.subscribe(hold);
+
   link.notices((message) => {
     if (message.kind !== "executor.quotaChanged" || observers === 0) return;
     read(message.source.instanceId).catch(() => undefined);
@@ -144,10 +159,15 @@ export function quotaFeed(link: EnvironmentLink): QuotaFeed {
       },
     },
     refresh: async (instanceId) => {
+      const id = parsed(ExecutorInstanceIdSchema, instanceId, "instanceId");
+      if (scope.get() === "project") {
+        await read(id);
+        return;
+      }
       const result = await requestResult(
         link,
         "executor.refreshQuota",
-        { instanceId: parsed(ExecutorInstanceIdSchema, instanceId, "instanceId") },
+        { instanceId: id },
         "accountQuota",
       );
       put(result.snapshot);

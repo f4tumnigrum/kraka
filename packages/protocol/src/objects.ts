@@ -36,9 +36,24 @@ export const EnvironmentSchema = v.strictObject({
   version: ObjectVersionSchema,
 });
 
+export const ProjectNameSchema = v.pipe(
+  v.string(),
+  v.minLength(1),
+  v.maxLength(120),
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: A display name holds no control characters.
+  v.regex(/^(?!\s)[^\x00-\x1f\x7f]*(?<!\s)$/),
+);
 export const ProjectSchema = v.strictObject({
   root: v.optional(ProjectRootSchema),
   source: v.optional(ProjectSourceSchema),
+  name: v.optional(
+    v.pipe(
+      ProjectNameSchema,
+      v.description(
+        "Display name set by project.rename. Absent: show the folder name. From protocol minor 13.",
+      ),
+    ),
+  ),
   id: ProjectIdSchema,
   environmentId: EnvironmentIdSchema,
   version: ObjectVersionSchema,

@@ -1,9 +1,10 @@
 import { Check, CircleSlash, KeyRound, MessageCircleQuestionMark, X } from "lucide-react";
-import { memo } from "react";
+import { memo, useEffect } from "react";
 import type { ThreadRequest } from "@kraka/interface-core";
 import { useText } from "../../../shared/i18n/text";
 import { useOpen } from "./open";
 import { Row } from "./Row";
+import { useTimelineScope } from "./timeline-context";
 
 export const RequestLine = memo(function RequestLine({
   request,
@@ -11,9 +12,16 @@ export const RequestLine = memo(function RequestLine({
   readonly request: ThreadRequest;
 }) {
   const text = useText();
+  const { session } = useTimelineScope();
   const [open, toggle] = useOpen(`request:${request.id}`);
   const body = request.body;
   const reply = request.reply;
+  const unknown = request.state === "answered" && reply === null && body.kind !== "secret";
+  useEffect(() => {
+    if (open && unknown) {
+      session.readReply(request.id).catch(() => undefined);
+    }
+  }, [open, unknown, session, request.id]);
   if (request.state === "expired") {
     return (
       <Row
@@ -33,6 +41,20 @@ export const RequestLine = memo(function RequestLine({
   switch (body.kind) {
     case "approval": {
       const denied = reply?.kind === "approval" && reply.decision === "deny";
+      if (unknown) {
+        return (
+          <Row
+            icon={Check}
+            label={text.timeline.requests.answered}
+            subject={body.command ?? body.title ?? body.paths[0] ?? null}
+            code={body.command !== null}
+            open={open}
+            onToggle={toggle}
+          >
+            <p className="m-0 text-ui-label text-muted-foreground">{text.timeline.loading}</p>
+          </Row>
+        );
+      }
       return (
         <Row
           icon={denied ? X : Check}

@@ -492,3 +492,30 @@ test("git status is pushed from minor 11 and unwatched when the last watcher lea
   await until(() => reads().length === 3, "unwatch");
   expect(reads()[2]).toEqual({ target: worktree, granularity: "detailed", watch: false });
 }, 15000);
+
+test("opening and closing fifty threads leaves no feed, listener or watch behind", async () => {
+  const { link, environment } = await paired({ minor: 11, gitPollMs: 20 });
+  answerGit(environment, () => 1);
+  const list = link.openList(projectId);
+  await until(() => current(list.scope), "current list");
+  const base = link.held();
+  for (let round = 0; round < 50; round++) {
+    const feed = link.openThread(round % 2 === 0 ? first : second);
+    const stopNotices = link.notices(() => undefined);
+    const stopFrames = link.live(() => undefined);
+    const stopGit = link.watchGit(
+      { target: worktree, granularity: "detailed" } as never,
+      () => undefined,
+      () => undefined,
+    );
+    if (round === 0) await until(() => current(feed.scope), "current thread");
+    stopGit();
+    stopFrames();
+    stopNotices();
+    feed.close();
+  }
+  expect(link.held()).toEqual(base);
+  expect(base).toEqual({ feeds: 1, notices: 0, frames: 0, watches: 0 });
+  list.close();
+  expect(link.held().feeds).toBe(0);
+}, 15000);

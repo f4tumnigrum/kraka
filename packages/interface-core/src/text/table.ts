@@ -1,4 +1,16 @@
 export type MessageKey =
+  | "act.addp.add"
+  | "act.addp.back"
+  | "act.addp.choose_folder"
+  | "act.addp.clone_here"
+  | "act.addp.close"
+  | "act.addp.create"
+  | "act.addp.create_add"
+  | "act.addp.create_clone"
+  | "act.addp.next"
+  | "act.addp.open"
+  | "act.addp.up"
+  | "act.addp.use_folder"
   | "act.agent.merge"
   | "act.agent.open"
   | "act.agent.stop"
@@ -40,6 +52,7 @@ export type MessageKey =
   | "act.cmd.list.search"
   | "act.cmd.navigation.back"
   | "act.cmd.navigation.forward"
+  | "act.cmd.project.add"
   | "act.cmd.settings.open"
   | "act.cmd.sidebar.toggle"
   | "act.cmd.tab.close"
@@ -64,6 +77,7 @@ export type MessageKey =
   | "act.composer.release"
   | "act.composer.send"
   | "act.conn.frames_on"
+  | "act.creation.dismiss"
   | "act.ctx.compact"
   | "act.desk.restart"
   | "act.dev.acknowledge"
@@ -119,7 +133,6 @@ export type MessageKey =
   | "act.list.older"
   | "act.list.pin"
   | "act.list.project.add"
-  | "act.list.project.add_confirm"
   | "act.list.remove"
   | "act.list.remove_confirm"
   | "act.list.rename"
@@ -214,9 +227,14 @@ export type MessageKey =
   | "act.port.static_preview"
   | "act.project.cleanup"
   | "act.project.convert"
+  | "act.project.copy_path"
+  | "act.project.more"
   | "act.project.open"
   | "act.project.remove"
+  | "act.project.remove_confirm"
+  | "act.project.remove_more"
   | "act.project.rename"
+  | "act.project.rename_more"
   | "act.q.skip"
   | "act.queue.collapse"
   | "act.queue.expand"
@@ -268,6 +286,7 @@ export type MessageKey =
   | "act.set.back"
   | "act.set.restore"
   | "act.set.restore_row"
+  | "act.start.add_project"
   | "act.start.base"
   | "act.start.binding"
   | "act.start.pick_project"
@@ -1182,6 +1201,10 @@ export type MessageKey =
   | "err.project.in_use"
   | "err.project.not_active"
   | "err.project.not_scratch"
+  | "err.project.round_running"
+  | "err.project.scratch_fixed"
+  | "err.project.thread_count_changed"
+  | "err.project.version_conflict"
   | "err.proto.cmd_conflict"
   | "err.proto.cmd_outcome_unknown"
   | "err.proto.connection_lost"
@@ -1625,6 +1648,52 @@ export type MessageKey =
   | "say.about.platform"
   | "say.about.version"
   | "say.about.web"
+  | "say.addp.branch"
+  | "say.addp.creates"
+  | "say.addp.creates_at"
+  | "say.addp.crumbs"
+  | "say.addp.destination"
+  | "say.addp.empty_folder"
+  | "say.addp.git_init"
+  | "say.addp.group.recent"
+  | "say.addp.group.sources"
+  | "say.addp.is_git"
+  | "say.addp.is_project"
+  | "say.addp.key.back"
+  | "say.addp.key.complete"
+  | "say.addp.key.enter"
+  | "say.addp.key.move"
+  | "say.addp.key.select"
+  | "say.addp.keys"
+  | "say.addp.location"
+  | "say.addp.looking"
+  | "say.addp.name_label"
+  | "say.addp.no_folder_match"
+  | "say.addp.no_match"
+  | "say.addp.path_label"
+  | "say.addp.place.home"
+  | "say.addp.place.project"
+  | "say.addp.place.projects"
+  | "say.addp.place.recent"
+  | "say.addp.place.root"
+  | "say.addp.reading"
+  | "say.addp.repo_label"
+  | "say.addp.repo_placeholder"
+  | "say.addp.signed_in"
+  | "say.addp.source.github"
+  | "say.addp.source.github_hint"
+  | "say.addp.source.local"
+  | "say.addp.source.local_hint"
+  | "say.addp.source.new"
+  | "say.addp.source.new_hint"
+  | "say.addp.source.url"
+  | "say.addp.source.url_hint"
+  | "say.addp.sources_placeholder"
+  | "say.addp.title"
+  | "say.addp.visibility.internal"
+  | "say.addp.visibility.private"
+  | "say.addp.visibility.public"
+  | "say.addp.yours"
   | "say.agent.breadcrumb"
   | "say.agent.card_ask_again"
   | "say.agent.card_at"
@@ -1785,6 +1854,19 @@ export type MessageKey =
   | "say.conv.tool_mode"
   | "say.conv.tool_mode_next"
   | "say.conv.unbound"
+  | "say.creation.cancelled"
+  | "say.creation.cancelled_short"
+  | "say.creation.failed"
+  | "say.creation.failed_short"
+  | "say.creation.label"
+  | "say.creation.percent"
+  | "say.creation.stage.cloning"
+  | "say.creation.stage.initializing"
+  | "say.creation.stage.queued"
+  | "say.creation.stage.registering"
+  | "say.creation.stage.validating"
+  | "say.creation.stage.verifying"
+  | "say.creation.stage.writing"
   | "say.cred.data_policy.anthropic"
   | "say.cred.data_policy.google"
   | "say.cred.data_policy.openai"
@@ -2057,12 +2139,6 @@ export type MessageKey =
   | "say.lang.name"
   | "say.lang.system"
   | "say.lang.system_drawn"
-  | "say.list.add.description"
-  | "say.list.add.label"
-  | "say.list.add.label_hint"
-  | "say.list.add.root"
-  | "say.list.add.root_hint"
-  | "say.list.add.title"
   | "say.list.card.approvals"
   | "say.list.card.created"
   | "say.list.card.directory"
@@ -2500,7 +2576,11 @@ export type MessageKey =
   | "say.project.cleanup_note"
   | "say.project.confirmed_digests"
   | "say.project.none"
+  | "say.project.remove_body"
   | "say.project.remove_confirm"
+  | "say.project.remove_counting"
+  | "say.project.remove_title"
+  | "say.project.rename_hint"
   | "say.project.scratch_delete"
   | "say.project.scratch_note"
   | "say.push.notes"
@@ -2774,6 +2854,7 @@ export type MessageKey =
   | "say.start.need_project"
   | "say.start.new_worktree_hint"
   | "say.start.pick_executor"
+  | "say.start.setting_up"
   | "say.start.work_on"
   | "say.switch.carried"
   | "say.switch.coverage_unknown"
@@ -3178,6 +3259,25 @@ export type MessageKey =
   | "say.ws.has_changes"
   | "say.ws.last_conv_delete"
   | "say.ws.no_conversation"
+  | "why.addp.drop_browser"
+  | "why.addp.invalid"
+  | "why.addp.limited"
+  | "why.addp.missing"
+  | "why.addp.missing_location"
+  | "why.addp.name.characters"
+  | "why.addp.name.edges"
+  | "why.addp.name.empty"
+  | "why.addp.name.long"
+  | "why.addp.name.reserved"
+  | "why.addp.no_parent"
+  | "why.addp.notDirectory"
+  | "why.addp.outdated"
+  | "why.addp.outside"
+  | "why.addp.private"
+  | "why.addp.repo_unparsed"
+  | "why.addp.taken"
+  | "why.addp.unpaired"
+  | "why.addp.unreadable"
   | "why.avail.baseline_not_ready"
   | "why.avail.boundary_passed"
   | "why.avail.coverage_gap"
@@ -3202,6 +3302,24 @@ export type MessageKey =
   | "why.cleanup.changes"
   | "why.cleanup.in_use"
   | "why.cleanup.unknown"
+  | "why.creation.addingDisabled"
+  | "why.creation.authenticationFailed"
+  | "why.creation.authenticationRequired"
+  | "why.creation.destinationOccupied"
+  | "why.creation.existingFile"
+  | "why.creation.gitFailed"
+  | "why.creation.hostUnreachable"
+  | "why.creation.interrupted"
+  | "why.creation.invalidName"
+  | "why.creation.operationLimit"
+  | "why.creation.other"
+  | "why.creation.outsideBoundary"
+  | "why.creation.parentUnavailable"
+  | "why.creation.repositoryNotFound"
+  | "why.creation.sourceUnavailable"
+  | "why.creation.unsupportedSource"
+  | "why.creation.wait"
+  | "why.creation.writeFailed"
   | "why.exec.disabled"
   | "why.exec.no_credential"
   | "why.exec.not_installed"
@@ -3236,6 +3354,7 @@ export interface MessageArgs {
   readonly "act.menu.look_up": "words";
   readonly "act.menu.quit.mac": "name";
   readonly "act.model.declare_no_tools": "model";
+  readonly "act.project.more": "name";
   readonly "act.repo.create_branch": "name";
   readonly "act.repo.pull_behind": "n";
   readonly "act.repo.select_file": "name";
@@ -3391,6 +3510,10 @@ export interface MessageArgs {
   readonly "notice.workspace.worktree_kept/child_discarded": "branch" | "name" | "root";
   readonly "notice.workspace.worktree_kept/conv_gone": "branch" | "root";
   readonly "notice.workspace.worktree_kept/relocated": "branch" | "root";
+  readonly "say.addp.branch": "name";
+  readonly "say.addp.creates": "base" | "folders";
+  readonly "say.addp.creates_at": "path";
+  readonly "say.addp.signed_in": "login";
   readonly "say.agent.breadcrumb": "executor" | "name" | "parent_title";
   readonly "say.agent.card_ask_again": "name";
   readonly "say.agent.card_at": "executor";
@@ -3429,6 +3552,9 @@ export interface MessageArgs {
   readonly "say.conv.timers_pending": "n" | "next";
   readonly "say.conv.tool_mode": "mode_text";
   readonly "say.conv.tool_mode_next": "mode_text";
+  readonly "say.creation.cancelled": "name";
+  readonly "say.creation.failed": "name";
+  readonly "say.creation.percent": "n";
   readonly "say.cred.host_only": "host";
   readonly "say.ctx.agent_compacted": "n";
   readonly "say.ctx.observed": "used_tokens" | "window_text";
@@ -3540,6 +3666,8 @@ export interface MessageArgs {
   readonly "say.progress.quiet": "minutes";
   readonly "say.progress.retry_wait": "class_text" | "seconds";
   readonly "say.project.confirmed_digests": "n";
+  readonly "say.project.remove_body": "n";
+  readonly "say.project.remove_title": "name";
   readonly "say.project.scratch_note": "root";
   readonly "say.q.unanswered_items": "items";
   readonly "say.queue.count": "n";
@@ -3588,6 +3716,7 @@ export interface MessageArgs {
   readonly "say.start.base": "name";
   readonly "say.start.build_in": "project";
   readonly "say.start.in_use": "n";
+  readonly "say.start.setting_up": "project";
   readonly "say.switch.carried": "n";
   readonly "say.switch.partial": "n";
   readonly "say.switch.window": "used" | "window";
@@ -3690,6 +3819,18 @@ export interface MessageArgs {
 
 export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, string>>>> = {
   en: {
+    "act.addp.add": "Add",
+    "act.addp.back": "Back",
+    "act.addp.choose_folder": "Choose folder…",
+    "act.addp.clone_here": "Clone here",
+    "act.addp.close": "Close",
+    "act.addp.create": "Create",
+    "act.addp.create_add": "Create and add",
+    "act.addp.create_clone": "Create and clone",
+    "act.addp.next": "Next",
+    "act.addp.open": "Open project",
+    "act.addp.up": "Up one folder",
+    "act.addp.use_folder": "Use this folder",
     "act.agent.merge": "Merge back",
     "act.agent.open": "Open sub-conversation",
     "act.agent.stop": "Stop it",
@@ -3731,6 +3872,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.cmd.list.search": "Find Conversation",
     "act.cmd.navigation.back": "Back",
     "act.cmd.navigation.forward": "Forward",
+    "act.cmd.project.add": "Add Project…",
     "act.cmd.settings.open": "Settings…",
     "act.cmd.sidebar.toggle": "Toggle Sidebar",
     "act.cmd.tab.close": "Close Tab",
@@ -3755,6 +3897,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.composer.release": "Release",
     "act.composer.send": "Send",
     "act.conn.frames_on": "Show live output",
+    "act.creation.dismiss": "Dismiss",
     "act.ctx.compact": "Compact context",
     "act.desk.restart": "Restart Kraka desktop",
     "act.dev.acknowledge": "Got it",
@@ -3810,7 +3953,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.list.older": "Older conversations",
     "act.list.pin": "Pin",
     "act.list.project.add": "Add project…",
-    "act.list.project.add_confirm": "Add",
     "act.list.remove": "Delete…",
     "act.list.remove_confirm": "Delete",
     "act.list.rename": "Rename",
@@ -3905,9 +4047,14 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.port.static_preview": "Static preview",
     "act.project.cleanup": "Clean up unchanged worktrees",
     "act.project.convert": "Turn into a project",
+    "act.project.copy_path": "Copy path",
+    "act.project.more": "More for {name}",
     "act.project.open": "Project page",
     "act.project.remove": "Remove project",
+    "act.project.remove_confirm": "Remove",
+    "act.project.remove_more": "Remove project…",
     "act.project.rename": "Rename",
+    "act.project.rename_more": "Rename…",
     "act.q.skip": "Skip",
     "act.queue.collapse": "Hide queued messages",
     "act.queue.expand": "Show queued messages",
@@ -3959,6 +4106,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.set.back": "Back",
     "act.set.restore": "Restore default",
     "act.set.restore_row": "Restore “{name}” to its default",
+    "act.start.add_project": "Add a project",
     "act.start.base": "Choose the base branch",
     "act.start.binding": "Choose an executor",
     "act.start.pick_project": "Pick a project",
@@ -5020,6 +5168,11 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "err.project.in_use": "The project still has conversations, so it cannot be removed.",
     "err.project.not_active": "This project does not exist or was removed.",
     "err.project.not_scratch": "Only a temporary project can be turned into a project.",
+    "err.project.round_running": "A conversation in this project is still working. Stop it first.",
+    "err.project.scratch_fixed": "The temporary project cannot be renamed or removed.",
+    "err.project.thread_count_changed":
+      "The number of conversations changed. Check the count and try again.",
+    "err.project.version_conflict": "The project changed elsewhere. Try again.",
     "err.proto.cmd_conflict":
       "This command's ID was already used by another (a client bug). Please try again.",
     "err.proto.cmd_outcome_unknown":
@@ -5711,6 +5864,52 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.about.platform": "Platform",
     "say.about.version": "Version",
     "say.about.web": "Web",
+    "say.addp.branch": "default branch {name}",
+    "say.addp.creates": "Creates {folders} in {base}",
+    "say.addp.creates_at": "Creates {path}",
+    "say.addp.crumbs": "Where you are",
+    "say.addp.destination": "Destination",
+    "say.addp.empty_folder": "No folders here",
+    "say.addp.git_init": "Initialise a Git repository",
+    "say.addp.group.recent": "Recent",
+    "say.addp.group.sources": "Sources",
+    "say.addp.is_git": "Git repository",
+    "say.addp.is_project": "already a project",
+    "say.addp.key.back": "back",
+    "say.addp.key.complete": "complete",
+    "say.addp.key.enter": "open folder",
+    "say.addp.key.move": "move",
+    "say.addp.key.select": "choose",
+    "say.addp.keys": "Keys",
+    "say.addp.location": "Location",
+    "say.addp.looking": "Looking up…",
+    "say.addp.name_label": "Project name",
+    "say.addp.no_folder_match": "No matching folders",
+    "say.addp.no_match": "Nothing matches",
+    "say.addp.path_label": "Folder path",
+    "say.addp.place.home": "home",
+    "say.addp.place.project": "project",
+    "say.addp.place.projects": "projects",
+    "say.addp.place.recent": "recent",
+    "say.addp.place.root": "drive",
+    "say.addp.reading": "Reading folders…",
+    "say.addp.repo_label": "Repository",
+    "say.addp.repo_placeholder": "URL or owner/repo",
+    "say.addp.signed_in": "as {login}",
+    "say.addp.source.github": "GitHub repository",
+    "say.addp.source.github_hint": "Clone by owner/repo or from your repositories",
+    "say.addp.source.local": "Local folder",
+    "say.addp.source.local_hint": "Browse a folder on the host",
+    "say.addp.source.new": "New project",
+    "say.addp.source.new_hint": "Start a new repository from a name",
+    "say.addp.source.url": "Git URL",
+    "say.addp.source.url_hint": "Clone from a remote URL",
+    "say.addp.sources_placeholder": "Type a path, a Git URL or owner/repo",
+    "say.addp.title": "Add project",
+    "say.addp.visibility.internal": "internal",
+    "say.addp.visibility.private": "private",
+    "say.addp.visibility.public": "public",
+    "say.addp.yours": "Your repositories",
     "say.agent.breadcrumb": 'Sub-agent {name} · delegated by "{parent_title}" · {executor}',
     "say.agent.card_ask_again": "Follow-up to {name}",
     "say.agent.card_at": "You asked {executor} to do this",
@@ -5893,6 +6092,19 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.conv.tool_mode_next": "From the next turn: {mode_text}",
     "say.conv.unbound":
       "The previous executor is unavailable, so this conversation has none. Choose an executor.",
+    "say.creation.cancelled": "{name} was not set up",
+    "say.creation.cancelled_short": "cancelled",
+    "say.creation.failed": "Could not set up {name}",
+    "say.creation.failed_short": "failed",
+    "say.creation.label": "Project setup",
+    "say.creation.percent": "{n}%",
+    "say.creation.stage.cloning": "Cloning",
+    "say.creation.stage.initializing": "Setting up Git",
+    "say.creation.stage.queued": "Waiting to start",
+    "say.creation.stage.registering": "Adding the project",
+    "say.creation.stage.validating": "Checking",
+    "say.creation.stage.verifying": "Verifying",
+    "say.creation.stage.writing": "Writing files",
     "say.cred.data_policy.anthropic":
       "Anthropic API: data is handled under Anthropic's commercial terms.",
     "say.cred.data_policy.google": "Google Gemini API: data is handled under Google's API terms.",
@@ -6279,13 +6491,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.lang.name": "English",
     "say.lang.system": "System ({name})",
     "say.lang.system_drawn": "Menu items and dialogs drawn by the system keep the system language.",
-    "say.list.add.description":
-      "Enter a directory on the computer that runs Kraka. Directories of the same git repository join one project.",
-    "say.list.add.label": "Name",
-    "say.list.add.label_hint": "Optional",
-    "say.list.add.root": "Directory",
-    "say.list.add.root_hint": "Absolute path",
-    "say.list.add.title": "Add project",
     "say.list.card.approvals":
       "{n, plural, one {# approval is} other {# approvals are}} waiting for you",
     "say.list.card.created": "Created",
@@ -6819,8 +7024,13 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
       "Only worktrees proven to have no changes and not in use right now are cleaned up. Their directories and the branches Kraka named are deleted. They stay registered and are recreated in place when needed. Those with no conversations in them are unregistered too.",
     "say.project.confirmed_digests": "{n} configurations confirmed",
     "say.project.none": "No project",
+    "say.project.remove_body":
+      "{n, plural, one {# conversation in this project will be deleted.} other {# conversations in this project will be deleted.}} Files on disk are not touched.",
     "say.project.remove_confirm":
       "Remove this project? Its workspaces are removed with it, and directories Kraka does not manage stay on disk. Worktrees Kraka created are deleted when proven to have no changes; the rest stay on disk. The project's policy, settings, grants and confirmed configurations stop applying.",
+    "say.project.remove_counting": "Counting the conversations that would be deleted…",
+    "say.project.remove_title": "Remove {name}?",
+    "say.project.rename_hint": "Leave empty to use the folder name",
     "say.project.scratch_delete":
       "This is the last conversation in its temporary directory. After it is deleted, the directory is deleted if empty and stays on disk otherwise.",
     "say.project.scratch_note":
@@ -7168,6 +7378,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.start.new_worktree_hint":
       "A new branch from the main checkout, apart from other conversations",
     "say.start.pick_executor": "Choose an executor",
+    "say.start.setting_up": "Setting up {project}",
     "say.start.work_on": "What should we work on?",
     "say.switch.carried":
       "{n, plural, one {# message carries} other {# messages carry}} over as a summary",
@@ -7627,6 +7838,26 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.ws.last_conv_delete":
       "This is the last conversation in this worktree. After it is deleted, the worktree is cleaned up if it has no changes and kept if it has.",
     "say.ws.no_conversation": "No conversations in it",
+    "why.addp.drop_browser":
+      "A browser cannot tell where a dropped folder is. Type its path instead.",
+    "why.addp.invalid": "This name cannot be used for a folder",
+    "why.addp.limited": "The host has limited this device to its project",
+    "why.addp.missing": "This folder does not exist and cannot be created here",
+    "why.addp.missing_location": "This folder does not exist",
+    "why.addp.name.characters": 'A name cannot contain / \\ : * ? " < > |',
+    "why.addp.name.edges": "A name cannot start or end with a space, or end with a dot",
+    "why.addp.name.empty": "Type a name",
+    "why.addp.name.long": "This name is too long",
+    "why.addp.name.reserved": "This name is reserved",
+    "why.addp.no_parent": "Choose where to create it",
+    "why.addp.notDirectory": "This is a file, not a folder",
+    "why.addp.outdated": "The host is too old to add projects from here",
+    "why.addp.outside": "This device may not use this location",
+    "why.addp.private": "This folder holds the host's private data",
+    "why.addp.repo_unparsed": "Type a URL, git@host:owner/repo or owner/repo",
+    "why.addp.taken": "This folder is already a project",
+    "why.addp.unpaired": "Pair this device first",
+    "why.addp.unreadable": "This folder cannot be read",
     "why.avail.baseline_not_ready":
       "this workspace is still taking its first backup, so this turn cannot be rolled back",
     "why.avail.boundary_passed":
@@ -7653,6 +7884,25 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "why.cleanup.changes": "has changes",
     "why.cleanup.in_use": "still in use",
     "why.cleanup.unknown": "cannot tell whether it has changes",
+    "why.creation.addingDisabled": "This device may not add projects",
+    "why.creation.authenticationFailed": "The host's Git credentials were refused",
+    "why.creation.authenticationRequired":
+      "Sign in to Git on the host, or the repository does not exist",
+    "why.creation.destinationOccupied": "The destination folder is not empty",
+    "why.creation.existingFile": "Something with that name already exists",
+    "why.creation.gitFailed": "Git reported an error",
+    "why.creation.hostUnreachable": "The Git server cannot be reached",
+    "why.creation.interrupted": "Setup was interrupted",
+    "why.creation.invalidName": "The name cannot be used",
+    "why.creation.operationLimit": "Too many projects are being set up at once",
+    "why.creation.other": "Setup failed",
+    "why.creation.outsideBoundary": "This device may not use that location",
+    "why.creation.parentUnavailable": "The parent folder is unavailable",
+    "why.creation.repositoryNotFound": "Repository not found",
+    "why.creation.sourceUnavailable": "The source repository is unavailable",
+    "why.creation.unsupportedSource": "This source is not supported",
+    "why.creation.wait": "Wait until the project is ready",
+    "why.creation.writeFailed": "Files could not be written",
     "why.exec.disabled": "disabled in settings",
     "why.exec.no_credential": "no usable model credential",
     "why.exec.not_installed": "not installed",
@@ -7674,6 +7924,18 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "why.quota.unknown": "unavailable",
   },
   zh: {
+    "act.addp.add": "添加",
+    "act.addp.back": "返回",
+    "act.addp.choose_folder": "选择文件夹…",
+    "act.addp.clone_here": "克隆到这里",
+    "act.addp.close": "关闭",
+    "act.addp.create": "创建",
+    "act.addp.create_add": "创建并添加",
+    "act.addp.create_clone": "创建并克隆",
+    "act.addp.next": "下一步",
+    "act.addp.open": "打开项目",
+    "act.addp.up": "上一级文件夹",
+    "act.addp.use_folder": "使用此文件夹",
     "act.agent.merge": "并入",
     "act.agent.open": "打开子对话",
     "act.agent.stop": "叫停它",
@@ -7715,6 +7977,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.cmd.list.search": "查找对话",
     "act.cmd.navigation.back": "后退",
     "act.cmd.navigation.forward": "前进",
+    "act.cmd.project.add": "添加项目…",
     "act.cmd.settings.open": "设置…",
     "act.cmd.sidebar.toggle": "显示或隐藏边栏",
     "act.cmd.tab.close": "关闭标签页",
@@ -7739,6 +8002,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.composer.release": "放行",
     "act.composer.send": "发送",
     "act.conn.frames_on": "显示实时内容",
+    "act.creation.dismiss": "移除",
     "act.ctx.compact": "压缩上下文",
     "act.desk.restart": "重新启动 Kraka 桌面",
     "act.dev.acknowledge": "知道了",
@@ -7794,7 +8058,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.list.older": "更早的对话",
     "act.list.pin": "置顶",
     "act.list.project.add": "添加项目…",
-    "act.list.project.add_confirm": "添加",
     "act.list.remove": "删除…",
     "act.list.remove_confirm": "删除",
     "act.list.rename": "重命名",
@@ -7889,9 +8152,14 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.port.static_preview": "静态预览",
     "act.project.cleanup": "清理没改动的 worktree",
     "act.project.convert": "转成项目",
+    "act.project.copy_path": "复制路径",
+    "act.project.more": "{name} 的更多操作",
     "act.project.open": "项目页",
     "act.project.remove": "移除项目",
+    "act.project.remove_confirm": "移除",
+    "act.project.remove_more": "移除项目…",
     "act.project.rename": "改名",
+    "act.project.rename_more": "重命名…",
     "act.q.skip": "跳过",
     "act.queue.collapse": "收起排队的消息",
     "act.queue.expand": "展开排队的消息",
@@ -7943,6 +8211,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.set.back": "返回",
     "act.set.restore": "恢复默认",
     "act.set.restore_row": "将“{name}”恢复默认",
+    "act.start.add_project": "添加项目",
     "act.start.base": "选择基础分支",
     "act.start.binding": "选择执行者",
     "act.start.pick_project": "选个项目",
@@ -8898,6 +9167,10 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "err.project.in_use": "项目里还有对话，不能移除。",
     "err.project.not_active": "这个项目不存在或已移除。",
     "err.project.not_scratch": "只有临时项目能转成项目。",
+    "err.project.round_running": "这个项目里还有对话在运行，请先停下。",
+    "err.project.scratch_fixed": "临时项目不能重命名或移除。",
+    "err.project.thread_count_changed": "对话数量有变化，请核对后重试。",
+    "err.project.version_conflict": "项目在别处被更改了，请重试。",
     "err.proto.cmd_conflict": "这条命令的标识被另一条用过（客户端的缺陷），请重新操作。",
     "err.proto.cmd_outcome_unknown":
       "这次操作途中 Kraka 后台重启了，做到哪一步不明。Kraka 没有重做，请先看看现状再决定。",
@@ -9445,6 +9718,52 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.about.platform": "平台",
     "say.about.version": "版本",
     "say.about.web": "Web 版",
+    "say.addp.branch": "默认分支 {name}",
+    "say.addp.creates": "将在 {base} 中创建 {folders}",
+    "say.addp.creates_at": "将创建 {path}",
+    "say.addp.crumbs": "当前位置",
+    "say.addp.destination": "目标位置",
+    "say.addp.empty_folder": "这里没有文件夹",
+    "say.addp.git_init": "初始化 Git 仓库",
+    "say.addp.group.recent": "最近",
+    "say.addp.group.sources": "来源",
+    "say.addp.is_git": "Git 仓库",
+    "say.addp.is_project": "已是项目",
+    "say.addp.key.back": "返回",
+    "say.addp.key.complete": "补全",
+    "say.addp.key.enter": "进入",
+    "say.addp.key.move": "移动",
+    "say.addp.key.select": "选择",
+    "say.addp.keys": "按键",
+    "say.addp.location": "位置",
+    "say.addp.looking": "正在查找…",
+    "say.addp.name_label": "项目名称",
+    "say.addp.no_folder_match": "没有匹配的文件夹",
+    "say.addp.no_match": "没有匹配项",
+    "say.addp.path_label": "文件夹路径",
+    "say.addp.place.home": "主文件夹",
+    "say.addp.place.project": "项目",
+    "say.addp.place.projects": "项目所在",
+    "say.addp.place.recent": "最近使用",
+    "say.addp.place.root": "磁盘",
+    "say.addp.reading": "正在读取文件夹…",
+    "say.addp.repo_label": "仓库",
+    "say.addp.repo_placeholder": "地址或 owner/repo",
+    "say.addp.signed_in": "账号 {login}",
+    "say.addp.source.github": "GitHub 仓库",
+    "say.addp.source.github_hint": "按 owner/repo 或从你的仓库克隆",
+    "say.addp.source.local": "本地文件夹",
+    "say.addp.source.local_hint": "浏览主机上的文件夹",
+    "say.addp.source.new": "新项目",
+    "say.addp.source.new_hint": "用一个名字新建仓库",
+    "say.addp.source.url": "Git 地址",
+    "say.addp.source.url_hint": "从远程地址克隆",
+    "say.addp.sources_placeholder": "输入路径、Git 地址或 owner/repo",
+    "say.addp.title": "添加项目",
+    "say.addp.visibility.internal": "内部",
+    "say.addp.visibility.private": "私有",
+    "say.addp.visibility.public": "公开",
+    "say.addp.yours": "你的仓库",
     "say.agent.breadcrumb": "子代理 {name} · 由「{parent_title}」委派 · {executor}",
     "say.agent.card_ask_again": "再对 {name} 说",
     "say.agent.card_at": "你让 {executor} 去做",
@@ -9609,6 +9928,19 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.conv.tool_mode": "工具模式：{mode_text}",
     "say.conv.tool_mode_next": "从下一轮起改用：{mode_text}",
     "say.conv.unbound": "原来的执行者不可用，这个对话现在没有执行者。请换一个执行者。",
+    "say.creation.cancelled": "{name} 未完成准备",
+    "say.creation.cancelled_short": "已取消",
+    "say.creation.failed": "无法准备 {name}",
+    "say.creation.failed_short": "失败",
+    "say.creation.label": "项目准备",
+    "say.creation.percent": "{n}%",
+    "say.creation.stage.cloning": "正在克隆",
+    "say.creation.stage.initializing": "正在初始化 Git",
+    "say.creation.stage.queued": "等待开始",
+    "say.creation.stage.registering": "正在添加项目",
+    "say.creation.stage.validating": "正在检查",
+    "say.creation.stage.verifying": "正在校验",
+    "say.creation.stage.writing": "正在写入文件",
     "say.cred.data_policy.anthropic": "Anthropic 的 API：数据按 Anthropic 的商业条款处理。",
     "say.cred.data_policy.google": "Google Gemini 的 API：数据按 Google 的 API 条款处理。",
     "say.cred.data_policy.openai":
@@ -9929,13 +10261,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.lang.name": "简体中文",
     "say.lang.system": "跟随系统（{name}）",
     "say.lang.system_drawn": "由系统绘制的菜单项与对话框仍使用系统语言。",
-    "say.list.add.description":
-      "填运行 Kraka 的那台电脑上的一个目录。同一个 git 仓库的目录归进同一个项目。",
-    "say.list.add.label": "名字",
-    "say.list.add.label_hint": "可以不填",
-    "say.list.add.root": "目录",
-    "say.list.add.root_hint": "绝对路径",
-    "say.list.add.title": "添加项目",
     "say.list.card.approvals": "{n} 条审批在等你",
     "say.list.card.created": "创建",
     "say.list.card.directory": "目录",
@@ -10412,8 +10737,12 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
       "只清证明了没有改动、此刻没在用的 worktree。目录与 Kraka 起的分支会删掉，登记留着，用到时在原处重建。里面没有对话的同时注销。",
     "say.project.confirmed_digests": "确认过 {n} 份配置",
     "say.project.none": "未挂项目",
+    "say.project.remove_body": "这个项目里的 {n} 条对话将被删除。磁盘上的文件不受影响。",
     "say.project.remove_confirm":
       "移除这个项目？它的工作区一起移除，不受管的目录留在磁盘上。Kraka 建的 worktree 证明了没有改动的删掉，其余留在磁盘上。项目的策略、设置、授权与确认过的配置不再起作用。",
+    "say.project.remove_counting": "正在统计将被删除的对话…",
+    "say.project.remove_title": "移除 {name}？",
+    "say.project.rename_hint": "留空则使用文件夹名称",
     "say.project.scratch_delete":
       "这是临时目录里最后一条对话。删除之后目录空着就删掉，不空就留在磁盘上。",
     "say.project.scratch_note":
@@ -10722,6 +11051,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.start.need_project": "先选择项目",
     "say.start.new_worktree_hint": "从主检出新开一个分支，和别的对话互不干扰",
     "say.start.pick_executor": "选择执行者",
+    "say.start.setting_up": "正在准备 {project}",
     "say.start.work_on": "想做点什么？",
     "say.switch.carried": "{n} 条消息会以摘要带过去",
     "say.switch.coverage_unknown": "部分更早的历史可能带不过去",
@@ -11139,6 +11469,25 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.ws.last_conv_delete":
       "这是这个 worktree 里最后一条对话。删除之后它没有改动就清掉，有改动就留下。",
     "say.ws.no_conversation": "里面没有对话",
+    "why.addp.drop_browser": "浏览器无法得知拖入文件夹的位置，请改为输入路径。",
+    "why.addp.invalid": "此名称不能用作文件夹名",
+    "why.addp.limited": "主机已将此设备限制在其项目内",
+    "why.addp.missing": "此文件夹不存在，也无法在这里创建",
+    "why.addp.missing_location": "此文件夹不存在",
+    "why.addp.name.characters": '名称不能包含 / \\ : * ? " < > |',
+    "why.addp.name.edges": "名称不能以空格开头或结尾，也不能以句点结尾",
+    "why.addp.name.empty": "请输入名称",
+    "why.addp.name.long": "名称太长",
+    "why.addp.name.reserved": "此名称为保留名称",
+    "why.addp.no_parent": "请选择创建位置",
+    "why.addp.notDirectory": "这是文件，不是文件夹",
+    "why.addp.outdated": "主机版本太旧，无法从这里添加项目",
+    "why.addp.outside": "此设备不能使用这个位置",
+    "why.addp.private": "此文件夹存放着主机的私有数据",
+    "why.addp.repo_unparsed": "请输入地址、git@host:owner/repo 或 owner/repo",
+    "why.addp.taken": "此文件夹已是项目",
+    "why.addp.unpaired": "请先配对此设备",
+    "why.addp.unreadable": "无法读取此文件夹",
     "why.avail.baseline_not_ready": "这个工作区还在做第一次备份，这一轮不能回到从前",
     "why.avail.boundary_passed": "下一轮已经开始改文件，这一轮的检查点放弃了",
     "why.avail.coverage_gap": "这一轮里有一步没有来得及备份，不能回到从前",
@@ -11163,6 +11512,24 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "why.cleanup.changes": "有改动",
     "why.cleanup.in_use": "还在用",
     "why.cleanup.unknown": "判断不了有没有改动",
+    "why.creation.addingDisabled": "此设备不能添加项目",
+    "why.creation.authenticationFailed": "主机的 Git 凭据被拒绝",
+    "why.creation.authenticationRequired": "请在主机上登录 Git，或者仓库并不存在",
+    "why.creation.destinationOccupied": "目标文件夹不是空的",
+    "why.creation.existingFile": "已存在同名项",
+    "why.creation.gitFailed": "Git 报告了错误",
+    "why.creation.hostUnreachable": "无法连接 Git 服务器",
+    "why.creation.interrupted": "准备被中断了",
+    "why.creation.invalidName": "名称不可用",
+    "why.creation.operationLimit": "同时准备的项目太多",
+    "why.creation.other": "准备失败",
+    "why.creation.outsideBoundary": "此设备不能使用该位置",
+    "why.creation.parentUnavailable": "父文件夹不可用",
+    "why.creation.repositoryNotFound": "找不到仓库",
+    "why.creation.sourceUnavailable": "源仓库不可用",
+    "why.creation.unsupportedSource": "不支持这个来源",
+    "why.creation.wait": "请等待项目准备好",
+    "why.creation.writeFailed": "无法写入文件",
     "why.exec.disabled": "在设置里停用了",
     "why.exec.no_credential": "没有可用的模型凭据",
     "why.exec.not_installed": "没有安装",

@@ -1,10 +1,12 @@
 import {
   app,
   BrowserWindow,
+  dialog,
   Menu,
   nativeTheme,
   Notification,
   powerSaveBlocker,
+  type OpenDialogOptions,
   type WebContents,
 } from "electron";
 import { mkdirSync, rmSync } from "node:fs";
@@ -30,6 +32,7 @@ import { applicationMenu, menuSetup, textMenu, type MenuActions } from "./menu";
 import { configureSessions, entry, harden, registerScheme } from "./session";
 import { currentLook, sameLook, watchLook, type Look } from "./surface";
 import { Windows } from "./windows";
+import { startWorkBridge } from "./work-bridge";
 import { WindowsFile } from "./windows-file";
 
 export function startInterface(): void {
@@ -262,8 +265,23 @@ export function startInterface(): void {
       setAttentionCount: (count) => {
         app.setBadgeCount(count);
       },
+      chooseFolder: async (sender) => {
+        const window = BrowserWindow.fromWebContents(sender);
+        const options: OpenDialogOptions = {
+          properties: ["openDirectory", "createDirectory"],
+        };
+        const chosen =
+          window === null
+            ? await dialog.showOpenDialog(options)
+            : await dialog.showOpenDialog(window, options);
+        return chosen.canceled ? null : (chosen.filePaths[0] ?? null);
+      },
     });
     showMenu();
+    const work = startWorkBridge({ desk: desk.dir, isWindow: (contents) => windows.has(contents) });
+    app.on("browser-window-focus", () => {
+      work.foreground();
+    });
 
     app.on("second-instance", () => {
       windows.focus();
@@ -280,7 +298,7 @@ export function startInterface(): void {
       }
       leaving = true;
       event.preventDefault();
-      void Promise.all([windows.quit(), core.stop()]).finally(() => {
+      void Promise.all([windows.quit(), core.stop(), work.close()]).finally(() => {
         app.quit();
       });
     });

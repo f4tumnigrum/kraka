@@ -1,3 +1,4 @@
+import { browseHostPath } from "./host-browse";
 import { createHash } from "node:crypto";
 import {
   closeSync,
@@ -25,6 +26,7 @@ import {
   type CommandId,
   type CommandReceipt,
   type PermissionItem,
+  type ProjectId,
   type RequestMethodDefinition,
   type RequestResult,
   type SignedRequest,
@@ -610,11 +612,34 @@ export class WorkspaceFiles {
       : accepted(commandId, result);
   }
 
-  listHost({ actor, commandId, directory, after }: Call<"host.listDirectory">): CommandReceipt {
+  listHost(
+    { actor, commandId, directory, after, directoriesOnly, prefix }: Call<"host.listDirectory">,
+    extended = false,
+  ): CommandReceipt {
     const target = { kind: "environment", environmentId: this.store.writer.environmentId } as const;
     const missing = actor.executor ? "thread.view" : this.allowed(actor, target, ["thread.view"]);
     if (missing)
       return rejected(commandId, { kind: "missingPermission", permission: missing, target });
+    if (extended) {
+      const browsed = browseHostPath({
+        path: directory,
+        after,
+        directoriesOnly: directoriesOnly ?? false,
+        prefix: prefix ?? "",
+        excluded: this.excluded(),
+        projects: new Map(
+          this.store.db
+            .query<{ id: ProjectId; path: string }, [string]>(
+              "SELECT id,path FROM projects WHERE environment=?",
+            )
+            .all(this.store.writer.environmentId)
+            .map(({ id, path }) => [path, id]),
+        ),
+      });
+      return browsed.kind === "refused"
+        ? this.refusal(commandId, "hostList", browsed.reason)
+        : accepted(commandId, { kind: "hostDirectoryListed", directory: browsed });
+    }
     const listed = listHostDirectory(directory, after, this.excluded());
     return "entries" in listed
       ? accepted(commandId, { kind: "directoryListed", directory: listed })

@@ -96,6 +96,7 @@ export function readUsageHistory(
   query: UsageHistoryQuery,
   observedAt: number,
   catalog: PriceTable | null = null,
+  covers: (threadId: ThreadId) => boolean = () => true,
 ) {
   const window = usageBucketStarts(query);
   if (window.kind !== "starts") return window;
@@ -107,7 +108,9 @@ export function readUsageHistory(
       aggregateUsage(
         query.grain,
         window.starts,
-        store.services.accountUsage.observedBetween(first, query.to),
+        store.services.accountUsage
+          .observedBetween(first, query.to)
+          .filter((record) => covers(record.threadId)),
         customRates(store),
         catalog,
         observedAt,

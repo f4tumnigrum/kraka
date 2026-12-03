@@ -15,6 +15,7 @@ import {
   attentionCount,
   bytesOf,
   channel,
+  folderPathOf,
   isImageId,
   isLanguageChoice,
   isPictureSize,
@@ -51,6 +52,7 @@ export interface ShellControl {
   readonly wallpaper: (id: string, size: PictureSize) => Promise<Uint8Array | null>;
   readonly openLink: (url: string) => void;
   readonly setAttentionCount: (count: number) => void;
+  readonly chooseFolder: (sender: WebContents) => Promise<string | null>;
 }
 
 function pictureOf(value: unknown): WallpaperPicture | null {
@@ -142,6 +144,10 @@ export function registerBridge(control: ShellControl): void {
       throw new Error("not a wallpaper id");
     }
     return control.removeWallpaper(id, event.sender);
+  });
+  ipcMain.handle(channel.chooseFolder, async (event): Promise<string | null> => {
+    ownPage(event);
+    return folderPathOf(await control.chooseFolder(event.sender));
   });
   ipcMain.handle(channel.clearWallpapers, (event): Promise<Preferences> => {
     ownPage(event);

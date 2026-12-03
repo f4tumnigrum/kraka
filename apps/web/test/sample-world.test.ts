@@ -467,18 +467,20 @@ test("the catalog names projects and executors the interface can gate on", async
   expect(sample.executor("acp").capabilities).not.toContain("forkAtRound");
   expect(sample.work.connection.get()).toMatchObject({ link: "connected", local: true });
   expect(sample.work.connection.get().permissions).toHaveLength(9);
-  const id = await sample.work.addProject("/srv/example/lantern/");
+  const added = await sample.after(sample.work.projects.add("/srv/example/lantern/", true));
   expect(sample.work.catalog.get().projects.at(-1)).toEqual({
-    id,
+    id: added.projectId,
     name: "lantern",
-    root: "/srv/example/lantern/",
+    root: "/srv/example/lantern",
     repository: false,
     scratch: false,
   });
   const scratch = sample.work.catalog.get().projects.find((project) => project.scratch);
   expect(scratch?.root).toBeNull();
   expect(await sample.work.openScratch()).toBe(scratch?.id ?? "");
-  expect(await refusal(sample.work.addProject("lantern"))).toBe("err.workspace.root_invalid");
+  expect(await refusal(sample.after(sample.work.projects.add("lantern", false)))).toBe(
+    "why.addp.invalid",
+  );
 });
 
 test("files list by directory and search finds a nested file", async () => {

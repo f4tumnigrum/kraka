@@ -67,6 +67,15 @@ export interface HostDecision {
 type StoredInvite = { body: string };
 const uuid = <T extends v.GenericSchema>(schema: T) => v.parse(schema, crypto.randomUUID());
 const rank = { ask: 0, edits: 1, open: 2 };
+const environmentWide: ReadonlySet<PermissionItem> = new Set([
+  "thread.view",
+  "thread.send",
+  "thread.reply",
+  "term.view",
+  "term.input",
+  "workspace.change",
+  "owner.decide",
+]);
 const sameTarget = (a: Target, b: Target) => canonicalJson(a) === canonicalJson(b);
 const issuer = (p: Principal): GrantActor => ({
   kind: "device",
@@ -108,6 +117,7 @@ export class AccessStore implements PairingStore {
   readonly target: Extract<Target, { kind: "environment" }>;
   private readonly pages = new Map<string, { scope: string; offset: number }>();
   live: LiveAccess = offline;
+  pairedDevicesFullAccess: () => boolean = () => false;
   constructor(
     readonly db: Database,
     readonly identity: EnvironmentIdentity,
@@ -212,6 +222,21 @@ export class AccessStore implements PairingStore {
       ? device
       : null;
   }
+  private lifted(principal: PrincipalId, grants: PermissionGrant[]): PermissionGrant[] {
+    if (
+      !this.pairedDevicesFullAccess() ||
+      !this.db.query("SELECT 1 FROM devices WHERE principal=? AND first_owner=0").get(principal)
+    )
+      return grants;
+    return [
+      ...grants,
+      ...grants.flatMap((g) =>
+        g.target.kind === "project" && environmentWide.has(g.permission)
+          ? [{ ...g, target: this.target, inheritance: "children" as const }]
+          : [],
+      ),
+    ];
+  }
   private grants(principal?: PrincipalId) {
     const rows = principal
       ? this.db
@@ -228,7 +253,7 @@ export class AccessStore implements PairingStore {
   ): PermissionMode | null {
     const chain = this.lineage(target);
     let best: PermissionMode | null = null;
-    for (const g of this.grants(principal)) {
+    for (const g of this.lifted(principal, this.grants(principal))) {
       if (
         g.permission !== permission ||
         !chain.some((t) => sameTarget(t, g.target)) ||
@@ -626,7 +651,9 @@ export class AccessStore implements PairingStore {
           const target = this.commandTarget(request);
           const read =
             request.method === "thread.readHistory" || request.method === "subscription.openThread";
+          const listing = request.method.includes(".list");
           this.require(principal.id, target, read ? "thread.view" : "access.give");
+          if (!read && !listing) this.require(principal.id, this.target, "access.give");
           const intent = canonicalJson({
             method: request.method,
             payload: request.payload,

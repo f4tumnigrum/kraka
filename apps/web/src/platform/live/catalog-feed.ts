@@ -6,11 +6,18 @@ import {
   type WorkProject,
   emptyCatalog,
 } from "@kraka/interface-core";
-import type { ExecutorCapabilities, ExecutorRefreshed, Project, ProjectId } from "@kraka/protocol";
+import {
+  type ExecutorCapabilities,
+  type ExecutorRefreshed,
+  ObjectVersionSchema,
+  type Project,
+  type ProjectId,
+} from "@kraka/protocol";
+import * as v from "valibot";
 import { Store } from "../../lib/store";
 import type { Readable } from "../contract";
 import type { EnvironmentLink, LinkState } from "./link";
-import { type Sendable, requestResult, sendableOf } from "./work-request";
+import { type ResultOf, type Sendable, minorOf, requestResult, sendableOf } from "./work-request";
 
 const familyNames: Readonly<Record<AdapterFamily, string>> = {
   codex: "Codex",
@@ -29,6 +36,7 @@ function modelsOf(models: Models): readonly ExecutorModel[] {
     id: model.id,
     name: model.displayName,
     isDefault: model.isDefault,
+    contextWindowTokens: model.contextWindowTokens ?? null,
     options: Object.entries(model.options).map(([key, option]) => ({
       key,
       kind: option.kind,
@@ -38,25 +46,44 @@ function modelsOf(models: Models): readonly ExecutorModel[] {
   }));
 }
 
-export function executorOf(
-  capabilities: ExecutorCapabilities,
-  refreshed: ExecutorRefreshed | null,
-): ExecutorInstance {
-  const permission = refreshed?.snapshot?.permission ??
-    capabilities.permission ?? { ceiling: "ask", selected: "ask" };
-  const matrix = refreshed?.snapshot?.matrix ?? capabilities.matrix;
+type Listing = ResultOf<"executorList">["executors"][number];
+
+function listingOf(capabilities: ExecutorCapabilities): Listing {
+  const permission = capabilities.permission ?? { ceiling: "ask", selected: "ask" };
   return {
-    id: capabilities.instanceId,
+    instanceId: capabilities.instanceId,
     family: capabilities.family,
-    name: refreshed?.displayName ?? familyNames[capabilities.family],
-    enabled: refreshed?.enabled ?? true,
-    signedIn: refreshed?.readiness.authenticated.state ?? "unknown",
+    displayName: familyNames[capabilities.family],
+    enabled: true,
+    configurationVersion: v.parse(ObjectVersionSchema, String(capabilities.version)),
+    permission,
+    snapshot: { ...capabilities, permission },
+    readiness: null,
+  };
+}
+
+function executorOf(listing: Listing, refreshed: ExecutorRefreshed | null): ExecutorInstance {
+  const permission =
+    refreshed?.snapshot?.permission ?? listing.snapshot?.permission ?? listing.permission;
+  const matrix = refreshed?.snapshot?.matrix ?? listing.snapshot?.matrix ?? null;
+  return {
+    id: listing.instanceId,
+    family: listing.family,
+    name: refreshed?.displayName ?? listing.displayName,
+    enabled: refreshed?.enabled ?? listing.enabled,
+    signedIn:
+      refreshed?.readiness.authenticated.state ??
+      listing.readiness?.authenticated.state ??
+      "unknown",
     ceiling: permission.ceiling,
     mode: permission.selected,
     models: refreshed?.models ? modelsOf(refreshed.models.models) : [],
-    capabilities: Object.entries(matrix).flatMap(([id, support]) =>
-      support.kind === "unsupported" ? [] : [id],
-    ),
+    capabilities:
+      matrix === null
+        ? []
+        : Object.entries(matrix).flatMap(([id, support]) =>
+            support.kind === "unsupported" ? [] : [id],
+          ),
   };
 }
 
@@ -73,15 +100,17 @@ export function projectOf(project: Project): WorkProject {
   const root = project.root?.realPath ?? null;
   const source = project.source;
   const name =
-    source?.kind === "created"
-      ? source.name
-      : root !== null
-        ? lastSegment(root)
-        : source?.kind === "clone"
-          ? lastSegment(source.remote).replace(/\.git$/, "")
-          : source?.kind === "scratch"
-            ? "scratch"
-            : project.id;
+    project.name !== undefined
+      ? project.name
+      : source?.kind === "created"
+        ? source.name
+        : root !== null
+          ? lastSegment(root)
+          : source?.kind === "clone"
+            ? lastSegment(source.remote).replace(/\.git$/, "")
+            : source?.kind === "scratch"
+              ? "scratch"
+              : project.id;
   return {
     id: project.id,
     name,
@@ -94,6 +123,8 @@ export function projectOf(project: Project): WorkProject {
 export interface CatalogFeed {
   readonly catalog: Readable<Catalog>;
   readonly added: (project: Project) => WorkProject;
+  readonly project: (projectId: string) => Project | undefined;
+  readonly removed: (projectId: string) => void;
 }
 
 export function ended(state: LinkState): boolean {
@@ -106,8 +137,10 @@ export function catalogFeed(link: EnvironmentLink): CatalogFeed {
   let environment: string | null = null;
   let key: string | null = null;
   let configuration: Sendable["configuration"] | null = null;
-  let configured: readonly ExecutorCapabilities[] = [];
+  let configured: readonly Listing[] = [];
   let projects: readonly Project[] = [];
+  let listing = 0;
+  let projecting = 0;
   const refreshed = new Map<string, ExecutorRefreshed>();
   const asked = new Set<string>();
 
@@ -118,14 +151,21 @@ export function catalogFeed(link: EnvironmentLink): CatalogFeed {
     });
   };
 
-  const probeProject = (): ProjectId | null =>
-    (projects.find((project) => project.source?.kind !== "scratch") ?? projects[0])?.id ?? null;
+  const probeProject = (session: Sendable): ProjectId | null | undefined => {
+    const own = link.state.get().project;
+    if (own !== null) return own;
+    if (minorOf(session) >= 11) return null;
+    return (projects.find((project) => project.source?.kind !== "scratch") ?? projects[0])?.id;
+  };
 
   const refresh = (current: string): void => {
-    const projectId = probeProject();
-    if (projectId === null) return;
+    const session = sendableOf(link);
+    if (session === null) return;
+    const projectId = probeProject(session);
+    if (projectId === undefined) return;
     for (const held of configured) {
-      const ask = `${current}:${configuration?.version ?? ""}:${held.instanceId}:${String(held.version)}`;
+      if (!held.enabled) continue;
+      const ask = `${current}:${held.instanceId}:${held.configurationVersion}`;
       if (asked.has(ask)) continue;
       asked.add(ask);
       requestResult(
@@ -146,16 +186,40 @@ export function catalogFeed(link: EnvironmentLink): CatalogFeed {
     }
   };
 
-  const list = (current: string): void => {
+  const listProjects = (current: string): void => {
+    projecting += 1;
+    const mine = projecting;
     requestResult(link, "project.list", {}, "projectList").then(
       (result) => {
-        if (key !== current) return;
+        if (key !== current || mine !== projecting) return;
         projects = result.projects;
         publish();
         refresh(current);
       },
       () => undefined,
     );
+  };
+
+  const listExecutors = (current: string): void => {
+    const session = sendableOf(link);
+    if (session === null || minorOf(session) < 12) return;
+    listing += 1;
+    const mine = listing;
+    requestResult(link, "executor.list", {}, "executorList").then(
+      (result) => {
+        if (key !== current || mine !== listing) return;
+        adopt(result.executors);
+        publish();
+        refresh(current);
+      },
+      () => undefined,
+    );
+  };
+
+  const adopt = (next: readonly Listing[]): void => {
+    configured = next;
+    for (const id of [...refreshed.keys()])
+      if (!configured.some((held) => held.instanceId === id)) refreshed.delete(id);
   };
 
   const reset = (): void => {
@@ -183,18 +247,22 @@ export function catalogFeed(link: EnvironmentLink): CatalogFeed {
     const next = String(session.generation);
     if (next === key && session.configuration === configuration) return;
     configuration = session.configuration;
-    configured = configuration.executors;
-    for (const id of [...refreshed.keys()])
-      if (!configured.some((held) => held.instanceId === id)) refreshed.delete(id);
+    if (minorOf(session) < 12) adopt(configuration.executors.map(listingOf));
     publish();
     if (next === key) {
       refresh(next);
       return;
     }
     key = next;
-    list(next);
+    listProjects(next);
+    listExecutors(next);
   };
 
+  link.notices((message) => {
+    if (key === null) return;
+    if (message.kind === "executor.listChanged") listExecutors(key);
+    if (message.kind === "project.listChanged") listProjects(key);
+  });
   link.state.subscribe(follow);
   follow();
 
@@ -205,6 +273,11 @@ export function catalogFeed(link: EnvironmentLink): CatalogFeed {
       publish();
       if (key !== null) refresh(key);
       return projectOf(project);
+    },
+    project: (projectId) => projects.find((held) => held.id === projectId),
+    removed: (projectId) => {
+      projects = projects.filter((held) => held.id !== projectId);
+      publish();
     },
   };
 }

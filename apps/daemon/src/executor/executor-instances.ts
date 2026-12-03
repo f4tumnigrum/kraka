@@ -28,6 +28,7 @@ import {
   type ThreadId,
   type CommandReceipt,
   type ExecutorInstanceId,
+  type ExecutorListing,
   type ExecutorRefreshed,
   type PrincipalId,
   type ProjectId,
@@ -61,6 +62,7 @@ export class ExecutorInstances {
     this.cleanup.add(cleanup);
   };
   readonly active = new Set<Promise<unknown>>();
+  private changes = 0;
   private readonly families;
   readonly login: LoginController;
   private readonly queues = new Map<string, Promise<unknown>>();
@@ -83,9 +85,33 @@ export class ExecutorInstances {
       payload,
       (reg) => this.families.get(reg.family)?.supports(reg) ?? false,
     );
-    if (receipt.kind === "accepted")
+    if (receipt.kind === "accepted") {
+      this.changes++;
       this.login.registrationChanged(payload.registration.instanceId);
+    }
     return receipt;
+  }
+  revision() {
+    return this.changes;
+  }
+  list(actor: PrincipalId, owner: PrincipalId): ExecutorListing[] {
+    return this.registry.all().flatMap((stored) => {
+      const reg = visibleRegistration(stored, actor) ?? visibleRegistration(stored, owner);
+      if (!reg) return [];
+      const entry = this.verified(reg.instanceId);
+      return [
+        {
+          instanceId: reg.instanceId,
+          family: reg.family,
+          displayName: reg.displayName,
+          enabled: reg.enabled,
+          configurationVersion: reg.version,
+          permission: reg.permission,
+          snapshot: entry?.snapshot ?? null,
+          readiness: entry ? { ...entry.probe.declaration.readiness } : null,
+        },
+      ];
+    });
   }
   verified(id: ExecutorInstanceId) {
     const entry = this.latest.get(id);
@@ -271,6 +297,7 @@ export class ExecutorInstances {
   private remember(entry: InstanceEntry) {
     this.entries.set(entryKey(entry.reg.instanceId, entry.cwd), entry);
     this.latest.set(entry.reg.instanceId, entry);
+    this.changes++;
   }
   neutralDirectory() {
     const path = join(this.store.writer.stateDirectory, "executor-probe");

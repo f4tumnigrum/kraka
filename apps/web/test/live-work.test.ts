@@ -218,6 +218,7 @@ test("the catalog joins configured executors, refreshed models and options, and 
       id: "exe-claude-big",
       name: "Big",
       isDefault: true,
+      contextWindowTokens: 200_000,
       options: [
         { key: "effort", kind: "enum", values: ["low", "high"] },
         { key: "fast", kind: "boolean", values: [] },
@@ -228,6 +229,7 @@ test("the catalog joins configured executors, refreshed models and options, and 
       id: "exe-claude-small",
       name: "Small",
       isDefault: false,
+      contextWindowTokens: null,
       options: [],
       unavailable: "endpoint unreachable",
     },
@@ -637,29 +639,8 @@ test("starting a thread refuses empty input, unknown projects and unusable execu
   });
 });
 
-test("projects are added by absolute path and the scratch project is opened", async () => {
+test("the scratch project is opened", async () => {
   const { link, work } = await ready();
-  expect(await rejection(work.addProject("relative/path"))).toMatchObject({
-    key: "err.workspace.root_invalid",
-  });
-  expect(await rejection(work.addProject("/srv/atlas"))).toMatchObject({
-    key: "err.workspace.root_overlaps",
-  });
-  link.answer("project.register", (payload) =>
-    result({
-      kind: "projectRegistered",
-      project: project("prj-new", { ...repoRoot, realPath: payload.realPath, repository: null }),
-    }),
-  );
-  expect(await work.addProject("  /srv/tidepool ")).toBe("prj-new");
-  expect(plain(link.callsOf("project.register"))).toEqual([{ realPath: "/srv/tidepool" }]);
-  expect(work.catalog.get().projects.at(-1)).toEqual({
-    id: "prj-new",
-    name: "tidepool",
-    root: "/srv/tidepool",
-    repository: false,
-    scratch: false,
-  });
   link.answer("project.scratch", () =>
     result({
       kind: "projectRegistered",
@@ -674,4 +655,143 @@ test("projects are added by absolute path and the scratch project is opened", as
     repository: false,
     scratch: true,
   });
+});
+
+test("from minor 12 the catalog reads executor.list, probes each enabled instance once and follows list notices", async () => {
+  const link = new LinkDouble();
+  scriptCatalog(link);
+  const listing = (instanceId: string, family: string, enabled: boolean) => ({
+    instanceId,
+    family,
+    displayName: `${instanceId} here`,
+    enabled,
+    configurationVersion: "3",
+    permission: { ceiling: "open", selected: "edits" },
+    snapshot: null,
+    readiness: {
+      configured: layer("yes"),
+      installed: layer("yes"),
+      authenticated: layer("yes"),
+      model: layer("unknown"),
+      operation: layer("unknown"),
+    },
+  });
+  let listed = [listing("exe-claude", "claude-code", true), listing("exe-off", "codex", false)];
+  link.answer("executor.list", () => result({ kind: "executorList", executors: listed }));
+  const work = workClient(link);
+  link.connect({ minor: 12, local: true });
+  await flush();
+  await flush();
+  const catalog = work.catalog.get();
+  expect(catalog.executors.map((held) => [held.id, held.enabled, held.signedIn])).toEqual([
+    ["exe-claude", true, "yes"],
+    ["exe-off", false, "yes"],
+  ]);
+  expect(catalog.executors[0]?.models.map((model) => model.id)).toEqual([
+    "exe-claude-big",
+    "exe-claude-small",
+  ]);
+  expect(catalog.executors[1]?.name).toBe("exe-off here");
+  expect(plain(link.callsOf("executor.refresh"))).toEqual([
+    { projectId: null, instanceId: "exe-claude" },
+  ]);
+  listed = [...listed, listing("exe-pi", "pi", true)];
+  link.notice({ kind: "executor.listChanged" });
+  await flush();
+  await flush();
+  expect(work.catalog.get().executors.map((held) => held.id)).toEqual([
+    "exe-claude",
+    "exe-off",
+    "exe-pi",
+  ]);
+  expect(link.callsOf("executor.refresh").map((call) => String(call.instanceId))).toEqual([
+    "exe-claude",
+    "exe-pi",
+  ]);
+  expect(link.callsOf("project.list")).toHaveLength(1);
+  link.notice({ kind: "project.listChanged" });
+  await flush();
+  expect(link.callsOf("project.list")).toHaveLength(2);
+  expect(link.callsOf("executor.list")).toHaveLength(2);
+});
+
+test("a project-scoped device probes executors in its own project, and a refused list leaves the catalog empty", async () => {
+  const link = new LinkDouble();
+  scriptCatalog(link);
+  link.answer("executor.list", () =>
+    result({
+      kind: "executorList",
+      executors: [
+        {
+          instanceId: "exe-claude",
+          family: "claude-code",
+          displayName: "Claude",
+          enabled: true,
+          configurationVersion: "1",
+          permission: { ceiling: "ask", selected: "ask" },
+          snapshot: null,
+          readiness: null,
+        },
+      ],
+    }),
+  );
+  const work = workClient(link);
+  link.connect({ minor: 12, local: false, project: "prj-notes" as never });
+  await flush();
+  await flush();
+  expect(plain(link.callsOf("executor.refresh"))).toEqual([
+    { projectId: "prj-notes", instanceId: "exe-claude" },
+  ]);
+  const refused = new LinkDouble();
+  refused.reject("executor.list", {
+    kind: "missingPermission",
+    permission: "thread.view",
+    target: { kind: "environment", environmentId: "studio" },
+  } as never);
+  refused.answer("project.list", result({ kind: "projectList", projects: [] }));
+  const empty = workClient(refused);
+  refused.connect({ minor: 12 });
+  await flush();
+  await flush();
+  expect(empty.catalog.get()).toEqual({ projects: [], executors: [] });
+  expect(work.catalog.get().executors).toHaveLength(1);
+});
+
+test("a project-scoped device re-reads a quota instead of refreshing it, and quotas follow the listed executors", async () => {
+  const link = new LinkDouble();
+  scriptCatalog(link);
+  link.answer("executor.list", () =>
+    result({
+      kind: "executorList",
+      executors: [
+        {
+          instanceId: "exe-claude",
+          family: "claude-code",
+          displayName: "Claude",
+          enabled: true,
+          configurationVersion: "1",
+          permission: { ceiling: "ask", selected: "ask" },
+          snapshot: null,
+          readiness: null,
+        },
+      ],
+    }),
+  );
+  link.answer("executor.readQuota", () =>
+    result({ kind: "accountQuota", snapshot: snapshot("exe-claude") }),
+  );
+  const work = workClient(link);
+  link.connect({ minor: 12, local: false, project: "prj-notes" as never });
+  await flush();
+  const stop = work.quotas.subscribe(() => undefined);
+  await flush();
+  await flush();
+  expect(plain(link.callsOf("executor.readQuota"))).toEqual([
+    { instanceId: "exe-claude", subscribe: true },
+  ]);
+  await work.refreshQuota("exe-claude");
+  expect(link.callsOf("executor.refreshQuota")).toEqual([]);
+  expect(plain(link.callsOf("executor.readQuota").at(-1))).toEqual({ instanceId: "exe-claude" });
+  expect(work.quotas.get().map((quota) => quota.standing)).toEqual(["current"]);
+  stop();
 });
