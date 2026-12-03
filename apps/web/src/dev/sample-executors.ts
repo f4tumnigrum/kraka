@@ -1,4 +1,6 @@
 import {
+  type AdapterFamily,
+  type AddableExecutor,
   type Catalog,
   type ExecutorDetail,
   type ExecutorInstance,
@@ -6,6 +8,7 @@ import {
   type NextStep,
   Refusal,
   type SignInState,
+  modeChoices,
   plainDetail,
   readyReadiness,
   signInStarting,
@@ -27,11 +30,35 @@ const details: Readonly<Record<string, Partial<ExecutorDetail>>> = {
     program: "/Users/ada/.local/bin/claude",
     version: "2.4.1",
     account: "ada@example.com",
+    home: "/Users/ada/.claude",
+    advisedVersion: "2.5.0",
   },
-  codex: { program: "/opt/homebrew/bin/codex", version: "0.98.0", account: "ada@example.com" },
-  opencode: { program: "/opt/homebrew/bin/opencode", version: "1.3.2", source: "added" },
-  pi: { program: "/Users/ada/.npm-global/bin/pi", version: "0.41.0" },
-  acp: { program: "/opt/homebrew/bin/gemini", version: "0.19.4", source: "added" },
+  codex: {
+    program: "/opt/homebrew/bin/codex",
+    version: "0.98.0",
+    account: "ada@example.com",
+    home: "/Users/ada/.codex",
+    signInWays: ["browser", "deviceCode"],
+    variables: [
+      { name: "OPENAI_BASE_URL", value: "https://gateway.example.com/v1", secret: false },
+      { name: "OPENAI_API_KEY", value: null, secret: true },
+    ],
+  },
+  opencode: {
+    program: "/opt/homebrew/bin/opencode",
+    version: "1.3.2",
+    source: "added",
+    home: "/Users/ada/.config/opencode",
+    takesEndpoint: true,
+    signInWays: ["browser"],
+  },
+  pi: { program: "/Users/ada/.npm-global/bin/pi", version: "0.41.0", home: "/Users/ada/.pi/agent" },
+  acp: {
+    program: "/opt/homebrew/bin/gemini",
+    version: "0.19.4",
+    source: "added",
+    launch: ["--acp"],
+  },
 };
 
 function withDetail(instance: ExecutorInstance): ExecutorInstance {
@@ -41,6 +68,7 @@ function withDetail(instance: ExecutorInstance): ExecutorInstance {
       ...plainDetail,
       canDisable: true,
       canForget: true,
+      canEdit: true,
       ...details[instance.family],
     },
   };
@@ -206,7 +234,7 @@ export function sampleExecutorsClient(
         }, 900);
       });
     },
-    signIn: (instanceId): SignInFlow => {
+    signIn: (instanceId, way): SignInFlow => {
       known(instanceId);
       const state = new Store<SignInState>(signInStarting);
       const handles: unknown[] = [];
@@ -218,10 +246,10 @@ export function sampleExecutorsClient(
           ...signInStarting,
           phase: "open",
           url:
-            interaction === "deviceCode"
+            (way ?? interaction) === "deviceCode"
               ? "https://auth.example.com/device"
               : "https://auth.example.com/oauth/authorize?client=kraka&state=4f2a",
-          code: interaction === "deviceCode" ? "KQ4M-7TXD" : null,
+          code: (way ?? interaction) === "deviceCode" ? "KQ4M-7TXD" : null,
           expiresAt: Date.now() + 15 * 60_000,
         });
       });
@@ -253,6 +281,140 @@ export function sampleExecutorsClient(
           ? { ...readyReadiness, checkedAt: Date.now() }
           : { ...held.readiness, state: "disabled", step: { kind: "enable" } },
       }));
+    },
+    change: async (instanceId, patch) => {
+      known(instanceId);
+      await new Promise<void>((resolve) => {
+        timers.set(resolve, 260);
+      });
+      if (patch.program !== undefined && patch.program?.includes("missing") === true)
+        throw new Refusal("err.generic.final");
+      change(instanceId, (held) => ({
+        ...held,
+        name: patch.name ?? held.name,
+        ceiling: patch.ceiling ?? held.ceiling,
+        mode: modeChoices(patch.ceiling ?? held.ceiling).includes(patch.mode ?? held.mode)
+          ? (patch.mode ?? held.mode)
+          : "ask",
+        detail: {
+          ...held.detail,
+          program: patch.program === undefined ? held.detail.program : patch.program,
+          home: patch.home === undefined ? held.detail.home : patch.home,
+          launch: patch.launch ?? held.detail.launch,
+          endpoint: patch.endpoint === undefined ? held.detail.endpoint : patch.endpoint,
+          variables:
+            patch.variables?.map((variable) =>
+              variable.secret ? { ...variable, value: null } : variable,
+            ) ?? held.detail.variables,
+          defaultModel:
+            patch.defaultModel === undefined ? held.detail.defaultModel : patch.defaultModel,
+          hiddenModels: patch.hiddenModels ?? held.detail.hiddenModels,
+        },
+      }));
+    },
+    addable: async () => {
+      const held = catalog.get().executors;
+      const count = (family: AdapterFamily) =>
+        held.filter((instance) => instance.family === family).length;
+      const family = (
+        id: AdapterFamily,
+        name: string,
+        installed: boolean,
+        command: string,
+      ): AddableExecutor => ({
+        id,
+        kind: "family",
+        family: id,
+        name,
+        about: null,
+        installed,
+        instances: count(id),
+        ownAccount: id !== "antigravity",
+        step: installed ? null : { kind: "install", command, url: null },
+      });
+      const agent = (
+        id: string,
+        name: string,
+        about: string,
+        installed = true,
+      ): AddableExecutor => ({
+        id,
+        kind: "agent",
+        family: "acp",
+        name,
+        about,
+        installed,
+        instances: held.filter((instance) => instance.name === name).length,
+        ownAccount: false,
+        step: installed ? null : { kind: "install", command: `npm install -g ${id}`, url: null },
+      });
+      return [
+        family("claude-code", "Claude Code", true, ""),
+        family("codex", "Codex", true, ""),
+        family("opencode", "OpenCode", true, ""),
+        family("pi", "Pi", true, ""),
+        family(
+          "antigravity",
+          "Antigravity",
+          false,
+          "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+        ),
+        agent("gemini", "Gemini CLI", "Google's open-source terminal agent"),
+        agent("goose", "Goose", "An extensible agent from Block", false),
+        agent("qwen-code", "Qwen Code", "Alibaba's coding agent"),
+        agent("kiro", "Kiro", "AWS's spec-driven agent", false),
+        agent("cursor-agent", "Cursor", "Cursor's command-line agent"),
+        agent("github-copilot", "GitHub Copilot", "Copilot's command-line agent"),
+        agent("auggie", "Auggie", "Augment Code's agent", false),
+        agent("openhands", "OpenHands", "An open platform for coding agents"),
+      ];
+    },
+    add: async (addition) => {
+      await new Promise<void>((resolve) => {
+        timers.set(resolve, 420);
+      });
+      const current = catalog.get();
+      const family = addition.kind === "family" ? addition.family : "acp";
+      const like = current.executors.find((held) => held.family === family);
+      const id = `exe_sample_added_${String(current.executors.length)}`;
+      const name =
+        addition.name ?? (addition.kind === "agent" ? addition.agentId : (like?.name ?? family));
+      const own = addition.kind === "family" && addition.ownAccount;
+      catalog.set({
+        ...current,
+        executors: [
+          ...current.executors,
+          {
+            id,
+            family,
+            name,
+            enabled: true,
+            signedIn: own ? "no" : "unknown",
+            ceiling: "edits",
+            mode: "ask",
+            models: own ? [] : (like?.models ?? []),
+            capabilities: like?.capabilities ?? [],
+            readiness: own
+              ? signedOut({ kind: "signIn", command: null, inProgram: null, fromApp: true })
+              : { ...readyReadiness, checkedAt: Date.now() },
+            detail: {
+              ...plainDetail,
+              source: "added",
+              canForget: true,
+              canDisable: true,
+              canEdit: true,
+              program:
+                addition.kind === "agent"
+                  ? "/opt/homebrew/bin/npx"
+                  : (addition.program ?? like?.detail.program ?? null),
+              launch: addition.kind === "command" ? addition.launch : [],
+              home: own ? `/Users/ada/Library/Application Support/Kraka/executors/${id}` : null,
+              signInWays: own ? ["browser"] : [],
+            },
+          },
+        ],
+      });
+      return id;
     },
     forget: async (instanceId) => {
       known(instanceId);

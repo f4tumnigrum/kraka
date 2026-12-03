@@ -346,11 +346,24 @@ export {
 } from "./work/executor-health";
 export type {
   ExecutorDetail,
+  ExecutorVariable,
+  SignInWay,
   ExecutorReadiness,
   NextStep,
   SignInState,
   StepView,
 } from "./work/executor-health";
+export {
+  launchLine,
+  launchWords,
+  modeChoices,
+  variableNameValid,
+} from "./work/executor-config";
+export type {
+  AddableExecutor,
+  ExecutorAddition,
+  ExecutorChange,
+} from "./work/executor-config";
 export { contextGauge } from "./work/context-gauge";
 export { moneyDecimals, valueAxis } from "./work/usage-axis";
 export {

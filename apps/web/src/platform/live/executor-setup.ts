@@ -70,7 +70,10 @@ export function executorSetup(link: EnvironmentLink, feed: CatalogFeed): Executo
       );
       feed.relist();
     },
-    signIn: (instanceId): SignInFlow => {
+    change: () => Promise.reject(refusal("err.proto.unavailable")),
+    addable: () => Promise.resolve([]),
+    add: () => Promise.reject(refusal("err.proto.unavailable")),
+    signIn: (instanceId, way): SignInFlow => {
       const state = new Store<SignInState>(signInStarting);
       let flowId: InstanceLoginResult["flowId"] | null = null;
       let timer: ReturnType<typeof setTimeout> | null = null;
@@ -100,9 +103,10 @@ export function executorSetup(link: EnvironmentLink, feed: CatalogFeed): Executo
       };
       const interactions = feed.listed(instanceId)?.setup?.nextStep;
       const interaction =
-        interactions?.kind === "signInHere"
+        way ??
+        (interactions?.kind === "signInHere"
           ? (interactions.interactions[0] ?? "browser")
-          : "browser";
+          : "browser");
       Promise.resolve()
         .then(() =>
           requestResult(

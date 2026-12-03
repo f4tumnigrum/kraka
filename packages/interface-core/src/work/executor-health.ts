@@ -30,6 +30,14 @@ export interface ExecutorReadiness {
   readonly wasReady: boolean;
 }
 
+export interface ExecutorVariable {
+  readonly name: string;
+  readonly value: string | null;
+  readonly secret: boolean;
+}
+
+export type SignInWay = "browser" | "deviceCode";
+
 export interface ExecutorDetail {
   readonly source: "found" | "added";
   readonly program: string | null;
@@ -37,6 +45,19 @@ export interface ExecutorDetail {
   readonly account: string | null;
   readonly canForget: boolean;
   readonly canDisable: boolean;
+  readonly canEdit: boolean;
+  readonly home: string | null;
+  readonly launch: readonly string[];
+  readonly endpoint: string | null;
+  readonly takesEndpoint: boolean;
+  readonly variables: readonly ExecutorVariable[];
+  readonly defaultModel: {
+    readonly id: string;
+    readonly options: Readonly<Record<string, string | number | boolean>>;
+  } | null;
+  readonly hiddenModels: readonly string[];
+  readonly signInWays: readonly SignInWay[];
+  readonly advisedVersion: string | null;
 }
 
 export const readyReadiness: ExecutorReadiness = {
@@ -54,6 +75,16 @@ export const plainDetail: ExecutorDetail = {
   account: null,
   canForget: false,
   canDisable: false,
+  canEdit: false,
+  home: null,
+  launch: [],
+  endpoint: null,
+  takesEndpoint: false,
+  variables: [],
+  defaultModel: null,
+  hiddenModels: [],
+  signInWays: [],
+  advisedVersion: null,
 };
 
 export function problemOf(readiness: ExecutorReadiness): ExecutorProblem | null {

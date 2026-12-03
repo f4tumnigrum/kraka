@@ -1,6 +1,10 @@
 import type {
   AccountQuota,
+  AddableExecutor,
   AddedProject,
+  ExecutorAddition,
+  ExecutorChange,
+  SignInWay,
   Creation,
   FolderListing,
   ForgeAccount,
@@ -208,9 +212,12 @@ export interface SignInFlow {
 
 export interface ExecutorsClient {
   readonly recheck: (instanceIds: readonly string[]) => Promise<void>;
-  readonly signIn: (instanceId: string) => SignInFlow;
+  readonly signIn: (instanceId: string, way?: SignInWay) => SignInFlow;
   readonly setEnabled: (instanceId: string, enabled: boolean) => Promise<void>;
   readonly forget: (instanceId: string) => Promise<void>;
+  readonly change: (instanceId: string, change: ExecutorChange) => Promise<void>;
+  readonly addable: () => Promise<readonly AddableExecutor[]>;
+  readonly add: (addition: ExecutorAddition) => Promise<string>;
 }
 
 export interface DeviceEntry {
