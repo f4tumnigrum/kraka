@@ -23,9 +23,9 @@ const started = v.variant("type", [
     userCode: text,
   }),
 ]);
-const completed = v.object({ loginId: text, success: v.boolean() });
+const completed = v.object({ loginId: v.optional(v.nullable(text)), success: v.boolean() });
 const account = v.object({
-  account: v.nullable(v.object({ type: text, email: v.optional(text) })),
+  account: v.nullable(v.object({ type: text, email: v.optional(v.nullable(text)) })),
   requiresOpenaiAuth: v.optional(v.boolean()),
 });
 export async function checkAccount(
@@ -111,10 +111,11 @@ export class CodexLogins {
         if (method !== "account/login/completed") return;
         const parsed = v.safeParse(completed, raw);
         if (!parsed.success) return;
-        const { loginId, success } = parsed.output;
+        const { success } = parsed.output;
+        const loginId = parsed.output.loginId ?? result?.nativeLoginId ?? null;
         if (result) {
           if (loginId === result.nativeLoginId) observer.completed(loginId, success);
-        } else if (early.size < 64) early.set(loginId, success);
+        } else if (loginId !== null && early.size < 64) early.set(loginId, success);
       };
       requireAccess(allowed);
       const type = flow.interaction === "browser" ? "chatgpt" : "chatgptDeviceCode";

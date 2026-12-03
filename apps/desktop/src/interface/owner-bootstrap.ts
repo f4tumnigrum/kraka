@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { lstat, realpath } from "node:fs/promises";
 import { connect, type Socket } from "node:net";
 import { join } from "node:path";
@@ -7,12 +6,11 @@ import {
   canonicalJson,
   EnvironmentIdentitySchema,
   type EnvironmentId,
-  type EnvironmentIdentity,
   type RegisteredDevice,
 } from "@kraka/protocol";
 import type { LocalDeviceKey } from "../device-key";
 
-export type BootstrapOutcome = "registered" | "unavailable" | "declined" | "refused";
+export type BootstrapOutcome = "registered" | "unavailable" | "refused";
 
 const lineBytes = 65_536;
 const exchangeMs = 15_000;
@@ -30,15 +28,15 @@ const ReplySchema = v.variant("kind", [
   }),
 ]);
 
+export function ownerSocketSupported(platform: NodeJS.Platform): boolean {
+  return platform !== "win32";
+}
+
 export async function ownerSocketPath(stateDir: string): Promise<string> {
-  const directory = await realpath(stateDir);
-  if (process.platform !== "win32") return join(directory, "owner.sock");
-  const tag = createHash("sha256").update(directory.toLowerCase()).digest("hex").slice(0, 16);
-  return `\\\\.\\pipe\\kraka-owner-${tag}`;
+  return join(await realpath(stateDir), "owner.sock");
 }
 
 async function privateSocket(path: string): Promise<boolean> {
-  if (process.platform === "win32") return true;
   try {
     const stat = await lstat(path);
     return stat.isSocket() && stat.uid === process.geteuid?.() && (stat.mode & 0o077) === 0;
@@ -92,7 +90,6 @@ export async function bootstrapOwner(input: {
   readonly socketPath: string;
   readonly environmentId: EnvironmentId;
   readonly device: () => Promise<LocalDeviceKey>;
-  readonly confirm: (identity: EnvironmentIdentity, device: LocalDeviceKey) => Promise<boolean>;
   readonly save: (device: LocalDeviceKey, registration: unknown) => RegisteredDevice;
 }): Promise<BootstrapOutcome> {
   if (!(await privateSocket(input.socketPath))) return "unavailable";
@@ -110,8 +107,6 @@ export async function bootstrapOwner(input: {
     if (!challenge?.success || challenge.output.identity.id !== input.environmentId)
       return "unavailable";
     const device = await input.device();
-    clearTimeout(timer);
-    if (!(await input.confirm(challenge.output.identity, device))) return "declined";
     if (socket.destroyed) return "unavailable";
     const fields = {
       kind: "owner.bootstrap",

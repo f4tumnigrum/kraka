@@ -11,9 +11,10 @@ import {
   ProjectPaletteContext,
 } from "./project-palette-context";
 import { ProjectPalette } from "./ProjectPalette";
+import { useRecentFolders } from "./use-recent-folders";
 
 type PaletteHost = Pick<Platform, "os" | "language" | "folders"> & {
-  readonly work: Pick<Platform["work"], "projects" | "connection">;
+  readonly work: Pick<Platform["work"], "projects" | "connection" | "catalog">;
 };
 
 const closeMs = 160;
@@ -46,7 +47,13 @@ export function ProjectPaletteHost({
   const access = useReadable(platform.work.projects.access);
   const connection = useReadable(platform.work.connection);
   const { language } = useReadable(platform.language);
+  const catalog = useReadable(platform.work.catalog);
   const [opening, setOpening] = useState<PaletteOpening | null>(null);
+  const suggestions = useRecentFolders(
+    platform.work.projects,
+    catalog.projects,
+    opening !== null && connection.link === "connected",
+  );
   const [round, setRound] = useState(0);
   const [added, setAdded] = useState<AddedNote | null>(null);
   const latest = useRef(0);
@@ -101,6 +108,7 @@ export function ProjectPaletteHost({
           os={platform.os}
           language={language}
           folders={folders}
+          suggestions={suggestions}
           block={block}
           online={connection.link === "connected"}
           onClose={() => {

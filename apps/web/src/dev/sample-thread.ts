@@ -34,6 +34,7 @@ import {
   TimelineItemSchema,
   TodoReplyContentSchema,
   TodoRequestSchema,
+  ThreadContextSchema,
   ToolActivityBodySchema,
   UsageBucketSchema,
 } from "@kraka/protocol";
@@ -86,6 +87,7 @@ export const scenes = [
   "failed",
   "stopped",
   "interrupted",
+  "uncertain",
   "stopping",
   "agents",
   "review",
@@ -142,6 +144,7 @@ export interface ThreadSampleOptions {
   readonly changed: (threadId: string) => void;
   readonly timers?: Timers;
   readonly pace?: number;
+  readonly context?: { readonly share: number; readonly about: boolean } | null;
 }
 
 export interface SampleThreads {
@@ -567,6 +570,7 @@ const sceneStates: Readonly<Record<Scene, ThreadState>> = {
   limit: "quota",
   failed: "failure",
   interrupted: "unknown",
+  uncertain: "unknown",
   agents: "wait",
 };
 
@@ -651,6 +655,7 @@ class Book {
   step = 0;
   live = false;
   verdict: Verdict | null = null;
+  contextShare: { readonly share: number; readonly about: boolean } | null = null;
 
   constructor(
     seed: ThreadSeed,
@@ -713,7 +718,20 @@ class Book {
       streaming: this.streaming,
       stopping: this.stopping,
       unresponsive: new Set(),
-      context: null,
+      context:
+        this.contextShare === null
+          ? null
+          : v.parse(ThreadContextSchema, {
+              threadId: this.threadId,
+              instanceId: this.instance,
+              model: this.model,
+              usedTokens: Math.round(this.contextShare.share * 200_000),
+              windowTokens: 200_000,
+              windowSource: this.contextShare.about ? "estimated" : "catalog",
+              autoCompactAt: 190_000,
+              observedAt: this.at,
+              version: "1",
+            }),
       pending: [],
       returned: [],
       problem: null,
@@ -1032,7 +1050,7 @@ export function sampleThreads(options: ThreadSampleOptions): SampleThreads {
       if (last !== undefined && phase?.kind === "endedEarly" && phase.reason === "failed") {
         return book.limits.has(last.roundId) ? "quota" : "failure";
       }
-      if (phase?.kind === "interrupted") {
+      if (phase?.kind === "interrupted" || phase?.kind === "uncertain") {
         return "unknown";
       }
       if (running !== undefined) {
@@ -1489,6 +1507,7 @@ export function sampleThreads(options: ThreadSampleOptions): SampleThreads {
   const bind = (book: Book): Book => {
     book.children = () => childrenOf(book.threadId);
     book.descendants = () => descendantsOf(book.threadId);
+    book.contextShare = options.context ?? null;
     books.set(book.threadId, book);
     return book;
   };
@@ -1730,6 +1749,11 @@ export function sampleThreads(options: ThreadSampleOptions): SampleThreads {
       case "interrupted":
         end(book, begun(), "interrupted");
         break;
+      case "uncertain": {
+        const run = admit(book, text(first?.prompt ?? ""));
+        book.round(run, { kind: "uncertain", next: "inspectInput" });
+        break;
+      }
       case "stopping":
         book.stopping.add(begun().attemptId);
         break;

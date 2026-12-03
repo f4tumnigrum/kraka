@@ -1,4 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
+import { connect } from "node:net";
+import { createInterface } from "node:readline";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { once } from "node:events";
@@ -16,7 +18,7 @@ import { beginApplication } from "../common/paired-project";
 import { repositoryRoot } from "../shared/repository";
 import type { startWebDaemon } from "../web/web-daemon-client";
 import { desktopRequire } from "./electron-package";
-import { socketRecord } from "./interface-launcher";
+import { fixtureEnv, socketRecord } from "./interface-launcher";
 
 type Daemon = Awaited<ReturnType<typeof startWebDaemon>>;
 
@@ -92,7 +94,10 @@ export async function publishSocket(daemon: Daemon) {
   return observed;
 }
 
-export async function pairClient(daemon: Daemon, clientDir: string) {
+export async function pairClient(
+  daemon: Pick<Daemon, "origin" | "projectId" | "request">,
+  clientDir: string,
+) {
   const invited = v.parse(
     v.object({ inviteId: PairingInviteIdSchema, url: v.string() }),
     await daemon.request("invite"),
@@ -135,15 +140,21 @@ export interface InterfaceWindow {
   readonly quit: () => Promise<void>;
 }
 
-export async function launchInterfaceWindow(input: {
+export interface InterfacePlace {
   readonly build: string;
   readonly home: string;
   readonly desk: string;
   readonly clientDir: string;
   readonly stateDir: string;
   readonly launcher: string;
-}): Promise<InterfaceWindow> {
-  await mkdir(input.home, { recursive: true, mode: 0o700 });
+  readonly daemon?: {
+    readonly interfaceDirectory: string;
+    readonly control: string;
+    readonly paceMs: number;
+  };
+}
+
+export function interfaceEnv(input: InterfacePlace): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [name, value] of Object.entries(process.env))
     if (value !== undefined && !name.startsWith("KRAKA_") && !name.startsWith("ELECTRON_"))
@@ -152,18 +163,106 @@ export async function launchInterfaceWindow(input: {
     HOME: input.home,
     KRAKA_DESKTOP_DIR: input.desk,
     KRAKA_CLIENT_DIR: input.clientDir,
+    KRAKA_DESKTOP_DEVICE_DIR: input.clientDir,
     KRAKA_STATE_DIR: input.stateDir,
     KRAKA_LAUNCHER: input.launcher,
     KRAKA_DESKTOP_RUNTIME_DIR: join(input.home, "runtime"),
   });
+  if (input.daemon)
+    Object.assign(env, {
+      [fixtureEnv.bun]: process.execPath,
+      [fixtureEnv.daemon]: join(repositoryRoot, "tools/fixtures/web/web-daemon.ts"),
+      [fixtureEnv.interface]: input.daemon.interfaceDirectory,
+      [fixtureEnv.pace]: String(input.daemon.paceMs),
+      [fixtureEnv.control]: input.daemon.control,
+    });
+  return env;
+}
+
+export function interfaceArgs(build: string, ...more: string[]): string[] {
   const headless = process.platform === "linux" && !process.env.DISPLAY;
+  return [
+    ...(process.platform === "linux" ? ["--no-sandbox", "--disable-setuid-sandbox"] : []),
+    ...(headless ? ["--ozone-platform=headless"] : []),
+    build,
+    ...more,
+  ];
+}
+
+export interface FixtureDaemon {
+  readonly origin: string;
+  readonly projectId: string;
+  readonly threadId: string;
+  readonly threads: Readonly<Record<string, string>>;
+  readonly models: Readonly<Record<string, string>>;
+  readonly instanceId: string;
+  readonly restarted: boolean;
+  readonly daemonPid: number;
+  readonly launcherPid: number;
+  readonly request: (op: string, extra?: object) => Promise<unknown>;
+  readonly kill: () => Promise<void>;
+  readonly shutdown: () => Promise<void>;
+  readonly close: () => void;
+}
+
+export async function fixtureDaemon(control: string, ms = 90_000): Promise<FixtureDaemon> {
+  const end = Date.now() + ms;
+  for (;;) {
+    const socket = connect(control);
+    const opened = await new Promise<boolean>((settle) => {
+      socket.once("connect", () => settle(true));
+      socket.once("error", () => settle(false));
+    });
+    if (opened) {
+      const waiting = new Map<string, ReturnType<typeof Promise.withResolvers<unknown>>>();
+      const lines = createInterface({ input: socket, crlfDelay: Infinity });
+      lines.on("line", (line) => {
+        const message = JSON.parse(line) as { response: string; value?: unknown; error?: string };
+        const pending = waiting.get(message.response);
+        waiting.delete(message.response);
+        if (message.error !== undefined) pending?.reject(Error(message.error));
+        else pending?.resolve(message.value);
+      });
+      socket.once("close", () => {
+        for (const pending of waiting.values()) pending.reject(Error("The fixture daemon left"));
+        waiting.clear();
+      });
+      const request = (op: string, extra: object = {}) => {
+        const id = crypto.randomUUID();
+        const answer = Promise.withResolvers<unknown>();
+        waiting.set(id, answer);
+        socket.write(`${JSON.stringify({ ...extra, id, op })}\n`);
+        return answer.promise;
+      };
+      const ready = (await request("ready")) as Omit<
+        FixtureDaemon,
+        "request" | "kill" | "shutdown" | "close"
+      > | null;
+      if (ready !== null)
+        return {
+          ...ready,
+          request,
+          async kill() {
+            await request("kill").catch(() => undefined);
+          },
+          async shutdown() {
+            await request("shutdown").catch(() => undefined);
+          },
+          close: () => socket.destroy(),
+        };
+      socket.destroy();
+    }
+    if (Date.now() > end) throw Error("The fixture daemon did not answer");
+    await Bun.sleep(200);
+  }
+}
+
+export async function launchInterfaceWindow(input: InterfacePlace): Promise<InterfaceWindow> {
+  await mkdir(input.home, { recursive: true, mode: 0o700 });
+  const env = interfaceEnv(input);
   const app = await _electron.launch({
     executablePath: electronBinary(),
-    args: [
-      ...(process.platform === "linux" ? ["--no-sandbox", "--disable-setuid-sandbox"] : []),
-      ...(headless ? ["--ozone-platform=headless"] : []),
-      input.build,
-    ],
+    args: interfaceArgs(input.build),
     env,
     timeout: 60_000,
   });

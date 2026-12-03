@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { plainDetail, readyReadiness } from "./executor-health";
 import {
   type Catalog,
   type Connection,
@@ -13,6 +14,8 @@ import {
   startProjectOf,
   supports,
   withinCeiling,
+  blockingExecutor,
+  menuExecutors,
 } from "./work";
 
 function instance(id: string, fields: Partial<ExecutorInstance> = {}): ExecutorInstance {
@@ -46,6 +49,8 @@ function instance(id: string, fields: Partial<ExecutorInstance> = {}): ExecutorI
       },
     ],
     capabilities: ["compactContext"],
+    readiness: readyReadiness,
+    detail: plainDetail,
     ...fields,
   };
 }
@@ -178,4 +183,26 @@ test("capabilities gate commands", () => {
   expect(supports(catalog.executors[0], "compactContext")).toBe(true);
   expect(supports(catalog.executors[0], "clearSession")).toBe(false);
   expect(supports(undefined, "compactContext")).toBe(false);
+});
+
+test("the menu keeps executors with a problem under the ready ones and drops tools never had", () => {
+  const waiting = instance("w", {
+    readiness: { ...readyReadiness, state: "signedOut", wasReady: false },
+  });
+  const gone = instance("g", {
+    readiness: { ...readyReadiness, state: "missing", wasReady: false },
+  });
+  const lost = instance("l", {
+    readiness: { ...readyReadiness, state: "missing", wasReady: true },
+  });
+  const off = instance("o", { enabled: false });
+  const split = menuExecutors({
+    projects: [],
+    executors: [waiting, instance("r"), gone, lost, off],
+  });
+  expect(split.ready.map((held) => held.id)).toEqual(["r"]);
+  expect(split.waiting.map((held) => held.id)).toEqual(["w", "l"]);
+  expect(blockingExecutor({ projects: [], executors: [waiting, lost] })?.id).toBe("w");
+  expect(blockingExecutor({ projects: [], executors: [waiting, instance("r")] })).toBeNull();
+  expect(startPick({ projects: [], executors: [waiting] }, null)).toBeNull();
 });

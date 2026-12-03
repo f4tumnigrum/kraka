@@ -72,6 +72,7 @@ import {
   addBrowserRoute,
   browserPins,
   createBrowserCredentials,
+  pairingLabels,
   readBrowserCatalog,
   state as browserState,
 } from "./storage";
@@ -161,7 +162,7 @@ export type WorkFailure = "offline" | "unpaired" | "unsupported" | "expired" | "
 
 export interface WorkPairingActions {
   readonly offer: (link: string) => boolean;
-  readonly proceed: () => Promise<void>;
+  readonly proceed: (label?: string | null) => Promise<void>;
   readonly cancel: () => void;
   readonly restart: () => Promise<void>;
 }
@@ -1038,7 +1039,7 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
     refresh();
   }
 
-  async function proceed() {
+  async function proceed(label?: string | null) {
     const pairing = state.get().pairing;
     if (closed || pairing === null) return;
     if (pairing.stage === "approve") {
@@ -1081,13 +1082,16 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
     if (current === null || !sameEnvironmentIdentity(current.identity, offered.identity)) return;
     const credentials = createBrowserCredentials({ origin, environmentId: current.identity.id });
     const key = await credentials.createDeviceKey();
+    const requestId = v.parse(PairingRequestIdSchema, crypto.randomUUID());
+    if (label !== undefined && label !== null && label.trim() !== "")
+      pairingLabels.set(requestId, label.trim());
     const begun = await credentials.begin({
       kind: "pendingExchange",
       identity: current.identity,
       ...key,
       target: { kind: "project", projectId: offered.projectId },
       inviteId: offered.inviteId,
-      requestId: v.parse(PairingRequestIdSchema, crypto.randomUUID()),
+      requestId,
       claimId: null,
       requestedPermissions: [...DEFAULT_DEVICE_PERMISSIONS],
     });

@@ -358,6 +358,7 @@ export class LinkDouble implements EnvironmentLink {
       project: null,
       reconnecting: false,
       pairing: null,
+      start: null,
     },
     now,
   );

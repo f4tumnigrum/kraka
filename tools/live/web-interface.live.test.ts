@@ -1,4 +1,4 @@
-// Live cases 34; skips allowed; required groups ["1.", "2.", "3.", "4.", "5.", "6.", "7.", "8.", "9.", "10.", "11.", "12.", "13.", "14.", "15.", "16.", "17.", "18.", "19.", "20.", "21.", "22.", "23.", "24.", "25.", "26.", "27.", "28.", "29.", "30.", "31.", "32.", "33.", "34."]
+// Live cases 39; skips allowed; required groups ["1.", "2.", "3.", "4.", "5.", "6.", "7.", "8.", "9.", "10.", "11.", "12.", "13.", "14.", "15.", "16.", "17.", "18.", "19.", "20.", "21.", "22.", "23.", "24.", "25.", "26.", "27.", "28.", "29.", "30.", "31.", "32.", "33.", "34."]
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -1087,6 +1087,21 @@ describe("the web interface served by the daemon", () => {
       await palette(page).waitFor({ state: "detached" });
     }
   }, 150_000);
+
+  test.skip("35. an executor that is not signed in shows its next step and recovers after a re-check: pending, the fixture has no stub executable whose sign-in state can be flipped between two executor.recheck calls", () =>
+    undefined);
+
+  test.skip("36. recent folders are suggested on the start screen and a chosen one is added at the first send: pending, host.recentFolders reads executor session histories and the fixture cannot seed one outside a project", () =>
+    undefined);
+
+  test.skip("37. an invitation is applied from a second browser, the owner sees the same code, allows it, renames it and revokes it: pending, the owner surfaces need an owner browser and the fixture's owner is a key held by the fixture process, not a browser device", () =>
+    undefined);
+
+  test.skip("38. a declined application ends on the applicant's screen with one way to start over: pending, the same owner browser as case 37", () =>
+    undefined);
+
+  test.skip("39. the context word appears past seventy percent and turns amber past ninety: pending, the replay executor reports no context usage, so no thread.context object reaches the page", () =>
+    undefined);
 
   test("16. the connection shows it is reconnecting and resubscribes after a restart", async () => {
     const pages = await Promise.all(languages.map((language) => paired(language)));

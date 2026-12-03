@@ -13,6 +13,7 @@ import {
 } from "@kraka/environment";
 import {
   DeliveryIdSchema,
+  EXECUTOR_SETUP_MINOR,
   ModelCatalogSchema,
   REQUEST_METHODS,
   type CommandId,
@@ -233,14 +234,15 @@ export class LoginController {
         response.kind === "ok"
           ? response.value.result
           : { account: null, status: { state: "unknown" as const, verifiedAt: this.clock.now() } };
+      const account = flow.expectedAccount ?? authentication.account;
       if (
         authentication.status.state === "yes" &&
-        authentication.account === flow.expectedAccount
+        (flow.expectedAccount === null || authentication.account === flow.expectedAccount)
       ) {
         const modelSupport = entry.snapshot.matrix.listModels;
         const canList = () => authorize() && this.current(r, "listModels", "verifying");
         const catalog =
-          canList() && modelSupport.kind !== "unsupported"
+          account !== null && canList() && modelSupport.kind !== "unsupported"
             ? await driver.invokeInstance(
                 { capabilityVersion: entry.snapshot.version, support: modelSupport },
                 {
@@ -250,7 +252,7 @@ export class LoginController {
                   request: {
                     kind: "listModels",
                     verifiedAccount: {
-                      expectedAccount: flow.expectedAccount,
+                      expectedAccount: account,
                       authorize: canList,
                       authenticationPermit: {
                         family: entry.reg.family,
@@ -266,14 +268,18 @@ export class LoginController {
             : null;
         if (!authorize()) return;
         const verifiedCatalog =
-          catalog?.kind === "ok" ? v.parse(ModelCatalogSchema, catalog.value.result) : null;
+          catalog?.kind === "ok"
+            ? v.parse(ModelCatalogSchema, catalog.value.result)
+            : account === null
+              ? undefined
+              : null;
         const refreshed = await this.instances.discover(
           entry.reg,
           () => entry.cwd,
           entry.cwd,
           r.session.owner,
           authorize,
-          flow.expectedAccount,
+          account ?? undefined,
           verifiedCatalog,
         );
         if (!authorize()) return;
@@ -395,6 +401,12 @@ export class LoginController {
       session.active() && !session.signal.aborted && ctx.actor.allows(operation.permission, target);
     const prior = checkCommand(ctx, operation, req.payload, target).receipt;
     if (prior?.kind === "rejected") return prior;
+    if (
+      req.method === "executor.startLogin" &&
+      req.payload.expectedAccount === undefined &&
+      req.protocolVersion.minor < EXECUTOR_SETUP_MINOR
+    )
+      return rejected(commandId, "unsupported");
     const registration = this.instances.registry.current(instanceId);
     const reg =
       visibleRegistration(registration, ctx.actor.id) ??
@@ -407,6 +419,7 @@ export class LoginController {
       const begun = this.ledger.begin(
         {
           ...req.payload,
+          expectedAccount: req.payload.expectedAccount ?? null,
           flowId,
           ownerSessionId: session.id,
           configVersion: reg.version,

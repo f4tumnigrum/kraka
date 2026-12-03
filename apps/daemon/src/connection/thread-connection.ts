@@ -9,6 +9,8 @@ import { createPublicKey, randomBytes, verify } from "node:crypto";
 import * as v from "valibot";
 import {
   CATALOG_CHANGES_MINOR,
+  DEVICE_ADMIN_MINOR,
+  DEVICE_LIMITS,
   canonicalJson,
   DEFAULT_DEVICE_PERMISSIONS,
   LINK_FACTS_MINOR,
@@ -114,6 +116,30 @@ export async function threadConnection(
         { stream: number | undefined; allowed: () => boolean; sensitive?: boolean }
       >();
       let boundKey: ReturnType<typeof createPublicKey> | null = null;
+      let offline = () => {};
+      let seenAt = 0;
+      let notices: { devices: number; pairing: number; reach: number } | null = null;
+      function announce() {
+        if (!notices || !session || session.signer.kind !== "device") return;
+        const marks = host.store.noticeMarks();
+        if (marks.devices !== notices.devices) {
+          notices.devices = marks.devices;
+          peer.control({ kind: "device.listChanged" });
+        }
+        for (const entry of host.store.pairingSince(notices.pairing))
+          peer.control({
+            kind: "device.pairingChanged",
+            inviteId: entry.inviteId,
+            requestId: entry.requestId,
+            change: entry.change,
+          });
+        notices.pairing = marks.pairing;
+        const reach = host.controls.revision();
+        if (reach !== notices.reach) {
+          notices.reach = reach;
+          peer.control({ kind: "reach.changed" });
+        }
+      }
       function usable(signer: ClientAuthentication["signer"]) {
         const d = host.port.registration(signer);
         return d &&
@@ -342,6 +368,19 @@ export async function threadConnection(
               throw Error("Expired executor session");
             toolGrant = executor;
             return;
+          }
+          if (device) {
+            host.store.keyUsed(device.deviceId, device.keyId);
+            offline = host.store.online(device.deviceId);
+            if (
+              m.protocolVersion.minor >= DEVICE_ADMIN_MINOR &&
+              host.store.isOwner(device.deviceId)
+            )
+              notices = {
+                ...host.store.noticeMarks(),
+                reach: host.controls.revision(),
+              };
+            seenAt = Date.now();
           }
           subs = new ThreadSubscriptions(
             peer,
@@ -580,6 +619,11 @@ export async function threadConnection(
           }
           return;
         }
+        announce();
+        if (session.signer.kind === "device" && Date.now() - seenAt >= DEVICE_LIMITS.seenEveryMs) {
+          seenAt = Date.now();
+          host.store.seen(session.signer.deviceId);
+        }
         let next = version.get()?.data_version;
         if (Date.now() - fullCheckedAt >= 1000) {
           fullCheckedAt = Date.now();
@@ -649,6 +693,7 @@ export async function threadConnection(
           attachmentTransfers.discarded(id);
         },
         close() {
+          offline();
           quotaSession?.abort();
           for (const detach of quotaViews.values()) detach();
           quotaViews.clear();

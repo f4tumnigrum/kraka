@@ -26,6 +26,7 @@ export const DESKTOP_WORK_LIMITS = {
   uploadBytes: MAX_ATTACHMENT_BYTES,
   secretLength: 65_536,
   pathDepth: 4,
+  startDetailLength: 8_192,
 } as const;
 
 const reserved = new Set<string>([
@@ -41,6 +42,7 @@ const reserved = new Set<string>([
   "todo.submitSecret",
   "input.send",
   "input.editQueued",
+  "device.renewKey",
 ]);
 
 const definitions = Object.values(REQUEST_METHODS);
@@ -190,6 +192,15 @@ export const DesktopWorkPushSchema = v.variant("kind", [
     permissions: v.array(PermissionItemSchema),
     project: v.nullable(ProjectIdSchema),
     reconnecting: v.boolean(),
+    start: v.nullable(
+      v.variant("phase", [
+        v.strictObject({ phase: v.literal("starting") }),
+        v.strictObject({
+          phase: v.literal("failed"),
+          detail: v.pipe(v.string(), v.maxLength(DESKTOP_WORK_LIMITS.startDetailLength)),
+        }),
+      ]),
+    ),
   }),
   v.strictObject({
     kind: v.literal("cache.reset"),

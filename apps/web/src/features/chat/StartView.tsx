@@ -8,6 +8,9 @@ import { flushSync } from "react-dom";
 import {
   type Checkout,
   type ExecutorPick,
+  type FolderSuggestion,
+  blockingExecutor,
+  menuExecutors,
   type InputDraft,
   type PermissionMode,
   type ProjectBranches,
@@ -31,11 +34,17 @@ import { ProjectMenu } from "./composer/ProjectMenu";
 import { StartOptions } from "./composer/StartOptions";
 import { recentStart, rememberStart } from "./composer/start-memory";
 import type { SlashCommand } from "./composer/useCompletion";
+import { NoExecutorDrawer } from "../executors/NoExecutorDrawer";
+import { useExecutorHelp } from "../executors/use-executor-help";
+import { chooseFolder, draftFolder, dropFolder } from "../projects/draft-folder";
+import { FirstFolders } from "../projects/FirstFolders";
+import { useRecentFolders } from "../projects/use-recent-folders";
 
-type StartHost = Pick<Platform, "language" | "copyText"> &
+type StartHost = Pick<Platform, "language" | "copyText" | "openLink"> &
   WorkAccess<
     | "connection"
     | "catalog"
+    | "executors"
     | "startThread"
     | "projects"
     | "openScratch"
@@ -71,7 +80,10 @@ export function StartView({
   const { language } = useReadable(platform.language);
   const creations = useReadable(platform.work.projects.creations);
   const palette = useProjectPalette();
+  const help = useExecutorHelp(platform);
+  const chosenFolder = useReadable(draftFolder);
   const creation = creations.find((held) => held.id === project) ?? null;
+  const folder = project === null && creation === null ? chosenFolder : null;
   const settledProject = creation?.state.kind === "done" ? creation.state.projectId : null;
   const [recent] = useState(recentStart);
   const [picked, setPicked] = useState<ExecutorPick | null>(null);
@@ -85,7 +97,20 @@ export function StartView({
   const [choosing, setChoosing] = useState(false);
   const [failure, setFailure] = useState<{ readonly error: unknown } | null>(null);
   const listed = catalog.projects.some((known) => !known.scratch);
-  const projectId = creation === null ? startProjectOf(catalog, project, recent.projectId) : null;
+  const projectId =
+    creation === null && folder === null
+      ? startProjectOf(catalog, project, recent.projectId)
+      : null;
+  const suggestions = useRecentFolders(
+    platform.work.projects,
+    catalog.projects,
+    !listed && creation === null,
+  );
+  const pickFolder = (suggestion: FolderSuggestion): void => {
+    chooseFolder({ path: suggestion.path, name: suggestion.name });
+  };
+  const ready = menuExecutors(catalog).ready.length > 0;
+  const blocking = ready ? null : blockingExecutor(catalog);
   const home = catalog.projects.find((known) => known.id === projectId);
   const named = home === undefined || home.scratch ? undefined : home;
   const versioned = home?.repository === true ? home.id : null;
@@ -112,6 +137,9 @@ export function StartView({
           search: (query: string) =>
             platform.work.searchFiles({ projectId, worktreeId: null }, query),
         };
+  useEffect(() => {
+    if (project !== null) dropFolder();
+  }, [project]);
   useEffect(() => {
     if (settledProject === null) return;
     replace({ kind: "draft", project: settledProject });
@@ -170,33 +198,40 @@ export function StartView({
       ? text.projects.creation.wait
       : barrier !== null
         ? barrierText(text, barrier)
-        : projectId === null
+        : projectId === null && folder === null
           ? text.start.needProject
-          : missing === "executor"
-            ? text.start.needExecutor
-            : missing === "model"
-              ? text.start.needModel
-              : missing === "unavailable"
-                ? instance === undefined
-                  ? text.start.unavailable
-                  : instance.enabled
-                    ? text.start.signedOut
-                    : text.start.disabled
-                : null;
+          : !ready && (missing === "executor" || missing === "unavailable")
+            ? catalog.executors.length === 0
+              ? text.executors.none
+              : text.executors.noneReady
+            : missing === "executor"
+              ? text.start.needExecutor
+              : missing === "model"
+                ? text.start.needModel
+                : missing === "unavailable"
+                  ? instance === undefined
+                    ? text.start.unavailable
+                    : instance.enabled
+                      ? text.start.signedOut
+                      : text.start.disabled
+                  : null;
 
   const start = async (input: InputDraft): Promise<void> => {
-    if (pick === null || projectId === null) {
+    if (pick === null || (projectId === null && folder === null)) {
       return;
     }
+    const target =
+      projectId ?? (await platform.work.projects.add(folder?.path ?? "", false)).projectId;
+    if (folder !== null) dropFolder();
     const id = await platform.work.startThread({
-      projectId,
+      projectId: target,
       checkout: versioned === null ? "current" : checkout,
       base: versioned !== null && checkout === "new" ? base : null,
       executor: pick,
       mode,
       input,
     });
-    rememberStart({ projectId, executor: pick });
+    rememberStart({ projectId: target, executor: pick });
     arrive({ kind: "conversation", id });
   };
 
@@ -222,6 +257,31 @@ export function StartView({
               ) : (
                 creationName(text, creation)
               )
+            ) : folder !== null ? (
+              <>
+                {before}
+                <ProjectMenu
+                  platform={platform}
+                  language={language}
+                  catalog={catalog}
+                  project={null}
+                  folder={folder.path}
+                  onFolder={pickFolder}
+                  onProject={choose}
+                  onScratch={unfile}
+                  trigger={
+                    <button
+                      type="button"
+                      aria-label={text.start.project}
+                      title={folder.path}
+                      className={pickerClass}
+                    >
+                      {folder.name}
+                    </button>
+                  }
+                />
+                {after}
+              </>
             ) : named === undefined ? (
               text.start.workOn
             ) : (
@@ -232,6 +292,8 @@ export function StartView({
                   language={language}
                   catalog={catalog}
                   project={projectId}
+                  folder={null}
+                  onFolder={pickFolder}
                   onProject={choose}
                   onScratch={unfile}
                   trigger={
@@ -248,7 +310,7 @@ export function StartView({
             className="mt-2 flex min-h-6 flex-wrap items-center justify-center gap-x-3"
             data-slot="start-alternative"
           >
-            {creation !== null ? null : failure !== null ? (
+            {creation !== null || folder !== null ? null : failure !== null ? (
               <span role="alert" className="text-ui-body text-destructive">
                 {explain(text, language, failure.error)}
               </span>
@@ -264,6 +326,8 @@ export function StartView({
                 language={language}
                 catalog={catalog}
                 project={projectId}
+                folder={null}
+                onFolder={pickFolder}
                 onProject={choose}
                 onScratch={unfile}
                 trigger={
@@ -307,8 +371,19 @@ export function StartView({
             )}
           </p>
         </div>
+        {listed || folder !== null || creation !== null || suggestions.length === 0 ? null : (
+          <FirstFolders
+            suggestions={suggestions}
+            language={language}
+            selected={null}
+            onFolder={pickFolder}
+            onMore={() => {
+              palette.open();
+            }}
+          />
+        )}
         <Composer
-          key={creation?.id ?? projectId ?? "none"}
+          key={creation?.id ?? projectId ?? folder?.path ?? "none"}
           platform={platform}
           draftKey={draftKeyOf({ kind: "draft", project: projectId ?? "" }) ?? "draft"}
           placeholder={text.composer.placeholderNew}
@@ -320,7 +395,11 @@ export function StartView({
           files={files}
           onSend={start}
           top={
-            creation === null || creation.state.kind === "done" ? undefined : (
+            creation === null || creation.state.kind === "done" ? (
+              blocking === null || barrier !== null ? undefined : (
+                <NoExecutorDrawer instance={blocking} help={help} />
+              )
+            ) : (
               <PendingDrawer
                 creation={creation}
                 projects={platform.work.projects}
@@ -357,6 +436,7 @@ export function StartView({
               catalog={catalog}
               pick={pick}
               language={language}
+              help={help}
               onPick={setPicked}
             />
           }

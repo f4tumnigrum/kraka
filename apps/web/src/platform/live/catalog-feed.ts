@@ -1,14 +1,21 @@
 import {
   type AdapterFamily,
   type Catalog,
+  type ExecutorDetail,
   type ExecutorInstance,
   type ExecutorModel,
+  type ExecutorReadiness,
+  type NextStep,
   type WorkProject,
   emptyCatalog,
+  plainDetail,
+  readyReadiness,
 } from "@kraka/interface-core";
 import {
   type ExecutorCapabilities,
   type ExecutorRefreshed,
+  type ExecutorSetup,
+  ExecutorInstanceIdSchema,
   ObjectVersionSchema,
   type Project,
   type ProjectId,
@@ -46,7 +53,7 @@ function modelsOf(models: Models): readonly ExecutorModel[] {
   }));
 }
 
-type Listing = ResultOf<"executorList">["executors"][number];
+export type Listing = ResultOf<"executorList">["executors"][number];
 
 function listingOf(capabilities: ExecutorCapabilities): Listing {
   const permission = capabilities.permission ?? { ceiling: "ask", selected: "ask" };
@@ -62,7 +69,115 @@ function listingOf(capabilities: ExecutorCapabilities): Listing {
   };
 }
 
-function executorOf(listing: Listing, refreshed: ExecutorRefreshed | null): ExecutorInstance {
+type Readiness = NonNullable<Listing["readiness"]>;
+
+function stepOf(next: ExecutorSetup["nextStep"]): NextStep | null {
+  switch (next.kind) {
+    case "none":
+    case "wait":
+      return null;
+    case "enable":
+      return { kind: "enable" };
+    case "checkAgain":
+      return { kind: "check" };
+    case "install":
+      return { kind: "install", command: next.command, url: null };
+    case "signIn":
+      return { kind: "signIn", command: next.command, inProgram: next.inProgram, fromApp: false };
+    case "signInHere":
+      return {
+        kind: "signIn",
+        command: next.command,
+        inProgram: next.inProgram,
+        fromApp: next.interactions.length > 0,
+      };
+    case "update":
+      return { kind: "update", command: next.command, version: next.minimum };
+  }
+}
+
+function setupReadiness(setup: ExecutorSetup, checkedAt: number | null): ExecutorReadiness {
+  const step = stepOf(setup.nextStep);
+  const base = { step, checkedAt, checking: setup.checking, wasReady: true };
+  switch (setup.nextStep.kind) {
+    case "none":
+      return { ...base, state: "ready" };
+    case "wait":
+      return { ...base, state: "unknown", checking: true };
+    case "enable":
+      return { ...base, state: "disabled" };
+    case "install":
+      return { ...base, state: "missing" };
+    case "signIn":
+    case "signInHere":
+      return { ...base, state: "signedOut" };
+    case "update":
+      return { ...base, state: "updateNeeded" };
+    case "checkAgain":
+      return { ...base, state: "failing" };
+  }
+}
+
+function layerReadiness(readiness: Readiness | null, enabled: boolean): ExecutorReadiness {
+  if (!enabled) return { ...readyReadiness, state: "disabled", step: { kind: "enable" } };
+  if (readiness === null) return { ...readyReadiness, state: "unknown" };
+  const checkedAt = readiness.operation.verifiedAt ?? readiness.authenticated.verifiedAt;
+  if (readiness.installed.state === "no")
+    return {
+      ...readyReadiness,
+      state: "missing",
+      step: { kind: "install", command: null, url: null },
+      checkedAt,
+    };
+  if (readiness.authenticated.state === "no")
+    return {
+      ...readyReadiness,
+      state: "signedOut",
+      step: { kind: "signIn", command: null, inProgram: null, fromApp: false },
+      checkedAt,
+    };
+  if (readiness.operation.state === "no" || readiness.model.state === "no")
+    return { ...readyReadiness, state: "failing", step: { kind: "check" }, checkedAt };
+  return { ...readyReadiness, checkedAt };
+}
+
+export function readinessOf(
+  listing: Listing,
+  refreshed: ExecutorRefreshed | null,
+): ExecutorReadiness {
+  const enabled = refreshed?.enabled ?? listing.enabled;
+  const readiness = refreshed?.readiness ?? listing.readiness ?? null;
+  const checkedAt =
+    refreshed?.attemptedAt ??
+    readiness?.operation.verifiedAt ??
+    readiness?.installed.verifiedAt ??
+    null;
+  return listing.setup === undefined
+    ? layerReadiness(readiness, enabled)
+    : setupReadiness(listing.setup, checkedAt);
+}
+
+function detailOf(
+  listing: Listing,
+  refreshed: ExecutorRefreshed | null,
+  manage: boolean,
+): ExecutorDetail {
+  const setup = listing.setup;
+  return {
+    ...plainDetail,
+    source: setup?.origin === "configured" ? "added" : "found",
+    program: setup?.executable ?? null,
+    version: setup?.programVersion ?? refreshed?.binaryVersion ?? null,
+    canForget: manage && setup !== undefined,
+    canDisable: false,
+  };
+}
+
+function executorOf(
+  listing: Listing,
+  refreshed: ExecutorRefreshed | null,
+  manage = false,
+): ExecutorInstance {
   const permission =
     refreshed?.snapshot?.permission ?? listing.snapshot?.permission ?? listing.permission;
   const matrix = refreshed?.snapshot?.matrix ?? listing.snapshot?.matrix ?? null;
@@ -84,6 +199,8 @@ function executorOf(listing: Listing, refreshed: ExecutorRefreshed | null): Exec
         : Object.entries(matrix).flatMap(([id, support]) =>
             support.kind === "unsupported" ? [] : [id],
           ),
+    readiness: readinessOf(listing, refreshed),
+    detail: detailOf(listing, refreshed, manage),
   };
 }
 
@@ -122,6 +239,9 @@ export function projectOf(project: Project): WorkProject {
 
 export interface CatalogFeed {
   readonly catalog: Readable<Catalog>;
+  readonly listed: (instanceId: string) => Listing | undefined;
+  readonly reprobe: (instanceIds: readonly string[]) => Promise<void>;
+  readonly relist: () => void;
   readonly added: (project: Project) => WorkProject;
   readonly project: (projectId: string) => Project | undefined;
   readonly removed: (projectId: string) => void;
@@ -147,7 +267,13 @@ export function catalogFeed(link: EnvironmentLink): CatalogFeed {
   const publish = (): void => {
     catalog.set({
       projects: projects.map(projectOf),
-      executors: configured.map((held) => executorOf(held, refreshed.get(held.instanceId) ?? null)),
+      executors: configured.map((held) =>
+        executorOf(
+          held,
+          refreshed.get(held.instanceId) ?? null,
+          link.state.get().permissions.includes("settings.change"),
+        ),
+      ),
     });
   };
 
@@ -266,8 +392,38 @@ export function catalogFeed(link: EnvironmentLink): CatalogFeed {
   link.state.subscribe(follow);
   follow();
 
+  const reprobe = async (instanceIds: readonly string[]): Promise<void> => {
+    const current = key;
+    const session = sendableOf(link);
+    if (current === null || session === null) return;
+    const projectId = probeProject(session);
+    if (projectId === undefined) return;
+    await Promise.all(
+      instanceIds.map((instanceId) =>
+        requestResult(
+          link,
+          "executor.refresh",
+          { projectId, instanceId: v.parse(ExecutorInstanceIdSchema, instanceId), force: true },
+          "executorRefreshed",
+        ).then(
+          (result) => {
+            if (key !== current) return;
+            refreshed.set(result.instanceId, result);
+            publish();
+          },
+          () => undefined,
+        ),
+      ),
+    );
+  };
+
   return {
     catalog,
+    listed: (instanceId) => configured.find((held) => held.instanceId === instanceId),
+    reprobe,
+    relist: () => {
+      if (key !== null) listExecutors(key);
+    },
     added: (project) => {
       projects = [...projects.filter((held) => held.id !== project.id), project];
       publish();

@@ -1,5 +1,6 @@
 import {
   type Catalog,
+  type FolderSuggestion,
   type Language,
   type WorkProject,
   lastSegmentOf,
@@ -21,6 +22,8 @@ import { ProjectMoreMenu } from "./ProjectMoreMenu";
 import { ProjectPickerRow } from "./ProjectPickerRow";
 import { ProjectRenameRow } from "./ProjectRenameRow";
 import { RemoveProjectDialog } from "./RemoveProjectDialog";
+import { SuggestionRow } from "./SuggestionRow";
+import { useRecentFolders } from "./use-recent-folders";
 
 export interface PickerLead {
   readonly key: string;
@@ -44,7 +47,12 @@ export function ProjectPicker({
   language,
   onPick,
   onRemoved,
+  folders,
 }: {
+  readonly folders?: {
+    readonly selected: string | null;
+    readonly onFolder: (suggestion: FolderSuggestion) => void;
+  };
   readonly trigger: ReactElement;
   readonly wrap?: (trigger: ReactElement) => ReactNode;
   readonly label: string;
@@ -69,6 +77,12 @@ export function ProjectPicker({
     .filter((project) => !project.scratch)
     .sort((a, b) => a.name.localeCompare(b.name));
   const pending = creations.filter((creation) => creation.state.kind !== "done");
+  const suggestions = useRecentFolders(
+    platform.work.projects,
+    catalog.projects,
+    open && folders !== undefined,
+  ).slice(0, 5);
+  const [now, setNow] = useState(0);
   const fail = useCallback((error: unknown) => {
     setFailure({ error });
     setOpen(true);
@@ -92,7 +106,10 @@ export function ProjectPicker({
         onOpenChange={(next) => {
           setOpen(next);
           if (!next) setRenaming(null);
-          if (next) setFailure(null);
+          if (next) {
+            setFailure(null);
+            setNow(Date.now());
+          }
         }}
       >
         {wrap === undefined ? (
@@ -180,6 +197,27 @@ export function ProjectPicker({
                 }}
               />
             ))}
+            {folders === undefined || suggestions.length === 0 ? null : (
+              <>
+                <p className="px-2 pt-1.5 pb-0.5 text-ui-micro font-medium text-muted-foreground">
+                  {text.recent.title}
+                </p>
+                {suggestions.map((suggestion) => (
+                  <SuggestionRow
+                    key={suggestion.path}
+                    suggestion={suggestion}
+                    language={language}
+                    now={now}
+                    checked={folders.selected === suggestion.path}
+                    onPick={() => {
+                      choose(() => {
+                        folders.onFolder(suggestion);
+                      });
+                    }}
+                  />
+                ))}
+              </>
+            )}
             <button
               type="button"
               data-item

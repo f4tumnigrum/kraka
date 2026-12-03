@@ -34,6 +34,7 @@ export type MessageKey =
   | "act.ask.previous"
   | "act.ask.remind"
   | "act.ask.revise_plan"
+  | "act.ask.send_again"
   | "act.cmd.appearance.mode"
   | "act.cmd.conversation.archive"
   | "act.cmd.conversation.attention"
@@ -76,18 +77,44 @@ export type MessageKey =
   | "act.composer.model"
   | "act.composer.release"
   | "act.composer.send"
+  | "act.conn.copy_details"
   | "act.conn.frames_on"
   | "act.creation.dismiss"
   | "act.ctx.compact"
+  | "act.ctxw.compact"
+  | "act.desk.keep"
+  | "act.desk.open"
   | "act.desk.restart"
+  | "act.desk.stop"
   | "act.dev.acknowledge"
   | "act.dev.activity"
+  | "act.dev.allow"
+  | "act.dev.connect"
+  | "act.dev.copy_address"
+  | "act.dev.decline"
+  | "act.dev.forget"
+  | "act.dev.more"
+  | "act.dev.new_invite"
+  | "act.dev.reach.certificates"
+  | "act.dev.reach.install"
+  | "act.dev.reach.sign_in"
+  | "act.dev.rename"
   | "act.dev.revoke"
+  | "act.dev.stop_invite"
   | "act.diag.export"
   | "act.diff.accept_hunk"
   | "act.diff.reject_hunk"
   | "act.diff.view_recorded"
+  | "act.exec.back"
+  | "act.exec.check_again"
+  | "act.exec.copy"
+  | "act.exec.forget"
+  | "act.exec.get"
+  | "act.exec.open"
   | "act.exec.probe"
+  | "act.exec.sign_in"
+  | "act.exec.turn_off"
+  | "act.exec.turn_on"
   | "act.file.add_deny_read"
   | "act.fork"
   | "act.frame.app_menu"
@@ -212,6 +239,10 @@ export type MessageKey =
   | "act.pair.resume"
   | "act.pair.trust"
   | "act.pair.use_link"
+  | "act.pairx.hide_full"
+  | "act.pairx.reload"
+  | "act.pairx.show_full"
+  | "act.pairx.start_over"
   | "act.park.continue"
   | "act.park.retry"
   | "act.park.rewind"
@@ -255,6 +286,7 @@ export type MessageKey =
   | "act.rbk.undo"
   | "act.rbk.undo_files"
   | "act.rbk.workspace_to"
+  | "act.recent.more"
   | "act.relocate.confirm"
   | "act.relocate.open"
   | "act.repo.branch"
@@ -1801,6 +1833,7 @@ export type MessageKey =
   | "say.ask.review"
   | "say.ask.review_plain"
   | "say.ask.secret"
+  | "say.ask.uncertain_note"
   | "say.clock.auto"
   | "say.clock.example"
   | "say.clock.h12"
@@ -1854,6 +1887,7 @@ export type MessageKey =
   | "say.conn.remote"
   | "say.conn.resyncing_stream"
   | "say.conn.safe_mode"
+  | "say.conn.start_failed"
   | "say.conn.stopping"
   | "say.conv.created_by_agent"
   | "say.conv.created_by_deleted"
@@ -1899,10 +1933,18 @@ export type MessageKey =
   | "say.ctx.observed"
   | "say.ctx.unknown_external"
   | "say.ctx.usage"
+  | "say.ctxw.about"
+  | "say.ctxw.auto"
+  | "say.ctxw.compact_does"
+  | "say.ctxw.tip"
+  | "say.ctxw.tip_about"
+  | "say.ctxw.word"
   | "say.daemon.draining"
   | "say.daemon.prev_crash"
   | "say.daemon.safe_mode"
   | "say.daemon.store_full"
+  | "say.desk.ask"
+  | "say.desk.ask_detail"
   | "say.desk.closing_does_not_stop"
   | "say.desk.confirm_restart_busy"
   | "say.desk.confirm_synced_home"
@@ -1918,22 +1960,62 @@ export type MessageKey =
   | "say.desk.peer_rejected"
   | "say.desk.pending_reload"
   | "say.desk.preview_title"
+  | "say.desk.running"
   | "say.desk.sleep_explain"
   | "say.desk.tray_first_close"
   | "say.desk.update_needs_daemon"
+  | "say.desk.waiting"
   | "say.desk.warn_other"
   | "say.desk.wrong_arch"
   | "say.dev.capped"
   | "say.dev.capped_reason"
+  | "say.dev.check_code"
   | "say.dev.confirmed_by"
+  | "say.dev.expired"
+  | "say.dev.expires_minutes"
+  | "say.dev.expires_seconds"
+  | "say.dev.forget_body"
+  | "say.dev.forget_title"
+  | "say.dev.full_access"
+  | "say.dev.full_access_off"
+  | "say.dev.full_access_on"
   | "say.dev.full_is_shell"
   | "say.dev.full_third_party"
+  | "say.dev.invite_row"
+  | "say.dev.invites"
   | "say.dev.key_not_hardware"
+  | "say.dev.label"
+  | "say.dev.list"
+  | "say.dev.loopback_only"
+  | "say.dev.network_only"
+  | "say.dev.never_seen"
   | "say.dev.new_local_device"
+  | "say.dev.none"
+  | "say.dev.online"
+  | "say.dev.owner"
+  | "say.dev.pair_again"
+  | "say.dev.paired_as"
+  | "say.dev.reach"
+  | "say.dev.reach.at"
+  | "say.dev.reach.off"
+  | "say.dev.reach.on"
+  | "say.dev.reach.starting"
+  | "say.dev.reach.unavailable"
+  | "say.dev.renews"
+  | "say.dev.renews_on"
+  | "say.dev.requests"
+  | "say.dev.revoke_body"
   | "say.dev.revoke_done_1"
   | "say.dev.revoke_done_2"
+  | "say.dev.revoke_title"
+  | "say.dev.scan"
+  | "say.dev.seen"
   | "say.dev.self_reported"
+  | "say.dev.tailnet_only"
+  | "say.dev.this_device"
   | "say.dev.unknown_device"
+  | "say.dev.unnamed"
+  | "say.dev.wants"
   | "say.diag.log_level"
   | "say.diag.omitted_scrub"
   | "say.diag.sink_degraded"
@@ -2029,6 +2111,45 @@ export type MessageKey =
   | "say.exe.woke.shell"
   | "say.exe.woke.subagent"
   | "say.exe.woke.unknown"
+  | "say.exec.account"
+  | "say.exec.added"
+  | "say.exec.checked"
+  | "say.exec.checking"
+  | "say.exec.copied"
+  | "say.exec.forget_body"
+  | "say.exec.forget_title"
+  | "say.exec.found"
+  | "say.exec.models"
+  | "say.exec.none"
+  | "say.exec.none_ready"
+  | "say.exec.program"
+  | "say.exec.signin.cancelled"
+  | "say.exec.signin.code"
+  | "say.exec.signin.done"
+  | "say.exec.signin.expired"
+  | "say.exec.signin.failed"
+  | "say.exec.signin.open"
+  | "say.exec.signin.starting"
+  | "say.exec.signin.verifying"
+  | "say.exec.state.disabled"
+  | "say.exec.state.failing"
+  | "say.exec.state.missing"
+  | "say.exec.state.ready"
+  | "say.exec.state.signedOut"
+  | "say.exec.state.unknown"
+  | "say.exec.state.updateNeeded"
+  | "say.exec.step.check"
+  | "say.exec.step.enable"
+  | "say.exec.step.install"
+  | "say.exec.step.install_url"
+  | "say.exec.step.sign_in"
+  | "say.exec.step.sign_in_here"
+  | "say.exec.step.sign_in_owner"
+  | "say.exec.step.update"
+  | "say.exec.step.update_to"
+  | "say.exec.still"
+  | "say.exec.title"
+  | "say.exec.version"
   | "say.export.masked_best_effort"
   | "say.export.v2_old_reader"
   | "say.export.with_children"
@@ -2523,6 +2644,17 @@ export type MessageKey =
   | "say.pair.web.stopped"
   | "say.pair.web.title"
   | "say.pair.withheld"
+  | "say.pairx.code"
+  | "say.pairx.environment"
+  | "say.pairx.name"
+  | "say.pairx.title"
+  | "say.pairx.trouble.declined"
+  | "say.pairx.trouble.expired"
+  | "say.pairx.trouble.identityChanged"
+  | "say.pairx.trouble.offline"
+  | "say.pairx.trouble.outdated"
+  | "say.pairx.trouble.reconnecting"
+  | "say.pairx.waiting"
   | "say.park.call_not_started"
   | "say.park.call_start_unseen"
   | "say.park.call_started_unknown"
@@ -2659,6 +2791,8 @@ export type MessageKey =
   | "say.rbk.warn.unknown"
   | "say.rbk.warn.workspace_busy"
   | "say.rbk.workspace_confirm"
+  | "say.recent.adding"
+  | "say.recent.title"
   | "say.redact.copies"
   | "say.redact.forks_keep_summary"
   | "say.redact.handoffs"
@@ -2807,6 +2941,7 @@ export type MessageKey =
   | "say.sample.spike_a_sqlite_replica"
   | "say.sample.split_the_build_into_stages"
   | "say.sample.summarize_the_week_s_notes"
+  | "say.sample.bump_the_parser"
   | "say.sample.trace_the_slow_health_check"
   | "say.sample.tune_the_connection_pool"
   | "say.sample.why_is_the_cold_start_slow"
@@ -2817,6 +2952,8 @@ export type MessageKey =
   | "say.sec.injection"
   | "say.sec.same_user"
   | "say.set.conversation_ops"
+  | "say.set.devices"
+  | "say.set.executors"
   | "say.set.general"
   | "say.set.ignored_small_files"
   | "say.set.looks_like_secret"
@@ -2824,10 +2961,16 @@ export type MessageKey =
   | "say.set.notice_text_missing"
   | "say.set.page.about"
   | "say.set.page.appearance"
+  | "say.set.page.devices"
+  | "say.set.page.executors"
   | "say.set.page.general"
   | "say.set.page.keys"
   | "say.set.page.usage"
   | "say.set.pi_user_extensions"
+  | "say.set.quit"
+  | "say.set.quit.ask"
+  | "say.set.quit.keep"
+  | "say.set.quit.stop"
   | "say.set.region"
   | "say.set.region_description"
   | "say.set.running_default"
@@ -3011,6 +3154,7 @@ export type MessageKey =
   | "say.tl.end.limit"
   | "say.tl.end.lost"
   | "say.tl.end.superseded"
+  | "say.tl.end.uncertain"
   | "say.tl.end.undelivered"
   | "say.tl.exit_code"
   | "say.tl.failed_count"
@@ -3361,6 +3505,8 @@ export interface MessageArgs {
   readonly "act.cmd.conversation.jump": "n";
   readonly "act.cmd.tab.select": "n";
   readonly "act.composer.detach": "name";
+  readonly "act.desk.open": "name";
+  readonly "act.dev.more": "name";
   readonly "act.keys.add_for": "name";
   readonly "act.keys.restore_to": "keys";
   readonly "act.list.new_in": "name";
@@ -3580,13 +3726,32 @@ export interface MessageArgs {
   readonly "say.ctx.agent_compacted": "n";
   readonly "say.ctx.observed": "used_tokens" | "window_text";
   readonly "say.ctx.usage": "est" | "left" | "pct";
+  readonly "say.ctxw.about": "n";
+  readonly "say.ctxw.auto": "at";
+  readonly "say.ctxw.tip": "used" | "window";
+  readonly "say.ctxw.tip_about": "used" | "window";
+  readonly "say.ctxw.word": "n";
+  readonly "say.desk.ask": "n";
+  readonly "say.desk.ask_detail": "name";
   readonly "say.desk.confirm_restart_busy": "terminals" | "turns";
   readonly "say.desk.home_backed_up": "command";
   readonly "say.desk.preview_title": "host_port";
+  readonly "say.desk.running": "n";
+  readonly "say.desk.waiting": "n";
   readonly "say.desk.warn_other": "code" | "message";
   readonly "say.dev.capped_reason": "entrypoint_name";
   readonly "say.dev.confirmed_by": "device_name";
+  readonly "say.dev.expires_minutes": "n";
+  readonly "say.dev.expires_seconds": "n";
+  readonly "say.dev.invite_row": "expiry";
+  readonly "say.dev.label": "app" | "system";
   readonly "say.dev.new_local_device": "kind" | "name" | "platform" | "registered";
+  readonly "say.dev.paired_as": "name";
+  readonly "say.dev.reach.at": "origin";
+  readonly "say.dev.renews_on": "date";
+  readonly "say.dev.revoke_title": "name";
+  readonly "say.dev.seen": "when";
+  readonly "say.dev.wants": "name";
   readonly "say.diff.base_commit": "head";
   readonly "say.diff.base_partial": "head";
   readonly "say.diff.changes_elsewhere": "workspace";
@@ -3613,6 +3778,12 @@ export interface MessageArgs {
   readonly "say.exe.installed_by_you": "executor";
   readonly "say.exe.path_version": "path" | "version";
   readonly "say.exe.woke.other": "wake";
+  readonly "say.exec.checked": "when";
+  readonly "say.exec.forget_title": "name";
+  readonly "say.exec.models": "n";
+  readonly "say.exec.step.update_to": "version";
+  readonly "say.exec.still": "state";
+  readonly "say.exec.title": "name" | "state";
   readonly "say.export.masked_best_effort": "n";
   readonly "say.export.with_children": "n";
   readonly "say.git.setup_failed": "detail";
@@ -3676,6 +3847,7 @@ export interface MessageArgs {
   readonly "say.obs.degraded": "items";
   readonly "say.pair.sas_show": "code";
   readonly "say.pair.web.code": "code";
+  readonly "say.pairx.environment": "id";
   readonly "say.park.jobs_ended": "labels";
   readonly "say.park.subagents": "n";
   readonly "say.park.title_interrupted": "reason_text";
@@ -3875,6 +4047,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.ask.previous": "Previous",
     "act.ask.remind": "Remind me then",
     "act.ask.revise_plan": "Keep planning",
+    "act.ask.send_again": "Send again",
     "act.cmd.appearance.mode": "Switch Between Light and Dark",
     "act.cmd.conversation.archive": "Archive or Unarchive Conversation",
     "act.cmd.conversation.attention": "Next Conversation Waiting for You",
@@ -3917,18 +4090,44 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.composer.model": "Switch model",
     "act.composer.release": "Release",
     "act.composer.send": "Send",
+    "act.conn.copy_details": "Copy details",
     "act.conn.frames_on": "Show live output",
     "act.creation.dismiss": "Dismiss",
     "act.ctx.compact": "Compact context",
+    "act.ctxw.compact": "Compact",
+    "act.desk.keep": "Keep Running in Background",
+    "act.desk.open": "Open {name}",
     "act.desk.restart": "Restart Kraka desktop",
+    "act.desk.stop": "Stop Them and Quit",
     "act.dev.acknowledge": "Got it",
     "act.dev.activity": "See its activity",
+    "act.dev.allow": "Allow",
+    "act.dev.connect": "Connect a device",
+    "act.dev.copy_address": "Copy address",
+    "act.dev.decline": "Decline",
+    "act.dev.forget": "Forget this device",
+    "act.dev.more": "More for {name}",
+    "act.dev.new_invite": "New invitation",
+    "act.dev.reach.certificates": "Turn on HTTPS certificates",
+    "act.dev.reach.install": "Install Tailscale",
+    "act.dev.reach.sign_in": "Sign in to Tailscale",
+    "act.dev.rename": "Rename",
     "act.dev.revoke": "Revoke",
+    "act.dev.stop_invite": "Stop inviting",
     "act.diag.export": "Export diagnostics",
     "act.diff.accept_hunk": "Accept hunk",
     "act.diff.reject_hunk": "Reject hunk",
     "act.diff.view_recorded": "View recorded changes",
+    "act.exec.back": "Back",
+    "act.exec.check_again": "Check again",
+    "act.exec.copy": "Copy",
+    "act.exec.forget": "Forget",
+    "act.exec.get": "Download",
+    "act.exec.open": "Open",
     "act.exec.probe": "Check again",
+    "act.exec.sign_in": "Sign in",
+    "act.exec.turn_off": "Turn off",
+    "act.exec.turn_on": "Turn on",
     "act.file.add_deny_read": "Add to deny-read list",
     "act.fork": "Fork from here",
     "act.frame.app_menu": "Application menu",
@@ -4053,6 +4252,10 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.pair.resume": "Resume",
     "act.pair.trust": "Trust this host",
     "act.pair.use_link": "Use link",
+    "act.pairx.hide_full": "Hide",
+    "act.pairx.reload": "Reload",
+    "act.pairx.show_full": "Show in full",
+    "act.pairx.start_over": "Start over",
     "act.park.continue": "Continue",
     "act.park.retry": "Retry",
     "act.park.rewind": "Rewind",
@@ -4096,6 +4299,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.rbk.undo": "Undo this rollback",
     "act.rbk.undo_files": "Undo the file rollback",
     "act.rbk.workspace_to": "Restore the whole workspace to a point in time",
+    "act.recent.more": "More…",
     "act.relocate.confirm": "Move",
     "act.relocate.open": "Move to another workspace",
     "act.repo.branch": "Switch branch",
@@ -6054,6 +6258,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.ask.review": "Done, to review",
     "say.ask.review_plain": "No files changed",
     "say.ask.secret": "Needs a secret",
+    "say.ask.uncertain_note": "The executor may not have received it. Nothing ran after it.",
     "say.clock.auto": "Automatic",
     "say.clock.example": "Times look like {time}.",
     "say.clock.h12": "12-hour",
@@ -6108,6 +6313,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.conn.remote": "Remote",
     "say.conn.resyncing_stream": "Catching up on what was missed…",
     "say.conn.safe_mode": "Safe mode",
+    "say.conn.start_failed": "The local environment could not start",
     "say.conn.stopping": "Shutting down",
     "say.conv.created_by_agent": "Created by the agent in the conversation {title}",
     "say.conv.created_by_deleted": "Created by the agent in a conversation that was deleted",
@@ -6168,6 +6374,12 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.ctx.unknown_external": "Kraka does not know what is in its context.",
     "say.ctx.usage":
       "Next request about {est, tokens} tokens, {pct}% of the window; about {left, tokens} until auto-compaction (estimate).",
+    "say.ctxw.about": "context about {n}%",
+    "say.ctxw.auto": "Compacts on its own at {at}",
+    "say.ctxw.compact_does": "summarise earlier turns",
+    "say.ctxw.tip": "{used} of {window} tokens",
+    "say.ctxw.tip_about": "{used} of about {window} tokens",
+    "say.ctxw.word": "context {n}%",
     "say.daemon.draining": "Kraka is preparing to stop or upgrade and will not start new turns.",
     "say.daemon.prev_crash":
       "Kraka ended abnormally last time: running turns were marked interrupted, and Kraka did not continue anything automatically.",
@@ -6175,6 +6387,10 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
       "Kraka is in safe mode: you can only view and export diagnostics. What you see is the last recorded state, not the current one.",
     "say.daemon.store_full":
       "The disk is full; work interrupted last time is not yet settled. It will be once space is freed.",
+    "say.desk.ask":
+      "{n, plural, one {# conversation is still running} other {# conversations are still running}}",
+    "say.desk.ask_detail":
+      "They can keep running in the background after {name} quits, or stop now. {name} remembers your choice.",
     "say.desk.closing_does_not_stop":
       "Closing the window or quitting the desktop app does not stop work in progress: the service finishes it, and you can see it next time or from another device.",
     "say.desk.confirm_restart_busy":
@@ -6203,12 +6419,14 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.desk.pending_reload":
       "The service registration was updated and takes effect at your next login (or when the service restarts).",
     "say.desk.preview_title": "Preview · {host_port}",
+    "say.desk.running": "{n, plural, one {# conversation running} other {# conversations running}}",
     "say.desk.sleep_explain":
       "If the machine sleeps for more than 5 minutes, running kernel turns are marked interrupted and you choose whether to continue after waking; external agents handle their own turns.",
     "say.desk.tray_first_close":
       "Kraka desktop is still running in the notification area; the service is separate, and quitting the desktop app does not stop work in progress.",
     "say.desk.update_needs_daemon":
       "The new desktop app may need the service to be updated first, so it was not installed automatically; you can still install it manually.",
+    "say.desk.waiting": "{n} waiting for you",
     "say.desk.warn_other": "Installation note ({code}): {message}",
     "say.desk.wrong_arch":
       "This is the Intel build running under translation on Apple silicon; it is slower, and the service will keep using Intel builds. Download the Apple silicon build instead.",
@@ -6216,19 +6434,60 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
       "This device is capped at Restricted. Full permission must be confirmed on the computer running Kraka.",
     "say.dev.capped_reason":
       "Restricted when connected through {entrypoint_name}: encryption on this entry point ends at a third party.",
+    "say.dev.check_code": "Check that the other screen shows the same code.",
     "say.dev.confirmed_by": "Confirmed by {device_name}",
+    "say.dev.expired": "This invitation expired",
+    "say.dev.expires_minutes": "Expires in {n, plural, one {# minute} other {# minutes}}",
+    "say.dev.expires_seconds": "Expires in {n, plural, one {# second} other {# seconds}}",
+    "say.dev.forget_body":
+      "This browser loses access now and needs a new invitation to connect again.",
+    "say.dev.forget_title": "Forget this device?",
+    "say.dev.full_access": "Paired devices have full access",
+    "say.dev.full_access_off":
+      "Paired devices see and change only the projects they were invited to; a device invited to the whole environment can do nothing.",
+    "say.dev.full_access_on":
+      "Paired devices see and change every project and thread, as this device does.",
     "say.dev.full_is_shell": "Full permission is equivalent to a shell on this computer.",
     "say.dev.full_third_party":
       "Whoever ends the encryption could then impersonate this device with full permission.",
+    "say.dev.invite_row": "Invitation, {expiry}",
+    "say.dev.invites": "Invitations",
     "say.dev.key_not_hardware": "Not hardware-bound",
+    "say.dev.label": "{app} on {system}",
+    "say.dev.list": "Devices",
+    "say.dev.loopback_only": "This address works only on this computer",
+    "say.dev.network_only": "The device must be on the same network",
+    "say.dev.never_seen": "not seen yet",
     "say.dev.new_local_device":
       "A new local device registered: {name} ({kind}, {platform}) at {registered, time}. Not yours? Revoke it.",
+    "say.dev.none": "No other devices yet",
+    "say.dev.online": "online",
+    "say.dev.owner": "owner",
+    "say.dev.pair_again": "needs to pair again",
+    "say.dev.paired_as": "Paired as {name}",
+    "say.dev.reach": "Reach through Tailscale",
+    "say.dev.reach.at": "Published at {origin}",
+    "say.dev.reach.off": "off",
+    "say.dev.reach.on": "on",
+    "say.dev.reach.starting": "turning on",
+    "say.dev.reach.unavailable": "unavailable",
+    "say.dev.renews": "Its key renews on its own",
+    "say.dev.renews_on": "Its key renews on its own before {date}",
+    "say.dev.requests": "Requests",
+    "say.dev.revoke_body": "It is disconnected now and needs a new invitation to connect again.",
     "say.dev.revoke_done_1":
       "Content already read cannot be recalled, and actions already approved and run are not undone.",
     "say.dev.revoke_done_2":
       "There is no out-of-band revocation: without another full-permission device, you must go back to the computer running Kraka.",
+    "say.dev.revoke_title": "Revoke {name}?",
+    "say.dev.scan": "Scan with the other device, or open the address",
+    "say.dev.seen": "seen {when}",
     "say.dev.self_reported": "Reported by the device",
+    "say.dev.tailnet_only": "The device must be on the same tailnet",
+    "say.dev.this_device": "this device",
     "say.dev.unknown_device": "another device",
+    "say.dev.unnamed": "A new device",
+    "say.dev.wants": "{name} wants to connect",
     "say.diag.log_level":
       "The diagnostic log level is not the default: logs are more detailed and bundles larger.",
     "say.diag.omitted_scrub":
@@ -6370,6 +6629,46 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.exe.woke.shell": "Its background command finished, so it continued on its own",
     "say.exe.woke.subagent": "Its background sub-agent finished, so it continued on its own",
     "say.exe.woke.unknown": "It started on its own; Kraka does not know why",
+    "say.exec.account": "Account",
+    "say.exec.added": "Added by hand",
+    "say.exec.checked": "Checked {when}",
+    "say.exec.checking": "Checking",
+    "say.exec.copied": "Copied",
+    "say.exec.forget_body":
+      "It leaves the model menu. Threads that used it keep their history but cannot continue with it.",
+    "say.exec.forget_title": "Forget {name}?",
+    "say.exec.found": "Found automatically",
+    "say.exec.models": "{n, plural, one {# model} other {# models}}",
+    "say.exec.none": "No executors found on this computer",
+    "say.exec.none_ready": "No executor is ready yet",
+    "say.exec.program": "Program",
+    "say.exec.signin.cancelled": "Sign-in cancelled",
+    "say.exec.signin.code": "Open this address and enter the code",
+    "say.exec.signin.done": "Signed in",
+    "say.exec.signin.expired": "The sign-in expired",
+    "say.exec.signin.failed": "Sign-in did not finish",
+    "say.exec.signin.open": "Open this address and sign in",
+    "say.exec.signin.starting": "Starting sign-in",
+    "say.exec.signin.verifying": "Confirming the sign-in",
+    "say.exec.state.disabled": "turned off",
+    "say.exec.state.failing": "not starting",
+    "say.exec.state.missing": "not installed",
+    "say.exec.state.ready": "ready",
+    "say.exec.state.signedOut": "not signed in",
+    "say.exec.state.unknown": "not checked yet",
+    "say.exec.state.updateNeeded": "update needed",
+    "say.exec.step.check": "It did not pass its last check",
+    "say.exec.step.enable": "It is turned off for this environment",
+    "say.exec.step.install": "Install it in a terminal",
+    "say.exec.step.install_url": "Install it, then check again",
+    "say.exec.step.sign_in": "Sign in in a terminal",
+    "say.exec.step.sign_in_here": "Sign in to use it here",
+    "say.exec.step.sign_in_owner": "Only the owner's device can sign in here",
+    "say.exec.step.update": "Update it in a terminal",
+    "say.exec.step.update_to": "Update it to {version} or later",
+    "say.exec.still": "Still {state}",
+    "say.exec.title": "{name} is {state}",
+    "say.exec.version": "Version",
     "say.export.masked_best_effort":
       "Masked {n} possible secrets. Secrets the rules do not recognize remain; not everything masked is a secret.",
     "say.export.v2_old_reader":
@@ -6963,6 +7262,17 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.pair.web.title": "Connect this browser to Kraka",
     "say.pair.withheld":
       "The pairing code was already shown and cannot be shown again. Generate a new one.",
+    "say.pairx.code": "Check that the other screen shows this code",
+    "say.pairx.environment": "Environment {id}",
+    "say.pairx.name": "Name this device",
+    "say.pairx.title": "Connect to Kraka",
+    "say.pairx.trouble.declined": "The owner declined this device",
+    "say.pairx.trouble.expired": "The invitation expired",
+    "say.pairx.trouble.identityChanged": "The environment's identity changed",
+    "say.pairx.trouble.offline": "Kraka cannot be reached",
+    "say.pairx.trouble.outdated": "This environment is too old for this page",
+    "say.pairx.trouble.reconnecting": "Reconnecting",
+    "say.pairx.waiting": "Waiting for the owner to allow it",
     "say.park.call_not_started": "Did not start.",
     "say.park.call_start_unseen": "Kraka did not see it start.",
     "say.park.call_started_unknown":
@@ -7149,6 +7459,8 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.rbk.warn.workspace_busy": "A turn or job is running, so applying now would be refused.",
     "say.rbk.workspace_confirm":
       "This restores the whole workspace to that point, including changes by every conversation and by you.",
+    "say.recent.adding": "Added when you send",
+    "say.recent.title": "Recent folders",
     "say.redact.copies": "The same text also appears here; you can remove these too: {places}",
     "say.redact.forks_keep_summary":
       "This content will also disappear from forks, but summaries already in those forks may contain it.",
@@ -7326,6 +7638,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.sample.spike_a_sqlite_replica": "Spike: a SQLite replica",
     "say.sample.split_the_build_into_stages": "Split the build into stages",
     "say.sample.summarize_the_week_s_notes": "Summarize the week's notes",
+    "say.sample.bump_the_parser": "Bump the parser to 4.2",
     "say.sample.trace_the_slow_health_check": "Trace the slow health check",
     "say.sample.tune_the_connection_pool": "Tune the connection pool",
     "say.sample.why_is_the_cold_start_slow": "Why is the cold start slow?",
@@ -7342,6 +7655,8 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
       "Other programs running as the same system user can read and change Kraka's data and use Kraka as you.",
     "say.set.conversation_ops":
       "When off, agents cannot list, read, send input to or create top-level conversations; conversations they already created stay.",
+    "say.set.devices": "The browsers and computers that reach this environment.",
+    "say.set.executors": "The coding agents this environment can run.",
     "say.set.general": "Settings that apply across Kraka.",
     "say.set.ignored_small_files":
       "Small ignored files (such as .env) are copied into Kraka's data directory as part of checkpoints. Related settings: checkpoint.include_ignored_files, workspace.ignored_file_max_bytes.",
@@ -7353,11 +7668,17 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
       "This version's interface lacks the explanation for this setting, so it cannot be changed from the default yet.",
     "say.set.page.about": "About",
     "say.set.page.appearance": "Appearance",
+    "say.set.page.devices": "Devices",
+    "say.set.page.executors": "Executors",
     "say.set.page.general": "General",
     "say.set.page.keys": "Shortcuts",
     "say.set.page.usage": "Usage",
     "say.set.pi_user_extensions":
       "When off, Pi loads only built-in extensions and Kraka's: model providers, tools and commands from your extensions are gone, in exchange for no actions outside the gate, no extra processes, and no argument rewriting.",
+    "say.set.quit": "When quitting with conversations running",
+    "say.set.quit.ask": "Ask",
+    "say.set.quit.keep": "Keep them running",
+    "say.set.quit.stop": "Stop them",
     "say.set.region": "Language and Time",
     "say.set.region_description": "The language of the interface and how times are written.",
     "say.set.running_default": "Currently running with the default",
@@ -7573,6 +7894,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.tl.end.limit": "Usage limit reached",
     "say.tl.end.lost": "Lost contact with the agent",
     "say.tl.end.superseded": "Replaced by a newer attempt",
+    "say.tl.end.uncertain": "Not confirmed as delivered",
     "say.tl.end.undelivered": "Not delivered",
     "say.tl.exit_code": "exit {code}",
     "say.tl.failed_count": "{n} failed",
@@ -7992,6 +8314,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.ask.previous": "上一个",
     "act.ask.remind": "到时再提醒",
     "act.ask.revise_plan": "继续修改",
+    "act.ask.send_again": "再次发送",
     "act.cmd.appearance.mode": "切换浅色与深色",
     "act.cmd.conversation.archive": "归档或取消归档对话",
     "act.cmd.conversation.attention": "下一个等你处理的对话",
@@ -8034,18 +8357,44 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.composer.model": "切换模型",
     "act.composer.release": "放行",
     "act.composer.send": "发送",
+    "act.conn.copy_details": "复制详情",
     "act.conn.frames_on": "显示实时内容",
     "act.creation.dismiss": "移除",
     "act.ctx.compact": "压缩上下文",
+    "act.ctxw.compact": "压缩",
+    "act.desk.keep": "在后台继续运行",
+    "act.desk.open": "打开 {name}",
     "act.desk.restart": "重新启动 Kraka 桌面",
+    "act.desk.stop": "停下并退出",
     "act.dev.acknowledge": "知道了",
     "act.dev.activity": "看它做过什么",
-    "act.dev.revoke": "吊销",
+    "act.dev.allow": "允许",
+    "act.dev.connect": "连接设备",
+    "act.dev.copy_address": "复制地址",
+    "act.dev.decline": "拒绝",
+    "act.dev.forget": "忘记此设备",
+    "act.dev.more": "{name} 的更多操作",
+    "act.dev.new_invite": "新的邀请",
+    "act.dev.reach.certificates": "开启 HTTPS 证书",
+    "act.dev.reach.install": "安装 Tailscale",
+    "act.dev.reach.sign_in": "登录 Tailscale",
+    "act.dev.rename": "重命名",
+    "act.dev.revoke": "撤销访问",
+    "act.dev.stop_invite": "停止邀请",
     "act.diag.export": "导出诊断包",
     "act.diff.accept_hunk": "接受这一块",
     "act.diff.reject_hunk": "拒绝这一块",
     "act.diff.view_recorded": "查看已记录的改动",
+    "act.exec.back": "返回",
+    "act.exec.check_again": "再检查一次",
+    "act.exec.copy": "复制",
+    "act.exec.forget": "移除",
+    "act.exec.get": "下载",
+    "act.exec.open": "打开",
     "act.exec.probe": "重新检查",
+    "act.exec.sign_in": "登录",
+    "act.exec.turn_off": "关闭",
+    "act.exec.turn_on": "开启",
     "act.file.add_deny_read": "加入拒读清单",
     "act.fork": "从这里分叉",
     "act.frame.app_menu": "应用菜单",
@@ -8170,6 +8519,10 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.pair.resume": "继续",
     "act.pair.trust": "信任这台主机",
     "act.pair.use_link": "使用链接",
+    "act.pairx.hide_full": "收起",
+    "act.pairx.reload": "重新加载",
+    "act.pairx.show_full": "显示完整",
+    "act.pairx.start_over": "重新开始",
     "act.park.continue": "继续",
     "act.park.retry": "重试",
     "act.park.rewind": "回退",
@@ -8213,6 +8566,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.rbk.undo": "撤销这次回退",
     "act.rbk.undo_files": "撤销文件回退",
     "act.rbk.workspace_to": "把整个工作区回到某一刻",
+    "act.recent.more": "更多…",
     "act.relocate.confirm": "搬过去",
     "act.relocate.open": "搬到别的工作区",
     "act.repo.branch": "切换分支",
@@ -9907,6 +10261,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.ask.review": "已完成，待查看",
     "say.ask.review_plain": "没有改动文件",
     "say.ask.secret": "需要密钥",
+    "say.ask.uncertain_note": "执行器可能没有收到它，之后也没有任何运行。",
     "say.clock.auto": "自动",
     "say.clock.example": "时间显示为 {time}。",
     "say.clock.h12": "12 小时制",
@@ -9960,6 +10315,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.conn.remote": "远程",
     "say.conn.resyncing_stream": "正在补齐断线期间的内容…",
     "say.conn.safe_mode": "安全模式",
+    "say.conn.start_failed": "本地环境无法启动",
     "say.conn.stopping": "正在退出",
     "say.conv.created_by_agent": "由{title}这条对话里的代理新建",
     "say.conv.created_by_deleted": "由已删除的对话里的代理新建",
@@ -10010,12 +10366,21 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.ctx.unknown_external": "Kraka 不知道它的上下文里有什么。",
     "say.ctx.usage":
       "下一个请求约 {est, tokens} token，占窗口的 {pct}%；离自动压缩还有约 {left, tokens}（估算）。",
+    "say.ctxw.about": "上下文约 {n}%",
+    "say.ctxw.auto": "到 {at} 时自动压缩",
+    "say.ctxw.compact_does": "概括之前的对话",
+    "say.ctxw.tip": "已用 {used} / {window} tokens",
+    "say.ctxw.tip_about": "已用 {used} / 约 {window} tokens",
+    "say.ctxw.word": "上下文 {n}%",
     "say.daemon.draining": "Kraka 正准备停止或升级，不再开始新的轮次。",
     "say.daemon.prev_crash":
       "Kraka 上次异常结束：进行中的轮次已标为被打断，Kraka 没有自动接着做任何事。",
     "say.daemon.safe_mode":
       "Kraka 处于安全模式：只能看与导出诊断包。显示的是最后记下的情况，不是现在的。",
     "say.daemon.store_full": "磁盘空间不足；上次被打断的工作还没有了结。腾出空间后会自动补上。",
+    "say.desk.ask": "还有 {n} 个对话在运行",
+    "say.desk.ask_detail":
+      "{name} 退出后它们可以在后台继续运行，也可以现在停下。{name} 会记住你的选择。",
     "say.desk.closing_does_not_stop":
       "关掉窗口或退出桌面客户端，不会停下正在进行的工作：它在后台服务里照常做完，下次打开或从别的设备都看得到。",
     "say.desk.confirm_restart_busy":
@@ -10039,28 +10404,69 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.desk.peer_rejected": "从 Kraka 的终端里启动的程序不能连接 Kraka；请从系统的启动器打开。",
     "say.desk.pending_reload": "后台服务的登记已更新，下次登录（或重启后台服务）后生效。",
     "say.desk.preview_title": "预览 · {host_port}",
+    "say.desk.running": "{n} 个对话在运行",
     "say.desk.sleep_explain":
       "机器睡眠超过 5 分钟，正在进行的自建内核轮次会被标为被打断，醒来之后由你选择是否继续；外部 agent 的轮次由它自己处置。",
     "say.desk.tray_first_close":
       "Kraka 桌面还在通知区域里运行；后台服务与它无关，退出桌面客户端不会停下正在进行的工作。",
     "say.desk.update_needs_daemon":
       "新的桌面客户端可能需要先更新后台服务，所以没有自动安装；看过这句话之后仍可以手动安装。",
+    "say.desk.waiting": "{n} 个在等你",
     "say.desk.warn_other": "安装时的提醒（{code}）：{message}",
     "say.desk.wrong_arch":
       "这是给 Intel 芯片的版本，正在 Apple 芯片上经转译运行，会慢一些，后台服务也会一直取 Intel 的版本。建议下载 Apple 芯片的版本。",
     "say.dev.capped": '这台设备最高是"受限"。要给它"全权"，须在运行 Kraka 的那台电脑上确认。',
     "say.dev.capped_reason": "经 {entrypoint_name} 连接时是受限：这个入口的加密在第三方解开。",
+    "say.dev.check_code": "请确认另一块屏幕上显示的是同一个代码。",
     "say.dev.confirmed_by": "由 {device_name} 确认",
+    "say.dev.expired": "这个邀请已失效",
+    "say.dev.expires_minutes": "{n} 分钟后失效",
+    "say.dev.expires_seconds": "{n} 秒后失效",
+    "say.dev.forget_body": "这个浏览器会立即失去访问权限，之后需要新的邀请才能再次连接。",
+    "say.dev.forget_title": "忘记此设备？",
+    "say.dev.full_access": "配对设备拥有完全访问权限",
+    "say.dev.full_access_off":
+      "配对设备只能查看和修改被邀请加入的项目；受邀加入整个环境的设备什么也做不了。",
+    "say.dev.full_access_on": "配对设备可以像本机一样查看和修改所有项目与对话。",
     "say.dev.full_is_shell": "全权等同于在这台主机上的 shell。",
     "say.dev.full_third_party": "终止加密的一方从此可以以全权冒充这台设备。",
+    "say.dev.invite_row": "邀请，{expiry}",
+    "say.dev.invites": "邀请",
     "say.dev.key_not_hardware": "未绑定硬件",
+    "say.dev.label": "{system} 上的 {app}",
+    "say.dev.list": "设备",
+    "say.dev.loopback_only": "这个地址只在这台电脑上可用",
+    "say.dev.network_only": "设备需要在同一个网络中",
+    "say.dev.never_seen": "尚未连接",
     "say.dev.new_local_device":
       "新登记了一台本机设备：{name}（{kind}，{platform}），{registered, time}。不是你的？请吊销它。",
+    "say.dev.none": "还没有其他设备",
+    "say.dev.online": "在线",
+    "say.dev.owner": "所有者",
+    "say.dev.pair_again": "需要重新配对",
+    "say.dev.paired_as": "已配对为 {name}",
+    "say.dev.reach": "通过 Tailscale 访问",
+    "say.dev.reach.at": "发布在 {origin}",
+    "say.dev.reach.off": "已关闭",
+    "say.dev.reach.on": "已开启",
+    "say.dev.reach.starting": "正在开启",
+    "say.dev.reach.unavailable": "不可用",
+    "say.dev.renews": "它的密钥会自动续期",
+    "say.dev.renews_on": "它的密钥会在 {date} 前自动续期",
+    "say.dev.requests": "请求",
+    "say.dev.revoke_body": "它会立即断开，之后需要新的邀请才能再次连接。",
     "say.dev.revoke_done_1": "已经读走的内容收不回，已经批准并执行的动作不会撤销。",
     "say.dev.revoke_done_2":
       "没有带外的吊销途径：手边没有另一台全权设备时，只能回到运行 Kraka 的电脑前。",
+    "say.dev.revoke_title": "撤销 {name} 的访问？",
+    "say.dev.scan": "用另一台设备扫码，或打开这个地址",
+    "say.dev.seen": "{when}在线",
     "say.dev.self_reported": "设备自报",
+    "say.dev.tailnet_only": "设备需要在同一个 tailnet 中",
+    "say.dev.this_device": "本机",
     "say.dev.unknown_device": "另一台设备",
+    "say.dev.unnamed": "新设备",
+    "say.dev.wants": "{name} 请求连接",
     "say.diag.log_level": "诊断日志的级别不是缺省：记得更详细，诊断包也更大。",
     "say.diag.omitted_scrub": "诊断包里有文件因为过滤不了没有放进去。",
     "say.diag.sink_degraded": "诊断日志此刻写不全。",
@@ -10173,6 +10579,45 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.exe.woke.shell": "它的后台命令做完了，它自己接着做",
     "say.exe.woke.subagent": "它的后台子代理做完了，它自己接着做",
     "say.exe.woke.unknown": "它自己开工了，Kraka 不知道起因",
+    "say.exec.account": "账号",
+    "say.exec.added": "手动添加",
+    "say.exec.checked": "{when}检查过",
+    "say.exec.checking": "正在检查",
+    "say.exec.copied": "已复制",
+    "say.exec.forget_body": "它会从模型菜单中消失，用过它的对话会保留记录，但无法继续使用它。",
+    "say.exec.forget_title": "移除 {name}？",
+    "say.exec.found": "自动发现",
+    "say.exec.models": "{n} 个模型",
+    "say.exec.none": "这台电脑上还没有找到执行器",
+    "say.exec.none_ready": "还没有可用的执行器",
+    "say.exec.program": "程序",
+    "say.exec.signin.cancelled": "已取消登录",
+    "say.exec.signin.code": "打开这个地址并输入代码",
+    "say.exec.signin.done": "已登录",
+    "say.exec.signin.expired": "登录已过期",
+    "say.exec.signin.failed": "登录没有完成",
+    "say.exec.signin.open": "打开这个地址并登录",
+    "say.exec.signin.starting": "正在开始登录",
+    "say.exec.signin.verifying": "正在确认登录",
+    "say.exec.state.disabled": "已关闭",
+    "say.exec.state.failing": "无法启动",
+    "say.exec.state.missing": "未安装",
+    "say.exec.state.ready": "就绪",
+    "say.exec.state.signedOut": "未登录",
+    "say.exec.state.unknown": "尚未检查",
+    "say.exec.state.updateNeeded": "需要更新",
+    "say.exec.step.check": "上次检查没有通过",
+    "say.exec.step.enable": "它在这个环境里被关闭了",
+    "say.exec.step.install": "在终端里安装",
+    "say.exec.step.install_url": "安装后再检查一次",
+    "say.exec.step.sign_in": "在终端里登录",
+    "say.exec.step.sign_in_here": "登录后即可在这里使用",
+    "say.exec.step.sign_in_owner": "只有所有者的设备能在这里登录",
+    "say.exec.step.update": "在终端里更新",
+    "say.exec.step.update_to": "更新到 {version} 或更新版本",
+    "say.exec.still": "仍然{state}",
+    "say.exec.title": "{name}{state}",
+    "say.exec.version": "版本",
     "say.export.masked_best_effort":
       "已遮盖 {n} 处疑似秘密；规则认不出的仍在其中；被遮盖的不一定都是秘密。",
     "say.export.v2_old_reader": "这个文件含子代理的对话，旧版本的 Kraka 读不了它。",
@@ -10702,6 +11147,17 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.pair.web.stopped": "配对已暂停。准备好在主机上批准时再继续。",
     "say.pair.web.title": "把这个浏览器连接到 Kraka",
     "say.pair.withheld": "配对码已生成过，不能再次显示。请重新生成。",
+    "say.pairx.code": "请确认另一块屏幕上显示的是这个代码",
+    "say.pairx.environment": "环境 {id}",
+    "say.pairx.name": "为此设备命名",
+    "say.pairx.title": "连接到 Kraka",
+    "say.pairx.trouble.declined": "所有者拒绝了这台设备",
+    "say.pairx.trouble.expired": "邀请已失效",
+    "say.pairx.trouble.identityChanged": "环境的身份已改变",
+    "say.pairx.trouble.offline": "无法连接到 Kraka",
+    "say.pairx.trouble.outdated": "这个环境的版本太旧，无法配合这个页面",
+    "say.pairx.trouble.reconnecting": "正在重新连接",
+    "say.pairx.waiting": "等待所有者允许",
     "say.park.call_not_started": "没有开始执行。",
     "say.park.call_start_unseen": "Kraka 没有看到它开始。",
     "say.park.call_started_unknown": "已开始执行，结果不明：可能已完成、完成了一部分，或没有开始。",
@@ -10863,6 +11319,8 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.rbk.warn.workspace_busy": "此刻有轮次或作业在跑，现在应用会被拒绝。",
     "say.rbk.workspace_confirm":
       "这会把整个工作区回到那一刻，包括这个目录里所有对话与你自己的改动。",
+    "say.recent.adding": "发送时添加",
+    "say.recent.title": "最近的文件夹",
     "say.redact.copies": "同样的文字在这些地方还各有一份，可以一并删除：{places}",
     "say.redact.forks_keep_summary": "分叉里这段内容同样不再出现，但分叉里已有的摘要可能含有它。",
     "say.redact.handoffs": "这些交接单里也有它，它们不随之改变。",
@@ -11029,6 +11487,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.sample.spike_a_sqlite_replica": "试验：SQLite 副本",
     "say.sample.split_the_build_into_stages": "把构建拆成几个阶段",
     "say.sample.summarize_the_week_s_notes": "汇总这一周的笔记",
+    "say.sample.bump_the_parser": "把解析器升级到 4.2",
     "say.sample.trace_the_slow_health_check": "追查变慢的健康检查",
     "say.sample.tune_the_connection_pool": "调连接池",
     "say.sample.why_is_the_cold_start_slow": "冷启动为什么慢？",
@@ -11041,6 +11500,8 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
       "以同一个系统用户运行的其他程序能读写 Kraka 的数据，也能以你的身份使用 Kraka。",
     "say.set.conversation_ops":
       "关掉之后，代理不能列出、读、提交输入给或新建顶层对话；已经新建的对话照旧在。",
+    "say.set.devices": "能够连接到这个环境的浏览器和电脑。",
+    "say.set.executors": "这个环境可以运行的编程代理。",
     "say.set.general": "适用于整个 Kraka 的设置。",
     "say.set.ignored_small_files":
       "被忽略的小文件（如 .env）会被复制进 Kraka 的数据目录，作为检查点的一部分。相关设置：checkpoint.include_ignored_files、workspace.ignored_file_max_bytes。",
@@ -11050,11 +11511,17 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.set.notice_text_missing": "这个版本的界面缺少这项设置的说明，暂不能改离缺省值。",
     "say.set.page.about": "关于",
     "say.set.page.appearance": "外观",
+    "say.set.page.devices": "设备",
+    "say.set.page.executors": "执行器",
     "say.set.page.general": "通用",
     "say.set.page.keys": "快捷键",
     "say.set.page.usage": "用量",
     "say.set.pi_user_extensions":
       "关掉之后，Pi 只加载内建扩展与 Kraka 的扩展：你的扩展里的模型供应方、工具与命令都不在了，换来的是闸门之外的动作、另起的进程、改参数这几类不再发生。",
+    "say.set.quit": "退出时仍有对话在运行",
+    "say.set.quit.ask": "询问",
+    "say.set.quit.keep": "让它们继续运行",
+    "say.set.quit.stop": "停下它们",
     "say.set.region": "语言与时间",
     "say.set.region_description": "界面使用的语言，以及时间的写法。",
     "say.set.running_default": "此刻按缺省值运行",
@@ -11245,6 +11712,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.tl.end.limit": "已到用量上限",
     "say.tl.end.lost": "与代理失去了联系",
     "say.tl.end.superseded": "已被新的尝试取代",
+    "say.tl.end.uncertain": "未能确认已送达",
     "say.tl.end.undelivered": "没有送达",
     "say.tl.exit_code": "退出码 {code}",
     "say.tl.failed_count": "{n} 个失败",

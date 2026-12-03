@@ -42,9 +42,12 @@ import { requestStart } from "../service/host";
 import { openWriterBase } from "./writer-base";
 import { loginShellPath, settleHostPath } from "./host-path";
 import { listenOwnerSocket, localOwnerRegistrar } from "./owner-socket";
+import { commandRunner, locateTailscale, TailscaleReach } from "./tailscale-reach";
+import { scheduledWork, watchIdle } from "./idle-exit";
 import daemonManifest from "../../package.json";
 
 declare const KRAKA_RELEASE_VERSION: string;
+export type ForegroundMode = "print" | "open" | "service" | "desktop" | "background";
 
 const emit = (record: unknown) => process.stdout.write(JSON.stringify(record) + "\n");
 const commandId = () => v.parse(CommandIdSchema, crypto.randomUUID());
@@ -68,7 +71,7 @@ async function openBrowser(url: string) {
 
 export async function startForeground(
   stateDir: string,
-  mode: "print" | "open" | "service" | "desktop",
+  mode: ForegroundMode,
   installRoot?: string,
   site?: StaticInterface,
   families?: readonly ExecutorFamily[],
@@ -79,7 +82,7 @@ export async function startForeground(
 }
 async function openForeground(
   stateDir: string,
-  mode: "print" | "open" | "service" | "desktop",
+  mode: ForegroundMode,
   installRoot: string | undefined,
   mark: WriterStartupMark,
   site: StaticInterface | undefined,
@@ -174,7 +177,7 @@ async function openForeground(
   try {
     process.env.PATH = await settleHostPath(dir, process.env.PATH);
     const local =
-      mode === "service" || mode === "desktop"
+      mode === "service" || mode === "desktop" || mode === "background"
         ? null
         : await openDeviceCredentials(clientDeviceFile());
     mark("owner");
@@ -193,7 +196,7 @@ async function openForeground(
     cleanup.push(host.close);
     const environmentId = host.identity.id;
     const pairing =
-      mode === "service" || mode === "desktop"
+      mode === "service" || mode === "desktop" || mode === "background"
         ? null
         : await (async () => {
             const localProject = registerProject({
@@ -333,6 +336,32 @@ async function openForeground(
     });
     cleanup.push(listener.close);
     mark("listener");
+    const reach = new TailscaleReach({
+      store: host.store,
+      locate: () => locateTailscale(),
+      runner: (binary) => commandRunner(binary),
+      openDoor: (origin) => listener.openReach(origin),
+    });
+    host.store.origins = () => {
+      const published = reach.origin();
+      return [
+        ...(published ? [{ origin: published, via: "tailscale" as const }] : []),
+        { origin: listener.origin, via: "loopback" as const },
+        ...(browserOrigin ? [{ origin: browserOrigin, via: "configured" as const }] : []),
+      ];
+    };
+    host.controls = {
+      runsAs:
+        mode === "service" || mode === "desktop" || mode === "background" ? mode : "foreground",
+      reach: () => ({ origins: [...host.store.origins()], tailscale: reach.current() }),
+      setTailscale: (enabled) =>
+        reach
+          .setEnabled(enabled)
+          .then((tailscale) => ({ origins: [...host.store.origins()], tailscale })),
+      revision: () => reach.revision(),
+    };
+    reach.start();
+    cleanup.push(() => reach.close());
     const ownerTarget = () => {
       if (pairing) return pairing.target;
       const first = store.db
@@ -381,7 +410,26 @@ async function openForeground(
       mark("publish");
       emit({ kind: "ready", publication });
     });
-    if (mode === "service" || mode === "desktop") {
+    if (mode === "background") {
+      const idle = watchIdle({
+        facts: () => ({
+          minutes: host.store.hostSettings().idleExitMinutes,
+          rounds: executors.active.size,
+          busy: work.busy,
+          connections: listener.connections(),
+          tailscaleReach: host.store.hostSettings().tailscaleReach,
+          scheduled: scheduledWork(store),
+        }),
+        exit: () => {
+          void close().then(
+            () => process.exit(0),
+            () => process.exit(1),
+          );
+        },
+      });
+      cleanup.push(() => idle.stop());
+    }
+    if (mode === "service" || mode === "desktop" || mode === "background") {
       const shell = new AbortController();
       const settling = settleHostPath(dir, process.env.PATH, () => loginShellPath(shell.signal))
         .then((path) => {

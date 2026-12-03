@@ -31,6 +31,7 @@ import {
 import type { InputQueue, ScopeState } from "./link";
 import { type LiveEntry, liveMessageId } from "./live-text";
 import { scopeProblem } from "./refusals";
+import { startPickOf } from "./start-picks";
 
 export interface CacheParts {
   readonly threadId: string;
@@ -240,12 +241,23 @@ function factsOf(parts: CacheParts): ThreadFacts | null {
   const chosen = lastOf(parts.rounds, (round) => round.executor !== undefined)?.executor;
   const instanceId = executorOf(parts, null);
   const switched = lastOf(parts.items, (item) => item.kind === "sessionSwitch");
+  const switchedModel =
+    switched?.kind === "sessionSwitch" && switched.to.instanceId === instanceId
+      ? switched.to.model
+      : null;
+  const started = startPickOf(parts.threadId);
+  const startedModel =
+    switchedModel === null && started?.instanceId === instanceId ? started.model : null;
+  const known = switchedModel ?? startedModel;
   const model =
     parts.context !== null && parts.context.instanceId === instanceId
-      ? { id: parts.context.model, options: {} }
-      : switched?.kind === "sessionSwitch" && switched.to.instanceId === instanceId
-        ? { id: switched.to.model.id, options: switched.to.model.options }
-        : null;
+      ? {
+          id: parts.context.model,
+          options: known !== null && known.id === parts.context.model ? known.options : {},
+        }
+      : known === null
+        ? null
+        : { id: known.id, options: known.options };
   return {
     projectId: thread.projectId,
     worktreeId: thread.worktreeId,

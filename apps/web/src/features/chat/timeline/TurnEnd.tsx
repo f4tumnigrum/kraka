@@ -6,7 +6,11 @@ import { useText } from "../../../shared/i18n/text";
 export const TurnEnd = memo(function TurnEnd({ turn }: { readonly turn: Turn }) {
   const text = useText();
   const round = turn.round;
-  if (round.state === "finished" || (round.state === "stopped" && turn.folded.length > 0)) {
+  if (
+    round.state === "finished" ||
+    round.state === "uncertain" ||
+    (round.state === "stopped" && turn.folded.length > 0)
+  ) {
     return null;
   }
   const limit = round.limit;

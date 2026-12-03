@@ -283,6 +283,12 @@ export class SubscriptionSession {
             e.request.method.startsWith("forge.") ||
             e.request.method.startsWith("executor.") ||
             e.request.method === "host.listDirectory" ||
+            e.request.method === "host.recentFolders" ||
+            e.request.method.startsWith("device.") ||
+            e.request.method.startsWith("access.") ||
+            e.request.method.startsWith("reach.") ||
+            e.request.method === "host.readLifecycle" ||
+            e.request.method === "host.setLifecycle" ||
             e.request.method.startsWith("workspace.") ||
             e.request.method === "input.send" ||
             e.request.method.startsWith("project.") ||

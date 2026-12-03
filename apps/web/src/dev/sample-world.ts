@@ -24,10 +24,15 @@ import {
   type WorkProject,
   maxTitle,
   missingOf,
+  plainDetail,
+  readyReadiness,
   sayIn,
   snoozedUntil,
 } from "@kraka/interface-core";
 import { Store } from "../lib/store";
+import { sampleDevices, samplePairing } from "./sample-devices";
+import { sampleExecutorSetup, sampleExecutorsClient } from "./sample-executors";
+import { type SampleFlags, defaultFlags } from "./sample-flags";
 import type { Platform, ThreadList, ThreadListClient, WorkClient } from "../platform/contract";
 import { type SampleAccess, sampleProjects } from "./sample-projects";
 import type { RepoProject, RepoSeed } from "./sample-repo";
@@ -47,6 +52,7 @@ export interface SampleOptions {
   readonly timers?: Timers;
   readonly pace?: number;
   readonly access?: SampleAccess;
+  readonly flags?: SampleFlags;
 }
 
 type SampleTitle = Exclude<
@@ -185,7 +191,7 @@ const capabilities = [
 
 function executorsOf(language: Language): readonly ExecutorInstance[] {
   const unreachable = sayIn(language)("why.model.endpoint_unreachable");
-  return [
+  const listed: readonly Omit<ExecutorInstance, "readiness" | "detail">[] = [
     {
       id: instance.claude,
       family: "claude-code",
@@ -345,6 +351,7 @@ function executorsOf(language: Language): readonly ExecutorInstance[] {
       ),
     },
   ];
+  return listed.map((held) => ({ ...held, readiness: readyReadiness, detail: plainDetail }));
 }
 
 const opus: ExecutorPick = {
@@ -415,6 +422,14 @@ const recent: readonly Draft[] = [
     project: project.harbor,
     ago: 14 * minute,
     scene: "limit",
+    executor: codex,
+    mode: "ask",
+  },
+  {
+    title: "say.sample.bump_the_parser",
+    project: project.harbor,
+    ago: 19 * minute,
+    scene: "uncertain",
     executor: codex,
     mode: "ask",
   },
@@ -809,10 +824,15 @@ function changed(
 export function sampleWork(options: SampleOptions): Pick<Platform, "work" | "threads"> {
   const timers = options.timers ?? realTimers;
   const started = options.now ?? Date.now();
+  const flags = options.flags ?? {
+    ...defaultFlags,
+    executors: "ready",
+    owner: options.access !== "limited",
+  };
   const connection = new Store<Connection>({
     link: "connected",
     environmentId: "env_sample",
-    local: true,
+    local: flags.owner,
     version: "0.1.0",
     permissions: [
       "thread.view",
@@ -821,15 +841,16 @@ export function sampleWork(options: SampleOptions): Pick<Platform, "work" | "thr
       "term.view",
       "term.input",
       "workspace.change",
-      "settings.change",
-      "access.give",
-      "owner.decide",
+      ...(flags.owner ? (["settings.change", "access.give", "owner.decide"] as const) : []),
     ],
     problem: null,
     pairing: null,
   });
-  const executors = executorsOf(options.language);
-  const catalog = new Store<Catalog>({ projects, executors });
+  const executors = sampleExecutorSetup(executorsOf(options.language), flags.executors);
+  const catalog = new Store<Catalog>({
+    projects: flags.projects ? projects : projects.filter((held) => held.scratch),
+    executors,
+  });
   const quotas = new Store(sampleQuotas(instance, Date.now()));
   const lifecycles = new Map<string, ListLifecycle>();
   const versions = new Map<string, bigint>();
@@ -841,11 +862,14 @@ export function sampleWork(options: SampleOptions): Pick<Platform, "work" | "thr
   const engine = sampleThreads({
     now: started,
     language: options.language,
-    seeds: [
-      ...seedsOf(recent, 1, started, options.language),
-      ...seedsOf(earlier, 500, started, options.language),
-    ],
+    seeds: flags.projects
+      ? [
+          ...seedsOf(recent, 1, started, options.language),
+          ...seedsOf(earlier, 500, started, options.language),
+        ]
+      : [],
     executors,
+    context: flags.context,
     project: (projectId) => {
       const held = catalog.get().projects.find((known) => known.id === projectId);
       return held === undefined || !held.repository || held.root === null
@@ -1033,9 +1057,13 @@ export function sampleWork(options: SampleOptions): Pick<Platform, "work" | "thr
     },
   };
 
+  const pairing = samplePairing(flags);
   const work: WorkClient = {
     connection,
+    ...(pairing === undefined ? {} : { pairing }),
     catalog,
+    executors: sampleExecutorsClient(catalog, timers, flags.signIn),
+    devices: sampleDevices(flags, timers),
     quotas,
     usageHistory: async (period) => {
       await new Promise((resolve) => setTimeout(resolve, 250));
@@ -1098,7 +1126,8 @@ export function sampleWork(options: SampleOptions): Pick<Platform, "work" | "thr
     projects: sampleProjects({
       catalog,
       timers,
-      access: options.access ?? "full",
+      access: flags.owner ? "full" : "limited",
+      folders: flags.folders,
       nextId: () => {
         serial += 1;
         return sampleId("prj", serial);

@@ -22,6 +22,7 @@ import {
 import type { CatalogFeed } from "./catalog-feed";
 import type { EnvironmentLink } from "./link";
 import { parsed, refusal, requestResult, sendableOf } from "./work-request";
+import { rememberStartPick } from "./start-picks";
 
 function bytesOf(data: string): Uint8Array {
   const text = atob(data);
@@ -126,6 +127,7 @@ export async function startWork(
       ? executorRefusal(catalog, start)
       : error;
   });
+  rememberStartPick(result.threadId, start.executor);
   return result.threadId;
 }
 

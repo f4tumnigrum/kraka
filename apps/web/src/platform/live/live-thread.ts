@@ -571,14 +571,17 @@ export function openThread(
   };
 
   const reorder = async (roundIds: readonly RoundId[]): Promise<void> => {
-    const send = () =>
-      receipt(() =>
+    let sentVersion = queueVersion;
+    const send = () => {
+      sentVersion = queueVersion;
+      return receipt(() =>
         link.rpc("input.reorderQueue", {
           threadId: id,
-          baseVersion: queueVersion,
+          baseVersion: sentVersion,
           roundIds: [...roundIds],
         }),
       );
+    };
     let answer = await send();
     if (
       answer.kind === "rejected" &&
@@ -586,7 +589,7 @@ export function openThread(
       answer.failure.reason === "changed" &&
       answer.failure.roundId === null &&
       answer.failure.currentVersion !== null &&
-      answer.failure.currentVersion !== queueVersion
+      answer.failure.currentVersion !== sentVersion
     ) {
       queueVersion = answer.failure.currentVersion;
       answer = await send();

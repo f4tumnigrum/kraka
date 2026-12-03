@@ -1,5 +1,5 @@
 import { Cloud, Laptop, Settings } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import type { Connection } from "@kraka/interface-core";
 import { Button } from "../../../components/ui/button";
 import { cn } from "../../../lib/utils";
@@ -18,9 +18,11 @@ export function SidebarFooter({
   undo,
   settingsShortcut,
   usage,
+  devices,
   onLinger,
   onSettings,
 }: {
+  readonly devices: ((trigger: ReactElement, tip: string) => ReactNode) | null;
   readonly connection: Connection;
   readonly undo: Undo | null;
   readonly settingsShortcut: string | null;
@@ -41,7 +43,22 @@ export function SidebarFooter({
   const Place = connection.local || connection.environmentId === null ? Laptop : Cloud;
   return (
     <div className="flex h-11 shrink-0 items-center gap-1 px-2 pb-1">
-      {undo === null ? (
+      {undo === null && linked && devices !== null ? (
+        <div className="flex min-w-0 flex-1 items-center">
+          {devices(
+            <button
+              type="button"
+              data-slot="devices-button"
+              data-standing={connection.link}
+              className="grid size-7 shrink-0 place-items-center rounded-md text-sidebar-foreground/62 outline-none transition-colors duration-100 hover:text-sidebar-foreground focus-visible:ring-1 focus-visible:ring-ring/60 data-popup-open:text-sidebar-foreground"
+            >
+              <Place className={glyph} aria-hidden />
+              <span className="sr-only">{detail}</span>
+            </button>,
+            detail,
+          )}
+        </div>
+      ) : undo === null ? (
         <Tip label={detail} side="top">
           <p
             role="status"

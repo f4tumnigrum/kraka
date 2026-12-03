@@ -11,6 +11,8 @@ import {
 } from "electron";
 import { mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
+import { parseThreadLink } from "@kraka/client-runtime";
+import { desktopOpenEndpoint } from "@kraka/client-runtime/desktop-open";
 import {
   type LanguageState,
   type Preferences,
@@ -22,6 +24,9 @@ import {
   osOf,
   texts,
 } from "@kraka/interface-core";
+import { desktopOpenReceiver, listenDesktopOpen } from "../open-receiver";
+import { backgroundWords } from "./background-words";
+import { Presence, threadRoute } from "./presence";
 import { parseSettings, type Settings } from "./settings-protocol";
 import { registerBridge } from "./shell-bridge";
 import { Core } from "./settings-process";
@@ -39,6 +44,15 @@ export function startInterface(): void {
   const debugging = ["remote-debugging-port", "remote-debugging-pipe"];
   const os = osOf(process.platform);
   let language: LanguageState = languageState("system", []);
+  const links: string[] = [];
+  let follow = (link: string): void => {
+    links.push(link);
+  };
+  let allClosed = (): void => {
+    if (process.platform !== "darwin") {
+      app.quit();
+    }
+  };
 
   function words(): Text {
     return texts[language.language];
@@ -279,13 +293,72 @@ export function startInterface(): void {
       },
     });
     showMenu();
-    const work = startWorkBridge({ desk: desk.dir, isWindow: (contents) => windows.has(contents) });
+    const presence = new Presence({
+      words: () => backgroundWords(language.language, os),
+      notifyMode: () => settings.behavior.notify,
+      quitChoice: () => settings.quit,
+      rememberQuit: async (choice) => {
+        settings = { ...settings, quit: await core.request({ name: "quit.set", choice }) };
+      },
+      show: (route) => {
+        windows.show(route);
+      },
+      focused: () => BrowserWindow.getFocusedWindow() !== null,
+    });
+    const work = startWorkBridge({
+      desk: desk.dir,
+      isWindow: (contents) => windows.has(contents),
+      listed: (rows) => {
+        presence.listed(rows);
+      },
+    });
+    presence.attach(work);
+    allClosed = () => {
+      presence.lastWindowClosed();
+    };
+    app.on("browser-window-created", () => {
+      presence.windowOpened();
+    });
     app.on("browser-window-focus", () => {
       work.foreground();
     });
+    const route = (link: string): void => {
+      let path: string | null = null;
+      try {
+        const target = parseThreadLink(link);
+        if (target.environmentId === work.environment()) {
+          path = threadRoute(target.threadId);
+        }
+      } catch {
+        log("error", "ignored a link the app does not open");
+      }
+      windows.show(path);
+    };
+    const opening = desktopOpenReceiver({
+      projects: async () => {
+        const environmentId = work.environment();
+        return environmentId === null
+          ? null
+          : work.projects().filter((project) => project.environmentId === environmentId);
+      },
+      accept: async (opened) => {
+        windows.show(`/new/${encodeURIComponent(opened.projectId)}`);
+      },
+    });
+    const listening = listenDesktopOpen(desktopOpenEndpoint(process.env), opening.handle).catch(
+      () => {
+        log("error", "the open endpoint is unavailable");
+        return null;
+      },
+    );
 
-    app.on("second-instance", () => {
-      windows.focus();
+    app.on("second-instance", (_event, argv) => {
+      const link = argv.find((arg) => /^kraka:/i.test(arg));
+      if (link === undefined) {
+        windows.focus();
+      } else {
+        follow(link);
+      }
     });
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) {
@@ -293,22 +366,57 @@ export function startInterface(): void {
       }
     });
     let leaving = false;
+    let deciding = false;
     app.on("before-quit", (event) => {
       if (leaving) {
         return;
       }
-      leaving = true;
       event.preventDefault();
-      void Promise.all([windows.quit(), core.stop(), work.close()]).finally(() => {
-        app.quit();
-      });
+      if (deciding) {
+        return;
+      }
+      deciding = true;
+      void presence
+        .decideQuit()
+        .catch(() => "cancel" as const)
+        .then((decision) => {
+          deciding = false;
+          if (decision === "cancel") {
+            return;
+          }
+          leaving = true;
+          presence.close();
+          void Promise.all([
+            windows.quit(),
+            core.stop(),
+            work.close(),
+            listening.then((open) => open?.close()),
+          ]).finally(() => {
+            app.quit();
+          });
+        });
     });
     void core.start().then(() => {
       windows.restore();
+      follow = route;
+      for (const link of links.splice(0)) {
+        route(link);
+      }
     });
   }
 
   if (app.requestSingleInstanceLock()) {
+    if (app.isPackaged) {
+      app.setAsDefaultProtocolClient("kraka");
+    }
+    const launched = process.argv.find((arg) => /^kraka:/i.test(arg));
+    if (launched !== undefined) {
+      links.push(launched);
+    }
+    app.on("open-url", (event, link) => {
+      event.preventDefault();
+      follow(link);
+    });
     registerScheme();
     app.enableSandbox();
     app.on("web-contents-created", (_event, contents) => {
@@ -316,9 +424,7 @@ export function startInterface(): void {
       textMenu(contents, () => menuSetup(words(), os, noKeys));
     });
     app.on("window-all-closed", () => {
-      if (process.platform !== "darwin") {
-        app.quit();
-      }
+      allClosed();
     });
     void app.whenReady().then(ready);
   } else {

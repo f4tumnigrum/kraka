@@ -59,11 +59,13 @@ function linkState(work: WorkSource): LinkState {
   return {
     session: state.session,
     environment: state.identity === null ? null : { id: state.identity.id },
+    identity: state.identity,
     local: state.local,
     permissions: state.permissions,
     project: state.project,
     reconnecting: state.reconnecting,
     pairing: state.pairing?.stage === "approve" ? state.pairing.pending : null,
+    start: null,
   };
 }
 

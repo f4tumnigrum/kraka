@@ -304,7 +304,9 @@ beforeAll(async () => {
       environments: () => registeredEnvironments(devices),
       key: (environmentId) => readDeviceKey(devices, environmentId),
       instance: async () =>
-        endpoint === null || !host ? null : { environmentId: host.identity.id, endpoint },
+        endpoint === null || !host
+          ? { kind: "absent" }
+          : { kind: "running", instance: { environmentId: host.identity.id, endpoint } },
       state: storage.state,
       outbox: storage.outbox,
     },

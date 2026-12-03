@@ -1,5 +1,5 @@
 import { Check, CircleSlash, KeyRound, MessageCircleQuestionMark, X } from "lucide-react";
-import { memo, useEffect } from "react";
+import { memo, useEffect, useState } from "react";
 import type { ThreadRequest } from "@kraka/interface-core";
 import { useText } from "../../../shared/i18n/text";
 import { useOpen } from "./open";
@@ -17,11 +17,29 @@ export const RequestLine = memo(function RequestLine({
   const body = request.body;
   const reply = request.reply;
   const unknown = request.state === "answered" && reply === null && body.kind !== "secret";
+  const [round, setRound] = useState(0);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
-    if (open && unknown) {
-      session.readReply(request.id).catch(() => undefined);
+    if (open && unknown && round >= 0) {
+      setFailed(false);
+      session.readReply(request.id).catch(() => {
+        setFailed(true);
+      });
     }
-  }, [open, unknown, session, request.id]);
+  }, [open, unknown, session, request.id, round]);
+  const pending = failed ? (
+    <button
+      type="button"
+      className="w-fit rounded-sm text-ui-label text-muted-foreground outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring/60"
+      onClick={() => {
+        setRound(round + 1);
+      }}
+    >
+      {text.timeline.retry}
+    </button>
+  ) : (
+    <p className="ink-busy m-0 w-fit text-ui-label">{text.timeline.loading}</p>
+  );
   if (request.state === "expired") {
     return (
       <Row
@@ -51,7 +69,7 @@ export const RequestLine = memo(function RequestLine({
             open={open}
             onToggle={toggle}
           >
-            <p className="m-0 text-ui-label text-muted-foreground">{text.timeline.loading}</p>
+            {pending}
           </Row>
         );
       }

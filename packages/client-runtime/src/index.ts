@@ -83,3 +83,4 @@ export type { ToolActivityView } from "./tool-activity";
 export { overwriteBase, workspaceFiles, type WorkspaceReply } from "./workspace-files";
 
 export type { TerminalUpdate } from "./terminal-observations";
+export { deviceKeyRenewal, renewedDeviceKey, type SuccessorKey } from "./device-renewal";

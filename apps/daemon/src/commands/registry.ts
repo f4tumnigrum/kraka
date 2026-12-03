@@ -18,6 +18,8 @@ import {
   threadsSearchCli,
 } from "@kraka/cli-client";
 import { run as daemon } from "./daemon";
+import { run as device } from "./device";
+import { run as ensure } from "./ensure";
 import { run as executor } from "./executor";
 import { run as identity } from "./identity";
 import { run as instance } from "./instance";
@@ -32,8 +34,15 @@ const commands: [string, (args: string[]) => Promise<unknown>][] = [
   ["access", accessCli],
   ["daemon", daemon],
   ["desktop-start", desktopStart],
+  ["device invite", device("invite")],
+  ["device list", device("list")],
+  ["device rename", device("rename")],
+  ["device revoke", device("revoke")],
+  ["ensure", ensure],
   ["executor add", executor("add")],
   ["executor list", executor("list")],
+  ["executor recheck", executor("recheck")],
+  ["executor forget", executor("forget")],
   ["identity", identity],
   ["instance", instance],
   ["open", openDirectoryCli],
@@ -68,5 +77,7 @@ export async function runCommand(argv: string[]) {
     const words = name.split(" ");
     if (words.every((word, i) => argv[i] === word)) return run(argv.slice(words.length));
   }
-  throw new Error("Unknown command, expected start, identity, access, daemon or replay");
+  throw new Error(
+    "Unknown command, expected start, ensure, device, identity, access, daemon or replay",
+  );
 }

@@ -10,10 +10,17 @@ export * from "./context-operations";
 export * from "./desktop-ipc";
 export * from "./desktop-open";
 export * from "./desktop-work-ipc";
+export * from "./device-admin";
 export * from "./device-pairing";
 export * from "./device-registration";
 export * from "./executor-capabilities";
 export * from "./executor-instance";
+export {
+  EXECUTOR_SETUP_MINOR,
+  type ExecutorNextStep,
+  type ExecutorSetup,
+  type RecentFolder,
+} from "./executor-setup";
 export * from "./executor-tools";
 export * from "./forge";
 export * from "./forge-issues";

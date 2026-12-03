@@ -1,4 +1,5 @@
 import { parseArgs } from "node:util";
+import { stateDirectoryOf } from "@kraka/client-runtime/state-directory";
 import { realpath } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import { readActiveRelease } from "@kraka/client-runtime/installed-release";
@@ -16,8 +17,7 @@ export function serviceCommand(action: "install" | "status" | "repair" | "start"
           : {}),
       },
     });
-    const dir = values["state-dir"];
-    if (typeof dir !== "string" || !dir) throw Error("Missing service state directory");
+    const dir = stateDirectoryOf(values["state-dir"]);
     if (action === "status") {
       console.log(JSON.stringify(await serviceStatus({ stateDirectory: dir })));
       return;

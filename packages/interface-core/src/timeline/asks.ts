@@ -35,6 +35,7 @@ export type Ask =
       readonly body: SecretBody;
     }
   | { readonly kind: "limit"; readonly key: string; readonly round: ThreadRound }
+  | { readonly kind: "uncertain"; readonly key: string; readonly round: ThreadRound }
   | { readonly kind: "review"; readonly key: string; readonly round: ThreadRound };
 
 export type AskKind = Ask["kind"];
@@ -45,7 +46,8 @@ const order: Readonly<Record<AskKind, number>> = {
   question: 2,
   secret: 3,
   limit: 4,
-  review: 5,
+  uncertain: 5,
+  review: 6,
 };
 
 export function asksOf(snapshot: ThreadSnapshot): readonly Ask[] {
@@ -101,6 +103,8 @@ export function asksOf(snapshot: ThreadSnapshot): readonly Ask[] {
   }
   if (last !== undefined && last.limit !== null) {
     asks.push({ kind: "limit", key: `limit:${last.id}`, round: last });
+  } else if (last !== undefined && last.state === "uncertain") {
+    asks.push({ kind: "uncertain", key: `uncertain:${last.id}`, round: last });
   } else if (last !== undefined && last.id === snapshot.review && last.state === "finished") {
     asks.push({ kind: "review", key: `review:${last.id}`, round: last });
   }

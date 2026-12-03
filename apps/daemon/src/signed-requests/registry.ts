@@ -35,6 +35,13 @@ import { branches } from "./branches";
 import { answerTraits, secretOffer, secretTraits, todo } from "./todos";
 import { attachment, attachmentOffer, namesAttachment, uploadTraits } from "./attachments";
 import { executor, executorList, executorLogin, loginTraits, startTraits } from "./executor";
+import {
+  executorRecheck,
+  executorSetup,
+  executorSetupOffer,
+  recentFolders,
+  setupTraits,
+} from "./executor-setup";
 import { attentionRead } from "./attention-read";
 import { forceStop } from "./force-stop";
 import { forgeIssues } from "./forge-issues";
@@ -55,6 +62,11 @@ import { readWorkflows, stopWorkflow } from "./workflows";
 import { workspaceFiles } from "./workspace-files";
 import { checkoutStartOffer, deletion, worktree } from "./worktrees";
 import { writing } from "./writing";
+import {
+  administrationTraits,
+  deviceAdministration,
+  deviceAdminOffer,
+} from "../connection/device-admin-route";
 import {
   plain,
   type FeatureOffer,
@@ -91,6 +103,8 @@ export const offers: readonly Offer[] = [
   catalogChangesOffer,
   projectAddingOffer,
   serverStreamsOffer,
+  executorSetupOffer,
+  deviceAdminOffer,
 ];
 
 type Route = Pick<RouteTraits<Request["method"]>, "whileNotAccepting" | "recheck"> & {
@@ -167,6 +181,9 @@ const routes = new Map<Request["method"], Route>([
   route("checkpoint.rollbackDialogue", rollback, plain),
   shared("environment.upgrade", upgrade, upgradeTraits),
   route("executor.cancelLogin", executorLogin, loginTraits),
+  route("executor.forget", executorSetup, setupTraits),
+  route("executor.recheck", executorRecheck, setupTraits),
+  route("executor.register", executorSetup, setupTraits),
   shared("executor.configure", executor, plain),
   route("executor.importNativeSession", nativeSessions, plain),
   route("executor.list", executorList, plain),
@@ -213,6 +230,7 @@ const routes = new Map<Request["method"], Route>([
   route("git.subscribeStatus", git, plain),
   route("host.listDirectory", workspaceFiles, plain),
   route("host.places", projectCatalog, plain),
+  route("host.recentFolders", recentFolders, setupTraits),
   route("history.pageSaved", subscription, plain),
   shared("input.cancelQueued", editQueue, plain),
   shared("input.dropUnknown", queueDecision, plain),
@@ -323,6 +341,27 @@ const routes = new Map<Request["method"], Route>([
   shared("worktree.prepareFromCheckout", worktree, plain),
   shared("worktree.retrySetup", worktree, plain),
   route("writing.generate", writing, plain),
+  route("access.grant", deviceAdministration, administrationTraits),
+  route("access.listChanges", deviceAdministration, administrationTraits),
+  route("access.listGrants", deviceAdministration, administrationTraits),
+  route("access.listSessions", deviceAdministration, administrationTraits),
+  route("access.revoke", deviceAdministration, administrationTraits),
+  route("device.invite", deviceAdministration, administrationTraits),
+  route("device.list", deviceAdministration, administrationTraits),
+  route("device.pairing.approve", deviceAdministration, administrationTraits),
+  route("device.pairing.cancel", deviceAdministration, administrationTraits),
+  route("device.pairing.invite", deviceAdministration, administrationTraits),
+  route("device.pairing.listApplications", deviceAdministration, administrationTraits),
+  route("device.pairing.listInvites", deviceAdministration, administrationTraits),
+  route("device.pairing.listPending", deviceAdministration, administrationTraits),
+  route("device.pairing.reject", deviceAdministration, administrationTraits),
+  route("device.rename", deviceAdministration, administrationTraits),
+  route("device.renewKey", deviceAdministration, administrationTraits),
+  route("device.revoke", deviceAdministration, administrationTraits),
+  route("host.readLifecycle", deviceAdministration, administrationTraits),
+  route("host.setLifecycle", deviceAdministration, administrationTraits),
+  route("reach.read", deviceAdministration, administrationTraits),
+  route("reach.setTailscale", deviceAdministration, administrationTraits),
 ]);
 export function dispatch(req: Request, c: RequestContext) {
   const entry = routes.get(req.method);

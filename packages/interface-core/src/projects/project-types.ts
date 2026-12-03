@@ -6,6 +6,7 @@ export interface ProjectAccess {
   readonly scope: "environment" | "project";
   readonly add: AddBlock | null;
   readonly manage: boolean;
+  readonly administer: boolean;
 }
 
 export type PlaceKind = "home" | "project" | "projectParent" | "root";

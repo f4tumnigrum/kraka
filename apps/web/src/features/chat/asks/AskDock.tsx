@@ -8,6 +8,7 @@ import { ComposerDrawer } from "../composer/ComposerDrawer";
 import { AskPips } from "./AskPips";
 import type { AskFrame } from "./AskStrip";
 import { LimitAsk } from "./LimitAsk";
+import { UncertainAsk } from "./UncertainAsk";
 import { PlanAsk } from "./PlanAsk";
 import { type AnswerDraft, QuestionAsk, blankAnswer } from "./QuestionAsk";
 import { ReviewAsk } from "./ReviewAsk";
@@ -158,6 +159,18 @@ export const AskDock = memo(function AskDock({
             }}
             onRemind={(until) => {
               run(onSnooze(until));
+            }}
+          />
+        );
+      case "uncertain":
+        return (
+          <UncertainAsk
+            key={ask.key}
+            ask={ask}
+            frame={frame}
+            busy={working}
+            onResend={() => {
+              run(session.retry(ask.round.id));
             }}
           />
         );

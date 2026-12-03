@@ -40,6 +40,10 @@ import type {
   SwitchPreview,
   ThreadSnapshot,
   ThreadStart,
+  DevicePlatform,
+  ReachKind,
+  RecentFolders,
+  SignInState,
   ToolDetail,
   UsageHistory,
   UsagePeriod,
@@ -140,6 +144,15 @@ export interface ThreadSession {
   readonly takeReturned: (id: string) => Promise<string>;
 }
 
+export type PairingTrouble =
+  | "offline"
+  | "reconnecting"
+  | "outdated"
+  | "identityChanged"
+  | "expired"
+  | "declined"
+  | "other";
+
 export interface PairingView {
   readonly stage: NonNullable<Connection["pairing"]>["stage"] | null;
   readonly environmentId: string | null;
@@ -148,12 +161,18 @@ export interface PairingView {
   readonly code: string | null;
   readonly waiting: boolean;
   readonly problem: string | null;
+  readonly trouble: PairingTrouble | null;
+  readonly platform: DevicePlatform | null;
+  readonly start: {
+    readonly phase: "starting" | "failed";
+    readonly detail: string | null;
+  } | null;
 }
 
 export interface PairingClient {
   readonly state: Readable<PairingView>;
   readonly offer: (link: string) => boolean;
-  readonly proceed: () => Promise<void>;
+  readonly proceed: (name: string | null) => Promise<void>;
   readonly cancel: () => void;
   readonly restart: () => Promise<void>;
   readonly retry: () => void;
@@ -176,6 +195,90 @@ export interface ProjectsClient {
   readonly rename: (projectId: string, name: string | null) => Promise<void>;
   readonly conversations: (projectId: string) => Promise<number>;
   readonly remove: (projectId: string, conversations: number) => Promise<void>;
+  readonly recentFolders: () => Promise<RecentFolders>;
+}
+
+export interface SignInFlow {
+  readonly state: Readable<SignInState>;
+  readonly cancel: () => void;
+}
+
+export interface ExecutorsClient {
+  readonly recheck: (instanceIds: readonly string[]) => Promise<void>;
+  readonly signIn: (instanceId: string) => SignInFlow;
+  readonly setEnabled: (instanceId: string, enabled: boolean) => Promise<void>;
+  readonly forget: (instanceId: string) => Promise<void>;
+}
+
+export interface DeviceEntry {
+  readonly id: string;
+  readonly name: string;
+  readonly platform: DevicePlatform | null;
+  readonly self: boolean;
+  readonly owner: boolean;
+  readonly online: boolean;
+  readonly lastSeenAt: number | null;
+  readonly pairedAt: number | null;
+  readonly needsPairing: boolean;
+}
+
+export interface DeviceApplicant {
+  readonly requestId: string;
+  readonly inviteId: string;
+  readonly name: string | null;
+  readonly platform: DevicePlatform | null;
+  readonly code: string;
+  readonly at: number;
+}
+
+export interface DeviceInvite {
+  readonly id: string;
+  readonly link: string | null;
+  readonly reach: ReachKind;
+  readonly expiresAt: number;
+}
+
+export type ReachMissing = "install" | "start" | "signIn" | "certificates" | "permission" | "other";
+
+export interface TailscaleReach {
+  readonly state: "off" | "starting" | "on" | "unavailable";
+  readonly missing: ReachMissing | null;
+  readonly command: string | null;
+  readonly url: string | null;
+  readonly origin: string | null;
+  readonly detail: string | null;
+}
+
+export interface OwnDevice {
+  readonly name: string;
+  readonly platform: DevicePlatform | null;
+  readonly pairedAt: number | null;
+  readonly keyExpiresAt: number | null;
+  readonly renews: boolean;
+}
+
+export interface DevicesView {
+  readonly ready: boolean;
+  readonly devices: readonly DeviceEntry[];
+  readonly applicants: readonly DeviceApplicant[];
+  readonly invites: readonly DeviceInvite[];
+  readonly reach: TailscaleReach | null;
+  readonly fullAccess: boolean | null;
+  readonly own: OwnDevice | null;
+}
+
+export interface DevicesClient {
+  readonly state: Readable<DevicesView>;
+  readonly watch: () => () => void;
+  readonly invite: () => Promise<DeviceInvite>;
+  readonly cancelInvite: (inviteId: string) => Promise<void>;
+  readonly allow: (requestId: string) => Promise<void>;
+  readonly decline: (requestId: string) => Promise<void>;
+  readonly rename: (deviceId: string, name: string) => Promise<void>;
+  readonly revoke: (deviceId: string) => Promise<void>;
+  readonly setReach: (on: boolean) => Promise<void>;
+  readonly setFullAccess: (on: boolean) => Promise<void>;
+  readonly forgetSelf: () => Promise<void>;
 }
 
 export interface FolderPicker {
@@ -187,6 +290,8 @@ export interface WorkClient {
   readonly connection: Readable<Connection>;
   readonly pairing?: PairingClient;
   readonly catalog: Readable<Catalog>;
+  readonly executors: ExecutorsClient;
+  readonly devices: DevicesClient;
   readonly quotas: Readable<readonly AccountQuota[]>;
   readonly refreshQuota: (instanceId: string) => Promise<void>;
   readonly usageHistory: (period: UsagePeriod) => Promise<UsageHistory>;
@@ -226,6 +331,13 @@ export interface WorkAccess<Method extends keyof WorkClient> {
   readonly work: Pick<WorkClient, Method>;
 }
 
+export type QuitChoice = "ask" | "keep" | "stop";
+
+export interface QuitSetting {
+  readonly choice: Readable<QuitChoice>;
+  readonly set: (choice: QuitChoice) => Promise<void>;
+}
+
 export interface Platform {
   readonly kind: "desktop" | "web";
   readonly os: Os;
@@ -255,6 +367,7 @@ export interface Platform {
   readonly openLink: (url: string) => void;
   readonly copyText: (text: string) => Promise<void>;
   readonly folders: FolderPicker | null;
+  readonly quit?: QuitSetting | null;
   readonly onCommand: (listener: (id: CommandId) => void) => () => void;
   readonly onZoom?: (listener: (percent: number) => void) => () => void;
 }

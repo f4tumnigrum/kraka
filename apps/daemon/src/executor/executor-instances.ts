@@ -1,9 +1,24 @@
 import { mkdirSync, realpathSync } from "node:fs";
-import { join } from "node:path";
+import { homedir } from "node:os";
+import { isAbsolute, join } from "node:path";
 import * as v from "valibot";
 import type { InstanceEntry } from "./instance-entry";
 import { LoginController, systemLoginClock, type LoginClock } from "./instance-login";
 import * as registered from "../executor-families/registry";
+import { setupView } from "./next-steps";
+import {
+  buildRegistration,
+  discoverySteps,
+  dismissalKey,
+  effectiveRoot,
+  hostFacts,
+  runnable,
+  sameExecutable,
+  sameProgram,
+  type HostFacts,
+} from "./program-discovery";
+import { FRESHNESS, fingerprint, probeReason, type Freshness } from "./readiness-freshness";
+import { RecentFolders, type HistorySource } from "./recent-folders";
 import type { ExecutorFamily, FamilyProbe } from "@kraka/environment";
 import {
   readProject,
@@ -24,6 +39,7 @@ import {
   PermissionModeSchema,
   ChildModelSchema,
   ExecutorInstanceIdSchema,
+  ObjectVersionSchema,
   type Thread,
   type ThreadId,
   type CommandReceipt,
@@ -55,7 +71,6 @@ export class ExecutorInstances {
   readonly registry;
   private entries = new Map<string, InstanceEntry>();
   private latest = new Map<string, InstanceEntry>();
-  private timers = new Map<string, ReturnType<typeof setTimeout>>();
   private closed = false;
   private readonly cleanup = new Set<() => Promise<void>>();
   private readonly onClose = (cleanup: () => Promise<void>) => {
@@ -66,6 +81,13 @@ export class ExecutorInstances {
   private readonly families;
   readonly login: LoginController;
   private readonly queues = new Map<string, Promise<unknown>>();
+  private readonly freshness = new Map<ExecutorInstanceId, Freshness>();
+  private readonly checking = new Set<ExecutorInstanceId>();
+  private upkeep: ReturnType<typeof setTimeout> | null = null;
+  private discovering: Promise<ExecutorInstanceId[]> | null = null;
+  readonly folders = new RecentFolders();
+  discovery = false;
+  home = homedir();
   constructor(
     private store: EnvironmentStore,
     families: readonly ExecutorFamily[] = Object.values(registered),
@@ -86,6 +108,7 @@ export class ExecutorInstances {
       (reg) => this.families.get(reg.family)?.supports(reg) ?? false,
     );
     if (receipt.kind === "accepted") {
+      this.registry.markOrigin(payload.registration.instanceId, "configured");
       this.changes++;
       this.login.registrationChanged(payload.registration.instanceId);
     }
@@ -109,6 +132,306 @@ export class ExecutorInstances {
           permission: reg.permission,
           snapshot: entry?.snapshot ?? null,
           readiness: entry ? { ...entry.probe.declaration.readiness } : null,
+          setup: setupView({
+            enabled: reg.enabled,
+            origin: this.registry.origin(reg.instanceId),
+            executable: reg.driver.executable,
+            present: this.present(reg),
+            checking: this.checking.has(reg.instanceId),
+            family: this.families.get(reg.family)?.setup,
+            probe: entry?.probe ?? null,
+            loginSupported: !!entry && entry.snapshot.matrix.startLogin.kind !== "unsupported",
+          }),
+        },
+      ];
+    });
+  }
+  private present(reg: ExecutorRegistration) {
+    const executable = reg.driver.executable;
+    if (executable === null) return null;
+    return isAbsolute(executable)
+      ? runnable(executable)
+      : Bun.which(executable, { PATH: process.env.PATH ?? "" }) !== null;
+  }
+  private markers(reg: ExecutorRegistration) {
+    const setup = this.families.get(reg.family)?.setup;
+    const executable = reg.driver.executable;
+    const program =
+      executable === null
+        ? []
+        : [
+            isAbsolute(executable)
+              ? executable
+              : (Bun.which(executable, { PATH: process.env.PATH ?? "" }) ?? executable),
+          ];
+    if (!setup) return program;
+    const home = this.home;
+    return [
+      ...program,
+      ...setup.markers(
+        effectiveRoot(setup, reg.driver.configurationRoot, home),
+        reg.driver.configurationRoot !== null,
+        home,
+      ),
+    ];
+  }
+  busy(id: ExecutorInstanceId) {
+    try {
+      return !!this.store.db
+        .query<{ one: number }, [string]>(
+          "SELECT 1 AS one FROM list_attempts a JOIN round_executors e ON e.round=a.round WHERE a.terminal=0 AND e.instance=? LIMIT 1",
+        )
+        .get(id);
+    } catch {
+      return false;
+    }
+  }
+  private usable(entry: InstanceEntry) {
+    return Object.entries(entry.probe.declaration.readiness).every(
+      ([key, layer]) =>
+        layer.state === "yes" ||
+        (!!entry.probe.canStartWithUnknownAccountAndModel &&
+          (key === "authenticated" || key === "model") &&
+          layer.state === "unknown"),
+    );
+  }
+  private background(reg: ExecutorRegistration) {
+    const id = reg.instanceId;
+    if (this.closed || this.checking.has(id) || this.busy(id)) return false;
+    this.checking.add(id);
+    this.changes++;
+    const before = this.freshness.get(id);
+    const cwd = this.neutralDirectory();
+    const work = this.probe(reg, () => cwd, cwd, undefined)
+      .catch(() => null)
+      .then((entry) => {
+        if (
+          !entry &&
+          this.freshness.get(id) === before &&
+          this.registry.current(id)?.version === reg.version
+        )
+          this.freshness.set(id, {
+            version: reg.version,
+            fingerprint: fingerprint(this.markers(reg)),
+            probedAt: this.clock.now(),
+            ready: false,
+            failures: (before?.version === reg.version ? before.failures : 0) + 1,
+          });
+      })
+      .finally(() => {
+        this.checking.delete(id);
+        this.changes++;
+      });
+    this.track(work);
+    return true;
+  }
+  check(id: ExecutorInstanceId, asked: boolean) {
+    const reg = this.registry.current(id);
+    if (!reg?.enabled || this.closed) return false;
+    const reason = probeReason(this.freshness.get(id), {
+      version: reg.version,
+      fingerprint: fingerprint(this.markers(reg)),
+      at: this.clock.now(),
+      asked,
+    });
+    return reason !== null && this.background(reg);
+  }
+  probing() {
+    return [...this.checking].sort();
+  }
+  recheck(id: ExecutorInstanceId | null, visible: (reg: ExecutorRegistration) => boolean) {
+    const targets = this.registry
+      .all()
+      .filter((reg) => (id === null || reg.instanceId === id) && visible(reg));
+    if (id === null) void this.discoverPrograms().catch(() => []);
+    let started = false;
+    for (const reg of targets) if (this.check(reg.instanceId, true)) started = true;
+    return {
+      started,
+      probing: this.probing().filter((probing) =>
+        targets.some((reg) => reg.instanceId === probing),
+      ),
+    };
+  }
+  startUpkeep(delay = 1500) {
+    if (!this.discovery || this.upkeep || this.closed) return;
+    const tick = async () => {
+      this.upkeep = null;
+      if (this.closed) return;
+      await this.discoverPrograms().catch(() => []);
+      for (const reg of this.registry.all()) this.check(reg.instanceId, false);
+      if (this.closed) return;
+      this.upkeep = setTimeout(() => void this.track(tick()), FRESHNESS.tickMs);
+      this.upkeep.unref();
+    };
+    this.upkeep = setTimeout(() => void this.track(tick()), delay);
+    this.upkeep.unref();
+  }
+  discoverPrograms(facts: HostFacts = hostFacts(this.store.writer.stateDirectory)) {
+    this.discovering ??= Promise.resolve()
+      .then(() => {
+        const added: ExecutorInstanceId[] = [];
+        if (this.closed) return added;
+        const steps = discoverySteps(
+          [...this.families.values()],
+          this.registry.all(),
+          facts,
+          (key) => this.registry.dismissed(key),
+          (reg) => this.registry.origin(reg.instanceId),
+        );
+        for (const step of steps) {
+          if (step.kind === "register") {
+            const version = v.parse(ObjectVersionSchema, "1");
+            const saved = this.store.db.transaction(() => {
+              if (!this.registry.saveNow({ ...step.registration, version }, null)) return false;
+              this.registry.markOrigin(step.registration.instanceId, "discovered");
+              return true;
+            })();
+            if (!saved) continue;
+            added.push(step.registration.instanceId);
+          } else {
+            const current = step.current;
+            const version = v.parse(ObjectVersionSchema, String(BigInt(current.version) + 1n));
+            if (
+              !this.registry.saveNow(
+                { ...current, driver: { ...current.driver, executable: step.executable }, version },
+                current.version,
+              )
+            )
+              continue;
+            this.login.registrationChanged(current.instanceId);
+            added.push(current.instanceId);
+          }
+          this.changes++;
+        }
+        for (const id of added) this.check(id, false);
+        return added;
+      })
+      .finally(() => {
+        this.discovering = null;
+      });
+    return this.track(this.discovering);
+  }
+  register(
+    ctx: CommandContext,
+    payload: Extract<SignedRequest, { method: "executor.register" }>["payload"],
+    facts: HostFacts = hostFacts(this.store.writer.stateDirectory),
+  ) {
+    const target = { kind: "environment", environmentId: ctx.actor.environmentId } as const;
+    let created: ExecutorInstanceId | null = null;
+    let touched: ExecutorInstanceId | null = null;
+    const receipt = recordCommand(
+      ctx,
+      REQUEST_METHODS.registerExecutor,
+      payload,
+      target,
+      (): CommandReceipt | import("@kraka/protocol").RequestResult => {
+        const reject = (kind: "notFound" | "unsupported") =>
+          ({ kind: "rejected", commandId: ctx.commandId, failure: { kind } }) as const;
+        const family = this.families.get(payload.family);
+        const setup = family?.setup;
+        if (!family || !setup) return reject("unsupported");
+        const all = this.registry.all();
+        const registration = buildRegistration(
+          { ...family, setup },
+          payload,
+          all.map((reg) => reg.instanceId),
+          facts,
+        );
+        const executable = registration?.driver.executable;
+        if (!registration || !executable) return reject("notFound");
+        const root = effectiveRoot(setup, registration.driver.configurationRoot, facts.home);
+        this.registry.undismiss(dismissalKey(family.family, root));
+        const existing = all.find(
+          (reg) =>
+            sameProgram(setup, reg, family.family, root, facts.home) &&
+            sameExecutable(reg.driver.executable, executable) &&
+            visibleRegistration(reg, ctx.actor.id),
+        );
+        if (existing) {
+          this.registry.markOrigin(existing.instanceId, "configured");
+          touched = existing.instanceId;
+          return {
+            kind: "executorRegistered",
+            instanceId: existing.instanceId,
+            version: existing.version,
+            created: false,
+            executable: existing.driver.executable ?? executable,
+            configurationRoot: existing.driver.configurationRoot,
+          };
+        }
+        const version = v.parse(ObjectVersionSchema, "1");
+        if (!this.registry.saveNow({ ...registration, version }, null))
+          return { kind: "rejected", commandId: ctx.commandId, failure: { kind: "idConflict" } };
+        this.registry.markOrigin(registration.instanceId, "configured");
+        created = registration.instanceId;
+        return {
+          kind: "executorRegistered",
+          instanceId: registration.instanceId,
+          version,
+          created: true,
+          executable,
+          configurationRoot: registration.driver.configurationRoot,
+        };
+      },
+    );
+    if (created !== null || touched !== null) this.changes++;
+    if (created !== null) this.check(created, true);
+    return receipt;
+  }
+  forget(
+    ctx: CommandContext,
+    payload: Extract<SignedRequest, { method: "executor.forget" }>["payload"],
+  ) {
+    const target = { kind: "environment", environmentId: ctx.actor.environmentId } as const;
+    const { instanceId } = payload;
+    let removed = false;
+    const receipt = recordCommand(
+      ctx,
+      REQUEST_METHODS.forgetExecutor,
+      payload,
+      target,
+      (): CommandReceipt | import("@kraka/protocol").RequestResult => {
+        const reject = (kind: "notFound" | "idConflict" | "invalidState") =>
+          ({ kind: "rejected", commandId: ctx.commandId, failure: { kind } }) as const;
+        const reg = visibleRegistration(this.registry.current(instanceId), ctx.actor.id);
+        if (!reg) return reject("notFound");
+        if (reg.version !== payload.expectedVersion) return reject("idConflict");
+        if (this.busy(instanceId) || this.checking.has(instanceId)) return reject("invalidState");
+        const setup = this.families.get(reg.family)?.setup;
+        if (setup && reg.driver.endpoint === null)
+          this.registry.dismiss(
+            dismissalKey(reg.family, effectiveRoot(setup, reg.driver.configurationRoot, this.home)),
+            this.clock.now(),
+          );
+        if (!this.registry.forget(instanceId, reg.version)) return reject("idConflict");
+        removed = true;
+        return { kind: "executorForgotten", instanceId };
+      },
+    );
+    if (removed) {
+      for (const [key, entry] of this.entries)
+        if (entry.reg.instanceId === instanceId) this.entries.delete(key);
+      this.latest.delete(instanceId);
+      this.freshness.delete(instanceId);
+      this.login.registrationChanged(instanceId);
+      this.changes++;
+    }
+    return receipt;
+  }
+  historySources(): HistorySource[] {
+    const home = this.home;
+    return this.registry.all().flatMap((reg) => {
+      const setup = this.families.get(reg.family)?.setup;
+      if (!setup?.history || reg.driver.endpoint !== null) return [];
+      return [
+        {
+          family: reg.family,
+          layout: setup.history.layout,
+          directory: setup.history.directory(
+            effectiveRoot(setup, reg.driver.configurationRoot, home),
+            reg.driver.historyRoot,
+          ),
         },
       ];
     });
@@ -159,8 +482,8 @@ export class ExecutorInstances {
   }
   async close() {
     this.closed = true;
+    if (this.upkeep) clearTimeout(this.upkeep);
     this.login.close();
-    for (const timer of this.timers.values()) clearTimeout(timer);
     while (this.active.size) await Promise.allSettled([...this.active]);
     await Promise.all([...this.cleanup].map((close) => close()));
     this.cleanup.clear();
@@ -295,8 +618,18 @@ export class ExecutorInstances {
     this.remember({ ...entry, probe, snapshot });
   }
   private remember(entry: InstanceEntry) {
-    this.entries.set(entryKey(entry.reg.instanceId, entry.cwd), entry);
-    this.latest.set(entry.reg.instanceId, entry);
+    const id = entry.reg.instanceId;
+    this.entries.set(entryKey(id, entry.cwd), entry);
+    this.latest.set(id, entry);
+    const prior = this.freshness.get(id);
+    const ready = this.usable(entry);
+    this.freshness.set(id, {
+      version: entry.reg.version,
+      fingerprint: fingerprint(this.markers(entry.reg)),
+      probedAt: this.clock.now(),
+      ready,
+      failures: ready ? 0 : (prior?.version === entry.reg.version ? prior.failures : 0) + 1,
+    });
     this.changes++;
   }
   neutralDirectory() {
@@ -377,25 +710,6 @@ export class ExecutorInstances {
       )
         this.entries.delete(key);
     this.remember(entry);
-    clearTimeout(this.timers.get(reg.instanceId));
-    const timer = setTimeout(
-      () => {
-        if (
-          this.closed ||
-          directory() !== cwd ||
-          (actor !== undefined &&
-            !visibleRegistration(this.registry.current(reg.instanceId), actor)) ||
-          reg.version !== this.registry.current(reg.instanceId)?.version
-        )
-          return;
-        const work = this.probe(reg, directory, cwd, actor);
-        this.active.add(work);
-        void work.catch(() => {}).finally(() => this.active.delete(work));
-      },
-      Math.max(0, probe.retryAt - this.clock.now()),
-    );
-    timer.unref();
-    this.timers.set(reg.instanceId, timer);
     return entry;
   }
   async refresh(

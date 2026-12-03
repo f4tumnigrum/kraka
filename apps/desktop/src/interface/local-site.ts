@@ -20,7 +20,18 @@ const catalogKey = "routeCatalog";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-export function localDeviceDirectory(
+export function desktopDeviceDirectory(
+  env: Readonly<Record<string, string | undefined>>,
+  home: string,
+  desk: string,
+  owned: boolean,
+): string {
+  if (!owned) return localDeviceDirectory(env, home);
+  const chosen = env["KRAKA_DESKTOP_DEVICE_DIR"];
+  return resolve(chosen === undefined || chosen === "" ? join(desk, "device") : chosen);
+}
+
+function localDeviceDirectory(
   env: Readonly<Record<string, string | undefined>>,
   home: string,
 ): string {

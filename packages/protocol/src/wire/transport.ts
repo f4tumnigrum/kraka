@@ -1,4 +1,9 @@
 import { QuotaSourceSchema, ThreadContextSchema, ThreadUsageChangedSchema } from "../account-usage";
+import {
+  DeviceListChangedSchema,
+  DevicePairingChangedSchema,
+  ReachChangedSchema,
+} from "../device-admin";
 import { AppNoteReadSchema } from "../executor-tools";
 import { TextReturnedEventSchema } from "../handoffs";
 import { ContextOperationChangeSchema } from "../context-operations";
@@ -179,6 +184,9 @@ export const ControlMessageSchema = v.union([
       "Sent from protocol minor 12 to a session that may read executor.list after an instance was configured, enabled or disabled, signed in or out, or its capability snapshot changed. Read executor.list again.",
     ),
   ),
+  DeviceListChangedSchema,
+  DevicePairingChangedSchema,
+  ReachChangedSchema,
   v.pipe(
     v.strictObject({ kind: v.literal("project.listChanged") }),
     v.description(

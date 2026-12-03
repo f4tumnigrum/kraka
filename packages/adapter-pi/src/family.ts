@@ -1,12 +1,48 @@
-import { isAbsolute } from "node:path";
-import { bindExecutorAdapter, type ExecutorFamily, type FamilyProbe } from "@kraka/environment";
+import { isAbsolute, join } from "node:path";
+import {
+  bindExecutorAdapter,
+  type ExecutorFamily,
+  type FamilyProbe,
+  commonProgramLocations,
+  type ExecutorSetup,
+} from "@kraka/environment";
 import { canonicalJson } from "@kraka/protocol";
 import { createPiAdapter, type PiShared } from "./adapter";
 import { probePi, type PiProbe } from "./discovery";
 import type { PiLaunch } from "./launch";
 
+const piSetup: ExecutorSetup = {
+  label: "Pi",
+  command: "pi",
+  installLocations: (home) => commonProgramLocations(home, "pi"),
+  configurationRoot: {
+    variable: "PI_CODING_AGENT_DIR",
+    fallback: (home) => join(home, ".pi", "agent"),
+    stored: "always",
+  },
+  historyRoot: {
+    variable: "PI_CODING_AGENT_SESSION_DIR",
+    fallback: (root) => join(root, "sessions"),
+  },
+  markers: (root) => [
+    join(root, "auth.json"),
+    join(root, "settings.json"),
+    join(root, "models.json"),
+  ],
+  history: {
+    layout: "folderPerProject",
+    directory: (root, history) => history ?? join(root, "sessions"),
+  },
+  install: "npm install -g @mariozechner/pi-coding-agent",
+  signIn: { command: "pi", inProgram: "/login" },
+  loginInteractions: [],
+  update: "npm install -g @mariozechner/pi-coding-agent@latest",
+  supportedVersion: null,
+  recommendedVersion: null,
+};
 export const piFamily: ExecutorFamily = {
   family: "pi",
+  setup: piSetup,
   traits: {
     sessionPolicy: "reported",
     storedText: "final",

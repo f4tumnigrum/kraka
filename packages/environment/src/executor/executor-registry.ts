@@ -20,7 +20,9 @@ import type { EnvironmentStore } from "../store/store";
 export const executorTables = `CREATE TABLE IF NOT EXISTS executor_registrations(id TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS executor_secrets(instance TEXT NOT NULL,binding TEXT NOT NULL,value TEXT NOT NULL, PRIMARY KEY(instance,binding));
       CREATE TABLE IF NOT EXISTS round_executors(round TEXT PRIMARY KEY,instance TEXT NOT NULL,version TEXT NOT NULL,model TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS project_executor_defaults(project TEXT PRIMARY KEY,instance TEXT NOT NULL);`;
+      CREATE TABLE IF NOT EXISTS project_executor_defaults(project TEXT PRIMARY KEY,instance TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS executor_origins(instance TEXT PRIMARY KEY,origin TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS executor_dismissals(key TEXT PRIMARY KEY,at INTEGER NOT NULL);`;
 
 export class WriterExecutorRegistry implements ExecutorRegistry {
   private readonly probes = new Map<string, InstanceProbe>();
@@ -82,6 +84,9 @@ export class WriterExecutorRegistry implements ExecutorRegistry {
   async save(reg: ExecutorRegistration, expected: ObjectVersion | null) {
     return this.replace(reg, expected);
   }
+  saveNow(reg: ExecutorRegistration, expected: ObjectVersion | null) {
+    return this.replace(reg, expected);
+  }
   configure(
     ctx: CommandContext,
     payload: Extract<SignedRequest, { method: "executor.configure" }>["payload"],
@@ -109,6 +114,42 @@ export class WriterExecutorRegistry implements ExecutorRegistry {
         return { kind: "executorConfigured", instanceId: r.instanceId, version };
       },
     );
+  }
+  origin(id: ExecutorInstanceId): "discovered" | "configured" {
+    return this.store.db
+      .query<{ origin: string }, [string]>("SELECT origin FROM executor_origins WHERE instance=?")
+      .get(id)?.origin === "discovered"
+      ? "discovered"
+      : "configured";
+  }
+  markOrigin(id: ExecutorInstanceId, origin: "discovered" | "configured") {
+    if (origin === "configured")
+      this.store.db.run("DELETE FROM executor_origins WHERE instance=?", [id]);
+    else this.store.db.run("INSERT OR REPLACE INTO executor_origins VALUES(?,?)", [id, origin]);
+  }
+  dismissed(key: string) {
+    return !!this.store.db
+      .query<{ key: string }, [string]>("SELECT key FROM executor_dismissals WHERE key=?")
+      .get(key);
+  }
+  dismiss(key: string, at: number) {
+    this.store.db.run("INSERT OR REPLACE INTO executor_dismissals VALUES(?,?)", [key, at]);
+  }
+  undismiss(key: string) {
+    this.store.db.run("DELETE FROM executor_dismissals WHERE key=?", [key]);
+  }
+  forget(id: ExecutorInstanceId, expected: ObjectVersion) {
+    if (this.current(id)?.version !== expected) return false;
+    for (const sql of [
+      "DELETE FROM executor_registrations WHERE id=?",
+      "DELETE FROM executor_secrets WHERE instance=?",
+      "DELETE FROM project_executor_defaults WHERE instance=?",
+      "DELETE FROM executor_origins WHERE instance=?",
+    ])
+      this.store.db.run(sql, [id]);
+    this.probes.delete(id);
+    this.targets.delete(id);
+    return true;
   }
   defaultFor(project: string) {
     return this.store.db

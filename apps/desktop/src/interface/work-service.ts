@@ -24,6 +24,8 @@ import {
   type InputContent,
   type PrivateSecretRequest,
   type ProjectId,
+  shouldRenewDeviceKey,
+  type DeviceKey as DeviceKeyRecord,
   type RegisteredDevice,
   type Route,
   type SyncCursor,
@@ -32,6 +34,7 @@ import {
 } from "@kraka/protocol";
 import {
   emptyThreadCache,
+  installedList,
   inputScopeKey,
   type InputOutbox,
   type InputScope,
@@ -45,7 +48,9 @@ import {
   type ToolActivityView,
   type TransactionalState,
 } from "@kraka/client-runtime";
+import { deviceKeyRenewal, renewedDeviceKey, type SuccessorKey } from "@kraka/client-runtime";
 import { DeviceKeyMissing, type DeviceKey } from "../device-key";
+import type { DaemonReport } from "./local-daemon";
 import { cacheChanges, persistDelay } from "./work-cache";
 import {
   openWorkConnection,
@@ -53,21 +58,29 @@ import {
   type WorkConnection,
   type WorkSocketFactory,
 } from "./work-connection";
-import {
-  localRoute,
-  savedEnvironments,
-  savedLocalRoutes,
-  saveLocalRoute,
-  type LocalInstance,
-} from "./local-site";
+import { localRoute, savedEnvironments, savedLocalRoutes, saveLocalRoute } from "./local-site";
 
 export interface WorkSite {
   readonly environments: () => EnvironmentId[];
   readonly key: (environmentId: EnvironmentId) => Promise<DeviceKey>;
-  readonly instance: () => Promise<LocalInstance | null>;
+  readonly instance: (starting: () => void) => Promise<DaemonReport>;
   readonly bootstrap?: (environmentId: EnvironmentId) => Promise<boolean>;
+  readonly renewal?: KeyRenewal;
   readonly state: TransactionalState;
   readonly outbox: InputOutbox;
+}
+
+export interface KeyRenewal {
+  readonly successor: (environmentId: EnvironmentId) => Promise<SuccessorKey>;
+  readonly adopt: (environmentId: EnvironmentId, renewed: DeviceKeyRecord) => Promise<void>;
+}
+
+export type ListedRow = NonNullable<ReturnType<typeof installedList>>["rows"][number];
+
+export interface ServiceProject {
+  readonly id: ProjectId;
+  readonly environmentId: EnvironmentId;
+  readonly root?: { readonly realPath: string } | undefined;
 }
 
 export interface WorkClient {
@@ -164,6 +177,7 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
 const uploadBudget = DESKTOP_WORK_LIMITS.uploadBytes;
 const uploadBudgetAll = 2 * DESKTOP_WORK_LIMITS.uploadBytes;
+const activeKinds: ReadonlySet<string> = new Set(["preparation", "wait", "work", "quota"]);
 
 function retryable(snapshot: SessionSnapshot): boolean {
   if (snapshot.phase !== "failed") return false;
@@ -200,6 +214,7 @@ export function openWorkService(options: {
   readonly persistMs?: number;
   readonly persistMaxMs?: number;
   readonly unpairedMs?: number;
+  readonly listed?: (rows: readonly ListedRow[]) => void;
 }) {
   const { site } = options;
   const socket = options.socket ?? webSocketFactory;
@@ -219,8 +234,12 @@ export function openWorkService(options: {
     permissions: [],
     project: null,
     reconnecting: false,
+    start: null,
   };
   let started = false;
+  let suspended = false;
+  let watched: ListEntry | null = null;
+  let listedKey = "";
   let closed = false;
   let turn = 0;
   let attempts = 0;
@@ -403,6 +422,40 @@ export function openWorkService(options: {
       entry.pushed = key;
       toHolders(entry, (feed) => ({ ...shown, feed }));
     }
+    report();
+  }
+
+  function listedRows(): readonly ListedRow[] | null {
+    const installation = watched?.installation;
+    if (!installation) return null;
+    try {
+      return installedList(cache, installation.state)?.rows ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  function report() {
+    const listed = options.listed;
+    const installation = watched?.installation;
+    if (!listed || !installation) return;
+    const key = canonicalJson([
+      revision,
+      installation.state.installed,
+      installation.state.status,
+      watched?.key ?? null,
+    ]);
+    if (key === listedKey) return;
+    listedKey = key;
+    const rows = listedRows();
+    if (rows) listed(rows);
+  }
+
+  function watchList(projectId: ProjectId | null) {
+    if (watched && watched.projectId === projectId && entries.get(watched.key) === watched) return;
+    const previous = watched;
+    watched = listEntry(projectId);
+    if (previous) release(previous);
   }
 
   function refresh() {
@@ -672,6 +725,7 @@ export function openWorkService(options: {
         ready(replica) {
           if (conn !== connection || mine !== turn || closed) return;
           ready = replica;
+          if (registration) void renewKey(replica, registration, mine);
           refresh();
           for (const entry of entries.values()) void subscribe(entry);
           void pollGit();
@@ -689,14 +743,53 @@ export function openWorkService(options: {
     conn = connection;
   }
 
+  let renewing = false;
+
+  async function renewKey(replica: ThreadReplica, held: RegisteredDevice, mine: number) {
+    const renewal = site.renewal;
+    const state = held.deviceKey.state;
+    if (
+      !renewal ||
+      renewing ||
+      state.kind !== "usable" ||
+      !shouldRenewDeviceKey(state.expiresAt, Date.now())
+    )
+      return;
+    renewing = true;
+    try {
+      const environmentId = held.identity.id;
+      const successor = await renewal.successor(environmentId);
+      const request = await deviceKeyRenewal({
+        environmentId,
+        deviceId: held.deviceId,
+        current: { keyId: held.keyId, expiresAt: state.expiresAt },
+        successor,
+        now: Date.now(),
+      });
+      if (request === null || closed) return;
+      const receipt = await replica.rpc(request.method, request.payload);
+      const renewed = renewedDeviceKey(receipt, successor, held.deviceId);
+      if (renewed === null) return;
+      await renewal.adopt(environmentId, renewed);
+      if (mine === turn && !closed) void evaluate(true);
+    } catch {
+      return;
+    } finally {
+      renewing = false;
+    }
+  }
+
   async function evaluate(quiet = false) {
     const mine = ++turn;
     stop();
-    if (closed) return;
+    if (closed || suspended) return;
     if (!quiet) publish({ session: synthetic({ phase: "opening" }) });
     const unpaired = () => {
       publish({
-        session: synthetic({ phase: "unpaired", reason: "notRegistered" }),
+        session: synthetic({
+          phase: "unpaired",
+          reason: site.bootstrap ? "notRegistered" : "pairingRequired",
+        }),
         environment: null,
         permissions: [],
         project: null,
@@ -732,8 +825,25 @@ export function openWorkService(options: {
         return error instanceof DeviceKeyMissing ? [] : null;
       }
     };
-    const instance = await site.instance().catch(() => null);
+    const notRunning = () =>
+      synthetic({ phase: "failed", failure: { stage: "route", reason: "connectionRefused" } });
+    const local = await site
+      .instance(() => {
+        if (mine === turn && !closed)
+          publish({ session: notRunning(), reconnecting: true, start: { phase: "starting" } });
+      })
+      .catch((): DaemonReport => ({ kind: "absent" }));
     if (mine !== turn || closed) return;
+    if (local.kind === "failed") {
+      publish({
+        session: notRunning(),
+        reconnecting: false,
+        start: { phase: "failed", detail: local.detail },
+      });
+      return;
+    }
+    if (link.start !== null) publish({ start: null });
+    const instance = local.kind === "running" ? local.instance : null;
     let registered = registeredNow();
     if (registered === null) return corrupt();
     if (instance && !registered.includes(instance.environmentId)) {
@@ -766,6 +876,7 @@ export function openWorkService(options: {
     }
     if (mine !== turn || closed) return;
     registration = key.registration;
+    watchList(key.registration.target.projectId);
     publish({
       environment: { id: environmentId },
       permissions: key.registration.permissions,
@@ -968,12 +1079,22 @@ export function openWorkService(options: {
     return entry as Extract<Entry, { kind: K }>;
   }
 
-  function attach(window: Window) {
-    window.attached = true;
+  function begin() {
+    if (suspended) {
+      suspended = false;
+      attempts = 0;
+      queueMicrotask(() => void evaluate());
+      return;
+    }
     if (!started) {
       started = true;
       queueMicrotask(() => void evaluate());
     }
+  }
+
+  function attach(window: Window) {
+    window.attached = true;
+    begin();
     flushCache();
     window.client.push(statePush());
     window.client.push({ kind: "cache.reset", revision, cache });
@@ -1049,6 +1170,7 @@ export function openWorkService(options: {
       case "retry":
         attempts = 0;
         offered.clear();
+        suspended = false;
         void evaluate();
         return null;
       case "rpc": {
@@ -1326,6 +1448,43 @@ export function openWorkService(options: {
     },
     foreground() {
       conn?.foreground();
+    },
+    start: begin,
+    environment: (): EnvironmentId | null => link.environment?.id ?? null,
+    suspend() {
+      if (closed || suspended || !started) return;
+      suspended = true;
+      ++turn;
+      stop();
+      publish({ session: synthetic({ phase: "closed" }), reconnecting: false });
+    },
+    projects(): ServiceProject[] {
+      return Object.values(cache.rows).flatMap((held) => {
+        const row = held?.row;
+        return row?.objectType === "project" ? [row.value] : [];
+      });
+    },
+    async stopRounds(): Promise<number> {
+      const replica = sendable();
+      const rows = listedRows();
+      if (!replica || !rows) return 0;
+      const targets = new Map<string, { threadId: ThreadId; attemptId: string }>();
+      for (const row of rows)
+        for (const cause of row.causes)
+          if (cause.key.object.kind === "round" && activeKinds.has(cause.kind))
+            targets.set(cause.key.object.attemptId, {
+              threadId: cause.key.threadId,
+              attemptId: cause.key.object.attemptId,
+            });
+      const stopped = await Promise.all(
+        [...targets.values()].map((target) =>
+          replica
+            .rpc("round.stop", target as never)
+            .then((receipt) => receipt.kind === "accepted")
+            .catch(() => false),
+        ),
+      );
+      return stopped.filter(Boolean).length;
     },
     async close() {
       if (closed) return;

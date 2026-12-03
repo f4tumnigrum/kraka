@@ -1,9 +1,15 @@
 import { parseArgs } from "node:util";
 import { resolve } from "node:path";
+import { stateDirectoryOf } from "@kraka/client-runtime/state-directory";
 import { namedInterface } from "../connection/static-interface";
 type InstalledCommand =
   | { kind: "identity"; stateDir: string }
-  | { kind: "foreground"; stateDir: string; action: "print" | "open"; interfaceDirectory?: string }
+  | {
+      kind: "foreground";
+      stateDir: string;
+      action: "print" | "open" | "background";
+      interfaceDirectory?: string;
+    }
   | { kind: "writer"; stateDir: string; recording: string | null };
 export function parseInstalledCommand(
   command: "identity",
@@ -30,9 +36,8 @@ export function parseInstalledCommand(
       options: { "state-dir": { type: "string" }, json: { type: "boolean" } },
       allowPositionals: false,
     });
-    if (!values["state-dir"] || !values.json)
-      throw Error("Expected identity --state-dir DIR --json");
-    return { kind: "identity", stateDir: resolve(values["state-dir"]) };
+    if (!values.json) throw Error("Expected identity [--state-dir DIR] --json");
+    return { kind: "identity", stateDir: stateDirectoryOf(values["state-dir"], environment) };
   }
   const { values } = parseArgs({
     args,
@@ -42,21 +47,19 @@ export function parseInstalledCommand(
       "local-owner": { type: "boolean" },
       "print-pairing": { type: "boolean" },
       "open-browser": { type: "boolean" },
+      background: { type: "boolean" },
       interface: { type: "string" },
     },
     allowPositionals: false,
   });
-  if (!values["state-dir"])
-    throw Error(
-      "Expected start --state-dir DIR [--print-pairing | --open-browser] [--interface DIR]",
-    );
-  const stateDir = resolve(values["state-dir"]);
+  const stateDir = stateDirectoryOf(values["state-dir"], environment);
   if (
     [
       values.recording,
       values["local-owner"],
       values["print-pairing"],
       values["open-browser"],
+      values.background,
     ].filter((value) => value !== undefined).length > 1
   )
     throw Error("Choose one startup mode");
@@ -68,7 +71,7 @@ export function parseInstalledCommand(
   return {
     kind: "foreground",
     stateDir,
-    action: values["open-browser"] ? "open" : "print",
+    action: values.background ? "background" : values["open-browser"] ? "open" : "print",
     ...(interfaceDirectory === undefined
       ? {}
       : { interfaceDirectory: resolve(interfaceDirectory) }),

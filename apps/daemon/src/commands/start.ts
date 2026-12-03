@@ -12,6 +12,10 @@ export async function run(args: string[]) {
         ? undefined
         : await discoverInterface(parsed.interfaceDirectory);
     await startForeground(parsed.stateDir, parsed.action, undefined, site ?? undefined);
+    if (parsed.action === "background")
+      process.stdout.write(
+        `${JSON.stringify({ kind: "background", stateDirectory: parsed.stateDir })}\n`,
+      );
   } else {
     const recording =
       parsed.recording === null

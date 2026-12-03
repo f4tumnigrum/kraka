@@ -35,14 +35,21 @@ export interface LinkEnvironment {
   readonly id: EnvironmentId;
 }
 
+export interface LinkStart {
+  readonly phase: "starting" | "failed";
+  readonly detail: string | null;
+}
+
 export interface LinkState {
   readonly session: SessionSnapshot;
   readonly environment: LinkEnvironment | null;
+  readonly identity?: EnvironmentIdentity | null;
   readonly local: boolean;
   readonly permissions: readonly PermissionItem[];
   readonly project: ProjectId | null;
   readonly reconnecting: boolean;
   readonly pairing: PairingPending | null;
+  readonly start?: LinkStart | null;
 }
 
 export type ScopeProblem =
@@ -122,7 +129,7 @@ export type PairingStep =
 export interface LinkPairing {
   readonly step: Readable<PairingStep | null>;
   readonly offer: (link: string) => boolean;
-  readonly proceed: () => Promise<void>;
+  readonly proceed: (label?: string | null) => Promise<void>;
   readonly cancel: () => void;
   readonly restart: () => Promise<void>;
 }

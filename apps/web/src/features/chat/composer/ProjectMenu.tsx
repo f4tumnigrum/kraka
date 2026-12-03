@@ -1,6 +1,6 @@
 import { MessageSquareDashed } from "lucide-react";
 import type { ReactElement } from "react";
-import type { Catalog, Language } from "@kraka/interface-core";
+import type { Catalog, FolderSuggestion, Language } from "@kraka/interface-core";
 import { useText } from "../../../shared/i18n/text";
 import { type PickerHost, ProjectPicker } from "../../projects/ProjectPicker";
 
@@ -12,7 +12,11 @@ export function ProjectMenu({
   trigger,
   onProject,
   onScratch,
+  folder,
+  onFolder,
 }: {
+  readonly folder: string | null;
+  readonly onFolder: (suggestion: FolderSuggestion) => void;
   readonly platform: PickerHost;
   readonly language: Language;
   readonly catalog: Catalog;
@@ -32,6 +36,7 @@ export function ProjectMenu({
       platform={platform}
       language={language}
       onPick={onProject}
+      folders={{ selected: folder, onFolder }}
       lead={[
         {
           key: "scratch",

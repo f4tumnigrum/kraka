@@ -73,13 +73,19 @@ export function figureParts(
   return parts.map((part) => ({ text: part.value, minor: minor.includes(part.type) }));
 }
 
-export function axisValue(language: Language, kind: "money" | "tokens", value: number): string {
+export function axisValue(
+  language: Language,
+  kind: "money" | "tokens",
+  value: number,
+  decimals: number,
+): string {
   return kind === "tokens"
     ? tokensLabel(language, value)
     : new Intl.NumberFormat(languageTags[language], {
         style: "currency",
         currency: "USD",
         currencyDisplay: "narrowSymbol",
-        maximumFractionDigits: value >= 10 || Number.isInteger(value) ? 0 : 2,
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals,
       }).format(value);
 }

@@ -67,8 +67,8 @@ export function RepoPanel({
       </header>
       {repo.status.kind === "unavailable" ? (
         <p
-          role="alert"
-          className="px-4 py-2 text-ui-caption text-destructive"
+          role="status"
+          className="px-4 py-3 text-ui-label text-foreground/80"
           data-slot="repo-problem"
         >
           {explain(text, language, new Refusal(repo.status.problem))}

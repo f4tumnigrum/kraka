@@ -22,6 +22,7 @@ import {
   sounds,
 } from "@kraka/interface-core";
 import { useText } from "../../shared/i18n/text";
+import { QuitRow } from "./QuitRow";
 import { SettingsHeader } from "./SettingsHeader";
 import {
   ChoiceSelect,
@@ -42,6 +43,7 @@ export type GeneralSettingsHost = Pick<
   | "openNoteSettings"
   | "allowNotes"
   | "notify"
+  | "quit"
 >;
 const sample = new Date(2026, 0, 1, 15, 5).getTime();
 
@@ -238,6 +240,9 @@ export function GeneralPage({ platform }: { readonly platform: GeneralSettingsHo
       </Section>
       {platform.kind === "desktop" ? (
         <Section icon={BatteryCharging} title={g.power.title} data-setting="general.power">
+          {platform.quit === undefined || platform.quit === null ? null : (
+            <QuitRow quit={platform.quit} />
+          )}
           <ControlRow
             anchor="general.keepAwake"
             title={g.power.keepAwake}

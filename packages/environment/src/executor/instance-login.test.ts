@@ -149,3 +149,17 @@ test("Completion checks the opaque ID and independently observed identity", () =
     reason: "Unexpected account",
   });
 });
+test("A first sign-in without an expected account accepts the account the person signed in to", () => {
+  const first: LoginFlow = {
+    ...flow,
+    flowId: v.parse(CommandIdSchema, "first-login"),
+    expectedAccount: null,
+  };
+  db.run("DELETE FROM instance_logins");
+  expect(logins.begin(first, 100)).toMatchObject({ kind: "created" });
+  const step = (event: Parameters<InstanceLogins["advanceLogin"]>[0]["event"], now = 200) =>
+    logins.advanceLogin({ ...first, expectedCredential: first.credential, now, event });
+  step({ kind: "started", nativeLoginId: "provider-opaque", interaction, expiresAt: 400 }, 101);
+  expect(step(callback)?.record.phase).toBe("verifying");
+  expect(step(probe("someone@example.invalid"))?.record.phase).toBe("authenticated");
+}, 5000);

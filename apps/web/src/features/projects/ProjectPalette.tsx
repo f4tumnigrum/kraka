@@ -1,4 +1,5 @@
 import {
+  type FolderSuggestion,
   type Language,
   type Os,
   type PaletteLevel,
@@ -30,6 +31,7 @@ export function ProjectPalette({
   os,
   language,
   folders,
+  suggestions,
   block,
   online,
   onClose,
@@ -42,6 +44,7 @@ export function ProjectPalette({
   readonly os: Os;
   readonly language: Language;
   readonly folders: FolderPicker | null;
+  readonly suggestions: readonly FolderSuggestion[];
   readonly block: string | null;
   readonly online: boolean;
   readonly onClose: (returnFocus: boolean) => void;
@@ -96,12 +99,16 @@ export function ProjectPalette({
     os,
     language,
     folders,
+    suggestions,
     direct,
     block,
     online,
     dropped: opening.dropped === true && state.stack.length <= 2,
     dispatch,
     done,
+    leave: () => {
+      close(false);
+    },
     pending: (creationId) => {
       close(false);
       onPending(creationId);

@@ -122,7 +122,7 @@ test("list rows carry the state of their scene", () => {
   ).toBe(pinned.summary.createdAt);
   expect(sample.rows().every((row) => /^cnv_01KA\d{22}$/.test(row.summary.threadId))).toBe(true);
   expect(sample.threads.state.get().counts).toEqual({
-    active: 17,
+    active: 18,
     pinned: 1,
     snoozed: 0,
     settled: 4,
@@ -172,20 +172,20 @@ test("pinning, settling and archiving move a thread between counts", async () =>
   const counts = () => sample.threads.state.get().counts;
   const stale = sample.row(id).summary;
   await sample.threads.change(stale, { kind: "pin", position: "1024" });
-  expect(counts()).toMatchObject({ active: 17, pinned: 2 });
+  expect(counts()).toMatchObject({ active: 18, pinned: 2 });
   expect(sample.row(id).summary.lifecycle.state).toMatchObject({ pinPosition: "1024" });
   expect(await refusal(sample.threads.change(stale, { kind: "settle" }))).toBe(
     "local.threads.conflict",
   );
   await sample.threads.change(sample.row(id).summary, { kind: "settle" });
-  expect(counts()).toMatchObject({ active: 16, pinned: 1, settled: 5 });
+  expect(counts()).toMatchObject({ active: 17, pinned: 1, settled: 5 });
   expect(sample.row(id).summary.lifecycle.state.kind).toBe("settled");
   expect(await refusal(sample.threads.change(sample.row(id).summary, { kind: "unpin" }))).toBe(
     "local.threads.invalid",
   );
   const settled = sample.row(id).summary;
   await sample.threads.change(settled, { kind: "archive" });
-  expect(counts()).toMatchObject({ active: 16, settled: 4, archived: 2 });
+  expect(counts()).toMatchObject({ active: 17, settled: 4, archived: 2 });
   expect(sample.rows().some((row) => row.summary.threadId === id)).toBe(false);
   const archived = await sample.threads.readArchived();
   expect(archived.map((thread) => thread.threadId)).toContain(id);

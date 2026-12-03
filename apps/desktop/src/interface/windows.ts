@@ -21,6 +21,24 @@ function routeIn(address: string): string | null {
     : null;
 }
 
+function navigate(window: BrowserWindow, route: string): void {
+  const contents = window.webContents;
+  const run = (): void => {
+    if (!contents.isDestroyed() && isPage(contents.getURL())) {
+      void contents
+        .executeJavaScript(
+          `history.pushState(null, "", ${JSON.stringify(route)}); dispatchEvent(new PopStateEvent("popstate"));`,
+        )
+        .catch(() => undefined);
+    }
+  };
+  if (contents.isLoading()) {
+    contents.once("did-finish-load", run);
+  } else {
+    run();
+  }
+}
+
 export class Windows {
   readonly #file: WindowsFile;
   readonly #ids = new Map<WebContents, string>();
@@ -47,6 +65,22 @@ export class Windows {
     this.#open(this.#file.records.at(-1) ?? null);
   }
 
+  show(route: string | null): void {
+    const window = BrowserWindow.getAllWindows().find((each) => this.#ids.has(each.webContents));
+    if (window === undefined) {
+      this.#open(this.#file.records.at(-1) ?? null, route);
+      return;
+    }
+    if (window.isMinimized()) {
+      window.restore();
+    }
+    window.show();
+    window.focus();
+    if (route !== null) {
+      navigate(window, route);
+    }
+  }
+
   focus(): void {
     const [window] = BrowserWindow.getAllWindows();
     if (window === undefined) {
@@ -56,6 +90,7 @@ export class Windows {
     if (window.isMinimized()) {
       window.restore();
     }
+    window.show();
     window.focus();
   }
 
@@ -96,7 +131,7 @@ export class Windows {
     return this.#file.flush();
   }
 
-  #open(record: WindowRecord | null): void {
+  #open(record: WindowRecord | null, route: string | null = null): void {
     const id = record?.window_id ?? newId();
     const bounds =
       record === null ? null : placed(record, screen.getAllDisplays(), screen.getPrimaryDisplay());
@@ -118,6 +153,11 @@ export class Windows {
       this.#file.update((records) => [...records.filter((known) => known.window_id !== id), next]);
     };
     remember();
+    if (route !== null) {
+      this.#file.update((records) =>
+        records.map((known) => (known.window_id === id ? { ...known, route } : known)),
+      );
+    }
     for (const event of ["move", "resize", "maximize", "unmaximize"] as const) {
       window.on(event as "move", remember);
     }

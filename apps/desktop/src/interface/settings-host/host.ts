@@ -50,6 +50,9 @@ export class Host {
       case "behavior.set":
         await this.#settings.change({ ...current, behavior: call.behavior });
         return call.behavior;
+      case "quit.set":
+        await this.#settings.change({ ...current, quit: call.choice });
+        return call.choice;
       case "wallpaper.add": {
         const library = current.appearance.wallpaper.images;
         const known = library.some(

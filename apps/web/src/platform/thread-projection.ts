@@ -171,9 +171,10 @@ function timesOf(phase: RoundPhase): Times {
     case "armed":
     case "handed":
     case "recovering":
-    case "uncertain":
     case "received":
       return { state: "sending", startedAt: null, endedAt: null, failure: null };
+    case "uncertain":
+      return { state: "uncertain", startedAt: null, endedAt: null, failure: null };
     case "working":
       return { state: "working", startedAt: phase.root.beganAt, endedAt: null, failure: null };
     case "unobserved":

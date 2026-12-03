@@ -8,13 +8,15 @@ import {
   DeviceKeyIdSchema,
   DeviceRegistrationSchema,
   EnvironmentIdSchema,
+  P256PublicKeySchema,
   type DeviceId,
+  type DeviceKey as DeviceKeyRecord,
   type DeviceKeyId,
   type EnvironmentId,
   type RegisteredDevice,
 } from "@kraka/protocol";
 import { signP256, verifyP256 } from "@kraka/protocol/web-crypto";
-import { sameEnvironmentIdentity } from "@kraka/client-runtime";
+import { sameEnvironmentIdentity, type SuccessorKey } from "@kraka/client-runtime";
 
 export class DeviceKeyMissing extends Error {
   override readonly name = "DeviceKeyMissing";
@@ -59,7 +61,7 @@ export function registeredEnvironments(directory: string): EnvironmentId[] {
 }
 
 const schema =
-  "CREATE TABLE IF NOT EXISTS local_device(id INTEGER PRIMARY KEY CHECK(id=1),device TEXT,key_id TEXT,public TEXT,secret TEXT);CREATE TABLE IF NOT EXISTS registrations(env TEXT PRIMARY KEY,body TEXT NOT NULL);CREATE TABLE IF NOT EXISTS commands(id TEXT PRIMARY KEY,intent TEXT NOT NULL)";
+  "CREATE TABLE IF NOT EXISTS local_device(id INTEGER PRIMARY KEY CHECK(id=1),device TEXT,key_id TEXT,public TEXT,secret TEXT);CREATE TABLE IF NOT EXISTS registrations(env TEXT PRIMARY KEY,body TEXT NOT NULL);CREATE TABLE IF NOT EXISTS commands(id TEXT PRIMARY KEY,intent TEXT NOT NULL);CREATE TABLE IF NOT EXISTS renewed_keys(env TEXT PRIMARY KEY,key_id TEXT NOT NULL,public TEXT NOT NULL,secret TEXT NOT NULL);CREATE TABLE IF NOT EXISTS successor_keys(env TEXT PRIMARY KEY,key_id TEXT NOT NULL,public TEXT NOT NULL,secret TEXT NOT NULL)";
 
 export interface LocalDeviceKey {
   readonly deviceId: DeviceId;
@@ -101,25 +103,49 @@ async function signer(secret: string, publicKey: string) {
   return (text: string) => signP256(key, text);
 }
 
+async function freshKey() {
+  const keys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+    "sign",
+    "verify",
+  ]);
+  return {
+    keyId: crypto.randomUUID(),
+    publicKey: base64url(new Uint8Array(await crypto.subtle.exportKey("raw", keys.publicKey))),
+    secret: Buffer.from(await crypto.subtle.exportKey("pkcs8", keys.privateKey)).toString(
+      "base64url",
+    ),
+  };
+}
+
+function tableExists(db: DatabaseSync, name: string): boolean {
+  return (
+    db.prepare("SELECT 1 AS found FROM sqlite_master WHERE type='table' AND name=?").get(name) !==
+    undefined
+  );
+}
+
+function keyRow(db: DatabaseSync, table: "renewed_keys" | "successor_keys", env: string) {
+  if (!tableExists(db, table)) return null;
+  const row = db.prepare(`SELECT key_id,public,secret FROM ${table} WHERE env=?`).get(env);
+  return typeof row?.key_id === "string" &&
+    typeof row.public === "string" &&
+    typeof row.secret === "string"
+    ? { keyId: row.key_id, publicKey: row.public, secret: row.secret }
+    : null;
+}
+
 export async function ensureDeviceKey(directory: string): Promise<LocalDeviceKey> {
   const db = openWritable(directory);
   try {
     const select = () =>
       db.prepare("SELECT device,key_id,public,secret FROM local_device WHERE id=1").get();
     if (!select()) {
-      const keys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
-        "sign",
-        "verify",
-      ]);
-      const pub = base64url(new Uint8Array(await crypto.subtle.exportKey("raw", keys.publicKey)));
-      const secret = Buffer.from(await crypto.subtle.exportKey("pkcs8", keys.privateKey)).toString(
-        "base64url",
-      );
+      const made = await freshKey();
       db.prepare("INSERT OR IGNORE INTO local_device VALUES(1,?,?,?,?)").run(
         crypto.randomUUID(),
-        crypto.randomUUID(),
-        pub,
-        secret,
+        made.keyId,
+        made.publicKey,
+        made.secret,
       );
     }
     const row = select();
@@ -173,6 +199,8 @@ export function saveRegistration(
       r.identity.id,
       JSON.stringify(r),
     );
+    db.prepare("DELETE FROM renewed_keys WHERE env=?").run(r.identity.id);
+    db.prepare("DELETE FROM successor_keys WHERE env=?").run(r.identity.id);
     return r;
   } finally {
     db.close();
@@ -185,17 +213,29 @@ export async function readDeviceKey(
 ): Promise<DeviceKey> {
   const db = openPrivate(directory);
   try {
-    const row = db.prepare("SELECT device,key_id,public,secret FROM local_device WHERE id=1").get();
+    const device = db
+      .prepare("SELECT device,key_id,public,secret FROM local_device WHERE id=1")
+      .get();
     const record = db.prepare("SELECT body FROM registrations WHERE env=?").get(environmentId);
-    if (typeof record?.body !== "string" || typeof row?.secret !== "string")
+    if (
+      typeof record?.body !== "string" ||
+      typeof device?.secret !== "string" ||
+      typeof device.key_id !== "string" ||
+      typeof device.public !== "string"
+    )
       throw new DeviceKeyMissing("Desktop device registration missing");
+    const row = keyRow(db, "renewed_keys", environmentId) ?? {
+      keyId: device.key_id,
+      publicKey: device.public,
+      secret: device.secret,
+    };
     const r = v.parse(DeviceRegistrationSchema, JSON.parse(record.body));
     if (
       r.kind !== "registered" ||
       r.identity.id !== environmentId ||
-      r.deviceId !== row.device ||
-      r.keyId !== row.key_id ||
-      r.publicKey !== row.public ||
+      r.deviceId !== device.device ||
+      r.keyId !== row.keyId ||
+      r.publicKey !== row.publicKey ||
       r.deviceKey.publicKey !== r.publicKey ||
       r.principal.deviceId !== r.deviceId ||
       r.deviceKey.id !== r.keyId ||
@@ -203,6 +243,85 @@ export async function readDeviceKey(
     )
       throw Error("Desktop registration mismatch");
     return { registration: r, sign: await signer(row.secret, r.publicKey) };
+  } finally {
+    db.close();
+  }
+}
+
+export async function successorKey(
+  directory: string,
+  environmentId: EnvironmentId,
+): Promise<SuccessorKey> {
+  const db = openWritable(directory);
+  try {
+    let row = keyRow(db, "successor_keys", environmentId);
+    if (row === null) {
+      const made = await freshKey();
+      db.prepare("INSERT OR IGNORE INTO successor_keys VALUES(?,?,?,?)").run(
+        environmentId,
+        made.keyId,
+        made.publicKey,
+        made.secret,
+      );
+      row = keyRow(db, "successor_keys", environmentId);
+    }
+    if (row === null) throw Error("Desktop successor key unavailable");
+    return {
+      keyId: v.parse(DeviceKeyIdSchema, row.keyId),
+      publicKey: v.parse(P256PublicKeySchema, row.publicKey),
+      sign: await signer(row.secret, row.publicKey),
+    };
+  } finally {
+    db.close();
+  }
+}
+
+export function adoptRenewedKey(
+  directory: string,
+  environmentId: EnvironmentId,
+  renewed: DeviceKeyRecord,
+): RegisteredDevice {
+  const db = openWritable(directory);
+  try {
+    const successor = keyRow(db, "successor_keys", environmentId);
+    const record = db.prepare("SELECT body FROM registrations WHERE env=?").get(environmentId);
+    if (successor === null || typeof record?.body !== "string")
+      throw Error("No renewal is pending for this environment");
+    const previous = v.parse(DeviceRegistrationSchema, JSON.parse(record.body));
+    if (
+      previous.kind !== "registered" ||
+      renewed.id !== successor.keyId ||
+      renewed.publicKey !== successor.publicKey ||
+      renewed.deviceId !== previous.deviceId ||
+      renewed.state.kind !== "usable"
+    )
+      throw Error("The renewed key does not match the pending successor");
+    const next = v.parse(DeviceRegistrationSchema, {
+      ...previous,
+      keyId: renewed.id,
+      publicKey: renewed.publicKey,
+      deviceKey: renewed,
+    });
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      db.prepare("INSERT OR REPLACE INTO renewed_keys VALUES(?,?,?,?)").run(
+        environmentId,
+        successor.keyId,
+        successor.publicKey,
+        successor.secret,
+      );
+      db.prepare("DELETE FROM successor_keys WHERE env=?").run(environmentId);
+      db.prepare("UPDATE registrations SET body=? WHERE env=?").run(
+        JSON.stringify(next),
+        environmentId,
+      );
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+    if (next.kind !== "registered") throw Error("Desktop registration mismatch");
+    return next;
   } finally {
     db.close();
   }

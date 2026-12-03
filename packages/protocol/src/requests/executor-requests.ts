@@ -14,6 +14,17 @@ import {
   ReadinessSchema,
   RegistrationInputSchema,
 } from "../executor-instance";
+import {
+  ExecutorForgetPayloadSchema,
+  ExecutorForgottenSchema,
+  ExecutorRecheckPayloadSchema,
+  ExecutorRecheckSchema,
+  ExecutorRegisteredSchema,
+  ExecutorRegisterPayloadSchema,
+  ExecutorSetupSchema,
+  RecentFoldersPayloadSchema,
+  RecentFoldersSchema,
+} from "../executor-setup";
 import { ExecutorInstanceIdSchema, ObjectVersionSchema, ProjectIdSchema } from "../ids";
 import { InstanceLoginResultSchema, LoginTargetSchema, StartLoginSchema } from "../instance-login";
 import {
@@ -43,6 +54,7 @@ const ExecutorListingSchema = v.pipe(
         "The readiness the latest probe of the current configuration found, signed-in state included as authenticated, or null when there is none.",
       ),
     ),
+    setup: v.optional(ExecutorSetupSchema),
   }),
   v.description("One configured executor instance as executor.list reports it."),
 );
@@ -117,6 +129,30 @@ export const executorMethods = {
     "environment",
     LoginTargetSchema,
   ),
+  recheckExecutors: defineRequestMethod(
+    "executor.recheck",
+    "thread.view",
+    "environment",
+    ExecutorRecheckPayloadSchema,
+  ),
+  registerExecutor: defineRequestMethod(
+    "executor.register",
+    "settings.change",
+    "environment",
+    ExecutorRegisterPayloadSchema,
+  ),
+  forgetExecutor: defineRequestMethod(
+    "executor.forget",
+    "settings.change",
+    "environment",
+    ExecutorForgetPayloadSchema,
+  ),
+  readRecentFolders: defineRequestMethod(
+    "host.recentFolders",
+    "thread.view",
+    "environment",
+    RecentFoldersPayloadSchema,
+  ),
   configureExecutor: defineRequestMethod(
     "executor.configure",
     "settings.change",
@@ -162,6 +198,10 @@ export const executorRequestResults = [
   ExecutorListSchema,
   ExecutorRefreshedSchema,
   InstanceLoginResultSchema,
+  ExecutorRecheckSchema,
+  ExecutorRegisteredSchema,
+  ExecutorForgottenSchema,
+  RecentFoldersSchema,
   v.strictObject({
     kind: v.literal("executorConfigured"),
     instanceId: ExecutorInstanceIdSchema,

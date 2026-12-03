@@ -185,6 +185,7 @@ export const packageLayouts: readonly PackageLayout[] = [
     rootFiles: [
       "command-client.ts",
       "desktop-open.ts",
+      "device-client.ts",
       "executor-client.test.ts",
       "executor-client.ts",
       "git-client.ts",
@@ -210,6 +211,7 @@ export const packageLayouts: readonly PackageLayout[] = [
     rootFiles: [
       "attention.ts",
       "capture-range.ts",
+      "device-renewal.ts",
       "git-observations.ts",
       "index.ts",
       "list-connection.ts",
@@ -257,6 +259,7 @@ export const packageLayouts: readonly PackageLayout[] = [
     rootFiles: [
       "bridge.test.ts",
       "bridge.ts",
+      "device-key.test.ts",
       "device-key.ts",
       "instance.ts",
       "main.ts",
@@ -328,7 +331,7 @@ export const packageLayouts: readonly PackageLayout[] = [
       "typography.ts",
       "window.ts",
     ],
-    domains: ["projects", "repo", "text", "threads", "timeline", "tweakcn", "work"],
+    domains: ["devices", "projects", "repo", "text", "threads", "timeline", "tweakcn", "work"],
     barrels: "none",
   },
   {
@@ -351,10 +354,12 @@ export const packageLayouts: readonly PackageLayout[] = [
       "desktop-open.ts",
       "desktop-work-ipc.test.ts",
       "desktop-work-ipc.ts",
+      "device-admin.ts",
       "device-pairing.ts",
       "device-registration.ts",
       "executor-capabilities.ts",
       "executor-instance.ts",
+      "executor-setup.ts",
       "executor-tools.ts",
       "forge-issues.ts",
       "forge-pulls.ts",

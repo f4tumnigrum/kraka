@@ -18,6 +18,7 @@
     "./desktop-open": "./hosts/desktop-open.ts",
     "./installed-release": "./hosts/installed-release.ts",
     "./sqlite": "./hosts/sqlite.ts",
+    "./state-directory": "./hosts/state-directory.ts",
     "./native-thread": "./hosts/native-thread.ts",
     "./private-directory": "./hosts/private-directory.ts",
     "./testing": "./testing/index.ts"

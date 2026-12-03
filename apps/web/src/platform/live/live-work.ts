@@ -4,6 +4,8 @@ import type { WorkClient } from "../contract";
 import { accessScope } from "./access-scope";
 import { catalogFeed } from "./catalog-feed";
 import { connectionOf } from "./connection-state";
+import { deviceAdmin } from "./device-admin";
+import { executorSetup } from "./executor-setup";
 import type { EnvironmentLink } from "./link";
 import { quotaFeed } from "./quota-feed";
 import { storedCreationNotes } from "./creation-notes";
@@ -44,6 +46,15 @@ export function workClient(
   return {
     connection,
     catalog: catalog.catalog,
+    executors: executorSetup(link, catalog),
+    devices: deviceAdmin(
+      link,
+      projects.access,
+      () =>
+        catalog.catalog.get().projects.find((project) => !project.scratch)?.id ??
+        catalog.catalog.get().projects[0]?.id ??
+        null,
+    ),
     quotas: quotas.quotas,
     refreshQuota: quotas.refresh,
     usageHistory: (period) => readUsage(link, period, Date.now()),

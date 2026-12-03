@@ -3,7 +3,9 @@ import type { Language, ReturnedSend } from "@kraka/interface-core";
 import type { ThreadSession } from "../../../platform/contract";
 import { explain } from "../../../shared/i18n/conversations";
 import { useText } from "../../../shared/i18n/text";
-import { quietButton } from "../../repo/repo-chrome";
+import { Button } from "../../../components/ui/button";
+import { askPrimary, askQuiet } from "../asks/AskStrip";
+import { ComposerDrawer } from "./ComposerDrawer";
 
 export function ReturnedNotice({
   returned,
@@ -40,40 +42,45 @@ export function ReturnedNotice({
     );
   };
   return (
-    <div
-      role="status"
-      data-slot="returned-input"
-      className="flex min-w-0 flex-col gap-1 px-1 text-ui-caption text-muted-foreground"
-    >
-      <p>{text.queue.returned}</p>
-      <p className="truncate text-foreground/80">{first.text}</p>
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
+    <ComposerDrawer kind="returned" label={text.queue.returned}>
+      <div
+        role="status"
+        data-slot="returned-input"
+        className="flex h-8 min-w-0 items-center gap-2 pr-2 pl-3"
+      >
+        <span className="shrink-0 text-ui-caption font-medium text-foreground/85">
+          {text.queue.returned}
+        </span>
+        <span className="min-w-0 flex-1 truncate text-ui-caption text-muted-foreground">
+          {first.text}
+        </span>
+        {failure === null ? null : (
+          <span role="alert" className="min-w-0 truncate text-ui-caption text-destructive">
+            {explain(text, language, failure.error)}
+          </span>
+        )}
+        <Button
+          variant="ghost"
+          size="xs"
           disabled={busy}
-          className={quietButton}
-          onClick={() => {
-            take(true);
-          }}
-        >
-          {text.timeline.editQueued}
-        </button>
-        <button
-          type="button"
-          disabled={busy}
-          className={quietButton}
+          className={askQuiet}
           onClick={() => {
             take(false);
           }}
         >
           {text.timeline.removeQueued}
-        </button>
+        </Button>
+        <Button
+          size="xs"
+          disabled={busy}
+          className={askPrimary}
+          onClick={() => {
+            take(true);
+          }}
+        >
+          {text.timeline.editQueued}
+        </Button>
       </div>
-      {failure === null ? null : (
-        <p role="alert" className="text-destructive">
-          {explain(text, language, failure.error)}
-        </p>
-      )}
-    </div>
+    </ComposerDrawer>
   );
 }

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   environmentLauncher,
   environmentStateDir,
+  localStateDir,
   launchdArguments,
   readServiceRegistration,
   systemdArguments,
@@ -73,4 +74,28 @@ test("the installed service registration supplies the default state directory an
   expect(await readServiceRegistration({ ...folders, uid: (folders.uid ?? 0) + 1 })).toBeNull();
   await writeFile(file, plist("relative/kraka", "/srv/kraka-state"));
   expect(await readServiceRegistration(folders)).toBeNull();
+});
+
+test("without a chosen or registered environment the app uses a per-user default state directory", async () => {
+  const home = await mkdtemp(join(tmpdir(), "kraka-default-state-"));
+  made.push(home);
+  const base = { home, uid: process.getuid?.() };
+  expect(await localStateDir({ ...base, platform: "darwin", env: {} })).toBe(
+    join(home, "Library", "Application Support", "Kraka", "environment"),
+  );
+  expect(await localStateDir({ ...base, platform: "linux", env: {} })).toBe(
+    join(home, ".local", "state", "kraka", "environment"),
+  );
+  expect(
+    await localStateDir({ ...base, platform: "linux", env: { XDG_STATE_HOME: "/x/state" } }),
+  ).toBe(join("/x/state", "kraka", "environment"));
+  expect(
+    await localStateDir({ ...base, platform: "win32", env: { LOCALAPPDATA: "/x/local" } }),
+  ).toBe(join("/x/local", "Kraka", "environment"));
+  expect(
+    await localStateDir({ ...base, platform: "linux", env: { KRAKA_STATE_DIR: "/x/chosen" } }),
+  ).toBe("/x/chosen");
+  expect(await localStateDir({ ...base, platform: "linux", env: {} })).toBe(
+    join(home, ".local", "state", "kraka", "environment"),
+  );
 });

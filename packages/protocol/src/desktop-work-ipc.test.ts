@@ -166,8 +166,37 @@ test("rpc accepts only forwarded request methods with a payload valid for that m
     "todo.submitSecret",
     "input.send",
     "input.editQueued",
+    "device.renewKey",
   ])
     expect(parseDesktopWorkRequest({ kind: "rpc", method, payload: {} })).toBeNull();
+  for (const method of [
+    "device.list",
+    "device.invite",
+    "device.pairing.listPending",
+    "reach.read",
+    "host.readLifecycle",
+    "host.recentFolders",
+    "executor.list",
+  ])
+    expect(parseDesktopWorkRequest({ kind: "rpc", method, payload: {} })).toMatchObject({
+      kind: "rpc",
+      method,
+    });
+  for (const method of [
+    "device.rename",
+    "device.revoke",
+    "reach.setTailscale",
+    "host.setLifecycle",
+    "executor.startLogin",
+    "executor.register",
+    "executor.forget",
+    "executor.recheck",
+  ]) {
+    expect(parseDesktopWorkRequest({ kind: "rpc", method, payload: {} })).toBeNull();
+    expect(
+      parseDesktopWorkRequest({ kind: "rpc", method, payload: { unexpected: true } }),
+    ).toBeNull();
+  }
   expect(
     parseDesktopWorkRequest({ kind: "rpc", method: "project.list", payload: { extra: 1 } }),
   ).toBeNull();
@@ -196,6 +225,17 @@ test("replies and pushes have closed shapes", () => {
       permissions: ["thread.view"],
       project: null,
       reconnecting: false,
+      start: null,
+    },
+    {
+      kind: "state",
+      session: { generation: 1, phase: "opening" },
+      environment: null,
+      local: true,
+      permissions: [],
+      project: null,
+      reconnecting: true,
+      start: { phase: "starting" },
     },
     { kind: "cache.reset", revision: 0, cache: { format: 1 } },
     {

@@ -6,6 +6,7 @@ import type { Platform } from "../../platform/contract";
 import { SettingsView } from "../../features/settings/SettingsView";
 import { ConnectionNotice } from "../../features/pairing/ConnectionNotice";
 import { HostNotice } from "./HostNotice";
+import { useRecheck } from "../../features/executors/use-recheck";
 import { tabPanel } from "./TabStrip";
 import type { Route } from "../../navigation/route";
 import { TitlebarSlot } from "../../shared/titlebar/titlebar-actions";
@@ -62,6 +63,7 @@ export function Main({
   onPanelWidth,
 }: MainProps) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useRecheck(platform.work);
   return (
     <main className="relative col-start-2 row-start-1 flex min-w-0 flex-col overflow-hidden">
       <div className={cn("titlebar titlebar-end drag", leading && "titlebar-lead")}>

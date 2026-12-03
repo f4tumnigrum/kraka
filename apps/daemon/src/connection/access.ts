@@ -31,6 +31,7 @@ import {
   base64url,
 } from "@kraka/protocol";
 import { listenIdentity, type IdentityPort } from "./identity";
+import { administer, isAdministration, loopbackControls, type HostControls } from "./device-admin";
 
 async function answer(prompt: string, expected: string) {
   if (!process.stdin.isTTY || !process.stderr.isTTY) return false;
@@ -139,7 +140,7 @@ export async function openAccessHost(
       configuration: { environment: { id: identity.id, version }, version, executors: [] },
       registration(signer) {
         if (signer.kind !== "device") return null;
-        const d = store.device(signer.deviceId);
+        const d = store.keyFor(signer.deviceId, signer.keyId);
         return d
           ? {
               ...d,
@@ -151,12 +152,27 @@ export async function openAccessHost(
           : null;
       },
       request(actor, request) {
-        if (request.method === "device.revoke")
-          return store.revokeDevice({ actor, commandId: request.commandId, ...request.payload });
+        if (isAdministration(request)) return administer(host, actor, request);
         return store.command(actor, request);
       },
     };
-    return { identity, store, trusted, port, close: () => db.close(true) };
+    const host: { store: AccessStore; controls: HostControls } = {
+      store,
+      controls: loopbackControls(() => store.origins()),
+    };
+    return {
+      identity,
+      store,
+      trusted,
+      port,
+      get controls() {
+        return host.controls;
+      },
+      set controls(next: HostControls) {
+        host.controls = next;
+      },
+      close: () => db.close(true),
+    };
   } catch (e) {
     db.close(true);
     throw e;

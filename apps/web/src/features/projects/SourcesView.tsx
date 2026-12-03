@@ -1,4 +1,10 @@
-import { type ForgeAccount, type HostPlace, classifyInput, tildePath } from "@kraka/interface-core";
+import {
+  type ForgeAccount,
+  type HostPlace,
+  classifyInput,
+  suggestionMatches,
+  tildePath,
+} from "@kraka/interface-core";
 import {
   Folder,
   FolderPlus,
@@ -9,8 +15,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { type KeyboardEvent, useEffect, useState } from "react";
-import { explain } from "../../shared/i18n/conversations";
+import { explain, timeLabel } from "../../shared/i18n/conversations";
 import { useText } from "../../shared/i18n/text";
+import { chooseFolder } from "./draft-folder";
 import { PaletteFooter } from "../palette/PaletteFooter";
 import { PaletteFrame } from "../palette/PaletteFrame";
 import { PaletteGroup } from "../palette/PaletteGroup";
@@ -91,6 +98,24 @@ export function SourcesView({ scope }: { readonly scope: PaletteScope }) {
   });
   const seen = new Set<string>();
   const recentRows: Choice[] = [];
+  const [now] = useState(Date.now);
+  for (const suggestion of scope.suggestions.slice(0, 5)) {
+    if (filter !== "" && !suggestionMatches(suggestion, filter)) continue;
+    seen.add(suggestion.path);
+    recentRows.push({
+      key: `recent:${suggestion.path}`,
+      group: "recent",
+      icon: History,
+      label: suggestion.name,
+      detail: suggestion.place,
+      trailing: timeLabel(text, scope.language, now, suggestion.usedAt),
+      reason: null,
+      pick: () => {
+        scope.leave();
+        chooseFolder({ path: suggestion.path, name: suggestion.name });
+      },
+    });
+  }
   for (const path of recent) {
     if (seen.has(path)) continue;
     seen.add(path);

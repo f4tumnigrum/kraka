@@ -68,6 +68,7 @@ import {
   threadEntries,
   type ThreadMenuSections,
 } from "./thread-menus";
+import { DevicesButton } from "../devices/DevicesButton";
 import { useRowMotion } from "./thread-motion";
 import { useSteadyOrder } from "./thread-order";
 import {
@@ -83,9 +84,9 @@ import {
 
 export type ThreadSidebarHost = Pick<
   Platform,
-  "kind" | "keys" | "os" | "language" | "copyText" | "threads"
+  "kind" | "keys" | "os" | "language" | "copyText" | "openLink" | "threads"
 > &
-  WorkAccess<"connection" | "catalog" | "quotas" | "projects">;
+  WorkAccess<"connection" | "catalog" | "quotas" | "projects" | "devices">;
 
 export interface ThreadSidebarProps {
   readonly platform: ThreadSidebarHost;
@@ -217,6 +218,7 @@ export function ThreadSidebar({
   const connection = useReadable(platform.work.connection);
   const catalog = useReadable(platform.work.catalog);
   const quotas = useReadable(platform.work.quotas);
+  const access = useReadable(platform.work.projects.access);
   const { language } = useReadable(platform.language);
   const now = useReadable(wallClock);
   const listId = useId();
@@ -1275,6 +1277,18 @@ export function ThreadSidebar({
         usage={
           <UsageButton catalog={catalog} quotas={quotas} language={language} onOpen={onUsage} />
         }
+        devices={(trigger, tip) => (
+          <DevicesButton
+            trigger={trigger}
+            tip={tip}
+            client={platform.work.devices}
+            owner={access.administer}
+            language={language}
+            place={tip}
+            copy={platform.copyText}
+            open={platform.openLink}
+          />
+        )}
         onSettings={onSettings}
       />
     </div>

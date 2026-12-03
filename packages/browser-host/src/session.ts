@@ -1,5 +1,6 @@
 import * as v from "valibot";
 import {
+  DEVICE_ADMIN_MINOR,
   canonicalHttpOrigin,
   canonicalJson,
   CommandReceiptSchema,
@@ -25,7 +26,13 @@ import {
   type SessionSnapshot,
 } from "@kraka/client-runtime";
 import type { BrowserSessionInput, BrowserPlatform } from "./platform";
-import { createBrowserPlatform, readBrowserCatalog, decode64, pairingDisplays } from "./storage";
+import {
+  createBrowserPlatform,
+  readBrowserCatalog,
+  decode64,
+  pairingDisplays,
+  pairingLabels,
+} from "./storage";
 
 const utf8 = new TextEncoder();
 export { browserSocketFactory } from "./control-socket";
@@ -108,6 +115,7 @@ function exchangePending(
       completed();
     }
   }
+  const label = pairingLabels.get(pending.requestId);
   attempt.stayPublic((raw) => {
     chain = chain
       .then(() => receive(raw))
@@ -127,6 +135,7 @@ function exchangePending(
     publicKey: pending.publicKey,
     target: pending.target,
     requestedPermissions: pending.requestedPermissions,
+    ...(label === undefined || hello.protocolVersion.minor < DEVICE_ADMIN_MINOR ? {} : { label }),
   });
 }
 

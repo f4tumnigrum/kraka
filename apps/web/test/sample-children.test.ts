@@ -419,5 +419,5 @@ test("renaming and removing a child thread show on its parent", async () => {
   expect(await refusal(parent.cancelChild(`${middle.threadId}-task`))).toBe("err.conv.not_found");
   await sample.threads.remove(sample.titled(release).summary);
   expect(sample.rows().some((row) => row.summary.title === bump)).toBe(false);
-  expect(sample.threads.state.get().counts.active).toBe(16);
+  expect(sample.threads.state.get().counts.active).toBe(17);
 });

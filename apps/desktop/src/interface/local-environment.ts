@@ -1,5 +1,6 @@
 import { lstat, readFile } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
+import { stateDirectoryOf } from "@kraka/client-runtime/state-directory";
 
 export interface ServiceRegistration {
   readonly launcher: string;
@@ -121,6 +122,13 @@ export async function environmentStateDir(folders: EnvironmentFolders): Promise<
     chosen(folders.env["KRAKA_STATE_DIR"]) ??
     (await readServiceRegistration(folders))?.stateDir ??
     null
+  );
+}
+
+export async function localStateDir(folders: EnvironmentFolders): Promise<string> {
+  return (
+    (await environmentStateDir(folders)) ??
+    stateDirectoryOf(undefined, folders.env, folders.platform, folders.home)
   );
 }
 

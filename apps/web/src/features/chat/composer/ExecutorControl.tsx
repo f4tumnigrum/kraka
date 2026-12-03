@@ -8,6 +8,7 @@ import {
   samePick,
 } from "@kraka/interface-core";
 import type { ThreadSession } from "../../../platform/contract";
+import type { ExecutorHelp } from "../../executors/executor-help";
 import { ExecutorMenu } from "./ExecutorMenu";
 import { SwitchDialog } from "./SwitchDialog";
 
@@ -24,9 +25,11 @@ export function ExecutorControl({
   catalog,
   facts,
   language,
+  help,
   open,
   onOpenChange,
 }: {
+  readonly help: ExecutorHelp;
   readonly session: Pick<ThreadSession, "previewSwitch" | "switchSession">;
   readonly catalog: Catalog;
   readonly facts: ThreadFacts | null;
@@ -106,6 +109,7 @@ export function ExecutorControl({
         pick={switching?.quiet === true ? switching.pick : current}
         side="top"
         language={language}
+        help={help}
         onPick={ask}
       />
       {switching === null || switching.quiet ? null : (

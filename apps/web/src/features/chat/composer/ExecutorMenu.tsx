@@ -10,7 +10,9 @@ import {
   type OptionValue,
   type Text,
   completePick,
+  menuExecutors,
   modelOf,
+  problemOf,
   usableExecutor,
 } from "@kraka/interface-core";
 import { familyMarks } from "../../../components/marks/marks";
@@ -19,6 +21,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "../../../components/ui/
 import { cn } from "../../../lib/utils";
 import { phrases } from "../../../shared/i18n/conversations";
 import { useText } from "../../../shared/i18n/text";
+import type { ExecutorHelp } from "../../executors/executor-help";
+import { WaitingRow } from "../../executors/WaitingRow";
 import { menuItem, raised } from "../../repo/repo-chrome";
 import { chip } from "./chrome";
 import { OptionDial } from "./OptionDial";
@@ -38,10 +42,12 @@ export function ExecutorMenu({
   side = "bottom",
   fixed,
   language,
+  help,
   onPick,
   open: shown,
   onOpenChange,
 }: {
+  readonly help: ExecutorHelp | null;
   readonly catalog: Catalog;
   readonly pick: ExecutorPick | null;
   readonly side?: "top" | "bottom";
@@ -61,13 +67,14 @@ export function ExecutorMenu({
   const [rail, setRail] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const results = useRef<HTMLDivElement>(null);
-  const instances = catalog.executors;
+  const { ready: instances, waiting } = menuExecutors(catalog);
   const split = instances.length > 1;
-  const current = instances.find((known) => known.id === pick?.instanceId);
+  const current = catalog.executors.find((known) => known.id === pick?.instanceId);
+  const stuck = current !== undefined && !usableExecutor(current) ? current : undefined;
+  const [unfolded, setUnfolded] = useState<string | null>(stuck?.id ?? null);
   const active =
     instances.find((known) => known.id === rail) ??
-    current ??
-    instances.find(usableExecutor) ??
+    instances.find((known) => known.id === current?.id) ??
     instances[0];
   const model = pick === null ? null : modelOf(current, pick.model);
   const chosen = pick?.model?.id === model?.id ? (pick?.model?.options ?? {}) : {};
@@ -85,6 +92,12 @@ export function ExecutorMenu({
   const elsewhere = active !== undefined && current !== undefined && active.id !== current.id;
   const refusal = blocked ?? (elsewhere ? (fixed ?? null) : null);
   const missing = pick !== null && current === undefined;
+  const stuckWord =
+    stuck === undefined
+      ? null
+      : text.executors.states[
+          problemOf(stuck.readiness) ?? (stuck.enabled ? "signedOut" : "disabled")
+        ];
   const label =
     pick === null
       ? text.start.pickExecutor
@@ -97,6 +110,7 @@ export function ExecutorMenu({
     setOpen(false);
     setQuery("");
     setRail(null);
+    setUnfolded(stuck?.id ?? null);
   };
   const choose = (instance: ExecutorInstance, next: ExecutorModel | null): void => {
     const kept = pick?.instanceId === instance.id && pick.model?.id === next?.id;
@@ -165,17 +179,20 @@ export function ExecutorMenu({
         }}
       >
         <PopoverTrigger
+          data-slot="executor-trigger"
           aria-label={text.composer.binding}
-          title={missing ? text.start.unavailable : undefined}
-          data-unavailable={missing ? "" : undefined}
+          title={missing ? text.start.unavailable : (stuckWord ?? undefined)}
+          data-unavailable={missing || stuck !== undefined ? "" : undefined}
           className={cn(
             chip,
             "min-w-0 shrink gap-1.5 pr-1 pl-2",
             pick === null && "text-foreground",
-            missing && "text-muted-foreground",
+            (missing || stuck !== undefined) && "text-muted-foreground/60",
           )}
         >
-          {Current === null ? null : <Current className="size-3.5 shrink-0" />}
+          {Current === null ? null : (
+            <Current className={cn("size-3.5 shrink-0", stuck !== undefined && "opacity-60")} />
+          )}
           <span className="max-w-[160px] min-w-0 truncate @max-[21rem]/composer:hidden">
             {label}
           </span>
@@ -254,22 +271,18 @@ export function ExecutorMenu({
                 className="scrollbar-none flex max-h-72 min-h-0 min-w-0 flex-col gap-0.5 overflow-y-auto overscroll-contain py-1"
               >
                 {missing && needle === "" ? (
-                  <button
-                    type="button"
-                    disabled
-                    aria-pressed
-                    className={cn(row, "cursor-not-allowed text-muted-foreground")}
+                  <div
+                    role="status"
+                    data-slot="unavailable-pick"
+                    className={cn(row, "pointer-events-none gap-2 text-muted-foreground")}
                   >
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="[overflow-wrap:anywhere]">{label}</span>
-                      <span className="text-ui-micro [overflow-wrap:anywhere]">
-                        {text.start.unavailable}
-                      </span>
-                    </span>
-                    <Check aria-hidden className="size-3 shrink-0 stroke-[2.2]" />
-                  </button>
+                    <span className="min-w-0 flex-1 truncate">{label}</span>
+                    <span className="shrink-0 text-ui-micro">{text.start.unavailable}</span>
+                  </div>
                 ) : null}
-                {active === undefined || (models.length === 0 && needle !== "") ? (
+                {active === undefined && waiting.length > 0 && !missing ? null : active ===
+                    undefined ||
+                  (models.length === 0 && needle !== "") ? (
                   missing && needle === "" ? null : (
                     <div role="status" className="px-2 py-1 text-ui-caption text-muted-foreground">
                       {text.composer.noMatch}
@@ -348,6 +361,26 @@ export function ExecutorMenu({
                 )}
               </div>
             </div>
+            {waiting.length === 0 || help === null || needle !== "" ? null : (
+              <div
+                role="group"
+                aria-label={text.settings.executors}
+                data-slot="waiting-executors"
+                className="flex min-w-0 flex-col gap-0.5 pt-0.5"
+              >
+                {waiting.map((instance) => (
+                  <WaitingRow
+                    key={instance.id}
+                    instance={instance}
+                    help={help}
+                    open={unfolded === instance.id}
+                    onOpen={(next) => {
+                      setUnfolded(next ? instance.id : null);
+                    }}
+                  />
+                ))}
+              </div>
+            )}
           </div>
         </PopoverContent>
       </Popover>

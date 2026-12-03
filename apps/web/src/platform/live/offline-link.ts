@@ -19,6 +19,7 @@ export function offlineLink(): EnvironmentLink {
       project: null,
       reconnecting: false,
       pairing: null,
+      start: null,
     }),
     pairing: {
       step: new Store<PairingStep | null>(null),

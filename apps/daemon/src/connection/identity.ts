@@ -107,7 +107,10 @@ type Peer = {
   application: PairingPending | null;
   challenge: { frame: PairingChallenge; issuedAt: number } | null;
   subscriptions: Map<SubscriptionId, ThreadId>;
+  seen: { userAgent?: string; origin: string | null };
+  offline: () => void;
 };
+type Door = { origins: Set<string>; websocket: () => string; local: boolean };
 const randomChallenge = () => base64url(crypto.getRandomValues(new Uint8Array(32)));
 function readFrame(text: string): Record<string, unknown> {
   const raw: unknown = JSON.parse(text);
@@ -154,6 +157,7 @@ export function listenIdentity(
     maxPayload: TRANSPORT_LIMITS.maxControlFrameBytes,
   });
   function close(p: Peer, code: number) {
+    p.offline();
     if (p.closed) return;
     p.closed = true;
     p.lifetime.abort();
@@ -200,6 +204,17 @@ export function listenIdentity(
         for (const p of peers) {
           const session = p.session;
           if (event.kind === "selected" && p.application?.inviteId === event.inviteId) challenge(p);
+          if (
+            event.kind === "applicationRejected" &&
+            p.application?.requestId === event.requestId
+          ) {
+            send(p, {
+              kind: "pairing.rejected",
+              requestId: event.requestId,
+              reason: "cancelled",
+            } satisfies DevicePairingResult);
+            close(p, BUSINESS_CLOSE_CODES.revoked);
+          }
           if (
             event.kind === "revoked" &&
             ((session?.signer.kind === "device" &&
@@ -275,7 +290,7 @@ export function listenIdentity(
       const parsed = v.safeParse(PairingRequestSchema, raw);
       if (!parsed.success || (p.application && p.application.requestId !== parsed.output.requestId))
         return close(p, 1007);
-      const result = store.application(parsed.output);
+      const result = store.application(parsed.output, p.seen);
       if (typeof result === "string") {
         send(p, { kind: "pairing.rejected", requestId: parsed.output.requestId, reason: result });
         return;
@@ -406,6 +421,8 @@ export function listenIdentity(
         features: m.features,
       };
       p.session = session;
+      store?.keyUsed(device.deviceId, device.keyId);
+      p.offline = store?.online(device.deviceId) ?? (() => {});
       send(p, session);
       if (host.beforeConfiguration) await host.beforeConfiguration(session);
       if (p.closed) return;
@@ -468,209 +485,254 @@ export function listenIdentity(
       send(p, receipt);
     }
   }
-  function admission(req: IncomingMessage) {
+  function admission(req: IncomingMessage, door: Door) {
     const incoming: string[] = [];
     for (let i = 0; i < req.rawHeaders.length; i += 2)
       if (req.rawHeaders[i]?.toLowerCase() === "origin") incoming.push(req.rawHeaders[i + 1] ?? "");
-    return checkBusinessUpgrade(req.url ?? "", incoming, [...origins], URL);
+    return checkBusinessUpgrade(req.url ?? "", incoming, [...door.origins], URL);
   }
-  const serve: RequestListener = (req, res) => {
-    const proof = /^\/instance\/([a-f0-9]{48}(?:\?idle)?)$/.exec(req.url ?? "");
-    if (host.confirmInstance && proof?.[1] && req.method === "GET") {
-      const answer = host.confirmInstance(proof[1]);
-      res.writeHead(answer ? 200 : 409);
-      res.end(answer);
-      return;
-    }
-    if (browser && (req.method === "GET" || req.method === "HEAD")) {
-      const site = browser.interface;
-      const js = req.url === "/assets/browser-host.js";
-      const content = js
-        ? browser.asset
-        : req.url === "/" && !site
-          ? browserPage()
-          : req.url === "/__fixture__/browser.html"
-            ? browser.fixturePage
-            : undefined;
-      if (content !== undefined) {
-        res.writeHead(200, {
-          "Content-Type": js ? "text/javascript; charset=utf-8" : "text/html; charset=utf-8",
-          "X-Content-Type-Options": "nosniff",
-        });
-        res.end(req.method === "HEAD" ? undefined : content);
+  const serving =
+    (door: Door): RequestListener =>
+    (req, res) => {
+      const proof = /^\/instance\/([a-f0-9]{48}(?:\?idle)?)$/.exec(req.url ?? "");
+      if (door.local && host.confirmInstance && proof?.[1] && req.method === "GET") {
+        const answer = host.confirmInstance(proof[1]);
+        res.writeHead(answer ? 200 : 409);
+        res.end(answer);
         return;
       }
-      if (req.url === "/ws" && !req.headers.upgrade) {
-        res.writeHead(403);
-        res.end();
-        return;
+      if (browser && (req.method === "GET" || req.method === "HEAD")) {
+        const site = browser.interface;
+        const js = req.url === "/assets/browser-host.js";
+        const content = js
+          ? browser.asset
+          : req.url === "/" && !site
+            ? browserPage()
+            : req.url === "/__fixture__/browser.html" && door.local
+              ? browser.fixturePage
+              : undefined;
+        if (content !== undefined) {
+          res.writeHead(200, {
+            "Content-Type": js ? "text/javascript; charset=utf-8" : "text/html; charset=utf-8",
+            "X-Content-Type-Options": "nosniff",
+          });
+          res.end(req.method === "HEAD" ? undefined : content);
+          return;
+        }
+        if (req.url === "/ws" && !req.headers.upgrade) {
+          res.writeHead(403);
+          res.end();
+          return;
+        }
+        if (site && !req.headers.upgrade) {
+          site(req.url ?? "", door.websocket(), req.headers["if-none-match"]).then(
+            (reply) => {
+              if (!reply) return refuse(req, res, door);
+              res.writeHead(reply.status, reply.headers);
+              res.end(req.method === "HEAD" ? undefined : (reply.body ?? undefined));
+            },
+            () => {
+              res.writeHead(500);
+              res.end();
+            },
+          );
+          return;
+        }
       }
-      if (site && !req.headers.upgrade) {
-        site(req.url ?? "", origin.replace(/^http/, "ws"), req.headers["if-none-match"]).then(
-          (reply) => {
-            if (!reply) return refuse(req, res);
-            res.writeHead(reply.status, reply.headers);
-            res.end(req.method === "HEAD" ? undefined : (reply.body ?? undefined));
-          },
-          () => {
-            res.writeHead(500);
-            res.end();
-          },
-        );
-        return;
-      }
-    }
-    refuse(req, res);
-  };
-  function refuse(req: IncomingMessage, res: ServerResponse) {
-    const d = admission(req);
+      refuse(req, res, door);
+    };
+  function refuse(req: IncomingMessage, res: ServerResponse, door: Door) {
+    const d = admission(req, door);
     res.writeHead(d.kind === "reject" ? d.status : 400);
     res.end();
   }
+  const local: Door = { origins, websocket: () => origin.replace(/^http/, "ws"), local: true };
+  const serve = serving(local);
   const server = browser?.binding.tls ? createTLS(browser.binding.tls, serve) : createServer(serve);
-  server.on("upgrade", (req, socket, head) => {
-    const d = admission(req);
-    for (const [n, end] of seen) {
-      if (end > now()) break;
-      seen.delete(n);
-    }
-    if (d.kind === "reject" || seen.has(d.nonce)) {
-      const status = d.kind === "reject" ? d.status : 400;
-      socket.end(`HTTP/1.1 ${status} Rejected\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
-      return;
-    }
-    seen.set(d.nonce, now() + PAIRING_LIMITS.challengeMs);
-    if (browser && req.headers["sec-websocket-protocol"] === "kraka.thread.v1") {
-      void host
-        .openThread?.(d.nonce)
-        .then((app) => {
-          if (!app || socket.destroyed) return socket.destroy();
-          sockets.handleUpgrade(req, socket, head, (ws) => {
-            const session = attachFlow(app, {
-              send(data) {
+  const upgrade =
+    (door: Door) => (req: IncomingMessage, socket: import("node:stream").Duplex, head: Buffer) => {
+      const d = admission(req, door);
+      for (const [n, end] of seen) {
+        if (end > now()) break;
+        seen.delete(n);
+      }
+      if (d.kind === "reject" || seen.has(d.nonce)) {
+        const status = d.kind === "reject" ? d.status : 400;
+        socket.end(`HTTP/1.1 ${status} Rejected\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+        return;
+      }
+      seen.set(d.nonce, now() + PAIRING_LIMITS.challengeMs);
+      if (browser && req.headers["sec-websocket-protocol"] === "kraka.thread.v1") {
+        void host
+          .openThread?.(d.nonce)
+          .then((app) => {
+            if (!app || socket.destroyed) return socket.destroy();
+            sockets.handleUpgrade(req, socket, head, (ws) => {
+              const session = attachFlow(app, {
+                send(data) {
+                  ws.send(data);
+                  return 1;
+                },
+                close(code) {
+                  ws.close(code);
+                },
+              });
+              ws.on("message", (data, binary) => {
+                try {
+                  if (!Buffer.isBuffer(data)) throw Error("Invalid frame");
+                  session.peer.input(binary ? data : data.toString());
+                  session.wake();
+                } catch {
+                  ws.close(1002);
+                }
+              });
+              ws.on("close", () => session.dispose());
+              ws.on("error", () => ws.terminate());
+            });
+          })
+          .catch(() => socket.destroy());
+        if (!host.openThread) socket.destroy();
+        return;
+      }
+      sockets.handleUpgrade(req, socket, head, (ws) => {
+        const hello: Peer["hello"] = {
+          kind: "server.hello",
+          identity: host.identity,
+          connectionId: v.parse(ConnectionIdSchema, crypto.randomUUID()),
+          challengeId: v.parse(ConnectionChallengeIdSchema, crypto.randomUUID()),
+          challenge: randomChallenge(),
+          clientNonce: d.nonce,
+          protocolVersion: { major: 1, minor: 0 },
+          features: ["strictSchemas", "signedRequests"],
+        };
+        const peer: Peer = {
+          socket: ws,
+          issued: now(),
+          hello,
+          session: null,
+          sequence: 0,
+          closed: false,
+          lifetime: new AbortController(),
+          pendingBytes: 0,
+          work: Promise.resolve(),
+          application: null,
+          challenge: null,
+          subscriptions: new Map(),
+          seen: {
+            origin: d.origin,
+            ...(typeof req.headers["user-agent"] === "string"
+              ? { userAgent: req.headers["user-agent"].slice(0, 512) }
+              : {}),
+          },
+          offline: () => {},
+        };
+        if (browser && req.headers["sec-websocket-protocol"] === "kraka.flow.v1") {
+          const utf8 = {
+            encode: (s: string) => new TextEncoder().encode(s),
+            decode: (b: Uint8Array) => new TextDecoder("utf-8", { fatal: true }).decode(b),
+          };
+          peer.flow = new ControlStream(
+            hello.connectionId,
+            {
+              utf8,
+              now: () => performance.now(),
+              write(data: WireMessage) {
                 ws.send(data);
                 return 1;
               },
-              close(code) {
-                ws.close(code);
-              },
-            });
-            ws.on("message", (data, binary) => {
-              try {
-                if (!Buffer.isBuffer(data)) throw Error("Invalid frame");
-                session.peer.input(binary ? data : data.toString());
-                session.wake();
-              } catch {
-                ws.close(1002);
-              }
-            });
-            ws.on("close", () => session.dispose());
-            ws.on("error", () => ws.terminate());
-          });
-        })
-        .catch(() => socket.destroy());
-      if (!host.openThread) socket.destroy();
-      return;
-    }
-    sockets.handleUpgrade(req, socket, head, (ws) => {
-      const hello: Peer["hello"] = {
-        kind: "server.hello",
-        identity: host.identity,
-        connectionId: v.parse(ConnectionIdSchema, crypto.randomUUID()),
-        challengeId: v.parse(ConnectionChallengeIdSchema, crypto.randomUUID()),
-        challenge: randomChallenge(),
-        clientNonce: d.nonce,
-        protocolVersion: { major: 1, minor: 0 },
-        features: ["strictSchemas", "signedRequests"],
-      };
-      const peer: Peer = {
-        socket: ws,
-        issued: now(),
-        hello,
-        session: null,
-        sequence: 0,
-        closed: false,
-        lifetime: new AbortController(),
-        pendingBytes: 0,
-        work: Promise.resolve(),
-        application: null,
-        challenge: null,
-        subscriptions: new Map(),
-      };
-      if (browser && req.headers["sec-websocket-protocol"] === "kraka.flow.v1") {
-        const utf8 = {
-          encode: (s: string) => new TextEncoder().encode(s),
-          decode: (b: Uint8Array) => new TextDecoder("utf-8", { fatal: true }).decode(b),
-        };
-        peer.flow = new ControlStream(
-          hello.connectionId,
-          {
-            utf8,
-            now: () => performance.now(),
-            write(data: WireMessage) {
-              ws.send(data);
-              return 1;
             },
-          },
-          () => !!peer.session,
-          (message) => enqueue(JSON.stringify(message)),
-        );
-      }
-      peers.add(peer);
-      peer.work = host
-        .sign(canonicalJson(hello))
-        .then((identityProof) => {
-          send(peer, { ...hello, identityProof });
-          host.observed?.({
-            kind: "hello",
-            connectionId: hello.connectionId,
-            ...(req.socket.remoteAddress ? { address: req.socket.remoteAddress } : {}),
-          });
-        })
-        .catch(() => close(peer, 1011));
-      function enqueue(text: string) {
-        const size = Buffer.byteLength(text);
-        peer.pendingBytes += size;
-        if (peer.pendingBytes > TRANSPORT_LIMITS.maxPendingControlBytes) return close(peer, 1009);
-        peer.work = peer.work
-          .then(() => handle(peer, text))
-          .catch(() => close(peer, 1011))
-          .finally(() => {
-            peer.pendingBytes -= size;
-          });
-      }
-      ws.on("message", (data, binary) => {
-        if (binary) {
-          if (!peer.flow || !Buffer.isBuffer(data)) return close(peer, 1007);
+            () => !!peer.session,
+            (message) => enqueue(JSON.stringify(message)),
+          );
+        }
+        peers.add(peer);
+        peer.work = host
+          .sign(canonicalJson(hello))
+          .then((identityProof) => {
+            send(peer, { ...hello, identityProof });
+            host.observed?.({
+              kind: "hello",
+              connectionId: hello.connectionId,
+              ...(req.socket.remoteAddress ? { address: req.socket.remoteAddress } : {}),
+            });
+          })
+          .catch(() => close(peer, 1011));
+        function enqueue(text: string) {
+          const size = Buffer.byteLength(text);
+          peer.pendingBytes += size;
+          if (peer.pendingBytes > TRANSPORT_LIMITS.maxPendingControlBytes) return close(peer, 1009);
+          peer.work = peer.work
+            .then(() => handle(peer, text))
+            .catch(() => close(peer, 1011))
+            .finally(() => {
+              peer.pendingBytes -= size;
+            });
+        }
+        ws.on("message", (data, binary) => {
+          if (binary) {
+            if (!peer.flow || !Buffer.isBuffer(data)) return close(peer, 1007);
+            try {
+              peer.flow.input(data);
+            } catch {
+              close(peer, 1007);
+            }
+            return;
+          }
+          const text = data.toString();
+          if (!peer.flow) {
+            enqueue(text);
+            return;
+          }
           try {
-            peer.flow.input(data);
+            readFrame(text);
+            peer.flow.input(text);
           } catch {
             close(peer, 1007);
           }
-          return;
-        }
-        const text = data.toString();
-        if (!peer.flow) {
-          enqueue(text);
-          return;
-        }
-        try {
-          readFrame(text);
-          peer.flow.input(text);
-        } catch {
-          close(peer, 1007);
-        }
+        });
+        ws.on("close", () => {
+          peer.offline();
+          peer.closed = true;
+          peer.lifetime.abort();
+          peer.subscriptions.clear();
+          peer.flow?.close();
+          void peer.work.finally(() => peers.delete(peer));
+        });
+        ws.on("error", () => close(peer, 1011));
       });
-      ws.on("close", () => {
-        peer.closed = true;
-        peer.lifetime.abort();
-        peer.subscriptions.clear();
-        peer.flow?.close();
-        void peer.work.finally(() => peers.delete(peer));
-      });
-      ws.on("error", () => close(peer, 1011));
-    });
-  });
+    };
+  server.on("upgrade", upgrade(local));
+  const reaches = new Set<{ close(): Promise<void> }>();
+  async function openReach(published: string) {
+    const exact = canonicalHttpOrigin(published, URL);
+    if (!exact || !exact.startsWith("https://") || exact !== published)
+      throw Error("A reach origin is one exact HTTPS origin");
+    const door: Door = {
+      origins: new Set([exact]),
+      websocket: () => exact.replace(/^https/, "wss"),
+      local: false,
+    };
+    const reachServer = createServer(serving(door));
+    reachServer.on("upgrade", upgrade(door));
+    const listening = Promise.withResolvers<void>();
+    reachServer.once("error", listening.reject);
+    reachServer.listen(0, "127.0.0.1", () => listening.resolve());
+    await listening.promise;
+    const bound = reachServer.address();
+    if (!bound || typeof bound === "string") throw Error("Reach bind failed");
+    const handle = {
+      origin: exact,
+      port: bound.port,
+      async close() {
+        reaches.delete(handle);
+        door.origins.clear();
+        reachServer.closeAllConnections();
+        await new Promise<void>((resolve) => reachServer.close(() => resolve()));
+      },
+    };
+    reaches.add(handle);
+    return handle;
+  }
   const release = host.claimListener?.();
   const address = (() => {
     try {
@@ -710,7 +772,10 @@ export function listenIdentity(
     origin,
     ready: { kind: "ready", host: address.address, port: address.port, origin },
     publish,
+    openReach,
+    connections: () => sockets.clients.size,
     async close() {
+      await Promise.allSettled([...reaches].map((reach) => reach.close()));
       const work = [...peers].map((p) => {
         p.closed = true;
         p.lifetime.abort();

@@ -42,6 +42,7 @@ type Invite = {
   target: AuthorizationTarget;
   expiresAt: number;
   applications: readonly PairingPending[];
+  rejected?: readonly PairingRequestId[];
 };
 export type PairingState = Invite &
   (
@@ -60,6 +61,7 @@ export type PairingEvent =
   | { kind: "apply"; pending: PairingPending }
   | { kind: "approve"; selection: Selection; confirmationCode: string }
   | { kind: "cancel" }
+  | { kind: "reject"; requestId: PairingRequestId }
   | {
       kind: "exchange";
       exchange: PairingExchange;
@@ -149,6 +151,23 @@ export function transitionPairing(state: PairingState, event: PairingEvent, now:
   if (state.kind === "consumed") return reject("alreadyExchanged");
   if (event.kind === "cancel") return ok({ ...state, kind: "cancelled" });
   if (state.kind === "cancelled") return reject("cancelled");
+  if (event.kind === "reject") {
+    if (!state.applications.some((p) => p.requestId === event.requestId))
+      return reject("invalidProof");
+    const applications = state.applications.filter((p) => p.requestId !== event.requestId);
+    const rejected = [...(state.rejected ?? []), event.requestId];
+    if (state.kind === "selected" && state.selection.requestId !== event.requestId)
+      return ok({ ...state, applications, rejected });
+    return ok({
+      kind: "open",
+      environmentId: state.environmentId,
+      inviteId: state.inviteId,
+      target: state.target,
+      expiresAt: state.expiresAt,
+      applications,
+      rejected,
+    });
+  }
   if (now >= state.expiresAt) return reject("expired");
   switch (event.kind) {
     case "apply": {
@@ -163,6 +182,7 @@ export function transitionPairing(state: PairingState, event: PairingEvent, now:
         a.permissions.includes("environment.upgrade")
       )
         return reject("invalidProof");
+      if (state.rejected?.includes(a.requestId)) return reject("cancelled");
       const prior = state.applications.find((p) => p.requestId === a.requestId);
       if (prior)
         return prior.publicKey === a.publicKey &&

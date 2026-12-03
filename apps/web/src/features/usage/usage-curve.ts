@@ -32,17 +32,3 @@ export function curve(points: readonly Point[]): string {
   }
   return path;
 }
-
-export function ceiling(peak: number): { readonly top: number; readonly ticks: readonly number[] } {
-  if (peak <= 0) {
-    return { top: 1, ticks: [] };
-  }
-  const rough = peak / 4;
-  const power = 10 ** Math.floor(Math.log10(rough));
-  const step = [1, 2, 5, 10].map((unit) => unit * power).find((unit) => unit >= rough) ?? rough;
-  const count = Math.ceil(peak / step);
-  return {
-    top: count * step,
-    ticks: Array.from({ length: count }, (_, index) => (index + 1) * step),
-  };
-}

@@ -1,8 +1,11 @@
+import { join } from "node:path";
 import {
   bindExecutorAdapter,
   type ExecutorFamily,
   type FamilyProbe,
   type ProbeScope,
+  commonProgramLocations,
+  type ExecutorSetup,
 } from "@kraka/environment";
 import { canonicalJson } from "@kraka/protocol";
 import { ServiceOwner, databaseIdentity } from "./service";
@@ -39,8 +42,34 @@ export function selectedModel(
   }
   return { id: model.id, options: { ...model.options } };
 }
+const opencodeSetup: ExecutorSetup = {
+  label: "OpenCode",
+  command: "opencode",
+  installLocations: (home) => [
+    join(home, ".opencode", "bin", "opencode"),
+    ...commonProgramLocations(home, "opencode"),
+  ],
+  configurationRoot: {
+    variable: "OPENCODE_CONFIG_DIR",
+    fallback: (home) => join(home, ".config", "opencode"),
+    stored: "whenNamed",
+  },
+  historyRoot: null,
+  markers: (root, _named, home) => [
+    join(home, ".local", "share", "opencode", "auth.json"),
+    join(root, "opencode.json"),
+  ],
+  history: null,
+  install: "curl -fsSL https://opencode.ai/install | bash",
+  signIn: { command: "opencode auth login", inProgram: null },
+  loginInteractions: ["browser"],
+  update: "opencode upgrade",
+  supportedVersion: null,
+  recommendedVersion: null,
+};
 export const opencodeFamily: ExecutorFamily = {
   family: "opencode",
+  setup: opencodeSetup,
   traits: {
     sessionPolicy: "declared",
     storedText: "streamed",

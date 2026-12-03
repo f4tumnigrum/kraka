@@ -201,6 +201,11 @@ test("new projects, rename and remove change the catalog", async () => {
 
 test("a device limited to its project may not add", async () => {
   const { projects, settle } = world("limited");
-  expect(projects.access.get()).toEqual({ scope: "project", add: "limited", manage: false });
+  expect(projects.access.get()).toEqual({
+    scope: "project",
+    add: "limited",
+    manage: false,
+    administer: false,
+  });
   expect(await refused(settle(projects.add("/Users/ada/code", false)))).toBe("why.addp.limited");
 });

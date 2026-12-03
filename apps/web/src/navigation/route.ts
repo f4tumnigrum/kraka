@@ -1,6 +1,14 @@
 import { type Page, brand, conversationPattern, draftProject } from "@kraka/interface-core";
 
-export const settingsPages = ["general", "appearance", "keys", "usage", "about"] as const;
+export const settingsPages = [
+  "general",
+  "appearance",
+  "keys",
+  "usage",
+  "executors",
+  "devices",
+  "about",
+] as const;
 
 export type SettingsPage = (typeof settingsPages)[number];
 

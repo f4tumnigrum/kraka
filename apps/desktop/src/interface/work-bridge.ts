@@ -1,93 +1,72 @@
-import { app, BrowserWindow, dialog, ipcMain, type WebContents, type WebFrameMain } from "electron";
-import { createHash } from "node:crypto";
+import { app, ipcMain, type WebContents, type WebFrameMain } from "electron";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { channel } from "@kraka/interface-core";
 import { readActiveRelease } from "@kraka/client-runtime/installed-release";
 import { openLocalInputs } from "@kraka/client-runtime/sqlite";
 import {
+  adoptRenewedKey,
   ensureDeviceKey,
   readDeviceKey,
   registeredEnvironments,
   saveRegistration,
+  successorKey,
 } from "../device-key";
-import { desktopInstances } from "../instance";
-import {
-  environmentLauncher,
-  environmentStateDir,
-  type EnvironmentFolders,
-} from "./local-environment";
-import { localDeviceDirectory, type LocalInstance } from "./local-site";
-import { bootstrapOwner, ownerSocketPath } from "./owner-bootstrap";
+import { localDaemon } from "./local-daemon";
+import type { EnvironmentFolders } from "./local-environment";
+import { desktopDeviceDirectory } from "./local-site";
+import { bootstrapOwner, ownerSocketPath, ownerSocketSupported } from "./owner-bootstrap";
 import { isPage } from "./session";
 import { workGate } from "./work-gate";
-import { openWorkService } from "./work-service";
-
-function instanceReader(folders: EnvironmentFolders): () => Promise<LocalInstance | null> {
-  const prefix = join(app.getAppPath(), "..");
-  return async () => {
-    const stateDir = await environmentStateDir(folders);
-    if (stateDir === null) return null;
-    const launcher = await environmentLauncher(
-      folders,
-      async () => (await readActiveRelease(prefix)).launcher,
-    );
-    if (launcher === null) return null;
-    const found = await desktopInstances(() => Promise.resolve(launcher), stateDir).read();
-    return found === null ? null : { environmentId: found.environmentId, endpoint: found.endpoint };
-  };
-}
+import { openWorkService, type ListedRow } from "./work-service";
 
 export function startWorkBridge(control: {
   readonly desk: string;
   readonly isWindow: (contents: WebContents) => boolean;
+  readonly listed: (rows: readonly ListedRow[]) => void;
 }) {
-  const devices = localDeviceDirectory(process.env, homedir());
+  const owner = ownerSocketSupported(process.platform);
+  const devices = desktopDeviceDirectory(process.env, homedir(), control.desk, owner);
   const folders: EnvironmentFolders = {
     platform: process.platform,
     home: homedir(),
     env: process.env,
     uid: process.getuid?.(),
   };
+  const prefix = join(app.getAppPath(), "..");
+  const daemon = localDaemon({
+    folders,
+    installed: async () => (await readActiveRelease(prefix)).launcher,
+  });
   const storage = openLocalInputs(join(control.desk, "work.sqlite"));
   const service = openWorkService({
     site: {
       environments: () => registeredEnvironments(devices),
       key: (environmentId) => readDeviceKey(devices, environmentId),
-      instance: instanceReader(folders),
-      async bootstrap(environmentId) {
-        const stateDir = await environmentStateDir(folders);
-        if (stateDir === null) return false;
-        const outcome = await bootstrapOwner({
-          socketPath: await ownerSocketPath(stateDir),
-          environmentId,
-          device: () => ensureDeviceKey(devices),
-          save: (device, registration) => saveRegistration(devices, device, registration),
-          async confirm(identity, device) {
-            const fingerprint = createHash("sha256")
-              .update(Buffer.from(device.publicKey, "base64url"))
-              .digest("hex")
-              .slice(0, 16);
-            const options = {
-              type: "question" as const,
-              message: "Register this desktop as the owner of the local Kraka environment?",
-              detail: `Environment ${identity.id}\nDevice key ${fingerprint}\nThe desktop gets the owner's rights on this computer.`,
-              buttons: ["Not now", "Register"],
-              defaultId: 1,
-              cancelId: 0,
-            };
-            const owner = BrowserWindow.getAllWindows().find((window) => !window.isDestroyed());
-            const choice = owner
-              ? await dialog.showMessageBox(owner, options)
-              : await dialog.showMessageBox(options);
-            return choice.response === 1;
-          },
-        });
-        return outcome === "registered";
-      },
+      instance: (starting) => daemon.ensure(starting),
+      ...(owner
+        ? {
+            async bootstrap(environmentId) {
+              const outcome = await bootstrapOwner({
+                socketPath: await ownerSocketPath(await daemon.stateDir()),
+                environmentId,
+                device: () => ensureDeviceKey(devices),
+                save: (device, registration) => saveRegistration(devices, device, registration),
+              });
+              return outcome === "registered";
+            },
+            renewal: {
+              successor: (environmentId) => successorKey(devices, environmentId),
+              async adopt(environmentId, renewed) {
+                adoptRenewedKey(devices, environmentId, renewed);
+              },
+            },
+          }
+        : {}),
       state: storage.state,
       outbox: storage.outbox,
     },
+    listed: control.listed,
   });
   const handle = workGate<WebFrameMain, WebContents>({
     channel: channel.workPush,
@@ -105,8 +84,14 @@ export function startWorkBridge(control: {
   ipcMain.handle(channel.workRequest, (event, message: unknown, bytes: unknown) =>
     handle(event, message, bytes),
   );
+  service.start();
   return {
     foreground: () => service.foreground(),
+    suspend: () => service.suspend(),
+    resume: () => service.start(),
+    projects: () => service.projects(),
+    environment: () => service.environment(),
+    stopRounds: () => service.stopRounds(),
     async close() {
       ipcMain.removeHandler(channel.workRequest);
       try {
@@ -117,3 +102,5 @@ export function startWorkBridge(control: {
     },
   };
 }
+
+export type WorkBridge = ReturnType<typeof startWorkBridge>;

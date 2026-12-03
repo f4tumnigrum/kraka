@@ -79,3 +79,22 @@ test("start refuses to run when the named directory holds no build, before touch
   }
   expect(existsSync(fresh)).toBe(false);
 });
+
+test("start runs in the background on request, and names its state directory from the platform when omitted", () => {
+  expect(parseInstalledCommand("start", ["--state-dir", state, "--background"], {})).toEqual({
+    kind: "foreground",
+    stateDir: state,
+    action: "background",
+  });
+  expect(() =>
+    parseInstalledCommand("start", ["--state-dir", state, "--background", "--open-browser"], {}),
+  ).toThrow();
+  expect(parseInstalledCommand("start", [], { KRAKA_STATE_DIR: state })).toMatchObject({
+    stateDir: state,
+  });
+  expect(parseInstalledCommand("identity", ["--json"], { KRAKA_STATE_DIR: state })).toEqual({
+    kind: "identity",
+    stateDir: state,
+  });
+  expect(() => parseInstalledCommand("identity", [], {})).toThrow("--json");
+});

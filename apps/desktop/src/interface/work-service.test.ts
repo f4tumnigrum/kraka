@@ -20,7 +20,7 @@ afterEach(async () => {
 const running = { environmentId: "env-local", endpoint: "ws://127.0.0.1:1/ws" };
 
 async function unpairedService(
-  instance: typeof running | null = null,
+  instance: typeof running | null | WorkSite["instance"] = null,
   bootstrap?: (environmentId: string) => Promise<boolean>,
 ) {
   const dir = await mkdtemp(join(tmpdir(), "kraka-work-service-"));
@@ -31,7 +31,13 @@ async function unpairedService(
         throw new DeviceKeyMissing("no device");
       },
       key: () => Promise.reject(new DeviceKeyMissing("no device")),
-      instance: async () => instance as Awaited<ReturnType<WorkSite["instance"]>>,
+      instance:
+        typeof instance === "function"
+          ? instance
+          : async () =>
+              instance === null
+                ? { kind: "absent" }
+                : { kind: "running", instance: instance as never },
       ...(bootstrap ? { bootstrap } : {}),
       state: storage.state,
       outbox: storage.outbox,
@@ -148,10 +154,11 @@ test("a window must attach first, and attaching pushes state and the cache", asy
   const state = lastState(window.pushes);
   expect(state).toMatchObject({
     kind: "state",
-    session: { phase: "unpaired", reason: "notRegistered" },
+    session: { phase: "unpaired", reason: "pairingRequired" },
     environment: null,
     local: true,
     reconnecting: false,
+    start: null,
   });
   expect(await ask({ kind: "rpc", method: "project.list", payload: {} })).toEqual({
     kind: "failed",
@@ -271,4 +278,32 @@ test("detaching or forgetting a window closes all of its feeds, watches and uplo
   expect(window.pushes.length).toBe(before);
   await ask({ kind: "attach" });
   value(await ask({ kind: "list.open", projectId: null }));
+});
+
+test("while the app starts the local service the link shows it as not running, and a failed start carries the details", async () => {
+  const started = Promise.withResolvers<void>();
+  const service = await unpairedService(async (starting) => {
+    starting();
+    await started.promise;
+    return { kind: "failed", detail: "kraka: the state directory is not private" };
+  });
+  const window = client();
+  const ask = asker(service, window);
+  await ask({ kind: "attach" });
+  expect(await settledPhase(window.pushes, "failed")).toMatchObject({
+    session: { phase: "failed", failure: { stage: "route", reason: "connectionRefused" } },
+    reconnecting: true,
+    start: { phase: "starting" },
+  });
+  started.resolve();
+  for (let tries = 0; tries < 100; tries++) {
+    const state = lastState(window.pushes);
+    if (state?.kind === "state" && state.start?.phase === "failed") break;
+    await Bun.sleep(5);
+  }
+  expect(lastState(window.pushes)).toMatchObject({
+    session: { phase: "failed", failure: { stage: "route", reason: "connectionRefused" } },
+    reconnecting: false,
+    start: { phase: "failed", detail: "kraka: the state directory is not private" },
+  });
 });

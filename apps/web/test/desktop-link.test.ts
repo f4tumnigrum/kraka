@@ -113,6 +113,7 @@ test("the link attaches at once and mirrors the main process's state without a p
     permissions: ["thread.view"],
     project: "project",
     reconnecting: false,
+    start: null,
   });
   await settle();
   expect(link.state.get()).toMatchObject({
@@ -132,6 +133,7 @@ test("the link attaches at once and mirrors the main process's state without a p
     permissions: [],
     project: "project",
     reconnecting: true,
+    start: { phase: "failed", detail: "kraka: the state directory is not private" },
   });
   fake.push({ kind: "state", session: "not checked", extra: true });
   await settle();

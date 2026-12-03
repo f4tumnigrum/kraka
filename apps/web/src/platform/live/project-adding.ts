@@ -7,12 +7,15 @@ import {
   type FolderProblem,
   type ForgeProblem,
   type HostPlaces,
+  type RecentFolders,
+  noRecentFolders,
   type ProjectAccess,
   type RepositorySummary as ShownRepository,
   Refusal,
   repositoryReference,
 } from "@kraka/interface-core";
 import {
+  EXECUTOR_SETUP_MINOR,
   CommandIdSchema,
   type CommandReceipt,
   type ForgeUnavailableReason,
@@ -179,7 +182,12 @@ export function projectAdding(
   feed: CatalogFeed,
   notes: CreationNotes,
 ): ProjectsClient {
-  const closed: ProjectAccess = { scope: "project", add: "offline", manage: false };
+  const closed: ProjectAccess = {
+    scope: "project",
+    add: "offline",
+    manage: false,
+    administer: false,
+  };
   const access = new Store<ProjectAccess>(closed);
   const creations = new Store<readonly Creation[]>([]);
   const following = new Set<string>();
@@ -280,6 +288,7 @@ export function projectAdding(
           scope: facts.scope,
           add: facts.addProjects && facts.browseHost ? null : "limited",
           manage: facts.manageProjects,
+          administer: facts.administerAccess,
         });
       },
       () => undefined,
@@ -298,12 +307,12 @@ export function projectAdding(
     const session = sendableOf(link);
     if (blocked !== null || session === null) {
       key = null;
-      keep({ scope: scopeOf(), add: blocked ?? "offline", manage: false });
+      keep({ scope: scopeOf(), add: blocked ?? "offline", manage: false, administer: false });
       return;
     }
     if (minorOf(session) < PROJECT_ADDING_MINOR) {
       key = null;
-      keep({ scope: scopeOf(), add: "outdated", manage: false });
+      keep({ scope: scopeOf(), add: "outdated", manage: false, administer: false });
       return;
     }
     const next = String(session.generation);
@@ -355,6 +364,31 @@ export function projectAdding(
     places: async (): Promise<HostPlaces> => {
       const { places } = await requestResult(link, "host.places", {}, "hostPlaces");
       return { separator: places.separator, home: places.home, places: places.places };
+    },
+    recentFolders: async (): Promise<RecentFolders> => {
+      const session = sendableOf(link);
+      if (session === null || minorOf(session) < EXECUTOR_SETUP_MINOR) return noRecentFolders;
+      const read = () => requestResult(link, "host.recentFolders", { limit: 20 }, "recentFolders");
+      const [{ places }, first] = await Promise.all([
+        requestResult(link, "host.places", {}, "hostPlaces"),
+        read(),
+      ]);
+      const recent = first.complete
+        ? first
+        : await new Promise<void>((resolve) => {
+            setTimeout(resolve, 1_600);
+          }).then(read, () => first);
+      return {
+        home: places.home,
+        separator: places.separator,
+        folders: recent.folders.map((folder) => ({
+          path: folder.path,
+          usedAt: folder.lastUsedAt,
+          families: folder.families,
+          projectId: folder.projectId,
+          exists: folder.exists,
+        })),
+      };
     },
     browse: async (path) => {
       try {

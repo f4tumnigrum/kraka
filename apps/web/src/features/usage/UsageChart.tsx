@@ -1,10 +1,16 @@
-import type { Language, UsageMetric, UsageReport } from "@kraka/interface-core";
+import {
+  type Language,
+  type UsageMetric,
+  type UsageReport,
+  moneyDecimals,
+  valueAxis,
+} from "@kraka/interface-core";
 import { useId, useState } from "react";
 import { useText } from "../../shared/i18n/text";
 import { UsageChartTip } from "./UsageChartTip";
 import { label, note, swatch } from "./usage-chrome";
 import { inkOf } from "./usage-colors";
-import { ceiling, curve } from "./usage-curve";
+import { curve } from "./usage-curve";
 import { axisLabel, axisValue, momentLabel, moneyLabel, tokensLabel } from "./usage-format";
 
 const width = 960;
@@ -29,7 +35,8 @@ export function UsageChart({
   const value = (amount: number): string =>
     metric === "cost" ? moneyLabel(language, amount) : tokensLabel(language, amount);
   const peak = Math.max(0, ...report.providers.flatMap((provider) => provider.values));
-  const scale = ceiling(peak);
+  const scale = valueAxis(peak);
+  const decimals = kind === "money" ? moneyDecimals(scale) : 0;
   const x = (index: number): number => (count <= 1 ? width / 2 : (index / (count - 1)) * width);
   const y = (amount: number): number => height - (amount / scale.top) * height;
   const across = (index: number): string => `${String((x(index) / width) * 100)}%`;
@@ -67,7 +74,7 @@ export function UsageChart({
             {scale.ticks.map((tick) => (
               <span key={tick} aria-hidden className={rule} style={{ top: up(tick) }}>
                 <span className="absolute bottom-1 left-0 text-ui-nano text-muted-foreground/75 tabular-nums">
-                  {axisValue(language, kind, tick)}
+                  {axisValue(language, kind, tick, decimals)}
                 </span>
               </span>
             ))}

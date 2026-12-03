@@ -11,8 +11,8 @@ function declaring(trait: keyof typeof plain) {
     .map(([method]) => method);
 }
 
-test("the registry holds 171 methods, and these are the ones that are not plain", () => {
-  expect(registered.size).toBe(171);
+test("the registry holds 196 methods, and these are the ones that are not plain", () => {
+  expect(registered.size).toBe(196);
   expect(declaring("needs")).toEqual([
     "attachment.upload",
     "attachment.status",
@@ -22,7 +22,35 @@ test("the registry holds 171 methods, and these are the ones that are not plain"
     "thread.start",
     "todo.answer",
   ]);
-  expect(declaring("executorChannel")).toEqual(["settings.write", "todo.submitSecret"]);
+  expect(declaring("executorChannel")).toEqual([
+    "executor.forget",
+    "executor.recheck",
+    "executor.register",
+    "host.recentFolders",
+    "settings.write",
+    "todo.submitSecret",
+    "access.grant",
+    "access.listChanges",
+    "access.listGrants",
+    "access.listSessions",
+    "access.revoke",
+    "device.invite",
+    "device.list",
+    "device.pairing.approve",
+    "device.pairing.cancel",
+    "device.pairing.invite",
+    "device.pairing.listApplications",
+    "device.pairing.listInvites",
+    "device.pairing.listPending",
+    "device.pairing.reject",
+    "device.rename",
+    "device.renewKey",
+    "device.revoke",
+    "host.readLifecycle",
+    "host.setLifecycle",
+    "reach.read",
+    "reach.setTailscale",
+  ]);
   expect(declaring("toolReceipt")).toEqual(["attachment.upload"]);
   expect(declaring("whileNotAccepting")).toEqual(["environment.upgrade"]);
   expect(declaring("returned")).toEqual([
@@ -44,7 +72,7 @@ test("the registry holds 171 methods, and these are the ones that are not plain"
   const special = new Set(
     Object.keys(plain).flatMap((trait) => declaring(trait as keyof typeof plain)),
   );
-  expect(special.size).toBe(22);
+  expect(special.size).toBe(47);
 }, 5000);
 
 test("twenty-five methods may come from any source", () => {
@@ -101,6 +129,8 @@ test("the offers keep the order and the minors server.hello has always sent", ()
     { minor: 12 },
     { minor: 13 },
     { minor: 14 },
+    { minor: 15 },
+    { minor: 16 },
   ]);
 }, 5000);
 

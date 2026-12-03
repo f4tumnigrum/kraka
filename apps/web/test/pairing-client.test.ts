@@ -16,7 +16,7 @@ import * as v from "valibot";
 import { rejection } from "../../../tools/fixtures/shared/settled";
 import { Store } from "../src/lib/store";
 import { type WorkSource, type WorkState, browserLink } from "../src/platform/live/browser-link";
-import { pairingClient, pairingView } from "../src/platform/live/pairing-client";
+import { pairingClient, pairingView, troubleOf } from "../src/platform/live/pairing-client";
 import { LinkDouble, allPermissions } from "./link-double";
 
 const now = (flush: () => void): void => {
@@ -94,7 +94,7 @@ test("the pairing view follows each stage and keeps pairing out of the problem l
 
   expect(client.offer("https://studio.test/#inviteId=x")).toBe(true);
   expect(link.offers).toEqual(["https://studio.test/#inviteId=x"]);
-  void client.proceed();
+  void client.proceed("Safari on iPhone");
   client.cancel();
   client.retry();
   await client.restart();
@@ -231,4 +231,27 @@ test("the browser link maps work state and refuses with sentence keys", async ()
   expect(offers).toEqual(["x"]);
   link.retry();
   expect(retried).toBe(1);
+});
+
+test("the desktop's environment start reaches the pairing view", () => {
+  const link = new LinkDouble();
+  link.setState({ start: { phase: "failed", detail: "state directory is not private" } });
+  expect(pairingView(link.state.get(), null).start).toEqual({
+    phase: "failed",
+    detail: "state directory is not private",
+  });
+  link.setState({ start: null });
+  expect(pairingView(link.state.get(), null).start).toBeNull();
+});
+
+test("a problem key becomes one trouble with one remedy", () => {
+  expect(troubleOf(null, false)).toBeNull();
+  expect(troubleOf(null, true)).toBe("reconnecting");
+  expect(troubleOf("local.client.offline", true)).toBe("reconnecting");
+  expect(troubleOf("local.client.offline", false)).toBe("offline");
+  expect(troubleOf("local.client.daemon_too_old", false)).toBe("outdated");
+  expect(troubleOf("local.client.identity_changed", false)).toBe("identityChanged");
+  expect(troubleOf("err.pair.expired", false)).toBe("expired");
+  expect(troubleOf("local.client.pairing_refused", false)).toBe("declined");
+  expect(troubleOf("err.auth.proof_invalid", false)).toBe("other");
 });

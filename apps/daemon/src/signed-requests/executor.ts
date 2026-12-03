@@ -9,6 +9,7 @@ import {
 import { readProject, type LocalActor } from "@kraka/environment";
 import {
   CATALOG_CHANGES_MINOR,
+  EXECUTOR_SETUP_MINOR,
   LINK_FACTS_MINOR,
   REQUEST_METHODS,
   executorRefreshedForProtocol,
@@ -21,7 +22,7 @@ export const startTraits = {
   needs: { offer: attachmentOffer, when: (m) => m.payload.content.attachments.length > 0 },
 } as const satisfies RouteTraits<"thread.start">;
 
-function requester(c: SourceContext): LocalActor {
+export function requester(c: SourceContext): LocalActor {
   const { store, host } = c;
   return {
     ...c.principal,
@@ -137,7 +138,14 @@ export const executorList: Handler<"executor.list"> = (req, c) => {
     {
       kind: "accepted",
       commandId,
-      result: { kind: "executorList", executors: c.executors.list(c.principal.id, c.owner) },
+      result: {
+        kind: "executorList",
+        executors: c.executors
+          .list(c.principal.id, c.owner)
+          .map(({ setup, ...listing }) =>
+            req.protocolVersion.minor < EXECUTOR_SETUP_MINOR ? listing : { ...listing, setup },
+          ),
+      },
     },
     allowed,
   );

@@ -16,6 +16,8 @@ import {
   normalPath,
   parentOf,
   repositoryReference,
+  type RecentFolder,
+  type RecentFolders,
 } from "@kraka/interface-core";
 import { Store } from "../lib/store";
 import type { ProjectsClient } from "../platform/contract";
@@ -30,6 +32,7 @@ export interface SampleProjectsOptions {
   readonly nextId: () => string;
   readonly threadsOf: (projectId: string) => readonly string[];
   readonly removeThread: (threadId: string) => void;
+  readonly folders?: boolean;
 }
 
 const home = "/Users/ada";
@@ -155,6 +158,7 @@ export function sampleProjects(options: SampleProjectsOptions): ProjectsClient {
     scope: options.access === "full" ? "environment" : "project",
     add: options.access === "full" ? null : "limited",
     manage: options.access === "full",
+    administer: options.access === "full",
   });
   const access = new Store<ProjectAccess>(accessOf());
 
@@ -477,6 +481,37 @@ export function sampleProjects(options: SampleProjectsOptions): ProjectsClient {
           ...catalog.get(),
           projects: catalog.get().projects.filter((held) => held.id !== projectId),
         });
+      }),
+    recentFolders: () =>
+      later(120, (): RecentFolders => {
+        const now = Date.now();
+        const hour = 3_600_000;
+        const seen = (path: string, ago: number): RecentFolder => ({
+          path,
+          usedAt: now - ago,
+          families: ["claude-code", "codex"],
+          projectId: projectAt(path),
+          exists: true,
+        });
+        return {
+          home,
+          separator: "/",
+          folders:
+            options.folders === false
+              ? []
+              : [
+                  seen("/Users/ada/code/kraka", 2 * hour),
+                  seen("/Users/ada/code/rocket-site", 26 * hour),
+                  seen("/Users/ada/code/clients/northwind", 3 * 24 * hour),
+                  seen("/srv/example/atlas", 4 * 24 * hour),
+                  seen(
+                    "/Users/ada/code/clients/contoso-archive/quarterly-migration-of-the-legacy-billing-platform",
+                    9 * 24 * hour,
+                  ),
+                  seen("/Users/ada/code/playground", 12 * 24 * hour),
+                  { ...seen("/Users/ada/code/old-spike", 20 * 24 * hour), exists: false },
+                ],
+        };
       }),
   };
 }

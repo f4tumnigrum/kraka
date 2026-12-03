@@ -5,12 +5,16 @@ import { AppearancePage, type AppearanceSettingsHost } from "./appearance/Appear
 import { GeneralPage, type GeneralSettingsHost } from "./GeneralPage";
 import { KeysPage, type ShortcutSettingsHost } from "./keys/KeysPage";
 import { UsagePage, type UsageHost } from "../usage/UsagePage";
+import { DevicesPage, type DevicesHost } from "./DevicesPage";
+import { ExecutorsPage, type ExecutorsHost } from "./ExecutorsPage";
 
 type SettingsHost = AboutHost &
   AppearanceSettingsHost &
   GeneralSettingsHost &
   ShortcutSettingsHost &
-  UsageHost;
+  UsageHost &
+  ExecutorsHost &
+  DevicesHost;
 function Page({
   page,
   platform,
@@ -27,6 +31,10 @@ function Page({
       return <KeysPage platform={platform} />;
     case "usage":
       return <UsagePage platform={platform} />;
+    case "executors":
+      return <ExecutorsPage platform={platform} />;
+    case "devices":
+      return <DevicesPage platform={platform} />;
     case "about":
       return <AboutPage platform={platform} />;
   }

@@ -1,4 +1,10 @@
 import type { InputDraft } from "../composer";
+import {
+  type ExecutorDetail,
+  type ExecutorReadiness,
+  problemOf,
+  shownInMenu,
+} from "./executor-health";
 
 export const links = ["offline", "connecting", "connected", "reconnecting"] as const;
 
@@ -115,6 +121,8 @@ export interface ExecutorInstance {
   readonly mode: PermissionMode;
   readonly models: readonly ExecutorModel[];
   readonly capabilities: readonly string[];
+  readonly readiness: ExecutorReadiness;
+  readonly detail: ExecutorDetail;
 }
 
 export type OptionValue = string | number | boolean;
@@ -157,7 +165,23 @@ export function executorFace(
 }
 
 export function usableExecutor(instance: ExecutorInstance): boolean {
-  return instance.enabled && instance.signedIn !== "no";
+  return instance.enabled && instance.signedIn !== "no" && problemOf(instance.readiness) === null;
+}
+
+export function menuExecutors(catalog: Catalog): {
+  readonly ready: readonly ExecutorInstance[];
+  readonly waiting: readonly ExecutorInstance[];
+} {
+  const ready = catalog.executors.filter(usableExecutor);
+  const waiting = catalog.executors.filter(
+    (instance) => instance.enabled && !usableExecutor(instance) && shownInMenu(instance.readiness),
+  );
+  return { ready, waiting };
+}
+
+export function blockingExecutor(catalog: Catalog): ExecutorInstance | null {
+  const { ready, waiting } = menuExecutors(catalog);
+  return ready.length > 0 ? null : (waiting[0] ?? null);
 }
 
 export function supports(instance: ExecutorInstance | undefined, capability: string): boolean {

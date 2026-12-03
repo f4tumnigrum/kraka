@@ -1,4 +1,11 @@
-import { bindExecutorAdapter, type ExecutorFamily, type FamilyProbe } from "@kraka/environment";
+import { join } from "node:path";
+import {
+  bindExecutorAdapter,
+  type ExecutorFamily,
+  type FamilyProbe,
+  commonProgramLocations,
+  type ExecutorSetup,
+} from "@kraka/environment";
 import { AttemptIdSchema, canonicalJson } from "@kraka/protocol";
 import * as v from "valibot";
 import { createClaudeCodeAdapter, type ClaudeLaunch } from "./adapter";
@@ -16,8 +23,36 @@ const claudeSignInReason = {
   unknown: "Claude signs in through an external provider that it does not report",
 } as const;
 
+const claudeCodeSetup: ExecutorSetup = {
+  label: "Claude Code",
+  command: "claude",
+  installLocations: (home) => [
+    join(home, ".local", "bin", "claude"),
+    join(home, ".claude", "local", "claude"),
+    ...commonProgramLocations(home, "claude"),
+  ],
+  configurationRoot: {
+    variable: "CLAUDE_CONFIG_DIR",
+    fallback: (home) => join(home, ".claude"),
+    stored: "whenNamed",
+  },
+  historyRoot: null,
+  markers: (root, named, home) => [
+    join(root, ".credentials.json"),
+    named ? join(root, ".claude.json") : join(home, ".claude.json"),
+    join(root, "settings.json"),
+  ],
+  history: { layout: "folderPerProject", directory: (root) => join(root, "projects") },
+  install: "curl -fsSL https://claude.ai/install.sh | bash",
+  signIn: { command: "claude", inProgram: "/login" },
+  loginInteractions: [],
+  update: "claude update",
+  supportedVersion: null,
+  recommendedVersion: null,
+};
 export const claudeCodeFamily: ExecutorFamily = {
   family: "claude-code",
+  setup: claudeCodeSetup,
   traits: {
     sessionPolicy: "reported",
     storedText: "final",

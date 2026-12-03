@@ -166,7 +166,7 @@ export type LoginFlow = {
   ownerSessionId: EnvironmentSessionId;
   expiresAt: number;
   configVersion: ObjectVersion;
-  expectedAccount: string;
+  expectedAccount: string | null;
   interaction: import("@kraka/protocol").LoginInteraction["kind"];
 };
 export type LoginStatus =

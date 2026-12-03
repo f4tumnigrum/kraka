@@ -11,7 +11,7 @@ import {
   registeredEnvironments,
   saveRegistration,
 } from "../device-key";
-import { bootstrapOwner, ownerSocketPath } from "./owner-bootstrap";
+import { bootstrapOwner, ownerSocketPath, ownerSocketSupported } from "./owner-bootstrap";
 
 const cleanup: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -80,7 +80,7 @@ function registrationFor(request: Record<string, unknown>) {
   };
 }
 
-test("a confirmed bootstrap signs the challenge with the local key and stores the registration", async () => {
+test("a same-user bootstrap signs the challenge with the local key and stores the registration without asking", async () => {
   const stateDir = await scratch();
   const devices = join(await scratch(), "client");
   const owner = await fakeOwnerSocket(stateDir, async (request) => {
@@ -94,19 +94,13 @@ test("a confirmed bootstrap signs the challenge with the local key and stores th
       ? { kind: "owner.registered", registration: registrationFor(request) }
       : { kind: "owner.refused", reason: "invalidProof" };
   });
-  const asked: string[] = [];
   const outcome = await bootstrapOwner({
     socketPath: owner.path,
     environmentId: identity.id as never,
     device: () => ensureDeviceKey(devices),
     save: (device, registration) => saveRegistration(devices, device, registration),
-    confirm: async (shown) => {
-      asked.push(shown.id);
-      return true;
-    },
   });
   expect(outcome).toBe("registered");
-  expect(asked).toEqual([identity.id]);
   expect(owner.seen[0]).toMatchObject({
     kind: "owner.bootstrap",
     environmentId: identity.id,
@@ -118,7 +112,7 @@ test("a confirmed bootstrap signs the challenge with the local key and stores th
   expect((await ensureDeviceKey(devices)).deviceId).toBe(key.registration.deviceId);
 });
 
-test("a declined confirmation sends nothing and a refusal stores nothing", async () => {
+test("a refusal stores nothing", async () => {
   const stateDir = await scratch();
   const devices = join(await scratch(), "client");
   const owner = await fakeOwnerSocket(stateDir, async () => ({
@@ -132,23 +126,20 @@ test("a declined confirmation sends nothing and a refusal stores nothing", async
     save: (device: Parameters<typeof saveRegistration>[1], registration: unknown) =>
       saveRegistration(devices, device, registration),
   };
-  expect(await bootstrapOwner({ ...base, confirm: async () => false })).toBe("declined");
-  expect(owner.seen).toEqual([]);
-  expect(await bootstrapOwner({ ...base, confirm: async () => true })).toBe("refused");
+  expect(await bootstrapOwner(base)).toBe("refused");
+  expect(owner.seen).toHaveLength(1);
   expect(registeredEnvironments(devices)).toEqual([]);
 });
 
 test("a missing socket, another environment or a mismatched registration is not accepted", async () => {
   const stateDir = await scratch();
   const devices = join(await scratch(), "client");
-  const confirm = async () => true;
   expect(
     await bootstrapOwner({
       socketPath: await ownerSocketPath(stateDir),
       environmentId: identity.id as never,
       device: () => ensureDeviceKey(devices),
       save: (device, registration) => saveRegistration(devices, device, registration),
-      confirm,
     }),
   ).toBe("unavailable");
   const owner = await fakeOwnerSocket(stateDir, async (request) => ({
@@ -161,7 +152,6 @@ test("a missing socket, another environment or a mismatched registration is not 
       environmentId: "env-other" as never,
       device: () => ensureDeviceKey(devices),
       save: (device, registration) => saveRegistration(devices, device, registration),
-      confirm,
     }),
   ).toBe("unavailable");
   await expect(
@@ -170,8 +160,13 @@ test("a missing socket, another environment or a mismatched registration is not 
       environmentId: identity.id as never,
       device: () => ensureDeviceKey(devices),
       save: (device, registration) => saveRegistration(devices, device, registration),
-      confirm,
     }),
   ).rejects.toThrow();
   expect(registeredEnvironments(devices)).toEqual([]);
+});
+
+test("the owner socket is not dialled on Windows, where the daemon does not offer it", () => {
+  expect(ownerSocketSupported("win32")).toBe(false);
+  expect(ownerSocketSupported("darwin")).toBe(true);
+  expect(ownerSocketSupported("linux")).toBe(true);
 });

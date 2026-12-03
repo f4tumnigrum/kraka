@@ -9,6 +9,7 @@ import {
   asksOf,
   barrierOf,
   draftKeyOf,
+  supports,
 } from "@kraka/interface-core";
 import { useReadable } from "../../hooks/use-readable";
 import { navigate } from "../../navigation/route";
@@ -19,6 +20,7 @@ import { TitlebarActions } from "../../shared/titlebar/titlebar-actions";
 import { AskDock } from "./asks/AskDock";
 import { Composer } from "./composer/Composer";
 import { conversationCommands } from "./composer/conversation-commands";
+import { ContextWord } from "./composer/ContextWord";
 import { ExecutorControl } from "./composer/ExecutorControl";
 import { ModeControl } from "./composer/ModeControl";
 import { QueueDrawer } from "./composer/QueueDrawer";
@@ -33,9 +35,12 @@ import { ParentButton } from "./agents/ParentButton";
 import { readDraft, writeDraft } from "./composer/drafts";
 import { Timeline } from "./timeline/Timeline";
 import { useThread } from "./timeline/thread-session";
+import { useExecutorHelp } from "../executors/use-executor-help";
 
 type ChatHost = Pick<Platform, "language" | "copyText" | "openLink" | "threads"> &
-  WorkAccess<"connection" | "catalog" | "openThread" | "listFiles" | "searchFiles">;
+  WorkAccess<
+    "connection" | "catalog" | "openThread" | "listFiles" | "searchFiles" | "executors" | "projects"
+  >;
 
 function openThread(id: string): void {
   navigate({ kind: "conversation", id });
@@ -77,6 +82,7 @@ export function ConversationView({
   const connection = useReadable(platform.work.connection);
   const catalog = useReadable(platform.work.catalog);
   const { language } = useReadable(platform.language);
+  const help = useExecutorHelp(platform);
   const held = useThread(platform.work, id);
   const timeline = useReadable(held.timeline);
   const snapshot = useReadable(held.session.state);
@@ -383,14 +389,24 @@ export function ConversationView({
         }
         controls={
           facts === null ? undefined : (
-            <ExecutorControl
-              session={held.session}
-              catalog={catalog}
-              facts={withListedModel(facts, thread?.executor ?? null)}
-              language={language}
-              open={choosing}
-              onOpenChange={setChoosing}
-            />
+            <>
+              <ContextWord
+                context={snapshot.context}
+                language={language}
+                onCompact={
+                  supports(executor, "compactContext") ? () => held.session.compact(null) : null
+                }
+              />
+              <ExecutorControl
+                session={held.session}
+                catalog={catalog}
+                facts={withListedModel(facts, thread?.executor ?? null)}
+                language={language}
+                help={help}
+                open={choosing}
+                onOpenChange={setChoosing}
+              />
+            </>
           )
         }
       />

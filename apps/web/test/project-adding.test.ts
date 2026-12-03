@@ -80,15 +80,30 @@ test("access follows the link and the host's access facts", async () => {
   const { link, projects } = setup({
     access: [facts, { ...facts, scope: "project", addProjects: false, manageProjects: false }],
   });
-  expect(projects.access.get()).toEqual({ scope: "environment", add: "offline", manage: false });
+  expect(projects.access.get()).toEqual({
+    scope: "environment",
+    add: "offline",
+    manage: false,
+    administer: false,
+  });
   link.connect({ minor: 12 });
   expect(projects.access.get().add).toBe("outdated");
   link.connect({ minor: 13 });
   await flush();
-  expect(projects.access.get()).toEqual({ scope: "environment", add: null, manage: true });
+  expect(projects.access.get()).toEqual({
+    scope: "environment",
+    add: null,
+    manage: true,
+    administer: true,
+  });
   link.notice({ kind: "project.listChanged" });
   await flush();
-  expect(projects.access.get()).toEqual({ scope: "project", add: "limited", manage: false });
+  expect(projects.access.get()).toEqual({
+    scope: "project",
+    add: "limited",
+    manage: false,
+    administer: true,
+  });
   link.disconnect();
   expect(projects.access.get().add).toBe("offline");
 });

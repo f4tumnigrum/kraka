@@ -252,3 +252,35 @@ test("the SQLite writer commits the winning cancellation or exchange once, inclu
     db.close();
   }
 });
+
+test("a rejected applicant leaves the invite open for others and cannot apply again", () => {
+  const applied = transitionPairing(initial, { kind: "apply", pending }, 1);
+  if (applied.kind !== "ok") throw Error("Expected an application");
+  const other = v.parse(PairingPendingSchema, {
+    ...pending,
+    requestId: "other",
+    deviceId: "other-device",
+    confirmationCode: "000456",
+  });
+  const both = transitionPairing(applied.state, { kind: "apply", pending: other }, 2);
+  if (both.kind !== "ok") throw Error("Expected a second application");
+  const rejected = transitionPairing(both.state, { kind: "reject", requestId: other.requestId }, 3);
+  if (rejected.kind !== "ok") throw Error("Expected the rejection");
+  expect(rejected.state.kind).toBe("open");
+  expect(rejected.state.applications.map((p) => p.requestId)).toEqual([pending.requestId]);
+  expect(transitionPairing(rejected.state, { kind: "apply", pending: other }, 4)).toMatchObject({
+    kind: "rejected",
+    reason: "cancelled",
+  });
+  const selected = transitionPairing(rejected.state, approval, 5);
+  if (selected.kind !== "ok") throw Error("Expected the approval");
+  expect(selected.state.kind).toBe("selected");
+  const withdrawn = transitionPairing(
+    selected.state,
+    { kind: "reject", requestId: pending.requestId },
+    6,
+  );
+  if (withdrawn.kind !== "ok") throw Error("Expected the withdrawal");
+  expect(withdrawn.state.kind).toBe("open");
+  expect(withdrawn.state.applications).toEqual([]);
+});

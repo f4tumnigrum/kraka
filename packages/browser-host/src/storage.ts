@@ -38,6 +38,7 @@ const p256 = { name: "ECDSA", namedCurve: "P-256" };
 const algorithm = { name: "ECDSA", hash: "SHA-256" };
 type ShowPending = (summary: PairingPending) => void;
 export const pairingDisplays = new WeakMap<BrowserCredentials, ShowPending>();
+export const pairingLabels = new Map<string, string>();
 export type BrowserHostOptions = {
   origin: string;
   environmentId: EnvironmentId;

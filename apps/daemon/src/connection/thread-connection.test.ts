@@ -13,6 +13,13 @@ import {
   CHANGE_LINES_MINOR,
   CHILD_CONTROL_MINOR,
   DEFAULT_DEVICE_PERMISSIONS,
+  DEVICE_ADMIN_MINOR,
+  DeviceLabelSchema,
+  LifecycleSettingsSchema,
+  keyRenewalProofText,
+  ConnectionChallengeIdSchema,
+  PairingInviteIdSchema,
+  PairingRequestIdSchema,
   GIT_STATUS_WATCH_LIMIT,
   PROJECT_ADDING_MINOR,
   LINK_FACTS_MINOR,
@@ -64,6 +71,7 @@ import {
   replaceBinding,
   setRoundPhase,
   type ExecutorToolGrant,
+  exchangeVerified,
 } from "@kraka/environment";
 import {
   childOverviewsOf,
@@ -72,6 +80,9 @@ import {
   threadContextOf,
   threadSessionOf,
   ThreadInstallation,
+  deviceKeyRenewal,
+  renewedDeviceKey,
+  type SuccessorKey,
 } from "@kraka/client-runtime";
 import { AccountQuota } from "../executor/account-quota";
 import type { ExecutorToolHost } from "../executor/executor-tool-host";
@@ -526,12 +537,12 @@ const failure = (receipt: ControlMessage | null) =>
   receipt?.kind === "rejected" ? receipt.failure.kind : receipt?.kind;
 
 test(
-  "the hello lists fourteen features in a fixed order at minor 14",
+  "the hello lists fourteen features in a fixed order at minor 16",
   () =>
     withFixture(async (f) => {
       const phone = await f.connect("device", 3, every);
       expect(phone.hello.features).toEqual([...every]);
-      expect(phone.hello.protocolVersion).toEqual({ major: 1, minor: 14 });
+      expect(phone.hello.protocolVersion).toEqual({ major: 1, minor: DEVICE_ADMIN_MINOR });
     }),
   limit,
 );
@@ -2822,6 +2833,449 @@ test(
         failure(await owner.ask("executor.configure", { expectedVersion: null, registration })),
       ).not.toBe("missingPermission");
       expect(failure(await switchTo(true))).toBe("accepted");
+    }),
+  limit,
+);
+
+const iphone =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+const linuxFirefox = "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0";
+const tailnet = "https://studio.example-tailnet.ts.net";
+function applicant(
+  f: Fixture,
+  inviteId: string,
+  target: { kind: "environment"; environmentId: string },
+  label: string | undefined,
+  userAgent: string,
+) {
+  const keys = keyPair();
+  const deviceId = v.parse(DeviceIdSchema, id());
+  const requestId = v.parse(PairingRequestIdSchema, id());
+  const request = {
+    kind: "pairing.request" as const,
+    environmentId: f.host.identity.id,
+    inviteId: v.parse(PairingInviteIdSchema, inviteId),
+    requestId,
+    deviceId,
+    publicKey: keys.publicKey,
+    target: target as Parameters<typeof f.host.store.application>[0]["target"],
+    requestedPermissions: [...DEFAULT_DEVICE_PERMISSIONS],
+    ...(label === undefined ? {} : { label }),
+  };
+  return {
+    keys,
+    deviceId,
+    requestId,
+    apply: () => f.host.store.application(request, { userAgent, origin: tailnet }),
+  };
+}
+async function exchange(f: Fixture, who: ReturnType<typeof applicant>, inviteId: string) {
+  const state = f.host.store.invitation(v.parse(PairingInviteIdSchema, inviteId));
+  if (state?.kind !== "selected") throw Error("Expected a selected invite");
+  const challenge = {
+    kind: "pairing.challenge" as const,
+    requestId: who.requestId,
+    claimId: state.selection.claimId,
+    challengeId: v.parse(ConnectionChallengeIdSchema, id()),
+    challenge: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url"),
+  };
+  const keyId = v.parse(DeviceKeyIdSchema, id());
+  const fields = {
+    kind: "pairing.exchange" as const,
+    protocolVersion: { major: 1, minor: 0 },
+    environmentId: f.host.identity.id,
+    inviteId: state.inviteId,
+    requestId: who.requestId,
+    claimId: state.selection.claimId,
+    deviceId: who.deviceId,
+    deviceKeyId: keyId,
+    challengeId: challenge.challengeId,
+    challenge: challenge.challenge,
+    sequence: 1,
+    publicKey: who.keys.publicKey,
+    method: "pairing.exchange" as const,
+  };
+  const result = await exchangeVerified({
+    exchange: signed(fields, who.keys.privateKey) as Parameters<
+      typeof exchangeVerified
+    >[0]["exchange"],
+    challenge,
+    issuedAt: Date.now(),
+    now: Date.now,
+    store: f.host.store,
+  });
+  return {
+    result,
+    identity: {
+      signer: { kind: "device" as const, deviceId: who.deviceId, keyId },
+      privateKey: who.keys.privateKey,
+    },
+  };
+}
+const notices = (received: readonly ControlMessage[], kind: string) =>
+  received.filter((message) => message.kind === kind);
+
+test(
+  "only an owner device administers devices, access, reach and lifecycle on the thread connection, from minor 16",
+  () =>
+    withFixture(async (f) => {
+      const browser = f.pair("browser");
+      const owner = await f.connect("device", DEVICE_ADMIN_MINOR, every);
+      const older = await f.connect("device", DEVICE_ADMIN_MINOR - 1, every);
+      const paired = await f.connect("device", DEVICE_ADMIN_MINOR, every, {}, browser);
+      const environment = { kind: "environment", environmentId: f.host.identity.id };
+      const administration: [string, object][] = [
+        ["device.list", {}],
+        ["device.invite", {}],
+        ["device.pairing.listPending", {}],
+        ["device.pairing.invite", { projectId: f.projectId }],
+        [
+          "device.pairing.listInvites",
+          { target: { kind: "project", projectId: f.projectId }, after: null },
+        ],
+        ["device.rename", { deviceId: browser.signer.deviceId, label: "Taken over" }],
+        ["device.revoke", { deviceId: f.signer.deviceId }],
+        ["access.listSessions", {}],
+        [
+          "access.grant",
+          {
+            target: environment,
+            principalId: browser.principalId,
+            permission: "access.give",
+            inheritance: "children",
+            modeCeiling: "open",
+          },
+        ],
+        ["reach.read", {}],
+        ["reach.setTailscale", { enabled: true }],
+        ["host.readLifecycle", {}],
+        ["host.setLifecycle", { idleExitMinutes: 1 }],
+      ];
+      for (const [method, payload] of administration) {
+        expect([method, failure(await paired.ask(method, payload))]).toEqual([
+          method,
+          "missingPermission",
+        ]);
+        expect([method, failure(await older.ask(method, payload))]).toEqual([
+          method,
+          "unsupported",
+        ]);
+      }
+      expect(f.host.store.device(f.signer.deviceId)?.deviceKey.state.kind).toBe("usable");
+      expect(f.host.store.hostSettings().idleExitMinutes).toBe(15);
+      const listed = await owner.ask("device.list", {});
+      if (listed?.kind !== "accepted" || listed.result.kind !== "devicesListed")
+        throw Error(JSON.stringify(listed));
+      const byId = new Map(listed.result.devices.map((d) => [d.deviceId, d]));
+      expect(byId.get(f.signer.deviceId)).toMatchObject({
+        role: "owner",
+        current: true,
+        online: true,
+      });
+      expect(byId.get(browser.signer.deviceId)).toMatchObject({
+        role: "paired",
+        current: false,
+        online: true,
+        renewalPending: false,
+        addressRetired: false,
+      });
+      expect(await owner.ask("reach.read", {})).toMatchObject({
+        kind: "accepted",
+        result: { kind: "reachRead", reach: { tailscale: { enabled: false, phase: "off" } } },
+      });
+      expect(failure(await owner.ask("reach.setTailscale", { enabled: true }))).toBe("unsupported");
+      expect(await owner.ask("host.setLifecycle", { idleExitMinutes: 5 })).toMatchObject({
+        kind: "accepted",
+        result: { kind: "lifecycleRead", lifecycle: { runsAs: "foreground", idleExitMinutes: 5 } },
+      });
+      expect(v.is(LifecycleSettingsSchema.entries.idleExitMinutes, 0)).toBe(false);
+      expect(f.host.store.hostSettings().idleExitMinutes).toBe(5);
+    }),
+  limit,
+);
+
+test(
+  "an environment-wide invite admits one device the owner recognises by its code, and a rejected applicant cannot return",
+  () =>
+    withFixture(async (f) => {
+      const owner = await f.connect("device", DEVICE_ADMIN_MINOR, every);
+      const invited = await owner.ask("device.invite", {});
+      if (invited?.kind !== "accepted" || invited.result.kind !== "deviceInvited")
+        throw Error(JSON.stringify(invited));
+      const invitation = invited.result.invitation;
+      const target = { kind: "environment" as const, environmentId: f.host.identity.id };
+      expect(invitation).toMatchObject({ target, identity: f.host.identity });
+      expect(invitation.expiresAt - Date.now()).toBeLessThanOrEqual(600_000);
+      const hidden = String.fromCharCode(0x202e);
+      const ana = applicant(f, invitation.inviteId, target, `  Ana's phone${hidden}  `, iphone);
+      const other = applicant(f, invitation.inviteId, target, undefined, linuxFirefox);
+      const first = ana.apply();
+      const second = other.apply();
+      if (typeof first === "string" || typeof second === "string")
+        throw Error("Application refused");
+      expect(first.confirmationCode).not.toBe(second.confirmationCode);
+      await owner.settle();
+      expect(
+        notices(owner.received, "device.pairingChanged").map((n) =>
+          n.kind === "device.pairingChanged" ? [n.change, n.requestId] : [],
+        ),
+      ).toEqual([
+        ["invited", null],
+        ["applied", ana.requestId],
+        ["applied", other.requestId],
+      ]);
+      expect(JSON.stringify(notices(owner.received, "device.pairingChanged"))).not.toContain(
+        first.confirmationCode,
+      );
+      const pending = await owner.ask("device.pairing.listPending", {});
+      if (pending?.kind !== "accepted" || pending.result.kind !== "pendingListed")
+        throw Error(JSON.stringify(pending));
+      const working = [
+        "thread.view",
+        "thread.send",
+        "thread.reply",
+        "term.view",
+        "term.input",
+        "workspace.change",
+        "owner.decide",
+      ];
+      expect(pending.result.applications).toEqual([
+        expect.objectContaining({
+          requestId: ana.requestId,
+          label: "Ana's phone",
+          platform: "ios",
+          browser: "safari",
+          confirmationCode: first.confirmationCode,
+          permissions: working,
+          state: "waiting",
+        }),
+        expect.objectContaining({
+          requestId: other.requestId,
+          label: "Firefox on Linux computer",
+          platform: "linux",
+          browser: "firefox",
+        }),
+      ]);
+      expect(pending.result.invites.map((i) => i.inviteId)).toEqual([invitation.inviteId]);
+      expect(
+        await owner.ask("device.pairing.reject", { requestId: other.requestId }),
+      ).toMatchObject({
+        kind: "accepted",
+        result: { kind: "applicationRejected", requestId: other.requestId },
+      });
+      expect(other.apply()).toBe("cancelled");
+      expect(
+        failure(
+          await owner.ask("device.pairing.approve", {
+            requestId: ana.requestId,
+            confirmationCode: second.confirmationCode,
+            permissions: working,
+          }),
+        ),
+      ).toBe("invalidState");
+      expect(
+        failure(
+          await owner.ask("device.pairing.approve", {
+            requestId: ana.requestId,
+            confirmationCode: first.confirmationCode,
+            permissions: working,
+          }),
+        ),
+      ).toBe("accepted");
+      const paired = await exchange(f, ana, invitation.inviteId);
+      expect(paired.result.kind).toBe("pairing.completed");
+      const late = applicant(f, invitation.inviteId, target, "Late", iphone);
+      expect(late.apply()).toBe("alreadyExchanged");
+      const listed = await owner.ask("device.list", {});
+      if (listed?.kind !== "accepted" || listed.result.kind !== "devicesListed")
+        throw Error(JSON.stringify(listed));
+      expect(listed.result.devices.find((d) => d.deviceId === ana.deviceId)).toMatchObject({
+        label: "Ana's phone",
+        role: "paired",
+        platform: "ios",
+        browser: "safari",
+        pairedThrough: tailnet,
+        online: false,
+        lastSeenAt: null,
+      });
+      const principal = f.host.store.device(ana.deviceId)?.principal.id;
+      if (!principal) throw Error("Missing paired principal");
+      const environment = { kind: "environment" as const, environmentId: f.host.identity.id };
+      expect(f.host.store.ceiling(principal, environment, "thread.send")).toBe("open");
+      expect(f.host.store.ceiling(principal, environment, "access.give")).toBeNull();
+      expect(f.host.store.ceiling(principal, environment, "settings.change")).toBeNull();
+      const read = await owner.ask("settings.read", {
+        field: "pairedDevicesFullAccess",
+        target: environment,
+        checkout: null,
+      });
+      if (read?.kind !== "accepted" || read.result.kind !== "settingRead")
+        throw Error("No setting");
+      expect(
+        failure(
+          await owner.ask("settings.write", {
+            field: "pairedDevicesFullAccess",
+            target: environment,
+            checkout: null,
+            baseVersion: read.result.readback.fieldVersion,
+            change: { kind: "set", value: false },
+          }),
+        ),
+      ).toBe("accepted");
+      expect(f.host.store.ceiling(principal, environment, "thread.view")).toBeNull();
+      const phone = await f.connect("device", DEVICE_ADMIN_MINOR, every, {}, paired.identity);
+      expect(failure(await phone.ask("device.list", {}))).toBe("missingPermission");
+      await owner.settle();
+      expect(notices(owner.received, "device.listChanged").length).toBeGreaterThan(0);
+    }),
+  limit,
+);
+
+test(
+  "the owner renames a device and revokes it by its id alone, which ends its session",
+  () =>
+    withFixture(async (f) => {
+      const browser = f.pair("browser");
+      const owner = await f.connect("device", DEVICE_ADMIN_MINOR, every);
+      const device = await f.connect("device", DEVICE_ADMIN_MINOR, every, {}, browser);
+      expect(failure(await device.ask("project.list", {}))).toBe("accepted");
+      expect(v.is(DeviceLabelSchema, " padded")).toBe(false);
+      expect(v.is(DeviceLabelSchema, `a${String.fromCharCode(0x202e)}b`)).toBe(false);
+      expect(
+        await owner.ask("device.rename", {
+          deviceId: browser.signer.deviceId,
+          label: "Kitchen tablet",
+        }),
+      ).toMatchObject({ kind: "accepted", result: { device: { label: "Kitchen tablet" } } });
+      expect(failure(await owner.ask("device.revoke", { deviceId: browser.signer.deviceId }))).toBe(
+        "accepted",
+      );
+      const after = await device.ask("project.list", {}).then(
+        (receipt) => receipt?.kind ?? "none",
+        (error: unknown) => (error instanceof Error ? error.message : "failed"),
+      );
+      expect(after).toBe("Invalid signed session");
+      const listed = await owner.ask("device.list", {});
+      if (listed?.kind !== "accepted" || listed.result.kind !== "devicesListed")
+        throw Error(JSON.stringify(listed));
+      expect(
+        listed.result.devices.find((d) => d.deviceId === browser.signer.deviceId),
+      ).toMatchObject({
+        label: "Kitchen tablet",
+        keyState: { kind: "revoked" },
+      });
+      await expect(f.connect("device", DEVICE_ADMIN_MINOR, every, {}, browser)).rejects.toThrow(
+        "Session was not configured",
+      );
+    }),
+  limit,
+);
+
+test(
+  "a device renews its own key near expiry with a proof from the new key; the old key retires on first use",
+  () =>
+    withFixture(async (f) => {
+      const browser = f.pair("browser");
+      const device = await f.connect("device", DEVICE_ADMIN_MINOR, every, {}, browser);
+      const current = f.host.store.device(browser.signer.deviceId)?.deviceKey;
+      if (current?.state.kind !== "usable") throw Error("Expected a usable key");
+      const next = keyPair();
+      const successor: SuccessorKey = {
+        keyId: v.parse(DeviceKeyIdSchema, "browser-key-2"),
+        publicKey: next.publicKey,
+        sign: async (text) =>
+          sign("sha256", Buffer.from(text), {
+            key: next.privateKey,
+            dsaEncoding: "ieee-p1363",
+          }).toString("base64url"),
+      };
+      const renewal = await deviceKeyRenewal({
+        environmentId: f.host.identity.id,
+        deviceId: browser.signer.deviceId,
+        current: { keyId: browser.signer.keyId, expiresAt: current.state.expiresAt },
+        successor,
+        now: Date.now(),
+      });
+      if (!renewal) throw Error("Expected a renewal near expiry");
+      expect(
+        await deviceKeyRenewal({
+          environmentId: f.host.identity.id,
+          deviceId: browser.signer.deviceId,
+          current: { keyId: browser.signer.keyId, expiresAt: Date.now() + 20 * 86_400_000 },
+          successor,
+          now: Date.now(),
+        }),
+      ).toBeNull();
+      const forged = { ...renewal.payload, proof: await successor.sign("something else") };
+      expect(failure(await device.ask(renewal.method, forged))).toBe("invalidProof");
+      const renewed = await device.ask(renewal.method, renewal.payload);
+      if (!renewed || (renewed.kind !== "accepted" && renewed.kind !== "rejected"))
+        throw Error("No receipt");
+      expect(renewedDeviceKey(renewed, successor, browser.signer.deviceId)).toMatchObject({
+        id: successor.keyId,
+        state: { kind: "usable" },
+      });
+      expect(failure(await device.ask("project.list", {}))).toBe("accepted");
+      const fresh = {
+        signer: { ...browser.signer, keyId: successor.keyId },
+        privateKey: next.privateKey,
+      };
+      const renewedSession = await f.connect("device", DEVICE_ADMIN_MINOR, every, {}, fresh);
+      expect(failure(await renewedSession.ask("project.list", {}))).toBe("accepted");
+      expect(f.host.store.device(browser.signer.deviceId)?.deviceKey.id).toBe(successor.keyId);
+      const retired = await device.ask("project.list", {}).then(
+        (receipt) => receipt?.kind ?? "none",
+        (error: unknown) => (error instanceof Error ? error.message : "failed"),
+      );
+      expect(retired).toBe("Invalid signed session");
+      await expect(f.connect("device", DEVICE_ADMIN_MINOR, every, {}, browser)).rejects.toThrow(
+        "Session was not configured",
+      );
+      const owner = await f.connect("device", DEVICE_ADMIN_MINOR, every);
+      const ownerNext = keyPair();
+      const ownerKey = f.host.store.device(f.signer.deviceId)?.deviceKey;
+      const ownerProof = sign(
+        "sha256",
+        Buffer.from(
+          keyRenewalProofText({
+            kind: "device.renewKey",
+            environmentId: f.host.identity.id,
+            deviceId: f.signer.deviceId,
+            oldKeyId: f.signer.keyId,
+            keyId: v.parse(DeviceKeyIdSchema, "phone-key-2"),
+            publicKey: ownerNext.publicKey,
+          }),
+        ),
+        { key: ownerNext.privateKey, dsaEncoding: "ieee-p1363" },
+      ).toString("base64url");
+      expect(ownerKey?.state.kind).toBe("usable");
+      expect(
+        failure(
+          await owner.ask("device.renewKey", {
+            keyId: "phone-key-2",
+            publicKey: ownerNext.publicKey,
+            proof: ownerProof,
+          }),
+        ),
+      ).toBe("invalidState");
+      const actor = f.host.store.device(browser.signer.deviceId);
+      const ownerActor = f.host.store.device(f.signer.deviceId);
+      if (!actor || !ownerActor) throw Error("Missing devices");
+      expect(
+        f.host.store.revokeDevice({
+          actor: ownerActor,
+          deviceId: browser.signer.deviceId,
+          commandId: v.parse(CommandIdSchema, id()),
+        }).kind,
+      ).toBe("accepted");
+      const again = keyPair();
+      expect(
+        f.host.store.renewKey(actor, v.parse(CommandIdSchema, id()), {
+          keyId: v.parse(DeviceKeyIdSchema, "browser-key-3"),
+          publicKey: again.publicKey,
+          proof: renewal.payload.proof,
+        }),
+      ).toMatchObject({ kind: "rejected", failure: { kind: "invalidState" } });
     }),
   limit,
 );

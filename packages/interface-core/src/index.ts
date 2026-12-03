@@ -330,7 +330,52 @@ export {
   supports,
   usableExecutor,
   withinCeiling,
+  menuExecutors,
+  blockingExecutor,
 } from "./work/work";
+export {
+  plainDetail,
+  problemOf,
+  readyReadiness,
+  recheckDue,
+  recheckSettleMs,
+  signInSettled,
+  signInStarting,
+  stepView,
+  waitingIds,
+} from "./work/executor-health";
+export type {
+  ExecutorDetail,
+  ExecutorReadiness,
+  NextStep,
+  SignInState,
+  StepView,
+} from "./work/executor-health";
+export { contextGauge } from "./work/context-gauge";
+export { moneyDecimals, valueAxis } from "./work/usage-axis";
+export {
+  folderSuggestions,
+  noRecentFolders,
+  suggestionMatches,
+} from "./projects/folder-suggestions";
+export type { FolderSuggestion, RecentFolder, RecentFolders } from "./projects/folder-suggestions";
+export {
+  cleanDeviceName,
+  countdown,
+  deviceNameParts,
+  groupedCode,
+  inviteLink,
+  inviteOrigin,
+  maxDeviceName,
+  platformOf,
+  shortIdentity,
+} from "./devices/devices";
+export type {
+  Countdown,
+  DevicePlatform,
+  ReachKind,
+} from "./devices/devices";
+export { encodeQr, qrPath } from "./devices/qr";
 export type {
   AdapterFamily,
   Barrier,

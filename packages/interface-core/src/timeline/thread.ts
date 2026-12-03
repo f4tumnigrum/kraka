@@ -54,7 +54,8 @@ export type RoundState =
   | "interrupted"
   | "lost"
   | "superseded"
-  | "undelivered";
+  | "undelivered"
+  | "uncertain";
 
 export interface RoundSteer {
   readonly messageId: string;

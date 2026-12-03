@@ -1,5 +1,7 @@
 import {
+  Bot,
   ChevronLeft,
+  MonitorSmartphone,
   Gauge,
   Info,
   Keyboard,
@@ -38,6 +40,8 @@ const settingsIcons: Readonly<Record<SettingsPage, LucideIcon>> = {
   appearance: SunMoon,
   keys: Keyboard,
   usage: Gauge,
+  executors: Bot,
+  devices: MonitorSmartphone,
   about: Info,
 };
 

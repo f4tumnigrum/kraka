@@ -1,4 +1,5 @@
 import type {
+  FolderSuggestion,
   Language,
   Os,
   PaletteAction,
@@ -21,6 +22,8 @@ export interface PaletteScope {
   readonly os: Os;
   readonly language: Language;
   readonly folders: FolderPicker | null;
+  readonly suggestions: readonly FolderSuggestion[];
+  readonly leave: () => void;
   readonly direct: DirectAdd | null;
   readonly block: string | null;
   readonly online: boolean;

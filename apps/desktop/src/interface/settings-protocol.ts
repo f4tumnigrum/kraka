@@ -22,6 +22,7 @@ import {
   parsePatch,
   parsePreferences,
 } from "@kraka/interface-core";
+import { parseQuitChoice, type QuitChoice } from "./residency";
 
 export interface Settings {
   readonly appearance: Preferences;
@@ -29,6 +30,7 @@ export interface Settings {
   readonly layout: Layout;
   readonly keys: Keymap;
   readonly behavior: Behavior;
+  readonly quit: QuitChoice;
 }
 
 export type Call =
@@ -37,6 +39,7 @@ export type Call =
   | { readonly name: "layout.save"; readonly layout: Layout }
   | { readonly name: "keys.set"; readonly keys: Keymap }
   | { readonly name: "behavior.set"; readonly behavior: Behavior }
+  | { readonly name: "quit.set"; readonly choice: QuitChoice }
   | {
       readonly name: "wallpaper.add";
       readonly image: WallpaperImage;
@@ -53,6 +56,7 @@ export interface Results {
   readonly "layout.save": Layout;
   readonly "keys.set": Keymap;
   readonly "behavior.set": Behavior;
+  readonly "quit.set": QuitChoice;
   readonly "wallpaper.add": WallpaperAdded;
   readonly "wallpaper.remove": Preferences;
   readonly "wallpaper.clear": Preferences;
@@ -86,6 +90,7 @@ export function parseSettings(value: unknown): Settings {
     layout: parseLayout(raw["layout"]),
     keys: parseKeymap(raw["keys"]),
     behavior: parseBehavior(raw["behavior"]),
+    quit: parseQuitChoice(raw["quit"]),
   };
 }
 
@@ -112,6 +117,8 @@ function parseCall(value: unknown): Call | null {
       return isRecord(value["behavior"])
         ? { name: "behavior.set", behavior: parseBehavior(value["behavior"]) }
         : null;
+    case "quit.set":
+      return { name: "quit.set", choice: parseQuitChoice(value["choice"]) };
     case "wallpaper.add": {
       const [image] = parseImages([value["image"]]);
       const full = bytesOf(value["full"], maxImageBytes);
@@ -188,6 +195,8 @@ export function parseResult(name: CallName, value: unknown): Results[CallName] {
       return parseKeymap(value);
     case "behavior.set":
       return parseBehavior(value);
+    case "quit.set":
+      return parseQuitChoice(value);
     case "wallpaper.add": {
       const raw = isRecord(value) ? value : {};
       return { preferences: parsePreferences(raw["preferences"]), added: raw["added"] === true };

@@ -162,8 +162,31 @@ export type ProbeScope = {
   expectedAccount?: string;
   verifiedCatalog?: ExecutorRefreshed["models"];
 };
+export type ExecutorSetup = {
+  label: string;
+  command: string;
+  installLocations(home: string): readonly string[];
+  configurationRoot: {
+    variable: string;
+    fallback(home: string): string;
+    stored: "whenNamed" | "always";
+  };
+  historyRoot: { variable: string | null; fallback(configurationRoot: string): string } | null;
+  markers(configurationRoot: string, named: boolean, home: string): readonly string[];
+  history: {
+    layout: "folderPerProject" | "dated";
+    directory(configurationRoot: string, historyRoot: string | null): string;
+  } | null;
+  install: string | null;
+  signIn: { command: string; inProgram: string | null } | null;
+  loginInteractions: readonly ("browser" | "deviceCode")[];
+  update: string | null;
+  supportedVersion: string | null;
+  recommendedVersion: string | null;
+};
 export interface ExecutorFamily {
   family: AdapterFamily;
+  setup?: ExecutorSetup;
   traits: {
     sessionPolicy: "declared" | "reported";
     storedText: "streamed" | "final";

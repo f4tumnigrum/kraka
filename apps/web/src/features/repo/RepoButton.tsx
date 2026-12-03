@@ -146,16 +146,16 @@ export function RepoButton({
           aria-pressed={shown !== null}
           data-slot="repo-button"
           data-signal="unavailable"
-          data-tone="alert"
+          data-tone="quiet"
           className={cn(
             "grid size-7 shrink-0 place-items-center rounded-md outline-none transition-colors duration-100 focus-visible:ring-1 focus-visible:ring-ring/60",
-            tones.alert,
+            tones.quiet,
           )}
           onClick={() => {
             onOpen(shown === null ? "changes" : null);
           }}
         >
-          <TriangleAlert className="size-4 stroke-[1.75]" aria-hidden />
+          <GitBranch className="size-4 stroke-[1.75] opacity-50" aria-hidden />
         </button>
       </Tip>
     );
