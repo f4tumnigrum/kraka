@@ -45,5 +45,7 @@ export function installMethodOf(realPath: string, home: string): InstallMethod |
   if (parts.includes(".bun")) return "bun";
   if (parts.includes("node_modules")) return "npm";
   if (realPath.startsWith(join(home, ".local") + sep)) return "standalone";
+  if (parts.some((part, i) => part === "packages" && parts[i + 1] === "standalone"))
+    return "standalone";
   return null;
 }

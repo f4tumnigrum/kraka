@@ -16,7 +16,7 @@ import type {
   AdapterInstance,
   SessionSetup,
 } from "@kraka/environment";
-import { quotaDetails, quotaWindows } from "./account-usage";
+import { quotaDetails, quotaWindows, readSessionFee } from "./account-usage";
 import { approvalWithItem, Callbacks, serverRequest } from "./requests";
 import type { AdapterEventPayload } from "@kraka/environment";
 import { OwnedChild, type ChildBinding } from "@kraka/environment";
@@ -30,6 +30,7 @@ import {
   policySelected,
   translateCodexFrame,
   translateCompactionFrame,
+  type CodexCompactionLimits,
   type CodexPolicyState,
   type CodexTurnState,
   type CompactionWatch,
@@ -40,9 +41,30 @@ type Instance = AdapterInstance<"codex">;
 type Compact = Extract<ContextOperationObservation, { action: "compact" }>;
 type Frame = { frame: CodexNativeFrame; ordinal: number; observedAt: number | null };
 type Event = AdapterEventEnvelope<"codex">;
+const approvalCapabilities = {
+  "item/commandExecution/requestApproval": "requestCommandApproval",
+  "item/fileChange/requestApproval": "requestFileApproval",
+  "item/tool/requestUserInput": "askStructuredQuestion",
+  "mcpServer/elicitation/request": "requestCommandApproval",
+} as const;
+const observationCategory = (method: string) =>
+  method.startsWith("turn/")
+    ? ("turn" as const)
+    : method.startsWith("item/agentMessage") || method.startsWith("item/reasoning")
+      ? ("content" as const)
+      : method.startsWith("item/")
+        ? ("toolActivity" as const)
+        : ("other" as const);
 export class CodexSessionHandle {
   readonly events: Event[] = [];
-  private discarded = 0;
+  private readonly positions = new Map<string, number>();
+  private finished = false;
+  private readonly unread = new Set<string>();
+  model: string | null;
+  limits: CodexCompactionLimits | undefined;
+  fresh = false;
+  sessionFees = false;
+  private fee: Extract<AdapterEventPayload, { kind: "usageUpdated" }> | null = null;
   private wake = Promise.withResolvers<void>();
   private early: Frame[] = [];
   readonly callbacks = new Callbacks();
@@ -74,6 +96,7 @@ export class CodexSessionHandle {
     mode = "ask",
     readonly openedModel: string | null = null,
   ) {
+    this.model = openedModel;
     this.policyState = codexPolicy(mode);
     this.binding = { sessionId: nativeSessionId, attemptId };
     rpc.onNotice = (method, params, ordinal, observedAt) => {
@@ -105,7 +128,13 @@ export class CodexSessionHandle {
         return;
       }
       if (!this.busy && !this.compactions.size) return;
-      const frame = notification(method, params, this.secrets);
+      let frame: ReturnType<typeof notification>;
+      try {
+        frame = notification(method, params, this.secrets);
+      } catch {
+        this.unreadable(method, params, ordinal, observedAt);
+        return;
+      }
       if (!frame) return;
       const entry = { frame, ordinal, observedAt };
       if (frame.threadId !== nativeSessionId) {
@@ -118,31 +147,37 @@ export class CodexSessionHandle {
       else this.early.push(entry);
     };
     rpc.onRequest = (method, params, id, ordinal) => {
-      if (!this.busy || this.closed) return false;
-      if (method === "item/tool/call") {
-        if (capabilities.provideTools.kind !== "native") return false;
-        const call = object(params);
-        const answer =
-          call.threadId !== nativeSessionId || !this.state || call.turnId !== this.state.root
-            ? Promise.resolve(toolRefusal("The call does not belong to this turn"))
-            : this.tools
-              ? this.tools.call(call)
-              : Promise.resolve(toolRefusal("No tools are installed for this attempt"));
-        void answer.then((result) => this.rpc.respond(id, result)).catch(() => {});
-        return true;
-      }
-      const capability =
-        method === "item/commandExecution/requestApproval"
-          ? "requestCommandApproval"
-          : method === "item/fileChange/requestApproval"
-            ? "requestFileApproval"
-            : "askStructuredQuestion";
-      if (capabilities[capability].kind !== "native") return false;
-      const frame = serverRequest(method, params, id);
-      if (!frame || frame.threadId !== nativeSessionId) return false;
-      const entry = { frame, ordinal, observedAt: null };
-      if (this.state) this.accept(entry);
-      else this.early.push(entry);
+      if (this.closed) return false;
+      try {
+        if (
+          method === "item/tool/call" &&
+          capabilities.provideTools.kind === "native" &&
+          this.busy
+        ) {
+          const call = object(params);
+          const answer =
+            call.threadId !== nativeSessionId || !this.state || call.turnId !== this.state.root
+              ? Promise.resolve(toolRefusal("The call does not belong to this turn"))
+              : this.tools
+                ? this.tools.call(call)
+                : Promise.resolve(toolRefusal("No tools are installed for this attempt"));
+          void answer.then((result) => this.rpc.respond(id, result)).catch(() => {});
+          return true;
+        }
+        const capability = Object.hasOwn(approvalCapabilities, method)
+          ? approvalCapabilities[method as keyof typeof approvalCapabilities]
+          : null;
+        if (capability && this.busy && capabilities[capability].kind === "native") {
+          const frame = serverRequest(method, params, id);
+          if (frame && frame.threadId === nativeSessionId) {
+            const entry = { frame, ordinal, observedAt: this.rpc.clock() };
+            if (this.state) this.accept(entry);
+            else this.early.push(entry);
+            return true;
+          }
+        }
+      } catch {}
+      this.decline(method, id, ordinal);
       return true;
     };
     rpc.onLost = (error) => {
@@ -151,9 +186,51 @@ export class CodexSessionHandle {
       this.wake.resolve();
     };
   }
+  private decline(method: string, id: string | number, ordinal: number) {
+    const refusal = this.rpc.refuse(method, id);
+    this.publish(
+      ordinal,
+      [
+        {
+          kind: "sessionObservation",
+          sourceId: this.nativeSessionId,
+          category: "request",
+          observedAt: this.rpc.clock() ?? Date.now(),
+          redactedSummary: refusal.summary,
+        },
+      ],
+      "r",
+    );
+  }
+  private unreadable(method: string, params: unknown, ordinal: number, at: number | null) {
+    const thread =
+      params && typeof params === "object" && "threadId" in params ? params.threadId : undefined;
+    if ((thread !== undefined && thread !== this.nativeSessionId) || this.unread.has(method))
+      return;
+    this.unread.add(method);
+    this.publish(
+      ordinal,
+      [
+        {
+          kind: "sessionObservation",
+          sourceId: this.nativeSessionId,
+          category: observationCategory(method),
+          observedAt: at ?? Date.now(),
+          redactedSummary: `Codex sent a ${method.slice(0, 80)} notice in a shape this adapter does not read; it was skipped`,
+        },
+      ],
+      "u",
+    );
+  }
   private accept({ frame, ordinal, observedAt }: Frame) {
     if (!this.state) return;
-    const result = translateCodexFrame(frame, this.state, observedAt);
+    let result: ReturnType<typeof translateCodexFrame>;
+    try {
+      result = translateCodexFrame(frame, this.state, observedAt);
+    } catch {
+      this.unreadable(frame.method, { threadId: frame.threadId }, ordinal, observedAt);
+      return;
+    }
     this.state = result.state;
     const events: AdapterEventPayload[] = result.events;
     if (frame.method === "item/started" && frame.threadId === this.nativeSessionId) {
@@ -167,6 +244,13 @@ export class CodexSessionHandle {
         this.approvable.set(item.id, { paths: item.changes.map((change) => change.path) });
     }
     if (
+      frame.method === "callback" &&
+      (this.state.ended || this.state.terminal || frame.turnId !== this.state.root) &&
+      !this.callbacks.known(frame.requestId)
+    ) {
+      this.callbacks.refuse(frame.requestId);
+      this.decline(frame.nativeMethod, frame.id, ordinal);
+    } else if (
       frame.method === "callback" &&
       !this.state.ended &&
       !this.state.terminal &&
@@ -190,8 +274,51 @@ export class CodexSessionHandle {
       this.callbacks.clear();
       this.approvable.clear();
     }
-    this.publish(ordinal, events);
+    const ending = events.findIndex((event) => event.kind === "roundEnded");
+    if (ending >= 0 && this.sessionFees) {
+      this.publish(ordinal, events.slice(0, ending));
+      const rest = events.slice(ending);
+      void this.sessionFee().then((fee) => {
+        this.fee = fee;
+        this.publish(ordinal, fee ? [fee, ...rest] : rest, "e");
+      });
+    } else this.publish(ordinal, events);
     if (result.lookup) void this.lookup(this.state.root).catch(() => {});
+  }
+  private async sessionFee() {
+    const state = this.state;
+    if (!state) return null;
+    try {
+      const { amounts } = await readSessionFee(this.rpc, this.nativeSessionId, 5000);
+      const pick =
+        amounts.find((a) => a.priceSource === "reported") ??
+        amounts.find((a) => a.currency === "USD") ??
+        amounts[0];
+      if (!pick) return null;
+      const counters = state.usage?.round ?? {
+        uncachedInput: null,
+        cacheRead: null,
+        cacheWrite: null,
+        output: null,
+        reasoning: null,
+        total: null,
+      };
+      return {
+        kind: "usageUpdated" as const,
+        attemptId: this.attemptId,
+        scope: "round" as const,
+        sourceId: state.root,
+        ...(state.model ? { model: state.model } : {}),
+        counters,
+        cost: null,
+        currency: pick.currency,
+        priceSource:
+          pick.priceSource === "reported" ? ("reported" as const) : ("estimated" as const),
+        sessionCost: { total: pick.amount, fresh: this.fresh },
+      };
+    } catch {
+      return null;
+    }
   }
   private maintenance({ frame, ordinal }: Frame) {
     for (const entry of this.compactions.values()) {
@@ -313,17 +440,16 @@ export class CodexSessionHandle {
   }
   private publish(ordinal: number, events: AdapterEventPayload[], tag = "") {
     for (const [i, payload] of events.entries()) {
+      const eventId = `${ordinal}.${tag}${i + 1}`;
+      this.positions.set(eventId, this.events.length);
       this.events.push({
         ...this.instance,
         sessionId: this.nativeSessionId,
         epoch: this.epoch,
-        eventId: `${ordinal}.${tag}${i + 1}`,
+        eventId,
         payload,
       });
-      if (this.events.length > 1024) {
-        this.events.shift();
-        this.discarded++;
-      }
+      if (payload.kind === "roundEnded") this.finished = true;
     }
     this.wake.resolve();
     this.wake = Promise.withResolvers<void>();
@@ -356,6 +482,8 @@ export class CodexSessionHandle {
       finals: new Set(),
       tools: new Set(),
       terminal: null,
+      ...(this.model ? { model: this.model } : {}),
+      ...(this.limits ? { compaction: this.limits } : {}),
     };
   }
   async lookup(root: CodexTurnState["root"], deliveryId?: CodexTurnState["deliveryId"]) {
@@ -377,6 +505,7 @@ export class CodexSessionHandle {
     if (!input) return denied("unsupported", "An attachment cannot be sent as it was uploaded");
     if (this.busy) return denied("invalidState");
     this.busy = true;
+    this.model = model.id;
     try {
       const r = object(
         await this.rpc.request("turn/start", {
@@ -414,13 +543,12 @@ export class CodexSessionHandle {
   async *stream(after: string | null) {
     let offset = 0;
     if (after !== null) {
-      const at = this.events.findIndex((e) => e.eventId === after);
-      if (at < 0) throw new Error("Codex event cursor gap");
-      offset = this.discarded + at + 1;
+      const at = this.positions.get(after);
+      if (at === undefined) throw new Error("Unknown Codex event cursor");
+      offset = at + 1;
     }
     while (true) {
-      if (offset < this.discarded) throw new Error("Codex event cursor gap");
-      const entry = this.events[offset - this.discarded];
+      const entry = this.events[offset];
       if (entry) {
         offset++;
         if (entry.payload.kind === "roundEnded" && this.history && this.state) {
@@ -449,15 +577,21 @@ export class CodexSessionHandle {
               yield {
                 ...entry,
                 eventId: entry.eventId + ".history." + scope,
-                payload: {
+                payload: <AdapterEventPayload>{
                   kind: "usageUpdated" as const,
                   attemptId: this.attemptId,
                   scope,
                   sourceId: scope === "round" ? this.state.root : this.nativeSessionId,
                   counters,
+                  ...(this.state.model ? { model: this.state.model } : {}),
                   cost: null,
-                  currency: null,
-                  priceSource: "unknown" as const,
+                  ...(scope === "round" && this.fee
+                    ? {
+                        currency: this.fee.currency,
+                        priceSource: this.fee.priceSource,
+                        sessionCost: this.fee.sessionCost,
+                      }
+                    : { currency: null, priceSource: "unknown" as const }),
                 },
               };
           }
@@ -465,7 +599,7 @@ export class CodexSessionHandle {
         yield entry;
         continue;
       }
-      if (this.closed || this.state?.ended) return;
+      if (this.closed || this.finished) return;
       if (this.lost) throw this.lost;
       await this.wake.promise;
     }

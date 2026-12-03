@@ -120,7 +120,7 @@ export async function readCodexQuota(launch: Launch, expected: string, signal?: 
     await rpc.close();
   }
 }
-export async function readSessionFee(rpc: CodexConnection, id: NativeSessionId) {
+export async function readSessionFee(rpc: CodexConnection, id: NativeSessionId, timeout = 10000) {
   const { threadUsage } = v.parse(
     v.object({
       threadUsage: v.nullish(
@@ -131,7 +131,7 @@ export async function readSessionFee(rpc: CodexConnection, id: NativeSessionId) 
         }),
       ),
     }),
-    await rpc.request("account/usage/read", { threadId: id }, 10000),
+    await rpc.request("account/usage/read", { threadId: id }, timeout),
   );
   const amounts = [];
   for (const [key, currency, priceSource] of [

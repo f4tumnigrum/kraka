@@ -9,7 +9,9 @@ import { codexDynamicTools } from "./tools-bridge";
 
 test("the version is read from what codex --version prints", () => {
   expect(codexVersionOf("codex-cli 0.171.0\n")).toBe("0.171.0");
-  expect(codexVersionOf("codex-cli 0.159.2-alpha.1\n")).toBe("0.159.2");
+  expect(codexVersionOf("codex-cli 0.159.2-alpha.1\n")).toBe("0.159.2-alpha.1");
+  expect(Bun.semver.order(codexVersionOf("codex-cli 0.159.0-alpha.12") ?? "", "0.159.0")).toBe(-1);
+  expect(codexVersionOf("codex-cli 0.161.0-alpha.13.1 (build)")).toBe("0.161.0-alpha.13.1");
   expect(codexVersionOf("env: node: No such file or directory\n")).toBeNull();
 }, 5000);
 

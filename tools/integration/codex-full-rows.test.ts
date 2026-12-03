@@ -53,9 +53,12 @@ test("All 46 rows are answered, and a narrowed peer keeps the basic turn", async
     expect(Object.keys(matrix)).toEqual([...CAPABILITY_IDS]);
     const kinds = (kind: string) =>
       CAPABILITY_IDS.filter((id) => matrix[id].kind === kind).map(String);
-    expect(kinds("substitute")).toEqual(["submitFileInput", "answerAfterDisconnect"]);
-    expect(kinds("unsupported")).toEqual([
+    expect(kinds("substitute")).toEqual([
+      "submitFileInput",
       "queueNextInput",
+      "answerAfterDisconnect",
+    ]);
+    expect(kinds("unsupported")).toEqual([
       "changePermissionDuringRun",
       "startLogin",
       "reportQuota",

@@ -37,7 +37,24 @@ export type CodexTurnState = {
   summaries?: ReadonlySet<string>;
   plan?: string;
   children?: ReadonlyMap<string, { root: NativeRootTurnId | null; state: ChildState | null }>;
+  model?: string;
+  compaction?: CodexCompactionLimits;
+  compacted?: ReadonlySet<string>;
 };
+export type CodexCompactionLimits = {
+  contextWindow: number | null;
+  limit: number | null;
+  scope: string | null;
+};
+export function autoCompactAt(limits: CodexCompactionLimits | undefined, window: number | null) {
+  if (limits?.scope != null && limits.scope !== "total") return null;
+  const context =
+    limits?.contextWindow ?? (window === null ? null : Math.round((window * 100) / 95));
+  const ceiling = context === null ? null : Math.floor((context * 9) / 10);
+  const configured = limits?.limit ?? null;
+  if (ceiling === null) return configured;
+  return configured === null ? ceiling : Math.min(configured, ceiling);
+}
 type ChildState = Extract<AdapterEventPayload, { kind: "childChanged" }>["state"];
 const planStates = { pending: "pending", inProgress: "active", completed: "complete" } as const;
 type Item = Extract<CodexNativeFrame, { method: "item/started" | "item/completed" }>["item"];
@@ -56,13 +73,20 @@ function fileRows(content: string, sign: string) {
   if (rows.at(-1) === "") rows.pop();
   return { count: rows.length, text: rows.map((row) => sign + row + "\n").join("") };
 }
+function movedTo(kind: FileChange["kind"]) {
+  return kind.type === "update" ? kind.movePath || kind.move_path || null : null;
+}
+function nativeDiff(change: FileChange) {
+  return movedTo(change.kind) ? change.diff.replace(/\n*Moved to: [^\n]*\n?$/, "\n") : change.diff;
+}
 function changePatch(change: FileChange) {
   const file = change.path.replace(/^\/+/, "");
-  const diff = change.diff.endsWith("\n") || !change.diff.length ? change.diff : change.diff + "\n";
+  const raw = nativeDiff(change);
+  const diff = raw.endsWith("\n") || !raw.length ? raw : raw + "\n";
   const headed = /^(?:diff --git |--- \S)/.test(diff);
   const hunked = headed || /^@@ /m.test(diff);
   if (change.kind.type === "update") {
-    const moved = change.kind.movePath?.replace(/^\/+/, "") || file;
+    const moved = movedTo(change.kind)?.replace(/^\/+/, "") || file;
     return headed ? diff : hunked ? `--- a/${file}\n+++ b/${moved}\n${diff}` : null;
   }
   if (hunked) return headed ? diff : `--- a/${file}\n+++ b/${file}\n${diff}`;
@@ -76,7 +100,7 @@ function changePatch(change: FileChange) {
 }
 function fileChanges(changes: readonly FileChange[]): ToolActivityFileChange[] {
   return changes.flatMap((change) => {
-    const destination = change.kind.type === "update" ? change.kind.movePath || null : null;
+    const destination = movedTo(change.kind);
     return change.path
       ? [
           {
@@ -158,12 +182,26 @@ function toolCall(item: Item, start: boolean) {
     ...(typeof action.url === "string" ? { url: action.url } : {}),
     ...(typeof action.pattern === "string" ? { pattern: action.pattern } : {}),
   };
+  const sources = start ? [] : searchSources(action, item.results);
   return {
     tool: { name: "webSearch", hint: "webSearch" as const },
     phase,
     input: Object.keys(input).length ? input : null,
     output: start ? null : { text: null, status: "completed" },
+    ...(sources.length ? { facts: { sources } } : {}),
   };
+}
+function searchSources(action: Fields, results: readonly AdapterJsonValue[] | null | undefined) {
+  const found = new Map<string, string | null>();
+  const add = (url: AdapterJsonValue | undefined, title: AdapterJsonValue | undefined) => {
+    if (typeof url !== "string" || !/^https?:\/\//i.test(url)) return;
+    const named = typeof title === "string" && title.trim() ? title.trim() : null;
+    if (!found.has(url) || (found.get(url) === null && named)) found.set(url, named);
+  };
+  add(action.url, undefined);
+  for (const result of results ?? [])
+    if (isFields(result)) add(result.url ?? result.link ?? result.uri, result.title ?? result.name);
+  return [...found].map(([url, title]) => ({ url, title }));
 }
 function milliseconds(raw: unknown) {
   if (typeof raw !== "number") return null;
@@ -176,6 +214,15 @@ function contextTokens(last: TokenReport) {
   return parts.every((part) => part !== null)
     ? parts.reduce<number>((sum, part) => sum + (part ?? 0), 0)
     : null;
+}
+function compactedNotice(state: CodexTurnState, observedAt: number | null): AdapterEventPayload {
+  return {
+    kind: "sessionObservation",
+    sourceId: state.sessionId,
+    category: "history",
+    observedAt: observedAt ?? 0,
+    redactedSummary: "Codex compacted the conversation automatically to stay within its context",
+  };
 }
 export function translateCodexFrame(
   frame: CodexNativeFrame,
@@ -293,6 +340,7 @@ export function translateCodexFrame(
           scope,
           counters,
           sourceId: scope === "session" ? state.sessionId : root,
+          ...(state.model ? { model: state.model } : {}),
           cost: null,
           currency: null,
           priceSource: "unknown",
@@ -303,7 +351,15 @@ export function translateCodexFrame(
         attemptId,
         usedTokens: contextTokens(frame.last),
         ...(frame.window == null ? {} : { windowTokens: frame.window }),
+        autoCompactAt: autoCompactAt(state.compaction, frame.window),
       });
+    } else if (frame.method === "model/rerouted") {
+      if (frame.toModel !== state.model) next = { ...state, model: frame.toModel };
+    } else if (frame.method === "thread/compacted") {
+      if (!state.compacted?.size) {
+        next = { ...state, compacted: new Set([`turn:${frame.turnId}`]) };
+        events.push(compactedNotice(state, observedAt));
+      }
     } else if (frame.method === "turn/plan/updated") {
       const items = frame.plan.map((step, i) => ({
         id: String(i + 1),
@@ -410,6 +466,15 @@ export function translateCodexFrame(
           });
         }
       }
+      if (
+        item.type === "contextCompaction" &&
+        frame.method === "item/completed" &&
+        !state.compacted?.has(item.id) &&
+        !state.compacted?.has(`turn:${root}`)
+      ) {
+        next = { ...state, compacted: new Set(state.compacted).add(item.id) };
+        events.push(compactedNotice(state, observedAt));
+      }
       if (item.type === "collabAgentToolCall" || item.type === "subAgentActivity") {
         const threads =
           item.type === "subAgentActivity" ? [item.agentThreadId] : (item.receiverThreadIds ?? []);
@@ -461,14 +526,14 @@ export function translateCodexFrame(
       }
       if (item.type === "fileChange" && frame.method === "item/completed") {
         for (const change of item.changes) {
-          const destination = change.kind.type === "update" ? (change.kind.movePath ?? null) : null;
+          const destination = movedTo(change.kind);
           events.push({
             kind: "fileChanged",
             itemId: item.id,
             attemptId,
             path: change.path,
             destination,
-            patch: change.diff,
+            patch: nativeDiff(change),
             change:
               change.kind.type === "add"
                 ? "created"

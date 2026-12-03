@@ -239,9 +239,9 @@ test("A compact receipt cannot finish the business turn.", async () => {
   expect(state).toMatchObject({ ended: false, terminal: null });
   expect(feed("turn/completed", turn(maintenance))).toBe("completed");
   expect(state).toMatchObject({ ended: false, terminal: null });
-  expect(kinds).toEqual(["roundStarted"]);
+  expect(kinds).toEqual(["roundStarted", "sessionObservation"]);
   expect(feed("turn/completed", turn(business))).toBe("completed");
-  expect(kinds).toEqual(["roundStarted", "roundEnded"]);
+  expect(kinds).toEqual(["roundStarted", "sessionObservation", "roundEnded"]);
 
   const alone = translateCompactionFrame(
     frame("turn/completed", turn(maintenance)),

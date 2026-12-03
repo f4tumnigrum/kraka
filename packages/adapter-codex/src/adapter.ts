@@ -46,6 +46,21 @@ export async function stopBoundRoot(session: CodexSessionHandle, attempt: Attemp
     throw Error("Stop target changed");
   await session.rpc.request("turn/interrupt", { threadId: session.nativeSessionId, turnId: root });
 }
+export async function compactionLimits(rpc: CodexConnection, cwd: string) {
+  try {
+    const config = object(object(await rpc.request("config/read", { cwd }, 5000)).config);
+    const count = (raw: unknown) =>
+      typeof raw === "number" && Number.isSafeInteger(raw) && raw > 0 ? raw : null;
+    const scope = config.model_auto_compact_token_limit_scope;
+    return {
+      contextWindow: count(config.model_context_window),
+      limit: count(config.model_auto_compact_token_limit),
+      scope: typeof scope === "string" ? scope : null,
+    };
+  } catch {
+    return undefined;
+  }
+}
 export function createCodexAdapter(
   instance: Instance,
   launch: Launch,
@@ -354,6 +369,11 @@ export function createCodexAdapter(
       try {
         if (cmd.kind === "stop") await stopBoundRoot(h, cmd.attemptId, state.root);
         else {
+          if (cmd.mode === "queueNext")
+            return denied(
+              "unsupported",
+              "The environment queues the next input and starts it as a new Codex turn",
+            );
           if (cmd.mode !== "insertCurrent" || cmd.input.references.length)
             return denied("unsupported");
           const attached = probe.declaration.matrix.steerCurrentWithAttachments.kind === "native";
@@ -449,6 +469,10 @@ export function createCodexAdapter(
           image: probe.declaration.matrix.submitImageInput.kind !== "unsupported",
           file: probe.declaration.matrix.submitFileInput.kind !== "unsupported",
         };
+        handle.fresh = resume === null;
+        handle.sessionFees =
+          probe.declaration.matrix.reportCost.kind === "native" && probe.quotaAccount != null;
+        if (advertised("config/read")) handle.limits = await compactionLimits(rpc, launch.cwd);
         handle.owner = owner;
         owner.bind(handle.binding);
         handles.set(handle, model);
