@@ -148,7 +148,7 @@ test("a worktree is read through the thread that holds it", async () => {
   });
 
   const facts = new Store<ThreadFacts | null>(
-    { projectId, worktreeId: "tree-one", mode: null, executor: null },
+    { projectId, worktreeId: "tree-one", mode: null, modeChange: false, executor: null },
     (run) => run(),
   );
   const session = repoSession(link, "thread-one", facts);

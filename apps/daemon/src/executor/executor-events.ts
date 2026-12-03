@@ -9,6 +9,8 @@ import {
   type AdapterEventEnvelope,
   setRoundPhase,
 } from "@kraka/environment";
+import { PermissionModeSchema } from "@kraka/protocol";
+import * as v from "valibot";
 import {
   foreignEvent,
   type Dispatch,
@@ -55,14 +57,14 @@ const inputReceived: EventHandler<"deliveryReceived"> = (dispatch, p) => {
 };
 
 const permissionApplied: EventHandler<"permissionApplied"> = (dispatch, p) => {
-  const { store, selection, sessionId } = dispatch;
+  const { store, selection, sessionId, live } = dispatch;
   const { roundId, attemptId } = dispatch.ids;
   const current = readRound(store.db, roundId);
-  if (
-    current &&
-    current.attempt.attemptId === attemptId &&
-    p.mode === selection.sessionPermission.selected
-  )
+  const mode = v.safeParse(PermissionModeSchema, p.mode);
+  const inForce =
+    p.mode === selection.sessionPermission.selected ||
+    (p.mode === live.requested && (p.effectiveAt === "now" || p.effectiveAt === "nextTool"));
+  if (current && current.attempt.attemptId === attemptId && mode.success && inForce)
     setRoundPhase(
       store,
       {
@@ -71,7 +73,7 @@ const permissionApplied: EventHandler<"permissionApplied"> = (dispatch, p) => {
           supportedModes: [...selection.probe.declaration.permission.modes].filter(
             (m): m is "ask" | "edits" | "open" => m === "ask" || m === "edits" || m === "open",
           ),
-          selectedMode: selection.sessionPermission.selected,
+          selectedMode: mode.output,
           enforcement: p.enforcement,
           nativeSessionId: sessionId,
         },

@@ -153,6 +153,16 @@ const receipts: readonly [CommandReceipt, MessageKey | null][] = [
   ],
   [rejected({ kind: "notFound" }), "local.client.scope_removed"],
   [rejected({ kind: "unsafeToRetry" }), "err.proto.cmd_outcome_unknown"],
+  [
+    rejected({
+      kind: "modeLimited",
+      threadId: "t",
+      requestedMode: "open",
+      allowedModes: ["ask", "edits"],
+      limitedBy: "executor",
+    }),
+    "err.mode.executor",
+  ],
 ];
 
 test("command receipts map to existing refusal sentences", () => {
@@ -219,7 +229,8 @@ test("every key the mapping can return is a sentence without arguments", async (
     "repositoryUnavailable",
     "observationFailed",
   ].map((reason) => `err.git.${reason}`);
-  for (const key of [...keys, ...git]) {
+  const modes = ["grant", "executor", "session", "delegation"].map((limit) => `err.mode.${limit}`);
+  for (const key of [...keys, ...git, ...modes]) {
     const text = sentence("en", key ?? "");
     expect(text, key).not.toBeNull();
     expect(text ?? "", key).not.toContain("{");

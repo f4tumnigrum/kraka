@@ -17,6 +17,7 @@ import { ProjectRefusalSchema } from "../projects";
 import { QueueConflictSchema } from "../queue-changes";
 import { ScheduleFailureSchema } from "../scheduled-tasks";
 import { SettingWriteFailureSchema } from "../settings";
+import { ModeLimitedSchema } from "../thread-mode";
 import { WorkspaceRefusalSchema } from "../workspace";
 import { WorktreeViewSchema } from "../worktrees";
 import { accessRequestResults } from "./access-requests";
@@ -122,6 +123,7 @@ export const CommandReceiptSchema = v.variant("kind", [
       ProjectRefusalSchema,
       ExecutorDisabledSchema,
       ExecutorRefusedSchema,
+      ModeLimitedSchema,
     ]),
   }),
   v.strictObject({

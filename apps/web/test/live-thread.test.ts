@@ -741,6 +741,83 @@ test("children are cancelled and stopped, gated by the protocol minor", async ()
   gone.session.close();
 });
 
+test("from minor 20 the thread's mode changes on the thread's version, retries once after an unrelated change, and maps refusals", async () => {
+  const old = opened({ minor: 19 });
+  await old.double.install([threadChange(1, { requestedMode: "ask" })]);
+  await tick();
+  expect(old.session.state.get().facts?.modeChange).toBe(false);
+  expect(await refusedKey(old.session.setMode("edits"))).toBe("err.proto.version_unsupported");
+  expect<unknown>(old.link.callsOf("thread.setMode")).toEqual([]);
+  old.session.close();
+
+  const current = async () => {
+    const fresh = opened({ minor: 20 });
+    await fresh.double.install([threadChange(1, { requestedMode: "ask" })]);
+    await tick();
+    return fresh;
+  };
+  const modeSet = (mode: string, version: string) =>
+    result({ kind: "threadModeSet", threadId, mode, version, effectiveAt: "nextTurn" });
+  const conflict = (currentVersion: string) => ({
+    kind: "threadVersionConflict" as const,
+    threadId: branded,
+    currentVersion: v.parse(ObjectVersionSchema, currentVersion),
+  });
+
+  const accepted = await current();
+  expect(accepted.session.state.get().facts).toMatchObject({ mode: "ask", modeChange: true });
+  accepted.link.answer("thread.setMode", modeSet("edits", "2"));
+  const changing = accepted.session.setMode("edits");
+  await tick();
+  await accepted.double.install([threadChange(2, { requestedMode: "edits" })]);
+  await changing;
+  expect(accepted.session.state.get().facts?.mode).toBe("edits");
+  expect<unknown>(accepted.link.callsOf("thread.setMode")).toEqual([
+    { threadId, mode: "edits", baseVersion: "1" },
+  ]);
+  accepted.session.close();
+
+  const retried = await current();
+  retried.link.reject("thread.setMode", conflict("2"));
+  retried.link.answer("thread.setMode", modeSet("open", "3"));
+  const again = retried.session.setMode("open");
+  await tick();
+  await retried.double.install([threadChange(2, { requestedMode: "ask", title: "Renamed" })]);
+  await tick();
+  await retried.double.install([threadChange(3, { requestedMode: "open", title: "Renamed" })]);
+  await again;
+  expect(retried.session.state.get().facts?.mode).toBe("open");
+  expect<unknown>(retried.link.callsOf("thread.setMode").map((call) => call.baseVersion)).toEqual([
+    "1",
+    "2",
+  ]);
+  retried.session.close();
+
+  const raced = await current();
+  raced.link.reject("thread.setMode", conflict("2"));
+  const lost = raced.session.setMode("edits");
+  await tick();
+  await raced.double.install([threadChange(2, { requestedMode: "open" })]);
+  expect(await refusedKey(lost)).toBe("local.threads.conflict");
+  expect(raced.link.callsOf("thread.setMode")).toHaveLength(1);
+  raced.session.close();
+
+  const limited = await current();
+  limited.link.reject("thread.setMode", {
+    kind: "modeLimited",
+    threadId: branded,
+    requestedMode: "open",
+    allowedModes: ["ask", "edits"],
+    limitedBy: "grant",
+  });
+  expect(await refusedKey(limited.session.setMode("open"))).toBe("err.mode.grant");
+  limited.session.close();
+
+  const gone = opened({ connected: false });
+  expect(await refusedKey(gone.session.setMode("ask"))).toBe("local.client.offline");
+  gone.session.close();
+});
+
 test("retry resends a limited round's prompt and resends an uncertain delivery", async () => {
   const { link, double, session } = opened();
   await double.install([

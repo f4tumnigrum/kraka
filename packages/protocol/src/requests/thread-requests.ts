@@ -47,6 +47,7 @@ import {
   ThreadChangeSchema,
   ThreadSummarySchema,
 } from "../thread-list";
+import { ThreadModeRequestSchema, ThreadModeSetSchema } from "../thread-mode";
 import { ThreadPageRequestSchema, ThreadPageSchema } from "../thread-pages";
 import {
   SearchLocateRequestSchema,
@@ -263,6 +264,18 @@ export const threadMethods = {
     "thread",
     v.strictObject({ threadId: ThreadIdSchema, baseVersion: ObjectVersionSchema }),
   ),
+  setThreadMode: defineRequestMethod(
+    "thread.setMode",
+    "thread.send",
+    "thread",
+    v.pipe(
+      ThreadModeRequestSchema,
+      v.description(
+        "From protocol minor 20. Changes the permission mode the thread's rounds start in: the thread object's requestedMode, which every later round, every scheduled run of the thread and every device reading the thread sees. baseVersion is the thread object's version; a stale one is refused with threadVersionConflict. A mode above the lowest of the requester's grant ceiling, the bound executor instance's ceiling and the modes its session policy supports is refused with modeLimited; a lower mode than the current one is always accepted. A delegated child thread keeps the mode it was given. A running round whose executor can change permission during a run is asked to take the new mode as the executor declares and effectiveAt says when; otherwise, or while an approval of the round waits for an answer, the round keeps its mode and effectiveAt is nextTurn. Answers threadModeSet.",
+      ),
+    ),
+    ["thread.view"],
+  ),
   renameThread: defineRequestMethod(
     "thread.rename",
     "thread.send",
@@ -301,6 +314,7 @@ export const threadRequestResults = [
   UsageReadSchema,
   ...sessionResults,
   ContextOperationReceiptSchema,
+  ThreadModeSetSchema,
   v.strictObject({
     kind: v.literal("threadRenamed"),
     threadId: ThreadIdSchema,

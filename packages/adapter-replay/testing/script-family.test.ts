@@ -6,8 +6,10 @@ import {
   DeliveryIdSchema,
   ExecutorInstanceIdSchema,
   MessageIdSchema,
+  NativeRootTurnIdSchema,
   ObjectVersionSchema,
   PrincipalIdSchema,
+  RoundIdSchema,
   type AttemptId,
 } from "@kraka/protocol";
 import type { AdapterEventPayload, ExecutorSession } from "@kraka/environment";
@@ -101,6 +103,47 @@ test("every checked-in replay script parses and names its model and sources", ()
       expect(Bun.file(join(directory, "../..", source)).size).toBeGreaterThan(0);
   }
   expect(script("conversation").turns).toHaveLength(2);
+}, 5000);
+
+test("a round reports the mode its session was opened in", async () => {
+  const replay = createReplayScriptFamily([script("conversation")], { paceMs: 0 });
+  const probe = await replay.family.probe(registration, ".", {});
+  const root = v.parse(NativeRootTurnIdSchema, "root");
+  for (const selected of ["ask", "edits", "open"] as const) {
+    const opened = await probe.driver(0).open(null, id(AttemptIdSchema), {
+      workingDirectory: ".",
+      additionalDirectories: [],
+      environment: {},
+      model: { id: script("conversation").header.model.id, options: {} },
+      permission: { ceiling: "open", selected },
+    });
+    if (opened.kind !== "ok") throw Error(opened.reason);
+    const ids = { roundId: id(RoundIdSchema), attemptId: id(AttemptIdSchema) };
+    const started: AdapterEventPayload = {
+      kind: "roundStarted",
+      attemptId: ids.attemptId,
+      nativeRootTurnId: root,
+      at: 5,
+    };
+    expect<unknown>(opened.value.view.update?.(started, ids)).toEqual({
+      kind: "round.started",
+      ...ids,
+      nativeSessionId: opened.value.nativeSessionId,
+      nativeRootTurnId: root,
+      startedAt: 5,
+      selectedMode: selected,
+      effectiveMode: selected,
+      supportedModes: ["ask", "edits", "open"],
+      enforcement: "adapter",
+    });
+    expect(
+      opened.value.view.update?.(
+        { kind: "steerRead", attemptId: ids.attemptId, messageId: v.parse(MessageIdSchema, "m") },
+        ids,
+      ),
+    ).toBeNull();
+    await opened.value.close("finished");
+  }
 }, 5000);
 
 test("a script error names its physical line", () => {

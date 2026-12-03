@@ -364,6 +364,10 @@ export type MessageKey =
   | "err.git.upstreamUnavailable"
   | "err.handoff.preview_stale"
   | "err.log.intervened"
+  | "err.mode.delegation"
+  | "err.mode.executor"
+  | "err.mode.grant"
+  | "err.mode.session"
   | "err.pair.expired"
   | "err.project.not_active"
   | "err.project.round_running"
@@ -2022,6 +2026,11 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "err.git.upstreamUnavailable": "This branch has no upstream to pull from",
     "err.handoff.preview_stale": "The conversation changed after the preview. Preview again.",
     "err.log.intervened": "Things just changed. Check the current state and try again.",
+    "err.mode.delegation": "An agent's conversation keeps the mode it was given.",
+    "err.mode.executor":
+      "This executor allows no more than that. Raise its limit in Settings first.",
+    "err.mode.grant": "This device can't choose that mode.",
+    "err.mode.session": "This executor doesn't offer that mode.",
     "err.pair.expired": "This pairing expired. Start a new one.",
     "err.project.not_active": "This project does not exist or was removed.",
     "err.project.round_running": "A conversation in this project is still working. Stop it first.",
@@ -3577,6 +3586,10 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "err.git.upstreamUnavailable": "这个分支没有可拉取的上游",
     "err.handoff.preview_stale": "预览之后对话又有了变化，请重新预览。",
     "err.log.intervened": "情况刚刚变了，请看过现状再操作。",
+    "err.mode.delegation": "代理的对话保持交给它时的模式。",
+    "err.mode.executor": "这个执行器最多只允许到这里，请先在设置里提高它的上限。",
+    "err.mode.grant": "这台设备不能选择这个模式。",
+    "err.mode.session": "这个执行器不提供这个模式。",
     "err.pair.expired": "这次配对已过期，请重新发起。",
     "err.project.not_active": "这个项目不存在或已移除。",
     "err.project.round_running": "这个项目里还有对话在运行，请先停下。",

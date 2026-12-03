@@ -14,6 +14,7 @@ import type { WriterSetup } from "./writer-setup";
 import type { ExecutorInstances, ExecutorSelection } from "../executor/executor-instances";
 import { dispatchExecutor, reconcileExecutor, resumeBinding } from "../executor/durable-executor";
 import type { DispatchWriter, PreparedSession } from "../executor/executor-dispatch";
+import type { ActiveModes } from "../executor/mode-endpoints";
 import {
   acceptFirstInput,
   type OrdinaryStops,
@@ -210,6 +211,11 @@ export function threadWork<H extends object>(
       void closing.finally(() => executors.active.delete(closing)).catch(() => {});
     }
   }
+  const modes: ActiveModes = new Map();
+  function modeChanged(threadId: ThreadId) {
+    for (const roundId of [...prepared.keys()])
+      if (readRound(transaction.db, roundId)?.threadId === threadId) discardPrepared(roundId);
+  }
   transaction.onQueueChanged = (threadId) =>
     queueMicrotask(() => {
       queueChanged?.(threadId);
@@ -345,6 +351,7 @@ export function threadWork<H extends object>(
     usageCommitted: probe.usageCommitted,
     toolHost,
     liveContent,
+    modes,
   };
   function steerInput(actor: LocalActor, cmd: Extract<SignedRequest, { method: "input.steer" }>) {
     const prior = readReceipt(transaction.db, actor.id, cmd.commandId);
@@ -643,6 +650,7 @@ export function threadWork<H extends object>(
     accepting: setup?.options?.accepting ?? (() => true),
     probe,
     liveContent,
+    threadModes: { live: modes, changed: modeChanged },
   };
   const connectionTools = { toolHost, gitStatusCache };
   const openThread = (nonce: string, reportPermissions = false) =>

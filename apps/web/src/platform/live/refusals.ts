@@ -248,6 +248,8 @@ export function rejectionProblem(failure: Rejection): MessageKey {
       return "err.generic.final";
     case "executorRefused":
       return executorReasons[failure.reason];
+    case "modeLimited":
+      return `err.mode.${failure.limitedBy}`;
     default:
       return plainReasons[failure.kind] ?? "err.generic.final";
   }

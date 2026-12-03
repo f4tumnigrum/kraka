@@ -18,6 +18,7 @@ import {
   sendTraits,
 } from "./inputs";
 import { lifecycle, lifecycleTraits, rename, roundControl } from "./threads";
+import { threadMode, threadModeOffer, threadModeTraits } from "./thread-mode";
 import { threadSearch } from "./thread-search";
 import {
   git,
@@ -123,6 +124,7 @@ export const offers: readonly Offer[] = [
   executorEnableOffer,
   queueSendNowOffer,
   executorEditOffer,
+  threadModeOffer,
 ];
 
 export const advertisedMinor = Math.max(0, ...offers.map((offer) => offer.minor));
@@ -342,6 +344,7 @@ const routes = new Map<Request["method"], Route>([
   route("thread.readSessionTransition", session, plain),
   shared("thread.rename", rename, plain),
   route("thread.search", threadSearch, plain),
+  route("thread.setMode", threadMode, threadModeTraits),
   shared("thread.start", executor, startTraits),
   route("thread.stopChildren", stopChildren, plain),
   route("thread.stopWorkflow", stopWorkflow, plain),

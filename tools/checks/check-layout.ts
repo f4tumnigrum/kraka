@@ -405,6 +405,8 @@ export const packageLayouts: readonly PackageLayout[] = [
       "ssh-profiles.ts",
       "terminal.ts",
       "thread-list.ts",
+      "thread-mode.test.ts",
+      "thread-mode.ts",
       "thread-pages.ts",
       "thread-search.ts",
       "timeline.ts",

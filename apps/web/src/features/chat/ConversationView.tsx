@@ -1,7 +1,8 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
   type AgentPick,
   type ListChange,
+  type PermissionMode,
   type ThreadFacts,
   agentAsk,
   agentsOf,
@@ -116,6 +117,35 @@ export function ConversationView({
   const [seed, setSeed] = useState<{ readonly id: number; readonly text: string } | null>(null);
   const { facts } = snapshot;
   const executor = catalog.executors.find((known) => known.id === facts?.executor?.instanceId);
+  const ceiling = executor?.ceiling ?? "ask";
+  const [wanted, setWanted] = useState<PermissionMode | null>(null);
+  const [modeFailure, setModeFailure] = useState<{ readonly error: unknown } | null>(null);
+  const modeTurn = useRef(0);
+  const modeChange = facts?.modeChange === true;
+  const shownMode = wanted ?? facts?.mode ?? (modeChange ? (executor?.mode ?? null) : null);
+  const session = held.session;
+  const changeMode = useCallback(
+    (mode: PermissionMode): void => {
+      modeTurn.current += 1;
+      const turn = modeTurn.current;
+      setWanted(mode);
+      setModeFailure(null);
+      session.setMode(mode).then(
+        () => {
+          if (turn === modeTurn.current) {
+            setWanted(null);
+          }
+        },
+        (error: unknown) => {
+          if (turn === modeTurn.current) {
+            setWanted(null);
+            setModeFailure({ error });
+          }
+        },
+      );
+    },
+    [session],
+  );
   const redraft = useCallback((draft: string): void => {
     setSeed((current) => ({ id: (current?.id ?? 0) + 1, text: draft }));
   }, []);
@@ -372,7 +402,9 @@ export function ConversationView({
           },
         })}
         files={files}
+        failure={modeFailure}
         onSend={async (input) => {
+          setModeFailure(null);
           const idle = timeline.live === null;
           const after = timeline.blocks.at(-1)?.key ?? null;
           await held.session.send(input);
@@ -383,8 +415,13 @@ export function ConversationView({
         }}
         onStop={() => held.session.stop()}
         tools={
-          facts === null || facts.mode === null ? undefined : (
-            <ModeControl mode={facts.mode} ceiling={facts.mode} language={language} />
+          facts === null || shownMode === null ? undefined : (
+            <ModeControl
+              mode={shownMode}
+              ceiling={ceiling}
+              language={language}
+              onMode={modeChange ? changeMode : undefined}
+            />
           )
         }
         controls={

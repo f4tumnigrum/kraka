@@ -294,8 +294,20 @@ function scriptForge(link: LinkDouble, held: readonly unknown[] = []): Forge {
   return forge;
 }
 
-const treeFacts: ThreadFacts = { projectId, worktreeId: tree, mode: null, executor: null };
-const rootFacts: ThreadFacts = { projectId, worktreeId: null, mode: null, executor: null };
+const treeFacts: ThreadFacts = {
+  projectId,
+  worktreeId: tree,
+  mode: null,
+  modeChange: false,
+  executor: null,
+};
+const rootFacts: ThreadFacts = {
+  projectId,
+  worktreeId: null,
+  mode: null,
+  modeChange: false,
+  executor: null,
+};
 
 async function opened(
   options: {

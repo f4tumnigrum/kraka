@@ -38,6 +38,7 @@ const extras: ObjectExtras = {
   replies: new Map(),
   attachments: new Map(),
   window: () => null,
+  modeChange: false,
 };
 
 function project(link: LinkDouble, patch: Partial<ObjectExtras> = {}) {
@@ -139,6 +140,7 @@ test("a full round installed from real changes projects into the timeline", asyn
     projectId: "project",
     worktreeId: null,
     mode: "open",
+    modeChange: false,
     executor: { instanceId: "codex", model: { id: "gpt-5", options: {} } },
   });
   expect(snapshot.messages.map((message) => [message.author, message.text])).toEqual([
@@ -175,6 +177,39 @@ test("a full round installed from real changes projects into the timeline", asyn
     autoCompactAt: 180_000,
   });
   expect(snapshot.marks.map((mark) => mark.kind)).toEqual(["compacted"]);
+});
+
+test("from minor 20 a root thread shows its requested mode and may change it, and a child keeps the mode its round runs in", async () => {
+  const link = new LinkDouble();
+  const ran = {
+    executor: {
+      nativeSessionId: "native-session",
+      selectedMode: "ask",
+      supportedModes: ["ask", "edits", "open"],
+      enforcement: "adapter",
+    },
+  };
+  await link
+    .thread(branded)
+    .install([
+      threadChange(2, { requestedMode: "edits" }),
+      roundChange("r1", 1, phases.finished(1_000, 9_000), 1, ran),
+    ]);
+  expect(project(link, { modeChange: true }).snapshot.facts).toMatchObject({
+    mode: "edits",
+    modeChange: true,
+  });
+  expect(project(link).snapshot.facts).toMatchObject({ mode: "ask", modeChange: false });
+  await link.thread(branded).install([
+    threadChange(3, {
+      requestedMode: "edits",
+      lineage: { kind: "child", parentThreadId: "cnv_parent" },
+    }),
+  ]);
+  expect(project(link, { modeChange: true }).snapshot.facts).toMatchObject({
+    mode: "ask",
+    modeChange: false,
+  });
 });
 
 test("step-only usage still shows a round total when the rollup is missing", async () => {

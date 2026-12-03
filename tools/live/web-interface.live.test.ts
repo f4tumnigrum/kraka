@@ -1,4 +1,4 @@
-// Live cases 43; required groups ["1.", "2.", "3.", "4.", "5.", "6.", "7.", "8.", "9.", "10.", "11.", "12.", "13.", "14.", "15.", "16.", "17.", "18.", "19.", "20.", "21.", "22.", "23.", "24.", "25.", "26.", "27.", "28.", "29.", "30.", "31.", "32.", "33.", "34.", "35.", "36.", "37.", "38.", "39.", "40.", "41.", "42.", "43."]
+// Live cases 44; required groups ["1.", "2.", "3.", "4.", "5.", "6.", "7.", "8.", "9.", "10.", "11.", "12.", "13.", "14.", "15.", "16.", "17.", "18.", "19.", "20.", "21.", "22.", "23.", "24.", "25.", "26.", "27.", "28.", "29.", "30.", "31.", "32.", "33.", "34.", "35.", "36.", "37.", "38.", "39.", "40.", "41.", "42.", "43.", "44."]
 import { afterAll, afterEach, beforeAll, describe, expect } from "bun:test";
 import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -284,6 +284,22 @@ async function openThread(page: Page, id: string) {
   if (await row.isVisible()) await row.dispatchEvent("click");
   else await page.goto(new URL(`/c/${id}`, served().origin).href, { waitUntil: "load" });
   await page.waitForURL(`**/c/${id}`);
+}
+
+async function roundModes(threadId: string) {
+  const rounds: unknown = await served().request("rounds", { threadId });
+  const listed: readonly unknown[] = Array.isArray(rounds) ? rounds : [];
+  return listed
+    .map((round) => {
+      const policy = ["phase", "root", "toolPolicy"].reduce<unknown>(
+        (at, key) => (typeof at === "object" && at !== null ? Reflect.get(at, key) : undefined),
+        round,
+      );
+      return typeof policy === "object" && policy !== null
+        ? `${String(Reflect.get(policy, "selectedMode"))}/${String(Reflect.get(policy, "effectiveMode"))}`
+        : "none";
+    })
+    .sort();
 }
 
 function composer({ page, say }: Pick<Paired, "page" | "say">) {
@@ -1462,6 +1478,49 @@ describe("the web interface served by the daemon", () => {
         await again.click();
         await page.getByText("Noted the color slate.").waitFor({ timeout: 20_000 });
         await again.waitFor({ state: "detached", timeout: 20_000 });
+      }
+    },
+    120_000,
+  );
+
+  caseOf(
+    "44. the composer changes a thread's mode, the next round runs in it and the change survives a reload",
+    async () => {
+      for (const language of languages) {
+        const paired_ = await paired(language);
+        const { page, say } = paired_;
+        const threadId = threadOf("mode", language);
+        await openThread(page, threadId);
+        await page.getByText("Saved the flag color cobalt.").waitFor({ timeout: 20_000 });
+        expect(await roundModes(threadId)).toEqual(["ask/ask"]);
+        const control = page.locator('[data-slot="composer"] [data-slot="mode"]');
+        const trigger = control.locator("button[aria-expanded]");
+        const named = (mode: string) => async () =>
+          ((await trigger.getAttribute("aria-label")) ?? "").includes(
+            say(`enum.PermissionMode.${mode}`),
+          );
+        await until(named("ask"), Boolean);
+        await trigger.click();
+        await control
+          .getByRole("button", { name: say("enum.PermissionMode.edits"), exact: true })
+          .click();
+        await trigger.getByText(say("say.composer.mode.edits"), { exact: true }).waitFor();
+        await send(paired_, "Which flag color did we save?");
+        await page.getByText("Which flag color did we save?").waitFor({ timeout: 20_000 });
+        expect(await page.getByText(before(say, "say.list.failed", { reason: "" })).count()).toBe(
+          0,
+        );
+        expect(
+          await until(
+            () => roundModes(threadId),
+            (seen) => seen.join() === "ask/ask,edits/edits",
+          ),
+        ).toEqual(["ask/ask", "edits/edits"]);
+        await page.reload({ waitUntil: "load" });
+        await trigger
+          .getByText(say("say.composer.mode.edits"), { exact: true })
+          .waitFor({ timeout: 30_000 });
+        expect(await named("edits")()).toBe(true);
       }
     },
     120_000,

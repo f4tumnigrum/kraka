@@ -88,6 +88,15 @@ async function refusal(promise: Promise<unknown>): Promise<string> {
   throw new Error("expected a refusal");
 }
 
+test("a delegated child keeps the mode it was given", async () => {
+  const sample = world();
+  const child = sample.work.openThread(childOf(sample.open(release), bump).threadId);
+  const before = child.state.get().facts;
+  expect(before?.modeChange).toBe(false);
+  expect(await refusal(child.setMode("ask"))).toBe("err.mode.delegation");
+  expect(child.state.get().facts?.mode).toBe(before?.mode ?? null);
+});
+
 test("delegated children are threads of their own, listed under their parent", () => {
   const sample = world();
   const parent = sample.titled(release);

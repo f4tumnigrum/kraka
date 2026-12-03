@@ -49,6 +49,7 @@ export interface ComposerInput {
   readonly seed: ComposerSeed | null;
   readonly onSend: (input: InputDraft, text: string) => Promise<void>;
   readonly onStop: (() => Promise<void>) | undefined;
+  readonly reported: { readonly error: unknown } | null;
 }
 
 export interface ComposerModel {
@@ -90,6 +91,7 @@ export function useComposer({
   seed,
   onSend,
   onStop,
+  reported,
 }: ComposerInput): ComposerModel {
   const [draft, setDraft] = useState(() => readDraft(draftKey));
   const [busy, setBusy] = useState(false);
@@ -301,9 +303,10 @@ export function useComposer({
     (stopping
       ? onStop === undefined
       : command === undefined && (busy || reason !== null || !canSend));
+  const shownFailure = failure ?? reported;
   const note =
-    failure !== null
-      ? text.list.failed(explain(text, language, failure.error))
+    shownFailure !== null
+      ? text.list.failed(explain(text, language, shownFailure.error))
       : long
         ? text.composer.tooLong
         : refused

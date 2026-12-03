@@ -44,6 +44,7 @@ import { sshProfileSchemas } from "./ssh-profiles";
 import { terminalSchemas } from "./terminal";
 import { threadListSchemas } from "./thread-list";
 import { threadPageSchemas } from "./thread-pages";
+import { threadModeSchemas } from "./thread-mode";
 import { threadSearchSchemas } from "./thread-search";
 import { timelineSchemas } from "./timeline";
 import { toolActivitySchemas } from "./tool-activity";
@@ -118,6 +119,7 @@ export const protocolSchemas: SchemaTable = {
     sshProfileSchemas,
     terminalSchemas,
     threadListSchemas,
+    threadModeSchemas,
     threadPageSchemas,
     threadSearchSchemas,
     timelineSchemas,

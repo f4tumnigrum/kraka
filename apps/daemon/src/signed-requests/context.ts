@@ -94,6 +94,7 @@ export interface WriterServices {
   accepting(): boolean;
   probe: WriterProbe;
   liveContent?: import("../connection/live-content").LiveContent;
+  threadModes?: import("../executor/mode-endpoints").ThreadModes;
 }
 export interface SourceContext extends WriterServices {
   principal: LocalActor;

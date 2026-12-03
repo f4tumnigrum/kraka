@@ -164,6 +164,50 @@ const workflowStop: LiveEndpoint = {
   },
 };
 
+const permission: LiveEndpoint = {
+  rootStarted(live) {
+    const { modes, session, selection, threadId, roundId, attemptId } = live;
+    const { snapshot } = selection;
+    const support = snapshot.matrix.changePermissionDuringRun;
+    const effectiveAt = selection.probe.declaration.permission.changeEffective;
+    if (!modes || support.kind === "unsupported") return;
+    if (effectiveAt !== "now" && effectiveAt !== "nextTool") return;
+    let applied = Promise.resolve();
+    modes.set(threadId, {
+      roundId,
+      attemptId,
+      effectiveAt,
+      change(mode) {
+        applied = applied
+          .then(async () => {
+            if (
+              !live.isCurrent() ||
+              live.signal.aborted ||
+              modes.get(threadId)?.attemptId !== attemptId
+            )
+              return;
+            live.requested = mode;
+            await session.invoke(
+              { capabilityVersion: snapshot.version, support },
+              {
+                kind: "setPermission",
+                capability: "changePermissionDuringRun",
+                deliveryId: v.parse(DeliveryIdSchema, crypto.randomUUID()),
+                selected: mode,
+              },
+            );
+          })
+          .catch(() => {});
+        return applied;
+      },
+    });
+  },
+  close(live) {
+    if (live.modes?.get(live.threadId)?.attemptId === live.attemptId)
+      live.modes.delete(live.threadId);
+  },
+};
+
 const tools: LiveEndpoint = {
   close(live) {
     live.revokeTools?.();
@@ -218,6 +262,7 @@ const endpoints: readonly LiveEndpoint[] = [
   forceStop,
   steer,
   workflowStop,
+  permission,
   tools,
   context,
 ];

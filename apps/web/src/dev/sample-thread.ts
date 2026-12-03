@@ -22,6 +22,7 @@ import {
   samePick,
   sayIn,
   usableExecutor,
+  withinCeiling,
 } from "@kraka/interface-core";
 import {
   CheckpointCaptureSchema,
@@ -671,6 +672,7 @@ class Book {
       projectId: seed.projectId,
       worktreeId: null,
       mode: seed.mode,
+      modeChange: true,
       executor: seed.executor,
     };
     this.lastActivityAt = seed.lastActivityAt;
@@ -1556,6 +1558,7 @@ export function sampleThreads(options: ThreadSampleOptions): SampleThreads {
     const book = bind(new Book(seed, at, model?.id ?? "sample-model", now));
     book.step = 900;
     book.lineage = v.parse(ThreadLineageSchema, { kind: "child", parentThreadId: base.id });
+    book.facts = { ...book.facts, modeChange: false };
     book.origin = { taskId, roundId: run.roundId, mode: kin.mode };
     book.parked = kin.outcome === "queued";
     const first = admit(book, text(kin.instruction), false, parent.instance);
@@ -2305,6 +2308,7 @@ export function sampleThreads(options: ThreadSampleOptions): SampleThreads {
       clear: missing,
       markReviewed: missing,
       takeReturned: missing,
+      setMode: missing,
     };
   };
 
@@ -2603,6 +2607,23 @@ export function sampleThreads(options: ThreadSampleOptions): SampleThreads {
       },
       takeReturned: () => refuse("err.conv.not_found"),
       readReply: () => Promise.resolve(),
+      setMode: (mode) => {
+        if (book.lineage?.kind === "child") {
+          return refuse("err.mode.delegation");
+        }
+        const ceiling = instanceOf(book.facts.executor)?.ceiling ?? "ask";
+        if (!withinCeiling(mode, ceiling) && !withinCeiling(mode, book.facts.mode ?? "ask")) {
+          return refuse("err.mode.executor");
+        }
+        book.facts = { ...book.facts, mode };
+        const seed = seeds.get(threadId);
+        if (seed !== undefined) {
+          seeds.set(threadId, { ...seed, mode });
+          options.changed(threadId);
+        }
+        publish(book);
+        return Promise.resolve();
+      },
     };
   };
 

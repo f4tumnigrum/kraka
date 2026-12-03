@@ -357,6 +357,7 @@ test("a started thread appears in the list and plays its first round", async () 
     projectId: start.projectId,
     worktreeId: null,
     mode: "edits",
+    modeChange: true,
     executor: start.executor,
   });
   expect(session.state.get().rounds.map((round) => round.state)).toEqual(["working"]);
@@ -374,6 +375,28 @@ test("a started thread appears in the list and plays its first round", async () 
   const forked = await session.fork(session.state.get().rounds[0]?.id ?? "");
   expect(sample.row(forked).summary.title).toBe(row.summary.title);
   expect(sample.work.openThread(forked).state.get().facts?.executor).toEqual(start.executor);
+});
+
+test("a thread's mode changes within its executor's ceiling and lowering is always allowed", async () => {
+  const sample = world();
+  const [project] = sample.work.catalog.get().projects;
+  const opencode = sample.executor("opencode");
+  const id = await sample.work.startThread({
+    projectId: project?.id ?? "",
+    checkout: "current",
+    base: null,
+    executor: { instanceId: opencode.id, model: null },
+    mode: "ask",
+    input: inputOf("Tidy the readme"),
+  });
+  const session = sample.work.openThread(id);
+  expect(session.state.get().facts).toMatchObject({ mode: "ask", modeChange: true });
+  await session.setMode("edits");
+  expect(session.state.get().facts?.mode).toBe("edits");
+  expect(await refusal(session.setMode("open"))).toBe("err.mode.executor");
+  expect(session.state.get().facts?.mode).toBe("edits");
+  await session.setMode("ask");
+  expect(session.state.get().facts?.mode).toBe("ask");
 });
 
 test("switch previews tell a model change from a handoff and a refusal", async () => {

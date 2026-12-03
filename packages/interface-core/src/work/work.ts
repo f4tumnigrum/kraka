@@ -315,6 +315,7 @@ export interface ThreadFacts {
   readonly projectId: string;
   readonly worktreeId: string | null;
   readonly mode: PermissionMode | null;
+  readonly modeChange: boolean;
   readonly executor: ExecutorPick | null;
 }
 

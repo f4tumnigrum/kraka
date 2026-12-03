@@ -520,7 +520,22 @@ export function createReplayScriptFamily(
               return { kind: "ok", value: undefined };
             },
           };
-          return bindExecutorAdapter(instance, adapter);
+          return bindExecutorAdapter(instance, adapter, (handle, setup) => ({
+            update(p, ids) {
+              if (p.kind !== "roundStarted") return null;
+              return {
+                kind: "round.started",
+                ...ids,
+                nativeSessionId: handle.session,
+                nativeRootTurnId: p.nativeRootTurnId,
+                startedAt: p.at,
+                selectedMode: setup.permission.selected,
+                effectiveMode: setup.permission.selected,
+                supportedModes: ["ask", "edits", "open"],
+                enforcement: "adapter",
+              };
+            },
+          }));
         },
       };
       return probe;

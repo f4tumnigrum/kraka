@@ -273,6 +273,7 @@ test("thread facts pass through and keep their identity while they are equal", (
     projectId: "p1",
     worktreeId: null,
     mode: "edits",
+    modeChange: true,
     executor: { instanceId: "codex", model: { id: "gpt", options: { effort: "high" } } },
   } as const;
   expect(projectThread(objects({}), emptyThread).facts).toBeNull();

@@ -4,6 +4,7 @@ import {
   type ExecutorPick,
   type InputDraft,
   type MessageKey,
+  type PermissionMode,
   Refusal,
   type SwitchPreview,
   type ThreadSnapshot,
@@ -29,6 +30,7 @@ import {
   type SessionTransitionPreview,
   SessionPreviewIdSchema,
   type StopResult,
+  type Thread,
   type ThreadId,
   ThreadIdSchema,
   type TodoReplyContent,
@@ -36,6 +38,7 @@ import {
   comparePositions,
   isTerminalRoundPhase,
   QUEUE_SEND_NOW_MINOR,
+  THREAD_MODE_MINOR,
 } from "@kraka/protocol";
 import * as v from "valibot";
 import { Store } from "../../lib/store";
@@ -92,6 +95,7 @@ function offline(key: MessageKey): ThreadPart {
     stopChildren: refused,
     retry: refused,
     compact: refused,
+    setMode: refused,
     previewSwitch: refused,
     switchSession: refused,
     clear: refused,
@@ -274,6 +278,11 @@ export function openThread(
 
   const sendable = (): boolean => link.state.get().session.phase === "sendable";
 
+  const modesServed = (): boolean => {
+    const session = sendableOf(link);
+    return session !== null && minorOf(session) >= THREAD_MODE_MINOR;
+  };
+
   const deferred = new Set<() => void>();
   const single = (task: () => Promise<void>): (() => void) => {
     let busy = false;
@@ -354,6 +363,7 @@ export function openThread(
       replies,
       attachments,
       window: (instanceId, model) => windowOf(catalog.get(), instanceId, model),
+      modeChange: modesServed(),
     });
     live.name(reading.aliases);
     state.set(projectThread(reading.objects, state.get()));
@@ -440,6 +450,7 @@ export function openThread(
     catalog.subscribe(schedule),
     link.notices(heard),
     link.state.subscribe(linkChanged),
+    link.state.subscribe(schedule),
   ];
 
   try {
@@ -479,6 +490,86 @@ export function openThread(
       });
       waits.add(stop);
     });
+
+  const cachedThread = (): Thread | null => {
+    for (const saved of Object.values(feed.cache.get().rows)) {
+      const row = saved.row;
+      if (row !== null && row.objectType === "thread" && row.value.id === threadId) {
+        return row.value;
+      }
+    }
+    return null;
+  };
+
+  const caughtUp = (version: ObjectVersion): Promise<void> =>
+    new Promise<void>((resolve) => {
+      const reached = (): boolean => {
+        const held = cachedThread();
+        return held !== null && BigInt(held.version) >= BigInt(version);
+      };
+      if (closed || reached()) {
+        resolve();
+        return;
+      }
+      let stop = (): void => undefined;
+      const done = (): void => {
+        clearTimeout(timer);
+        stop();
+        waits.delete(done);
+        resolve();
+      };
+      const timer = setTimeout(done, 5_000);
+      stop = feed.cache.subscribe(() => {
+        if (reached()) {
+          done();
+        }
+      });
+      waits.add(done);
+    });
+
+  const setMode = async (mode: PermissionMode): Promise<void> => {
+    if (sendableOf(link) === null) {
+      throw refuse("local.client.offline");
+    }
+    if (!modesServed()) {
+      throw refuse("err.proto.version_unsupported");
+    }
+    let thread = cachedThread();
+    if (thread === null) {
+      throw refuse("err.conv.not_found");
+    }
+    let answer = await receipt(() =>
+      link.rpc("thread.setMode", {
+        threadId: id,
+        mode,
+        baseVersion: thread?.version ?? firstVersion,
+      }),
+    );
+    if (answer.kind === "rejected" && answer.failure.kind === "threadVersionConflict") {
+      const based = thread.requestedMode;
+      const current = answer.failure.currentVersion;
+      await caughtUp(current);
+      thread = cachedThread();
+      if (
+        thread !== null &&
+        BigInt(thread.version) >= BigInt(current) &&
+        thread.requestedMode === based
+      ) {
+        const baseVersion = thread.version;
+        answer = await receipt(() =>
+          link.rpc("thread.setMode", { threadId: id, mode, baseVersion }),
+        );
+      }
+    }
+    const refused = refusalOf(answer);
+    if (refused !== null) {
+      throw refused;
+    }
+    if (answer.kind !== "accepted") {
+      throw refuse("err.generic.final");
+    }
+    await caughtUp(resultOf(answer.result, "threadModeSet").version);
+  };
 
   const roundOf = (roundId: string): Round => {
     const round = parts.rounds.find((held) => held.id === roundId);
@@ -1019,6 +1110,7 @@ export function openThread(
     compact: async (instructions) => {
       await request("thread.compact", { threadId: id, instructions });
     },
+    setMode,
     previewSwitch,
     switchSession: async (previewId) => {
       const preview = v.safeParse(SessionPreviewIdSchema, previewId);

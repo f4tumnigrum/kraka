@@ -17,6 +17,7 @@ import {
   DEVICE_FORGET_MINOR,
   QUEUE_SEND_NOW_MINOR,
   EXECUTOR_EDIT_MINOR,
+  THREAD_MODE_MINOR,
   EXECUTOR_ENABLE_MINOR,
   DeviceLabelSchema,
   LifecycleSettingsSchema,
@@ -548,12 +549,13 @@ const failure = (receipt: ControlMessage | null) =>
   receipt?.kind === "rejected" ? receipt.failure.kind : receipt?.kind;
 
 test(
-  "the hello lists fourteen features in a fixed order at minor 19",
+  "the hello lists fourteen features in a fixed order at minor 20",
   () =>
     withFixture(async (f) => {
       const phone = await f.connect("device", 3, every);
       expect(phone.hello.features).toEqual([...every]);
-      expect(phone.hello.protocolVersion).toEqual({ major: 1, minor: EXECUTOR_EDIT_MINOR });
+      expect(phone.hello.protocolVersion).toEqual({ major: 1, minor: THREAD_MODE_MINOR });
+      expect(EXECUTOR_EDIT_MINOR).toBe(THREAD_MODE_MINOR - 1);
       expect(QUEUE_SEND_NOW_MINOR).toBe(EXECUTOR_EDIT_MINOR - 1);
       expect(EXECUTOR_ENABLE_MINOR).toBe(DEVICE_FORGET_MINOR);
     }),
@@ -3496,6 +3498,78 @@ test(
       await expect(f.connect("device", DEVICE_ADMIN_MINOR, every, {}, browser)).rejects.toThrow(
         "Session was not configured",
       );
+    }),
+  limit,
+);
+
+test(
+  "from minor 20 thread.setMode changes the thread's mode within the executor's and the device's ceilings, and older sessions are refused",
+  () =>
+    withFixture(async (f) => {
+      const set = (client: Phone, mode: string, baseVersion: string) =>
+        client.ask("thread.setMode", { threadId: f.threadId, mode, baseVersion });
+      const older = await f.connect("device", THREAD_MODE_MINOR - 1, every);
+      expect(failure(await set(older, "ask", "1"))).toBe("unsupported");
+      const owner = await f.connect("device", THREAD_MODE_MINOR, every);
+      expect(await set(owner, "edits", "1")).toMatchObject({
+        kind: "rejected",
+        failure: { kind: "modeLimited", limitedBy: "session", allowedModes: ["ask"] },
+      });
+      expect(await owner.ask("executor.configure", codexRegistration(true))).toMatchObject({
+        kind: "accepted",
+      });
+      const round = f.store.db
+        .query<{ id: string }, [string]>(
+          "SELECT id FROM rounds WHERE json_extract(data,'$.threadId')=? LIMIT 1",
+        )
+        .get(f.threadId);
+      if (!round) throw Error("Missing round");
+      f.store.db.run("INSERT INTO round_executors VALUES(?,?,?,?)", [
+        round.id,
+        "codex-main",
+        "1",
+        JSON.stringify({ id: "model", options: {} }),
+      ]);
+      expect(await set(owner, "open", "1")).toMatchObject({
+        kind: "rejected",
+        failure: {
+          kind: "modeLimited",
+          threadId: f.threadId,
+          requestedMode: "open",
+          limitedBy: "executor",
+          allowedModes: ["ask", "edits"],
+        },
+      });
+      expect(await set(owner, "edits", "7")).toMatchObject({
+        kind: "rejected",
+        failure: { kind: "threadVersionConflict", threadId: f.threadId, currentVersion: "1" },
+      });
+      expect(await set(owner, "edits", "1")).toMatchObject({
+        kind: "accepted",
+        result: {
+          kind: "threadModeSet",
+          threadId: f.threadId,
+          mode: "edits",
+          version: "2",
+          effectiveAt: "nextTurn",
+        },
+      });
+      expect(readThread(f.store.db, f.threadId)?.requestedMode).toBe("edits");
+      const browser = f.pair("browser");
+      f.host.store.db.run(
+        "UPDATE grants SET body=json_set(body,'$.modeCeiling','ask') WHERE principal=?",
+        [browser.principalId],
+      );
+      const paired = await f.connect("device", THREAD_MODE_MINOR, every, {}, browser);
+      expect(await set(paired, "open", "2")).toMatchObject({
+        kind: "rejected",
+        failure: { kind: "modeLimited", limitedBy: "grant", allowedModes: ["ask"] },
+      });
+      expect(await set(paired, "ask", "2")).toMatchObject({
+        kind: "accepted",
+        result: { kind: "threadModeSet", mode: "ask", version: "3" },
+      });
+      expect(readThread(f.store.db, f.threadId)?.requestedMode).toBe("ask");
     }),
   limit,
 );

@@ -194,6 +194,7 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 | `thread.readUsage` | `thread.view` | thread |
 | `writing.generate` | `thread.send` | project |
 | `thread.delete` | `thread.send` | thread |
+| `thread.setMode` | `thread.send and thread.view` | thread |
 | `thread.rename` | `thread.send` | thread |
 | `thread.start` | `thread.send` | project |
 | `thread.markRead` | `thread.view` | thread |
@@ -9964,6 +9965,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "$ref": "#/$defs/ContextOperationReceipt"
             },
             {
+              "$ref": "#/$defs/ThreadModeSet"
+            },
+            {
               "type": "object",
               "properties": {
                 "kind": {
@@ -11243,6 +11247,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               ],
               "additionalProperties": false,
               "description": "From protocol minor 19. executor.change or executor.register was refused: reservedVariable names a variable the environment sets itself, duplicateVariable a name given twice, missingSecret a new secret without a value, unknownModel a model the catalogue does not list, noEndpoint a server address for a family that takes none, programNotFound a program that does not resolve, unknownAgent an ACP profile that does not exist, roundRunning a change to the running process while a round runs. name is the variable, model or agent concerned."
+            },
+            {
+              "$ref": "#/$defs/ModeLimited"
             }
           ]
         }
@@ -13735,6 +13742,7 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
             "thread.readUsage",
             "writing.generate",
             "thread.delete",
+            "thread.setMode",
             "thread.rename",
             "thread.start",
             "thread.readHistory",
@@ -25748,6 +25756,49 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "additionalProperties": false
     }
   ]
+}
+```
+
+## ModeLimited
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "modeLimited"
+    },
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "requestedMode": {
+      "$ref": "#/$defs/PermissionMode"
+    },
+    "allowedModes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PermissionMode"
+      }
+    },
+    "limitedBy": {
+      "enum": [
+        "grant",
+        "executor",
+        "session",
+        "delegation"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "kind",
+    "threadId",
+    "requestedMode",
+    "allowedModes",
+    "limitedBy"
+  ],
+  "additionalProperties": false,
+  "description": "From protocol minor 20. The mode is above what the thread may run in: the requester's grant ceiling, the executor instance's ceiling, the modes its session policy supports, or the rules a delegated child thread was given, which no request changes."
 }
 ```
 
@@ -47444,6 +47495,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "$ref": "#/$defs/thread.delete"
     },
     {
+      "$ref": "#/$defs/thread.setMode"
+    },
+    {
       "$ref": "#/$defs/thread.rename"
     },
     {
@@ -52549,6 +52603,72 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "additionalProperties": false
     }
   ]
+}
+```
+
+## ThreadModeRequest
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "mode": {
+      "$ref": "#/$defs/PermissionMode"
+    },
+    "baseVersion": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)$",
+      "description": "The thread object's version the change is based on."
+    }
+  },
+  "required": [
+    "threadId",
+    "mode",
+    "baseVersion"
+  ],
+  "additionalProperties": false
+}
+```
+
+## ThreadModeSet
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "threadModeSet"
+    },
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "mode": {
+      "$ref": "#/$defs/PermissionMode"
+    },
+    "version": {
+      "$ref": "#/$defs/ObjectVersion"
+    },
+    "effectiveAt": {
+      "enum": [
+        "now",
+        "nextTool",
+        "nextTurn"
+      ],
+      "type": "string",
+      "description": "When the running round takes the new mode: now, at its next tool call, or not at all, the next round starting in it."
+    }
+  },
+  "required": [
+    "kind",
+    "threadId",
+    "mode",
+    "version",
+    "effectiveAt"
+  ],
+  "additionalProperties": false
 }
 ```
 
@@ -80651,6 +80771,131 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
   ],
   "additionalProperties": false,
   "description": "Requires thread.view on authorizationTarget. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## thread.setMode
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "thread.setMode"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "mode": {
+          "$ref": "#/$defs/PermissionMode"
+        },
+        "baseVersion": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "description": "The thread object's version the change is based on."
+        }
+      },
+      "required": [
+        "threadId",
+        "mode",
+        "baseVersion"
+      ],
+      "additionalProperties": false,
+      "description": "From protocol minor 20. Changes the permission mode the thread's rounds start in: the thread object's requestedMode, which every later round, every scheduled run of the thread and every device reading the thread sees. baseVersion is the thread object's version; a stale one is refused with threadVersionConflict. A mode above the lowest of the requester's grant ceiling, the bound executor instance's ceiling and the modes its session policy supports is refused with modeLimited; a lower mode than the current one is always accepted. A delegated child thread keeps the mode it was given. A running round whose executor can change permission during a run is asked to take the new mode as the executor declares and effectiveAt says when; otherwise, or while an approval of the round waits for an answer, the round keeps its mode and effectiveAt is nextTurn. Answers threadModeSet."
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.send and thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
 }
 ```
 

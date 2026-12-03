@@ -109,6 +109,8 @@ const scenarios = [
   { name: "compact", script: "conversation", text: "Note the color plum.", settle: true },
   { name: "clear", script: "conversation", text: "Note the color sand.", settle: true },
   { name: "returned", script: "conversation", text: "Note the color mint.", settle: true },
+  { name: "mode", script: "conversation", text: "Save the flag color cobalt.", settle: true },
+  { name: "mode@zh", script: "conversation", text: "保存旗帜颜色 cobalt。", settle: true },
 ] as const;
 
 if (process.argv[2] === worktreeWorkerCommand) {

@@ -65,6 +65,7 @@ export interface ObjectExtras {
   readonly replies: ReadonlyMap<string, TodoReplyContent>;
   readonly attachments: ReadonlyMap<string, AttachmentFacts>;
   readonly window: (instanceId: string, model: string) => number | null;
+  readonly modeChange: boolean;
 }
 
 export interface ThreadReading {
@@ -233,7 +234,7 @@ export function executorOf(parts: CacheParts, attemptId: string | null): string 
   return last?.author.id ?? null;
 }
 
-function factsOf(parts: CacheParts): ThreadFacts | null {
+function factsOf(parts: CacheParts, modeChange: boolean): ThreadFacts | null {
   const thread = parts.thread;
   if (thread === null) {
     return null;
@@ -258,10 +259,15 @@ function factsOf(parts: CacheParts): ThreadFacts | null {
       : known === null
         ? null
         : { id: known.id, options: known.options };
+  const changeable = modeChange && thread.lineage.kind !== "child";
   return {
     projectId: thread.projectId,
     worktreeId: thread.worktreeId,
-    mode: chosen?.selectedMode ?? thread.requestedMode ?? null,
+    mode:
+      (changeable
+        ? (thread.requestedMode ?? chosen?.selectedMode)
+        : (chosen?.selectedMode ?? thread.requestedMode)) ?? null,
+    modeChange: changeable,
     executor: instanceId === null ? null : { instanceId, model },
   };
 }
@@ -330,7 +336,7 @@ export function readThread(parts: CacheParts, extras: ObjectExtras): ThreadReadi
   const objects: ThreadObjects = {
     ready: parts.environmentId !== null || extras.scope.phase === "current",
     older: extras.more,
-    facts: factsOf(parts),
+    facts: factsOf(parts, extras.modeChange),
     lineage: parts.thread?.lineage ?? null,
     origin:
       parts.thread?.lineage.kind === "child"

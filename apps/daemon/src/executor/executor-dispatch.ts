@@ -4,6 +4,7 @@ import type {
   ExecutorTurnUpdate,
   NativeRootTurnId,
   NativeSessionId,
+  PermissionMode,
   Round,
   RoundId,
   ThreadId,
@@ -27,6 +28,7 @@ import type { AccountQuota } from "./account-quota";
 import type { ActiveSteers } from "./durable-replay";
 import type { ExecutorSelection } from "./executor-instances";
 import type { ExecutorToolHost } from "./executor-tool-host";
+import type { ActiveModes } from "./mode-endpoints";
 
 export type PreparedSession = {
   opened: Awaited<ReturnType<ExecutorDriver["open"]>>;
@@ -43,6 +45,7 @@ export type DispatchWriter = {
   readonly usageCommitted: ((thread: ThreadId, round: RoundId) => void) | undefined;
   readonly toolHost: ExecutorToolHost | undefined;
   readonly liveContent?: LiveContent | undefined;
+  readonly modes?: ActiveModes | undefined;
 };
 
 export type DispatchRequest = DispatchWriter & {
@@ -66,6 +69,8 @@ export type Live = {
   readonly steers: ActiveSteers;
   readonly isCurrent: () => boolean;
   readonly signal: AbortSignal;
+  readonly modes: ActiveModes | undefined;
+  requested: PermissionMode | null;
   revokeTools: (() => void) | undefined;
 };
 

@@ -104,6 +104,7 @@ test("every thread session member maps a rejected receipt to a refusal without h
     unlinkPull: () => session.unlinkPull(1),
     watchPull: () => session.watchPull(1, true),
     checkLog: () => session.checkLog(1, "check"),
+    setMode: () => session.setMode("edits"),
   };
   for (const [name, call] of Object.entries(calls)) keys[name] = await refusedWithin(name, call);
   expect(keys.decide).toBe("local.client.scope_removed");
@@ -112,6 +113,7 @@ test("every thread session member maps a rejected receipt to a refusal without h
   expect(keys.fork).toBe("local.client.scope_removed");
   expect(keys.clear).toBe("local.client.scope_removed");
   expect(keys.compact).toBe("local.client.scope_removed");
+  expect(keys.setMode).toBe("err.proto.version_unsupported");
   expect(Object.keys(keys)).toHaveLength(Object.keys(calls).length);
   stop();
   session.close();

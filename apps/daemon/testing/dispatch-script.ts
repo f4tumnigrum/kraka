@@ -237,6 +237,7 @@ type DispatchOptions = Partial<
     | "toolHost"
     | "liveContent"
     | "resumed"
+    | "modes"
   >
 >;
 
@@ -362,6 +363,7 @@ export async function dispatchSite(
       toolHost: options.toolHost,
       liveContent: options.liveContent,
       resumed: options.resumed,
+      modes: options.modes,
     });
     return emitted;
   }

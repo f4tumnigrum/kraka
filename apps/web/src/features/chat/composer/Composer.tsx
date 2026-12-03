@@ -33,6 +33,7 @@ export interface ComposerProps {
   readonly files?: FileSource | null;
   readonly seed?: ComposerSeed | null;
   readonly onCompleting?: (open: boolean) => void;
+  readonly failure?: { readonly error: unknown } | null;
 }
 
 const noCommands: readonly SlashCommand[] = [];
@@ -55,6 +56,7 @@ export function Composer({
   files = null,
   seed = null,
   onCompleting,
+  failure = null,
 }: ComposerProps) {
   const text = useText();
   const { language } = useReadable(platform.language);
@@ -71,6 +73,7 @@ export function Composer({
     seed,
     onSend,
     onStop,
+    reported: failure,
   });
   const { completion } = model;
   const completing = completion.open && completion.trigger !== null;

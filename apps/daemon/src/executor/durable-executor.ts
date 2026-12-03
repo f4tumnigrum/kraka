@@ -247,6 +247,7 @@ export async function dispatchExecutor(request: DispatchRequest) {
     toolHost,
     liveContent,
     resumed,
+    modes,
   } = request;
   let { prepared } = request;
   const thread = readThread(store.db, initial.threadId),
@@ -341,6 +342,8 @@ export async function dispatchExecutor(request: DispatchRequest) {
       steers,
       isCurrent,
       signal,
+      modes,
+      requested: null,
       revokeTools: undefined,
     };
     live = bindingLive;

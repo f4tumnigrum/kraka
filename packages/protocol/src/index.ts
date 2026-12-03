@@ -60,6 +60,7 @@ export * from "./settings";
 export * from "./ssh-profiles";
 export * from "./terminal";
 export * from "./thread-list";
+export { THREAD_MODE_MINOR, type ModeLimited, type ThreadModeRequest } from "./thread-mode";
 export * from "./thread-pages";
 export * from "./thread-search";
 export * from "./timeline";

@@ -36,6 +36,7 @@ import type {
   Material,
   MaterialChoice,
   Os,
+  PermissionMode,
   Preferences,
   ProjectBranches,
   PublishDraft,
@@ -141,6 +142,7 @@ export interface ThreadSession {
   readonly stopChildren: () => Promise<number>;
   readonly retry: (roundId: string) => Promise<void>;
   readonly compact: (instructions: string | null) => Promise<void>;
+  readonly setMode: (mode: PermissionMode) => Promise<void>;
   readonly previewSwitch: (pick: ExecutorPick) => Promise<SwitchPreview>;
   readonly switchSession: (previewId: string) => Promise<void>;
   readonly clear: () => Promise<void>;

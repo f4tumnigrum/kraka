@@ -10,10 +10,13 @@ import {
   MessageIdSchema,
   RoundSchema,
   type CommandId,
+  type CommandReceipt,
   type ExecutorInstanceId,
   type SignedRequest,
   REQUEST_METHODS,
+  type Thread,
   type ThreadId,
+  type ThreadModeRequest,
 } from "@kraka/protocol";
 import { type EnvironmentStore, readProject, readThread } from "../store/store";
 import { allocateScratch } from "../project/project-registration";
@@ -219,6 +222,50 @@ export function renameThread(context: CommandContext & { threadId: ThreadId; tit
         .run(JSON.stringify(changed), threadId);
       transaction.sync.record([{ objectType: "thread", value: changed }]);
       return { kind: "threadRenamed", threadId, version: changed.version };
+    },
+  );
+}
+
+export function changeThreadMode(
+  context: CommandContext & { payload: ThreadModeRequest },
+  decide: (
+    thread: Thread,
+  ) => CommandReceipt | { readonly effectiveAt: "now" | "nextTool" | "nextTurn" },
+) {
+  const { payload, transaction, commandId } = context;
+  const { threadId, mode, baseVersion } = payload;
+  return recordCommand(
+    context,
+    REQUEST_METHODS.setThreadMode,
+    payload,
+    { kind: "thread", threadId },
+    () => {
+      const thread = readThread(transaction.db, threadId);
+      if (!thread || thread.deletedAt !== undefined) return reject(commandId, "notFound");
+      if (thread.version !== baseVersion)
+        return {
+          kind: "rejected",
+          commandId,
+          failure: { kind: "threadVersionConflict", threadId, currentVersion: thread.version },
+        };
+      const decided = decide(thread);
+      if ("kind" in decided) return decided;
+      const changed = v.parse(ThreadSchema, {
+        ...thread,
+        requestedMode: mode,
+        version: String(BigInt(thread.version) + 1n),
+      });
+      transaction.db
+        .query("UPDATE threads SET data=? WHERE id=?")
+        .run(JSON.stringify(changed), threadId);
+      transaction.sync.record([{ objectType: "thread", value: changed }]);
+      return {
+        kind: "threadModeSet",
+        threadId,
+        mode,
+        version: changed.version,
+        effectiveAt: decided.effectiveAt,
+      };
     },
   );
 }
