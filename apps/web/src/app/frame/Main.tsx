@@ -49,7 +49,9 @@ function View({
         />
       );
     case "settings":
-      return <SettingsView key={route.page} page={route.page} platform={platform} />;
+      return (
+        <SettingsView key={route.page} page={route.page} item={route.item} platform={platform} />
+      );
   }
 }
 

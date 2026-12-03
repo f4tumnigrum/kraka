@@ -1,204 +1,92 @@
-import {
-  type ExecutorGroup,
-  type ExecutorInstance,
-  type Language,
-  type QuotaAccount,
-  problemOf,
-  stepView,
-} from "@kraka/interface-core";
-import { useState } from "react";
+import { type ExecutorInstance, problemOf } from "@kraka/interface-core";
+import { ArrowRight } from "lucide-react";
 import { familyMarks } from "../../components/marks/marks";
-import { Button } from "../../components/ui/button";
+import { Badge } from "../../design-system/Badge";
 import { cn } from "../../lib/utils";
 import { useText } from "../../shared/i18n/text";
-import { askQuiet } from "../chat/asks/AskStrip";
-import { QuotaMeter } from "../usage/QuotaMeter";
-import { note } from "../usage/usage-chrome";
-import { inkOf } from "../usage/usage-colors";
-import { CommandLine } from "./CommandLine";
-import type { ExecutorHelp } from "./executor-help";
-import { ExecutorMoreMenu } from "./ExecutorMoreMenu";
-import { ExecutorStep } from "./ExecutorStep";
-import { ExecutorSwitch } from "./ExecutorSwitch";
-import { ForgetExecutor } from "./ForgetExecutor";
-
-const shownModels = 4;
+import { ExecutorStatusBadge } from "./ExecutorStatusBadge";
+import { executorStatus, executorSummary } from "./executor-words";
 
 export function ExecutorCard({
   instance,
-  group,
-  quota,
-  help,
-  language,
-  now,
+  plan,
+  owner,
+  href,
+  onOpen,
 }: {
   readonly instance: ExecutorInstance;
-  readonly group: ExecutorGroup;
-  readonly quota: QuotaAccount | null;
-  readonly help: ExecutorHelp;
-  readonly language: Language;
-  readonly now: number;
+  readonly plan: string | null;
+  readonly owner: boolean;
+  readonly href: string;
+  readonly onOpen: () => void;
 }) {
   const text = useText();
   const words = text.executors;
-  const [forgetting, setForgetting] = useState(false);
   const Mark = familyMarks[instance.family];
   const { detail, readiness, models } = instance;
   const problem = problemOf(readiness);
-  const off = problem === "disabled";
-  const absent = group === "absent";
-  const quiet = off || absent;
-  const program = detail.program;
-  const step = stepView(readiness.step, help.owner);
-  const lines = group === "installed" && !off ? (quota?.lines ?? []) : [];
-  const lead = models.find((model) => model.isDefault) ?? models[0];
-  const origin = detail.source === "added" ? words.added : words.found;
-  const account = [detail.account, quota?.plan ?? null].filter((part) => part !== null).join(" · ");
-  const caption = readiness.checking
-    ? words.checking
-    : off && !(detail.canDisable && help.owner)
-      ? words.states.disabled
-      : account === ""
-        ? origin
-        : account;
+  const ready = problem === null;
+  const status = executorStatus(text, instance);
+  const summary = executorSummary(text, instance, plan, owner);
   return (
     <article
       data-slot="executor-setting"
       data-executor={instance.id}
       data-state={problem ?? readiness.state}
-      data-group={group}
-      style={
-        quiet
-          ? undefined
-          : {
-              backgroundImage: `radial-gradient(130% 90% at 0% 0%, color-mix(in oklab, ${inkOf(instance.family)} 9%, transparent), transparent 62%)`,
-            }
-      }
       className={cn(
-        "group/card flex min-w-0 flex-col rounded-xl p-3.5 forced-colors:border forced-colors:border-[CanvasText]",
-        absent ? "bg-foreground/[0.03]" : "bg-(--sheet) [box-shadow:var(--sheet-shadow)]",
-        group === "installed" && "min-h-[10.5rem]",
+        "group/executor-card relative isolate overflow-hidden rounded-xl border border-foreground/15 transition-colors hover:border-foreground/25",
+        ready && "border-foreground/25",
       )}
     >
-      <div className="flex h-6 min-w-0 items-center gap-1.5">
-        <Mark className={cn("size-6 shrink-0 transition-opacity", quiet && "opacity-40")} />
-        <span className="min-w-0 flex-1" />
-        {absent ? null : (
-          <>
-            <ExecutorMoreMenu
-              name={instance.name}
-              onRecheck={() => {
-                help.client.recheck([instance.id]).catch(() => undefined);
-              }}
-              onCopyPath={
-                program === null
-                  ? null
-                  : () => {
-                      help.copy(program).catch(() => undefined);
-                    }
-              }
-              onForget={
-                detail.canForget && help.owner
-                  ? () => {
-                      setForgetting(true);
-                    }
-                  : null
-              }
-            />
-            <ExecutorSwitch instance={instance} help={help} />
-          </>
+      <a
+        href={href}
+        className="absolute inset-0 z-10 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+        onClick={(event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          onOpen();
+        }}
+      >
+        <span className="sr-only">{`${instance.name}: ${status}`}</span>
+      </a>
+      <div
+        className={cn(
+          "relative flex min-h-[116px] flex-col overflow-hidden rounded-[calc(var(--radius)+3px)] bg-secondary text-card-foreground shadow-xs transition-[background-color,box-shadow] duration-200 ease-out group-hover/executor-card:shadow-sm group-active/executor-card:shadow-xs",
+          ready && "bg-[color-mix(in_oklab,var(--secondary)_65%,var(--background))]",
         )}
-      </div>
-      <h3 className="mt-3 flex min-w-0 items-baseline gap-2">
-        <span
-          className={cn(
-            "min-w-0 truncate text-ui-body font-medium transition-colors",
-            quiet ? "text-muted-foreground" : "text-foreground",
-          )}
-        >
-          {instance.name}
-        </span>
-        {detail.version === null ? null : (
-          <span className={cn(note, "shrink-0")}>{detail.version}</span>
-        )}
-      </h3>
-      {group === "attention" ? (
-        <div className="mt-1 min-w-0">
-          <ExecutorStep instance={instance} help={help} />
-        </div>
-      ) : absent ? (
-        <div className="mt-0.5 min-w-0">
-          {step.command !== null ? (
-            <CommandLine quiet command={step.command} onCopy={help.copy} />
-          ) : step.url !== null ? (
-            <Button
-              variant="ghost"
-              size="xs"
-              className={cn(askQuiet, "-ml-1.5")}
-              onClick={() => {
-                if (step.url !== null) help.open(step.url);
-              }}
-            >
-              {words.download}
-            </Button>
-          ) : null}
-        </div>
-      ) : (
-        <>
-          <p
-            className={cn(
-              "mt-0.5 min-w-0 truncate text-ui-caption text-muted-foreground",
-              readiness.checking && "ink-busy w-fit",
-            )}
-          >
-            {caption}
-          </p>
-          <div className="flex min-h-3 min-w-0 flex-1 flex-col justify-end gap-1.5 pt-3">
-            {lines.map((line) => (
-              <QuotaMeter
-                key={line.id}
-                line={line}
-                ink={inkOf(instance.family)}
-                language={language}
-                now={now}
-              />
-            ))}
-          </div>
-          {lead === undefined ? null : lines.length > 0 ? (
+      >
+        <div className="pointer-events-none relative flex h-full flex-1 flex-col px-3 pt-3 pb-2">
+          <div className="flex-1">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <Mark className={cn("size-4 shrink-0", !ready && "opacity-60")} />
+              <strong className="min-w-0 truncate text-ui-body leading-tight font-medium">
+                {instance.name}
+              </strong>
+              {detail.version === null ? null : <Badge>{detail.version}</Badge>}
+              <Badge>{detail.source === "added" ? words.added : words.found}</Badge>
+            </div>
             <p
-              title={models.map((model) => model.name).join("\n")}
-              className={cn(note, "mt-3 flex min-w-0 items-baseline gap-1.5")}
+              title={summary}
+              className="mt-2 line-clamp-2 min-h-[2lh] text-ui-caption text-muted-foreground/90 [overflow-wrap:anywhere]"
             >
-              <span className="min-w-0 truncate">{lead.name}</span>
-              {models.length > 1 ? (
-                <span className="shrink-0 text-muted-foreground/70">
-                  +{String(models.length - 1)}
-                </span>
-              ) : null}
+              {summary}
             </p>
-          ) : (
-            <ul className="m-0 flex min-w-0 list-none flex-col gap-0.5 p-0 text-ui-caption text-foreground/75">
-              {[lead, ...models.filter((model) => model !== lead)]
-                .slice(0, shownModels)
-                .map((model) => (
-                  <li key={model.id} className="min-w-0 truncate">
-                    {model.name}
-                  </li>
-                ))}
-              {models.length > shownModels ? (
-                <li className={note}>+{String(models.length - shownModels)}</li>
-              ) : null}
-            </ul>
-          )}
-        </>
-      )}
-      <ForgetExecutor
-        instanceId={instance.id}
-        name={instance.name}
-        help={help}
-        open={forgetting}
-        onOpenChange={setForgetting}
-      />
+          </div>
+          <div aria-hidden className="my-2">
+            <div className="h-px w-full bg-gradient-to-r from-transparent via-border/50 to-transparent" />
+          </div>
+          <footer className="flex min-h-5 items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <ExecutorStatusBadge instance={instance} />
+              {models.length === 0 ? null : <Badge>{words.modelCount(models.length)}</Badge>}
+            </div>
+            <ArrowRight
+              aria-hidden
+              className="size-3.5 shrink-0 text-muted-foreground/30 transition-all group-hover/executor-card:translate-x-0.5 group-hover/executor-card:text-muted-foreground/60"
+            />
+          </footer>
+        </div>
+      </div>
     </article>
   );
 }

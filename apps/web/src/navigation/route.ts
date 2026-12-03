@@ -12,13 +12,17 @@ export const settingsPages = [
 
 export type SettingsPage = (typeof settingsPages)[number];
 
-export type Route = Page | { readonly kind: "settings"; readonly page: SettingsPage };
+export type Route =
+  | Page
+  | { readonly kind: "settings"; readonly page: SettingsPage; readonly item?: string | undefined };
 
 export function parseRoute(pathname: string): Route {
-  const [first = "", second] = pathname.split("/").filter((part) => part !== "");
+  const [first = "", second, third] = pathname.split("/").filter((part) => part !== "");
   switch (first) {
     case "settings":
-      return { kind: "settings", page: settingsPages.find((page) => page === second) ?? "general" };
+      return second === "executors" && third !== undefined
+        ? { kind: "settings", page: "executors", item: decodeURIComponent(third) }
+        : { kind: "settings", page: settingsPages.find((page) => page === second) ?? "general" };
     case "c":
       return second !== undefined && conversationPattern.test(second)
         ? { kind: "conversation", id: second }
@@ -39,7 +43,9 @@ export function pathOf(route: Route): string {
     case "draft":
       return route.project === null ? "/new" : `/new/${route.project}`;
     case "settings":
-      return `/settings/${route.page}`;
+      return route.item === undefined
+        ? `/settings/${route.page}`
+        : `/settings/${route.page}/${encodeURIComponent(route.item)}`;
   }
 }
 

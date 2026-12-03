@@ -39,6 +39,7 @@
   --color-destructive-foreground: var(--destructive-foreground);
   --color-destructive: var(--destructive);
   --color-caution: var(--caution);
+  --color-success: var(--success);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -90,6 +91,7 @@
   --destructive: light-dark(oklch(0.577 0.245 27.325), oklch(0.704 0.191 22.216));
   --destructive-foreground: oklch(0.985 0 0);
   --caution: light-dark(oklch(0.6 0.14 70), oklch(0.8 0.13 80));
+  --success: light-dark(oklch(0.55 0.13 155), oklch(0.78 0.14 155));
   --border: var(--theme-border);
   --input: var(--theme-input);
   --ring: var(--theme-ring);

@@ -333,7 +333,6 @@ export {
   blockingExecutor,
 } from "./work/work";
 export {
-  executorGroups,
   groupOf,
   plainDetail,
   problemOf,
@@ -347,7 +346,6 @@ export {
 } from "./work/executor-health";
 export type {
   ExecutorDetail,
-  ExecutorGroup,
   ExecutorReadiness,
   NextStep,
   SignInState,

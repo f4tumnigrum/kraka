@@ -91,7 +91,6 @@ export type MessageKey =
   | "act.exec.back"
   | "act.exec.check_again"
   | "act.exec.copy"
-  | "act.exec.copy_path"
   | "act.exec.forget"
   | "act.exec.get"
   | "act.exec.open"
@@ -616,9 +615,7 @@ export type MessageKey =
   | "say.exec.forget_title"
   | "say.exec.found"
   | "say.exec.group.absent"
-  | "say.exec.group.attention"
   | "say.exec.group.installed"
-  | "say.exec.more"
   | "say.exec.none"
   | "say.exec.none_ready"
   | "say.exec.signin.cancelled"
@@ -649,6 +646,20 @@ export type MessageKey =
   | "say.exec.title"
   | "say.exec.toggle_unavailable"
   | "say.exec.usable"
+  | "say.exec.account"
+  | "say.exec.context"
+  | "say.exec.default"
+  | "say.exec.gone"
+  | "say.exec.last_checked"
+  | "say.exec.model_count"
+  | "say.exec.models"
+  | "say.exec.next"
+  | "say.exec.path"
+  | "say.exec.plan"
+  | "say.exec.program"
+  | "say.exec.signed_in_as"
+  | "say.exec.source"
+  | "say.exec.version"
   | "say.frame.attention"
   | "say.frame.navigation"
   | "say.handoff.preparing_summary"
@@ -1474,7 +1485,8 @@ export interface MessageArgs {
   readonly "say.dev.seen": "when";
   readonly "say.dev.wants": "name";
   readonly "say.exec.forget_title": "name";
-  readonly "say.exec.more": "name";
+  readonly "say.exec.context": "n";
+  readonly "say.exec.model_count": "n";
   readonly "say.exec.step.update_to": "version";
   readonly "say.exec.still": "state";
   readonly "say.exec.title": "name" | "state";
@@ -1683,7 +1695,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.exec.back": "Back",
     "act.exec.check_again": "Check again",
     "act.exec.copy": "Copy",
-    "act.exec.copy_path": "Copy program path",
     "act.exec.forget": "Forget",
     "act.exec.get": "Download",
     "act.exec.open": "Open",
@@ -2237,17 +2248,15 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.dev.this_device": "this device",
     "say.dev.unnamed": "A new device",
     "say.dev.wants": "{name} wants to connect",
-    "say.exec.added": "Added by hand",
+    "say.exec.added": "Manual",
     "say.exec.checking": "Checking",
     "say.exec.copied": "Copied",
     "say.exec.forget_body":
       "It leaves the model menu. Threads that used it keep their history but cannot continue with it.",
     "say.exec.forget_title": "Forget {name}?",
-    "say.exec.found": "Found automatically",
+    "say.exec.found": "Detected",
     "say.exec.group.absent": "Not installed",
-    "say.exec.group.attention": "Needs attention",
     "say.exec.group.installed": "Installed",
-    "say.exec.more": "More for {name}",
     "say.exec.none": "No executors found on this computer",
     "say.exec.none_ready": "No executor is ready yet",
     "say.exec.signin.cancelled": "Sign-in cancelled",
@@ -2278,6 +2287,20 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.exec.title": "{name} is {state}",
     "say.exec.toggle_unavailable": "This Kraka can't turn executors on or off yet.",
     "say.exec.usable": "ready to use",
+    "say.exec.account": "Account",
+    "say.exec.context": "{n} context",
+    "say.exec.default": "Default",
+    "say.exec.gone": "This executor is no longer here",
+    "say.exec.last_checked": "Last checked",
+    "say.exec.model_count": "Models {n}",
+    "say.exec.models": "Models",
+    "say.exec.next": "Next step",
+    "say.exec.path": "Path",
+    "say.exec.plan": "Plan",
+    "say.exec.program": "Program",
+    "say.exec.signed_in_as": "Signed in as",
+    "say.exec.source": "Source",
+    "say.exec.version": "Version",
     "say.frame.attention": "A conversation is waiting for you",
     "say.frame.navigation": "Navigation",
     "say.handoff.preparing_summary": "Preparing the summary…",
@@ -3183,7 +3206,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.exec.back": "返回",
     "act.exec.check_again": "再检查一次",
     "act.exec.copy": "复制",
-    "act.exec.copy_path": "复制程序路径",
     "act.exec.forget": "移除",
     "act.exec.get": "下载",
     "act.exec.open": "打开",
@@ -3722,9 +3744,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.exec.forget_title": "移除 {name}？",
     "say.exec.found": "自动发现",
     "say.exec.group.absent": "未安装",
-    "say.exec.group.attention": "需要处理",
     "say.exec.group.installed": "已安装",
-    "say.exec.more": "{name} 的更多操作",
     "say.exec.none": "这台电脑上还没有找到执行器",
     "say.exec.none_ready": "还没有可用的执行器",
     "say.exec.signin.cancelled": "已取消登录",
@@ -3755,6 +3775,20 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.exec.title": "{name}{state}",
     "say.exec.toggle_unavailable": "这个 Kraka 还不能开关执行器。",
     "say.exec.usable": "可以使用",
+    "say.exec.account": "账号",
+    "say.exec.context": "{n} 上下文",
+    "say.exec.default": "默认",
+    "say.exec.gone": "这个执行器已经不在了",
+    "say.exec.last_checked": "上次检查",
+    "say.exec.model_count": "模型 {n}",
+    "say.exec.models": "模型",
+    "say.exec.next": "下一步",
+    "say.exec.path": "路径",
+    "say.exec.plan": "套餐",
+    "say.exec.program": "程序",
+    "say.exec.signed_in_as": "登录身份",
+    "say.exec.source": "来源",
+    "say.exec.version": "版本",
     "say.frame.attention": "有对话在等你查看",
     "say.frame.navigation": "导航",
     "say.handoff.preparing_summary": "正在准备对话摘要…",

@@ -17,9 +17,11 @@ type SettingsHost = AboutHost &
   DevicesHost;
 function Page({
   page,
+  item,
   platform,
 }: {
   readonly page: SettingsPage;
+  readonly item: string | undefined;
   readonly platform: SettingsHost;
 }) {
   switch (page) {
@@ -32,7 +34,7 @@ function Page({
     case "usage":
       return <UsagePage platform={platform} />;
     case "executors":
-      return <ExecutorsPage platform={platform} />;
+      return <ExecutorsPage item={item} platform={platform} />;
     case "devices":
       return <DevicesPage platform={platform} />;
     case "about":
@@ -42,9 +44,11 @@ function Page({
 
 export function SettingsView({
   page,
+  item,
   platform,
 }: {
   readonly page: SettingsPage;
+  readonly item?: string | undefined;
   readonly platform: SettingsHost;
 }) {
   return (
@@ -52,10 +56,14 @@ export function SettingsView({
       <div
         className={cn(
           "mx-auto flex w-full min-w-0 flex-col gap-3 px-4 pt-8 pb-14 sm:px-6",
-          page === "usage" || page === "executors" ? "max-w-[880px]" : "max-w-[720px]",
+          page === "executors" && item === undefined
+            ? "max-w-[1180px]"
+            : page === "usage"
+              ? "max-w-[880px]"
+              : "max-w-[720px]",
         )}
       >
-        <Page page={page} platform={platform} />
+        <Page page={page} item={item} platform={platform} />
       </div>
     </div>
   );

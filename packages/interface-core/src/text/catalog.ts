@@ -16,7 +16,7 @@ import type { FontId, PresetId } from "../fonts";
 import type { ThemeSource } from "../theme";
 import type { Role, Weight } from "../typography";
 import type { Checkout, PairingStage, PermissionMode, SwitchRefusal } from "../work/work";
-import type { ExecutorGroup, ExecutorState } from "../work/executor-health";
+import type { ExecutorState } from "../work/executor-health";
 import type {
   ChangeScope,
   CheckState,
@@ -958,13 +958,24 @@ export function textOf(say: Say) {
       forgetBody: say("say.exec.forget_body"),
       toggleUnavailable: say("say.exec.toggle_unavailable"),
       groups: {
-        attention: say("say.exec.group.attention"),
         installed: say("say.exec.group.installed"),
         absent: say("say.exec.group.absent"),
-      } satisfies Record<ExecutorGroup, string>,
+      },
+      account: say("say.exec.account"),
+      plan: say("say.exec.plan"),
+      signedInAs: say("say.exec.signed_in_as"),
+      models: say("say.exec.models"),
+      program: say("say.exec.program"),
+      path: say("say.exec.path"),
+      version: say("say.exec.version"),
+      source: say("say.exec.source"),
+      lastChecked: say("say.exec.last_checked"),
+      isDefault: say("say.exec.default"),
+      next: say("say.exec.next"),
+      gone: say("say.exec.gone"),
+      modelCount: (n: number): string => say("say.exec.model_count", { n }),
+      context: (n: string): string => say("say.exec.context", { n }),
       usable: say("say.exec.usable"),
-      copyPath: say("act.exec.copy_path"),
-      more: (name: string): string => say("say.exec.more", { name }),
     },
     devices: {
       description: say("say.set.devices"),

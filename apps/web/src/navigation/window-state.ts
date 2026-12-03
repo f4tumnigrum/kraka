@@ -23,10 +23,13 @@ import type { Route, SettingsPage } from "./route";
 interface WindowState {
   readonly layout: Layout;
   readonly settings: SettingsPage | null;
+  readonly item?: string | undefined;
 }
 
-export function visibleRoute({ layout, settings }: WindowState): Route {
-  return settings === null ? activeTab(layout.tabs).page : { kind: "settings", page: settings };
+export function visibleRoute({ layout, settings, item }: WindowState): Route {
+  return settings === null
+    ? activeTab(layout.tabs).page
+    : { kind: "settings", page: settings, item };
 }
 
 export class WindowNavigation {
@@ -41,7 +44,11 @@ export class WindowNavigation {
         ? layout.tabs
         : openTab(layout.tabs, opening);
     this.state = new Store(
-      { layout: { ...layout, tabs }, settings: opening.kind === "settings" ? opening.page : null },
+      {
+        layout: { ...layout, tabs },
+        settings: opening.kind === "settings" ? opening.page : null,
+        item: opening.kind === "settings" ? opening.item : undefined,
+      },
       (notify) => {
         notify();
       },
@@ -51,11 +58,12 @@ export class WindowNavigation {
   arrive(route: Route): void {
     const current = this.state.get();
     const settings = route.kind === "settings" ? route.page : null;
+    const item = route.kind === "settings" ? route.item : undefined;
     const tabs =
       route.kind === "settings" ? current.layout.tabs : arrive(current.layout.tabs, route);
-    if (current.settings !== settings || current.layout.tabs !== tabs) {
+    if (current.settings !== settings || current.item !== item || current.layout.tabs !== tabs) {
       const layout = current.layout.tabs === tabs ? current.layout : { ...current.layout, tabs };
-      this.state.set({ layout, settings });
+      this.state.set({ layout, settings, item });
     }
   }
 
@@ -77,7 +85,11 @@ export class WindowNavigation {
     if (tabs === current.layout.tabs && settings === current.settings) return;
     const before = activeTab(current.layout.tabs).page;
     const after = activeTab(tabs).page;
-    this.state.set({ layout: { ...current.layout, tabs }, settings });
+    this.state.set({
+      layout: { ...current.layout, tabs },
+      settings,
+      item: settings === null ? undefined : current.item,
+    });
     if (settings === null && (current.settings !== null || !samePage(before, after))) {
       this.#replace(after);
     }
