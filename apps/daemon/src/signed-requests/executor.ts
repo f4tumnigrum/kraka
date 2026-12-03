@@ -9,6 +9,7 @@ import {
 import { readProject, type LocalActor } from "@kraka/environment";
 import {
   CATALOG_CHANGES_MINOR,
+  EXECUTOR_ENABLE_MINOR,
   EXECUTOR_SETUP_MINOR,
   LINK_FACTS_MINOR,
   REQUEST_METHODS,
@@ -77,7 +78,11 @@ export const executor: SourceHandler<"executor.configure" | "executor.refresh" |
               ...receipt,
               result: executorRefreshedForProtocol(receipt.result, req.protocolVersion.minor),
             }
-          : receipt,
+          : receipt.kind === "rejected" &&
+              receipt.failure.kind === "executorDisabled" &&
+              req.protocolVersion.minor < EXECUTOR_ENABLE_MINOR
+            ? { ...receipt, failure: { kind: "invalidState" } }
+            : receipt,
         allowed,
       );
       c.wake();

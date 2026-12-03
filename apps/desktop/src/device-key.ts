@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
-import { closeSync, constants, lstatSync, mkdirSync, openSync } from "node:fs";
+import { closeSync, constants, existsSync, lstatSync, mkdirSync, openSync } from "node:fs";
 import * as v from "valibot";
 import {
   base64url,
@@ -17,6 +17,7 @@ import {
 } from "@kraka/protocol";
 import { signP256, verifyP256 } from "@kraka/protocol/web-crypto";
 import { sameEnvironmentIdentity, type SuccessorKey } from "@kraka/client-runtime";
+import { permissionsChecked } from "./interface/platform-plan";
 
 export class DeviceKeyMissing extends Error {
   override readonly name = "DeviceKeyMissing";
@@ -38,7 +39,7 @@ function openPrivate(directory: string) {
   if (
     !stat.isFile() ||
     stat.nlink !== 1 ||
-    (process.platform !== "win32" &&
+    (permissionsChecked(process.platform) &&
       (stat.uid !== process.geteuid?.() || (stat.mode & 0o077) !== 0))
   )
     throw Error("Expected private desktop credential file");
@@ -71,7 +72,8 @@ export interface LocalDeviceKey {
 }
 
 function privateDirectory(directory: string) {
-  if (process.platform === "win32") throw Error("Desktop credential directory unavailable");
+  if (!permissionsChecked(process.platform))
+    throw Error("Desktop credential directory unavailable");
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const stat = lstatSync(directory);
   if (!stat.isDirectory() || stat.uid !== process.geteuid?.() || (stat.mode & 0o077) !== 0)
@@ -325,4 +327,72 @@ export function adoptRenewedKey(
   } finally {
     db.close();
   }
+}
+
+export type SharedDevice = "adopted" | "absent" | "commandLine" | "own";
+
+function commandLineUsed(directory: string, db: DatabaseSync): boolean {
+  if (existsSync(join(directory, "routes.sqlite"))) return true;
+  if (!tableExists(db, "commands")) return false;
+  return db.prepare("SELECT 1 AS found FROM commands LIMIT 1").get() !== undefined;
+}
+
+export async function adoptSharedDevice(
+  shared: string,
+  own: string,
+  environmentId: EnvironmentId,
+): Promise<SharedDevice> {
+  if (join(shared) === join(own) || existsSync(join(own, "device.sqlite"))) return "own";
+  let found: DeviceKey;
+  try {
+    found = await readDeviceKey(shared, environmentId);
+  } catch {
+    return "absent";
+  }
+  const source = openPrivate(shared);
+  try {
+    if (commandLineUsed(shared, source)) return "commandLine";
+    const device = source
+      .prepare("SELECT device,key_id,public,secret FROM local_device WHERE id=1")
+      .get();
+    if (device?.device !== found.registration.deviceId) return "absent";
+    const registrations = source.prepare("SELECT env,body FROM registrations").all();
+    const renewed = tableExists(source, "renewed_keys")
+      ? source.prepare("SELECT env,key_id,public,secret FROM renewed_keys").all()
+      : [];
+    const target = openWritable(own);
+    try {
+      target.exec("BEGIN IMMEDIATE");
+      try {
+        if (target.prepare("SELECT 1 AS found FROM local_device").get() !== undefined)
+          throw Error("The desktop already has its own device key");
+        target
+          .prepare("INSERT INTO local_device VALUES(1,?,?,?,?)")
+          .run(
+            String(device.device),
+            String(device.key_id),
+            String(device.public),
+            String(device.secret),
+          );
+        for (const row of registrations)
+          target
+            .prepare("INSERT OR REPLACE INTO registrations VALUES(?,?)")
+            .run(String(row.env), String(row.body));
+        for (const row of renewed)
+          target
+            .prepare("INSERT OR REPLACE INTO renewed_keys VALUES(?,?,?,?)")
+            .run(String(row.env), String(row.key_id), String(row.public), String(row.secret));
+        target.exec("COMMIT");
+      } catch (error) {
+        target.exec("ROLLBACK");
+        throw error;
+      }
+    } finally {
+      target.close();
+    }
+  } finally {
+    source.close();
+  }
+  await readDeviceKey(own, environmentId);
+  return "adopted";
 }

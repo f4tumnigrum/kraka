@@ -1,7 +1,14 @@
 import { expect, test } from "bun:test";
 import type { ListRow, ThreadState } from "@kraka/interface-core";
-import { backgroundAlerts, backgroundModel, busy, idleModel, trayView } from "./background";
-import { backgroundWords } from "./background-words";
+import { texts } from "@kraka/interface-core";
+import {
+  backgroundAlerts,
+  backgroundModel,
+  backgroundWords,
+  busy,
+  idleModel,
+  trayView,
+} from "./background";
 
 function row(
   threadId: string,
@@ -82,4 +89,19 @@ test("the tray view names counts, the conversations that need the person, open a
   expect(
     trayView(idleModel, backgroundWords("zh", "windows"), false).items.map((item) => item.kind),
   ).toEqual(["open", "quit"]);
+});
+
+test("the background words come from the product catalog in the chosen language", () => {
+  for (const language of ["en", "zh"] as const) {
+    const words = backgroundWords(language, "mac");
+    const desk = texts[language].desk;
+    expect(words.running(3)).toBe(desk.running(3));
+    expect(words.waiting(2)).toBe(desk.waiting(2));
+    expect(words.open).toBe(desk.open("Kraka"));
+    expect(words.ask(4)).toBe(desk.ask(4));
+    expect(words.askDetail).toBe(desk.askDetail("Kraka"));
+    expect([words.keep, words.stop, words.cancel]).toEqual([desk.keep, desk.stop, desk.cancel]);
+    expect(words.state("approval")).toBe(texts[language].threads.states.approval);
+  }
+  expect(backgroundWords("zh", "mac").open).not.toBe(backgroundWords("en", "mac").open);
 });

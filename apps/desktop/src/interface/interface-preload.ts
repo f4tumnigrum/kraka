@@ -18,6 +18,7 @@ import {
   maxLinkBytes,
   maxPatchBytes,
   noteOf,
+  quitChoiceOf,
 } from "@kraka/interface-core";
 
 const maxPictureBytes = 52_428_800;
@@ -100,6 +101,25 @@ const bridge: KrakaBridge = {
   onBehavior: (listener) =>
     subscribe(channel.behaviorChanged, (value) => {
       listener(value as Behavior);
+    }),
+  setQuit: (choice) => {
+    const checked = quitChoiceOf(choice);
+    return checked === null
+      ? refuse("the quit choice")
+      : ipcRenderer.invoke(channel.setQuit, checked).then((value: unknown) => {
+          const saved = quitChoiceOf(value);
+          if (saved === null) {
+            throw new TypeError("the app answered with an unknown quit choice");
+          }
+          return saved;
+        });
+  },
+  onQuit: (listener) =>
+    subscribe(channel.quitChanged, (value) => {
+      const choice = quitChoiceOf(value);
+      if (choice !== null) {
+        listener(choice);
+      }
     }),
   notify: (note) => {
     const checked = noteOf(note);

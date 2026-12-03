@@ -8,8 +8,9 @@ import {
   listRow,
   trayView,
   type BackgroundModel,
+  type BackgroundWords,
 } from "./background";
-import type { BackgroundWords } from "./background-words";
+import { focusesOnNoteClick } from "./platform-plan";
 import { afterLastWindow, quitPlan, trayWanted, type QuitChoice } from "./residency";
 import { TrayItemHost } from "./tray";
 import type { ListedRow } from "./work-service";
@@ -82,6 +83,10 @@ export class Presence {
       this.#suspended = false;
       this.#work?.resume();
     }
+    this.#refresh();
+  }
+
+  retext(): void {
     this.#refresh();
   }
 
@@ -173,7 +178,7 @@ export class Presence {
       note.on("click", () => {
         this.#notes.delete(note);
         this.#host.show(threadRoute(threadId));
-        if (process.platform === "darwin") app.focus({ steal: true });
+        if (focusesOnNoteClick(process.platform)) app.focus({ steal: true });
       });
       note.show();
     }

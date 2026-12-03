@@ -1,11 +1,14 @@
 import { afterEach, expect, test } from "bun:test";
-import { chmod, mkdtemp, rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_DEVICE_PERMISSIONS, type EnvironmentId } from "@kraka/protocol";
 import { verifyP256 } from "@kraka/protocol/web-crypto";
 import {
   adoptRenewedKey,
+  adoptSharedDevice,
   ensureDeviceKey,
   readDeviceKey,
   saveRegistration,
@@ -77,4 +80,47 @@ test("a renewed key replaces the old one for its environment only, and signs fro
   expect((await readDeviceKey(dir, other)).registration.keyId).toBe(device.keyId);
   expect(() => adoptRenewedKey(dir, renewing, renewed)).toThrow();
   expect((await successorKey(dir, renewing)).keyId).not.toBe(successor.keyId);
+});
+
+test("a desktop-only shared registration is carried into the desktop's own folder and the shared file is left as it was", async () => {
+  const shared = await devices();
+  const own = await devices();
+  const environmentId = "env-shared" as EnvironmentId;
+  const device = await ensureDeviceKey(shared);
+  saveRegistration(shared, device, registration(device, environmentId));
+  const before = await readFile(join(shared, "device.sqlite"));
+  expect(await adoptSharedDevice(shared, own, "env-elsewhere" as EnvironmentId)).toBe("absent");
+  expect(existsSync(join(own, "device.sqlite"))).toBe(false);
+  expect(await adoptSharedDevice(shared, own, environmentId)).toBe("adopted");
+  const adopted = await readDeviceKey(own, environmentId);
+  expect(adopted.registration.deviceId).toBe(device.deviceId);
+  expect(await verifyP256(device.publicKey, "hello", await adopted.sign("hello"))).toBe(true);
+  expect(await readFile(join(shared, "device.sqlite"))).toEqual(before);
+  expect((await readDeviceKey(shared, environmentId)).registration.deviceId).toBe(device.deviceId);
+  expect(await adoptSharedDevice(shared, own, environmentId)).toBe("own");
+});
+
+test("a shared registration the command line has used stays the command line's and is not copied", async () => {
+  const environmentId = "env-shared" as EnvironmentId;
+  for (const evidence of ["routes", "commands"] as const) {
+    const shared = await devices();
+    const own = await devices();
+    const device = await ensureDeviceKey(shared);
+    saveRegistration(shared, device, registration(device, environmentId));
+    if (evidence === "routes") await writeFile(join(shared, "routes.sqlite"), "");
+    else {
+      const db = new DatabaseSync(join(shared, "device.sqlite"));
+      db.prepare("INSERT INTO commands VALUES(?,?)").run("command-1", "{}");
+      db.close();
+    }
+    expect(await adoptSharedDevice(shared, own, environmentId)).toBe("commandLine");
+    expect(existsSync(join(own, "device.sqlite"))).toBe(false);
+    expect((await readDeviceKey(shared, environmentId)).registration.deviceId).toBe(
+      device.deviceId,
+    );
+  }
+  const missing = await devices();
+  expect(await adoptSharedDevice(missing, await devices(), environmentId)).toBe("absent");
+  const same = await devices();
+  expect(await adoptSharedDevice(same, same, environmentId)).toBe("own");
 });

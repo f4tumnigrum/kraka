@@ -304,6 +304,41 @@ export function createReplayScriptFamily(
         });
         return null;
       }
+      case "usage": {
+        const scope = s.scope ?? "round";
+        const counters = {
+          uncachedInput: s.counters.uncachedInput,
+          cacheRead: s.counters.cacheRead ?? 0,
+          cacheWrite: s.counters.cacheWrite ?? 0,
+          output: s.counters.output,
+          reasoning: s.counters.reasoning ?? null,
+        };
+        emit({
+          kind: "usageUpdated",
+          attemptId,
+          scope,
+          sourceId: scope === "session" ? handle.session : run.root,
+          model: handle.script.header.model.id,
+          counters: {
+            ...counters,
+            total:
+              counters.uncachedInput + counters.cacheRead + counters.cacheWrite + counters.output,
+          },
+          cost: s.cost ?? null,
+          currency: s.cost === undefined ? null : (s.currency ?? "USD"),
+          priceSource: s.cost === undefined ? "unknown" : "reported",
+        });
+        return null;
+      }
+      case "context":
+        emit({
+          kind: "contextUpdated",
+          attemptId,
+          usedTokens: s.usedTokens,
+          ...(s.windowTokens === undefined ? {} : { windowTokens: s.windowTokens }),
+          ...(s.autoCompactAt === undefined ? {} : { autoCompactAt: s.autoCompactAt }),
+        });
+        return null;
       case "wait":
         await pause(run, s.ms);
         return null;
@@ -411,6 +446,9 @@ export function createReplayScriptFamily(
             displayName: script.header.model.displayName,
             isDefault: script === first,
             options: {},
+            ...(script.header.model.contextWindowTokens === undefined
+              ? {}
+              : { contextWindowTokens: script.header.model.contextWindowTokens }),
           })),
         },
         selectModel(model) {

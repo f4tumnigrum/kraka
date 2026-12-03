@@ -1,5 +1,6 @@
 import { type SignInState, signInSettled, signInStarting } from "@kraka/interface-core";
 import {
+  EXECUTOR_ENABLE_MINOR,
   EXECUTOR_SETUP_MINOR,
   ExecutorInstanceIdSchema,
   type InstanceLoginResult,
@@ -130,8 +131,19 @@ export function executorSetup(link: EnvironmentLink, feed: CatalogFeed): Executo
         },
       };
     },
-    setEnabled: async () => {
-      throw refusal("err.proto.unavailable");
+    setEnabled: async (instanceId, enabled) => {
+      const listed = feed.listed(instanceId);
+      if (listed === undefined) throw refusal("err.binding.executor_unavailable");
+      const session = sendableOf(link);
+      if (session === null || minorOf(session) < EXECUTOR_ENABLE_MINOR)
+        throw refusal("err.proto.unavailable");
+      await requestResult(
+        link,
+        "executor.setEnabled",
+        { instanceId: listed.instanceId, enabled, expectedVersion: listed.configurationVersion },
+        "executorConfigured",
+      );
+      feed.relist();
     },
     forget: async (instanceId) => {
       const listed = feed.listed(instanceId);

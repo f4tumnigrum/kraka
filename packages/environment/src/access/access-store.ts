@@ -1294,6 +1294,58 @@ export class AccessStore implements PairingStore {
       throw e;
     }
   }
+  forgetSelf(
+    actor: DeviceActor,
+    commandId: CommandId,
+    input: { deviceId: DeviceId },
+  ): CommandReceipt {
+    const effects: AccessNotification[] = [];
+    try {
+      const receipt = this.db
+        .transaction(() => {
+          const current = this.device(actor.principal.deviceId);
+          if (
+            !this.usable(current, actor.deviceKey.id) ||
+            current.principal.id !== actor.principal.id
+          )
+            refuse("invalidState");
+          if (input.deviceId !== current.principal.deviceId)
+            throw new Rejected({
+              kind: "missingPermission",
+              permission: "access.give",
+              target: this.target,
+            });
+          const intent = canonicalJson({ method: "device.forget", ...input });
+          const old = this.receipt(commandId, current.principal.id, intent);
+          if (old) return old;
+          if (
+            this.isOwner(current.principal.deviceId) &&
+            !this.db
+              .query<{ device: DeviceId }, [string]>(
+                "SELECT device FROM devices WHERE first_owner=1 AND device<>?",
+              )
+              .all(current.principal.deviceId)
+              .some(({ device }) => this.usable(this.device(device)))
+          )
+            refuse("invalidState");
+          const result = this.execute(
+            current.principal,
+            this.target,
+            { method: "device.revoke", commandId, payload: { deviceId: input.deviceId } },
+            effects,
+          );
+          const accepted: CommandReceipt = { kind: "accepted", commandId, result };
+          this.save(current.principal.id, intent, accepted);
+          return accepted;
+        })
+        .immediate();
+      for (const e of effects) this.live.notify(e);
+      return receipt;
+    } catch (e) {
+      if (e instanceof Rejected) return { kind: "rejected", commandId, failure: e.failure };
+      throw e;
+    }
+  }
   private removeGrant(g: PermissionGrant, c: CommandId, actor: PrincipalId) {
     this.db.run("DELETE FROM grants WHERE id=?", [g.id]);
     this.change(c, actor, g.target, { kind: "revoked", grantId: g.id });

@@ -1,10 +1,11 @@
 import { projectPaths, visibleRegistration } from "@kraka/environment";
-import { EXECUTOR_SETUP_MINOR, type CommandReceipt } from "@kraka/protocol";
+import { EXECUTOR_ENABLE_MINOR, EXECUTOR_SETUP_MINOR, type CommandReceipt } from "@kraka/protocol";
 import { plain, type Handler, type Offer } from "./context";
 import { requester } from "./executor";
 import { privateState } from "./project-catalog";
 
 export const executorSetupOffer = { minor: EXECUTOR_SETUP_MINOR } as const satisfies Offer;
+export const executorEnableOffer = { minor: EXECUTOR_ENABLE_MINOR } as const satisfies Offer;
 export const setupTraits = { ...plain, executorChannel: "refused" } as const;
 export const RECHECK_GAP_MS = 5000;
 const rechecked = new WeakMap<object, number>();
@@ -63,6 +64,18 @@ export const executorSetup: Handler<"executor.register" | "executor.forget"> = (
   c.wake();
 };
 
+export const executorEnable: Handler<"executor.setEnabled"> = (req, c) => {
+  const { commandId } = req;
+  if (req.protocolVersion.minor < EXECUTOR_ENABLE_MINOR)
+    return { kind: "rejected", commandId, failure: { kind: "unsupported" } };
+  const actor = requester(c);
+  const target = { kind: "environment" as const, environmentId: actor.environmentId };
+  c.settle(c.executors.setEnabled({ actor, commandId, transaction: c.store }, req.payload), () =>
+    actor.allows("settings.change", target),
+  );
+  c.wake();
+};
+
 export const recentFolders: Handler<"host.recentFolders"> = (req, c) => {
   const { commandId } = req;
   if (req.protocolVersion.minor < EXECUTOR_SETUP_MINOR)
@@ -83,6 +96,7 @@ export const recentFolders: Handler<"host.recentFolders"> = (req, c) => {
         limit: req.payload.limit ?? 20,
         excluded: privateState(c),
         projects: projectPaths(ctx),
+        ...(c.executors.temporaryFolders ? { temporary: c.executors.temporaryFolders } : {}),
       }),
     )
     .then(

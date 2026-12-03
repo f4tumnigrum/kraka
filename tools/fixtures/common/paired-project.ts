@@ -244,7 +244,7 @@ export async function beginApplication(
   inviteId: PairingInviteId,
   permissions: PermissionItem[],
 ) {
-  const record = device.prepare(identity, projectId, inviteId, permissions);
+  const record = device.prepare(identity, { kind: "project", projectId }, inviteId, permissions);
   const socket = await pairingConnection(origin, identity);
   try {
     const pending = await socket.apply(record);

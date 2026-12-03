@@ -1,5 +1,5 @@
 import { type ExecutorInstance, problemOf, stepView } from "@kraka/interface-core";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "../../components/ui/button";
 import { cn } from "../../lib/utils";
 import { useText } from "../../shared/i18n/text";
@@ -21,6 +21,13 @@ export function ExecutorStep({
   const [round, setRound] = useState(0);
   const [asked, setAsked] = useState(false);
   const [failed, setFailed] = useState(false);
+  const signIn = useRef<HTMLButtonElement>(null);
+  const [returning, setReturning] = useState(false);
+  useEffect(() => {
+    if (signing || !returning) return;
+    setReturning(false);
+    signIn.current?.focus();
+  }, [signing, returning]);
   const readiness = instance.readiness;
   const step = stepView(readiness.step, help.owner);
   const version = readiness.step?.kind === "update" ? readiness.step.version : null;
@@ -37,6 +44,7 @@ export function ExecutorStep({
         help={help}
         onClose={() => {
           setSigning(false);
+          setReturning(true);
         }}
       />
     );
@@ -60,6 +68,7 @@ export function ExecutorStep({
       <div className="-ml-1.5 flex min-w-0 items-center gap-0.5">
         {step.action === "signIn" ? (
           <Button
+            ref={signIn}
             size="xs"
             className={cn(askPrimary, "ml-1.5")}
             onClick={() => {
@@ -69,7 +78,12 @@ export function ExecutorStep({
             {text.executors.signIn}
           </Button>
         ) : null}
-        {step.action === "enable" ? (
+        {step.action === "enable" && !instance.detail.canDisable ? (
+          <span className="ml-1.5 min-w-0 truncate text-ui-micro text-muted-foreground">
+            {text.executors.toggleUnavailable}
+          </span>
+        ) : null}
+        {step.action === "enable" && instance.detail.canDisable ? (
           <Button
             size="xs"
             className={cn(askPrimary, "ml-1.5")}

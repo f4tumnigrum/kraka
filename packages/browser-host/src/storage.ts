@@ -3,12 +3,14 @@ import {
   base64url,
   canonicalHttpOrigin,
   canonicalJson,
+  CommandIdSchema,
   DeviceIdSchema,
   DeviceKeyIdSchema,
   DeviceRegistrationSchema,
   migrateRouteCatalog,
   type DeviceRegistration,
   type PendingRegistration,
+  type RegisteredDevice,
   type PairingPending,
   type EnvironmentId,
   type DeviceKeyId,
@@ -17,6 +19,7 @@ import {
 } from "@kraka/protocol";
 import {
   completeLocalPairing,
+  deviceKeyRenewal,
   planIdentityPin,
   type CredentialDiscovery,
   type IdentityPinStore,
@@ -28,6 +31,7 @@ import {
   type BrowserPlatform,
   type BrowserCredentials,
   type BrowserKeyRecord,
+  type HeldRenewal,
 } from "./platform";
 
 const records = "records";
@@ -248,6 +252,22 @@ async function registration(tx: IDBTransaction, environmentId: EnvironmentId) {
   const raw: unknown = await read(tx.objectStore(DEVICE_DATABASE.registrations).get(environmentId));
   return raw === undefined ? null : v.parse(DeviceRegistrationSchema, raw);
 }
+const renewalSlot = "renewal";
+const HeldRenewalSchema = v.strictObject({
+  commandId: CommandIdSchema,
+  oldKeyId: DeviceKeyIdSchema,
+  keyId: DeviceKeyIdSchema,
+  publicKey: DeviceRegistrationSchema.options[1].entries.publicKey,
+  proof: v.string(),
+});
+async function renewalRow(tx: IDBTransaction, env: EnvironmentId) {
+  const row: unknown = await read(tx.objectStore(DEVICE_DATABASE.keys).get([env, renewalSlot]));
+  if (!row || typeof row !== "object" || !("held" in row) || !("privateKey" in row)) return null;
+  const held = v.safeParse(HeldRenewalSchema, row.held);
+  return held.success && signingKey(row.privateKey)
+    ? { held: held.output, privateKey: row.privateKey }
+    : null;
+}
 type WriteDecision = "stored" | "unchanged" | "alreadyRegistered" | "conflict" | "removed";
 export function createBrowserCredentials({
   origin,
@@ -400,6 +420,126 @@ export function createBrowserCredentials({
       return base64url(
         new Uint8Array(await crypto.subtle.sign(algorithm, key, new Uint8Array(message))),
       );
+    },
+    async renewal() {
+      try {
+        const row = await transaction("credentials", "readonly", (tx) =>
+          renewalRow(tx, environmentId),
+        );
+        return row?.held ?? null;
+      } catch {
+        return null;
+      }
+    },
+    async stageRenewal(device, now) {
+      if (device.identity.id !== environmentId || device.deviceKey.state.kind !== "usable")
+        return null;
+      const pair = await crypto.subtle.generateKey(p256, false, ["sign", "verify"]);
+      if (!signingKey(pair.privateKey)) throw Error("Unusable signing key");
+      const privateKey = pair.privateKey;
+      const keyId = v.parse(DeviceKeyIdSchema, crypto.randomUUID());
+      const publicKey = v.parse(
+        HeldRenewalSchema.entries.publicKey,
+        base64url(new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey))),
+      );
+      const request = await deviceKeyRenewal({
+        environmentId,
+        deviceId: device.deviceId,
+        current: { keyId: device.keyId, expiresAt: device.deviceKey.state.expiresAt },
+        successor: {
+          keyId,
+          publicKey,
+          sign: async (text) =>
+            base64url(
+              new Uint8Array(await crypto.subtle.sign(algorithm, privateKey, utf8.encode(text))),
+            ),
+        },
+        now,
+      });
+      if (request === null) return null;
+      const held: HeldRenewal = {
+        commandId: v.parse(CommandIdSchema, crypto.randomUUID()),
+        oldKeyId: device.keyId,
+        keyId,
+        publicKey,
+        proof: request.payload.proof,
+      };
+      return transaction("credentials", "readwrite", async (tx) => {
+        const [current, earlier] = await Promise.all([
+          registration(tx, environmentId),
+          renewalRow(tx, environmentId),
+        ]);
+        if (current?.kind !== "registered" || current.keyId !== device.keyId) return null;
+        if (earlier?.held.oldKeyId === device.keyId) return earlier.held;
+        tx.objectStore(DEVICE_DATABASE.keys).put({
+          environmentId,
+          keyId: renewalSlot,
+          privateKey,
+          held,
+        });
+        return held;
+      });
+    },
+    async adoptRenewal(held, deviceKey) {
+      try {
+        return await transaction("credentials", "readwrite", async (tx) => {
+          const [current, row] = await Promise.all([
+            registration(tx, environmentId),
+            renewalRow(tx, environmentId),
+          ]);
+          if (
+            current?.kind !== "registered" ||
+            current.keyId !== held.oldKeyId ||
+            row === null ||
+            canonicalJson(row.held) !== canonicalJson(held) ||
+            deviceKey.id !== held.keyId ||
+            deviceKey.publicKey !== held.publicKey ||
+            deviceKey.deviceId !== current.deviceId
+          )
+            return "conflict";
+          const keys = tx.objectStore(DEVICE_DATABASE.keys);
+          keys.put({
+            environmentId,
+            keyId: held.keyId,
+            privateKey: row.privateKey,
+          } satisfies BrowserKeyRecord);
+          tx.objectStore(DEVICE_DATABASE.registrations).put({
+            ...current,
+            keyId: held.keyId,
+            publicKey: held.publicKey,
+            deviceKey,
+          } satisfies RegisteredDevice);
+          keys.delete([environmentId, held.oldKeyId]);
+          keys.delete([environmentId, renewalSlot]);
+          return "stored";
+        });
+      } catch {
+        return "commitFailed";
+      }
+    },
+    async dropRenewal(held) {
+      await transaction("credentials", "readwrite", async (tx) => {
+        const row = await renewalRow(tx, environmentId);
+        if (row !== null && canonicalJson(row.held) === canonicalJson(held))
+          tx.objectStore(DEVICE_DATABASE.keys).delete([environmentId, renewalSlot]);
+      }).catch(() => undefined);
+    },
+    async forget() {
+      try {
+        await transaction("credentials", "readwrite", async (tx) => {
+          const raw: unknown = await read(
+            tx.objectStore(DEVICE_DATABASE.registrations).get(environmentId),
+          );
+          const parsed = v.safeParse(DeviceRegistrationSchema, raw);
+          const keys = tx.objectStore(DEVICE_DATABASE.keys);
+          if (parsed.success) keys.delete([environmentId, parsed.output.keyId]);
+          keys.delete([environmentId, renewalSlot]);
+          tx.objectStore(DEVICE_DATABASE.registrations).delete(environmentId);
+        });
+        return "removed";
+      } catch {
+        return "commitFailed";
+      }
     },
     async removeDeviceKey(keyId) {
       await transaction("credentials", "readwrite", async (tx) => {

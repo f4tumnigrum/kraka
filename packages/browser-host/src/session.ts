@@ -65,7 +65,11 @@ function exchangePending(
         msg.deviceId !== pending.deviceId ||
         msg.publicKey !== pending.publicKey ||
         canonicalJson(msg.target) !== canonicalJson(pending.target) ||
-        canonicalJson(msg.permissions) !== canonicalJson(pending.requestedPermissions)
+        msg.permissions.length === 0 ||
+        new Set(msg.permissions).size !== msg.permissions.length ||
+        !msg.permissions.every((right) => pending.requestedPermissions.includes(right)) ||
+        (pending.target.kind === "project" &&
+          canonicalJson(msg.permissions) !== canonicalJson(pending.requestedPermissions))
       )
         throw Error("pairingSummaryMismatch");
       pairingDisplays.get(platform.credentials)?.(msg);

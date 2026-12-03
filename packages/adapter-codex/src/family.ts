@@ -26,7 +26,11 @@ const codexSetup: ExecutorSetup = {
   install: "npm install -g @openai/codex",
   signIn: { command: "codex login", inProgram: null },
   loginInteractions: ["browser", "deviceCode"],
-  update: "npm install -g @openai/codex@latest",
+  update: {
+    npm: "npm install -g @openai/codex@latest",
+    homebrew: "brew upgrade codex",
+    bun: "bun add -g @openai/codex@latest",
+  },
   supportedVersion: "0.156.0",
   recommendedVersion: "0.159.0",
 };

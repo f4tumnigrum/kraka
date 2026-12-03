@@ -27,13 +27,21 @@ export function expiryWords(text: Text, now: number, until: number): string {
   }
 }
 
+export function deviceName(text: Text, device: DeviceEntry): string {
+  const label = device.name.trim();
+  if (label !== "") return label;
+  return device.platform === null ? text.devices.unnamed : deviceLabel(text, device.platform);
+}
+
 export function deviceFacts(
   text: Text,
   language: Language,
   now: number,
   device: DeviceEntry,
 ): string {
-  const system = device.platform === null ? null : deviceNameParts(device.platform).system;
+  const named = deviceName(text, device);
+  const found = device.platform === null ? null : deviceNameParts(device.platform).system;
+  const system = found === null || named.includes(found) ? null : found;
   const presence = device.needsPairing
     ? text.devices.pairAgain
     : device.online

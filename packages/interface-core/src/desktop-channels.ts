@@ -16,6 +16,8 @@ export const channel = {
   captureKeys: `${prefix}capture-keys`,
   setBehavior: `${prefix}set-behavior`,
   behaviorChanged: `${prefix}behavior-changed`,
+  setQuit: `${prefix}set-quit`,
+  quitChanged: `${prefix}quit-changed`,
   notify: `${prefix}notify`,
   noteOpened: `${prefix}note-opened`,
   noteShown: `${prefix}note-shown`,

@@ -6,6 +6,7 @@ import { ConfirmDialog } from "../../design-system/dialogs";
 import type { OwnDevice } from "../../platform/contract";
 import { useText } from "../../shared/i18n/text";
 import { askQuiet } from "../chat/asks/AskStrip";
+import { deviceLabel } from "./device-words";
 
 export function OwnState({
   own,
@@ -19,6 +20,12 @@ export function OwnState({
   const text = useText();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
+  const name =
+    own.name !== ""
+      ? own.name
+      : own.platform === null
+        ? text.devices.unnamed
+        : deviceLabel(text, own.platform);
   const renewal =
     own.keyExpiresAt === null
       ? text.devices.renews
@@ -31,7 +38,7 @@ export function OwnState({
   return (
     <div data-slot="own-device" className="flex min-w-0 flex-col gap-1 px-2 py-1.5">
       <p className="min-w-0 truncate text-ui-label text-foreground">
-        {text.devices.pairedAs(own.name)}
+        {text.devices.pairedAs(name)}
       </p>
       {own.renews ? <p className="text-ui-caption text-muted-foreground">{renewal}</p> : null}
       <div className="-ml-1.5 pt-1">
@@ -50,7 +57,7 @@ export function OwnState({
         open={asking}
         icon={Unlink}
         title={text.devices.forgetTitle}
-        description={text.devices.forgetBody}
+        description={own.notifies ? text.devices.forgetBody : text.devices.forgetBodyLocal}
         cancel={text.devices.cancel}
         confirm={text.devices.forget}
         busy={busy}

@@ -41,6 +41,7 @@ export class GitStatusSubscriptions {
   private readonly watches = new Map<string, StatusWatch>();
   private readonly unlisten: () => void;
   private readonly timer: ReturnType<typeof setInterval>;
+  private closed = false;
 
   constructor(
     private readonly peer: FlowPeer,
@@ -51,15 +52,20 @@ export class GitStatusSubscriptions {
     private readonly cache: GitStatusCache,
     private readonly threadSubscriptionExists: (id: SubscriptionId) => boolean,
   ) {
-    this.unlisten = this.cache.onCheckoutChange((path) => {
-      for (const [id, subscription] of this.subscriptions)
-        if (resolveWorkspaceTarget(this.store, subscription.target)?.directory === path)
-          this.refreshOne(id);
-      for (const [key, watch] of this.watches)
-        if (resolveWorkspaceTarget(this.store, watch.target)?.directory === path)
-          this.refreshWatch(key, watch);
-    });
-    this.timer = setInterval(() => this.refresh(), 250);
+    this.unlisten = this.cache.onCheckoutChange(
+      peer.contained((path: string) => {
+        for (const [id, subscription] of this.subscriptions)
+          if (resolveWorkspaceTarget(this.store, subscription.target)?.directory === path)
+            this.refreshOne(id);
+        for (const [key, watch] of this.watches)
+          if (resolveWorkspaceTarget(this.store, watch.target)?.directory === path)
+            this.refreshWatch(key, watch);
+      }),
+    );
+    this.timer = setInterval(
+      peer.contained(() => this.refresh()),
+      250,
+    );
     this.timer.unref();
   }
 
@@ -142,7 +148,7 @@ export class GitStatusSubscriptions {
         lastSequence: 0,
         minor: req.protocolVersion.minor,
       });
-      queueMicrotask(() => this.refreshOne(subscriptionId));
+      queueMicrotask(this.peer.contained(() => this.refreshOne(subscriptionId)));
       return {
         kind: "accepted",
         commandId,
@@ -182,6 +188,8 @@ export class GitStatusSubscriptions {
   close() {
     this.unlisten();
     clearInterval(this.timer);
+    if (this.closed) return;
+    this.closed = true;
     for (const subscription of this.subscriptions.values()) this.end(subscription, "clientClosed");
     for (const key of [...this.watches.keys()]) this.unwatch(key);
   }
@@ -217,7 +225,7 @@ export class GitStatusSubscriptions {
       granularity: watch.granularity,
       sequence,
     };
-    this.peer.control(notice);
+    this.peer.notify(notice, key);
     this.wake();
   }
 

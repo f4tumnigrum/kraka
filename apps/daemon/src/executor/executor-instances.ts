@@ -21,6 +21,7 @@ import { FRESHNESS, fingerprint, probeReason, type Freshness } from "./readiness
 import { RecentFolders, type HistorySource } from "./recent-folders";
 import type { ExecutorFamily, FamilyProbe } from "@kraka/environment";
 import {
+  installMethodOf,
   readProject,
   recordCommand,
   visibleRegistration,
@@ -86,6 +87,7 @@ export class ExecutorInstances {
   private upkeep: ReturnType<typeof setTimeout> | null = null;
   private discovering: Promise<ExecutorInstanceId[]> | null = null;
   readonly folders = new RecentFolders();
+  temporaryFolders: readonly string[] | null = null;
   discovery = false;
   home = homedir();
   constructor(
@@ -141,10 +143,24 @@ export class ExecutorInstances {
             family: this.families.get(reg.family)?.setup,
             probe: entry?.probe ?? null,
             loginSupported: !!entry && entry.snapshot.matrix.startLogin.kind !== "unsupported",
+            installMethod: this.installMethod(reg),
           }),
         },
       ];
     });
+  }
+  private installMethod(reg: ExecutorRegistration) {
+    const executable = reg.driver.executable;
+    if (executable === null) return null;
+    const found = isAbsolute(executable)
+      ? executable
+      : Bun.which(executable, { PATH: process.env.PATH ?? "" });
+    if (!found) return null;
+    try {
+      return installMethodOf(realpathSync.native(found), this.home);
+    } catch {
+      return null;
+    }
   }
   private present(reg: ExecutorRegistration) {
     const executable = reg.driver.executable;
@@ -377,6 +393,40 @@ export class ExecutorInstances {
     );
     if (created !== null || touched !== null) this.changes++;
     if (created !== null) this.check(created, true);
+    return receipt;
+  }
+  setEnabled(
+    ctx: CommandContext,
+    payload: Extract<SignedRequest, { method: "executor.setEnabled" }>["payload"],
+  ) {
+    const target = { kind: "environment", environmentId: ctx.actor.environmentId } as const;
+    const { instanceId, enabled } = payload;
+    let changed = false;
+    const receipt = recordCommand(
+      ctx,
+      REQUEST_METHODS.setExecutorEnabled,
+      payload,
+      target,
+      (): CommandReceipt | import("@kraka/protocol").RequestResult => {
+        const reject = (kind: "notFound" | "idConflict") =>
+          ({ kind: "rejected", commandId: ctx.commandId, failure: { kind } }) as const;
+        const reg = visibleRegistration(this.registry.current(instanceId), ctx.actor.id);
+        if (!reg) return reject("notFound");
+        if (reg.version !== payload.expectedVersion) return reject("idConflict");
+        if (reg.enabled === enabled)
+          return { kind: "executorConfigured", instanceId, version: reg.version };
+        const version = v.parse(ObjectVersionSchema, String(BigInt(reg.version) + 1n));
+        if (!this.registry.saveNow({ ...reg, enabled, version }, reg.version))
+          return reject("idConflict");
+        changed = true;
+        return { kind: "executorConfigured", instanceId, version };
+      },
+    );
+    if (changed) {
+      this.login.registrationChanged(instanceId);
+      this.changes++;
+      if (enabled) this.check(instanceId, true);
+    }
     return receipt;
   }
   forget(

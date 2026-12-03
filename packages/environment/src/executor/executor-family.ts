@@ -162,6 +162,7 @@ export type ProbeScope = {
   expectedAccount?: string;
   verifiedCatalog?: ExecutorRefreshed["models"];
 };
+export type InstallMethod = "npm" | "homebrew" | "bun" | "standalone";
 export type ExecutorSetup = {
   label: string;
   command: string;
@@ -180,7 +181,7 @@ export type ExecutorSetup = {
   install: string | null;
   signIn: { command: string; inProgram: string | null } | null;
   loginInteractions: readonly ("browser" | "deviceCode")[];
-  update: string | null;
+  update: string | Readonly<Partial<Record<InstallMethod, string>>> | null;
   supportedVersion: string | null;
   recommendedVersion: string | null;
 };

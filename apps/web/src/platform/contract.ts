@@ -151,6 +151,9 @@ export type PairingTrouble =
   | "identityChanged"
   | "expired"
   | "declined"
+  | "revoked"
+  | "keyExpired"
+  | "unknownDevice"
   | "other";
 
 export interface PairingView {
@@ -255,6 +258,11 @@ export interface OwnDevice {
   readonly pairedAt: number | null;
   readonly keyExpiresAt: number | null;
   readonly renews: boolean;
+  readonly notifies: boolean;
+}
+
+export interface IdleExit {
+  readonly minutes: number | null;
 }
 
 export interface DevicesView {
@@ -265,6 +273,7 @@ export interface DevicesView {
   readonly reach: TailscaleReach | null;
   readonly fullAccess: boolean | null;
   readonly own: OwnDevice | null;
+  readonly idle: IdleExit | null;
 }
 
 export interface DevicesClient {
@@ -279,6 +288,7 @@ export interface DevicesClient {
   readonly setReach: (on: boolean) => Promise<void>;
   readonly setFullAccess: (on: boolean) => Promise<void>;
   readonly forgetSelf: () => Promise<void>;
+  readonly setIdleExit: (minutes: number | null) => Promise<void>;
 }
 
 export interface FolderPicker {

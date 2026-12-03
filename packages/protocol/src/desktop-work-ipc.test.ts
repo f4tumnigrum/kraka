@@ -191,6 +191,8 @@ test("rpc accepts only forwarded request methods with a payload valid for that m
     "executor.register",
     "executor.forget",
     "executor.recheck",
+    "executor.setEnabled",
+    "device.forget",
   ]) {
     expect(parseDesktopWorkRequest({ kind: "rpc", method, payload: {} })).toBeNull();
     expect(
@@ -210,6 +212,10 @@ test("rpc accepts only forwarded request methods with a payload valid for that m
       payload: { threadId: "thread", attemptId: "attempt" },
     }),
   ).toMatchObject({ kind: "rpc", method: "round.stop" });
+  const deviceId = "11111111-1111-4111-8111-111111111111";
+  expect(
+    parseDesktopWorkRequest({ kind: "rpc", method: "device.forget", payload: { deviceId } }),
+  ).toMatchObject({ kind: "rpc", method: "device.forget", payload: { deviceId } });
 });
 
 test("replies and pushes have closed shapes", () => {

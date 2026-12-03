@@ -1,6 +1,6 @@
 import { type ExecutorInstance, type Language, problemOf } from "@kraka/interface-core";
 import { ChevronDown, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { familyMarks } from "../../components/marks/marks";
 import { Button } from "../../components/ui/button";
 import { Switch } from "../../components/ui/switch";
@@ -30,6 +30,7 @@ export function ExecutorSetting({
   const [open, setOpen] = useState(problem !== null && problem !== "disabled");
   const [forgetting, setForgetting] = useState(false);
   const [busy, setBusy] = useState(false);
+  const region = useId();
   const Mark = familyMarks[instance.family];
   const { detail, readiness } = instance;
   const state = words.states[problem ?? readiness.state];
@@ -53,6 +54,7 @@ export function ExecutorSetting({
         <button
           type="button"
           aria-expanded={open}
+          aria-controls={open ? region : undefined}
           className="group/lead flex min-w-0 flex-1 items-center gap-2.5 rounded-sm text-start outline-none focus-visible:ring-1 focus-visible:ring-ring/60"
           onClick={() => {
             setOpen(!open);
@@ -93,7 +95,7 @@ export function ExecutorSetting({
         ) : null}
       </div>
       {open ? (
-        <div className="flex min-w-0 flex-col gap-2 pt-1 pb-1 pl-[1.625rem]">
+        <div id={region} className="flex min-w-0 flex-col gap-2 pt-1 pb-1 pl-[1.625rem]">
           {detail.program === null && detail.account === null ? null : (
             <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-ui-caption">
               {detail.program === null ? null : (

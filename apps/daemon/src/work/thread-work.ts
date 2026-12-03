@@ -655,7 +655,8 @@ export function threadWork<H extends object>(
   ) {
     const { projectId } = req.payload;
     const id = req.payload.instanceId ?? executors.registry.defaultFor(projectId);
-    const cwd = id ? projectDirectory(transaction, projectId) : null;
+    const disabled = !!id && executors.registry.current(id)?.enabled === false;
+    const cwd = id && !disabled ? projectDirectory(transaction, projectId) : null;
     let entry = id && cwd ? executors.current(id, actor.id, cwd) : null;
     if (
       id &&
@@ -681,15 +682,17 @@ export function threadWork<H extends object>(
       threadStart: req.payload,
       transaction,
       validate: () =>
-        id
-          ? chosen && authorizedMode()
-            ? null
-            : "unsupported"
-          : replay &&
-              (!requestedMode || requestedMode === "ask") &&
-              (!model || (model.id === replay.modelId && !Object.keys(model.options).length))
-            ? null
-            : "unsupported",
+        id && disabled
+          ? { kind: "executorDisabled" as const, instanceId: id }
+          : id
+            ? chosen && authorizedMode()
+              ? null
+              : "unsupported"
+            : replay &&
+                (!requestedMode || requestedMode === "ask") &&
+                (!model || (model.id === replay.modelId && !Object.keys(model.options).length))
+              ? null
+              : "unsupported",
       selected(roundId) {
         if (chosen)
           transaction.db.run("INSERT INTO round_executors VALUES(?,?,?,?)", [

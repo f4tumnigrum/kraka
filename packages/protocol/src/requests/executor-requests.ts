@@ -21,6 +21,7 @@ import {
   ExecutorRecheckSchema,
   ExecutorRegisteredSchema,
   ExecutorRegisterPayloadSchema,
+  ExecutorSetEnabledPayloadSchema,
   ExecutorSetupSchema,
   RecentFoldersPayloadSchema,
   RecentFoldersSchema,
@@ -152,6 +153,12 @@ export const executorMethods = {
     "thread.view",
     "environment",
     RecentFoldersPayloadSchema,
+  ),
+  setExecutorEnabled: defineRequestMethod(
+    "executor.setEnabled",
+    "settings.change",
+    "environment",
+    ExecutorSetEnabledPayloadSchema,
   ),
   configureExecutor: defineRequestMethod(
     "executor.configure",

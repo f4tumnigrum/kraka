@@ -22,6 +22,7 @@ import {
   parseKeymap,
   parseLayout,
   parsePreferences,
+  quitChoiceOf,
   sameLanguage,
   sameLayout,
 } from "@kraka/interface-core";
@@ -60,6 +61,8 @@ export function desktopPlatform(
   let keysPending = 0;
   const behavior = new Store(parseBehavior(opening.behavior));
   let behaviorPending = 0;
+  const quitChoice = new Store(quitChoiceOf(opening.quit) ?? "ask");
+  let quitPending = 0;
   const notesBlocked = new Store(false);
   const opens = new Map<number, () => void>();
   let lastToken = 0;
@@ -76,6 +79,11 @@ export function desktopPlatform(
   bridge.onBehavior((value) => {
     if (behaviorPending === 0) {
       behavior.set(parseBehavior(value));
+    }
+  });
+  bridge.onQuit((choice) => {
+    if (quitPending === 0) {
+      quitChoice.set(choice);
     }
   });
   bridge.onNoteShown((shown) => {
@@ -227,6 +235,24 @@ export function desktopPlatform(
       } finally {
         behaviorPending -= 1;
       }
+    },
+    quit: {
+      choice: quitChoice,
+      set: async (next) => {
+        quitChoice.set(next);
+        quitPending += 1;
+        try {
+          const saved = await bridge.setQuit(next);
+          if (quitPending === 1) {
+            quitChoice.set(saved);
+          }
+        } catch (error) {
+          quitChoice.set(quitChoiceOf((await bridge.open()).quit) ?? "ask");
+          throw error;
+        } finally {
+          quitPending -= 1;
+        }
+      },
     },
     notify: (note, open) => {
       lastToken += 1;

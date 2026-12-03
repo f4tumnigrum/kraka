@@ -1,5 +1,6 @@
 import { readdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
+import type { InstallMethod } from "./executor-family";
 
 function nodeVersionBins(root: string) {
   try {
@@ -30,4 +31,19 @@ export function commonProgramLocations(home: string, command: string): string[] 
     "/usr/local/bin",
     "/usr/bin",
   ].map((directory) => join(directory, command));
+}
+
+export function installMethodOf(realPath: string, home: string): InstallMethod | null {
+  const parts = realPath.split(sep);
+  if (
+    parts.includes("Cellar") ||
+    parts.includes("Caskroom") ||
+    realPath.startsWith(`${sep}opt${sep}homebrew${sep}`) ||
+    realPath.startsWith(`${sep}home${sep}linuxbrew${sep}`)
+  )
+    return "homebrew";
+  if (parts.includes(".bun")) return "bun";
+  if (parts.includes("node_modules")) return "npm";
+  if (realPath.startsWith(join(home, ".local") + sep)) return "standalone";
+  return null;
 }

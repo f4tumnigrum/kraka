@@ -12,6 +12,7 @@ export interface WriterOptions {
   upgradeEnvironment?: WriterServices["upgradeEnvironment"];
   accepting?: () => boolean;
   families?: readonly ExecutorFamily[];
+  recentFoldersTemporary?: readonly string[];
 }
 export interface WriterClocks {
   login?: LoginClock;

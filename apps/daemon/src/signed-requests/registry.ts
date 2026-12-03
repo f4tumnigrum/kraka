@@ -36,6 +36,8 @@ import { answerTraits, secretOffer, secretTraits, todo } from "./todos";
 import { attachment, attachmentOffer, namesAttachment, uploadTraits } from "./attachments";
 import { executor, executorList, executorLogin, loginTraits, startTraits } from "./executor";
 import {
+  executorEnable,
+  executorEnableOffer,
   executorRecheck,
   executorSetup,
   executorSetupOffer,
@@ -66,6 +68,7 @@ import {
   administrationTraits,
   deviceAdministration,
   deviceAdminOffer,
+  deviceForgetOffer,
 } from "../connection/device-admin-route";
 import {
   plain,
@@ -105,6 +108,8 @@ export const offers: readonly Offer[] = [
   serverStreamsOffer,
   executorSetupOffer,
   deviceAdminOffer,
+  deviceForgetOffer,
+  executorEnableOffer,
 ];
 
 type Route = Pick<RouteTraits<Request["method"]>, "whileNotAccepting" | "recheck"> & {
@@ -184,6 +189,7 @@ const routes = new Map<Request["method"], Route>([
   route("executor.forget", executorSetup, setupTraits),
   route("executor.recheck", executorRecheck, setupTraits),
   route("executor.register", executorSetup, setupTraits),
+  route("executor.setEnabled", executorEnable, setupTraits),
   shared("executor.configure", executor, plain),
   route("executor.importNativeSession", nativeSessions, plain),
   route("executor.list", executorList, plain),
@@ -346,6 +352,7 @@ const routes = new Map<Request["method"], Route>([
   route("access.listGrants", deviceAdministration, administrationTraits),
   route("access.listSessions", deviceAdministration, administrationTraits),
   route("access.revoke", deviceAdministration, administrationTraits),
+  route("device.forget", deviceAdministration, administrationTraits),
   route("device.invite", deviceAdministration, administrationTraits),
   route("device.list", deviceAdministration, administrationTraits),
   route("device.pairing.approve", deviceAdministration, administrationTraits),

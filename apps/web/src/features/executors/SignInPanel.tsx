@@ -1,5 +1,5 @@
 import { type SignInState, signInSettled, signInStarting } from "@kraka/interface-core";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "../../components/ui/button";
 import { MiddleText } from "../../design-system/MiddleText";
 import { cn } from "../../lib/utils";
@@ -22,6 +22,10 @@ export function SignInPanel({
   const text = useText();
   const words = text.executors.signing;
   const [state, setState] = useState<SignInState>(signInStarting);
+  const leave = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    leave.current?.focus();
+  }, []);
   useEffect(() => {
     const flow = help.client.signIn(instanceId);
     setState(flow.state.get());
@@ -52,7 +56,17 @@ export function SignInPanel({
   const ended =
     state.phase === "failed" || state.phase === "expired" || state.phase === "cancelled";
   return (
-    <div data-slot="sign-in" data-phase={state.phase} className="flex min-w-0 flex-col gap-1.5">
+    <fieldset
+      aria-label={text.executors.signIn}
+      data-slot="sign-in"
+      data-phase={state.phase}
+      className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || state.phase === "done") return;
+        event.stopPropagation();
+        onClose(false);
+      }}
+    >
       <p
         role="status"
         className={cn(
@@ -97,6 +111,7 @@ export function SignInPanel({
         ) : null}
         {state.phase === "done" ? null : (
           <Button
+            ref={leave}
             variant="ghost"
             size="xs"
             className={askQuiet}
@@ -108,6 +123,6 @@ export function SignInPanel({
           </Button>
         )}
       </div>
-    </div>
+    </fieldset>
   );
 }

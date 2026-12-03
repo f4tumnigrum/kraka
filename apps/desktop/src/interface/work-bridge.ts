@@ -6,6 +6,7 @@ import { readActiveRelease } from "@kraka/client-runtime/installed-release";
 import { openLocalInputs } from "@kraka/client-runtime/sqlite";
 import {
   adoptRenewedKey,
+  adoptSharedDevice,
   ensureDeviceKey,
   readDeviceKey,
   registeredEnvironments,
@@ -14,8 +15,10 @@ import {
 } from "../device-key";
 import { localDaemon } from "./local-daemon";
 import type { EnvironmentFolders } from "./local-environment";
-import { desktopDeviceDirectory } from "./local-site";
+import { desktopDeviceDirectory, sharedDeviceDirectory } from "./local-site";
+import { log } from "./log";
 import { bootstrapOwner, ownerSocketPath, ownerSocketSupported } from "./owner-bootstrap";
+import { unregistrableDetail } from "./platform-plan";
 import { isPage } from "./session";
 import { workGate } from "./work-gate";
 import { openWorkService, type ListedRow } from "./work-service";
@@ -27,6 +30,8 @@ export function startWorkBridge(control: {
 }) {
   const owner = ownerSocketSupported(process.platform);
   const devices = desktopDeviceDirectory(process.env, homedir(), control.desk, owner);
+  const shared = sharedDeviceDirectory(process.env, homedir());
+  const unregistrable = unregistrableDetail(process.platform);
   const folders: EnvironmentFolders = {
     platform: process.platform,
     home: homedir(),
@@ -47,13 +52,19 @@ export function startWorkBridge(control: {
       ...(owner
         ? {
             async bootstrap(environmentId) {
-              const outcome = await bootstrapOwner({
+              const carried = await adoptSharedDevice(shared, devices, environmentId).catch(
+                () => "absent" as const,
+              );
+              if (carried === "adopted") {
+                log("info", "carried the desktop's earlier registration into its own folder");
+                return "registered";
+              }
+              return bootstrapOwner({
                 socketPath: await ownerSocketPath(await daemon.stateDir()),
                 environmentId,
                 device: () => ensureDeviceKey(devices),
                 save: (device, registration) => saveRegistration(devices, device, registration),
               });
-              return outcome === "registered";
             },
             renewal: {
               successor: (environmentId) => successorKey(devices, environmentId),
@@ -63,6 +74,7 @@ export function startWorkBridge(control: {
             },
           }
         : {}),
+      ...(unregistrable === null ? {} : { unregistrable }),
       state: storage.state,
       outbox: storage.outbox,
     },

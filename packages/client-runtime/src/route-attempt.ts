@@ -44,7 +44,7 @@ export type RoutePlatform = {
   verify(publicKey: string, canonical: string, signature: string): Promise<boolean>;
   credentials: RouteCredentials;
 };
-export const clientVersion = { major: 1, minor: 16 };
+export const clientVersion = { major: 1, minor: 17 };
 type Callbacks = {
   verified(hello: ServerHello): void;
   authorized(authorized: SessionAuthorized): void;

@@ -38,6 +38,10 @@ test("a changed program or sign-in file probes a ready instance after a quiet ga
   expect(
     probeReason(state({ ready: false, failures: 9 }), at(FRESHNESS.changedGapMs, changed)),
   ).toBe("changed");
+  expect(probeReason(state({ ready: false }), at(1000, { ...changed, asked: true }))).toBe(
+    "changed",
+  );
+  expect(probeReason(state({ ready: false }), at(1000, { asked: true }))).toBeNull();
 }, 5000);
 
 test("an instance that is not ready retries on a bounded backoff, and sooner when a person asks", () => {

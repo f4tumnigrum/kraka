@@ -4,11 +4,11 @@ import { useEffect, useState } from "react";
 import { ConfirmDialog } from "../../design-system/dialogs";
 import { useReadable } from "../../hooks/use-readable";
 import { cn } from "../../lib/utils";
-import type { DeviceEntry, DevicesClient } from "../../platform/contract";
+import type { DeviceApplicant, DeviceEntry, DevicesClient } from "../../platform/contract";
 import { explain } from "../../shared/i18n/conversations";
 import { useText } from "../../shared/i18n/text";
 import { ApplicantCard } from "./ApplicantCard";
-import { deviceFacts } from "./device-words";
+import { deviceFacts, deviceLabel } from "./device-words";
 import { DeviceRow } from "./DeviceRow";
 import { InviteArea } from "./InviteArea";
 import { OwnState } from "./OwnState";
@@ -43,9 +43,25 @@ export function DevicesPanel({
     setFailure(error);
   };
   const invite = view.invites.find((held) => held.expiresAt > now - 60_000) ?? null;
+  const newest = view.applicants.reduce<DeviceApplicant | null>(
+    (latest, held) => (latest === null || held.at > latest.at ? held : latest),
+    null,
+  );
+  const arrival =
+    newest === null
+      ? ""
+      : text.devices.wants(
+          newest.name ??
+            (newest.platform === null ? text.devices.unnamed : deviceLabel(text, newest.platform)),
+        );
   return (
     <div data-slot="devices" className={cn("flex min-w-0 flex-col gap-1.5", className)}>
       <p className="min-w-0 truncate px-2 pt-1 text-ui-label text-foreground">{place}</p>
+      {owner ? (
+        <span className="sr-only" aria-live="polite">
+          {arrival}
+        </span>
+      ) : null}
       {owner ? (
         <>
           {view.applicants.length > 0 ? (
@@ -91,7 +107,11 @@ export function DevicesPanel({
           )}
         </>
       ) : view.own === null ? null : (
-        <OwnState own={view.own} language={language} onForget={client.forgetSelf} />
+        <OwnState
+          own={view.own}
+          language={language}
+          onForget={() => client.forgetSelf().catch(fail)}
+        />
       )}
       {failure === null ? null : (
         <p role="alert" className="px-2 pb-1 text-ui-caption text-destructive">

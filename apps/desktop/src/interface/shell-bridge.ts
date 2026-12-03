@@ -10,6 +10,7 @@ import {
   type Opening,
   type PictureSize,
   type Preferences,
+  type QuitChoice,
   type WallpaperAdded,
   type WallpaperPicture,
   attentionCount,
@@ -28,6 +29,7 @@ import {
   parseKeymap,
   parseLayout,
   parsePatch,
+  quitChoiceOf,
 } from "@kraka/interface-core";
 import { isPage } from "./session";
 
@@ -40,6 +42,7 @@ export interface ShellControl {
   readonly saveLayout: (layout: Layout) => void;
   readonly setKeys: (keys: Keymap, sender: WebContents) => Promise<Keymap>;
   readonly setBehavior: (behavior: Behavior, sender: WebContents) => Promise<Behavior>;
+  readonly setQuit: (choice: QuitChoice, sender: WebContents) => Promise<QuitChoice>;
   readonly notify: (note: NoteRequest, sender: WebContents) => void;
   readonly setWorking: (working: boolean, sender: WebContents) => void;
   readonly openNoteSettings: () => void;
@@ -113,6 +116,14 @@ export function registerBridge(control: ShellControl): void {
       throw new Error("not a behavior");
     }
     return control.setBehavior(parseBehavior(behavior), event.sender);
+  });
+  ipcMain.handle(channel.setQuit, (event, value: unknown): Promise<QuitChoice> => {
+    ownPage(event);
+    const choice = quitChoiceOf(value);
+    if (choice === null) {
+      throw new Error("not a quit choice");
+    }
+    return control.setQuit(choice, event.sender);
   });
   ipcMain.on(channel.notify, (event, value: unknown) => {
     const note = fromWindow(event) ? noteOf(value) : null;

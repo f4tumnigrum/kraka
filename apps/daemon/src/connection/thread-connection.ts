@@ -124,20 +124,23 @@ export async function threadConnection(
         const marks = host.store.noticeMarks();
         if (marks.devices !== notices.devices) {
           notices.devices = marks.devices;
-          peer.control({ kind: "device.listChanged" });
+          peer.notify({ kind: "device.listChanged" });
         }
         for (const entry of host.store.pairingSince(notices.pairing))
-          peer.control({
-            kind: "device.pairingChanged",
-            inviteId: entry.inviteId,
-            requestId: entry.requestId,
-            change: entry.change,
-          });
+          peer.notify(
+            {
+              kind: "device.pairingChanged",
+              inviteId: entry.inviteId,
+              requestId: entry.requestId,
+              change: entry.change,
+            },
+            canonicalJson(["device.pairingChanged", entry.inviteId, entry.requestId]),
+          );
         notices.pairing = marks.pairing;
         const reach = host.controls.revision();
         if (reach !== notices.reach) {
           notices.reach = reach;
-          peer.control({ kind: "reach.changed" });
+          peer.notify({ kind: "reach.changed" });
         }
       }
       function usable(signer: ClientAuthentication["signer"]) {
@@ -238,7 +241,7 @@ export async function threadConnection(
           const print = executorPrint(principal);
           if (print !== catalog.listed) {
             catalog.listed = print;
-            if (print) peer.control({ kind: "executor.listChanged" });
+            if (print) peer.notify({ kind: "executor.listChanged" });
           }
         }
         const projects = projectPrint();
@@ -247,7 +250,7 @@ export async function threadConnection(
           const visible = visibleProjects();
           if (visible !== catalog.visible) {
             catalog.visible = visible;
-            peer.control({ kind: "project.listChanged" });
+            peer.notify({ kind: "project.listChanged" });
           }
         }
       }
@@ -600,6 +603,7 @@ export async function threadConnection(
       }
       const version = host.store.db.query<{ data_version: number }, []>("PRAGMA data_version");
       let last = version.get()?.data_version,
+        devicesSeen = host.store.noticeMarks().devices,
         expires = Infinity,
         full = host.store.pairedDevicesFullAccess(),
         fullCheckedAt = 0;
@@ -625,6 +629,11 @@ export async function threadConnection(
           host.store.seen(session.signer.deviceId);
         }
         let next = version.get()?.data_version;
+        const devicesNow = host.store.noticeMarks().devices;
+        if (devicesNow !== devicesSeen) {
+          devicesSeen = devicesNow;
+          next = Number.NaN;
+        }
         if (Date.now() - fullCheckedAt >= 1000) {
           fullCheckedAt = Date.now();
           const now = host.store.pairedDevicesFullAccess();
@@ -644,8 +653,10 @@ export async function threadConnection(
         }
         if (next === last && Date.now() < expires && expires !== Infinity) return;
         const device = usable(session.signer);
-        if (!device || device.deviceKey.state.kind !== "usable")
+        if (!device || device.deviceKey.state.kind !== "usable") {
+          peer.flushControl();
           throw Error("Device registration ended");
+        }
         expires = device.deviceKey.state.expiresAt;
         if (next !== last) {
           if (
@@ -663,7 +674,7 @@ export async function threadConnection(
         }
         last = Number.isNaN(next) ? version.get()?.data_version : next;
       };
-      const timer = setInterval(wake, 250);
+      const timer = setInterval(peer.contained(wake), 250);
       timer.unref();
       peer.control(hello);
       return {

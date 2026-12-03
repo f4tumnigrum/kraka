@@ -75,14 +75,19 @@ export const schedule: Handler<
       const first = tasks.page({ projectId }, visible);
       let told = first.position;
       const entries = open;
-      const unsubscribe = tasks.subscribe(() => {
-        if (!c.active()) return stop();
-        const next = tasks.page({ projectId, after: told }, visible);
-        if (!next.tasks.length && !next.triggers.length) return;
-        told = next.position;
-        c.peer.control({ kind: "schedule.changed", subscriptionId, position: next.position });
-        c.wake();
-      });
+      const unsubscribe = tasks.subscribe(
+        c.peer.contained(() => {
+          if (!c.active() || c.peer.isClosed) return stop();
+          const next = tasks.page({ projectId, after: told }, visible);
+          if (!next.tasks.length && !next.triggers.length) return;
+          told = next.position;
+          c.peer.notify(
+            { kind: "schedule.changed", subscriptionId, position: next.position },
+            `schedule.changed:${subscriptionId}`,
+          );
+          c.wake();
+        }),
+      );
       const stop = () => {
         unsubscribe();
         entries.delete(subscriptionId);

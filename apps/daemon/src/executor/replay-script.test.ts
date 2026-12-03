@@ -1,8 +1,14 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { EnvironmentStore } from "@kraka/environment";
-import { PROTOCOL_FEATURES, LINK_FACTS_MINOR, type CommandReceipt } from "@kraka/protocol";
+import {
+  EXECUTOR_ENABLE_MINOR,
+  PROTOCOL_FEATURES,
+  LINK_FACTS_MINOR,
+  type CommandReceipt,
+} from "@kraka/protocol";
 import { openAccessHost } from "../connection/access";
 import { deviceSocket, localOwnerState, ownerAccess } from "../../testing/local-writer";
 import { replayScriptExecutor } from "../../testing/replay-scripts";
@@ -269,6 +275,305 @@ test(
       older.close();
       await run.close();
       rmSync(state.directory, { recursive: true, force: true });
+    }
+  },
+  limit,
+);
+
+test(
+  "the owner turns an instance off from minor 17: new threads are refused with the reason, its running round finishes and it stays off",
+  async () => {
+    const state = localOwnerState();
+    const projectDirectory = join(state.directory, "project");
+    mkdirSync(projectDirectory);
+    const replay = replayScriptExecutor({ paceMs: 0, scripts: ["queued-input", "conversation"] });
+    const run = await open(state, replay);
+    const current = await deviceSocket(
+      run.origin,
+      state.privateKey,
+      EXECUTOR_ENABLE_MINOR,
+      PROTOCOL_FEATURES,
+    );
+    try {
+      const projectId = (
+        accepted(
+          await current.send("project.register", {
+            realPath: realpathSync.native(projectDirectory),
+          }),
+        ).project as { id: string }
+      ).id;
+      const configured = accepted(await current.send("executor.configure", replay.configure()));
+      accepted(
+        await current.send("executor.refresh", { projectId, instanceId: replay.instanceId }),
+      );
+      const start = (client: typeof current, scenario: string) =>
+        client.send("thread.start", {
+          projectId,
+          worktreeId: null,
+          instanceId: replay.instanceId,
+          model: { id: replay.models[scenario], options: {} },
+          content: content("go"),
+        });
+      const running = accepted(await start(current, "queued-input")) as unknown as {
+        threadId: string;
+        roundId: string;
+      };
+      const phase = (roundId: unknown) =>
+        (
+          JSON.parse(
+            run.store.db
+              .query<{ data: string }, [string]>("SELECT data FROM rounds WHERE id=?")
+              .get(String(roundId))?.data ?? "null",
+          ) as { attempt: { phase: { kind: string } } } | null
+        )?.attempt.phase.kind;
+      await until(() => phase(running.roundId) === "working", "the first turn to work");
+      const off = { instanceId: replay.instanceId, enabled: false };
+      expect(
+        await run.client.send("executor.setEnabled", {
+          ...off,
+          expectedVersion: configured.version,
+        }),
+      ).toMatchObject({ kind: "rejected", failure: { kind: "unsupported" } });
+      expect(
+        await current.send("executor.setEnabled", { ...off, expectedVersion: "99" }),
+      ).toMatchObject({ kind: "rejected", failure: { kind: "idConflict" } });
+      expect(
+        await current.send("executor.setEnabled", {
+          ...off,
+          instanceId: "missing",
+          expectedVersion: "1",
+        }),
+      ).toMatchObject({ kind: "rejected", failure: { kind: "notFound" } });
+      const turnedOff = accepted(
+        await current.send("executor.setEnabled", { ...off, expectedVersion: configured.version }),
+      );
+      expect(turnedOff).toMatchObject({
+        kind: "executorConfigured",
+        instanceId: replay.instanceId,
+      });
+      expect(turnedOff.version).not.toBe(configured.version);
+      expect(
+        accepted(
+          await current.send("executor.setEnabled", { ...off, expectedVersion: turnedOff.version }),
+        ).version,
+      ).toBe(turnedOff.version);
+      const listed = accepted(await current.send("executor.list", {})) as unknown as {
+        executors: { instanceId: string; enabled: boolean }[];
+      };
+      expect(listed.executors.find((e) => e.instanceId === replay.instanceId)?.enabled).toBe(false);
+      expect(await start(current, "conversation")).toMatchObject({
+        kind: "rejected",
+        failure: { kind: "executorDisabled", instanceId: replay.instanceId },
+      });
+      expect(await start(run.client, "conversation")).toMatchObject({
+        kind: "rejected",
+        failure: { kind: "invalidState" },
+      });
+      const queued = accepted(
+        await current.send("input.send", { threadId: running.threadId, content: content("green") }),
+      );
+      await until(() => replay.release() > 0, "the held turn");
+      await until(() => phase(running.roundId) === "finished", "the running turn to finish");
+      await until(() => phase(queued.roundId) === "finished", "the queued turn to finish");
+      expect(accepted(await current.send("executor.recheck", { instanceId: null })).kind).toBe(
+        "executorRecheck",
+      );
+      expect(
+        (
+          accepted(await current.send("executor.list", {})) as unknown as {
+            executors: { instanceId: string; enabled: boolean }[];
+          }
+        ).executors.find((e) => e.instanceId === replay.instanceId)?.enabled,
+      ).toBe(false);
+      accepted(
+        await current.send("executor.setEnabled", {
+          instanceId: replay.instanceId,
+          enabled: true,
+          expectedVersion: turnedOff.version,
+        }),
+      );
+      accepted(await start(current, "conversation"));
+    } finally {
+      current.close();
+      await run.close();
+      rmSync(state.directory, { recursive: true, force: true });
+    }
+  },
+  limit,
+);
+
+test(
+  "a replay script reports token usage, cost and the context window of each turn",
+  async () => {
+    const state = localOwnerState();
+    const projectDirectory = join(state.directory, "project");
+    mkdirSync(projectDirectory);
+    const replay = replayScriptExecutor({ paceMs: 0, scripts: ["usage-turn"] });
+    const run = await open(state, replay);
+    try {
+      const client = run.client;
+      const projectId = (
+        accepted(
+          await client.send("project.register", {
+            realPath: realpathSync.native(projectDirectory),
+          }),
+        ).project as { id: string }
+      ).id;
+      accepted(await client.send("executor.configure", replay.configure()));
+      const refreshed = accepted(
+        await client.send("executor.refresh", { projectId, instanceId: replay.instanceId }),
+      );
+      expect(refreshed).toMatchObject({
+        models: { models: [{ id: "replay-usage", contextWindowTokens: 200000 }] },
+      });
+      const started = accepted(
+        await client.send("thread.start", {
+          projectId,
+          worktreeId: null,
+          instanceId: replay.instanceId,
+          model: { id: replay.models["usage-turn"], options: {} },
+          content: content("Note the color saffron."),
+        }),
+      ) as unknown as { threadId: string; roundId: string };
+      const context = () =>
+        JSON.parse(
+          run.store.db
+            .query<{ data: string }, [string]>("SELECT data FROM thread_contexts WHERE thread=?")
+            .get(started.threadId)?.data ?? "null",
+        ) as { usedTokens: number | null; windowTokens: number | null } | null;
+      await until(() => context()?.usedTokens === 1650, "the first context report");
+      expect(context()?.windowTokens).toBe(200000);
+      const usage = accepted(
+        await client.send("thread.readUsage", { threadId: started.threadId }),
+      ) as unknown as {
+        buckets: {
+          scope: { kind: string };
+          counters: Record<string, number | null>;
+          amount: number | null;
+        }[];
+      };
+      const round = usage.buckets.find((bucket) => bucket.scope.kind === "round");
+      expect(round?.counters).toMatchObject({
+        uncachedInput: 1200,
+        cacheRead: 300,
+        output: 150,
+        reasoning: 40,
+        total: 1650,
+      });
+      expect(round?.amount).toBe(0.0123);
+      await until(
+        () =>
+          JSON.parse(
+            run.store.db
+              .query<{ data: string }, [string]>("SELECT data FROM rounds WHERE id=?")
+              .get(started.roundId)?.data ?? "null",
+          )?.attempt.phase.kind === "finished",
+        "the first turn to finish",
+      );
+      accepted(
+        await client.send("input.send", {
+          threadId: started.threadId,
+          content: content("Which color did I note?"),
+        }),
+      );
+      await until(() => context()?.usedTokens === 150000, "the second context report");
+    } finally {
+      await run.close();
+      rmSync(state.directory, { recursive: true, force: true });
+    }
+  },
+  limit,
+);
+
+test(
+  "a stub executable flips from signed out to ready on a re-check and seeds the recent folders",
+  async () => {
+    const state = localOwnerState();
+    const outside = realpathSync.native(mkdtempSync(join(tmpdir(), "kraka-recent-")));
+    const alpha = join(outside, "alpha");
+    const beta = join(outside, "beta");
+    mkdirSync(alpha);
+    mkdirSync(join(beta, ".git"), { recursive: true });
+    const replay = replayScriptExecutor({
+      paceMs: 0,
+      scripts: ["conversation"],
+      stub: {
+        directory: join(state.directory, "stub"),
+        history: [
+          { cwd: alpha, lastUsedAt: Date.now() - 1000 },
+          { cwd: beta, lastUsedAt: Date.now() - 60_000 },
+        ],
+      },
+    });
+    const stub = replay.stub;
+    if (!stub) throw Error("Expected a stub");
+    const host = (await ownerAccess(state.directory, state.privateKey)).host;
+    const writer = await startWriter(state.directory, null, {
+      options: { families: [replay.family], accessHost: host, recentFoldersTemporary: [] },
+    });
+    if (writer.kind !== "ready") throw Error("Expected an owned writer");
+    const origin = new URL(writer.instance.endpoint.replace(/^ws/, "http")).origin;
+    const connect = () =>
+      deviceSocket(
+        origin,
+        state.privateKey,
+        EXECUTOR_ENABLE_MINOR,
+        PROTOCOL_FEATURES,
+        "kraka.thread.v1",
+      );
+    const clients = [await connect()];
+    try {
+      const client = clients[0];
+      if (!client) throw Error("Missing client");
+      accepted(await client.send("executor.configure", stub.configure()));
+      type Listing = {
+        instanceId: string;
+        readiness: { authenticated: { state: string } } | null;
+        setup?: { nextStep: { kind: string; command?: string | null } };
+      };
+      const listing = async (asker = client) =>
+        (
+          accepted(await asker.send("executor.list", {})) as unknown as { executors: Listing[] }
+        ).executors.find((e) => e.instanceId === stub.instanceId);
+      const settled = async (kind: string) => {
+        const deadline = Date.now() + 15_000;
+        for (;;) {
+          const seen = await listing();
+          if (seen?.setup?.nextStep.kind === kind) return seen;
+          if (Date.now() > deadline) throw Error(`Timed out waiting for ${kind}`);
+          await Bun.sleep(50);
+        }
+      };
+      accepted(await client.send("executor.recheck", { instanceId: stub.instanceId }));
+      const signedOut = await settled("signIn");
+      expect(signedOut.readiness?.authenticated.state).toBe("no");
+      expect(signedOut.setup?.nextStep.command).toBe(`${stub.executable} login`);
+      stub.signIn();
+      const second = await connect();
+      clients.push(second);
+      expect(
+        accepted(await second.send("executor.recheck", { instanceId: stub.instanceId })),
+      ).toMatchObject({
+        started: true,
+      });
+      const ready = await settled("none");
+      expect(ready.readiness?.authenticated.state).toBe("yes");
+      const folders = accepted(await client.send("host.recentFolders", {})) as unknown as {
+        folders: { path: string; exists: boolean; git: boolean }[];
+      };
+      expect(folders.folders.map((folder) => [folder.path, folder.exists, folder.git])).toEqual([
+        [alpha, true, false],
+        [beta, true, true],
+      ]);
+    } finally {
+      for (const client of clients) client.close();
+      try {
+        await writer.close();
+      } finally {
+        host.close();
+        rmSync(state.directory, { recursive: true, force: true });
+        rmSync(outside, { recursive: true, force: true });
+      }
     }
   },
   limit,

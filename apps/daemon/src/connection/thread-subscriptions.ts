@@ -620,35 +620,49 @@ export class ThreadSubscriptions {
         const unfollow = this.store.sync.subscribe(() => {
           s.dirty = true;
           if (!s.flight)
-            queueMicrotask(() => {
-              if (this.subs.get(open.subscriptionId) === s) this.advance(s);
-            });
+            queueMicrotask(
+              this.peer.contained(() => {
+                if (this.subs.get(open.subscriptionId) === s) this.advance(s);
+              }),
+            );
         });
         const unhear =
           "threadId" in open
-            ? this.live?.subscribe(open.threadId, (delta) => writer.offerLive(delta))
+            ? this.live?.subscribe(
+                open.threadId,
+                this.peer.contained((delta: Parameters<typeof writer.offerLive>[0]) =>
+                  writer.offerLive(delta),
+                ),
+              )
             : undefined;
         const unmeter =
           "threadId" in open && this.access.protocolMinor >= USAGE_CONTEXT_MINOR
-            ? this.store.services.accountUsage.onUsage((threadId, version) => {
-                if (
-                  threadId !== open.threadId ||
-                  this.subs.get(open.subscriptionId) !== s ||
-                  !this.access.canRead(threadId)
-                )
-                  return;
-                this.peer.control({ kind: "thread.usageChanged", threadId, version });
-                this.wake();
-              })
+            ? this.store.services.accountUsage.onUsage(
+                this.peer.contained((threadId: ThreadId, version: number) => {
+                  if (
+                    threadId !== open.threadId ||
+                    this.subs.get(open.subscriptionId) !== s ||
+                    !this.access.canRead(threadId)
+                  )
+                    return;
+                  this.peer.notify(
+                    { kind: "thread.usageChanged", threadId, version },
+                    `thread.usageChanged:${threadId}`,
+                  );
+                  this.wake();
+                }),
+              )
             : undefined;
         s.off = () => {
           unfollow();
           unhear?.();
           unmeter?.();
         };
-        queueMicrotask(() => {
-          if (this.subs.get(open.subscriptionId) === s) this.advance(s);
-        });
+        queueMicrotask(
+          this.peer.contained(() => {
+            if (this.subs.get(open.subscriptionId) === s) this.advance(s);
+          }),
+        );
         return accepted({
           kind: "subscriptionOpened",
           ...("threadId" in open && this.access.permissions

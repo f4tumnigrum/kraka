@@ -1,11 +1,44 @@
 import {
   alertsBetween,
+  brand,
+  texts,
+  type Language,
   type ListRow,
   type ListThread,
+  type Os,
   type ThreadState,
 } from "@kraka/interface-core";
-import type { BackgroundWords } from "./background-words";
 import type { ListedRow } from "./work-service";
+
+export interface BackgroundWords {
+  readonly running: (count: number) => string;
+  readonly waiting: (count: number) => string;
+  readonly open: string;
+  readonly quit: string;
+  readonly state: (state: ThreadState) => string;
+  readonly ask: (count: number) => string;
+  readonly askDetail: string;
+  readonly keep: string;
+  readonly stop: string;
+  readonly cancel: string;
+}
+
+export function backgroundWords(language: Language, os: Os): BackgroundWords {
+  const text = texts[language];
+  const desk = text.desk;
+  return {
+    running: (count) => desk.running(count),
+    waiting: (count) => desk.waiting(count),
+    open: desk.open(brand.name),
+    quit: text.menu(os).quit(brand.name),
+    state: (state) => text.threads.states[state],
+    ask: (count) => desk.ask(count),
+    askDetail: desk.askDetail(brand.name),
+    keep: desk.keep,
+    stop: desk.stop,
+    cancel: desk.cancel,
+  };
+}
 
 export interface Waiting {
   readonly threadId: string;

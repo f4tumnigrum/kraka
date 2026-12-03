@@ -26,12 +26,12 @@ export function desktopDeviceDirectory(
   desk: string,
   owned: boolean,
 ): string {
-  if (!owned) return localDeviceDirectory(env, home);
+  if (!owned) return sharedDeviceDirectory(env, home);
   const chosen = env["KRAKA_DESKTOP_DEVICE_DIR"];
   return resolve(chosen === undefined || chosen === "" ? join(desk, "device") : chosen);
 }
 
-function localDeviceDirectory(
+export function sharedDeviceDirectory(
   env: Readonly<Record<string, string | undefined>>,
   home: string,
 ): string {

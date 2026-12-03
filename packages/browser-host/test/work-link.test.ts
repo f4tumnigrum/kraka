@@ -519,3 +519,43 @@ test("opening and closing fifty threads leaves no feed, listener or watch behind
   list.close();
   expect(link.held().feeds).toBe(0);
 }, 15000);
+
+test("an invitation without a project pairs the whole environment", async () => {
+  installBrowser();
+  const environment = await FakeEnvironment.create();
+  const invite = environment.invite.replace(/&?projectId=[^&]*/, "");
+  const { link } = start(environment, invite);
+  await until(() => link.state.get().pairing?.stage === "identify", "identify");
+  expect(link.state.get().pairing).toMatchObject({ invite: { projectId: null } });
+  await link.pairing.proceed();
+  await until(() => link.state.get().pairing?.stage === "request", "request");
+  await link.pairing.proceed();
+  await until(() => {
+    const pairing = link.state.get().pairing;
+    return pairing?.stage === "approve" && pairing.pending !== null;
+  }, "confirmation code");
+  expect(environment.pairingRequest?.target).toEqual({
+    kind: "environment",
+    environmentId: environment.identity.id,
+  });
+  environment.approve();
+  await until(() => phase(link) === "sendable", "sendable");
+  expect(link.state.get()).toMatchObject({
+    project: null,
+    device: { environmentWide: true, label: null },
+  });
+  expect(link.state.get().permissions).not.toContain("access.give");
+}, 15000);
+
+test("starting over before a request drops the offered invitation", async () => {
+  installBrowser();
+  const environment = await FakeEnvironment.create();
+  const { link } = start(environment, environment.invite);
+  await until(() => link.state.get().pairing?.stage === "identify", "identify");
+  expect(link.state.get().pairing).toMatchObject({ invite: { inviteId: "invite-1" } });
+  await link.pairing.restart();
+  expect(link.state.get()).toMatchObject({
+    session: { phase: "unpaired", reason: "pairingRequired" },
+    pairing: { stage: "identify", invite: null },
+  });
+});

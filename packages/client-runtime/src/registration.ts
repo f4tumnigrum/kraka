@@ -8,7 +8,7 @@ import type {
   RouteCatalog,
   OriginParser,
 } from "@kraka/protocol";
-import { canonicalHttpOrigin } from "@kraka/protocol";
+import { canonicalHttpOrigin, canonicalJson } from "@kraka/protocol";
 import { sameEnvironmentIdentity } from "./session";
 export type CredentialDiscovery =
   | { kind: "available"; registration: DeviceRegistration }
@@ -39,7 +39,7 @@ export function completeLocalPairing(
     principal.deviceId !== sent.deviceId ||
     current.publicKey !== sent.publicKey ||
     deviceKey.publicKey !== sent.publicKey ||
-    current.target.projectId !== sent.target.projectId ||
+    canonicalJson(current.target) !== canonicalJson(sent.target) ||
     deviceKey.state.kind !== "usable" ||
     deviceKey.state.expiresAt <= now ||
     new Set(permissions).size !== permissions.length ||

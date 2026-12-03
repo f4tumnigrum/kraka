@@ -5,6 +5,7 @@ import { assertFakeCredentials } from "./fixture-credentials";
 const text = v.pipe(v.string(), v.minLength(1));
 const id = v.pipe(v.string(), v.regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/));
 const millis = v.pipe(v.number(), v.safeInteger(), v.minValue(0), v.maxValue(600000));
+const tokens = v.pipe(v.number(), v.safeInteger(), v.minValue(0), v.maxValue(100_000_000));
 const branch = { when: v.optional(v.picklist(["allow", "deny"])) };
 
 export const ScriptHeaderSchema = v.strictObject({
@@ -14,7 +15,7 @@ export const ScriptHeaderSchema = v.strictObject({
   sourceRevision: text,
   scenario: id,
   description: text,
-  model: v.strictObject({ id, displayName: text }),
+  model: v.strictObject({ id, displayName: text, contextWindowTokens: v.optional(tokens) }),
   derivedFrom: v.array(
     v.pipe(v.string(), v.regex(/^fixtures\/executors\/[a-z-]+\/[a-z-]+\.jsonl$/)),
   ),
@@ -68,6 +69,27 @@ export const ScriptStepSchema = v.variant("kind", [
     id,
     description: text,
     deltas: v.pipe(v.array(v.string()), v.minLength(1)),
+    ...branch,
+  }),
+  v.strictObject({
+    kind: v.literal("usage"),
+    scope: v.optional(v.picklist(["round", "session"])),
+    counters: v.strictObject({
+      uncachedInput: tokens,
+      cacheRead: v.optional(tokens),
+      cacheWrite: v.optional(tokens),
+      output: tokens,
+      reasoning: v.optional(tokens),
+    }),
+    cost: v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(1_000_000))),
+    currency: v.optional(v.pipe(v.string(), v.regex(/^[A-Z]{3}$/))),
+    ...branch,
+  }),
+  v.strictObject({
+    kind: v.literal("context"),
+    usedTokens: tokens,
+    windowTokens: v.optional(tokens),
+    autoCompactAt: v.optional(tokens),
     ...branch,
   }),
   v.strictObject({ kind: v.literal("wait"), ms: millis, ...branch }),

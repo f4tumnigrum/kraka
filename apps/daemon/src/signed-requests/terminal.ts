@@ -113,14 +113,16 @@ export const terminal: Handler<TerminalMethod> = (m, c) => {
       inputs.detached(open);
       sup.emit({ kind: "viewerDetached", address: addressOf(open) });
     });
-    const listen: Parameters<typeof sup.listeners.add>[0] = (e) => {
-      if (e.kind === "headCommitted" && sameTerminal(e.address, open))
-        view.publish(e.bytes, e.through);
-      if (e.kind === "sealed" && sameTerminal(e.session, open)) {
-        c.peer.control({ kind: "terminal.state", subscriptionId, session: e.session });
-        c.wake();
-      }
-    };
+    const listen: Parameters<typeof sup.listeners.add>[0] = c.peer.contained(
+      (e: Parameters<Parameters<typeof sup.listeners.add>[0]>[0]) => {
+        if (e.kind === "headCommitted" && sameTerminal(e.address, open))
+          view.publish(e.bytes, e.through);
+        if (e.kind === "sealed" && sameTerminal(e.session, open)) {
+          c.peer.control({ kind: "terminal.state", subscriptionId, session: e.session });
+          c.wake();
+        }
+      },
+    );
     views.set(subscriptionId, { viewer: view, command: commandId });
     sup.listeners.add(listen);
     c.peer.control(bound);

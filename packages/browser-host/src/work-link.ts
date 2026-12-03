@@ -9,16 +9,19 @@ import {
   EnvironmentIdentitySchema,
   hasMethodPermissions,
   keyString,
+  DEVICE_ADMIN_MINOR,
   LINK_FACTS_MINOR,
   PairingInviteIdSchema,
   PairingRequestIdSchema,
   PrivateSecretRequestSchema,
   ProjectIdSchema,
   PROTOCOL_FEATURES,
+  registrationProject,
   REQUEST_METHODS,
   ROUTE_LIMITS,
   RouteIdSchema,
   sameHead,
+  shouldRenewDeviceKey,
   SignedRequestSchema,
   SubscriptionIdSchema,
   wireBytes,
@@ -34,6 +37,7 @@ import {
   type InputContent,
   type PairingInviteId,
   type PairingPending,
+  type PendingRegistration,
   type PermissionItem,
   type PrivateSecretRequest,
   type ProjectId,
@@ -53,6 +57,7 @@ import {
   sameEnvironmentIdentity,
   inputScopeKey,
   installedList,
+  renewedDeviceKey,
   ThreadReplica,
   type InputScope,
   type ListReading,
@@ -85,8 +90,15 @@ export interface WorkReadable<T> {
 
 export interface PairingInvite {
   readonly identity: EnvironmentIdentity;
-  readonly projectId: ProjectId;
+  readonly projectId: ProjectId | null;
   readonly inviteId: PairingInviteId;
+}
+
+export interface WorkDevice {
+  readonly deviceId: string;
+  readonly label: string | null;
+  readonly keyExpiresAt: number | null;
+  readonly environmentWide: boolean;
 }
 
 export type WorkPairing =
@@ -106,6 +118,7 @@ export interface WorkLinkState {
   readonly project: ProjectId | null;
   readonly reconnecting: boolean;
   readonly pairing: WorkPairing | null;
+  readonly device: WorkDevice | null;
 }
 
 export type WorkScopeProblem =
@@ -186,6 +199,7 @@ export interface WorkLink {
   readonly notices: (listener: (message: ControlMessage) => void) => () => void;
   readonly live: (listener: (frame: RoundLiveFrame) => void) => () => void;
   readonly pairing: WorkPairingActions;
+  readonly forget: () => Promise<boolean>;
   readonly held: () => {
     readonly feeds: number;
     readonly notices: number;
@@ -313,7 +327,8 @@ function readInvite(text: string): PairingInvite | null {
     publicKey: params.get("publicKey"),
     keyVersion: Number(params.get("keyVersion")),
   });
-  const projectId = v.safeParse(ProjectIdSchema, params.get("projectId"));
+  const named = params.get("projectId");
+  const projectId = v.safeParse(v.nullable(ProjectIdSchema), named);
   const inviteId = v.safeParse(PairingInviteIdSchema, params.get("inviteId"));
   return identity.success && projectId.success && inviteId.success
     ? { identity: identity.output, projectId: projectId.output, inviteId: inviteId.output }
@@ -353,6 +368,25 @@ function retryable(snapshot: SessionSnapshot): boolean {
   );
 }
 
+function lostDevice(snapshot: SessionSnapshot): boolean {
+  if (snapshot.phase !== "failed") return false;
+  const cause = snapshot.failure;
+  if (cause.stage !== "route" || !("reason" in cause)) return false;
+  const reason = cause.reason;
+  return (
+    reason === "revoked" ||
+    (typeof reason === "object" &&
+      reason.kind === "authenticationRejected" &&
+      (reason.reason === "revokedKey" ||
+        reason.reason === "keyExpired" ||
+        reason.reason === "unknownKey"))
+  );
+}
+
+function labelKey(identity: EnvironmentIdentity): string {
+  return `device-label/${identity.id}`;
+}
+
 function sameScope(a: WorkScope, b: WorkScope): boolean {
   return (
     a.phase === b.phase &&
@@ -377,6 +411,7 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
     project: null,
     reconnecting: false,
     pairing: null,
+    device: null,
   });
   const publish = (patch: Partial<WorkLinkState>) => state.set({ ...state.get(), ...patch });
   const synthetic = (phase: Bare): SessionSnapshot =>
@@ -823,6 +858,7 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
               if (c.replica === replica && conn === c && !closed) {
                 refresh();
                 resubscribe();
+                void renewKey(c, replica);
               }
             })
             .catch(() => undefined);
@@ -830,6 +866,124 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
         },
       };
     };
+  }
+
+  let renewing: Connection | null = null;
+
+  function renewalLock(environment: string, work: () => Promise<boolean>): Promise<boolean> {
+    const locks = (globalThis.navigator as Navigator | undefined)?.locks;
+    if (locks === undefined) return work();
+    return locks.request(`kraka/renew/${environment}`, { ifAvailable: true }, (lock) =>
+      lock === null ? false : work(),
+    );
+  }
+
+  async function renewKey(c: Connection, replica: ThreadReplica) {
+    const device = c.registration;
+    const keyState = device.deviceKey.state;
+    const snapshot = c.session.snapshot();
+    if (
+      renewing === c ||
+      keyState.kind !== "usable" ||
+      snapshot.phase !== "sendable" ||
+      snapshot.authorization.protocolVersion.minor < DEVICE_ADMIN_MINOR
+    )
+      return;
+    renewing = c;
+    try {
+      const held = await c.credentials.renewal();
+      const recovering = held !== null && held.oldKeyId === device.keyId;
+      if (!recovering && !shouldRenewDeviceKey(keyState.expiresAt, Date.now())) return;
+      const reconnect = await renewalLock(device.identity.id, async () => {
+        const found = await c.credentials.discover(device.identity.id);
+        if (found.kind !== "available" || found.registration.kind !== "registered") return false;
+        if (found.registration.keyId !== device.keyId) return true;
+        const earlier = await c.credentials.renewal();
+        if (earlier !== null && earlier.oldKeyId !== device.keyId)
+          await c.credentials.dropRenewal(earlier);
+        const staged =
+          earlier?.oldKeyId === device.keyId
+            ? earlier
+            : await c.credentials.stageRenewal(device, Date.now());
+        if (staged === null || conn !== c || c.replica !== replica) return false;
+        const receipt = await replica.rpc(
+          "device.renewKey",
+          { keyId: staged.keyId, publicKey: staged.publicKey, proof: staged.proof },
+          staged.commandId,
+        );
+        if (receipt.kind === "rejected") {
+          await c.credentials.dropRenewal(staged);
+          return false;
+        }
+        const renewed = renewedDeviceKey(receipt, staged, device.deviceId);
+        if (renewed === null) return false;
+        return (await c.credentials.adoptRenewal(staged, renewed)) === "stored";
+      });
+      if (reconnect && conn === c && !closed) void evaluate();
+    } catch {
+      return;
+    } finally {
+      if (renewing === c) renewing = null;
+    }
+  }
+
+  async function dropCache() {
+    clearTimeout(persistTimer);
+    persistTimer = undefined;
+    const key = cacheKey;
+    cacheKey = null;
+    cache = emptyThreadCache();
+    cacheCell.set(cache);
+    if (key !== null) await browserState.commit([{ key, value: null }]).catch(() => undefined);
+  }
+
+  async function lose(c: Connection, snapshot: SessionSnapshot, mine: number) {
+    const environment = c.registration.identity.id;
+    const found = await c.credentials.discover(environment);
+    if (mine !== turn || closed) return;
+    if (
+      found.kind === "available" &&
+      found.registration.kind === "registered" &&
+      found.registration.keyId !== c.registration.keyId
+    ) {
+      void evaluate();
+      return;
+    }
+    await c.credentials.forget();
+    await dropCache();
+    if (mine !== turn || closed) return;
+    registration = null;
+    publish({
+      session: snapshot,
+      pairing: { stage: "request", invite: null },
+      permissions: [],
+      project: null,
+      reconnecting: false,
+      device: null,
+    });
+    refresh();
+  }
+
+  async function forget(): Promise<boolean> {
+    const current = target;
+    if (closed || current === null) return false;
+    const mine = ++turn;
+    stop();
+    const credentials = createBrowserCredentials({ origin, environmentId: current.identity.id });
+    const removed = await credentials.forget();
+    if (removed !== "removed") {
+      if (mine === turn && !closed) void evaluate();
+      return false;
+    }
+    await dropCache();
+    await browserState
+      .commit([{ key: labelKey(current.identity), value: null }])
+      .catch(() => undefined);
+    registration = null;
+    pending = null;
+    invite = null;
+    if (mine === turn && !closed) await evaluate();
+    return true;
   }
 
   function stop() {
@@ -922,6 +1076,10 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
       if (snapshot.phase === "failed") {
         c.replica?.close();
         c.replica = null;
+        if (lostDevice(snapshot)) {
+          void lose(c, snapshot, mine);
+          return;
+        }
         publish({ session: snapshot });
         if (retryable(snapshot)) scheduleReconnect();
         else publish({ reconnecting: false });
@@ -971,6 +1129,7 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
         permissions: [],
         project: null,
         reconnecting: false,
+        device: null,
       });
       refresh();
       return;
@@ -992,6 +1151,7 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
           permissions: [],
           project: null,
           reconnecting: false,
+          device: null,
         });
         break;
       case "storageUnavailable":
@@ -1023,10 +1183,19 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
           break;
         }
         registration = device;
+        const named = await browserState.read(labelKey(identity)).catch(() => null);
+        if (mine !== turn || closed) return;
         publish({
           pairing: null,
           permissions: device.permissions,
-          project: device.target.projectId,
+          project: registrationProject(device.target),
+          device: {
+            deviceId: device.deviceId,
+            label: named ? utf8.decode(named) : null,
+            keyExpiresAt:
+              device.deviceKey.state.kind === "usable" ? device.deviceKey.state.expiresAt : null,
+            environmentWide: device.target.kind === "environment",
+          },
         });
         await loadCache(device);
         if (mine !== turn || closed) return;
@@ -1083,13 +1252,22 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
     const credentials = createBrowserCredentials({ origin, environmentId: current.identity.id });
     const key = await credentials.createDeviceKey();
     const requestId = v.parse(PairingRequestIdSchema, crypto.randomUUID());
-    if (label !== undefined && label !== null && label.trim() !== "")
-      pairingLabels.set(requestId, label.trim());
+    const named = label?.trim() ?? "";
+    if (named !== "") pairingLabels.set(requestId, named);
+    await browserState
+      .commit([
+        { key: labelKey(current.identity), value: named === "" ? null : utf8.encode(named) },
+      ])
+      .catch(() => undefined);
+    const wanted: PendingRegistration["target"] =
+      offered.projectId === null
+        ? { kind: "environment", environmentId: current.identity.id }
+        : { kind: "project", projectId: offered.projectId };
     const begun = await credentials.begin({
       kind: "pendingExchange",
       identity: current.identity,
       ...key,
-      target: { kind: "project", projectId: offered.projectId },
+      target: wanted,
       inviteId: offered.inviteId,
       requestId,
       claimId: null,
@@ -1132,7 +1310,21 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
   async function restart() {
     const pairing = state.get().pairing;
     const current = target;
-    if (closed || pairing?.stage !== "approve" || pairing.waiting || current === null) return;
+    if (closed || pairing === null) return;
+    if (pairing.stage !== "approve") {
+      invite = null;
+      ++turn;
+      publish({
+        session: synthetic(
+          pairing.stage === "identify"
+            ? { phase: "unpaired", reason: "pairingRequired" }
+            : { phase: "unpaired", reason: "notRegistered" },
+        ),
+        pairing: { stage: pairing.stage, invite: null },
+      });
+      return;
+    }
+    if (pairing.waiting || current === null) return;
     const mine = ++turn;
     const session = pairingSession;
     pairingSession = null;
@@ -1166,13 +1358,18 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
     if (offered === null) return false;
     invite = offered;
     const pairing = state.get().pairing;
-    if (pairing?.stage === "identify") publish({ pairing: { stage: "identify", invite: offered } });
+    const settled =
+      state.get().session.phase === "failed"
+        ? { session: synthetic({ phase: "unpaired", reason: "notRegistered" }) }
+        : {};
+    if (pairing?.stage === "identify")
+      publish({ ...settled, pairing: { stage: "identify", invite: offered } });
     else if (
       pairing?.stage === "request" &&
       target !== null &&
       sameEnvironmentIdentity(target.identity, offered.identity)
     )
-      publish({ pairing: { stage: "request", invite: offered } });
+      publish({ ...settled, pairing: { stage: "request", invite: offered } });
     return true;
   }
 
@@ -1544,6 +1741,7 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
       };
     },
     pairing: { offer, proceed, cancel, restart },
+    forget,
     held: () => ({
       feeds: entries.size,
       notices: noticeListeners.size,

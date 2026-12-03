@@ -6,7 +6,14 @@ import {
   ReachStateSchema,
 } from "@kraka/protocol";
 import * as v from "valibot";
-import { applicantOf, deviceOf, inviteFrom, reachOf } from "../src/platform/live/device-admin";
+import {
+  applicantOf,
+  deviceOf,
+  inviteFrom,
+  listedDevices,
+  ownOf,
+  reachOf,
+} from "../src/platform/live/device-admin";
 
 const identity = { id: "studio", publicKey: "A".repeat(87), keyVersion: 1 };
 
@@ -113,7 +120,7 @@ test("the first missing Tailscale prerequisite becomes the one next step", () =>
   expect(reachOf(reach({ phase: "ready" })).state).toBe("starting");
 });
 
-test("an invitation link prefers the tailnet, then the page, and names a project only when it has one", () => {
+test("an invitation link uses the first address the daemon returns, never the page, and none when it returns none", () => {
   const invitation = v.parse(DeviceInvitationSchema, {
     inviteId: "invite",
     target: { kind: "environment", environmentId: "studio" },
@@ -124,10 +131,80 @@ test("an invitation link prefers the tailnet, then the page, and names a project
       { origin: "http://127.0.0.1:4100", via: "loopback" },
     ],
   });
-  const tailnet = inviteFrom(invitation, "http://127.0.0.1:4100");
-  expect(tailnet.reach).toBe("tailnet");
-  expect(tailnet.link?.startsWith("https://box.tail.ts.net/#")).toBe(true);
-  expect(tailnet.link).not.toContain("projectId");
-  const local = inviteFrom({ ...invitation, origins: [] }, "http://127.0.0.1:4100");
-  expect(local.reach).toBe("loopback");
+  const original = Object.getOwnPropertyDescriptor(globalThis, "location");
+  Object.defineProperty(globalThis, "location", {
+    value: { origin: "kraka-app://ui" },
+    configurable: true,
+    writable: true,
+  });
+  try {
+    const tailnet = inviteFrom(invitation);
+    expect(tailnet.reach).toBe("tailnet");
+    expect(tailnet.link?.startsWith("https://box.tail.ts.net/#")).toBe(true);
+    expect(tailnet.link).not.toContain("projectId");
+    expect(tailnet.link).not.toContain("kraka-app");
+    const loopback = inviteFrom({ ...invitation, origins: invitation.origins.slice(1) });
+    expect(loopback.reach).toBe("loopback");
+    expect(loopback.link?.startsWith("http://127.0.0.1:4100/#")).toBe(true);
+    expect(inviteFrom({ ...invitation, origins: [] }).link).toBeNull();
+  } finally {
+    if (original === undefined) Reflect.deleteProperty(globalThis, "location");
+    else Object.defineProperty(globalThis, "location", original);
+  }
+});
+
+test("a revoked device is left out of the listed devices", () => {
+  const summary = (deviceId: string, keyState: unknown) =>
+    v.parse(DeviceSummarySchema, {
+      deviceId,
+      label: deviceId,
+      role: "paired",
+      platform: "ios",
+      browser: "safari",
+      createdAt: 10,
+      lastSeenAt: 20,
+      keyId: `${deviceId}-key`,
+      keyState,
+      renewalPending: false,
+      online: false,
+      current: false,
+      pairedThrough: null,
+      addressRetired: false,
+    });
+  expect(
+    listedDevices([
+      summary("kept", { kind: "usable", expiresAt: 99 }),
+      summary("gone", { kind: "revoked", revokedAt: 50 }),
+    ]).map((device) => device.id),
+  ).toEqual(["kept"]);
+});
+
+test("this device's own row comes from its registration and says whether Kraka is told", () => {
+  const state = {
+    session: { generation: 1, phase: "opening" as const },
+    environment: { id: "studio" as never },
+    local: false,
+    permissions: [],
+    project: null,
+    reconnecting: false,
+    pairing: null,
+  };
+  expect(ownOf(state, null, true)).toBeNull();
+  expect(
+    ownOf(
+      {
+        ...state,
+        device: { deviceId: "tablet", label: null, keyExpiresAt: 99, environmentWide: true },
+      },
+      { system: "ipad", app: "safari" },
+      false,
+    ),
+  ).toEqual({
+    name: "",
+    platform: { system: "ipad", app: "safari" },
+    pairedAt: null,
+    keyExpiresAt: 99,
+    renews: true,
+    notifies: false,
+  });
 });

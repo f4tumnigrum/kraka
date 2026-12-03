@@ -12,6 +12,7 @@ import {
   readyReadiness,
 } from "@kraka/interface-core";
 import {
+  EXECUTOR_ENABLE_MINOR,
   type ExecutorCapabilities,
   type ExecutorRefreshed,
   type ExecutorSetup,
@@ -161,6 +162,7 @@ function detailOf(
   listing: Listing,
   refreshed: ExecutorRefreshed | null,
   manage: boolean,
+  toggle: boolean,
 ): ExecutorDetail {
   const setup = listing.setup;
   return {
@@ -169,7 +171,7 @@ function detailOf(
     program: setup?.executable ?? null,
     version: setup?.programVersion ?? refreshed?.binaryVersion ?? null,
     canForget: manage && setup !== undefined,
-    canDisable: false,
+    canDisable: manage && toggle,
   };
 }
 
@@ -177,6 +179,7 @@ function executorOf(
   listing: Listing,
   refreshed: ExecutorRefreshed | null,
   manage = false,
+  toggle = false,
 ): ExecutorInstance {
   const permission =
     refreshed?.snapshot?.permission ?? listing.snapshot?.permission ?? listing.permission;
@@ -187,6 +190,9 @@ function executorOf(
     name: refreshed?.displayName ?? listing.displayName,
     enabled: refreshed?.enabled ?? listing.enabled,
     signedIn:
+      (listing.setup === undefined
+        ? refreshed?.readiness.authenticated.state
+        : listing.readiness?.authenticated.state) ??
       refreshed?.readiness.authenticated.state ??
       listing.readiness?.authenticated.state ??
       "unknown",
@@ -200,7 +206,7 @@ function executorOf(
             support.kind === "unsupported" ? [] : [id],
           ),
     readiness: readinessOf(listing, refreshed),
-    detail: detailOf(listing, refreshed, manage),
+    detail: detailOf(listing, refreshed, manage, toggle),
   };
 }
 
@@ -265,6 +271,8 @@ export function catalogFeed(link: EnvironmentLink): CatalogFeed {
   const asked = new Set<string>();
 
   const publish = (): void => {
+    const session = sendableOf(link);
+    const toggle = session !== null && minorOf(session) >= EXECUTOR_ENABLE_MINOR;
     catalog.set({
       projects: projects.map(projectOf),
       executors: configured.map((held) =>
@@ -272,6 +280,7 @@ export function catalogFeed(link: EnvironmentLink): CatalogFeed {
           held,
           refreshed.get(held.instanceId) ?? null,
           link.state.get().permissions.includes("settings.change"),
+          toggle,
         ),
       ),
     });
@@ -291,7 +300,8 @@ export function catalogFeed(link: EnvironmentLink): CatalogFeed {
     if (projectId === undefined) return;
     for (const held of configured) {
       if (!held.enabled) continue;
-      const ask = `${current}:${held.instanceId}:${held.configurationVersion}`;
+      const step = held.setup?.nextStep.kind ?? "";
+      const ask = `${current}:${held.instanceId}:${held.configurationVersion}:${step}`;
       if (asked.has(ask)) continue;
       asked.add(ask);
       requestResult(

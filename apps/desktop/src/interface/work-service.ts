@@ -60,11 +60,14 @@ import {
 } from "./work-connection";
 import { localRoute, savedEnvironments, savedLocalRoutes, saveLocalRoute } from "./local-site";
 
+export type BootstrapAnswer = "registered" | "unavailable" | "refused";
+
 export interface WorkSite {
   readonly environments: () => EnvironmentId[];
   readonly key: (environmentId: EnvironmentId) => Promise<DeviceKey>;
   readonly instance: (starting: () => void) => Promise<DaemonReport>;
-  readonly bootstrap?: (environmentId: EnvironmentId) => Promise<boolean>;
+  readonly bootstrap?: (environmentId: EnvironmentId) => Promise<BootstrapAnswer>;
+  readonly unregistrable?: string;
   readonly renewal?: KeyRenewal;
   readonly state: TransactionalState;
   readonly outbox: InputOutbox;
@@ -253,7 +256,8 @@ export function openWorkService(options: {
   let persistTimer: ReturnType<typeof setTimeout> | undefined;
   let persistSince: number | null = null;
   let unpairedTimer: ReturnType<typeof setTimeout> | undefined;
-  const offered = new Set<EnvironmentId>();
+  const refusedBy = new Set<EnvironmentId>();
+  let unavailableTries = 0;
   let cache = emptyThreadCache();
   let persisted = cache;
   let sent = cache;
@@ -609,6 +613,9 @@ export function openWorkService(options: {
       entry.next = null;
       entry.earlier = [];
       toHolders(entry, (feed) => ({ kind: "feed.earlier", feed, pages: [] }));
+    } else {
+      entry.anchor = null;
+      entry.exhausted = false;
     }
     refresh();
     try {
@@ -784,7 +791,7 @@ export function openWorkService(options: {
     stop();
     if (closed || suspended) return;
     if (!quiet) publish({ session: synthetic({ phase: "opening" }) });
-    const unpaired = () => {
+    const unpaired = (running: boolean) => {
       publish({
         session: synthetic({
           phase: "unpaired",
@@ -794,11 +801,16 @@ export function openWorkService(options: {
         permissions: [],
         project: null,
         reconnecting: false,
+        start:
+          site.unregistrable === undefined ? null : { phase: "failed", detail: site.unregistrable },
       });
-      unpairedTimer = setTimeout(() => {
-        unpairedTimer = undefined;
-        void evaluate(true);
-      }, unpairedMs);
+      unpairedTimer = setTimeout(
+        () => {
+          unpairedTimer = undefined;
+          void evaluate(true);
+        },
+        running ? unpairedMs : unpairedMs * 2 ** Math.min(4, unavailableTries),
+      );
     };
     const corrupt = () =>
       publish({
@@ -842,20 +854,25 @@ export function openWorkService(options: {
       });
       return;
     }
-    if (link.start !== null) publish({ start: null });
     const instance = local.kind === "running" ? local.instance : null;
     let registered = registeredNow();
     if (registered === null) return corrupt();
     if (instance && !registered.includes(instance.environmentId)) {
       const bootstrap = site.bootstrap;
-      if (!bootstrap || offered.has(instance.environmentId)) return unpaired();
-      offered.add(instance.environmentId);
-      const done = await bootstrap(instance.environmentId).catch(() => false);
+      if (!bootstrap || refusedBy.has(instance.environmentId)) return unpaired(true);
+      const answer = await bootstrap(instance.environmentId).catch(
+        (): BootstrapAnswer => "unavailable",
+      );
       if (mine !== turn || closed) return;
+      if (answer === "refused") refusedBy.add(instance.environmentId);
+      unavailableTries = answer === "unavailable" ? unavailableTries + 1 : 0;
       registered = registeredNow();
       if (registered === null) return corrupt();
-      if (!done || !registered.includes(instance.environmentId)) return unpaired();
+      if (answer !== "registered" || !registered.includes(instance.environmentId))
+        return unpaired(true);
     }
+    unavailableTries = 0;
+    if (link.start !== null) publish({ start: null });
     const saved = instance
       ? []
       : await savedEnvironments(site.state).catch((): EnvironmentId[] => []);
@@ -870,17 +887,19 @@ export function openWorkService(options: {
       key = await site.key(environmentId);
     } catch (error) {
       if (mine !== turn || closed) return;
-      if (error instanceof DeviceKeyMissing) unpaired();
+      if (error instanceof DeviceKeyMissing) unpaired(instance !== null);
       else corrupt();
       return;
     }
     if (mine !== turn || closed) return;
     registration = key.registration;
-    watchList(key.registration.target.projectId);
+    const target = key.registration.target;
+    const project = target.kind === "project" ? target.projectId : null;
+    watchList(project);
     publish({
       environment: { id: environmentId },
       permissions: key.registration.permissions,
-      project: key.registration.target.projectId,
+      project,
     });
     const route = instance ? localRoute(instance) : null;
     if (route) await saveLocalRoute(site.state, key.registration.identity, route).catch(() => {});
@@ -1169,7 +1188,8 @@ export function openWorkService(options: {
         return null;
       case "retry":
         attempts = 0;
-        offered.clear();
+        unavailableTries = 0;
+        refusedBy.clear();
         suspended = false;
         void evaluate();
         return null;

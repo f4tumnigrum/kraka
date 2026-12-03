@@ -20,6 +20,14 @@ export interface ShellInfo {
   readonly language: LanguageState;
 }
 
+export type QuitChoice = "ask" | "keep" | "stop";
+
+const quitChoices: readonly QuitChoice[] = ["ask", "keep", "stop"];
+
+export function quitChoiceOf(value: unknown): QuitChoice | null {
+  return quitChoices.find((choice) => choice === value) ?? null;
+}
+
 export interface Opening {
   readonly info: ShellInfo;
   readonly host: HostState;
@@ -27,6 +35,7 @@ export interface Opening {
   readonly layout: Layout;
   readonly keys: Keymap;
   readonly behavior: Behavior;
+  readonly quit: QuitChoice;
   readonly route: string;
 }
 
@@ -86,6 +95,8 @@ export interface KrakaBridge {
   readonly captureKeys: (on: boolean) => void;
   readonly setBehavior: (behavior: Behavior) => Promise<Behavior>;
   readonly onBehavior: (listener: (behavior: Behavior) => void) => () => void;
+  readonly setQuit: (choice: QuitChoice) => Promise<QuitChoice>;
+  readonly onQuit: (listener: (choice: QuitChoice) => void) => () => void;
   readonly notify: (note: NoteRequest) => void;
   readonly onNoteOpened: (listener: (token: number) => void) => () => void;
   readonly onNoteShown: (listener: (shown: boolean) => void) => () => void;

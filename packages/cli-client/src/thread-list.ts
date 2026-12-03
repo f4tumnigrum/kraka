@@ -1,7 +1,13 @@
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import * as v from "valibot";
-import { base64url, canonicalJson, EnvironmentIdSchema, ProjectIdSchema } from "@kraka/protocol";
+import {
+  base64url,
+  canonicalJson,
+  EnvironmentIdSchema,
+  ProjectIdSchema,
+  registrationProject,
+} from "@kraka/protocol";
 import { verifyP256 } from "@kraka/protocol/web-crypto";
 import { listConnection, type ListReading } from "@kraka/client-runtime";
 import { openDeviceCredentials } from "./pairing";
@@ -41,7 +47,7 @@ export async function threadListCli(args: string[]) {
         ? null
         : project
           ? v.parse(ProjectIdSchema, project)
-          : reg.target.projectId;
+          : registrationProject(reg.target);
     const nonce = base64url(crypto.getRandomValues(new Uint8Array(32)));
     const url = new URL(endpoint);
     url.pathname = "/ws";

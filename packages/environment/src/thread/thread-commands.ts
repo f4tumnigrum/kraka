@@ -10,6 +10,7 @@ import {
   MessageIdSchema,
   RoundSchema,
   type CommandId,
+  type ExecutorInstanceId,
   type SignedRequest,
   REQUEST_METHODS,
   type ThreadId,
@@ -41,7 +42,12 @@ export function acceptFirstInput({
   threadStart: Start;
   independentRoot?: boolean;
   selected?: (roundId: string) => void;
-  validate?: () => "notFound" | "invalidState" | "unsupported" | null;
+  validate?: () =>
+    | "notFound"
+    | "invalidState"
+    | "unsupported"
+    | { kind: "executorDisabled"; instanceId: ExecutorInstanceId }
+    | null;
   transaction: EnvironmentStore;
 }) {
   const { projectId, worktreeId, content } = threadStart;
@@ -52,7 +58,8 @@ export function acceptFirstInput({
     { kind: "project", projectId },
     () => {
       const invalid = validate?.();
-      if (invalid) return reject(commandId, invalid);
+      if (typeof invalid === "string") return reject(commandId, invalid);
+      if (invalid) return { kind: "rejected" as const, commandId, failure: invalid };
       const project = readProject(transaction.db, projectId);
       const scratch = project?.source?.kind === "scratch" && worktreeId === null;
       if (

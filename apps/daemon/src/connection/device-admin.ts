@@ -13,6 +13,7 @@ export const administrationMethods = [
   "access.listGrants",
   "access.listSessions",
   "access.revoke",
+  "device.forget",
   "device.invite",
   "device.list",
   "device.pairing.approve",
@@ -95,6 +96,8 @@ export function administer(
       return store.renewKey(actor, request.commandId, request.payload);
     case "device.revoke":
       return store.revokeDevice({ actor, commandId: request.commandId, ...request.payload });
+    case "device.forget":
+      return store.forgetSelf(actor, request.commandId, request.payload);
     case "reach.read":
       return ownerAllowed(store, actor)
         ? accepted({ kind: "reachRead", reach: controls.reach() })

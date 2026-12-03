@@ -1,4 +1,5 @@
 import { type ExecutorInstance, problemOf } from "@kraka/interface-core";
+import { useId, useRef } from "react";
 import { familyMarks } from "../../components/marks/marks";
 import { cn } from "../../lib/utils";
 import { useText } from "../../shared/i18n/text";
@@ -21,6 +22,8 @@ export function WaitingRow({
   const Mark = familyMarks[instance.family];
   const problem = problemOf(instance.readiness);
   const state = text.executors.states[problem ?? instance.readiness.state];
+  const region = useId();
+  const lead = useRef<HTMLButtonElement>(null);
   return (
     <div
       data-slot="waiting-executor"
@@ -28,8 +31,10 @@ export function WaitingRow({
       className={cn("flex min-w-0 flex-col rounded-[calc(var(--radius)-2px)]", open && "pb-2")}
     >
       <button
+        ref={lead}
         type="button"
         aria-expanded={open}
+        aria-controls={open ? region : undefined}
         className={cn(
           menuItem,
           "min-h-7 gap-2 px-2 text-ui-label text-muted-foreground pointer-coarse:min-h-9",
@@ -44,9 +49,19 @@ export function WaitingRow({
         <span className="shrink-0 text-ui-micro text-muted-foreground">{state}</span>
       </button>
       {open ? (
-        <div className="pr-2 pl-[1.875rem]">
+        <fieldset
+          id={region}
+          aria-label={instance.name}
+          className="m-0 min-w-0 border-0 p-0 pr-2 pl-[1.875rem]"
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" || event.defaultPrevented) return;
+            event.stopPropagation();
+            onOpen(false);
+            lead.current?.focus();
+          }}
+        >
           <ExecutorStep instance={instance} help={help} />
-        </div>
+        </fieldset>
       ) : null}
     </div>
   );

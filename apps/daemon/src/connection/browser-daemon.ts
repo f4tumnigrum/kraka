@@ -13,6 +13,7 @@ export interface BrowserDaemonParts {
   replay?: Parameters<typeof startWriter>[1];
   access?: Awaited<ReturnType<typeof openAccessHost>>;
   families?: readonly ExecutorFamily[];
+  recentFoldersTemporary?: readonly string[];
 }
 
 export async function listenBrowserDaemon(
@@ -45,6 +46,9 @@ export async function listenBrowserDaemon(
         options: {
           accessHost: host,
           ...(parts.families ? { families: parts.families } : {}),
+          ...(parts.recentFoldersTemporary
+            ? { recentFoldersTemporary: parts.recentFoldersTemporary }
+            : {}),
           ...(binding.tls
             ? {
                 previewRoutes: new PrivatePreviewRoutes({

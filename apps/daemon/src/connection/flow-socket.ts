@@ -34,6 +34,7 @@ export function attachFlow(
       now: () => performance.now(),
       ...(app.beforeSend ? { beforeSend: app.beforeSend } : {}),
       write: (data) => (app.write ? app.write(data, send) : send(data)),
+      fault: () => wake(),
       sentControl(m) {
         if (m.kind === "session.authorized") {
           authorization = m;
@@ -92,7 +93,9 @@ export function attachFlow(
       clearTimeout(timer);
       if (scheduled) clearImmediate(scheduled);
       peer.close();
-      sink?.close();
+      try {
+        sink?.close();
+      } catch {}
     },
   };
   try {

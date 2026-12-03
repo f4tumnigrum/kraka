@@ -7,6 +7,7 @@ import {
   CommandIdSchema,
   migrateRouteCatalog,
   RouteSchema,
+  registrationProject,
 } from "@kraka/protocol";
 import { selectBrowserRoute, unavailableOnlineRead } from "../src/session";
 import { completeLocalPairing, planIdentityPin } from "../src/registration";
@@ -170,6 +171,51 @@ test("pairing checks the original claim, device key, authority and expiry before
   expect(
     completeLocalPairing({ ...pending, claimId: null }, pending, identity, completed, 19).kind,
   ).toBe("conflict");
+});
+test("a registration made through an environment-wide invite keeps the environment target", () => {
+  const environment = { kind: "environment", environmentId: identity.id } as const;
+  const pending = v.parse(DeviceRegistrationSchema, {
+    kind: "pendingExchange",
+    identity,
+    deviceId: "dev",
+    keyId: "key",
+    publicKey: "B".repeat(87),
+    target: environment,
+    claimId: "claim",
+    inviteId: "invite",
+    requestId: "request",
+    requestedPermissions: ["thread.view"],
+  });
+  const completed = v.parse(DevicePairingResultSchema, {
+    kind: "pairing.completed",
+    requestId: "request",
+    principal: { kind: "device", id: "p", ownerId: "owner", deviceId: "dev" },
+    deviceKey: {
+      id: "key",
+      deviceId: "dev",
+      publicKey: pending.publicKey,
+      state: { kind: "usable", expiresAt: 20 },
+    },
+    permissions: ["thread.view"],
+  });
+  if (pending.kind !== "pendingExchange" || completed.kind !== "pairing.completed")
+    throw Error("Unexpected fixture");
+  const result = completeLocalPairing(pending, pending, identity, completed, 19);
+  if (result.kind !== "store") throw Error("Expected store");
+  expect(result.registration.target).toEqual(environment);
+  expect(registrationProject(result.registration.target)).toBeNull();
+  expect(v.parse(DeviceRegistrationSchema, result.registration).target).toEqual(environment);
+  const project = { ...pending, target: { kind: "project" as const, projectId: "project" } };
+  const asProject = v.parse(DeviceRegistrationSchema, project);
+  if (asProject.kind !== "pendingExchange") throw Error("Unexpected fixture");
+  expect<string | null>(registrationProject(asProject.target)).toBe("project");
+  expect(completeLocalPairing(asProject, pending, identity, completed, 19).kind).toBe("conflict");
+  expect(
+    v.safeParse(DeviceRegistrationSchema, {
+      ...pending,
+      target: { kind: "thread", threadId: "thread" },
+    }).success,
+  ).toBe(false);
 });
 test("an online read before configuration immediately carries the original command ID", () => {
   const commandId = v.parse(CommandIdSchema, "read");

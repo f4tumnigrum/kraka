@@ -1,4 +1,4 @@
-import type { ExecutorSetup as FamilySetup, FamilyProbe } from "@kraka/environment";
+import type { ExecutorSetup as FamilySetup, FamilyProbe, InstallMethod } from "@kraka/environment";
 import type { ExecutorNextStep, ExecutorSetup } from "@kraka/protocol";
 
 type Layer = ExecutorSetup["status"]["installed"];
@@ -19,6 +19,7 @@ export type SetupFacts = {
     | "canStartWithUnknownAccountAndModel"
   > | null;
   loginSupported: boolean;
+  installMethod: InstallMethod | null;
 };
 
 const layer = (state: Layer["state"], reason: Reason | null = null): Layer => ({ state, reason });
@@ -95,9 +96,15 @@ function nextStep(
   advice: ExecutorSetup["versionAdvice"],
 ): ExecutorNextStep {
   const setup = facts.family;
+  const commands = setup?.update ?? null;
   const update = (): ExecutorNextStep => ({
     kind: "update",
-    command: setup?.update ?? null,
+    command:
+      typeof commands === "string" || commands === null
+        ? commands
+        : facts.installMethod
+          ? (commands[facts.installMethod] ?? null)
+          : null,
     minimum: advice?.minimum ?? null,
   });
   if (!facts.enabled) return { kind: "enable" };

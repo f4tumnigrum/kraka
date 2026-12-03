@@ -18,9 +18,13 @@ export function ApplicantCard({
 }) {
   const text = useText();
   const [busy, setBusy] = useState<"allow" | "decline" | null>(null);
+  const label = applicant.name?.trim() ?? "";
   const name =
-    applicant.name ??
-    (applicant.platform === null ? text.devices.unnamed : deviceLabel(text, applicant.platform));
+    label !== ""
+      ? label
+      : applicant.platform === null
+        ? text.devices.unnamed
+        : deviceLabel(text, applicant.platform);
   const act = (kind: "allow" | "decline") => () => {
     setBusy(kind);
     client[kind](applicant.requestId)

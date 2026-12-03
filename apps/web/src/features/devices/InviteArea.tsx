@@ -1,3 +1,4 @@
+import { countdown } from "@kraka/interface-core";
 import { useState } from "react";
 import { Button } from "../../components/ui/button";
 import { cn } from "../../lib/utils";
@@ -42,17 +43,25 @@ export function InviteArea({
     );
   }
   const expired = invite.expiresAt <= now;
+  const left = countdown(now, invite.expiresAt);
+  const spoken =
+    left.unit === "expired"
+      ? text.devices.expired
+      : text.devices.expiresMinutes(left.unit === "minutes" ? left.value : 1);
   return (
     <div data-slot="invite" className="flex min-w-0 flex-col gap-2 px-2 py-1">
       {invite.link === null || expired ? null : (
         <div className="flex min-w-0 items-end gap-3">
-          <QrMark value={invite.link} label={text.devices.scan} />
+          <QrMark value={invite.link} label={invite.link} />
           <p className="min-w-0 pb-1 text-ui-caption text-pretty text-muted-foreground">
             {text.devices.scan}
           </p>
         </div>
       )}
       {invite.link === null || expired ? null : <CommandLine command={invite.link} onCopy={copy} />}
+      <span className="sr-only" aria-live="polite">
+        {spoken}
+      </span>
       <p
         className={cn(
           "text-ui-micro tabular-nums",
@@ -61,7 +70,9 @@ export function InviteArea({
       >
         {expired
           ? text.devices.expired
-          : `${expiryWords(text, now, invite.expiresAt)} · ${text.devices.reachNotes[invite.reach]}`}
+          : `${expiryWords(text, now, invite.expiresAt)} · ${
+              invite.link === null ? text.devices.noAddress : text.devices.reachNotes[invite.reach]
+            }`}
       </p>
       <div className="-ml-1.5 flex items-center gap-0.5">
         {expired ? (

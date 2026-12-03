@@ -14,6 +14,8 @@ import {
   CHILD_CONTROL_MINOR,
   DEFAULT_DEVICE_PERMISSIONS,
   DEVICE_ADMIN_MINOR,
+  DEVICE_FORGET_MINOR,
+  EXECUTOR_ENABLE_MINOR,
   DeviceLabelSchema,
   LifecycleSettingsSchema,
   keyRenewalProofText,
@@ -149,6 +151,7 @@ type Overrides = Partial<
 > & {
   toolHost?: Pick<ExecutorToolHost, "call" | "canDisclose">;
   probe?: GivenProbe;
+  socket?: { reading: boolean };
 };
 
 async function fixture() {
@@ -294,6 +297,7 @@ async function fixture() {
     let closed: number | null = null;
     const session = attachFlow(app, {
       send(data) {
+        if (overrides.socket && !overrides.socket.reading) return 0;
         toClient.push(data as WireMessage);
         return 1;
       },
@@ -403,6 +407,11 @@ async function fixture() {
         return commandId;
       },
       release: () => session.wake(),
+      session,
+      resume() {
+        session.peer.drain();
+        session.wake();
+      },
       received,
       pushed,
       settle,
@@ -537,12 +546,13 @@ const failure = (receipt: ControlMessage | null) =>
   receipt?.kind === "rejected" ? receipt.failure.kind : receipt?.kind;
 
 test(
-  "the hello lists fourteen features in a fixed order at minor 16",
+  "the hello lists fourteen features in a fixed order at minor 17",
   () =>
     withFixture(async (f) => {
       const phone = await f.connect("device", 3, every);
       expect(phone.hello.features).toEqual([...every]);
-      expect(phone.hello.protocolVersion).toEqual({ major: 1, minor: DEVICE_ADMIN_MINOR });
+      expect(phone.hello.protocolVersion).toEqual({ major: 1, minor: DEVICE_FORGET_MINOR });
+      expect(EXECUTOR_ENABLE_MINOR).toBe(DEVICE_FORGET_MINOR);
     }),
   limit,
 );
@@ -2053,6 +2063,125 @@ test(
   limit,
 );
 
+function gitIn(root: string) {
+  const config = join(root, "..", "gitconfig");
+  writeFileSync(config, "");
+  return (...args: string[]) => {
+    const result = Bun.spawnSync(["git", "-C", root, ...args], {
+      stdout: "pipe",
+      stderr: "pipe",
+      env: {
+        ...process.env,
+        GIT_CONFIG_GLOBAL: config,
+        GIT_CONFIG_NOSYSTEM: "1",
+        GIT_AUTHOR_NAME: "fixture",
+        GIT_AUTHOR_EMAIL: "fixture@example.invalid",
+        GIT_COMMITTER_NAME: "fixture",
+        GIT_COMMITTER_EMAIL: "fixture@example.invalid",
+      },
+    });
+    if (result.exitCode !== 0) throw Error(result.stderr.toString());
+    return result.stdout.toString().trim();
+  };
+}
+async function caughtErrors(run: (errors: unknown[]) => Promise<void>) {
+  const errors: unknown[] = [];
+  const hear = (error: unknown) => errors.push(error);
+  process.on("uncaughtException", hear);
+  process.on("unhandledRejection", hear);
+  try {
+    await run(errors);
+  } finally {
+    process.off("uncaughtException", hear);
+    process.off("unhandledRejection", hear);
+  }
+}
+
+test(
+  "a connection that stops reading with git watches active coalesces notices and the daemon keeps running",
+  () =>
+    caughtErrors((errors) =>
+      withFixture(async (f) => {
+        const git = gitIn(f.root);
+        git("init", "-q", "-b", "main");
+        git("commit", "--allow-empty", "-qm", "base");
+        const socket = { reading: true };
+        const phone = await f.connect("device", LINK_FACTS_MINOR, every, { socket });
+        const request = { target: f.workspace, granularity: "detailed", watch: true };
+        const generation = (n: number) => ({ ...f.workspace, generation: String(200 + n) });
+        for (let n = 0; n < GIT_STATUS_WATCH_LIMIT - 1; n++)
+          expect(
+            (await phone.ask("git.readStatus", { ...request, target: generation(n) }))?.kind,
+          ).toBe("accepted");
+        const watched = await phone.ask("git.readStatus", request);
+        if (watched?.kind !== "accepted" || watched.result.kind !== "gitStatus")
+          throw Error("Missing watch");
+        const base = watched.result.snapshot.sequence;
+        socket.reading = false;
+        for (let n = 0; n < 12; n++) {
+          git("commit", "--allow-empty", "-qm", `stalled ${n}`);
+          await Bun.sleep(80);
+          phone.release();
+          await tick();
+        }
+        expect(errors).toEqual([]);
+        expect(phone.closed).toBeNull();
+        expect(phone.session.peer.deferredNotices).toBeLessThanOrEqual(1);
+        const before = phone.received.filter((m) => m.kind === "git.statusChanged").length;
+        const asked = phone.send("git.readStatus", {
+          target: f.workspace,
+          granularity: "detailed",
+        });
+        await tick();
+        socket.reading = true;
+        phone.resume();
+        await phone.settle();
+        expect((await phone.receipt(asked))?.kind).toBe("accepted");
+        const after = phone.received.filter((m) => m.kind === "git.statusChanged").slice(before);
+        expect(after.length).toBeGreaterThan(0);
+        expect(after.length).toBeLessThanOrEqual(2);
+        const last = after.at(-1);
+        expect(last?.kind === "git.statusChanged" && last.sequence).toBeGreaterThan(base);
+        expect((await phone.ask("git.readStatus", { ...request, watch: false }))?.kind).toBe(
+          "accepted",
+        );
+        expect(errors).toEqual([]);
+      }),
+    ),
+  limit,
+);
+
+test(
+  "a connection closed while a git watch is active drops its notices without throwing",
+  () =>
+    caughtErrors((errors) =>
+      withFixture(async (f) => {
+        const git = gitIn(f.root);
+        git("init", "-q", "-b", "main");
+        git("commit", "--allow-empty", "-qm", "base");
+        const phone = await f.connect("device", LINK_FACTS_MINOR, every);
+        expect(
+          (
+            await phone.ask("git.readStatus", {
+              target: f.workspace,
+              granularity: "detailed",
+              watch: true,
+            })
+          )?.kind,
+        ).toBe("accepted");
+        phone.session.peer.close();
+        git("commit", "--allow-empty", "-qm", "after close");
+        await Bun.sleep(600);
+        phone.session.dispose();
+        git("commit", "--allow-empty", "-qm", "after dispose");
+        await Bun.sleep(600);
+        expect(errors).toEqual([]);
+        expect(phone.session.peer.deferredNotices).toBe(0);
+      }),
+    ),
+  limit,
+);
+
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 function scopeTo(
   f: Fixture,
@@ -3127,6 +3256,108 @@ test(
       expect(failure(await phone.ask("device.list", {}))).toBe("missingPermission");
       await owner.settle();
       expect(notices(owner.received, "device.listChanged").length).toBeGreaterThan(0);
+    }),
+  limit,
+);
+
+test(
+  "a device forgets itself from minor 17, owners hear of it, another device id and the last owner are refused",
+  () =>
+    withFixture(async (f) => {
+      const browser = f.pair("browser");
+      const tablet = f.pair("tablet");
+      const owner = await f.connect("device", DEVICE_FORGET_MINOR, every);
+      const older = await f.connect("device", DEVICE_ADMIN_MINOR, every, {}, tablet);
+      const device = await f.connect("device", DEVICE_FORGET_MINOR, every, {}, browser);
+      expect(failure(await older.ask("device.forget", { deviceId: tablet.signer.deviceId }))).toBe(
+        "unsupported",
+      );
+      expect(failure(await device.ask("device.forget", { deviceId: tablet.signer.deviceId }))).toBe(
+        "missingPermission",
+      );
+      expect(failure(await device.ask("device.forget", { deviceId: f.signer.deviceId }))).toBe(
+        "missingPermission",
+      );
+      expect(f.host.store.device(tablet.signer.deviceId)?.deviceKey.state.kind).toBe("usable");
+      expect(f.host.store.device(f.signer.deviceId)?.deviceKey.state.kind).toBe("usable");
+      expect(failure(await owner.ask("device.forget", { deviceId: f.signer.deviceId }))).toBe(
+        "invalidState",
+      );
+      expect(f.host.store.device(f.signer.deviceId)?.deviceKey.state.kind).toBe("usable");
+      await owner.settle();
+      const heard = notices(owner.received, "device.listChanged").length;
+      const commandId = device.send("device.forget", { deviceId: browser.signer.deviceId });
+      expect(await device.receipt(commandId)).toMatchObject({
+        kind: "accepted",
+        result: { kind: "actionAccepted" },
+      });
+      for (let round = 0; round < 20 && device.closed === null; round++) {
+        await Bun.sleep(50);
+        await device.settle();
+      }
+      expect(device.closed).not.toBeNull();
+      expect(f.host.store.device(browser.signer.deviceId)?.deviceKey.state.kind).toBe("revoked");
+      expect(
+        f.host.store.ceiling(
+          browser.principalId,
+          { kind: "project", projectId: f.projectId },
+          "thread.view",
+        ),
+      ).toBeNull();
+      for (let round = 0; round < 20; round++) {
+        await Bun.sleep(50);
+        await owner.settle();
+        if (notices(owner.received, "device.listChanged").length > heard) break;
+      }
+      expect(notices(owner.received, "device.listChanged").length).toBeGreaterThan(heard);
+      await expect(f.connect("device", DEVICE_FORGET_MINOR, every, {}, browser)).rejects.toThrow(
+        "Session was not configured",
+      );
+      expect(f.host.store.device(tablet.signer.deviceId)?.deviceKey.state.kind).toBe("usable");
+    }),
+  limit,
+);
+
+test(
+  "a paired device is refused executor setup and switching, but may ask for a re-check",
+  () =>
+    withFixture(async (f) => {
+      const browser = f.pair("browser");
+      const paired = await f.connect("device", EXECUTOR_ENABLE_MINOR, every, {}, browser);
+      const refused: [string, object][] = [
+        [
+          "executor.register",
+          {
+            family: "codex",
+            executable: null,
+            configurationRoot: null,
+            displayName: null,
+            ceiling: null,
+          },
+        ],
+        ["executor.forget", { instanceId: "primary", expectedVersion: "1" }],
+        ["executor.startLogin", { instanceId: "primary", interaction: "nativeCli" }],
+        ["executor.setEnabled", { instanceId: "primary", enabled: false, expectedVersion: "1" }],
+      ];
+      for (const [method, payload] of refused)
+        expect([method, failure(await paired.ask(method, payload))]).toEqual([
+          method,
+          "missingPermission",
+        ]);
+      expect(await paired.ask("executor.recheck", { instanceId: null })).toMatchObject({
+        kind: "accepted",
+        result: { kind: "executorRecheck" },
+      });
+      const owner = await f.connect("device", EXECUTOR_ENABLE_MINOR - 1, every);
+      expect(
+        failure(
+          await owner.ask("executor.setEnabled", {
+            instanceId: "primary",
+            enabled: false,
+            expectedVersion: "1",
+          }),
+        ),
+      ).toBe("unsupported");
     }),
   limit,
 );

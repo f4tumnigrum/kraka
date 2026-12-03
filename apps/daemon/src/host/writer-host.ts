@@ -173,9 +173,12 @@ async function openDurableWriter<H extends object>(
           }
         },
         drain(ws) {
-          if ("app" in ws.data) {
+          if (!("app" in ws.data)) return;
+          try {
             ws.data.flow?.peer.drain();
             ws.data.flow?.wake();
+          } catch {
+            ws.close(1011);
           }
         },
         close(ws) {

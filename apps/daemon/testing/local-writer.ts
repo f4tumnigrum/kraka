@@ -15,6 +15,7 @@ import {
   type CommandReceipt,
   type ControlMessage,
   type WireMessage,
+  sendLogicalRequest,
 } from "@kraka/protocol";
 import * as v from "valibot";
 import { openAccessHost } from "../src/connection/access";
@@ -263,7 +264,9 @@ export async function deviceSocket(
   let sequence = 0;
   function post(message: object) {
     if (!peer) throw Error("Thread socket is not open");
-    peer.control(signedBy(message, key) as ControlMessage);
+    const signed = signedBy(message, key) as ControlMessage;
+    if (signed.kind === "signedRequest") sendLogicalRequest(peer, signed);
+    else peer.control(signed);
     peer.pump();
   }
   const configured = next("session.configuration");

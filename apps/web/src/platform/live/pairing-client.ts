@@ -17,6 +17,9 @@ const troubles: Readonly<Record<string, PairingTrouble>> = {
   "err.pair.expired": "expired",
   "local.client.code_reused": "expired",
   "local.client.pairing_refused": "declined",
+  "err.auth.device_revoked": "revoked",
+  "err.auth.device_expired": "keyExpired",
+  "local.client.needs_pairing": "unknownDevice",
 };
 
 export function troubleOf(problem: string | null, reconnecting: boolean): PairingTrouble | null {
@@ -57,7 +60,7 @@ export function pairingView(
     stage: step?.stage ?? null,
     environmentId: invite?.identity.id ?? state.environment?.id ?? null,
     publicKey: invite?.identity.publicKey ?? null,
-    invited: invite !== null,
+    invited: invite !== null || step?.stage === "approve",
     code: pending?.confirmationCode ?? state.pairing?.confirmationCode ?? null,
     waiting,
     problem: settling ? null : sessionProblem(session),

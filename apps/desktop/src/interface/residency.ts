@@ -1,8 +1,9 @@
-export const quitChoices = ["ask", "keep", "stop"] as const;
-export type QuitChoice = (typeof quitChoices)[number];
+import { quitChoiceOf, type QuitChoice } from "@kraka/interface-core";
+
+export type { QuitChoice };
 
 export function parseQuitChoice(value: unknown): QuitChoice {
-  return quitChoices.find((choice) => choice === value) ?? "ask";
+  return quitChoiceOf(value) ?? "ask";
 }
 
 export type LastWindow = "background" | "dock" | "quit";

@@ -71,7 +71,17 @@ export async function startWebDaemon(options: {
     waiting.clear();
   });
   function request(
-    op: "invite" | "pending" | "approve" | "release" | "stop" | "folders" | "fullAccess",
+    op:
+      | "invite"
+      | "pending"
+      | "approve"
+      | "reject"
+      | "clock"
+      | "deviceKey"
+      | "release"
+      | "stop"
+      | "folders"
+      | "fullAccess",
     extra: object = {},
   ) {
     const id = crypto.randomUUID();

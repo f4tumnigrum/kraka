@@ -912,6 +912,7 @@ export type MessageKey =
   | "err.auth.throttled"
   | "err.auth.tier_insufficient"
   | "err.binding.already_open"
+  | "err.binding.executor_disabled"
   | "err.binding.executor_unavailable"
   | "err.binding.executor_unavailable/disabled"
   | "err.binding.executor_unavailable/not_installed"
@@ -1966,6 +1967,7 @@ export type MessageKey =
   | "say.desk.update_needs_daemon"
   | "say.desk.waiting"
   | "say.desk.warn_other"
+  | "say.desk.windows_pairing"
   | "say.desk.wrong_arch"
   | "say.dev.capped"
   | "say.dev.capped_reason"
@@ -1975,12 +1977,17 @@ export type MessageKey =
   | "say.dev.expires_minutes"
   | "say.dev.expires_seconds"
   | "say.dev.forget_body"
+  | "say.dev.forget_body_local"
   | "say.dev.forget_title"
   | "say.dev.full_access"
   | "say.dev.full_access_off"
   | "say.dev.full_access_on"
   | "say.dev.full_is_shell"
   | "say.dev.full_third_party"
+  | "say.dev.idle_after"
+  | "say.dev.idle_exit"
+  | "say.dev.idle_exit_body"
+  | "say.dev.idle_never"
   | "say.dev.invite_row"
   | "say.dev.invites"
   | "say.dev.key_not_hardware"
@@ -1990,6 +1997,7 @@ export type MessageKey =
   | "say.dev.network_only"
   | "say.dev.never_seen"
   | "say.dev.new_local_device"
+  | "say.dev.no_address"
   | "say.dev.none"
   | "say.dev.online"
   | "say.dev.owner"
@@ -2149,6 +2157,7 @@ export type MessageKey =
   | "say.exec.step.update_to"
   | "say.exec.still"
   | "say.exec.title"
+  | "say.exec.toggle_unavailable"
   | "say.exec.version"
   | "say.export.masked_best_effort"
   | "say.export.v2_old_reader"
@@ -2651,9 +2660,12 @@ export type MessageKey =
   | "say.pairx.trouble.declined"
   | "say.pairx.trouble.expired"
   | "say.pairx.trouble.identityChanged"
+  | "say.pairx.trouble.keyExpired"
   | "say.pairx.trouble.offline"
   | "say.pairx.trouble.outdated"
   | "say.pairx.trouble.reconnecting"
+  | "say.pairx.trouble.revoked"
+  | "say.pairx.trouble.unknownDevice"
   | "say.pairx.waiting"
   | "say.park.call_not_started"
   | "say.park.call_start_unseen"
@@ -3743,6 +3755,7 @@ export interface MessageArgs {
   readonly "say.dev.confirmed_by": "device_name";
   readonly "say.dev.expires_minutes": "n";
   readonly "say.dev.expires_seconds": "n";
+  readonly "say.dev.idle_after": "n";
   readonly "say.dev.invite_row": "expiry";
   readonly "say.dev.label": "app" | "system";
   readonly "say.dev.new_local_device": "kind" | "name" | "platform" | "registered";
@@ -4968,6 +4981,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
       "Too many devices were registered or paired in the last hour. Try again in about {retry_after_min} minutes.",
     "err.auth.tier_insufficient": "This device's permission level is not enough for this.",
     "err.binding.already_open": "Internal state is inconsistent (a Kraka bug).",
+    "err.binding.executor_disabled": "This executor is turned off.",
     "err.binding.executor_unavailable": "This executor cannot be started right now.",
     "err.binding.executor_unavailable/disabled": "This executor is disabled in settings.",
     "err.binding.executor_unavailable/not_installed": "This executor is not installed.",
@@ -6428,6 +6442,8 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
       "The new desktop app may need the service to be updated first, so it was not installed automatically; you can still install it manually.",
     "say.desk.waiting": "{n} waiting for you",
     "say.desk.warn_other": "Installation note ({code}): {message}",
+    "say.desk.windows_pairing":
+      "This computer's desktop app can't register itself yet. Connect from a browser instead: run `kraka start --print-pairing`.",
     "say.desk.wrong_arch":
       "This is the Intel build running under translation on Apple silicon; it is slower, and the service will keep using Intel builds. Download the Apple silicon build instead.",
     "say.dev.capped":
@@ -6441,6 +6457,8 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.dev.expires_seconds": "Expires in {n, plural, one {# second} other {# seconds}}",
     "say.dev.forget_body":
       "This browser loses access now and needs a new invitation to connect again.",
+    "say.dev.forget_body_local":
+      "Kraka can't be told right now, so it keeps listing this device until its owner removes it. This browser loses access now and needs a new invitation to connect again.",
     "say.dev.forget_title": "Forget this device?",
     "say.dev.full_access": "Paired devices have full access",
     "say.dev.full_access_off":
@@ -6450,6 +6468,11 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.dev.full_is_shell": "Full permission is equivalent to a shell on this computer.",
     "say.dev.full_third_party":
       "Whoever ends the encryption could then impersonate this device with full permission.",
+    "say.dev.idle_after": "After {n, plural, one {# minute} other {# minutes}}",
+    "say.dev.idle_exit": "Stop when idle",
+    "say.dev.idle_exit_body":
+      "Kraka runs in the background and stops after this long with no window open, nothing running and Tailscale off.",
+    "say.dev.idle_never": "Never",
     "say.dev.invite_row": "Invitation, {expiry}",
     "say.dev.invites": "Invitations",
     "say.dev.key_not_hardware": "Not hardware-bound",
@@ -6460,6 +6483,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.dev.never_seen": "not seen yet",
     "say.dev.new_local_device":
       "A new local device registered: {name} ({kind}, {platform}) at {registered, time}. Not yours? Revoke it.",
+    "say.dev.no_address": "No address another device can reach yet",
     "say.dev.none": "No other devices yet",
     "say.dev.online": "online",
     "say.dev.owner": "owner",
@@ -6668,6 +6692,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.exec.step.update_to": "Update it to {version} or later",
     "say.exec.still": "Still {state}",
     "say.exec.title": "{name} is {state}",
+    "say.exec.toggle_unavailable": "This Kraka can't turn executors on or off yet.",
     "say.exec.version": "Version",
     "say.export.masked_best_effort":
       "Masked {n} possible secrets. Secrets the rules do not recognize remain; not everything masked is a secret.",
@@ -7269,9 +7294,15 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.pairx.trouble.declined": "The owner declined this device",
     "say.pairx.trouble.expired": "The invitation expired",
     "say.pairx.trouble.identityChanged": "The environment's identity changed",
+    "say.pairx.trouble.keyExpired":
+      "This device's key expired. Paste a new invitation to pair it again.",
     "say.pairx.trouble.offline": "Kraka cannot be reached",
     "say.pairx.trouble.outdated": "This environment is too old for this page",
     "say.pairx.trouble.reconnecting": "Reconnecting",
+    "say.pairx.trouble.revoked":
+      "The owner removed this device. Paste a new invitation to pair it again.",
+    "say.pairx.trouble.unknownDevice":
+      "Kraka no longer knows this device. Paste a new invitation to pair it again.",
     "say.pairx.waiting": "Waiting for the owner to allow it",
     "say.park.call_not_started": "Did not start.",
     "say.park.call_start_unseen": "Kraka did not see it start.",
@@ -9206,6 +9237,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "err.auth.throttled": "最近一小时里登记或配对的设备太多，请约 {retry_after_min} 分钟后再试。",
     "err.auth.tier_insufficient": "这台设备的权限不够做这件事。",
     "err.binding.already_open": "内部状态不一致（Kraka 的缺陷）。",
+    "err.binding.executor_disabled": "这个执行者已关闭。",
     "err.binding.executor_unavailable": "这个执行者此刻打不开。",
     "err.binding.executor_unavailable/disabled": "这个执行者在设置里被停用了。",
     "err.binding.executor_unavailable/not_installed": "这个执行者没有安装。",
@@ -10413,6 +10445,8 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
       "新的桌面客户端可能需要先更新后台服务，所以没有自动安装；看过这句话之后仍可以手动安装。",
     "say.desk.waiting": "{n} 个在等你",
     "say.desk.warn_other": "安装时的提醒（{code}）：{message}",
+    "say.desk.windows_pairing":
+      "这台电脑上的桌面应用暂时无法自行登记。请改用浏览器连接：运行 `kraka start --print-pairing`。",
     "say.desk.wrong_arch":
       "这是给 Intel 芯片的版本，正在 Apple 芯片上经转译运行，会慢一些，后台服务也会一直取 Intel 的版本。建议下载 Apple 芯片的版本。",
     "say.dev.capped": '这台设备最高是"受限"。要给它"全权"，须在运行 Kraka 的那台电脑上确认。',
@@ -10423,6 +10457,8 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.dev.expires_minutes": "{n} 分钟后失效",
     "say.dev.expires_seconds": "{n} 秒后失效",
     "say.dev.forget_body": "这个浏览器会立即失去访问权限，之后需要新的邀请才能再次连接。",
+    "say.dev.forget_body_local":
+      "现在无法通知 Kraka，所以在所有者移除之前它仍会列出这台设备。这个浏览器会立即失去访问权限，之后需要新的邀请才能再次连接。",
     "say.dev.forget_title": "忘记此设备？",
     "say.dev.full_access": "配对设备拥有完全访问权限",
     "say.dev.full_access_off":
@@ -10430,6 +10466,11 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.dev.full_access_on": "配对设备可以像本机一样查看和修改所有项目与对话。",
     "say.dev.full_is_shell": "全权等同于在这台主机上的 shell。",
     "say.dev.full_third_party": "终止加密的一方从此可以以全权冒充这台设备。",
+    "say.dev.idle_after": "{n} 分钟后",
+    "say.dev.idle_exit": "空闲时停止",
+    "say.dev.idle_exit_body":
+      "Kraka 在后台运行；没有打开的窗口、没有运行中的任务且 Tailscale 关闭时，过这么久就会停止。",
+    "say.dev.idle_never": "从不",
     "say.dev.invite_row": "邀请，{expiry}",
     "say.dev.invites": "邀请",
     "say.dev.key_not_hardware": "未绑定硬件",
@@ -10440,6 +10481,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.dev.never_seen": "尚未连接",
     "say.dev.new_local_device":
       "新登记了一台本机设备：{name}（{kind}，{platform}），{registered, time}。不是你的？请吊销它。",
+    "say.dev.no_address": "还没有其他设备能连上的地址",
     "say.dev.none": "还没有其他设备",
     "say.dev.online": "在线",
     "say.dev.owner": "所有者",
@@ -10617,6 +10659,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.exec.step.update_to": "更新到 {version} 或更新版本",
     "say.exec.still": "仍然{state}",
     "say.exec.title": "{name}{state}",
+    "say.exec.toggle_unavailable": "这个 Kraka 还不能开关执行器。",
     "say.exec.version": "版本",
     "say.export.masked_best_effort":
       "已遮盖 {n} 处疑似秘密；规则认不出的仍在其中；被遮盖的不一定都是秘密。",
@@ -11154,9 +11197,12 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.pairx.trouble.declined": "所有者拒绝了这台设备",
     "say.pairx.trouble.expired": "邀请已失效",
     "say.pairx.trouble.identityChanged": "环境的身份已改变",
+    "say.pairx.trouble.keyExpired": "这台设备的密钥已过期。粘贴新的邀请即可重新配对。",
     "say.pairx.trouble.offline": "无法连接到 Kraka",
     "say.pairx.trouble.outdated": "这个环境的版本太旧，无法配合这个页面",
     "say.pairx.trouble.reconnecting": "正在重新连接",
+    "say.pairx.trouble.revoked": "所有者移除了这台设备。粘贴新的邀请即可重新配对。",
+    "say.pairx.trouble.unknownDevice": "Kraka 已不再认识这台设备。粘贴新的邀请即可重新配对。",
     "say.pairx.waiting": "等待所有者允许",
     "say.park.call_not_started": "没有开始执行。",
     "say.park.call_start_unseen": "Kraka 没有看到它开始。",

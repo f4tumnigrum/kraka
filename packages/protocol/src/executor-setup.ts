@@ -5,6 +5,8 @@ import { ExecutorInstanceIdSchema, ObjectVersionSchema, ProjectIdSchema } from "
 
 export const EXECUTOR_SETUP_MINOR = 15;
 
+export const EXECUTOR_ENABLE_MINOR = 17;
+
 const text = v.pipe(v.string(), v.minLength(1));
 const time = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 const count = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
@@ -130,6 +132,22 @@ export const ExecutorForgetPayloadSchema = v.pipe(
   v.strictObject({ instanceId: ExecutorInstanceIdSchema, expectedVersion: ObjectVersionSchema }),
   v.description(
     "From protocol minor 15. Removes the instance and remembers its family and configuration root so discovery does not register it again; executor.register of the same family and root clears that memory. Refused with invalidState while the instance has an unfinished turn. Needs settings.change on the environment.",
+  ),
+);
+export const ExecutorSetEnabledPayloadSchema = v.pipe(
+  v.strictObject({
+    instanceId: ExecutorInstanceIdSchema,
+    enabled: v.boolean(),
+    expectedVersion: ObjectVersionSchema,
+  }),
+  v.description(
+    "From protocol minor 17. Turns an instance on or off and answers executorConfigured with the new configuration version; an unchanged value is accepted without a new version. Needs settings.change on the environment, so a paired device is refused. A disabled instance refuses thread.start with executorDisabled while the rounds it is running finish; discovery and executor.register leave it disabled. expectedVersion is the listing's configurationVersion; a stale one is refused with idConflict.",
+  ),
+);
+export const ExecutorDisabledSchema = v.pipe(
+  v.strictObject({ kind: v.literal("executorDisabled"), instanceId: ExecutorInstanceIdSchema }),
+  v.description(
+    "From protocol minor 17. thread.start named an instance the owner turned off. Older sessions receive invalidState instead.",
   ),
 );
 export const ExecutorForgottenSchema = v.strictObject({

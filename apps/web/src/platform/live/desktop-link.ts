@@ -32,6 +32,7 @@ import type {
   InputQueue,
   LinkMethod,
   LinkPayload,
+  LinkStart,
   LinkState,
   ListFeed,
   PairingStep,
@@ -42,6 +43,7 @@ import type {
 type FeedPush = Extract<DesktopWorkPush, { kind: "feed.scope" | "feed.earlier" | "feed.inputs" }>;
 type Change = Extract<DesktopWorkPush, { kind: "cache.delta" }>["changes"][number];
 type Status = Extract<DesktopWorkPush, { kind: "feed.scope" }>["status"];
+type StartPush = Extract<DesktopWorkPush, { kind: "state" }>["start"];
 
 type ListRecord = {
   readonly kind: "list";
@@ -112,6 +114,13 @@ export function patchCache(base: ThreadCache, changes: readonly Change[]): Threa
   return root as unknown as ThreadCache;
 }
 
+function startOf(start: StartPush): LinkStart | null {
+  if (start === null) return null;
+  return start.phase === "starting"
+    ? { phase: "starting", detail: null }
+    : { phase: "failed", detail: start.detail === "" ? null : start.detail };
+}
+
 function once(run: () => void): () => void {
   let done = false;
   return () => {
@@ -130,6 +139,7 @@ export function desktopLink(work: WorkBridge): EnvironmentLink {
     project: null,
     reconnecting: false,
     pairing: null,
+    start: null,
   });
   const cache = new Store<ThreadCache>(emptyThreadCache());
   const feeds = new Map<string, FeedRecord>();
@@ -229,6 +239,7 @@ export function desktopLink(work: WorkBridge): EnvironmentLink {
           project: push.project,
           reconnecting: push.reconnecting,
           pairing: null,
+          start: startOf(push.start),
         });
         return;
       case "cache.reset":

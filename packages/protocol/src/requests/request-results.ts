@@ -2,6 +2,7 @@ import * as v from "valibot";
 import { AuthorizationFailureSchema } from "../access";
 import { UsageWindowTooWideSchema } from "../account-usage";
 import { AttachmentRefusalSchema } from "../attachments";
+import { ExecutorDisabledSchema } from "../executor-setup";
 import { BranchOperationRefusalSchema } from "../git-branches";
 import {
   CommandIdSchema,
@@ -119,6 +120,7 @@ export const CommandReceiptSchema = v.variant("kind", [
       WorkspaceRefusalSchema,
       UsageWindowTooWideSchema,
       ProjectRefusalSchema,
+      ExecutorDisabledSchema,
     ]),
   }),
   v.strictObject({

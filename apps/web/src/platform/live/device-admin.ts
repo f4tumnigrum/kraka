@@ -4,9 +4,11 @@ import {
   cleanDeviceName,
   inviteLink,
   inviteOrigin,
+  platformOf,
 } from "@kraka/interface-core";
 import {
   DEVICE_ADMIN_MINOR,
+  DEVICE_FORGET_MINOR,
   type DeviceBrowser,
   DeviceIdSchema,
   type DeviceInvitation,
@@ -26,11 +28,12 @@ import type {
   DeviceInvite,
   DevicesClient,
   DevicesView,
+  OwnDevice,
   Readable,
   ReachMissing,
   TailscaleReach,
 } from "../contract";
-import type { EnvironmentLink } from "./link";
+import type { EnvironmentLink, LinkState } from "./link";
 import { minorOf, refusal, requestResult, sendableOf } from "./work-request";
 
 const systems: Readonly<Record<WirePlatform, DevicePlatform["system"]>> = {
@@ -115,33 +118,36 @@ export function reachOf(reach: ReachState): TailscaleReach {
   return { ...quiet, state: tailscale.phase === "ready" ? "starting" : "unavailable" };
 }
 
-function originsOf(origins: readonly ReachOrigin[]) {
-  return origins.map((origin) => ({
-    origin: origin.origin,
-    kind: origin.via === "loopback" ? ("loopback" as const) : ("network" as const),
-    via: origin.via,
-  }));
-}
+const reachKinds: Readonly<Record<ReachOrigin["via"], DeviceInvite["reach"]>> = {
+  tailscale: "tailnet",
+  loopback: "loopback",
+  configured: "network",
+};
 
-export function inviteFrom(invitation: DeviceInvitation, page: string): DeviceInvite {
-  const listed = originsOf(invitation.origins);
-  const tailnet = listed.find((origin) => origin.via === "tailscale")?.origin ?? null;
-  const chosen = inviteOrigin(
-    page,
-    tailnet,
-    listed.filter((origin) => origin.via === "configured"),
-  );
+export function inviteFrom(invitation: DeviceInvitation): DeviceInvite {
+  const [chosen] = invitation.origins;
   return {
     id: invitation.inviteId,
-    link: inviteLink(
-      chosen.origin,
-      invitation.identity,
-      invitation.inviteId,
-      invitation.target.kind === "project" ? invitation.target.projectId : null,
-    ),
-    reach: chosen.kind,
+    link:
+      chosen === undefined
+        ? null
+        : inviteLink(
+            chosen.origin,
+            invitation.identity,
+            invitation.inviteId,
+            invitation.target.kind === "project" ? invitation.target.projectId : null,
+          ),
+    reach: chosen === undefined ? "loopback" : reachKinds[chosen.via],
     expiresAt: invitation.expiresAt,
   };
+}
+
+export function listedDevices(devices: readonly DeviceSummary[]): readonly DeviceEntry[] {
+  return devices.filter((summary) => summary.keyState.kind !== "revoked").map(deviceOf);
+}
+
+function webOrigin(origin: string): boolean {
+  return /^https?:\/\//.test(origin);
 }
 
 const empty: DevicesView = {
@@ -152,7 +158,38 @@ const empty: DevicesView = {
   reach: null,
   fullAccess: null,
   own: null,
+  idle: null,
 };
+
+function hostFacts() {
+  const facts = (
+    globalThis as {
+      navigator?: { userAgent: string; platform: string; maxTouchPoints?: number };
+    }
+  ).navigator;
+  return {
+    userAgent: facts?.userAgent ?? "",
+    platform: facts?.platform ?? "",
+    touchPoints: facts?.maxTouchPoints ?? 0,
+  };
+}
+
+export function ownOf(
+  state: LinkState,
+  platform: DevicePlatform | null,
+  notifies: boolean,
+): OwnDevice | null {
+  const device = state.device ?? null;
+  if (device === null) return null;
+  return {
+    name: device.label ?? "",
+    platform,
+    pairedAt: null,
+    keyExpiresAt: device.keyExpiresAt,
+    renews: true,
+    notifies,
+  };
+}
 
 export function deviceAdmin(
   link: EnvironmentLink,
@@ -176,6 +213,11 @@ export function deviceAdmin(
     return session !== null && minorOf(session) >= DEVICE_ADMIN_MINOR;
   };
   const owner = (): boolean => access.get().administer;
+  const platform = platformOf(hostFacts());
+  const leaves = (): boolean => {
+    const session = sendableOf(link);
+    return session !== null && minorOf(session) >= DEVICE_FORGET_MINOR;
+  };
   const environmentTarget = () => {
     const id = link.state.get().environment?.id;
     if (id === undefined) throw refusal("local.client.offline");
@@ -185,7 +227,7 @@ export function deviceAdmin(
   const readDevices = (current: string): void => {
     requestResult(link, "device.list", {}, "devicesListed").then(
       (result) => {
-        if (key === current) patch({ devices: result.devices.map(deviceOf), ready: true });
+        if (key === current) patch({ devices: listedDevices(result.devices), ready: true });
       },
       () => undefined,
     );
@@ -219,6 +261,16 @@ export function deviceAdmin(
     requestResult(link, "reach.read", {}, "reachRead").then(
       (result) => {
         if (key === current) patch({ reach: reachOf(result.reach) });
+      },
+      () => undefined,
+    );
+  };
+  const readIdle = (current: string): void => {
+    requestResult(link, "host.readLifecycle", {}, "lifecycleRead").then(
+      (result) => {
+        if (key !== current) return;
+        const { runsAs, idleExitMinutes } = result.lifecycle;
+        patch({ idle: runsAs === "background" ? { minutes: idleExitMinutes } : null });
       },
       () => undefined,
     );
@@ -269,7 +321,11 @@ export function deviceAdmin(
     const session = sendableOf(link);
     if (session === null || !owner()) {
       key = null;
-      state.set({ ...empty, ready: session !== null });
+      state.set({
+        ...empty,
+        ready: session !== null,
+        own: owner() ? null : ownOf(link.state.get(), platform, session !== null && leaves()),
+      });
       return;
     }
     const next = String(session.generation);
@@ -283,6 +339,7 @@ export function deviceAdmin(
     readDevices(next);
     readPending(next);
     readReach(next);
+    readIdle(next);
   };
   link.state.subscribe(sync);
   access.subscribe(() => {
@@ -322,10 +379,10 @@ export function deviceAdmin(
     invite: async () => {
       const projectId = firstProject();
       const identity = link.state.get().identity;
-      if (projectId === null || identity == null) {
+      if (fresh() || projectId === null || identity == null) {
         if (!fresh()) throw refusal("err.proto.unavailable");
         const result = await requestResult(link, "device.invite", {}, "deviceInvited");
-        const invite = inviteFrom(result.invitation, page());
+        const invite = inviteFrom(result.invitation);
         made.set(invite.id, invite);
         patch({
           invites: [invite, ...state.get().invites.filter((held) => held.id !== invite.id)],
@@ -342,7 +399,9 @@ export function deviceAdmin(
       const origin = inviteOrigin(page(), reach?.state === "on" ? reach.origin : null);
       const invite: DeviceInvite = {
         id: result.inviteId,
-        link: inviteLink(origin.origin, identity, result.inviteId, projectId),
+        link: webOrigin(origin.origin)
+          ? inviteLink(origin.origin, identity, result.inviteId, projectId)
+          : null,
         reach: origin.kind,
         expiresAt: result.expiresAt,
       };
@@ -411,7 +470,7 @@ export function deviceAdmin(
       patch({
         devices: state
           .get()
-          .devices.map((held) => (held.id === id ? deviceOf(result.device) : held)),
+          .devices.flatMap((held) => (held.id === id ? listedDevices([result.device]) : [held])),
       });
     },
     revoke: async (id) => {
@@ -447,7 +506,32 @@ export function deviceAdmin(
       patch({ fullAccess: on });
     },
     forgetSelf: async () => {
-      throw refusal("err.proto.unavailable");
+      const forget = link.forgetDevice;
+      if (forget === undefined) throw refusal("err.proto.unavailable");
+      const self = link.state.get().device ?? null;
+      if (self !== null && leaves())
+        await requestResult(
+          link,
+          "device.forget",
+          { deviceId: deviceId(self.deviceId) },
+          "actionAccepted",
+        );
+      if (!(await forget())) throw refusal("local.web.storage_unavailable");
+    },
+    setIdleExit: async (minutes) => {
+      if (!fresh()) throw refusal("err.proto.unavailable");
+      const result = await requestResult(
+        link,
+        "host.setLifecycle",
+        { idleExitMinutes: minutes },
+        "lifecycleRead",
+      );
+      patch({
+        idle:
+          result.lifecycle.runsAs === "background"
+            ? { minutes: result.lifecycle.idleExitMinutes }
+            : null,
+      });
     },
   };
 }

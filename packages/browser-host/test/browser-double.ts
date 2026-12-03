@@ -132,15 +132,25 @@ function memoryIndexedDb() {
   };
 }
 
+type LockWork<T> = (lock: { name: string } | null) => Promise<T> | T;
+
 function memoryLocks() {
   const chains = new Map<string, Promise<unknown>>();
+  const held = new Set<string>();
   return {
-    request<T>(name: string, work: () => Promise<T>): Promise<T> {
-      const run = (chains.get(name) ?? Promise.resolve()).then(() => work());
-      chains.set(
-        name,
-        run.catch(() => undefined),
-      );
+    request<T>(
+      name: string,
+      second: LockWork<T> | { ifAvailable?: boolean },
+      third?: LockWork<T>,
+    ): Promise<T> {
+      const work = typeof second === "function" ? second : third;
+      if (work === undefined) throw Error("No lock callback");
+      if (typeof second !== "function" && second.ifAvailable && held.has(name))
+        return Promise.resolve(work(null));
+      held.add(name);
+      const run = (chains.get(name) ?? Promise.resolve()).then(() => work({ name }));
+      const settled = run.catch(() => undefined).finally(() => held.delete(name));
+      chains.set(name, settled);
       return run;
     },
   };
@@ -176,6 +186,14 @@ export const granted: PermissionItem[] = [
 ];
 
 type Scope = SyncCursor["scope"];
+const workingOnly = new Set(["settings.change", "access.give"]);
+function offered(request: Record<string, unknown> | null): unknown {
+  const wanted = request?.requestedPermissions;
+  const target = request?.target as { kind?: string } | undefined;
+  return target?.kind === "environment" && Array.isArray(wanted)
+    ? wanted.filter((permission) => !workingOnly.has(String(permission)))
+    : wanted;
+}
 type Content = (through: SyncCursor) => readonly unknown[];
 type Signed = Extract<ControlMessage, { kind: "signedRequest" }>;
 
@@ -188,6 +206,9 @@ export class FakeEnvironment {
   readonly content = new Map<string, Content>();
   readonly answers = new Map<string, (request: Signed) => unknown>();
   pairingRequest: Record<string, unknown> | null = null;
+  keyLifetimeMs = 30 * 86_400_000;
+  readonly signers: string[] = [];
+  readonly rejecting = new Map<string, string>();
   private key!: CryptoKey;
   private pairingReply: ((message: unknown) => void) | null = null;
   private passes = 0;
@@ -256,6 +277,9 @@ export class FakeEnvironment {
 
   handshake(hello: ServerHello, auth: Record<string, unknown>) {
     const signer = auth.signer as { deviceId: string; keyId: string };
+    this.signers.push(signer.keyId);
+    const refusal = this.rejecting.get(signer.keyId);
+    if (refusal !== undefined) return [{ kind: "session.rejected", reason: refusal }];
     const principal = this.principals.get(signer.deviceId);
     if (!principal) return [];
     const authorized = v.parse(SessionAuthorizedSchema, {
@@ -331,7 +355,7 @@ export class FakeEnvironment {
               deviceId: message.deviceId,
               publicKey: message.publicKey,
               target: message.target,
-              permissions: message.requestedPermissions,
+              permissions: offered(message),
               requestId: message.requestId,
               confirmationCode: "424242",
             });
@@ -351,9 +375,9 @@ export class FakeEnvironment {
                 id: message.deviceKeyId,
                 deviceId: message.deviceId,
                 publicKey: message.publicKey,
-                state: { kind: "usable", expiresAt: Date.now() + 86_400_000 },
+                state: { kind: "usable", expiresAt: Date.now() + this.keyLifetimeMs },
               },
-              permissions: this.pairingRequest?.requestedPermissions,
+              permissions: offered(this.pairingRequest),
             });
           } else if (message.kind === "client.authenticate" && hello) {
             for (const answer of this.handshake(hello, message)) reply(answer);
@@ -542,9 +566,9 @@ export class FakeEnvironment {
   }
 }
 
-export async function until(check: () => boolean, label: string): Promise<void> {
+export async function until(check: () => boolean | Promise<boolean>, label: string): Promise<void> {
   const deadline = Date.now() + 4000;
-  while (!check()) {
+  while (!(await check())) {
     if (Date.now() > deadline) throw Error(`Timed out waiting for ${label}`);
     await new Promise((resolve) => setTimeout(resolve, 5));
   }

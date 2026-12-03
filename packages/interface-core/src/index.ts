@@ -92,12 +92,13 @@ export {
   triggerAt,
 } from "./composer";
 export type { Activity, InputDraft, Staged, Trigger } from "./composer";
-export { noteOf } from "./desktop-bridge";
+export { noteOf, quitChoiceOf } from "./desktop-bridge";
 export type {
   KrakaBridge,
   NoteRequest,
   Opening,
   PictureSize,
+  QuitChoice,
   ShellInfo,
   WallpaperAdded,
   WallpaperPicture,

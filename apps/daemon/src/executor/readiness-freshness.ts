@@ -39,7 +39,8 @@ export function probeReason(
   if (!state || state.version !== now.version) return "firstSight";
   const since = now.at - state.probedAt;
   const gap = state.ready ? FRESHNESS.readyChangedMs : FRESHNESS.changedGapMs;
-  if (state.fingerprint !== now.fingerprint && since >= gap) return "changed";
+  if (state.fingerprint !== now.fingerprint && (since >= gap || (now.asked && !state.ready)))
+    return "changed";
   if (now.asked && !state.ready && since >= FRESHNESS.askedGapMs) return "asked";
   if (state.ready) return since >= FRESHNESS.readyMs ? "stale" : null;
   const steps = FRESHNESS.backoffMs;

@@ -40,6 +40,7 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 | `device.pairing.listPending` | `access.give` | environment |
 | `device.invite` | `access.give` | environment |
 | `device.renewKey` | `thread.view` | environment |
+| `device.forget` | `thread.view` | environment |
 | `reach.read` | `access.give` | environment |
 | `reach.setTailscale` | `access.give` | environment |
 | `host.readLifecycle` | `access.give` | environment |
@@ -55,6 +56,7 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 | `executor.register` | `settings.change` | environment |
 | `executor.forget` | `settings.change` | environment |
 | `host.recentFolders` | `thread.view` | environment |
+| `executor.setEnabled` | `settings.change` | environment |
 | `executor.configure` | `settings.change` | environment |
 | `executor.refresh` | `thread.view` | project |
 | `executor.listNativeSessions` | `thread.view` | project |
@@ -10863,6 +10865,23 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
             },
             {
               "$ref": "#/$defs/ProjectRefusal"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "executorDisabled"
+                },
+                "instanceId": {
+                  "$ref": "#/$defs/ExecutorInstanceId"
+                }
+              },
+              "required": [
+                "kind",
+                "instanceId"
+              ],
+              "additionalProperties": false,
+              "description": "From protocol minor 17. thread.start named an instance the owner turned off. Older sessions receive invalidState instead."
             }
           ]
         }
@@ -13210,6 +13229,7 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
             "device.pairing.reject",
             "device.pairing.listPending",
             "device.invite",
+            "device.forget",
             "reach.read",
             "reach.setTailscale",
             "host.readLifecycle",
@@ -13225,6 +13245,7 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
             "executor.register",
             "executor.forget",
             "host.recentFolders",
+            "executor.setEnabled",
             "executor.configure",
             "executor.refresh",
             "executor.listNativeSessions",
@@ -14133,20 +14154,7 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
           "$ref": "#/$defs/P256PublicKey"
         },
         "target": {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "const": "project"
-            },
-            "projectId": {
-              "$ref": "#/$defs/ProjectId"
-            }
-          },
-          "required": [
-            "kind",
-            "projectId"
-          ],
-          "additionalProperties": false
+          "$ref": "#/$defs/RegistrationTarget"
         },
         "kind": {
           "const": "pendingExchange"
@@ -14201,20 +14209,7 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
           "$ref": "#/$defs/P256PublicKey"
         },
         "target": {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "const": "project"
-            },
-            "projectId": {
-              "$ref": "#/$defs/ProjectId"
-            }
-          },
-          "required": [
-            "kind",
-            "projectId"
-          ],
-          "additionalProperties": false
+          "$ref": "#/$defs/RegistrationTarget"
         },
         "kind": {
           "const": "registered"
@@ -30809,6 +30804,48 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## RegistrationTarget
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "environment"
+        },
+        "environmentId": {
+          "$ref": "#/$defs/EnvironmentId"
+        }
+      },
+      "required": [
+        "kind",
+        "environmentId"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "project"
+        },
+        "projectId": {
+          "$ref": "#/$defs/ProjectId"
+        }
+      },
+      "required": [
+        "kind",
+        "projectId"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "description": "The scope the device was invited to: one project, or the whole environment for an environment-wide invite. Registrations stored before environment-wide invites name a project."
+}
+```
+
 ## ReleaseVersion
 
 ```json
@@ -46581,6 +46618,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "$ref": "#/$defs/device.renewKey"
     },
     {
+      "$ref": "#/$defs/device.forget"
+    },
+    {
       "$ref": "#/$defs/reach.read"
     },
     {
@@ -46624,6 +46664,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     },
     {
       "$ref": "#/$defs/host.recentFolders"
+    },
+    {
+      "$ref": "#/$defs/executor.setEnabled"
     },
     {
       "$ref": "#/$defs/executor.configure"
@@ -60413,6 +60456,121 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## device.forget
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "device.forget"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "deviceId": {
+          "$ref": "#/$defs/DeviceId"
+        }
+      },
+      "required": [
+        "deviceId"
+      ],
+      "additionalProperties": false,
+      "description": "From protocol minor 17. A device removes itself: deviceId must be the signing device, any other id is refused with missingPermission. The environment revokes the device's key and any successor, removes its grants, closes its sessions after this receipt and tells owner devices through device.listChanged. The last owner device is refused with invalidState so the environment always keeps an owner."
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
 ## device.invite
 
 ```json
@@ -63670,6 +63828,129 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       ],
       "additionalProperties": false,
       "description": "From protocol minor 15. Registers an executor with the environment's defaults: the program found on the host PATH or in the family's install locations unless executable names one, the family's configuration root and history root, ceiling edits and enabled. An existing instance of the same program and configuration root is returned with created false instead of a second one. Needs settings.change on the environment."
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires settings.change on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## executor.setEnabled
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "executor.setEnabled"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "$ref": "#/$defs/ExecutorInstanceId"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "expectedVersion": {
+          "$ref": "#/$defs/ObjectVersion"
+        }
+      },
+      "required": [
+        "instanceId",
+        "enabled",
+        "expectedVersion"
+      ],
+      "additionalProperties": false,
+      "description": "From protocol minor 17. Turns an instance on or off and answers executorConfigured with the new configuration version; an unchanged value is accepted without a new version. Needs settings.change on the environment, so a paired device is refused. A disabled instance refuses thread.start with executorDisabled while the rounds it is running finish; discovery and executor.register leave it disabled. expectedVersion is the listing's configurationVersion; a stale one is refused with idConflict."
     },
     "signature": {
       "$ref": "#/$defs/P256Signature"

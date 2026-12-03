@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,6 +16,7 @@ import {
   PairingInviteIdSchema,
   PairingRequestIdSchema,
   ExecutorInstanceIdSchema,
+  PAIRING_LIMITS,
   ProjectIdSchema,
   ThreadIdSchema,
   type ThreadId,
@@ -30,7 +31,14 @@ import { repositoryRoot } from "../shared/repository";
 import { buildInterface } from "./web-build";
 
 const control = v.variant("op", [
-  v.object({ op: v.literal("invite") }),
+  v.object({
+    op: v.literal("invite"),
+    scope: v.optional(v.picklist(["project", "environment"])),
+    expired: v.optional(v.boolean()),
+  }),
+  v.object({ op: v.literal("reject"), requestId: v.optional(PairingRequestIdSchema) }),
+  v.object({ op: v.literal("clock"), offsetMs: v.number() }),
+  v.object({ op: v.literal("deviceKey"), deviceId: DeviceIdSchema }),
   v.object({ op: v.literal("pending") }),
   v.object({ op: v.literal("approve"), requestId: v.optional(PairingRequestIdSchema) }),
   v.object({ op: v.literal("release") }),
@@ -154,10 +162,15 @@ await configureLocalOwner(stateDir, [
   "thread.view",
   "settings.change",
 ]);
-const host = await openAccessHost(stateDir, {
-  present: async () => true,
-  approve: async () => true,
-});
+let clockOffset = 0;
+const host = await openAccessHost(
+  stateDir,
+  {
+    present: async () => true,
+    approve: async () => true,
+  },
+  () => Date.now() + clockOffset,
+);
 const ownerKeys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, [
   "sign",
   "verify",
@@ -176,7 +189,42 @@ if (
     "denied"
 )
   throw Error("The fixture owner was refused");
-const scripts = replayScriptExecutor({ paceMs: Number(values.pace ?? "0") });
+const contextScript = join(scratch, "context-turn.jsonl");
+await writeFile(
+  contextScript,
+  [
+    {
+      kind: "header",
+      family: "replay",
+      protocol: "Kraka replay script v1",
+      sourceRevision: "bb5b9c6",
+      scenario: "context-turn",
+      description:
+        "Answer two inputs, the first filling most of the window and the second nearly all of it.",
+      model: { id: "replay-context", displayName: "Replay: context", contextWindowTokens: 200000 },
+      derivedFrom: ["fixtures/executors/codex/resume.jsonl"],
+    },
+    { kind: "turn", seq: 1, prompt: "Note the color umber." },
+    { kind: "text", seq: 2, id: "context-noted", deltas: ["Noted the color ", "umber."] },
+    { kind: "context", seq: 3, usedTokens: 150000, windowTokens: 200000 },
+    { kind: "turn", seq: 4, prompt: "Note the color ochre." },
+    { kind: "text", seq: 5, id: "context-full", deltas: ["Noted the color ", "ochre."] },
+    { kind: "context", seq: 6, usedTokens: 186000, windowTokens: 200000 },
+  ]
+    .map((line) => JSON.stringify(line))
+    .join("\n"),
+);
+const scriptDirectory = join(repositoryRoot, "fixtures", "replay-scripts");
+const scripts = replayScriptExecutor({
+  paceMs: Number(values.pace ?? "0"),
+  scripts: [
+    ...readdirSync(scriptDirectory)
+      .filter((file) => file.endsWith(".jsonl"))
+      .map((file) => file.slice(0, -".jsonl".length))
+      .sort(),
+    contextScript,
+  ],
+});
 const recording = parseReplayRecording(await Bun.file(join(repositoryRoot, fixture)).text());
 const daemon = await listenBrowserDaemon(
   stateDir,
@@ -284,30 +332,69 @@ host.port.pairingPending = (pending) => {
   applications.set(pending.requestId, pending);
   emit({ event: "pairingPending", pending });
 };
-async function invite() {
-  const created = createPairingInvite(
-    host.identity.id,
-    v.parse(PairingInviteIdSchema, crypto.randomUUID()),
-    { kind: "project", projectId },
-    Date.now(),
-  );
-  if ((await host.store.create(created)) !== "created") throw Error("Cannot create an invite");
+function ownerDevice() {
+  const device = host.store.device(owner.deviceId);
+  if (!device) throw Error("The fixture owner is unavailable");
+  return device;
+}
+function inviteUrl(inviteId: string, project: ProjectId | null) {
   const url = new URL("/", daemon.ready.origin);
   url.hash = new URLSearchParams({
     environmentId: host.identity.id,
     publicKey: host.identity.publicKey,
     keyVersion: String(host.identity.keyVersion),
-    projectId,
-    inviteId: created.inviteId,
+    ...(project === null ? {} : { projectId: project }),
+    inviteId,
   }).toString();
-  return { inviteId: created.inviteId, url: url.href };
+  return url.href;
+}
+async function invite(scope: "project" | "environment" = "project", expired = false) {
+  if (scope === "environment" && !expired) {
+    const receipt = host.store.command(ownerDevice(), {
+      method: "device.invite",
+      commandId: v.parse(CommandIdSchema, crypto.randomUUID()),
+      payload: {},
+    });
+    if (receipt.kind !== "accepted" || receipt.result.kind !== "deviceInvited")
+      throw Error(`The environment invite was refused: ${JSON.stringify(receipt)}`);
+    const inviteId = receipt.result.invitation.inviteId;
+    return { inviteId, url: inviteUrl(inviteId, null) };
+  }
+  const created = createPairingInvite(
+    host.identity.id,
+    v.parse(PairingInviteIdSchema, crypto.randomUUID()),
+    scope === "environment"
+      ? { kind: "environment", environmentId: host.identity.id }
+      : { kind: "project", projectId },
+    expired ? Date.now() - PAIRING_LIMITS.inviteMs - 1_000 : Date.now(),
+  );
+  if ((await host.store.create(created)) !== "created") throw Error("Cannot create an invite");
+  return {
+    inviteId: created.inviteId,
+    url: inviteUrl(created.inviteId, scope === "environment" ? null : projectId),
+  };
+}
+function reject(requestId: string | undefined) {
+  const pending = requestId ? applications.get(requestId) : [...applications.values()].at(-1);
+  if (!pending) throw Error("No pairing application is waiting");
+  const receipt = host.store.command(ownerDevice(), {
+    method: "device.pairing.reject",
+    commandId: v.parse(CommandIdSchema, crypto.randomUUID()),
+    payload: { requestId: pending.requestId },
+  });
+  if (receipt.kind !== "accepted") throw Error(`Pairing rejection refused: ${receipt.kind}`);
+  applications.delete(pending.requestId);
+  return { requestId: pending.requestId, deviceId: pending.deviceId };
+}
+function deviceKey(deviceId: string) {
+  const device = host.store.device(v.parse(DeviceIdSchema, deviceId));
+  if (!device) throw Error(`No device ${deviceId}`);
+  return { keyId: device.deviceKey.id, state: device.deviceKey.state };
 }
 function approve(requestId: string | undefined) {
   const pending = requestId ? applications.get(requestId) : [...applications.values()].at(-1);
   if (!pending) throw Error("No pairing application is waiting");
-  const device = host.store.device(owner.deviceId);
-  if (!device) throw Error("The fixture owner is unavailable");
-  const receipt = host.store.command(device, {
+  const receipt = host.store.command(ownerDevice(), {
     method: "device.pairing.approve",
     commandId: v.parse(CommandIdSchema, crypto.randomUUID()),
     payload: {
@@ -396,7 +483,14 @@ async function act(raw: unknown) {
   const message = v.parse(control, raw);
   switch (message.op) {
     case "invite":
-      return invite();
+      return invite(message.scope, message.expired);
+    case "reject":
+      return reject(message.requestId);
+    case "clock":
+      clockOffset = message.offsetMs;
+      return clockOffset;
+    case "deviceKey":
+      return deviceKey(message.deviceId);
     case "pending":
       return [...applications.values()];
     case "approve":

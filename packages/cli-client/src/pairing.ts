@@ -17,7 +17,8 @@ import {
   ServerHelloSchema,
   type DeviceRegistration,
   type EnvironmentIdentity,
-  type ProjectId,
+  RegistrationTargetSchema,
+  type RegistrationTarget,
   type PermissionItem,
   type PairingInviteId,
   type PendingRegistration,
@@ -161,7 +162,7 @@ export async function openDeviceCredentials(filename: string) {
       },
       prepare(
         identity: EnvironmentIdentity,
-        projectId: ProjectId,
+        target: RegistrationTarget,
         inviteId: PairingInviteId,
         permissions: PermissionItem[],
       ) {
@@ -173,7 +174,7 @@ export async function openDeviceCredentials(filename: string) {
                 current.kind !== "pendingExchange" ||
                 !sameEnvironmentIdentity(current.identity, identity) ||
                 current.inviteId !== inviteId ||
-                current.target.projectId !== projectId ||
+                canonicalJson(current.target) !== canonicalJson(target) ||
                 canonicalJson(current.requestedPermissions) !== canonicalJson(permissions)
               )
                 throw Error("Device registration conflict");
@@ -185,7 +186,7 @@ export async function openDeviceCredentials(filename: string) {
               deviceId,
               keyId,
               publicKey,
-              target: { kind: "project", projectId },
+              target: v.parse(RegistrationTargetSchema, target),
               requestId: v.parse(PairingRequestIdSchema, crypto.randomUUID()),
               inviteId,
               requestedPermissions: [...permissions],

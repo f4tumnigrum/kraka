@@ -21,7 +21,8 @@ const running = { environmentId: "env-local", endpoint: "ws://127.0.0.1:1/ws" };
 
 async function unpairedService(
   instance: typeof running | null | WorkSite["instance"] = null,
-  bootstrap?: (environmentId: string) => Promise<boolean>,
+  bootstrap?: WorkSite["bootstrap"],
+  more: { readonly unpairedMs?: number; readonly unregistrable?: string } = {},
 ) {
   const dir = await mkdtemp(join(tmpdir(), "kraka-work-service-"));
   const storage = openLocalInputs(join(dir, "work.sqlite"));
@@ -39,11 +40,12 @@ async function unpairedService(
                 ? { kind: "absent" }
                 : { kind: "running", instance: instance as never },
       ...(bootstrap ? { bootstrap } : {}),
+      ...(more.unregistrable === undefined ? {} : { unregistrable: more.unregistrable }),
       state: storage.state,
       outbox: storage.outbox,
     },
     tickMs: 0,
-    unpairedMs: 60_000,
+    unpairedMs: more.unpairedMs ?? 60_000,
   });
   cleanup.push(async () => {
     await service.close();
@@ -121,12 +123,16 @@ test("with no environment running the link reports that the service is not runni
   });
 });
 
-test("a running environment that this device is not registered with offers the owner bootstrap once", async () => {
+test("a running environment that refuses the owner bootstrap is not asked again until a retry", async () => {
   const asked: string[] = [];
-  const service = await unpairedService(running, async (environmentId) => {
-    asked.push(environmentId);
-    return false;
-  });
+  const service = await unpairedService(
+    running,
+    async (environmentId) => {
+      asked.push(environmentId);
+      return "refused";
+    },
+    { unpairedMs: 5 },
+  );
   const window = client();
   const ask = asker(service, window);
   await ask({ kind: "attach" });
@@ -134,9 +140,46 @@ test("a running environment that this device is not registered with offers the o
     session: { phase: "unpaired", reason: "notRegistered" },
     reconnecting: false,
   });
+  await Bun.sleep(60);
+  expect(asked).toEqual(["env-local"]);
   await ask({ kind: "retry" });
   await Bun.sleep(20);
   expect(asked).toEqual(["env-local", "env-local"]);
+});
+
+test("an owner socket that is not answering yet is tried again at a steady short pace while its daemon runs", async () => {
+  const asked: number[] = [];
+  const service = await unpairedService(
+    running,
+    async () => {
+      asked.push(Date.now());
+      return "unavailable";
+    },
+    { unpairedMs: 10 },
+  );
+  const window = client();
+  await asker(service, window)({ kind: "attach" });
+  for (let tries = 0; tries < 200 && asked.length < 6; tries++) await Bun.sleep(5);
+  expect(asked.length).toBeGreaterThanOrEqual(6);
+  const gaps = asked.slice(1).map((at, index) => at - (asked[index] ?? at));
+  expect(Math.max(...gaps)).toBeLessThan(80);
+  expect(lastState(window.pushes)).toMatchObject({
+    session: { phase: "unpaired", reason: "notRegistered" },
+    start: null,
+  });
+});
+
+test("a platform that cannot register the app shows what to do instead of a bare unpaired state", async () => {
+  const service = await unpairedService(running, undefined, {
+    unregistrable: "Use Kraka in a browser instead.",
+  });
+  const window = client();
+  await asker(service, window)({ kind: "attach" });
+  expect(await settledPhase(window.pushes, "unpaired")).toMatchObject({
+    session: { phase: "unpaired", reason: "pairingRequired" },
+    reconnecting: false,
+    start: { phase: "failed", detail: "Use Kraka in a browser instead." },
+  });
 });
 
 test("a window must attach first, and attaching pushes state and the cache", async () => {

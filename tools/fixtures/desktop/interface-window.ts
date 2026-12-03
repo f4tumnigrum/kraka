@@ -1,26 +1,13 @@
 import { existsSync, readFileSync } from "node:fs";
 import { connect } from "node:net";
 import { createInterface } from "node:readline";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { once } from "node:events";
 import { _electron, type ElectronApplication, type Page } from "playwright";
-import * as v from "valibot";
-import {
-  DEFAULT_DEVICE_PERMISSIONS,
-  EnvironmentIdentitySchema,
-  PairingInviteIdSchema,
-  ProjectIdSchema,
-} from "@kraka/protocol";
-import { inspectInstancePublication } from "@kraka/environment";
-import { openDeviceCredentials } from "@kraka/cli-client";
-import { beginApplication } from "../common/paired-project";
 import { repositoryRoot } from "../shared/repository";
-import type { startWebDaemon } from "../web/web-daemon-client";
 import { desktopRequire } from "./electron-package";
-import { fixtureEnv, socketRecord } from "./interface-launcher";
-
-type Daemon = Awaited<ReturnType<typeof startWebDaemon>>;
+import { fixtureEnv } from "./interface-launcher";
 
 async function quiet(argv: string[], what: string) {
   const child = Bun.spawn(argv, {
@@ -81,55 +68,6 @@ export async function buildFixtureLauncher(directory: string) {
     "The fixture launcher build",
   );
   return out;
-}
-
-export async function publishSocket(daemon: Daemon) {
-  const observed = await inspectInstancePublication(daemon.stateDir);
-  if (typeof observed === "string") throw Error(`The replay daemon is ${observed}`);
-  await writeFile(
-    join(daemon.stateDir, socketRecord),
-    JSON.stringify({ origin: daemon.origin, pid: observed.pid }),
-    { mode: 0o600 },
-  );
-  return observed;
-}
-
-export async function pairClient(
-  daemon: Pick<Daemon, "origin" | "projectId" | "request">,
-  clientDir: string,
-) {
-  const invited = v.parse(
-    v.object({ inviteId: PairingInviteIdSchema, url: v.string() }),
-    await daemon.request("invite"),
-  );
-  const hash = new URLSearchParams(new URL(invited.url).hash.slice(1));
-  const identity = v.parse(EnvironmentIdentitySchema, {
-    id: hash.get("environmentId"),
-    publicKey: hash.get("publicKey"),
-    keyVersion: Number(hash.get("keyVersion")),
-  });
-  const projectId = v.parse(ProjectIdSchema, daemon.projectId);
-  const device = await openDeviceCredentials(join(clientDir, "device.sqlite"));
-  try {
-    const application = await beginApplication(
-      device,
-      daemon.origin,
-      identity,
-      projectId,
-      invited.inviteId,
-      [...DEFAULT_DEVICE_PERMISSIONS],
-    );
-    try {
-      await daemon.request("approve", { requestId: application.pending.requestId });
-      application.socket.send(await application.proof());
-      application.finish(await application.socket.result());
-    } finally {
-      application.socket.close();
-    }
-  } finally {
-    device.close();
-  }
-  return identity;
 }
 
 export interface InterfaceWindow {

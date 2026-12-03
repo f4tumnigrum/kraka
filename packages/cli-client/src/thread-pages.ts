@@ -7,6 +7,7 @@ import {
   EnvironmentIdSchema,
   HistoryAnchorIdSchema,
   ProjectIdSchema,
+  registrationProject,
   RouteIdSchema,
   RouteSchema,
   ThreadPageQuerySchema,
@@ -255,7 +256,7 @@ export async function withListConnection<T>(
     const projectValue = values.project ?? process.env.KRAKA_PROJECT,
       projectId = projectValue
         ? v.parse(ProjectIdSchema, projectValue)
-        : registration.target.projectId;
+        : registrationProject(registration.target);
     const nonce = base64url(crypto.getRandomValues(new Uint8Array(32))),
       url = new URL(websocketEndpoint(endpoint));
     url.search = new URLSearchParams({ nonce }).toString();

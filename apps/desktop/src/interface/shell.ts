@@ -25,7 +25,8 @@ import {
   texts,
 } from "@kraka/interface-core";
 import { desktopOpenReceiver, listenDesktopOpen } from "../open-receiver";
-import { backgroundWords } from "./background-words";
+import { backgroundWords } from "./background";
+import { appUserModelId, focusesOnNoteClick } from "./platform-plan";
 import { Presence, threadRoute } from "./presence";
 import { parseSettings, type Settings } from "./settings-protocol";
 import { registerBridge } from "./shell-bridge";
@@ -142,6 +143,7 @@ export function startInterface(): void {
       }
     };
     const notes = new Set<Notification>();
+    let retext = (): void => undefined;
     const adopt = (next: Settings): void => {
       settings = next;
       if (nativeTheme.themeSource !== next.appearance.mode) {
@@ -151,6 +153,7 @@ export function startInterface(): void {
       showMenu();
       refresh();
       holdAwake();
+      retext();
     };
 
     const core = new Core(path.join(app.getAppPath(), "settings-host.cjs"), desk.dir, {
@@ -160,6 +163,7 @@ export function startInterface(): void {
       ready: (loaded) => {
         adopt(loaded);
         windows.send(channel.appearanceChanged, loaded.appearance);
+        windows.send(channel.quitChanged, loaded.quit);
         windows.send(channel.infoChanged, info());
       },
     });
@@ -178,6 +182,7 @@ export function startInterface(): void {
         layout: settings.layout,
         keys: settings.keys,
         behavior: settings.behavior,
+        quit: settings.quit,
         route: windows.route(sender),
       }),
       relaunch: () => {
@@ -201,6 +206,12 @@ export function startInterface(): void {
         const saved = await core.request({ name: "behavior.set", behavior });
         adopt({ ...settings, behavior: saved });
         windows.send(channel.behaviorChanged, saved, sender);
+        return saved;
+      },
+      setQuit: async (choice, sender) => {
+        const saved = await core.request({ name: "quit.set", choice });
+        settings = { ...settings, quit: saved };
+        windows.send(channel.quitChanged, saved, sender);
         return saved;
       },
       notify: (note, sender) => {
@@ -234,7 +245,7 @@ export function startInterface(): void {
           }
           window.show();
           window.focus();
-          if (process.platform === "darwin") {
+          if (focusesOnNoteClick(process.platform)) {
             app.focus({ steal: true });
           }
           sender.send(channel.noteOpened, note.token);
@@ -298,7 +309,9 @@ export function startInterface(): void {
       notifyMode: () => settings.behavior.notify,
       quitChoice: () => settings.quit,
       rememberQuit: async (choice) => {
-        settings = { ...settings, quit: await core.request({ name: "quit.set", choice }) };
+        const saved = await core.request({ name: "quit.set", choice });
+        settings = { ...settings, quit: saved };
+        windows.send(channel.quitChanged, saved);
       },
       show: (route) => {
         windows.show(route);
@@ -313,6 +326,9 @@ export function startInterface(): void {
       },
     });
     presence.attach(work);
+    retext = () => {
+      presence.retext();
+    };
     allClosed = () => {
       presence.lastWindowClosed();
     };
@@ -405,6 +421,10 @@ export function startInterface(): void {
     });
   }
 
+  const modelId = appUserModelId(process.platform);
+  if (modelId !== null) {
+    app.setAppUserModelId(modelId);
+  }
   if (app.requestSingleInstanceLock()) {
     if (app.isPackaged) {
       app.setAsDefaultProtocolClient("kraka");

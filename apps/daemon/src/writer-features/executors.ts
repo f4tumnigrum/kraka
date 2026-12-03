@@ -7,6 +7,8 @@ export const executors = {
     const executors = new ExecutorInstances(store, setup?.options?.families, setup?.clocks?.login);
     if (!setup?.options?.families && process.env.KRAKA_EXECUTOR_DISCOVERY !== "off")
       executors.discovery = true;
+    if (setup?.options?.recentFoldersTemporary)
+      executors.temporaryFolders = setup.options.recentFoldersTemporary;
     markStartupDetail("owner.executors");
     return { services: { executors }, close: () => executors.close() };
   },

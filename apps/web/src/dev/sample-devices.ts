@@ -166,7 +166,9 @@ export function sampleDevices(flags: SampleFlags, timers: Timers): DevicesClient
           pairedAt: now - 9 * day,
           keyExpiresAt: now + 21 * day,
           renews: true,
+          notifies: true,
         },
+    idle: flags.owner ? { minutes: 15 } : null,
   });
   const patch = (change: (view: DevicesView) => DevicesView) => {
     state.set(change(state.get()));
@@ -279,6 +281,10 @@ export function sampleDevices(flags: SampleFlags, timers: Timers): DevicesClient
       await later(300);
       patch((view) => ({ ...view, own: null }));
     },
+    setIdleExit: async (minutes) => {
+      owner();
+      patch((view) => ({ ...view, idle: view.idle === null ? null : { minutes } }));
+    },
   };
 }
 
@@ -322,6 +328,27 @@ export function samplePairing(flags: SampleFlags): PairingClient | undefined {
     },
     expired: { ...base, stage: "approve", trouble: "expired", problem: "err.generic.expired" },
     declined: { ...base, stage: "approve", trouble: "declined", problem: "err.generic.final" },
+    revoked: {
+      ...base,
+      stage: "request",
+      invited: false,
+      trouble: "revoked",
+      problem: "err.auth.device_revoked",
+    },
+    keyExpired: {
+      ...base,
+      stage: "request",
+      invited: false,
+      trouble: "keyExpired",
+      problem: "err.auth.device_expired",
+    },
+    unknownDevice: {
+      ...base,
+      stage: "request",
+      invited: false,
+      trouble: "unknownDevice",
+      problem: "local.client.needs_pairing",
+    },
     other: { ...base, trouble: "other", problem: "err.generic.final" },
   };
   const state = new Store<PairingView>(views[stage]);

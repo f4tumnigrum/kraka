@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { FamilyProbe } from "@kraka/environment";
+import { installMethodOf, type FamilyProbe } from "@kraka/environment";
 import * as registered from "../executor-families/registry";
 import { setupView, type SetupFacts } from "./next-steps";
 
@@ -34,6 +34,7 @@ const facts = (family: keyof typeof registered, over: Partial<SetupFacts>): Setu
   family: registered[family].setup,
   probe: null,
   loginSupported: false,
+  installMethod: "npm",
   ...over,
 });
 const step = (family: keyof typeof registered, over: Partial<SetupFacts>) =>
@@ -106,6 +107,46 @@ test("a version that is too old asks for the family's update with its minimum", 
   expect(old.nextStep).toEqual({ kind: "none" });
   const silent = probe({ operation: "no" }, { compatibilityAdvisory: "unsupported" });
   expect(step("codex", { probe: silent })).toMatchObject({ kind: "update", minimum: "0.156.0" });
+}, 5000);
+
+test("the update command follows how Codex or Pi was installed and is null when that is unknown", () => {
+  const broken = probe(
+    { model: "unknown", operation: "no" },
+    { compatibilityAdvisory: "broken", binaryVersion: "0.140.0" },
+  );
+  const command = (family: "codex" | "pi", installMethod: SetupFacts["installMethod"]) => {
+    const next = step(family, { probe: broken, installMethod });
+    return next.kind === "update" ? next.command : "not an update";
+  };
+  expect(command("codex", "npm")).toBe("npm install -g @openai/codex@latest");
+  expect(command("codex", "homebrew")).toBe("brew upgrade codex");
+  expect(command("codex", "bun")).toBe("bun add -g @openai/codex@latest");
+  expect(command("codex", "standalone")).toBeNull();
+  expect(command("codex", null)).toBeNull();
+  expect(command("pi", "npm")).toBe("npm install -g @mariozechner/pi-coding-agent@latest");
+  expect(command("pi", "bun")).toBe("bun add -g @mariozechner/pi-coding-agent@latest");
+  expect(command("pi", "homebrew")).toBeNull();
+  expect(command("pi", null)).toBeNull();
+  const claude = step("claudeCode", { probe: broken, installMethod: null });
+  expect(claude).toMatchObject({ kind: "update", command: "claude update" });
+}, 5000);
+
+test("the install method is read from the program's real location", () => {
+  const home = "/Users/someone";
+  expect(installMethodOf("/opt/homebrew/Cellar/codex/0.159.0/bin/codex", home)).toBe("homebrew");
+  expect(installMethodOf("/usr/local/Caskroom/codex/0.159.0/codex", home)).toBe("homebrew");
+  expect(installMethodOf("/home/linuxbrew/.linuxbrew/bin/pi", home)).toBe("homebrew");
+  expect(
+    installMethodOf(`${home}/.bun/install/global/node_modules/@openai/codex/bin/codex.js`, home),
+  ).toBe("bun");
+  expect(installMethodOf("/usr/local/lib/node_modules/@openai/codex/bin/codex.js", home)).toBe(
+    "npm",
+  );
+  expect(
+    installMethodOf(`${home}/.nvm/versions/node/v22.0.0/lib/node_modules/pi/dist/cli.js`, home),
+  ).toBe("npm");
+  expect(installMethodOf(`${home}/.local/bin/codex`, home)).toBe("standalone");
+  expect(installMethodOf("/usr/bin/codex", home)).toBeNull();
 }, 5000);
 
 test("readiness layers carry a machine-readable reason", () => {

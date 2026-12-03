@@ -79,6 +79,7 @@ test("the pairing view follows each stage and keeps pairing out of the problem l
   link.pairingStep.set({ stage: "approve", waiting: true, pending });
   expect(client.state.get()).toMatchObject({
     stage: "approve",
+    invited: true,
     code: "424242",
     waiting: true,
     problem: null,
@@ -99,6 +100,34 @@ test("the pairing view follows each stage and keeps pairing out of the problem l
   client.retry();
   await client.restart();
   expect([link.proceeded, link.cancelled, link.retries, link.restarted]).toEqual([1, 1, 1, 1]);
+});
+
+test("a revoked or expired key asks for a new invitation with its reason", () => {
+  const link = new LinkDouble();
+  const client = pairingClient(link);
+  link.pairingStep.set({ stage: "request", invite: null });
+  link.setSession({
+    generation: 6,
+    phase: "failed",
+    failure: {
+      stage: "route",
+      reason: { kind: "authenticationRejected", reason: "revokedKey" },
+    },
+  });
+  expect(client.state.get()).toMatchObject({
+    stage: "request",
+    invited: false,
+    trouble: "revoked",
+  });
+  link.setSession({
+    generation: 7,
+    phase: "failed",
+    failure: {
+      stage: "route",
+      reason: { kind: "authenticationRejected", reason: "keyExpired" },
+    },
+  });
+  expect(client.state.get().trouble).toBe("keyExpired");
 });
 
 test("a connection problem outside pairing comes from the session", () => {
@@ -138,6 +167,7 @@ test("the browser link maps work state and refuses with sentence keys", async ()
       project: null,
       reconnecting: false,
       pairing: null,
+      device: null,
     },
     now,
   );
@@ -146,6 +176,7 @@ test("the browser link maps work state and refuses with sentence keys", async ()
   let retried = 0;
   const work: WorkSource = {
     state,
+    forget: async () => true,
     rpc: () => Promise.reject(workError("offline")),
     openList: () => ({
       reading: new Store(null, now),

@@ -1,0 +1,9 @@
+{"kind":"header","family":"replay","protocol":"Kraka replay script v1","sourceRevision":"bb5b9c6","scenario":"usage-turn","description":"Answer one input and report its token usage, cost and context window, then answer a second input that fills more of the window.","model":{"id":"replay-usage","displayName":"Replay: usage","contextWindowTokens":200000},"derivedFrom":["fixtures/executors/codex/resume.jsonl"]}
+{"kind":"turn","seq":1,"prompt":"Note the color saffron."}
+{"kind":"text","seq":2,"id":"sample-noted","deltas":["Noted the color ","saffron."]}
+{"kind":"usage","seq":3,"counters":{"uncachedInput":1200,"cacheRead":300,"output":150,"reasoning":40},"cost":0.0123,"currency":"USD"}
+{"kind":"context","seq":4,"usedTokens":1650,"windowTokens":200000}
+{"kind":"turn","seq":5,"prompt":"Which color did I note?"}
+{"kind":"text","seq":6,"id":"sample-recalled","deltas":["You noted ","saffron."]}
+{"kind":"usage","seq":7,"counters":{"uncachedInput":2400,"cacheRead":1500,"output":90}}
+{"kind":"context","seq":8,"usedTokens":150000,"windowTokens":200000,"autoCompactAt":180000}

@@ -1,5 +1,6 @@
 import { Menu, nativeImage, Tray, type MenuItemConstructorOptions } from "electron";
 import type { TrayItem, TrayView } from "./background";
+import { trayLook } from "./platform-plan";
 
 export interface TrayActions {
   readonly open: (threadId: string | null) => void;
@@ -7,6 +8,7 @@ export interface TrayActions {
 }
 
 function icon(platform: NodeJS.Platform) {
+  const look = trayLook(platform);
   const size = 16;
   const pixels = Buffer.alloc(size * size * 4);
   const middle = (size - 1) / 2;
@@ -17,13 +19,13 @@ function icon(platform: NodeJS.Platform) {
       const dot = distance <= 2;
       const at = (y * size + x) * 4;
       const level = ring || dot ? 255 : 0;
-      pixels[at] = platform === "darwin" ? 0 : 255;
-      pixels[at + 1] = platform === "darwin" ? 0 : 255;
-      pixels[at + 2] = platform === "darwin" ? 0 : 255;
+      pixels[at] = look.level;
+      pixels[at + 1] = look.level;
+      pixels[at + 2] = look.level;
       pixels[at + 3] = level;
     }
   const image = nativeImage.createFromBitmap(pixels, { width: size, height: size });
-  if (platform === "darwin") image.setTemplateImage(true);
+  if (look.template) image.setTemplateImage(true);
   return image;
 }
 
@@ -49,7 +51,8 @@ export class TrayItemHost {
     }
     if (this.#tray === null) {
       const created = new Tray(icon(process.platform));
-      if (process.platform === "win32") created.on("click", () => this.#actions.open(null));
+      if (trayLook(process.platform).clickOpens)
+        created.on("click", () => this.#actions.open(null));
       this.#tray = created;
     }
     const tray = this.#tray;

@@ -122,6 +122,7 @@ test("the link attaches at once and mirrors the main process's state without a p
     local: true,
     reconnecting: false,
     pairing: null,
+    start: null,
   });
   expect(link.pairing.step.get()).toBeNull();
   expect(link.pairing.offer("kraka://pair")).toBe(false);
@@ -137,7 +138,23 @@ test("the link attaches at once and mirrors the main process's state without a p
   });
   fake.push({ kind: "state", session: "not checked", extra: true });
   await settle();
-  expect(link.state.get()).toMatchObject({ session: { phase: "failed" }, reconnecting: true });
+  expect(link.state.get()).toMatchObject({
+    session: { phase: "failed" },
+    reconnecting: true,
+    start: { phase: "failed", detail: "kraka: the state directory is not private" },
+  });
+  fake.push({
+    kind: "state",
+    session: { generation: 3, phase: "failed", failure: { stage: "route", reason: "noResponse" } },
+    environment: null,
+    local: true,
+    permissions: [],
+    project: null,
+    reconnecting: true,
+    start: { phase: "starting" },
+  });
+  await settle();
+  expect(link.state.get().start).toEqual({ phase: "starting", detail: null });
   link.retry();
   expect(fake.kinds().at(-1)).toBe("retry");
 });

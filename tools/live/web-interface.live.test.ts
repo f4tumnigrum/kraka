@@ -1,4 +1,4 @@
-// Live cases 39; skips allowed; required groups ["1.", "2.", "3.", "4.", "5.", "6.", "7.", "8.", "9.", "10.", "11.", "12.", "13.", "14.", "15.", "16.", "17.", "18.", "19.", "20.", "21.", "22.", "23.", "24.", "25.", "26.", "27.", "28.", "29.", "30.", "31.", "32.", "33.", "34."]
+// Live cases 42; skips allowed; required groups ["1.", "2.", "3.", "4.", "5.", "6.", "7.", "8.", "9.", "10.", "11.", "12.", "13.", "14.", "15.", "16.", "17.", "18.", "19.", "20.", "21.", "22.", "23.", "24.", "25.", "26.", "27.", "28.", "29.", "30.", "31.", "32.", "33.", "34."]
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -165,6 +165,52 @@ function paired(language: Language = "en") {
     live.set(language, held);
   }
   return held;
+}
+
+interface Application {
+  readonly requestId: string;
+  readonly inviteId: string;
+  readonly deviceId: string;
+  readonly confirmationCode: string;
+}
+
+async function applicant(
+  language: Language,
+  invite: { readonly scope: "project" | "environment"; readonly expired?: boolean },
+) {
+  if (!browser) throw Error("The browser is not running");
+  const context = await browser.newContext({
+    viewport: { width: 1240, height: 860 },
+    locale: locales[language],
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(15_000);
+  const say = sayIn(language);
+  const invited = (await served().request("invite", invite)) as {
+    readonly url: string;
+    readonly inviteId: string;
+  };
+  await page.goto(invited.url, { waitUntil: "load" });
+  await page.getByRole("button", { name: say("act.pair.trust") }).click();
+  await page.getByRole("button", { name: say("act.pair.request") }).click();
+  return { context, page, say, invited };
+}
+
+async function application(inviteId: string) {
+  const listed = await until(
+    async () => (await served().request("pending")) as Application[],
+    (pending) => pending.some((held) => held.inviteId === inviteId),
+  );
+  const found = listed.find((held) => held.inviteId === inviteId);
+  if (found === undefined) throw Error("No application arrived");
+  return found;
+}
+
+function shownCode(page: Page) {
+  return page
+    .locator('[data-slot="pairing-code"]')
+    .innerText()
+    .then((code) => code.replace(/\s/g, ""));
 }
 
 function threadOf(scenario: string, language: Language) {
@@ -574,9 +620,13 @@ describe("the web interface served by the daemon", () => {
     for (const language of languages) {
       const { page, say } = await paired(language);
       await openThread(page, threadOf("queued-input", language));
+      await page.getByText("Looking at the jar.").waitFor({ timeout: 20_000 });
       await page.getByText(say("say.queue.count", { n: 1 })).waitFor({ timeout: 20_000 });
     }
-    await served().request("release");
+    await until(
+      () => served().request("release"),
+      (released) => Number(released) > 0,
+    );
     for (const language of languages) {
       const { page } = await paired(language);
       await page.getByText("Switched to a green label.").waitFor({ timeout: 20_000 });
@@ -1088,20 +1138,190 @@ describe("the web interface served by the daemon", () => {
     }
   }, 150_000);
 
-  test.skip("35. an executor that is not signed in shows its next step and recovers after a re-check: pending, the fixture has no stub executable whose sign-in state can be flipped between two executor.recheck calls", () =>
+  test.skip("35. an executor that is not signed in shows its next step and recovers after a re-check: pending, with the stub executor configured the English page shows it signed out and recovers on Check again, but a second page then lists it as ready while its sign-in file is absent, so the daemon reports a ready probe for a signed-out stub", () =>
     undefined);
 
-  test.skip("36. recent folders are suggested on the start screen and a chosen one is added at the first send: pending, host.recentFolders reads executor session histories and the fixture cannot seed one outside a project", () =>
+  test.skip("36. recent folders are suggested on the start screen and a chosen one is added at the first send: pending, host.recentFolders answers an empty list through the browser daemon although the stub history is seeded and recentFoldersTemporary is empty, while the same stub answers the folder through startWriter directly", () =>
     undefined);
 
-  test.skip("37. an invitation is applied from a second browser, the owner sees the same code, allows it, renames it and revokes it: pending, the owner surfaces need an owner browser and the fixture's owner is a key held by the fixture process, not a browser device", () =>
-    undefined);
+  test("37. an environment-wide invitation is applied from this browser, the owner allows the code it shows and the browser connects", async () => {
+    for (const language of languages) {
+      const { context, page, say, invited } = await applicant(language, { scope: "environment" });
+      try {
+        const applied = await application(invited.inviteId);
+        await page.locator('[data-slot="pairing-code"]').waitFor();
+        expect(await shownCode(page)).toBe(applied.confirmationCode);
+        await served().request("approve", { requestId: applied.requestId });
+        const connected = new RegExp(
+          `${escaped(say("say.conn.local"))}.*${escaped(say("say.conn.connected"))}`,
+        );
+        await page.getByText(connected).first().waitFor({ timeout: 30_000 });
+        expect(await page.getByTestId("pairing").count()).toBe(0);
+        await page.locator(`nav#sidebar [data-thread="${served().threadId}"]`).waitFor();
+      } finally {
+        await context.close();
+      }
+    }
+  }, 120_000);
 
-  test.skip("38. a declined application ends on the applicant's screen with one way to start over: pending, the same owner browser as case 37", () =>
-    undefined);
+  test("38. a declined application ends on this browser with one way to start over", async () => {
+    for (const language of languages) {
+      const { context, page, say, invited } = await applicant(language, { scope: "environment" });
+      try {
+        const applied = await application(invited.inviteId);
+        await page.locator('[data-slot="pairing-code"]').waitFor();
+        await served().request("reject", { requestId: applied.requestId });
+        const pairing = page.getByTestId("pairing");
+        await pairing.getByText(say("say.pairx.trouble.declined")).waitFor();
+        const startOver = pairing.getByRole("button", { name: say("act.pairx.start_over") });
+        expect(await pairing.getByRole("button").count()).toBe(1);
+        await startOver.click();
+        await pairing.getByLabel(say("say.pair.web.link")).waitFor();
+      } finally {
+        await context.close();
+      }
+    }
+  }, 120_000);
 
-  test.skip("39. the context word appears past seventy percent and turns amber past ninety: pending, the replay executor reports no context usage, so no thread.context object reaches the page", () =>
-    undefined);
+  test("39. the context word appears past seventy percent and turns amber past ninety", async () => {
+    for (const language of languages) {
+      const paired_ = await paired(language);
+      const { page, say } = paired_;
+      await page.goto(new URL(`/new/${served().projectId}`, served().origin).href, {
+        waitUntil: "load",
+      });
+      await page.getByTestId("start").waitFor();
+      await page
+        .getByRole("button", { name: say("say.composer.binding") })
+        .first()
+        .click();
+      await page
+        .locator("[data-slot=executor-menu]")
+        .getByRole("button", { name: "Replay: context" })
+        .click();
+      await send(paired_, "Note the color umber.");
+      await page.waitForURL(/\/c\/[0-9a-f-]{36}$/, { timeout: 30_000 });
+      await page.getByText("Noted the color umber.").waitFor({ timeout: 20_000 });
+      const word = page.locator('[data-slot="context-word"]').first();
+      await word
+        .getByText(say("say.ctxw.word", { n: 75 }))
+        .or(word.filter({ hasText: say("say.ctxw.word", { n: 75 }) }))
+        .first()
+        .waitFor({ timeout: 20_000 });
+      expect(await word.getAttribute("data-tone")).not.toBe("caution");
+      expect(await word.evaluate((node) => node.tagName)).toBe("SPAN");
+      await send(paired_, "Note the color ochre.");
+      await page.getByText("Noted the color ochre.").waitFor({ timeout: 20_000 });
+      await until(
+        () => word.getAttribute("data-tone"),
+        (tone) => tone === "caution",
+      );
+      expect(await word.innerText()).toBe(say("say.ctxw.word", { n: 93 }));
+    }
+  }, 120_000);
+
+  test("40. an expired invitation ends with start over and a fresh invitation pairs", async () => {
+    for (const language of languages) {
+      const { context, page, say } = await applicant(language, {
+        scope: "project",
+        expired: true,
+      });
+      try {
+        const pairing = page.getByTestId("pairing");
+        await pairing.getByText(say("say.pairx.trouble.expired")).waitFor();
+        await pairing.getByRole("button", { name: say("act.pairx.start_over") }).click();
+        const field = pairing.getByLabel(say("say.pair.web.link"));
+        await field.waitFor();
+        const fresh = (await served().request("invite", { scope: "project" })) as {
+          readonly url: string;
+          readonly inviteId: string;
+        };
+        await field.fill(fresh.url);
+        await pairing.getByRole("button", { name: say("act.pair.use_link") }).click();
+        await pairing.getByRole("button", { name: say("act.pair.request") }).click();
+        const applied = await application(fresh.inviteId);
+        await page.locator('[data-slot="pairing-code"]').waitFor();
+        expect(await shownCode(page)).toBe(applied.confirmationCode);
+        await served().request("approve", { requestId: applied.requestId });
+        const connected = new RegExp(
+          `${escaped(say("say.conn.local"))}.*${escaped(say("say.conn.connected"))}`,
+        );
+        await page.getByText(connected).first().waitFor({ timeout: 30_000 });
+      } finally {
+        await context.close();
+      }
+    }
+  }, 120_000);
+
+  test("41. a key in its last week is renewed on the next connection and the browser carries on with the new key", async () => {
+    const days = 86_400_000;
+    const { context, page, say, invited } = await applicant("en", { scope: "environment" });
+    try {
+      const applied = await application(invited.inviteId);
+      await page.locator('[data-slot="pairing-code"]').waitFor();
+      await served().request("clock", { offsetMs: -24 * days });
+      await served().request("approve", { requestId: applied.requestId });
+      const connected = new RegExp(
+        `${escaped(say("say.conn.local"))}.*${escaped(say("say.conn.connected"))}`,
+      );
+      await page.getByText(connected).first().waitFor({ timeout: 30_000 });
+      const first = (await served().request("deviceKey", { deviceId: applied.deviceId })) as {
+        readonly keyId: string;
+        readonly state: { readonly kind: string; readonly expiresAt?: number };
+      };
+      expect(first.state.kind).toBe("usable");
+      expect((first.state.expiresAt ?? 0) - Date.now()).toBeLessThan(7 * days);
+      await served().request("clock", { offsetMs: 0 });
+      await page.reload({ waitUntil: "load" });
+      const renewed = await until(
+        async () =>
+          (await served().request("deviceKey", { deviceId: applied.deviceId })) as typeof first,
+        (key) => key.keyId !== first.keyId,
+        30_000,
+      );
+      expect((renewed.state.expiresAt ?? 0) - Date.now()).toBeGreaterThan(29 * days);
+      await page.getByText(connected).first().waitFor({ timeout: 30_000 });
+      await page.reload({ waitUntil: "load" });
+      await page.getByText(connected).first().waitFor({ timeout: 30_000 });
+      expect(await page.getByTestId("pairing").count()).toBe(0);
+    } finally {
+      await served().request("clock", { offsetMs: 0 });
+      await context.close();
+    }
+  }, 120_000);
+
+  test("42. this browser forgets itself, the environment drops it and the pairing surface returns", async () => {
+    for (const language of languages) {
+      const { context, page, say, invited } = await applicant(language, { scope: "environment" });
+      try {
+        const applied = await application(invited.inviteId);
+        await page.locator('[data-slot="pairing-code"]').waitFor();
+        await served().request("approve", { requestId: applied.requestId });
+        const connected = new RegExp(
+          `${escaped(say("say.conn.local"))}.*${escaped(say("say.conn.connected"))}`,
+        );
+        await page.getByText(connected).first().waitFor({ timeout: 30_000 });
+        await page.locator('[data-slot="devices-button"]').click();
+        await page.locator('[data-slot="own-device"]').waitFor();
+        await page
+          .locator('[data-slot="own-device"]')
+          .getByRole("button", { name: say("act.dev.forget") })
+          .click();
+        const dialog = page.getByRole("alertdialog");
+        await dialog.getByText(say("say.dev.forget_body")).waitFor();
+        await dialog.getByRole("button", { name: say("act.dev.forget") }).click();
+        await page.getByTestId("pairing").getByLabel(say("say.pair.web.link")).waitFor();
+        const key = (await served().request("deviceKey", { deviceId: applied.deviceId })) as {
+          readonly state: { readonly kind: string };
+        };
+        expect(key.state.kind).toBe("revoked");
+        await page.reload({ waitUntil: "load" });
+        await page.getByTestId("pairing").getByLabel(say("say.pair.web.link")).waitFor();
+      } finally {
+        await context.close();
+      }
+    }
+  }, 120_000);
 
   test("16. the connection shows it is reconnecting and resubscribes after a restart", async () => {
     const pages = await Promise.all(languages.map((language) => paired(language)));

@@ -13,6 +13,8 @@ import { EnvironmentIdentitySchema } from "./routes";
 
 export const DEVICE_ADMIN_MINOR = 16;
 
+export const DEVICE_FORGET_MINOR = 17;
+
 export const DEVICE_LIMITS = {
   labelChars: 64,
   proposedLabelChars: 256,

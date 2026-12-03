@@ -100,6 +100,7 @@ test("from minor 14 a subscription opens while a large command receipt is still 
     }),
   );
   const large = sendLogicalContent(server, receipt, first.commandId);
+  if (large === undefined) throw Error("Missing stream");
   expect(large).toBeGreaterThanOrEqual(SERVER_STREAM_FLOOR);
   server.pump(1);
   expect(server.send.snapshot(large)?.sentBytes).toBe(0);

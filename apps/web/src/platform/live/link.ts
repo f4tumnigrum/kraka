@@ -40,6 +40,13 @@ export interface LinkStart {
   readonly detail: string | null;
 }
 
+export interface LinkDevice {
+  readonly deviceId: string;
+  readonly label: string | null;
+  readonly keyExpiresAt: number | null;
+  readonly environmentWide: boolean;
+}
+
 export interface LinkState {
   readonly session: SessionSnapshot;
   readonly environment: LinkEnvironment | null;
@@ -50,6 +57,7 @@ export interface LinkState {
   readonly reconnecting: boolean;
   readonly pairing: PairingPending | null;
   readonly start?: LinkStart | null;
+  readonly device?: LinkDevice | null;
 }
 
 export type ScopeProblem =
@@ -113,7 +121,7 @@ export interface AttachmentUpload {
 
 export interface PairingInvite {
   readonly identity: EnvironmentIdentity;
-  readonly projectId: ProjectId;
+  readonly projectId: ProjectId | null;
   readonly inviteId: PairingInviteId;
 }
 
@@ -157,5 +165,6 @@ export interface EnvironmentLink {
   readonly notices: (listener: (message: ControlMessage) => void) => () => void;
   readonly live: (listener: (frame: RoundLiveFrame) => void) => () => void;
   readonly retry: () => void;
+  readonly forgetDevice?: () => Promise<boolean>;
   readonly close: () => void;
 }

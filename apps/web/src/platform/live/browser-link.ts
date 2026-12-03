@@ -5,6 +5,7 @@ import { Store } from "../../lib/store";
 import type { Readable } from "../contract";
 import type {
   EnvironmentLink,
+  LinkDevice,
   LinkMethod,
   LinkPairing,
   LinkPayload,
@@ -22,9 +23,11 @@ export interface WorkState {
   readonly project: ProjectId | null;
   readonly reconnecting: boolean;
   readonly pairing: PairingStep | null;
+  readonly device: LinkDevice | null;
 }
 
-export type WorkSource = Omit<EnvironmentLink, "state" | "pairing" | "rpc"> & {
+export type WorkSource = Omit<EnvironmentLink, "state" | "pairing" | "rpc" | "forgetDevice"> & {
+  readonly forget: () => Promise<boolean>;
   readonly state: Readable<WorkState>;
   readonly pairing: Omit<LinkPairing, "step">;
   readonly rpc: (method: LinkMethod, payload: unknown) => ReturnType<EnvironmentLink["rpc"]>;
@@ -66,6 +69,7 @@ function linkState(work: WorkSource): LinkState {
     reconnecting: state.reconnecting,
     pairing: state.pairing?.stage === "approve" ? state.pairing.pending : null,
     start: null,
+    device: state.device,
   };
 }
 
@@ -107,6 +111,7 @@ export function browserLink(work: WorkSource): EnvironmentLink {
     notices: work.notices,
     live: work.live,
     retry: work.retry,
+    forgetDevice: work.forget,
     close: work.close,
   };
 }

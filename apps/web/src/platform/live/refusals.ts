@@ -188,6 +188,7 @@ const plainReasons: Readonly<Record<string, MessageKey>> = {
   invalidState: "err.log.intervened",
   idConflict: "err.proto.cmd_conflict",
   expired: "err.generic.expired",
+  executorDisabled: "err.binding.executor_disabled",
   queueHeld: "err.queue.changed",
   notQueueHead: "err.queue.mismatch",
   unsafeToRetry: "err.proto.cmd_outcome_unknown",

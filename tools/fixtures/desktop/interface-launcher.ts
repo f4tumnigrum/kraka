@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 import { inspectInstancePublication } from "@kraka/environment";
+import { listenOwnerStandIn } from "./owner-stand-in";
 
 export const socketRecord = "desktop-interface-socket.json";
 
@@ -100,8 +101,10 @@ async function serve(stateDir: string) {
     socket.on("error", () => socket.destroy());
   });
   let ending: Promise<void> | null = null;
+  let owner: Awaited<ReturnType<typeof listenOwnerStandIn>> | null = null;
   const end = (code: number) => {
     ending ??= (async () => {
+      await owner?.close();
       if (child.exitCode === null && child.signalCode === null) {
         child.stdin.write(`${JSON.stringify({ id: "stop", op: "stop" })}\n`);
         await Promise.race([child.exited, Bun.sleep(10_000)]);
@@ -148,6 +151,8 @@ async function serve(stateDir: string) {
   await announced.promise;
   const observed = await inspectInstancePublication(stateDir);
   if (typeof observed === "string") throw Error(`The replay daemon is ${observed}`);
+  if (process.platform !== "win32")
+    owner = await listenOwnerStandIn(stateDir, join(stateDir, "web-fixture.json"));
   await writeFile(
     join(stateDir, socketRecord),
     JSON.stringify({ origin: ready?.["origin"], pid: observed.pid }),

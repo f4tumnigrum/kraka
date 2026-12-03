@@ -1,5 +1,5 @@
 import { maxDeviceName, shortIdentity } from "@kraka/interface-core";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "../../components/ui/button";
 import { TextField } from "../../design-system/controls";
 import { cn } from "../../lib/utils";
@@ -20,8 +20,13 @@ const remedies: Readonly<Record<PairingTrouble, Remedy>> = {
   identityChanged: "startOver",
   expired: "startOver",
   declined: "startOver",
+  revoked: null,
+  keyExpired: null,
+  unknownDevice: null,
   other: "retry",
 };
+
+const lost: ReadonlySet<PairingTrouble> = new Set(["revoked", "keyExpired", "unknownDevice"]);
 
 export function PairingSteps({
   view,
@@ -69,12 +74,27 @@ export function PairingSteps({
     </Button>
   );
   const identity = view.environmentId ?? "";
+  const surface = useRef<HTMLElement>(null);
+  const focusKey = `${view.stage ?? ""}:${view.invited ? "1" : "0"}:${trouble ?? ""}:${view.waiting ? "1" : "0"}`;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: focus moves each time the surface changes step
+  useEffect(() => {
+    const held = surface.current;
+    if (held === null) return;
+    const target =
+      held.querySelector<HTMLElement>("input:not([disabled])") ??
+      held.querySelector<HTMLElement>('button[type="submit"]:not([disabled])') ??
+      held.querySelector<HTMLElement>("button:not([disabled])");
+    const active = document.activeElement;
+    if (target !== null && (active === null || active === document.body || !held.contains(active)))
+      target.focus();
+  }, [focusKey]);
   return (
     <div
       data-slot="pairing-veil"
       className="fixed inset-0 z-50 grid place-items-center bg-background/55 p-4 backdrop-blur-[3px]"
     >
       <section
+        ref={surface}
         role="dialog"
         aria-modal="true"
         aria-labelledby="pairing-title"
@@ -90,7 +110,14 @@ export function PairingSteps({
           {view.invited ? <PairingProgress stage={view.stage} /> : null}
         </header>
         {!view.invited ? (
-          <InviteForm onOffer={pairing.offer} />
+          <>
+            {trouble !== null && lost.has(trouble) ? (
+              <p role="alert" className="text-ui-label text-foreground">
+                {troubleLine}
+              </p>
+            ) : null}
+            <InviteForm onOffer={pairing.offer} />
+          </>
         ) : troubleLine !== null ? (
           <div className="flex flex-col gap-3">
             <p
@@ -136,16 +163,16 @@ export function PairingSteps({
           </div>
         ) : view.stage === "approve" ? (
           <div className="flex flex-col gap-3">
-            {view.code === null ? (
-              <p role="status" className="ink-busy w-fit text-ui-label">
-                {text.pairing.contacting}
-              </p>
-            ) : (
-              <>
-                <PairingCode code={view.code} />
-                <p className="text-ui-caption text-muted-foreground">{text.pairing.checkCode}</p>
-              </>
-            )}
+            <div aria-live="polite" className="flex flex-col gap-3">
+              {view.code === null ? (
+                <p className="ink-busy w-fit text-ui-label">{text.pairing.contacting}</p>
+              ) : (
+                <>
+                  <PairingCode code={view.code} />
+                  <p className="text-ui-caption text-muted-foreground">{text.pairing.checkCode}</p>
+                </>
+              )}
+            </div>
             <div className="-ml-1.5 flex min-w-0 items-center gap-1">
               {view.waiting ? (
                 <>

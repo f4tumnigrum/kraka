@@ -1,4 +1,7 @@
 import type {
+  CommandId,
+  DeviceKey,
+  RegisteredDevice,
   EnvironmentId,
   EnvironmentIdentity,
   RouteCatalog,
@@ -32,6 +35,13 @@ export type BrowserKeyRecord = {
     readonly algorithm: { readonly name: "ECDSA"; readonly namedCurve: "P-256" };
   };
 };
+export interface HeldRenewal {
+  readonly commandId: CommandId;
+  readonly oldKeyId: DeviceKeyId;
+  readonly keyId: DeviceKeyId;
+  readonly publicKey: DeviceKey["publicKey"];
+  readonly proof: string;
+}
 export interface BrowserCredentials extends DeviceCredentialProvider {
   readonly origin: string;
   readonly environmentId: EnvironmentId;
@@ -48,6 +58,14 @@ export interface BrowserCredentials extends DeviceCredentialProvider {
     reply: Extract<DevicePairingResult, { kind: "pairing.completed" }>,
   ): Promise<"stored" | "alreadyRegistered" | "conflict" | "commitFailed">;
   abandon(pending: PendingRegistration): Promise<"removed" | "conflict" | "commitFailed">;
+  renewal(): Promise<HeldRenewal | null>;
+  stageRenewal(device: RegisteredDevice, now: number): Promise<HeldRenewal | null>;
+  adoptRenewal(
+    held: HeldRenewal,
+    deviceKey: DeviceKey,
+  ): Promise<"stored" | "conflict" | "commitFailed">;
+  dropRenewal(held: HeldRenewal): Promise<void>;
+  forget(): Promise<"removed" | "commitFailed">;
 }
 import type { BrowserSocketFactory } from "./control-socket";
 export type { BrowserSocketFactory, SocketEvent } from "./control-socket";

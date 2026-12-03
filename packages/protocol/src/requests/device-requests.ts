@@ -106,6 +106,17 @@ export const deviceMethods = {
       ),
     ),
   ),
+  forgetOwnDevice: defineRequestMethod(
+    "device.forget",
+    "thread.view",
+    "environment",
+    v.pipe(
+      v.strictObject({ deviceId: DeviceIdSchema }),
+      v.description(
+        "From protocol minor 17. A device removes itself: deviceId must be the signing device, any other id is refused with missingPermission. The environment revokes the device's key and any successor, removes its grants, closes its sessions after this receipt and tells owner devices through device.listChanged. The last owner device is refused with invalidState so the environment always keeps an owner.",
+      ),
+    ),
+  ),
   readReach: defineRequestMethod("reach.read", "access.give", "environment", v.strictObject({})),
   setTailscaleReach: defineRequestMethod(
     "reach.setTailscale",

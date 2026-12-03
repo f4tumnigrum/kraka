@@ -1,9 +1,10 @@
 import { maxDeviceName } from "@kraka/interface-core";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { cn } from "../../lib/utils";
 import type { DeviceEntry } from "../../platform/contract";
 import { useText } from "../../shared/i18n/text";
 import { DeviceMoreMenu } from "./DeviceMoreMenu";
+import { deviceName } from "./device-words";
 
 export function DeviceRow({
   device,
@@ -19,10 +20,18 @@ export function DeviceRow({
   const text = useText();
   const [editing, setEditing] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const row = useRef<HTMLLIElement>(null);
+  const shown = deviceName(text, device);
+  const settle = (): void => {
+    setEditing(null);
+    requestAnimationFrame(() => {
+      row.current?.querySelector<HTMLElement>('[data-slot="device-more"]')?.focus();
+    });
+  };
   const save = (): void => {
     if (editing === null) return;
     const next = editing.trim();
-    if (next === "" || next === device.name) {
+    if (next === "" || next === shown) {
       setEditing(null);
       return;
     }
@@ -37,13 +46,14 @@ export function DeviceRow({
   };
   return (
     <li
+      ref={row}
       data-slot="device"
       data-device={device.id}
       className="group/device flex min-h-9 min-w-0 items-center gap-2 rounded-[calc(var(--radius)-2px)] px-2 py-1"
     >
       <div className="flex min-w-0 flex-1 flex-col">
         {editing === null ? (
-          <span className="min-w-0 truncate text-ui-label text-foreground">{device.name}</span>
+          <span className="min-w-0 truncate text-ui-label text-foreground">{shown}</span>
         ) : (
           <input
             value={editing}
@@ -64,10 +74,18 @@ export function DeviceRow({
             }}
             onBlur={save}
             onKeyDown={(event) => {
-              if (event.key === "Enter") save();
+              if (event.key === "Enter") {
+                event.preventDefault();
+                const next = editing.trim();
+                if (next === "" || next === shown) settle();
+                else
+                  onRename(next).then(settle, () => {
+                    setFailed(true);
+                  });
+              }
               if (event.key === "Escape") {
                 event.stopPropagation();
-                setEditing(null);
+                settle();
               }
             }}
           />
@@ -75,11 +93,11 @@ export function DeviceRow({
         <span className="min-w-0 truncate text-ui-micro text-muted-foreground">{facts}</span>
       </div>
       <DeviceMoreMenu
-        name={device.name}
+        name={shown}
         revocable={!device.self && !device.owner}
         onRename={() => {
           setFailed(false);
-          setEditing(device.name);
+          setEditing(shown);
         }}
         onRevoke={onRevoke}
       />

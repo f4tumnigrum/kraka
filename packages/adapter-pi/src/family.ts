@@ -36,7 +36,10 @@ const piSetup: ExecutorSetup = {
   install: "npm install -g @mariozechner/pi-coding-agent",
   signIn: { command: "pi", inProgram: "/login" },
   loginInteractions: [],
-  update: "npm install -g @mariozechner/pi-coding-agent@latest",
+  update: {
+    npm: "npm install -g @mariozechner/pi-coding-agent@latest",
+    bun: "bun add -g @mariozechner/pi-coding-agent@latest",
+  },
   supportedVersion: null,
   recommendedVersion: null,
 };
