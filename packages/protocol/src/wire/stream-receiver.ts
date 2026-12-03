@@ -1,6 +1,6 @@
 import type { ConnectionId, ContentTransferId } from "../ids";
 import type { FlowWindow, TransportFrame } from "./transport";
-import { TRANSPORT_LIMITS as limits } from "./transport-limits";
+import { SERVER_STREAM_FLOOR, TRANSPORT_LIMITS as limits } from "./transport-limits";
 
 interface Received {
   received: number;
@@ -15,20 +15,27 @@ export class FlowReceiver {
   constructor(readonly epoch: ConnectionId) {}
   private nextAssigned = 2_147_483_647;
   assign() {
-    if (this.nextAssigned <= this.highest || this.streams.size >= limits.maxActiveDataStreams)
+    if (
+      this.nextAssigned <= this.highest ||
+      this.nextAssigned < SERVER_STREAM_FLOOR ||
+      this.streams.size >= limits.maxActiveDataStreams
+    )
       throw Error("Receive stream capacity exhausted");
     const id = this.nextAssigned--;
     this.streams.set(id, { received: 0, consumed: 0, transfer: null });
     return id;
   }
   open(id: number) {
+    const top = id >= SERVER_STREAM_FLOOR;
     if (
-      id !== this.highest + 1 ||
+      (top ? id <= this.highest : id !== this.highest + 1) ||
       id > this.nextAssigned ||
+      !Number.isSafeInteger(id) ||
       this.streams.size >= limits.maxActiveDataStreams
     )
       throw new Error("Invalid receive stream");
-    this.highest = id;
+    if (top) this.nextAssigned = id - 1;
+    else this.highest = id;
     this.streams.set(id, { received: 0, consumed: 0, transfer: null });
   }
   declare(id: number, transferId: ContentTransferId, length: number) {

@@ -18,6 +18,7 @@ import {
   threadsSearchCli,
 } from "@kraka/cli-client";
 import { run as daemon } from "./daemon";
+import { run as executor } from "./executor";
 import { run as identity } from "./identity";
 import { run as instance } from "./instance";
 import { run as replay } from "./replay";
@@ -31,6 +32,8 @@ const commands: [string, (args: string[]) => Promise<unknown>][] = [
   ["access", accessCli],
   ["daemon", daemon],
   ["desktop-start", desktopStart],
+  ["executor add", executor("add")],
+  ["executor list", executor("list")],
   ["identity", identity],
   ["instance", instance],
   ["open", openDirectoryCli],

@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
@@ -118,6 +118,31 @@ const emit = (message: unknown) => {
 };
 
 const scratch = await mkdtemp(join(tmpdir(), "kraka-web-daemon-"));
+const slowSource = "slow.git";
+const slowHook = join(scratch, "slow-upload.sh");
+await writeFile(
+  slowHook,
+  [
+    "#!/bin/sh",
+    `case "$PWD" in *${slowSource}*) i=0; while [ $i -lt 300 ]; do sleep 0.2; i=$((i+1)); done ;; esac`,
+    'exec "$@"',
+    "",
+  ].join("\n"),
+);
+await chmod(slowHook, 0o755);
+const gitGlobal = join(scratch, "gitconfig");
+await writeFile(
+  gitGlobal,
+  [
+    "[include]",
+    `\tpath = ${process.env.GIT_CONFIG_GLOBAL ?? join(homedir(), ".gitconfig")}`,
+    `\tpath = ${join(process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "git", "config")}`,
+    "[uploadpack]",
+    `\tpackObjectsHook = ${slowHook}`,
+    "",
+  ].join("\n"),
+);
+process.env.GIT_CONFIG_GLOBAL = gitGlobal;
 const stateDir = values["state-dir"] ?? join(scratch, "state");
 const site = values.interface ?? join(scratch, "web");
 const seedFile = join(stateDir, "web-fixture.json");
@@ -298,6 +323,7 @@ function approve(requestId: string | undefined) {
 let folderTree: Promise<{
   readonly root: string;
   readonly bare: string;
+  readonly slow: string;
   readonly registered: string;
 }> | null = null;
 function folders() {
@@ -320,7 +346,9 @@ function folders() {
     const bare = join(root, "remote", "source.git");
     await mkdir(join(root, "remote"), { recursive: true });
     await git(root, "clone", "--quiet", "--bare", seedWork, bare);
-    return { root, bare, registered };
+    const slow = join(root, "remote", slowSource);
+    await git(root, "clone", "--quiet", "--bare", seedWork, slow);
+    return { root, bare, slow, registered };
   })();
   return folderTree;
 }

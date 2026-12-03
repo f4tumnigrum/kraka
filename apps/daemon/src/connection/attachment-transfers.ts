@@ -72,18 +72,16 @@ export class AttachmentTransfers {
     this.uploads.delete(streamId);
   }
 
-  openDownload(input: { transferId: string; bytes: Uint8Array; allowed(): boolean }) {
-    const streamId = this.peer.send.nextStreamId;
-    if (!this.peer.send.canOpen(streamId)) return null;
+  openDownload(input: {
+    transferId: string;
+    bytes: Uint8Array;
+    allowed(): boolean;
+    streamId?: number;
+  }) {
+    if (input.streamId !== undefined && !this.peer.send.canOpen(input.streamId)) return null;
     const transferId = v.parse(ContentTransferIdSchema, input.transferId);
-    const source = binarySource({
-      epoch: this.peer.epoch,
-      streamId,
-      transferId,
-      length: input.bytes.byteLength,
-      utf8: this.peer.port.utf8,
-      read: (offset, length) => input.bytes.subarray(offset, offset + length),
-    });
+    let streamId = 0;
+    let source: ReturnType<typeof binarySource>;
     const pull: ReturnType<typeof binarySource> = (offset, capacity) => {
       if (!input.allowed()) {
         this.peer.send.end(streamId, "authorizationRevoked");
@@ -91,21 +89,30 @@ export class AttachmentTransfers {
       }
       return source(offset, capacity);
     };
-    const openedStreamId = this.peer.send.open(
-      v.parse(SubscriptionIdSchema, transferId),
-      pull,
-      (frame) => {
-        if (
-          "payload" in frame &&
-          frame.message.offsetBytes + frame.payload.byteLength === input.bytes.byteLength
-        )
-          this.peer.send.finishAfterConsumption(streamId);
-      },
-    );
-    if (openedStreamId !== streamId) {
-      this.peer.send.finish(openedStreamId);
+    const accepted = (frame: TransportFrame) => {
+      if (
+        "payload" in frame &&
+        frame.message.offsetBytes + frame.payload.byteLength === input.bytes.byteLength
+      )
+        this.peer.send.finishAfterConsumption(streamId);
+    };
+    const subscriptionId = v.parse(SubscriptionIdSchema, transferId);
+    streamId =
+      input.streamId === undefined
+        ? this.peer.send.openOwn(subscriptionId, pull, accepted)
+        : this.peer.send.open(subscriptionId, pull, accepted);
+    if (input.streamId !== undefined && streamId !== input.streamId) {
+      this.peer.send.finish(streamId);
       return null;
     }
+    source = binarySource({
+      epoch: this.peer.epoch,
+      streamId,
+      transferId,
+      length: input.bytes.byteLength,
+      utf8: this.peer.port.utf8,
+      read: (offset, length) => input.bytes.subarray(offset, offset + length),
+    });
     this.peer.control({
       kind: "transport.content",
       transferId,
@@ -117,16 +124,15 @@ export class AttachmentTransfers {
     return streamId;
   }
 
-  openEmptyDownload() {
-    const streamId = this.peer.send.nextStreamId;
-    if (!this.peer.send.canOpen(streamId)) return null;
-    const id = this.peer.send.open(v.parse(SubscriptionIdSchema, "empty-attachment"), () => null);
-    if (id !== streamId) {
-      this.peer.send.finish(id);
-      return null;
-    }
+  openEmptyDownload(streamId?: number) {
+    if (streamId !== undefined && !this.peer.send.canOpen(streamId)) return null;
+    const subscriptionId = v.parse(SubscriptionIdSchema, "empty-attachment");
+    const id =
+      streamId === undefined
+        ? this.peer.send.openOwn(subscriptionId, () => null)
+        : this.peer.send.open(subscriptionId, () => null);
     this.peer.send.finish(id);
-    return id;
+    return streamId === undefined || id === streamId ? id : null;
   }
 
   close() {

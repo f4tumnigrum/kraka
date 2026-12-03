@@ -1,4 +1,4 @@
-import { classifyInput } from "./palette-input";
+import { classifyInput, splitTyped } from "./palette-input";
 
 export type FolderPurpose = "add" | "destination" | "location";
 
@@ -11,6 +11,7 @@ export type PaletteView =
 export interface PaletteLevel {
   readonly view: PaletteView;
   readonly input: string;
+  readonly location?: string;
 }
 
 export interface PaletteClone {
@@ -26,11 +27,17 @@ export interface PaletteState {
 }
 
 export type PaletteAction =
-  | { readonly kind: "open"; readonly view: PaletteView; readonly input: string }
+  | {
+      readonly kind: "open";
+      readonly view: PaletteView;
+      readonly input: string;
+      readonly location?: string;
+    }
   | { readonly kind: "type"; readonly input: string }
+  | { readonly kind: "locate"; readonly location: string; readonly input: string }
   | { readonly kind: "back" }
   | { readonly kind: "jump"; readonly depth: number }
-  | { readonly kind: "clone"; readonly clone: PaletteClone; readonly destination: string }
+  | { readonly kind: "clone"; readonly clone: PaletteClone; readonly location?: string }
   | { readonly kind: "parent"; readonly parent: string }
   | { readonly kind: "git"; readonly git: boolean }
   | { readonly kind: "reset"; readonly view: PaletteView; readonly input: string };
@@ -55,26 +62,43 @@ function retype(state: PaletteState, input: string): PaletteState {
     const typed = classifyInput(input);
     const keep = state.stack.slice(0, -1);
     const root: PaletteLevel = { view: top.view, input: "" };
-    if (typed.kind === "path")
-      return {
-        ...state,
-        stack: [...keep, root, { view: { kind: "folder", purpose: "add" }, input: typed.text }],
-      };
+    if (typed.kind === "path") {
+      const folder: PaletteLevel =
+        splitTyped(typed.text) === null
+          ? { view: { kind: "folder", purpose: "add" }, input: typed.text }
+          : { view: { kind: "folder", purpose: "add" }, input: "", location: typed.text };
+      return { ...state, stack: [...keep, root, folder] };
+    }
     if (typed.kind === "repository")
       return {
         ...state,
         stack: [...keep, root, { view: { kind: "repository" }, input: typed.text }],
       };
   }
-  return { ...state, stack: [...state.stack.slice(0, -1), { view: top.view, input }] };
+  return { ...state, stack: [...state.stack.slice(0, -1), { ...top, input }] };
 }
 
 export function paletteStep(state: PaletteState, action: PaletteAction): PaletteState | null {
   switch (action.kind) {
-    case "open":
-      return { ...state, stack: [...state.stack, { view: action.view, input: action.input }] };
+    case "open": {
+      const level: PaletteLevel =
+        action.location === undefined
+          ? { view: action.view, input: action.input }
+          : { view: action.view, input: action.input, location: action.location };
+      return { ...state, stack: [...state.stack, level] };
+    }
     case "type":
       return retype(state, action.input);
+    case "locate": {
+      const top = topOf(state);
+      return {
+        ...state,
+        stack: [
+          ...state.stack.slice(0, -1),
+          { view: top.view, input: action.input, location: action.location },
+        ],
+      };
+    }
     case "back":
       return state.stack.length <= 1 ? null : { ...state, stack: state.stack.slice(0, -1) };
     case "jump":
@@ -87,7 +111,13 @@ export function paletteStep(state: PaletteState, action: PaletteAction): Palette
         clone: action.clone,
         stack: [
           ...state.stack,
-          { view: { kind: "folder", purpose: "destination" }, input: action.destination },
+          action.location === undefined
+            ? { view: { kind: "folder", purpose: "destination" }, input: "" }
+            : {
+                view: { kind: "folder", purpose: "destination" },
+                input: "",
+                location: action.location,
+              },
         ],
       };
     case "parent": {

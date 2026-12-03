@@ -30,7 +30,8 @@ import type { ApprovalScope, ChildState, ToolKind } from "../timeline/thread";
 import type { WorkKind } from "../timeline/turns";
 import type { SnoozeChoice, ThreadAction, ThreadReason, ThreadState } from "../threads/thread-list";
 import type { Os } from "../window";
-import type { FolderAction, FolderBlock } from "../projects/folder-verdict";
+import type { PickerTarget, PrimaryLabel } from "../projects/folder-picker";
+import type { FolderBlock } from "../projects/folder-verdict";
 import type { NameProblem } from "../projects/project-name";
 import type {
   AddBlock,
@@ -742,14 +743,32 @@ export function textOf(say: Say) {
         say("say.addp.creates", { folders, base }),
       createsAt: (path: string): string => say("say.addp.creates_at", { path }),
       chooseFolder: say("act.addp.choose_folder"),
-      actions: {
-        add: say("act.addp.add"),
-        createAdd: say("act.addp.create_add"),
-        open: say("act.addp.open"),
-        clone: say("act.addp.clone_here"),
-        createClone: say("act.addp.create_clone"),
-        use: say("act.addp.use_folder"),
-      } satisfies Record<FolderAction["kind"], string>,
+      primary: (label: PrimaryLabel): string => {
+        switch (label.kind) {
+          case "add":
+            return say("act.addp.add", { name: label.name });
+          case "open":
+            return say("act.addp.open", { name: label.name });
+          case "use":
+            return say("act.addp.use_folder", { name: label.name });
+          case "clone":
+            return say("act.addp.clone_here", { name: label.name });
+          case "createAdd":
+            return say("act.addp.create_add");
+          case "createClone":
+            return say("act.addp.create_clone");
+        }
+      },
+      filterPlaceholder: say("say.addp.filter_placeholder"),
+      placesLabel: say("say.addp.places_label"),
+      inFolder: (path: string): string => say("say.addp.in_folder", { path }),
+      target: (path: string): string => say("say.addp.target", { path }),
+      relations: {
+        inside: (names: string): string => say("say.addp.relation.inside", { names }),
+        contains: (names: string): string => say("say.addp.relation.contains", { names }),
+      },
+      choosing: say("say.addp.choosing"),
+      adding: (name: string): string => say("say.addp.adding", { name }),
       next: say("act.addp.next"),
       create: say("act.addp.create"),
       problems: {
@@ -775,6 +794,12 @@ export function textOf(say: Say) {
         complete: say("say.addp.key.complete"),
         back: say("say.addp.key.back"),
         select: say("say.addp.key.select"),
+        up: say("say.addp.key.up"),
+        target: {
+          row: say("say.addp.key.row"),
+          here: say("say.addp.key.here"),
+          typed: say("say.addp.key.typed"),
+        } satisfies Record<PickerTarget, string>,
       },
       repoLabel: say("say.addp.repo_label"),
       repoPlaceholder: say("say.addp.repo_placeholder"),

@@ -14,7 +14,7 @@ const contentTypes = new Map([
   [".woff", "font/woff"],
 ]);
 const servedPath = /^(\/[A-Za-z0-9_@-][A-Za-z0-9_.@-]*)+$/;
-const hashedAsset = /^\/[A-Za-z0-9_-]+-(?=[a-z]*\d)[a-z0-9]{8}\.(?:js|css|svg)$/;
+const hashedAsset = /^\/[A-Za-z0-9_@-]+-[0-9a-hjkmnp-tv-z]{8}\.(?:js|css|svg|png|jpg|woff2|woff)$/;
 const appRoute =
   /^\/(?:|new(?:\/[A-Za-z0-9_-]{1,128})?|c\/[A-Za-z0-9_-]{1,128}|settings(?:\/[a-z]{1,32})?)$/;
 const entry = "/index.html";
@@ -71,7 +71,7 @@ async function served(root: string, directory = ""): Promise<[string, InterfaceF
         file,
         type,
         tag: `"${facts.size.toString(36)}-${Math.trunc(facts.mtimeMs).toString(36)}"`,
-        immutable: hashedAsset.test(path),
+        immutable: path !== entry && hashedAsset.test(path),
       },
     ]);
   }
@@ -111,6 +111,14 @@ export async function loadInterface(directory: string): Promise<StaticInterface 
       return null;
     }
   };
+}
+
+export function namedInterface(
+  flag: string | undefined,
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+) {
+  const named = flag ?? environment.KRAKA_INTERFACE_DIR;
+  return named === undefined || named === "" ? undefined : named;
 }
 
 export async function discoverInterface(explicit?: string): Promise<StaticInterface | null> {

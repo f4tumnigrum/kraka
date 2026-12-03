@@ -1648,22 +1648,30 @@ export type MessageKey =
   | "say.about.platform"
   | "say.about.version"
   | "say.about.web"
+  | "say.addp.adding"
   | "say.addp.branch"
+  | "say.addp.choosing"
   | "say.addp.creates"
   | "say.addp.creates_at"
   | "say.addp.crumbs"
   | "say.addp.destination"
   | "say.addp.empty_folder"
+  | "say.addp.filter_placeholder"
   | "say.addp.git_init"
   | "say.addp.group.recent"
   | "say.addp.group.sources"
   | "say.addp.is_git"
   | "say.addp.is_project"
+  | "say.addp.in_folder"
   | "say.addp.key.back"
   | "say.addp.key.complete"
   | "say.addp.key.enter"
+  | "say.addp.key.here"
   | "say.addp.key.move"
+  | "say.addp.key.row"
   | "say.addp.key.select"
+  | "say.addp.key.typed"
+  | "say.addp.key.up"
   | "say.addp.keys"
   | "say.addp.location"
   | "say.addp.looking"
@@ -1676,7 +1684,10 @@ export type MessageKey =
   | "say.addp.place.projects"
   | "say.addp.place.recent"
   | "say.addp.place.root"
+  | "say.addp.places_label"
   | "say.addp.reading"
+  | "say.addp.relation.contains"
+  | "say.addp.relation.inside"
   | "say.addp.repo_label"
   | "say.addp.repo_placeholder"
   | "say.addp.signed_in"
@@ -1689,6 +1700,7 @@ export type MessageKey =
   | "say.addp.source.url"
   | "say.addp.source.url_hint"
   | "say.addp.sources_placeholder"
+  | "say.addp.target"
   | "say.addp.title"
   | "say.addp.visibility.internal"
   | "say.addp.visibility.private"
@@ -3341,6 +3353,10 @@ export type MessageKey =
   | "why.quota.unknown";
 
 export interface MessageArgs {
+  readonly "act.addp.add": "name";
+  readonly "act.addp.clone_here": "name";
+  readonly "act.addp.open": "name";
+  readonly "act.addp.use_folder": "name";
   readonly "act.agents.all": "n";
   readonly "act.cmd.conversation.jump": "n";
   readonly "act.cmd.tab.select": "n";
@@ -3510,10 +3526,15 @@ export interface MessageArgs {
   readonly "notice.workspace.worktree_kept/child_discarded": "branch" | "name" | "root";
   readonly "notice.workspace.worktree_kept/conv_gone": "branch" | "root";
   readonly "notice.workspace.worktree_kept/relocated": "branch" | "root";
+  readonly "say.addp.adding": "name";
   readonly "say.addp.branch": "name";
   readonly "say.addp.creates": "base" | "folders";
   readonly "say.addp.creates_at": "path";
+  readonly "say.addp.in_folder": "path";
+  readonly "say.addp.relation.contains": "names";
+  readonly "say.addp.relation.inside": "names";
   readonly "say.addp.signed_in": "login";
+  readonly "say.addp.target": "path";
   readonly "say.agent.breadcrumb": "executor" | "name" | "parent_title";
   readonly "say.agent.card_ask_again": "name";
   readonly "say.agent.card_at": "executor";
@@ -3819,18 +3840,18 @@ export interface MessageArgs {
 
 export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, string>>>> = {
   en: {
-    "act.addp.add": "Add",
+    "act.addp.add": "Add {name}",
     "act.addp.back": "Back",
     "act.addp.choose_folder": "Choose folder…",
-    "act.addp.clone_here": "Clone here",
+    "act.addp.clone_here": "Clone into {name}",
     "act.addp.close": "Close",
     "act.addp.create": "Create",
     "act.addp.create_add": "Create and add",
     "act.addp.create_clone": "Create and clone",
     "act.addp.next": "Next",
-    "act.addp.open": "Open project",
+    "act.addp.open": "Open {name}",
     "act.addp.up": "Up one folder",
-    "act.addp.use_folder": "Use this folder",
+    "act.addp.use_folder": "Use {name}",
     "act.agent.merge": "Merge back",
     "act.agent.open": "Open sub-conversation",
     "act.agent.stop": "Stop it",
@@ -5864,22 +5885,30 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.about.platform": "Platform",
     "say.about.version": "Version",
     "say.about.web": "Web",
+    "say.addp.adding": "Adding {name}…",
     "say.addp.branch": "default branch {name}",
+    "say.addp.choosing": "Choose a folder in the system dialog…",
     "say.addp.creates": "Creates {folders} in {base}",
     "say.addp.creates_at": "Creates {path}",
     "say.addp.crumbs": "Where you are",
     "say.addp.destination": "Destination",
     "say.addp.empty_folder": "No folders here",
+    "say.addp.filter_placeholder": "Filter folders",
     "say.addp.git_init": "Initialise a Git repository",
     "say.addp.group.recent": "Recent",
     "say.addp.group.sources": "Sources",
+    "say.addp.in_folder": "In {path}",
     "say.addp.is_git": "Git repository",
     "say.addp.is_project": "already a project",
     "say.addp.key.back": "back",
     "say.addp.key.complete": "complete",
     "say.addp.key.enter": "open folder",
+    "say.addp.key.here": "this folder",
     "say.addp.key.move": "move",
+    "say.addp.key.row": "highlighted",
     "say.addp.key.select": "choose",
+    "say.addp.key.typed": "typed path",
+    "say.addp.key.up": "up",
     "say.addp.keys": "Keys",
     "say.addp.location": "Location",
     "say.addp.looking": "Looking up…",
@@ -5892,7 +5921,10 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.addp.place.projects": "projects",
     "say.addp.place.recent": "recent",
     "say.addp.place.root": "drive",
+    "say.addp.places_label": "Places",
     "say.addp.reading": "Reading folders…",
+    "say.addp.relation.contains": "Contains the project {names}",
+    "say.addp.relation.inside": "Inside the project {names}",
     "say.addp.repo_label": "Repository",
     "say.addp.repo_placeholder": "URL or owner/repo",
     "say.addp.signed_in": "as {login}",
@@ -5905,6 +5937,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.addp.source.url": "Git URL",
     "say.addp.source.url_hint": "Clone from a remote URL",
     "say.addp.sources_placeholder": "Type a path, a Git URL or owner/repo",
+    "say.addp.target": "Folder {path}",
     "say.addp.title": "Add project",
     "say.addp.visibility.internal": "internal",
     "say.addp.visibility.private": "private",
@@ -7924,18 +7957,18 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "why.quota.unknown": "unavailable",
   },
   zh: {
-    "act.addp.add": "添加",
+    "act.addp.add": "添加 {name}",
     "act.addp.back": "返回",
     "act.addp.choose_folder": "选择文件夹…",
-    "act.addp.clone_here": "克隆到这里",
+    "act.addp.clone_here": "克隆到 {name}",
     "act.addp.close": "关闭",
     "act.addp.create": "创建",
     "act.addp.create_add": "创建并添加",
     "act.addp.create_clone": "创建并克隆",
     "act.addp.next": "下一步",
-    "act.addp.open": "打开项目",
+    "act.addp.open": "打开 {name}",
     "act.addp.up": "上一级文件夹",
-    "act.addp.use_folder": "使用此文件夹",
+    "act.addp.use_folder": "使用 {name}",
     "act.agent.merge": "并入",
     "act.agent.open": "打开子对话",
     "act.agent.stop": "叫停它",
@@ -9718,22 +9751,30 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.about.platform": "平台",
     "say.about.version": "版本",
     "say.about.web": "Web 版",
+    "say.addp.adding": "正在添加 {name}…",
     "say.addp.branch": "默认分支 {name}",
+    "say.addp.choosing": "请在系统对话框中选择文件夹…",
     "say.addp.creates": "将在 {base} 中创建 {folders}",
     "say.addp.creates_at": "将创建 {path}",
     "say.addp.crumbs": "当前位置",
     "say.addp.destination": "目标位置",
     "say.addp.empty_folder": "这里没有文件夹",
+    "say.addp.filter_placeholder": "筛选文件夹",
     "say.addp.git_init": "初始化 Git 仓库",
     "say.addp.group.recent": "最近",
     "say.addp.group.sources": "来源",
+    "say.addp.in_folder": "位于 {path}",
     "say.addp.is_git": "Git 仓库",
     "say.addp.is_project": "已是项目",
     "say.addp.key.back": "返回",
     "say.addp.key.complete": "补全",
     "say.addp.key.enter": "进入",
+    "say.addp.key.here": "当前文件夹",
     "say.addp.key.move": "移动",
+    "say.addp.key.row": "选中项",
     "say.addp.key.select": "选择",
+    "say.addp.key.typed": "输入的路径",
+    "say.addp.key.up": "上一级",
     "say.addp.keys": "按键",
     "say.addp.location": "位置",
     "say.addp.looking": "正在查找…",
@@ -9746,7 +9787,10 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.addp.place.projects": "项目所在",
     "say.addp.place.recent": "最近使用",
     "say.addp.place.root": "磁盘",
+    "say.addp.places_label": "常用位置",
     "say.addp.reading": "正在读取文件夹…",
+    "say.addp.relation.contains": "包含项目 {names}",
+    "say.addp.relation.inside": "位于项目 {names} 之内",
     "say.addp.repo_label": "仓库",
     "say.addp.repo_placeholder": "地址或 owner/repo",
     "say.addp.signed_in": "账号 {login}",
@@ -9759,6 +9803,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.addp.source.url": "Git 地址",
     "say.addp.source.url_hint": "从远程地址克隆",
     "say.addp.sources_placeholder": "输入路径、Git 地址或 owner/repo",
+    "say.addp.target": "文件夹 {path}",
     "say.addp.title": "添加项目",
     "say.addp.visibility.internal": "内部",
     "say.addp.visibility.private": "私有",

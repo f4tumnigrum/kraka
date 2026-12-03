@@ -32,7 +32,7 @@ function releaseFor(version: string, program: string) {
   });
 }
 
-async function site() {
+async function site(withInterface = true) {
   const root = await mkdtemp(join(tmpdir(), "kraka-upgrade-delivery-"));
   cleanups.push(() => rm(root, { recursive: true, force: true }));
   const state = join(root, "state"),
@@ -42,11 +42,15 @@ async function site() {
   const pair = generateKeyPairSync("ed25519");
   const previous = {
     program: "program-1",
-    web: { "index.html": "<title>old</title>", "assets/old.js": "old();" },
+    web: withInterface
+      ? { "index.html": "<title>old</title>", "assets/old.js": "old();" }
+      : ({} as Record<string, string>),
   };
   const previousRelease = releaseFor("1.0.0", previous.program);
   const previousDirectory = join(install, "releases", "1.0.0");
-  await mkdir(join(previousDirectory, "web", "assets"), { recursive: true });
+  await mkdir(withInterface ? join(previousDirectory, "web", "assets") : previousDirectory, {
+    recursive: true,
+  });
   await writeFile(join(previousDirectory, entry), previous.program, { mode: 0o755 });
   await writeFile(join(previousDirectory, "active.json"), JSON.stringify({ version: "1.0.0" }));
   for (const [path, data] of Object.entries(previous.web))
@@ -113,7 +117,8 @@ async function expectPreviousIntact(at: Site) {
   const active = await readActiveRelease(at.install);
   expect(active.version).toBe("1.0.0");
   expect(await readFile(active.executable, "utf8")).toBe(at.previous.program);
-  expect(await tree(join(active.directory, "web"))).toEqual(at.previous.web);
+  if (Object.keys(at.previous.web).length)
+    expect(await tree(join(active.directory, "web"))).toEqual(at.previous.web);
 }
 
 const next = {
@@ -162,8 +167,22 @@ test("a corrupted interface file aborts the upgrade and leaves the old program a
   await expectPreviousIntact(at);
 }, 30000);
 
-test("a manifest without interface files upgrades the program and leaves the old interface alone", async () => {
+test("an installation that serves an interface refuses a signed manifest without interface files", async () => {
   const at = await site();
+  await repository(at, { ...next, listed: false });
+  expect(
+    await settled(publishRelease(at.install, await downloadRelease(at.state, "2.0.0"))),
+  ).toThrow("Release manifest lists no interface files, but this installation serves an interface");
+  expect(await readdir(join(at.install, "releases"))).toEqual(["1.0.0"]);
+  expect(await verifiedInstalledRelease(at.state, at.install, "2.0.0")).toBeNull();
+  await expectPreviousIntact(at);
+  await repository(at, { ...next, listed: true });
+  const published = await publishRelease(at.install, await downloadRelease(at.state, "2.0.0"));
+  expect(await tree(join(published.directory, "web"))).toEqual(next.web);
+}, 30000);
+
+test("an installation without an interface still accepts an older manifest without interface files", async () => {
+  const at = await site(false);
   const release = await repository(at, { ...next, listed: false });
   const published = await publishRelease(at.install, await downloadRelease(at.state, "2.0.0"));
   expect((await readdir(published.directory)).sort()).toEqual(
@@ -176,7 +195,7 @@ test("a manifest without interface files upgrades the program and leaves the old
 }, 30000);
 
 test("a release published without an interface receives it from a later signed manifest", async () => {
-  const at = await site();
+  const at = await site(false);
   await repository(at, { ...next, listed: false });
   const legacy = await publishRelease(at.install, await downloadRelease(at.state, "2.0.0"));
   await repository(at, { ...next, listed: true });

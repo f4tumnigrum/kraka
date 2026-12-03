@@ -179,7 +179,7 @@ export interface ProjectsClient {
 }
 
 export interface FolderPicker {
-  readonly choose: () => Promise<string | null>;
+  readonly choose: (start: string | null) => Promise<string | null>;
   readonly dropped: (file: File) => string | null;
 }
 

@@ -99,7 +99,7 @@ export interface KrakaBridge {
   readonly onCommand: (listener: (id: string) => void) => () => void;
   readonly onZoom: (listener: (percent: number) => void) => () => void;
   readonly setAttentionCount: (count: number) => void;
-  readonly chooseFolder: () => Promise<string | null>;
+  readonly chooseFolder: (start: string | null) => Promise<string | null>;
   readonly droppedPath: (file: unknown) => string | null;
   readonly work: WorkBridge;
 }

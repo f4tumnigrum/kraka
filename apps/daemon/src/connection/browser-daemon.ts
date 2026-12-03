@@ -39,6 +39,7 @@ export async function listenBrowserDaemon(
       },
     );
     let instance: InstancePublication | null = null;
+    let publish: ((endpoint: string) => InstancePublication) | undefined;
     if (hasOwner) {
       const writer = await startWriter(stateDir, parts.replay ?? null, {
         options: {
@@ -58,6 +59,8 @@ export async function listenBrowserDaemon(
       if (writer.kind !== "ready") throw Error("Durable writer already owned or unavailable");
       closeWriter = writer.close;
       instance = writer.instance;
+      publish = writer.publish;
+      port.confirmInstance = writer.confirmInstance;
       port.openThread = (nonce) => writer.openThread(nonce, true);
       port.request = identityRequests({
         services: writer.services,
@@ -70,6 +73,11 @@ export async function listenBrowserDaemon(
       asset,
       interface: site,
     });
+    if (publish) {
+      const endpoint = new URL("/ws", listener.ready.origin);
+      endpoint.protocol = endpoint.protocol === "https:" ? "wss:" : "ws:";
+      publish(endpoint.href);
+    }
     return {
       ready: listener.ready,
       instance,

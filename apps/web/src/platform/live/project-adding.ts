@@ -387,6 +387,11 @@ export function projectAdding(
         projectId: added.project.id,
         existing: added.existing,
         created: added.createdDirectories,
+        relations: added.relations.map((relation) => ({
+          kind: relation.kind,
+          projectId: relation.projectId,
+          path: relation.path,
+        })),
       };
     },
     forge: async () => {

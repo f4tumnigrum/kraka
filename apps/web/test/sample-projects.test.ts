@@ -114,6 +114,7 @@ test("adding opens registered folders, adds others and creates missing ones", as
     projectId: "p-atlas",
     existing: true,
     created: 0,
+    relations: [],
   });
   expect(await settle(projects.add("/Users/ada/code/kraka", false))).toMatchObject({
     existing: false,

@@ -2,6 +2,7 @@ import { registerProject } from "@kraka/environment";
 import {
   projectCreationForProtocol,
   projectForProtocol,
+  projectListForProtocol,
   type CommandReceipt,
   type SignedRequest,
 } from "@kraka/protocol";
@@ -80,7 +81,7 @@ export const projects: SourceHandler<Method> = (req, context) => {
     if (result.kind === "projectList")
       return {
         ...receipt,
-        result: { ...result, projects: result.projects.map((p) => projectForProtocol(p, minor)) },
+        result: projectListForProtocol(result, minor),
       };
     if (result.kind === "projectCreation")
       return {

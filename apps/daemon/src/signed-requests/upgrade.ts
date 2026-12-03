@@ -11,16 +11,26 @@ export function upgrade(request: UpgradeRequest, context: SourceContext): Comman
       commandId: request.commandId,
       failure: { kind: "unsupported" },
     };
+  const environment = {
+    kind: "environment" as const,
+    environmentId: context.store.writer.environmentId,
+  };
+  if (!context.principal.allows("environment.upgrade", environment))
+    return {
+      kind: "rejected",
+      commandId: request.commandId,
+      failure: {
+        kind: "missingPermission",
+        permission: "environment.upgrade",
+        target: environment,
+      },
+    };
   void context
     .upgradeEnvironment(context.principal, request)
     .then((receipt) => {
       if (!context.active()) return;
       const allowed = () =>
-        context.active() &&
-        context.principal.allows("environment.upgrade", {
-          kind: "environment",
-          environmentId: context.store.writer.environmentId,
-        });
+        context.active() && context.principal.allows("environment.upgrade", environment);
       context.settle(receipt, allowed);
       context.wake();
     })

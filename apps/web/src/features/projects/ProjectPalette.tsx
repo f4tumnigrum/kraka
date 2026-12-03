@@ -3,12 +3,13 @@ import {
   type Os,
   type PaletteLevel,
   type PaletteState,
+  type ProjectRelation,
   paletteStart,
   paletteStep,
   topOf,
 } from "@kraka/interface-core";
 import { X } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import type { FolderPicker, ProjectsClient } from "../../platform/contract";
 import { useText } from "../../shared/i18n/text";
 import { Palette } from "../palette/Palette";
@@ -19,6 +20,7 @@ import type { PaletteOpening } from "./project-palette-context";
 import type { PaletteScope } from "./palette-scope";
 import { RepositoryView } from "./RepositoryView";
 import { SourcesView } from "./SourcesView";
+import { useDirectAdd } from "./useDirectAdd";
 import { usePalettePlaces } from "./usePalettePlaces";
 
 export function ProjectPalette({
@@ -29,6 +31,7 @@ export function ProjectPalette({
   language,
   folders,
   block,
+  online,
   onClose,
   onDone,
   onPending,
@@ -40,8 +43,9 @@ export function ProjectPalette({
   readonly language: Language;
   readonly folders: FolderPicker | null;
   readonly block: string | null;
+  readonly online: boolean;
   readonly onClose: (returnFocus: boolean) => void;
-  readonly onDone: (projectId: string) => void;
+  readonly onDone: (projectId: string, relations: readonly ProjectRelation[]) => void;
   readonly onPending: (creationId: string) => void;
 }) {
   const text = useText();
@@ -53,7 +57,7 @@ export function ProjectPalette({
   );
   const [open, setOpen] = useState(true);
   const [returnFocus, setReturnFocus] = useState(true);
-  const places = usePalettePlaces(projects, environment);
+  const places = usePalettePlaces(projects, environment, online);
   const level = topOf(state);
 
   const close = (back: boolean): void => {
@@ -61,6 +65,18 @@ export function ProjectPalette({
     setOpen(false);
     onClose(back);
   };
+  const done = (projectId: string, relations: readonly ProjectRelation[] = []): void => {
+    close(false);
+    onDone(projectId, relations);
+  };
+  const direct = useDirectAdd({ projects, folders, places, inputRef, onDone: done });
+  const addDropped = useEffectEvent((path: string) => {
+    direct?.add(path);
+  });
+  const droppedPath = opening.add;
+  useEffect(() => {
+    if (droppedPath !== undefined) addDropped(droppedPath);
+  }, [droppedPath]);
   const dispatch: PaletteScope["dispatch"] = (action) => {
     const next = paletteStep(state, action);
     if (next === null) {
@@ -80,13 +96,12 @@ export function ProjectPalette({
     os,
     language,
     folders,
+    direct,
     block,
+    online,
     dropped: opening.dropped === true && state.stack.length <= 2,
     dispatch,
-    done: (projectId) => {
-      close(false);
-      onDone(projectId);
-    },
+    done,
     pending: (creationId) => {
       close(false);
       onPending(creationId);

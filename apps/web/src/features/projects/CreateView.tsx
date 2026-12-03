@@ -20,6 +20,7 @@ export function CreateView({ scope }: { readonly scope: PaletteScope }) {
   const text = useText();
   const t = text.projects;
   const gitId = useId();
+  const locationId = useId();
   const { places, recent } = scope.places;
   const name = scope.level.input;
   const separator = places?.separator ?? "/";
@@ -96,32 +97,39 @@ export function CreateView({ scope }: { readonly scope: PaletteScope }) {
           onKeyDown={keys}
         />
       }
-      note={<PaletteNote text={shownProblem} tone="problem" />}
+      note={<PaletteNote text={scope.block ?? shownProblem} tone="problem" />}
       body={
-        <div className="flex min-h-[7.5rem] flex-col gap-2 px-1.5 pt-0.5 pb-2">
-          <p className="flex min-w-0 items-baseline text-ui-caption text-muted-foreground">
-            <span className="shrink-0 whitespace-pre">{before}</span>
+        <div className="flex h-[min(16.5rem,44dvh)] flex-col gap-px pb-1">
+          <div className="flex min-h-7 min-w-0 items-center gap-3 px-2 text-ui-body">
+            <span id={locationId} className="shrink-0 text-foreground">
+              {t.location}
+            </span>
             <button
+              id={`${locationId}-path`}
               type="button"
+              data-slot="create-location"
+              aria-labelledby={`${locationId} ${locationId}-path`}
               title={parent ?? undefined}
-              className="min-w-0 shrink truncate rounded-sm font-mono text-code text-foreground/85 underline decoration-foreground/25 underline-offset-2 outline-none transition-colors duration-100 hover:decoration-foreground/60 focus-visible:ring-1 focus-visible:ring-ring/60"
+              className="ml-auto min-w-0 truncate rounded-sm font-mono text-code text-muted-foreground outline-none transition-colors duration-100 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring/60"
               onClick={() => {
                 scope.dispatch({
                   kind: "open",
                   view: { kind: "folder", purpose: "location" },
-                  input: shownParent === null ? "~/" : withSeparator(shownParent, separator),
+                  input: "",
+                  ...(parent === null ? {} : { location: parent }),
                 });
               }}
             >
-              {shownParent === null ? t.location : withSeparator(shownParent, separator)}
+              {shownParent === null
+                ? t.location
+                : `${withSeparator(shownParent, separator)}${rest}`}
             </button>
-            <span className="shrink-0 font-mono text-code text-foreground/85">{rest}</span>
-            <span className="shrink-0 whitespace-pre">{after}</span>
-          </p>
+          </div>
           <label
             htmlFor={gitId}
-            className="flex w-fit cursor-pointer items-center gap-2 text-ui-caption text-foreground/85"
+            className="flex min-h-7 min-w-0 cursor-pointer items-center gap-3 px-2 text-ui-body text-foreground"
           >
+            <span className="min-w-0 flex-1 truncate">{t.gitInit}</span>
             <Switch
               id={gitId}
               size="sm"
@@ -130,7 +138,6 @@ export function CreateView({ scope }: { readonly scope: PaletteScope }) {
                 scope.dispatch({ kind: "git", git });
               }}
             />
-            {t.gitInit}
           </label>
         </div>
       }

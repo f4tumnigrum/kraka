@@ -272,7 +272,7 @@ export type UpgradeInput = {
 };
 export interface TrustedHostPairing {
   confirm(input: {
-    kind: "bootstrap" | "recover";
+    kind: "bootstrap" | "recover" | "localUser";
     environment: EnvironmentIdentity;
     deviceId: DeviceId;
     keyId?: DeviceKeyId;

@@ -54,7 +54,7 @@ type Change = v.InferOutput<typeof AccessChangeSchema>;
 type GrantActor = Extract<PermissionGrant["grantedBy"], { kind: "device" }>;
 type HostInput = Parameters<TrustedHostPairing["confirm"]>[0];
 type Decision = (detail: {
-  operation: "bootstrap" | "recover" | "environment.upgrade";
+  operation: "bootstrap" | "recover" | "localUser" | "environment.upgrade";
   environment: EnvironmentIdentity;
   deviceId: DeviceId;
   keyId: DeviceKeyId;
@@ -338,8 +338,9 @@ export class AccessStore implements PairingStore {
           )
           .all();
         if (
-          (input.kind === "bootstrap") !== !owners.length ||
-          owners.some((o) => this.usable(this.device(o.device)))
+          input.kind !== "localUser" &&
+          ((input.kind === "bootstrap") !== !owners.length ||
+            owners.some((o) => this.usable(this.device(o.device))))
         )
           return "denied" as const;
         if (this.db.query("SELECT 1 FROM devices WHERE key=?").get(input.keyId))

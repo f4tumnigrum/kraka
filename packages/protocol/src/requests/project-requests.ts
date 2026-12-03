@@ -133,7 +133,18 @@ export const projectMethods = {
 export const projectRequestResults = [
   v.strictObject({ kind: v.literal("projectRegistered"), project: ProjectSchema }),
   v.strictObject({ kind: v.literal("projectCreation"), creation: ProjectCreationSchema }),
-  v.strictObject({ kind: v.literal("projectList"), projects: v.array(ProjectSchema) }),
+  v.strictObject({
+    kind: v.literal("projectList"),
+    projects: v.array(ProjectSchema),
+    threadCounts: v.optional(
+      v.pipe(
+        v.record(ProjectIdSchema, v.pipe(v.number(), v.safeInteger(), v.minValue(0))),
+        v.description(
+          "From protocol minor 14: the number of conversations in each listed project, the value project.remove expects as expectedThreadCount.",
+        ),
+      ),
+    ),
+  }),
   v.strictObject({ kind: v.literal("repositorySource"), source: RepositorySourceSchema }),
   v.strictObject({ kind: v.literal("projectAccess"), access: ProjectAccessSchema }),
   v.strictObject({ kind: v.literal("projectAdded"), added: ProjectAddedSchema }),

@@ -29,6 +29,7 @@ import {
   liveContentOffer,
   catalogChangesOffer,
   projectAddingOffer,
+  serverStreamsOffer,
 } from "./subscriptions";
 import { branches } from "./branches";
 import { answerTraits, secretOffer, secretTraits, todo } from "./todos";
@@ -89,6 +90,7 @@ export const offers: readonly Offer[] = [
   liveContentOffer,
   catalogChangesOffer,
   projectAddingOffer,
+  serverStreamsOffer,
 ];
 
 type Route = Pick<RouteTraits<Request["method"]>, "whileNotAccepting" | "recheck"> & {

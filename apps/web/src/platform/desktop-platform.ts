@@ -278,7 +278,7 @@ export function desktopPlatform(
     },
     copyText: (text) => navigator.clipboard.writeText(text),
     folders: {
-      choose: () => bridge.chooseFolder(),
+      choose: (start) => bridge.chooseFolder(start),
       dropped: (file) => bridge.droppedPath(file),
     },
     onCommand: (listener) =>

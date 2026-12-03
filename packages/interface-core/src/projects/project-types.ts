@@ -46,10 +46,17 @@ export type FolderListing =
     }
   | { readonly kind: "refused"; readonly path: string; readonly problem: FolderProblem };
 
+export interface ProjectRelation {
+  readonly kind: "inside" | "contains";
+  readonly projectId: string;
+  readonly path: string;
+}
+
 export interface AddedProject {
   readonly projectId: string;
   readonly existing: boolean;
   readonly created: number;
+  readonly relations: readonly ProjectRelation[];
 }
 
 export type ForgeProblem =

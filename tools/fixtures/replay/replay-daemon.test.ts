@@ -3,6 +3,7 @@ import { mkdtemp, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as v from "valibot";
+import { readInstancePublication } from "@kraka/environment";
 import { removeFixtureState, within } from "../shared/replay-process";
 
 const entry = join(import.meta.dir, "replay-daemon.ts");
@@ -71,6 +72,10 @@ test("a replay-script daemon starts, restarts on the same state with fresh scrip
     });
     if (ready.event !== "ready") throw Error("Expected ready");
     expect((await fetch(new URL("/", ready.origin))).status).toBe(200);
+    const published = await readInstancePublication(stateDir);
+    const socket = new URL("/ws", ready.origin);
+    socket.protocol = "ws:";
+    expect(published?.endpoint).toBe(socket.href);
     first.send("release");
     expect(await first.next()).toEqual({ event: "released", count: 0 });
     expect(await first.stop()).toEqual({ event: "stopped" });

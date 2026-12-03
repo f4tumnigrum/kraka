@@ -11,9 +11,9 @@ export function PaletteNote({
     <p
       role={tone === "problem" ? "alert" : "status"}
       className={cn(
-        "min-h-5 truncate py-0.5 text-ui-caption transition-opacity duration-150",
+        "truncate text-ui-caption",
         tone === "problem" ? "text-destructive" : "text-muted-foreground",
-        text === null && "opacity-0",
+        text === null || text === "" ? "hidden" : "leading-6",
       )}
     >
       {text ?? ""}

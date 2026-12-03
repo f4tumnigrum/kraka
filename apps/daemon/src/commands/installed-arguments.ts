@@ -1,8 +1,9 @@
 import { parseArgs } from "node:util";
 import { resolve } from "node:path";
+import { namedInterface } from "../connection/static-interface";
 type InstalledCommand =
   | { kind: "identity"; stateDir: string }
-  | { kind: "foreground"; stateDir: string; action: "print" | "open" }
+  | { kind: "foreground"; stateDir: string; action: "print" | "open"; interfaceDirectory?: string }
   | { kind: "writer"; stateDir: string; recording: string | null };
 export function parseInstalledCommand(
   command: "identity",
@@ -11,14 +12,17 @@ export function parseInstalledCommand(
 export function parseInstalledCommand(
   command: "start",
   args: string[],
+  environment?: Readonly<Record<string, string | undefined>>,
 ): Exclude<InstalledCommand, { kind: "identity" }>;
 export function parseInstalledCommand(
   command: "identity" | "start",
   args: string[],
+  environment?: Readonly<Record<string, string | undefined>>,
 ): InstalledCommand;
 export function parseInstalledCommand(
   command: "identity" | "start",
   args: string[],
+  environment: Readonly<Record<string, string | undefined>> = process.env,
 ): InstalledCommand {
   if (command === "identity") {
     const { values } = parseArgs({
@@ -38,11 +42,14 @@ export function parseInstalledCommand(
       "local-owner": { type: "boolean" },
       "print-pairing": { type: "boolean" },
       "open-browser": { type: "boolean" },
+      interface: { type: "string" },
     },
     allowPositionals: false,
   });
   if (!values["state-dir"])
-    throw Error("Expected start --state-dir DIR [--print-pairing | --open-browser]");
+    throw Error(
+      "Expected start --state-dir DIR [--print-pairing | --open-browser] [--interface DIR]",
+    );
   const stateDir = resolve(values["state-dir"]);
   if (
     [
@@ -53,7 +60,17 @@ export function parseInstalledCommand(
     ].filter((value) => value !== undefined).length > 1
   )
     throw Error("Choose one startup mode");
-  if (values.recording !== undefined || values["local-owner"])
+  if (values.recording !== undefined || values["local-owner"]) {
+    if (values.interface !== undefined) throw Error("--interface needs the foreground host");
     return { kind: "writer", stateDir, recording: values.recording ?? null };
-  return { kind: "foreground", stateDir, action: values["open-browser"] ? "open" : "print" };
+  }
+  const interfaceDirectory = namedInterface(values.interface, environment);
+  return {
+    kind: "foreground",
+    stateDir,
+    action: values["open-browser"] ? "open" : "print",
+    ...(interfaceDirectory === undefined
+      ? {}
+      : { interfaceDirectory: resolve(interfaceDirectory) }),
+  };
 }

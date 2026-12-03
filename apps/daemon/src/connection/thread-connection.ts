@@ -21,6 +21,7 @@ import {
   SessionAuthorizedSchema,
   TRANSPORT_LIMITS,
   RequestUploads,
+  SERVER_STREAMS_MINOR,
   type SessionAuthorized,
   type SignedRequest,
   type InboundSettingWrite,
@@ -320,6 +321,7 @@ export async function threadConnection(
             protocolVersion: m.protocolVersion,
             features: m.features,
           });
+          if (m.protocolVersion.minor >= SERVER_STREAMS_MINOR) peer.send.chooseFromTop();
           peer.control(session);
           catalog.executors = services.executors.revision();
           catalog.listed = executorPrint(session.principal);

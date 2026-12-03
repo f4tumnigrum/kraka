@@ -244,7 +244,8 @@ function download(
     "source" in request.payload
       ? request.payload.source
       : { kind: "attachment" as const, attachment: request.payload.attachment };
-  if ("streamId" in request.payload && !context.peer.send.canOpen(request.payload.streamId))
+  const chosen = "streamId" in request.payload ? request.payload.streamId : undefined;
+  if (chosen !== undefined && !context.peer.send.canOpen(chosen))
     return rejected(request.commandId, "invalidState");
   if (source.kind === "workspaceAsset") bytes = workspaceBytes(context, threadId, source);
   else {
@@ -266,8 +267,9 @@ function download(
         transferId: request.payload.transferId,
         bytes,
         allowed: () => context.allows(threadId, "thread.view"),
+        ...(chosen === undefined ? {} : { streamId: chosen }),
       })
-    : context.attachmentTransfers.openEmptyDownload();
+    : context.attachmentTransfers.openEmptyDownload(chosen);
   if (streamOpened === null) return rejected(request.commandId, "invalidState");
   return accepted(request.commandId, {
     kind: "attachmentDownloadOpened",

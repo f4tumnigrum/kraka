@@ -3,10 +3,16 @@ import { resolve } from "node:path";
 import { createReplayAdapter, parseReplayRecording } from "@kraka/adapter-replay";
 import { startWriter } from "../host/writer-host";
 import { startForeground } from "../host/foreground";
+import { discoverInterface } from "../connection/static-interface";
 export async function run(args: string[]) {
   const parsed = parseInstalledCommand("start", args);
-  if (parsed.kind === "foreground") await startForeground(parsed.stateDir, parsed.action);
-  else {
+  if (parsed.kind === "foreground") {
+    const site =
+      parsed.interfaceDirectory === undefined
+        ? undefined
+        : await discoverInterface(parsed.interfaceDirectory);
+    await startForeground(parsed.stateDir, parsed.action, undefined, site ?? undefined);
+  } else {
     const recording =
       parsed.recording === null
         ? null

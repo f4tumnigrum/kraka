@@ -13,15 +13,19 @@ export interface PalettePlaces {
 export function usePalettePlaces(
   projects: Pick<ProjectsClient, "places">,
   environment: string,
+  online: boolean,
 ): PalettePlaces {
   const [places, setPlaces] = useState<HostPlaces | null>(null);
   const [failure, setFailure] = useState<unknown>(null);
   const [recent, setRecent] = useState(() => readRecentFolders()[environment] ?? []);
   useEffect(() => {
+    if (!online) return;
     let live = true;
     projects.places().then(
       (found) => {
-        if (live) setPlaces(found);
+        if (!live) return;
+        setPlaces(found);
+        setFailure(null);
       },
       (error: unknown) => {
         if (live) setFailure(error);
@@ -30,7 +34,7 @@ export function usePalettePlaces(
     return () => {
       live = false;
     };
-  }, [projects]);
+  }, [projects, online]);
   return {
     places,
     failure,

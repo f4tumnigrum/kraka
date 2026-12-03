@@ -10,6 +10,7 @@ import {
 import { ProjectNameSchema, ProjectSchema, type Project } from "./objects";
 
 export const PROJECT_ADDING_MINOR = 13;
+export const PROJECT_THREAD_COUNTS_MINOR = 14;
 
 const text = v.pipe(v.string(), v.minLength(1));
 const count = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
@@ -300,6 +301,17 @@ export function projectForProtocol(project: Project, minor: number): Project {
   if (minor >= PROJECT_ADDING_MINOR || project.name === undefined) return project;
   const { name: _name, ...known } = project;
   return known;
+}
+type ProjectListing = {
+  readonly kind: "projectList";
+  readonly projects: Project[];
+  readonly threadCounts?: { readonly [projectId: string]: number } | undefined;
+};
+export function projectListForProtocol(list: ProjectListing, minor: number): ProjectListing {
+  const projects = list.projects.map((p) => projectForProtocol(p, minor));
+  if (minor >= PROJECT_THREAD_COUNTS_MINOR) return { ...list, projects };
+  const { threadCounts: _counts, ...known } = list;
+  return { ...known, projects };
 }
 export function projectCreationForProtocol(
   creation: ProjectCreation,

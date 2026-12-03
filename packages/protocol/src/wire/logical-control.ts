@@ -33,7 +33,7 @@ export function sendLogicalContent(
 ) {
   const transferId = v.parse(ContentTransferIdSchema, key);
   let pull: ReturnType<typeof binarySource>;
-  const id = peer.send.open(
+  const id = peer.send.openOwn(
     v.parse(SubscriptionIdSchema, key),
     (offset, capacity) => pull(offset, capacity),
     (frame) => {

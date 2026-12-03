@@ -19,7 +19,7 @@ export function PaletteList({
       aria-label={label}
       aria-busy={stale || undefined}
       className={cn(
-        "scrollbar-none flex max-h-[min(20rem,48dvh)] min-h-[7.5rem] flex-col gap-px overflow-y-auto overscroll-contain pb-1 transition-opacity duration-150",
+        "scrollbar-none flex h-[min(16.5rem,44dvh)] flex-col gap-px overflow-y-auto overscroll-contain pb-1 transition-opacity duration-150",
         stale && "opacity-55",
       )}
     >

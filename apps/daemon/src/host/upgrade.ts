@@ -206,6 +206,13 @@ async function replaceManifest(releaseRoot: string, manifest: SignedManifest) {
   }
 }
 
+async function servesInterface(installRoot: string) {
+  const active = await readActiveRelease(installRoot).catch(() => null);
+  if (!active) return false;
+  const web = await lstat(join(active.directory, "web")).catch(() => null);
+  return web !== null;
+}
+
 export async function publishRelease(
   installRoot: string,
   target: {
@@ -216,6 +223,10 @@ export async function publishRelease(
   },
 ) {
   const root = await realpath(installRoot);
+  if (!target.manifest.interfaceFiles && (await servesInterface(root)))
+    throw Error(
+      "Release manifest lists no interface files, but this installation serves an interface",
+    );
   const releaseRoot = join(root, releaseDirectory({ version: target.release.version }));
   const executableName = process.platform === "win32" ? "kraka.exe" : "kraka";
   const finalExecutable = join(releaseRoot, executableName);

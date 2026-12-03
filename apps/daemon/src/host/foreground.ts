@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
 import { createInterface } from "node:readline";
-import { clientDeviceFile, openDeviceCredentials } from "@kraka/cli-client";
+import { bootstrapLocalOwner, clientDeviceFile, openDeviceCredentials } from "@kraka/cli-client";
 import {
   measureWriterStartup,
   type WriterStartupMark,
@@ -18,6 +18,7 @@ import {
   PairingCompletedSchema,
   PairingInviteIdSchema,
   PrincipalIdSchema,
+  ProjectIdSchema,
   type CommandReceipt,
   type SignedRequest,
   type PairingPending,
@@ -25,7 +26,7 @@ import {
 import * as v from "valibot";
 import { openAccessHost } from "../connection/access";
 import { browserAssets, preflight } from "../connection/browser-listener";
-import { discoverInterface } from "../connection/static-interface";
+import { discoverInterface, type StaticInterface } from "../connection/static-interface";
 import type { ExecutorInstances } from "../executor/executor-instances";
 import { threadWork } from "../work/thread-work";
 import { listenIdentity } from "../connection/identity";
@@ -38,6 +39,7 @@ import {
 } from "./upgrade";
 import { requestStart } from "../service/host";
 import { openWriterBase } from "./writer-base";
+import { listenOwnerSocket, localOwnerRegistrar } from "./owner-socket";
 import daemonManifest from "../../package.json";
 
 declare const KRAKA_RELEASE_VERSION: string;
@@ -66,14 +68,16 @@ export async function startForeground(
   stateDir: string,
   mode: "print" | "open" | "service" | "desktop",
   installRoot?: string,
+  site?: StaticInterface,
 ) {
-  return measureWriterStartup((mark) => openForeground(stateDir, mode, installRoot, mark));
+  return measureWriterStartup((mark) => openForeground(stateDir, mode, installRoot, mark, site));
 }
 async function openForeground(
   stateDir: string,
   mode: "print" | "open" | "service" | "desktop",
   installRoot: string | undefined,
   mark: WriterStartupMark,
+  site: StaticInterface | undefined,
 ) {
   const cleanup: (() => void | Promise<void>)[] = [];
   let closing: Promise<void> | undefined;
@@ -328,10 +332,44 @@ async function openForeground(
     const listener = listenIdentity(host.port, 0, browserOrigin ? [browserOrigin] : [], undefined, {
       binding: await preflight({ host: "127.0.0.1", port: 0 }),
       asset: await browserAssets(),
-      interface: await discoverInterface(),
+      interface: site ?? (await discoverInterface()),
     });
     cleanup.push(listener.close);
     mark("listener");
+    const ownerTarget = () => {
+      if (pairing) return pairing.target;
+      const first = store.db
+        .query<{ id: string }, [string]>(
+          "SELECT id FROM projects WHERE environment=? ORDER BY rowid LIMIT 1",
+        )
+        .get(environmentId);
+      if (first) return { kind: "project", projectId: v.parse(ProjectIdSchema, first.id) } as const;
+      const registered = registerProject({
+        environmentId,
+        transaction: store,
+        realPath: process.cwd(),
+        commandId: commandId(),
+        actor: {
+          id: v.parse(PrincipalIdSchema, "foreground-host"),
+          environmentId,
+          allows: (right) => right === "workspace.change",
+        },
+      });
+      if (registered.kind !== "accepted" || registered.result.kind !== "projectRegistered")
+        throw Error("Cannot register a project for the owner device");
+      host.store.provisionProject(registered.result.project.id);
+      return { kind: "project", projectId: registered.result.project.id } as const;
+    };
+    const ownerSocket = await listenOwnerSocket({
+      directory: dir,
+      identity: host.identity,
+      register: localOwnerRegistrar(host, ownerTarget),
+    });
+    if ("refused" in ownerSocket)
+      process.stderr.write(
+        `Same-user owner registration is off (${ownerSocket.refused}); the state directory and its owner.sock must be private to this user.\n`,
+      );
+    else cleanup.push(ownerSocket.close);
     const endpoint = new URL("/ws", listener.origin);
     endpoint.protocol = "ws:";
     if (mode === "service" && boot) {
@@ -379,7 +417,23 @@ async function openForeground(
       });
     if (!local) return;
     const ownerCode = randomInt(1_000_000).toString().padStart(6, "0");
-    const existing = local.load(environmentId);
+    let existing = local.load(environmentId);
+    if (existing?.kind !== "registered" && !("refused" in ownerSocket)) {
+      const bootstrapped = await bootstrapLocalOwner({
+        stateDirectory: dir,
+        expected: host.identity,
+        device: local,
+      });
+      if (bootstrapped.kind === "registered") {
+        local.saveHostRegistration(bootstrapped.registration);
+        existing = local.load(environmentId);
+        emit({
+          kind: "owner.registered",
+          environmentId,
+          principal: bootstrapped.registration.principal,
+        });
+      }
+    }
     if (existing?.kind !== "registered")
       emit({
         kind: "owner.confirm",

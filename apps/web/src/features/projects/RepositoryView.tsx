@@ -2,12 +2,9 @@ import {
   type RepositoryList,
   type RepositoryLookup,
   type RepositorySummary,
-  cloneDestination,
   defaultParent,
   repositoryReference,
-  tildePath,
 } from "@kraka/interface-core";
-import { BookMarked, GitFork } from "lucide-react";
 import { type KeyboardEvent, useEffect, useState } from "react";
 import { explain } from "../../shared/i18n/conversations";
 import { useText } from "../../shared/i18n/text";
@@ -41,9 +38,10 @@ export function RepositoryView({ scope }: { readonly scope: PaletteScope }) {
   const parses = reference !== null;
   const looks = reference !== null && reference.host !== "";
   const filter = parses ? "" : input.trim();
+  const online = scope.online;
 
   useEffect(() => {
-    if (!looks) return;
+    if (!looks || !online) return;
     let live = true;
     const wanted = input.trim();
     const timer = setTimeout(() => {
@@ -60,9 +58,10 @@ export function RepositoryView({ scope }: { readonly scope: PaletteScope }) {
       live = false;
       clearTimeout(timer);
     };
-  }, [scope.projects, input, looks]);
+  }, [scope.projects, input, looks, online]);
 
   useEffect(() => {
+    if (!online) return;
     let live = true;
     const timer = setTimeout(() => {
       scope.projects.repositories(filter).then(
@@ -78,7 +77,7 @@ export function RepositoryView({ scope }: { readonly scope: PaletteScope }) {
       live = false;
       clearTimeout(timer);
     };
-  }, [scope.projects, filter]);
+  }, [scope.projects, filter, online]);
 
   const current = looked !== null && looked.text === input.trim() ? looked : null;
   const found = current?.result?.kind === "found" ? current.result.repository : null;
@@ -98,13 +97,11 @@ export function RepositoryView({ scope }: { readonly scope: PaletteScope }) {
   const proceed = (source: string, name: string): void => {
     const { places, recent } = scope.places;
     const parent = defaultParent(recent, places);
-    const separator = places?.separator ?? "/";
-    const home = places?.home ?? "/";
-    const destination =
-      parent === null
-        ? `~/${name}`
-        : tildePath(cloneDestination(parent, name, separator), home, separator);
-    scope.dispatch({ kind: "clone", clone: { source, name }, destination });
+    scope.dispatch({
+      kind: "clone",
+      clone: { source, name },
+      ...(parent === null ? {} : { location: parent }),
+    });
   };
   const blocked =
     reference === null
@@ -159,7 +156,6 @@ export function RepositoryView({ scope }: { readonly scope: PaletteScope }) {
     <PaletteRow
       key={keyOf(index)}
       id={optionId(scope.listId, keyOf(index))}
-      icon={summary ? GitFork : BookMarked}
       label={`${repository.owner}/${repository.name}`}
       {...(repository.description === null || repository.description === ""
         ? {}
@@ -195,7 +191,9 @@ export function RepositoryView({ scope }: { readonly scope: PaletteScope }) {
         />
       }
       note={
-        problem !== null ? (
+        scope.block !== null ? (
+          <PaletteNote text={scope.block} tone="problem" />
+        ) : problem !== null ? (
           <PaletteNote text={problem} tone={blocked === null ? "quiet" : "problem"} />
         ) : (
           <PaletteNote text={looks && current === null ? t.looking : null} tone="quiet" />

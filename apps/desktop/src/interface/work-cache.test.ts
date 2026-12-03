@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { cacheChanges } from "./work-cache";
+import { cacheChanges, persistDelay } from "./work-cache";
 
 test("an unchanged cache yields no changes", () => {
   const rows = { a: { row: 1 } };
@@ -42,4 +42,24 @@ test("objects with prototype-shaped keys are replaced at their parent", () => {
   const changes = cacheChanges(before, after);
   expect(changes).toHaveLength(1);
   expect(changes[0]?.path).toEqual(["rows", "a"]);
+});
+
+test("cache saves wait for a quiet period but never longer than the cap since the first change", () => {
+  expect(persistDelay(0, 0, 1000, 5000)).toBe(1000);
+  expect(persistDelay(4500, 0, 1000, 5000)).toBe(500);
+  expect(persistDelay(7000, 0, 1000, 5000)).toBe(0);
+  const saves: number[] = [];
+  let since: number | null = null;
+  let due = Number.POSITIVE_INFINITY;
+  for (let now = 0; now <= 20_000; now += 16) {
+    if (now >= due) {
+      saves.push(now);
+      since = null;
+      due = Number.POSITIVE_INFINITY;
+    }
+    since ??= now;
+    due = now + persistDelay(now, since, 1000, 5000);
+  }
+  expect(saves.length).toBeLessThanOrEqual(5);
+  expect(saves.length).toBeGreaterThanOrEqual(3);
 });

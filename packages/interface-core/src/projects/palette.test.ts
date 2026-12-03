@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { classifyInput, repositoryReference } from "./palette-input";
 import { type PaletteState, paletteStart, paletteStep, topOf } from "./palette-stack";
-import { cloneDestination, defaultParent, displayNameProblem, nameProblem } from "./project-name";
+import { defaultParent, displayNameProblem, nameProblem } from "./project-name";
 import { parseRecentPlaces, rememberPlace } from "./recent-places";
 
 test("the smart input tells paths, repositories and filter text apart", () => {
@@ -74,12 +74,25 @@ test("typing a path or a repository at the root moves into that view with the te
   const start = paletteStart();
   const filtered = typed(start, "git");
   expect(filtered.stack).toEqual([{ view: { kind: "sources" }, input: "git" }]);
-  const browsing = typed(filtered, "~/co");
+  const browsing = typed(filtered, "~/code/kraka");
   expect(browsing.stack).toEqual([
     { view: { kind: "sources" }, input: "" },
-    { view: { kind: "folder", purpose: "add" }, input: "~/co" },
+    { view: { kind: "folder", purpose: "add" }, input: "", location: "~/code/kraka" },
   ]);
-  expect(typed(browsing, "~/code").stack.length).toBe(2);
+  expect(typed(browsing, "sr").stack).toEqual([
+    { view: { kind: "sources" }, input: "" },
+    { view: { kind: "folder", purpose: "add" }, input: "sr", location: "~/code/kraka" },
+  ]);
+  expect(topOf(typed(start, "~"))).toEqual({
+    view: { kind: "folder", purpose: "add" },
+    input: "~",
+  });
+  const located = paletteStep(browsing, { kind: "locate", location: "/srv", input: "" });
+  expect(located === null ? null : topOf(located)).toEqual({
+    view: { kind: "folder", purpose: "add" },
+    input: "",
+    location: "/srv",
+  });
   const cloning = typed(start, "acme/rocket");
   expect(topOf(cloning)).toEqual({ view: { kind: "repository" }, input: "acme/rocket" });
 });
@@ -88,11 +101,8 @@ test("back pops one level, closes at the root, and crumbs jump to their level", 
   let state = paletteStart();
   state = paletteStep(state, { kind: "open", view: { kind: "repository" }, input: "" }) ?? state;
   state =
-    paletteStep(state, {
-      kind: "clone",
-      clone: { source: "acme/rocket", name: "rocket" },
-      destination: "~/code/rocket",
-    }) ?? state;
+    paletteStep(state, { kind: "clone", clone: { source: "acme/rocket", name: "rocket" } }) ??
+    state;
   expect(state.stack.map((level) => level.view.kind)).toEqual(["sources", "repository", "folder"]);
   expect(state.clone).toEqual({ source: "acme/rocket", name: "rocket" });
   const jumped = paletteStep(state, { kind: "jump", depth: 0 });
@@ -148,8 +158,6 @@ test("the clone destination defaults to the last parent, a project parent, then 
   expect(defaultParent([], places)).toBe("/Users/ada/code");
   expect(defaultParent([], { ...places, places: [] })).toBe("/Users/ada");
   expect(defaultParent([], null)).toBeNull();
-  expect(cloneDestination("/Users/ada/code/", "rocket", "/")).toBe("/Users/ada/code/rocket");
-  expect(cloneDestination("C:\\work", "rocket", "\\")).toBe("C:\\work\\rocket");
 });
 
 test("recent places keep five per environment, newest first, without repeats", () => {

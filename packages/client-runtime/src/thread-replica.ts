@@ -7,6 +7,8 @@ import {
   FlowPeer,
   matchesAuthorizedConfiguration,
   sendLogicalRequest,
+  SERVER_STREAM_FLOOR,
+  SERVER_STREAMS_MINOR,
   TRANSPORT_LIMITS,
   CommandReceiptSchema,
   type PrivateSecretRequest,
@@ -211,7 +213,19 @@ export class ThreadReplica {
   private readonly sending = new Set<Promise<unknown>>();
   private gate: ReturnType<typeof deferred<void>> | null = null;
   private allocation = Promise.resolve();
+  private get sharedStreams() {
+    return this.expected.protocolVersion.minor < SERVER_STREAMS_MINOR;
+  }
+  private openServerStream(id: number) {
+    if (!this.sharedStreams) {
+      if (id < SERVER_STREAM_FLOOR) return false;
+    } else if (id !== this.lastId + 1) return false;
+    else this.lastId = id;
+    this.peer.receive.open(id);
+    return true;
+  }
   private async reserve() {
+    if (!this.sharedStreams) return;
     const previous = this.allocation;
     const turn = deferred<void>();
     this.allocation = turn.promise;
@@ -230,6 +244,7 @@ export class ThreadReplica {
   }
   private signAllocating(method: SignedRequest["method"], payload: unknown) {
     const signed = this.sign(method, payload);
+    if (!this.sharedStreams) return signed;
     const gate = deferred<void>();
     this.gate = gate;
     const chain = this.signing;
@@ -921,13 +936,11 @@ export class ThreadReplica {
       if (download) {
         if (
           download.streamId !== null ||
-          m.streamId !== this.lastId + 1 ||
           m.byteLength < 1 ||
-          m.byteLength > MAX_ATTACHMENT_BYTES
+          m.byteLength > MAX_ATTACHMENT_BYTES ||
+          !this.openServerStream(m.streamId)
         )
           throw Error("Invalid attachment download declaration");
-        this.lastId = m.streamId;
-        this.peer.receive.open(m.streamId);
         this.peer.receive.declare(m.streamId, m.transferId, m.byteLength);
         Object.assign(download, { streamId: m.streamId, byteLength: m.byteLength });
         this.attachmentDownloads.set(m.streamId, download);
@@ -941,14 +954,12 @@ export class ThreadReplica {
         !this.activityReads.has(m.streamId)
       ) {
         if (
-          m.streamId !== this.lastId + 1 ||
           m.byteLength < 1 ||
           [...this.parts.values()].reduce((n, p) => n + p.length, m.byteLength) >
-            TRANSPORT_LIMITS.maxPendingDataBytes
+            TRANSPORT_LIMITS.maxPendingDataBytes ||
+          !this.openServerStream(m.streamId)
         )
           throw Error("Invalid command receipt stream");
-        this.peer.receive.open(m.streamId);
-        this.lastId = m.streamId;
         this.receiptStreams.set(m.streamId, request.commandId);
       }
       if (
@@ -999,10 +1010,8 @@ export class ThreadReplica {
         const state = this.pendingDownloads.get(transferId);
         if (state && pending.request.payload.transferId === transferId) {
           if (state.streamId === null) {
-            if (byteLength !== 0 || streamId !== this.lastId + 1)
+            if (byteLength !== 0 || !this.openServerStream(streamId))
               throw Error("Missing attachment download stream");
-            this.lastId = streamId;
-            this.peer.receive.open(streamId);
             state.streamId = streamId;
             this.attachmentDownloads.set(streamId, state);
           } else if (streamId !== state.streamId || byteLength !== state.byteLength) {

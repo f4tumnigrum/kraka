@@ -47,3 +47,7 @@ export function cacheChanges(before: object, after: object): CacheChange[] {
     if (!unsafe.has(key) && !Object.hasOwn(after, key)) changes.push({ op: "unset", path: [key] });
   return changes;
 }
+
+export function persistDelay(now: number, since: number, quietMs: number, maxMs: number): number {
+  return Math.max(0, Math.min(quietMs, since + maxMs - now));
+}

@@ -15,6 +15,7 @@ import {
   sameHead,
   matchesAuthorizedConfiguration,
   readSubscriptionPage,
+  SERVER_STREAM_FLOOR,
   TRANSPORT_LIMITS,
   type AuthorizationExpectation,
   type CommandReceipt,
@@ -259,13 +260,18 @@ export class SubscriptionSession {
         }
       }
       if (r.method === "preview.watch") this.previews.bind(r, m);
-      if (m.kind === "accepted" && m.result.kind === "subscriptionOpened")
+      if (
+        m.kind === "accepted" &&
+        m.result.kind === "subscriptionOpened" &&
+        m.result.streamId < SERVER_STREAM_FLOOR
+      )
         this.lastServerStream = Math.max(this.lastServerStream, m.result.streamId);
       entry.resolve(m);
       return;
     }
     if (m.kind === "transport.content") {
-      this.lastServerStream = Math.max(this.lastServerStream, m.streamId);
+      if (m.streamId < SERVER_STREAM_FLOOR)
+        this.lastServerStream = Math.max(this.lastServerStream, m.streamId);
       const receipt = [...this.requests.values()].some(
         (e) =>
           String(e.request.commandId) === String(m.transferId) &&
@@ -275,6 +281,7 @@ export class SubscriptionSession {
             e.request.method === "terminal.open" ||
             e.request.method === "port.observe" ||
             e.request.method.startsWith("forge.") ||
+            e.request.method.startsWith("executor.") ||
             e.request.method === "host.listDirectory" ||
             e.request.method.startsWith("workspace.") ||
             e.request.method === "input.send" ||

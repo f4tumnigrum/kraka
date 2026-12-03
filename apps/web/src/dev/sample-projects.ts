@@ -1,5 +1,6 @@
 import {
   type AddedProject,
+  type ProjectRelation,
   type Catalog,
   type Creation,
   type CreationState,
@@ -58,6 +59,10 @@ const seedFolders: readonly (readonly [string, boolean?])[] = [
   ["/Users/ada/code/clients/northwind", true],
   ["/Users/ada/code/clients/contoso"],
   ["/Users/ada/code/clients/contoso-archive", true],
+  ["/Users/ada/code/clients/contoso-archive/quarterly-migration-of-the-legacy-billing-platform"],
+  [
+    "/Users/ada/code/clients/contoso-archive/quarterly-migration-of-the-legacy-billing-platform/customer-statements-and-reconciliation",
+  ],
   ["/Users/ada/code/Café-menu"],
   ["/Users/ada/code/prototypes"],
   ["/Users/ada/code/projects-2024"],
@@ -235,6 +240,16 @@ export function sampleProjects(options: SampleProjectsOptions): ProjectsClient {
     return id;
   };
 
+  const relationsOf = (path: string): ProjectRelation[] =>
+    catalog.get().projects.flatMap((known): ProjectRelation[] => {
+      const root = known.root;
+      if (known.scratch || root === null || root === path) return [];
+      if (path.startsWith(`${root}/`)) return [{ kind: "inside", projectId: known.id, path: root }];
+      if (root.startsWith(`${path}/`))
+        return [{ kind: "contains", projectId: known.id, path: root }];
+      return [];
+    });
+
   const guard = (): void => {
     if (options.access !== "full") refuse("why.addp.limited");
   };
@@ -356,15 +371,18 @@ export function sampleProjects(options: SampleProjectsOptions): ProjectsClient {
         if (found.kind === "refused") return refuse(`why.addp.${found.problem}`);
         if (found.kind === "listed") {
           if (found.projectId !== null)
-            return { projectId: found.projectId, existing: true, created: 0 };
-          return { projectId: register(found.path), existing: false, created: 0 };
+            return { projectId: found.projectId, existing: true, created: 0, relations: [] };
+          const relations = relationsOf(found.path);
+          return { projectId: register(found.path), existing: false, created: 0, relations };
         }
         if (!create || !found.creatable) return refuse("why.addp.missing");
         makeFolders(found.path, false);
+        const relations = relationsOf(found.path);
         return {
           projectId: register(found.path),
           existing: false,
           created: found.remainder.length,
+          relations,
         };
       }),
     forge: () => later(200, () => ({ kind: "ready" as const, login: "ada-l" })),

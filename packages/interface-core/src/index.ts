@@ -433,13 +433,25 @@ export {
   parentOf,
   shortPath,
   tildePath,
-  typedPath,
   withSeparator,
 } from "./projects/host-path";
 export type { Crumb, Separator } from "./projects/host-path";
 export { classifyInput, repositoryReference } from "./projects/palette-input";
 export { completeFolder, rankFolders } from "./projects/folder-match";
 export { folderVerdict } from "./projects/folder-verdict";
+export {
+  locationShown,
+  pastedJump,
+  pickerAim,
+  pickerBackspace,
+  pickerPlaces,
+  pickerQuery,
+  pickerTarget,
+  primaryLabel,
+  rebaseMissing,
+  rememberedAfter,
+  resolveLocation,
+} from "./projects/folder-picker";
 export { paletteStart, paletteStep, topOf } from "./projects/palette-stack";
 export type {
   FolderPurpose,
@@ -449,7 +461,6 @@ export type {
   PaletteView,
 } from "./projects/palette-stack";
 export {
-  cloneDestination,
   defaultParent,
   displayNameProblem,
   nameProblem,
@@ -460,6 +471,7 @@ export { creationView } from "./projects/creation-view";
 export type {
   AddBlock,
   AddedProject,
+  ProjectRelation,
   Creation,
   CreationFailure,
   CreationState,

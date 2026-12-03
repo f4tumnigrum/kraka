@@ -11,6 +11,11 @@ export type PaletteInput =
   | { readonly kind: "repository"; readonly text: string }
   | { readonly kind: "filter"; readonly text: string };
 
+export interface PickerSplit {
+  readonly location: string;
+  readonly input: string;
+}
+
 const defaultHost = "github.com";
 const forgeHosts = new Set(["github.com", "gitlab.com", "bitbucket.org", "codeberg.org"]);
 const segment = /^[A-Za-z0-9_.][A-Za-z0-9_.-]*$/;
@@ -91,4 +96,10 @@ export function repositoryReference(raw: string): RepositoryReference | null {
   const host = (parts[0] ?? "").toLowerCase();
   if (parts.length >= 3 && forgeHosts.has(host)) return named(host, parts.slice(1), source);
   return null;
+}
+
+export function splitTyped(text: string): PickerSplit | null {
+  const cut = Math.max(text.lastIndexOf("/"), text.lastIndexOf("\\"));
+  if (cut < 0) return null;
+  return { location: text.slice(0, cut + 1), input: text.slice(cut + 1) };
 }

@@ -1,10 +1,27 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { repositoryRoot } from "../../../../tools/fixtures/shared/repository";
 import { listenBrowserDaemon } from "./browser-daemon";
 import { interfacePolicy, loadInterface } from "./static-interface";
+
+async function buildInterface(out: string) {
+  const builder = join(repositoryRoot, "apps/web/build.ts");
+  const child = Bun.spawn(
+    [
+      process.execPath,
+      "--no-env-file",
+      "-e",
+      `const { buildWeb } = await import(${JSON.stringify(builder)}); await buildWeb(${JSON.stringify(out)});`,
+    ],
+    { cwd: repositoryRoot, stdin: "ignore", stdout: "pipe", stderr: "pipe" },
+  );
+  const [code, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()]);
+  if (code !== 0) throw Error(`The interface build failed: ${stderr}`);
+  return out;
+}
 
 const index = '<!doctype html><script type="module" src="/chunk-ab12cd34.js"></script>';
 let root = "";
@@ -128,6 +145,65 @@ describe("the built interface", () => {
     ])
       expect([miss, await served(miss)]).toEqual([miss, null]);
   });
+
+  test("marks a name immutable only when it carries a build hash of eight base32 characters", async () => {
+    const names = join(root, "names");
+    await mkdir(names, { recursive: true });
+    const cases = {
+      "index.html": "no-cache",
+      "chunk-abcdefgh.js": "public, max-age=31536000, immutable",
+      "chunk-9sqtm8wc.js": "public, max-age=31536000, immutable",
+      "liquid-glass-map-r4hn1974.svg": "public, max-age=31536000, immutable",
+      "inter-latin-wght-normal-xy3vqp7m.woff2": "public, max-age=31536000, immutable",
+      "chunk-abcdefgi.js": "no-cache",
+      "chunk-abc1234.js": "no-cache",
+      "chunk-ABCD1234.js": "no-cache",
+      "highlight-worker.js": "no-cache",
+      "highlight-workers1.js": "no-cache",
+      "chunkabcdefgh.js": "no-cache",
+    } as const;
+    for (const name of Object.keys(cases)) await writeFile(join(names, name), "x");
+    const site = await loadInterface(names);
+    if (!site) throw Error("Expected the interface");
+    for (const [name, cache] of Object.entries(cases))
+      expect([
+        name,
+        (await site(`/${name}`, "ws://127.0.0.1:9", undefined))?.headers["Cache-Control"],
+      ]).toEqual([name, cache]);
+  });
+
+  test("a real web build has its page and unhashed files revalidated and every hashed asset immutable", async () => {
+    const out = await buildInterface(join(root, "real", "web"));
+    const site = await loadInterface(out);
+    if (!site) throw Error("Expected the built interface");
+    const cache = async (path: string) =>
+      (await site(path, "ws://127.0.0.1:9", undefined))?.headers["Cache-Control"];
+    expect(await cache("/")).toBe("no-cache");
+    expect(await cache("/index.html")).toBe("no-cache");
+    const html = await readFile(join(out, "index.html"), "utf8");
+    const referenced = Array.from(
+      html.matchAll(/(?:src|href)="(\/[^"]+)"/g),
+      ([, path]) => path ?? "",
+    );
+    expect(referenced.length).toBeGreaterThanOrEqual(2);
+    for (const path of referenced)
+      expect([path, await cache(path)]).toEqual([path, "public, max-age=31536000, immutable"]);
+    const top = await readdir(out, { withFileTypes: true });
+    const hashed = /-[0-9a-hjkmnp-tv-z]{8}\.[a-z0-9]+$/;
+    for (const item of top.filter((entry) => entry.isFile() && !entry.name.endsWith(".map")))
+      expect([item.name, await cache(`/${item.name}`)]).toEqual([
+        item.name,
+        hashed.test(item.name) && item.name !== "index.html"
+          ? "public, max-age=31536000, immutable"
+          : "no-cache",
+      ]);
+    expect(await cache("/highlight-worker.js")).toBe("no-cache");
+    const fonts = await readdir(join(out, "fonts"), { recursive: true, withFileTypes: true });
+    const font = fonts.find((entry) => entry.isFile() && entry.name.endsWith(".woff2"));
+    if (!font) throw Error("Expected a copied font");
+    const fontPath = join(font.parentPath, font.name).slice(out.length);
+    expect(await cache(fontPath)).toBe("no-cache");
+  }, 120_000);
 
   test("is absent without a built page", async () => {
     expect(await loadInterface(join(root, "missing"))).toBeNull();

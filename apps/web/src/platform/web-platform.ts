@@ -1,6 +1,6 @@
 import { chooseFiles } from "../design-system/appearance/pictures";
 import { Store } from "../lib/store";
-import type { Imported, NoteAccess, Platform, Surface } from "./contract";
+import type { FolderPicker, Imported, NoteAccess, Platform, Surface } from "./contract";
 import {
   type HostState,
   type Language,
@@ -45,6 +45,14 @@ async function liveLink(): Promise<EnvironmentLink | null> {
   return browserLink(openWorkLink());
 }
 
+async function sampleFolderPicker(): Promise<FolderPicker | null> {
+  if (process.env.NODE_ENV !== "production" && process.env.KRAKA_WEB_WORK !== "live") {
+    const { sampleFolders } = await import("../dev/sample-folders");
+    return sampleFolders(window.location.search);
+  }
+  return null;
+}
+
 export async function webPlatform(): Promise<Platform> {
   const settings = browserSettings();
   const saved = settings.appearance.state;
@@ -61,6 +69,7 @@ export async function webPlatform(): Promise<Platform> {
   const files = await BrowserWallpapers.open();
   await files.load(saved.get().wallpaper.images);
   const { work, threads } = await workFor(language.get().language, await liveLink());
+  const folders = await sampleFolderPicker();
   saved.subscribe(() => {
     void files.load(saved.get().wallpaper.images);
   });
@@ -151,7 +160,7 @@ export async function webPlatform(): Promise<Platform> {
       window.open(url, "_blank", "noopener,noreferrer");
     },
     copyText: (text) => navigator.clipboard.writeText(text),
-    folders: null,
+    folders,
     onCommand: () => () => undefined,
   };
 }

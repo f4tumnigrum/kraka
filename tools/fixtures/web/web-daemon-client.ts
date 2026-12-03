@@ -62,8 +62,10 @@ export async function startWebDaemon(options: {
     },
   );
   const stderr = new Response(child.stderr).text();
+  let ending = false;
   void child.exited.then(async (code) => {
     const failure = Error(`The web daemon exited with ${code}: ${(await stderr).slice(-4000)}`);
+    if (!ending) console.error(failure.message);
     ready.reject(failure);
     for (const pending of waiting.values()) pending.reject(failure);
     waiting.clear();
@@ -88,6 +90,7 @@ export async function startWebDaemon(options: {
     events,
     request,
     async stop() {
+      ending = true;
       if (child.exitCode === null && child.signalCode === null) {
         await request("stop").catch(() => undefined);
         await Promise.race([child.exited, Bun.sleep(10_000)]);
@@ -96,6 +99,7 @@ export async function startWebDaemon(options: {
       await child.exited;
     },
     async kill() {
+      ending = true;
       child.kill("SIGKILL");
       await child.exited;
     },

@@ -10,14 +10,19 @@ import {
 } from "@kraka/protocol";
 import { openLocalInputs } from "@kraka/client-runtime/sqlite";
 import { DeviceKeyMissing } from "../device-key";
-import { openWorkService, type WorkClient } from "./work-service";
+import { openWorkService, type WorkClient, type WorkSite } from "./work-service";
 
 const cleanup: (() => Promise<void>)[] = [];
 afterEach(async () => {
   for (const run of cleanup.splice(0).reverse()) await run();
 });
 
-async function unpairedService() {
+const running = { environmentId: "env-local", endpoint: "ws://127.0.0.1:1/ws" };
+
+async function unpairedService(
+  instance: typeof running | null = null,
+  bootstrap?: (environmentId: string) => Promise<boolean>,
+) {
   const dir = await mkdtemp(join(tmpdir(), "kraka-work-service-"));
   const storage = openLocalInputs(join(dir, "work.sqlite"));
   const service = openWorkService({
@@ -26,11 +31,13 @@ async function unpairedService() {
         throw new DeviceKeyMissing("no device");
       },
       key: () => Promise.reject(new DeviceKeyMissing("no device")),
-      instance: async () => null,
+      instance: async () => instance as Awaited<ReturnType<WorkSite["instance"]>>,
+      ...(bootstrap ? { bootstrap } : {}),
       state: storage.state,
       outbox: storage.outbox,
     },
     tickMs: 0,
+    unpairedMs: 60_000,
   });
   cleanup.push(async () => {
     await service.close();
@@ -81,8 +88,53 @@ const gitWatch = {
   },
 };
 
-test("a window must attach first, and attaching pushes state and the cache", async () => {
+async function settledPhase(pushes: readonly DesktopWorkPush[], phase: string) {
+  for (let tries = 0; tries < 100; tries++) {
+    const state = lastState(pushes);
+    if (state?.kind === "state" && (state.session as { phase: string }).phase === phase)
+      return state;
+    await Bun.sleep(5);
+  }
+  return lastState(pushes);
+}
+
+test("with no environment running the link reports that the service is not running and keeps retrying", async () => {
   const service = await unpairedService();
+  const window = client();
+  const ask = asker(service, window);
+  await ask({ kind: "attach" });
+  expect(await settledPhase(window.pushes, "failed")).toMatchObject({
+    kind: "state",
+    session: { phase: "failed", failure: { stage: "route", reason: "connectionRefused" } },
+    environment: null,
+    reconnecting: true,
+  });
+  expect(await ask({ kind: "rpc", method: "project.list", payload: {} })).toEqual({
+    kind: "failed",
+    failure: "unpaired",
+  });
+});
+
+test("a running environment that this device is not registered with offers the owner bootstrap once", async () => {
+  const asked: string[] = [];
+  const service = await unpairedService(running, async (environmentId) => {
+    asked.push(environmentId);
+    return false;
+  });
+  const window = client();
+  const ask = asker(service, window);
+  await ask({ kind: "attach" });
+  expect(await settledPhase(window.pushes, "unpaired")).toMatchObject({
+    session: { phase: "unpaired", reason: "notRegistered" },
+    reconnecting: false,
+  });
+  await ask({ kind: "retry" });
+  await Bun.sleep(20);
+  expect(asked).toEqual(["env-local", "env-local"]);
+});
+
+test("a window must attach first, and attaching pushes state and the cache", async () => {
+  const service = await unpairedService(running);
   const window = client();
   const ask = asker(service, window);
   expect(await ask({ kind: "list.open", projectId: null })).toEqual(refused);
@@ -168,6 +220,32 @@ test("each window is held to its limits on feeds, watches and uploads", async ()
   });
   value(await ask(begin));
   value(await ask(begin));
+});
+
+test("uploads are held to a byte budget per window and across windows", async () => {
+  const service = await unpairedService();
+  const first = client();
+  const second = client();
+  const third = client();
+  const begin = (byteLength: number) => ({
+    kind: "upload.begin",
+    attachmentId: "attachment",
+    target: { kind: "thread", threadId: "thread" },
+    mediaType: "text/plain",
+    byteLength,
+  });
+  const askFirst = asker(service, first);
+  const askSecond = asker(service, second);
+  const askThird = asker(service, third);
+  for (const ask of [askFirst, askSecond, askThird]) await ask({ kind: "attach" });
+  const whole = DESKTOP_WORK_LIMITS.uploadBytes;
+  const { upload } = value(await askFirst(begin(whole - 10))) as { upload: string };
+  expect(await askFirst(begin(11))).toEqual(limit);
+  value(await askFirst(begin(10)));
+  value(await askSecond(begin(whole)));
+  expect(await askThird(begin(1))).toEqual(limit);
+  expect(await askFirst({ kind: "upload.cancel", upload })).toEqual({ kind: "done", value: null });
+  value(await askThird(begin(whole - 10)));
 });
 
 test("detaching or forgetting a window closes all of its feeds, watches and uploads", async () => {

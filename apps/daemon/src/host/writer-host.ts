@@ -201,6 +201,9 @@ async function openDurableWriter<H extends object>(
     return {
       kind: "ready" as const,
       instance,
+      publish: (endpoint: string) => lock.publish(endpoint),
+      confirmInstance: (nonce: string) =>
+        nonce.endsWith("?idle") && work.busy ? null : lock.confirm(nonce),
       quotaCounts: () => work.accountQuota.refreshes.counts(),
       openThread,
       services: work.services,

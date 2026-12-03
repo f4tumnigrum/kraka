@@ -183,9 +183,12 @@ export const packageLayouts: readonly PackageLayout[] = [
     rootFiles: [
       "command-client.ts",
       "desktop-open.ts",
+      "executor-client.test.ts",
+      "executor-client.ts",
       "git-client.ts",
       "identity.ts",
       "index.ts",
+      "owner-bootstrap.ts",
       "pairing.ts",
       "routes.ts",
       "settings.ts",

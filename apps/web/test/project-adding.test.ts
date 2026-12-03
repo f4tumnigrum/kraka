@@ -177,7 +177,10 @@ test("adding sends the typed path, updates the catalog and explains refusals", a
         project: project("p-new", "/Users/ada/rocket"),
         existing: false,
         createdDirectories: 1,
-        relations: [],
+        relations: [
+          { kind: "inside", projectId: "p-home", path: "/Users/ada" },
+          { kind: "contains", projectId: "p-docs", path: "/Users/ada/rocket/docs" },
+        ],
       },
     }),
   );
@@ -186,6 +189,10 @@ test("adding sends the typed path, updates the catalog and explains refusals", a
     projectId: "p-new",
     existing: false,
     created: 1,
+    relations: [
+      { kind: "inside", projectId: "p-home", path: "/Users/ada" },
+      { kind: "contains", projectId: "p-docs", path: "/Users/ada/rocket/docs" },
+    ],
   });
   expect(plain(link.callsOf("project.add"))).toEqual([{ path: "~/rocket", createMissing: true }]);
   expect(feed.catalog.get().projects.map((held) => held.name)).toEqual(["rocket"]);

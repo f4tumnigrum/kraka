@@ -284,7 +284,20 @@ export class ProjectCreations {
       .all(this.store.writer.environmentId)
       .map((row) => v.parse(ProjectSchema, JSON.parse(row.data)))
       .filter((p) => actor.allows("thread.view", { kind: "project", projectId: p.id }));
-    return { kind: "accepted", commandId, result: { kind: "projectList", projects } };
+    const counted = new Map(
+      this.store.db
+        .query<{ project: string; n: number }, []>(
+          "SELECT json_extract(data,'$.projectId') project, count(*) n FROM threads WHERE json_extract(data,'$.deletedAt') IS NULL GROUP BY project",
+        )
+        .all()
+        .map((row) => [row.project, row.n]),
+    );
+    const threadCounts = Object.fromEntries(projects.map((p) => [p.id, counted.get(p.id) ?? 0]));
+    return {
+      kind: "accepted",
+      commandId,
+      result: { kind: "projectList", projects, threadCounts },
+    };
   }
 
   initialize(ctx: CommandContext, p: Payload<"project.initialize">) {

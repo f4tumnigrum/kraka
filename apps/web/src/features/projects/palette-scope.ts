@@ -4,9 +4,11 @@ import type {
   PaletteAction,
   PaletteLevel,
   PaletteState,
+  ProjectRelation,
 } from "@kraka/interface-core";
 import type { RefObject } from "react";
 import type { FolderPicker, ProjectsClient } from "../../platform/contract";
+import type { DirectAdd } from "./useDirectAdd";
 import type { PalettePlaces } from "./usePalettePlaces";
 
 export interface PaletteScope {
@@ -19,10 +21,12 @@ export interface PaletteScope {
   readonly os: Os;
   readonly language: Language;
   readonly folders: FolderPicker | null;
+  readonly direct: DirectAdd | null;
   readonly block: string | null;
+  readonly online: boolean;
   readonly dropped: boolean;
   readonly dispatch: (action: PaletteAction) => void;
-  readonly done: (projectId: string) => void;
+  readonly done: (projectId: string, relations?: readonly ProjectRelation[]) => void;
   readonly pending: (creationId: string) => void;
 }
 
@@ -41,5 +45,5 @@ export function primaryPressed(event: {
 }
 
 export function optionId(listId: string, key: string): string {
-  return `${listId}-${key.replace(/[^A-Za-z0-9_-]/g, (char) => `_${char.codePointAt(0) ?? 0}`)}`;
+  return `${listId}-${key.replace(/[^A-Za-z0-9-]/g, (char) => `_${char.codePointAt(0) ?? 0}_`)}`;
 }

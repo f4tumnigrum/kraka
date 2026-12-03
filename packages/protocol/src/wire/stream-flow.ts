@@ -13,7 +13,11 @@ import {
   type FlowWindow,
   type TransportFrame,
 } from "./transport";
-import { SUBSCRIPTION_ACK_TIMEOUT_MS, TRANSPORT_LIMITS as limits } from "./transport-limits";
+import {
+  SERVER_STREAM_FLOOR,
+  SUBSCRIPTION_ACK_TIMEOUT_MS,
+  TRANSPORT_LIMITS as limits,
+} from "./transport-limits";
 
 export interface SendStream {
   epoch: ConnectionId;
@@ -72,6 +76,7 @@ export class FlowSender {
   private lastSent = 0;
   private controlOffset = 0;
   private closed = false;
+  private fromTop = false;
   private controlBytes = 0;
   private dataBytes = 0;
   constructor(
@@ -93,9 +98,28 @@ export class FlowSender {
     return (
       !this.closed &&
       id === this.lastId + 1 &&
+      id < SERVER_STREAM_FLOOR &&
       id <= this.nextAssigned &&
       this.streams.size < limits.maxActiveDataStreams
     );
+  }
+  chooseFromTop() {
+    this.fromTop = true;
+  }
+  openOwn(
+    subscriptionId: SubscriptionId,
+    pull: PullFrame,
+    accepted?: (frame: TransportFrame) => void,
+    dispose?: () => void,
+  ) {
+    if (!this.fromTop) return this.open(subscriptionId, pull, accepted, dispose);
+    if (
+      this.closed ||
+      this.nextAssigned < SERVER_STREAM_FLOOR ||
+      this.streams.size >= limits.maxActiveDataStreams
+    )
+      throw new Error("Stream capacity exhausted");
+    return this.open(subscriptionId, pull, accepted, dispose, this.nextAssigned);
   }
   open(
     subscriptionId: SubscriptionId,

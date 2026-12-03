@@ -1,3 +1,4 @@
+import { cn } from "../../lib/utils";
 import { type KeyboardEvent, type RefObject, useEffect } from "react";
 
 export function PaletteInput({
@@ -11,7 +12,11 @@ export function PaletteInput({
   invalid = false,
   onChange,
   onKeyDown,
+  inline = false,
+  describedBy,
 }: {
+  readonly describedBy?: string;
+  readonly inline?: boolean;
   readonly value: string;
   readonly label: string;
   readonly placeholder: string;
@@ -38,6 +43,7 @@ export function PaletteInput({
       aria-expanded
       aria-controls={listId}
       aria-activedescendant={active ?? undefined}
+      aria-describedby={describedBy}
       aria-invalid={invalid || undefined}
       aria-autocomplete="list"
       autoComplete="off"
@@ -45,11 +51,13 @@ export function PaletteInput({
       spellCheck={false}
       value={value}
       placeholder={placeholder}
-      className={
+      className={cn(
+        "h-10 w-full min-w-0 bg-transparent text-foreground caret-(--highlight) outline-none placeholder:font-sans placeholder:text-ui-title placeholder:font-normal placeholder:text-muted-foreground/75",
+        inline ? "px-0" : "px-2",
         mono
-          ? "h-9 w-full min-w-0 bg-transparent px-2 font-mono text-[length:calc(var(--type-code-size)*1.1)] text-foreground caret-(--highlight) outline-none placeholder:font-sans placeholder:text-ui-title placeholder:font-normal placeholder:text-muted-foreground/80"
-          : "h-9 w-full min-w-0 bg-transparent px-2 text-ui-title font-normal text-foreground caret-(--highlight) outline-none placeholder:text-muted-foreground/80"
-      }
+          ? "font-mono text-[length:calc(var(--type-code-size)*1.1)]"
+          : "text-ui-title font-normal",
+      )}
       onChange={(event) => {
         onChange(event.target.value);
       }}

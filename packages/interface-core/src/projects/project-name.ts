@@ -1,4 +1,3 @@
-import { type Separator, childOf, normalPath } from "./host-path";
 import type { HostPlaces } from "./project-types";
 
 export type NameProblem = "empty" | "reserved" | "edges" | "characters" | "long";
@@ -30,8 +29,4 @@ export function defaultParent(recent: readonly string[], places: HostPlaces | nu
   if (places === null) return null;
   const parent = places.places.find((place) => place.kind === "projectParent");
   return parent?.path ?? places.home;
-}
-
-export function cloneDestination(parent: string, name: string, separator: Separator): string {
-  return childOf(normalPath(parent, separator) ?? parent, name, separator);
 }

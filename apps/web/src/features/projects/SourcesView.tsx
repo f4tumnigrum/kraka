@@ -1,10 +1,4 @@
-import {
-  type ForgeAccount,
-  type HostPlace,
-  classifyInput,
-  tildePath,
-  withSeparator,
-} from "@kraka/interface-core";
+import { type ForgeAccount, type HostPlace, classifyInput, tildePath } from "@kraka/interface-core";
 import {
   Folder,
   FolderPlus,
@@ -15,6 +9,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { type KeyboardEvent, useEffect, useState } from "react";
+import { explain } from "../../shared/i18n/conversations";
 import { useText } from "../../shared/i18n/text";
 import { PaletteFooter } from "../palette/PaletteFooter";
 import { PaletteFrame } from "../palette/PaletteFrame";
@@ -54,7 +49,9 @@ export function SourcesView({ scope }: { readonly scope: PaletteScope }) {
   const typed = classifyInput(scope.level.input);
   const filter = typed.kind === "filter" ? typed.text : "";
 
+  const online = scope.online;
   useEffect(() => {
+    if (!online) return;
     let live = true;
     scope.projects.forge().then(
       (account) => {
@@ -67,21 +64,25 @@ export function SourcesView({ scope }: { readonly scope: PaletteScope }) {
     return () => {
       live = false;
     };
-  }, [scope.projects]);
+  }, [scope.projects, online]);
 
   const browse = (path: string): void => {
-    const shown =
-      places === null
-        ? path
-        : withSeparator(tildePath(path, places.home, places.separator), places.separator);
-    scope.dispatch({ kind: "open", view: { kind: "folder", purpose: "add" }, input: shown });
+    scope.dispatch({
+      kind: "open",
+      view: { kind: "folder", purpose: "add" },
+      input: "",
+      location: path,
+    });
   };
+  const direct = scope.direct;
+  const directState = direct?.state ?? { kind: "idle" };
+  const directBusy = directState.kind === "choosing" || directState.kind === "adding";
   const placeOf = (path: string, kind: HostPlace["kind"] | "recent"): Choice => ({
     key: `place:${path}`,
     group: "recent",
     icon: kind === "recent" ? History : kind === "root" ? HardDrive : Folder,
     label: places === null ? path : tildePath(path, places.home, places.separator),
-    trailing: t.places[kind],
+    ...(kind === "recent" ? {} : { trailing: t.places[kind] }),
     mono: true,
     reason: null,
     pick: () => {
@@ -109,9 +110,10 @@ export function SourcesView({ scope }: { readonly scope: PaletteScope }) {
       icon: Folder,
       label: t.source.local,
       detail: t.source.localHint,
-      reason: null,
+      reason: directBusy ? t.choosing : null,
       pick: () => {
-        scope.dispatch({ kind: "open", view: { kind: "folder", purpose: "add" }, input: "~/" });
+        if (direct !== null) direct.choose();
+        else scope.dispatch({ kind: "open", view: { kind: "folder", purpose: "add" }, input: "" });
       },
     },
     {
@@ -206,7 +208,24 @@ export function SourcesView({ scope }: { readonly scope: PaletteScope }) {
           onKeyDown={keys}
         />
       }
-      note={<PaletteNote text={scope.block} tone="problem" />}
+      note={
+        scope.block !== null ? (
+          <PaletteNote text={scope.block} tone="problem" />
+        ) : directState.kind === "failed" ? (
+          <PaletteNote text={explain(text, scope.language, directState.error)} tone="problem" />
+        ) : (
+          <PaletteNote
+            text={
+              directState.kind === "choosing"
+                ? t.choosing
+                : directState.kind === "adding"
+                  ? t.adding(directState.name)
+                  : null
+            }
+            tone="quiet"
+          />
+        )
+      }
       body={
         <PaletteList id={scope.listId} label={t.title} stale={false}>
           {recentShown.length === 0 ? null : (

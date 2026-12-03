@@ -46,7 +46,7 @@ import {
   type TransactionalState,
 } from "@kraka/client-runtime";
 import { DeviceKeyMissing, type DeviceKey } from "../device-key";
-import { cacheChanges } from "./work-cache";
+import { cacheChanges, persistDelay } from "./work-cache";
 import {
   openWorkConnection,
   webSocketFactory,
@@ -65,6 +65,7 @@ export interface WorkSite {
   readonly environments: () => EnvironmentId[];
   readonly key: (environmentId: EnvironmentId) => Promise<DeviceKey>;
   readonly instance: () => Promise<LocalInstance | null>;
+  readonly bootstrap?: (environmentId: EnvironmentId) => Promise<boolean>;
   readonly state: TransactionalState;
   readonly outbox: InputOutbox;
 }
@@ -144,9 +145,9 @@ type Upload = {
   readonly attachmentId: Extract<DesktopWorkRequest, { kind: "upload.begin" }>["attachmentId"];
   readonly target: Extract<DesktopWorkRequest, { kind: "upload.begin" }>["target"];
   readonly mediaType: string;
-  readonly byteLength: number;
-  readonly chunks: Uint8Array[];
+  readonly bytes: Uint8Array;
   received: number;
+  finishing: boolean;
 };
 
 class Refused extends Error {
@@ -161,6 +162,8 @@ const noInputs: Inputs = { pending: [], returned: [] };
 const opening: ScopeState = { phase: "opening", permissions: [], problem: null };
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
+const uploadBudget = DESKTOP_WORK_LIMITS.uploadBytes;
+const uploadBudgetAll = 2 * DESKTOP_WORK_LIMITS.uploadBytes;
 
 function retryable(snapshot: SessionSnapshot): boolean {
   if (snapshot.phase !== "failed") return false;
@@ -195,12 +198,16 @@ export function openWorkService(options: {
   readonly gitPollMs?: number;
   readonly tickMs?: number;
   readonly persistMs?: number;
+  readonly persistMaxMs?: number;
+  readonly unpairedMs?: number;
 }) {
   const { site } = options;
   const socket = options.socket ?? webSocketFactory;
   const gitPollMs = options.gitPollMs ?? 2000;
   const tickMs = options.tickMs ?? 16;
-  const persistMs = options.persistMs ?? 250;
+  const persistMs = options.persistMs ?? 1000;
+  const persistMaxMs = options.persistMaxMs ?? 5000;
+  const unpairedMs = options.unpairedMs ?? 5000;
   const windows = new Map<WorkClient, Window>();
   const entries = new Map<string, Entry>();
   const watches = new Set<GitWatcher>();
@@ -225,7 +232,11 @@ export function openWorkService(options: {
   let tickTimer: ReturnType<typeof setTimeout> | undefined;
   let gitTimer: ReturnType<typeof setTimeout> | undefined;
   let persistTimer: ReturnType<typeof setTimeout> | undefined;
+  let persistSince: number | null = null;
+  let unpairedTimer: ReturnType<typeof setTimeout> | undefined;
+  const offered = new Set<EnvironmentId>();
   let cache = emptyThreadCache();
+  let persisted = cache;
   let sent = cache;
   let revision = 0;
   let cacheKey: string | null = null;
@@ -282,17 +293,28 @@ export function openWorkService(options: {
   }
 
   function persistSoon() {
-    if (cacheKey === null || persistTimer !== undefined) return;
-    persistTimer = setTimeout(() => void persist(), persistMs);
+    if (cacheKey === null || closed) return;
+    const now = Date.now();
+    persistSince ??= now;
+    clearTimeout(persistTimer);
+    persistTimer = setTimeout(
+      () => void persist(),
+      persistDelay(now, persistSince, persistMs, persistMaxMs),
+    );
   }
 
   async function persist() {
     clearTimeout(persistTimer);
     persistTimer = undefined;
-    if (cacheKey === null) return;
+    persistSince = null;
+    if (cacheKey === null || cache === persisted) return;
+    const saving = cache;
+    persisted = saving;
     await site.state
-      .commit([{ key: cacheKey, value: encoder.encode(JSON.stringify(cache)) }])
-      .catch(() => undefined);
+      .commit([{ key: cacheKey, value: encoder.encode(JSON.stringify(saving)) }])
+      .catch(() => {
+        if (persisted === saving) persisted = emptyThreadCache();
+      });
   }
 
   async function loadCache(device: RegisteredDevice) {
@@ -314,7 +336,10 @@ export function openWorkService(options: {
     } catch {
       loaded = emptyThreadCache();
     }
-    if (cacheKey === key) resetCache(loaded);
+    if (cacheKey === key) {
+      persisted = loaded;
+      resetCache(loaded);
+    }
   }
 
   function sendable(): ThreadReplica | null {
@@ -599,6 +624,8 @@ export function openWorkService(options: {
   function stop() {
     clearTimeout(reconnectTimer);
     reconnectTimer = undefined;
+    clearTimeout(unpairedTimer);
+    unpairedTimer = undefined;
     const was = conn;
     conn = null;
     ready = null;
@@ -612,7 +639,7 @@ export function openWorkService(options: {
     const delay = 1000 * 2 ** Math.min(5, attempts++);
     reconnectTimer = setTimeout(() => {
       reconnectTimer = undefined;
-      void evaluate();
+      void evaluate(true);
     }, delay);
     publish({ reconnecting: true });
   }
@@ -662,12 +689,12 @@ export function openWorkService(options: {
     conn = connection;
   }
 
-  async function evaluate() {
+  async function evaluate(quiet = false) {
     const mine = ++turn;
     stop();
     if (closed) return;
-    publish({ session: synthetic({ phase: "opening" }) });
-    const unpaired = () =>
+    if (!quiet) publish({ session: synthetic({ phase: "opening" }) });
+    const unpaired = () => {
       publish({
         session: synthetic({ phase: "unpaired", reason: "notRegistered" }),
         environment: null,
@@ -675,6 +702,11 @@ export function openWorkService(options: {
         project: null,
         reconnecting: false,
       });
+      unpairedTimer = setTimeout(() => {
+        unpairedTimer = undefined;
+        void evaluate(true);
+      }, unpairedMs);
+    };
     const corrupt = () =>
       publish({
         session: synthetic({
@@ -683,23 +715,46 @@ export function openWorkService(options: {
         }),
         reconnecting: false,
       });
-    let registered: EnvironmentId[];
-    try {
-      registered = site.environments();
-    } catch (error) {
-      if (error instanceof DeviceKeyMissing) unpaired();
-      else corrupt();
-      return;
-    }
+    const absent = (forget: boolean) => {
+      publish({
+        session: synthetic({
+          phase: "failed",
+          failure: { stage: "route", reason: "connectionRefused" },
+        }),
+        ...(forget ? { environment: null, permissions: [], project: null } : {}),
+      });
+      scheduleReconnect();
+    };
+    const registeredNow = (): EnvironmentId[] | null => {
+      try {
+        return site.environments();
+      } catch (error) {
+        return error instanceof DeviceKeyMissing ? [] : null;
+      }
+    };
     const instance = await site.instance().catch(() => null);
     if (mine !== turn || closed) return;
-    const saved = await savedEnvironments(site.state).catch((): EnvironmentId[] => []);
+    let registered = registeredNow();
+    if (registered === null) return corrupt();
+    if (instance && !registered.includes(instance.environmentId)) {
+      const bootstrap = site.bootstrap;
+      if (!bootstrap || offered.has(instance.environmentId)) return unpaired();
+      offered.add(instance.environmentId);
+      const done = await bootstrap(instance.environmentId).catch(() => false);
+      if (mine !== turn || closed) return;
+      registered = registeredNow();
+      if (registered === null) return corrupt();
+      if (!done || !registered.includes(instance.environmentId)) return unpaired();
+    }
+    const saved = instance
+      ? []
+      : await savedEnvironments(site.state).catch((): EnvironmentId[] => []);
     if (mine !== turn || closed) return;
     const environmentId = instance
-      ? registered.find((id) => id === instance.environmentId)
+      ? instance.environmentId
       : (registered.find((id) => saved.includes(id)) ??
         (registered.length === 1 ? registered[0] : undefined));
-    if (environmentId === undefined) return unpaired();
+    if (environmentId === undefined) return absent(true);
     let key: DeviceKey;
     try {
       key = await site.key(environmentId);
@@ -724,16 +779,7 @@ export function openWorkService(options: {
     await loadCache(key.registration);
     if (mine !== turn || closed) return;
     for (const entry of entries.values()) if (entry.kind === "thread") void refreshInputs(entry);
-    if (routes.length === 0) {
-      publish({
-        session: synthetic({
-          phase: "failed",
-          failure: { stage: "route", reason: "connectionRefused" },
-        }),
-      });
-      scheduleReconnect();
-      return;
-    }
+    if (routes.length === 0) return absent(false);
     startConnection(key, routes, mine);
   }
 
@@ -941,6 +987,18 @@ export function openWorkService(options: {
     window.uploads.clear();
   }
 
+  function held(window: Window): number {
+    let total = 0;
+    for (const upload of window.uploads.values()) total += upload.bytes.byteLength;
+    return total;
+  }
+
+  function heldEverywhere(): number {
+    let total = 0;
+    for (const window of windows.values()) total += held(window);
+    return total;
+  }
+
   function readActivity(
     threadId: ThreadId,
     itemId: Extract<DesktopWorkRequest, { kind: "activity.read" }>["itemId"],
@@ -990,6 +1048,7 @@ export function openWorkService(options: {
         return null;
       case "retry":
         attempts = 0;
+        offered.clear();
         void evaluate();
         return null;
       case "rpc": {
@@ -1126,15 +1185,20 @@ export function openWorkService(options: {
         );
       }
       case "upload.begin": {
-        if (window.uploads.size >= DESKTOP_WORK_LIMITS.uploads) throw refuse("limit");
+        if (
+          window.uploads.size >= DESKTOP_WORK_LIMITS.uploads ||
+          held(window) + request.byteLength > uploadBudget ||
+          heldEverywhere() + request.byteLength > uploadBudgetAll
+        )
+          throw refuse("limit");
         const upload = handleOf("u");
         window.uploads.set(upload, {
           attachmentId: request.attachmentId,
           target: request.target,
           mediaType: request.mediaType,
-          byteLength: request.byteLength,
-          chunks: [],
+          bytes: new Uint8Array(request.byteLength),
           received: 0,
+          finishing: false,
         });
         return { upload };
       }
@@ -1142,41 +1206,46 @@ export function openWorkService(options: {
         const upload = window.uploads.get(request.upload);
         if (
           !upload ||
+          upload.finishing ||
           bytes === null ||
           bytes.byteLength !== request.byteLength ||
-          upload.received + bytes.byteLength > upload.byteLength
+          upload.received + bytes.byteLength > upload.bytes.byteLength
         ) {
           window.uploads.delete(request.upload);
           throw refuse("refused");
         }
-        upload.chunks.push(bytes.slice());
+        upload.bytes.set(bytes, upload.received);
         upload.received += bytes.byteLength;
         return null;
       }
       case "upload.finish": {
         const upload = window.uploads.get(request.upload);
-        window.uploads.delete(request.upload);
-        if (!upload || upload.received !== upload.byteLength) throw refuse("refused");
-        const replica = sendable();
-        if (!replica) throw refuse("offline");
-        const joined = new Uint8Array(upload.byteLength);
-        let offset = 0;
-        for (const chunk of upload.chunks) {
-          joined.set(chunk, offset);
-          offset += chunk.byteLength;
+        if (!upload || upload.finishing || upload.received !== upload.bytes.byteLength) {
+          window.uploads.delete(request.upload);
+          throw refuse("refused");
         }
-        const uploaded: UploadedAttachment = await guarded(
-          replica.uploadAttachment({
-            attachmentId: upload.attachmentId,
-            target: upload.target,
-            mediaType: upload.mediaType,
-            bytes: joined,
-          }),
-        );
-        return uploaded;
+        const replica = sendable();
+        if (!replica) {
+          window.uploads.delete(request.upload);
+          throw refuse("offline");
+        }
+        upload.finishing = true;
+        try {
+          const uploaded: UploadedAttachment = await guarded(
+            replica.uploadAttachment({
+              attachmentId: upload.attachmentId,
+              target: upload.target,
+              mediaType: upload.mediaType,
+              bytes: upload.bytes,
+            }),
+          );
+          return uploaded;
+        } finally {
+          if (window.uploads.get(request.upload) === upload) window.uploads.delete(request.upload);
+        }
       }
       case "upload.cancel":
-        window.uploads.delete(request.upload);
+        if (!window.uploads.get(request.upload)?.finishing) window.uploads.delete(request.upload);
         return null;
       case "git.watch": {
         if (window.watches.size >= DESKTOP_WORK_LIMITS.watches) throw refuse("limit");

@@ -3,6 +3,7 @@ import { focusComposer } from "../projects/focus-composer";
 import { PendingDrawer } from "../projects/PendingDrawer";
 import { creationName } from "../projects/creation-label";
 import { useProjectPalette } from "../projects/project-palette-context";
+import { relationLine } from "../projects/relation-line";
 import { flushSync } from "react-dom";
 import {
   type Checkout,
@@ -97,6 +98,10 @@ export function StartView({
   const mode =
     wanted !== null && withinCeiling(wanted, ceiling) ? wanted : (instance?.mode ?? "ask");
   const missing = missingOf(catalog, pick);
+  const related =
+    palette.added !== null && palette.added.projectId === projectId
+      ? relationLine(text, catalog, palette.added.relations)
+      : null;
   const barrier = barrierOf(connection, "thread.send");
   const files =
     projectId === null
@@ -291,6 +296,14 @@ export function StartView({
                   </span>
                 )}
               </>
+            )}
+            {related === null ? null : (
+              <span
+                data-slot="start-relations"
+                className="basis-full text-center text-ui-caption text-muted-foreground"
+              >
+                {related}
+              </span>
             )}
           </p>
         </div>

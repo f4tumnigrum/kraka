@@ -170,7 +170,12 @@ const bridge: KrakaBridge = {
       ipcRenderer.send(channel.attentionCount, count);
     }
   },
-  chooseFolder: async () => folderPathOf(await ipcRenderer.invoke(channel.chooseFolder)),
+  chooseFolder: async (start) => {
+    if (start !== null && folderPathOf(start) === null) {
+      return refuse("the folder");
+    }
+    return folderPathOf(await ipcRenderer.invoke(channel.chooseFolder, start));
+  },
   droppedPath: (file) => {
     if (!(file instanceof File)) {
       return null;

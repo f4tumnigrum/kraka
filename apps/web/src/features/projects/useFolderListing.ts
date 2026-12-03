@@ -1,10 +1,12 @@
 import type { FolderListing } from "@kraka/interface-core";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { ProjectsClient } from "../../platform/contract";
+import { folderReader, type HeldRead } from "./folder-reader";
 
 const settleMs = 110;
 
 export interface FolderRead {
+  readonly listed: string | null;
   readonly listing: FolderListing | null;
   readonly current: boolean;
   readonly failure: unknown;
@@ -13,34 +15,18 @@ export interface FolderRead {
 export function useFolderListing(
   projects: Pick<ProjectsClient, "browse">,
   directory: string | null,
+  online: boolean,
 ): FolderRead {
-  const [read, setRead] = useState<{
-    readonly directory: string;
-    readonly listing: FolderListing | null;
-    readonly failure: unknown;
-  } | null>(null);
-  const asked = useRef(0);
+  const [read, setRead] = useState<HeldRead | null>(null);
   useEffect(() => {
-    if (directory === null) return;
-    asked.current += 1;
-    const mine = asked.current;
-    const timer = setTimeout(() => {
-      projects.browse(directory).then(
-        (listing) => {
-          if (asked.current === mine) setRead({ directory, listing, failure: null });
-        },
-        (failure: unknown) => {
-          if (asked.current === mine)
-            setRead((held) => ({ directory, listing: held?.listing ?? null, failure }));
-        },
-      );
-    }, settleMs);
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [projects, directory]);
+    if (directory === null || !online) return;
+    const reader = folderReader(projects, settleMs, setRead);
+    reader.read(directory);
+    return reader.stop;
+  }, [projects, directory, online]);
   const current = read !== null && read.directory === directory;
   return {
+    listed: read?.listed ?? null,
     listing: read?.listing ?? null,
     current: current && read.failure === null,
     failure: current ? read.failure : null,

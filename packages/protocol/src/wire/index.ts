@@ -36,6 +36,8 @@ export {
 } from "./sync";
 export type { HistoryRow, ObjectChange, ObjectKey, SyncObject } from "./sync";
 export {
+  SERVER_STREAM_FLOOR,
+  SERVER_STREAMS_MINOR,
   SUBSCRIPTION_ACK_TIMEOUT_MS,
   TRANSPORT_LIMITS,
   TransportLimitsSchema,

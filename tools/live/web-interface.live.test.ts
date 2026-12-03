@@ -1,4 +1,4 @@
-// Live cases 30; skips allowed; required groups ["1.", "2.", "3.", "4.", "5.", "6.", "7.", "8.", "9.", "10.", "11.", "12.", "13.", "14.", "15.", "16.", "17.", "18.", "19.", "20.", "21.", "22.", "23.", "24.", "25.", "26.", "27.", "28.", "29.", "30."]
+// Live cases 34; skips allowed; required groups ["1.", "2.", "3.", "4.", "5.", "6.", "7.", "8.", "9.", "10.", "11.", "12.", "13.", "14.", "15.", "16.", "17.", "18.", "19.", "20.", "21.", "22.", "23.", "24.", "25.", "26.", "27.", "28.", "29.", "30.", "31.", "32.", "33.", "34."]
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -194,11 +194,16 @@ async function send(paired: Paired, text: string) {
   await composer(paired).click();
   await paired.page.keyboard.type(text);
   await paired.page.keyboard.press("Enter");
+  await until(
+    () => composer(paired).inputValue(),
+    (value) => !value.includes(text),
+  );
 }
 
 interface Folders {
   readonly root: string;
   readonly bare: string;
+  readonly slow: string;
   readonly registered: string;
 }
 
@@ -226,6 +231,38 @@ async function openAdding(page: Page) {
     (count) => count > 0,
   );
   await paletteInput(page).waitFor();
+}
+
+async function restartDaemon() {
+  const old = served();
+  await old.kill();
+  return async () => {
+    daemon = await startWebDaemon({
+      interfaceDirectory: site,
+      stateDir: old.stateDir,
+      port: Number(new URL(old.origin).port),
+    });
+    return daemon;
+  };
+}
+
+async function cloneInto(page: Page, say: Say, source: string, destination: string) {
+  await openAdding(page);
+  await paletteInput(page).fill(source);
+  const next = palette(page).getByRole("button", { name: say("act.addp.next") });
+  await until(
+    () => next.isEnabled(),
+    (enabled) => enabled,
+  );
+  await next.click();
+  await paletteInput(page).fill(destination);
+  const clone = palette(page).getByRole("button", { name: say("act.addp.create_clone") });
+  await until(
+    () => clone.isEnabled(),
+    (enabled) => enabled,
+  );
+  await clone.click();
+  return page.locator('[data-slot="composer-drawer"][data-kind="creation"]');
 }
 
 async function startsIn(page: Page, name: string) {
@@ -690,33 +727,71 @@ describe("the web interface served by the daemon", () => {
     }
   }, 90_000);
 
-  test("23. an existing folder is added by typing its path with tab completion", async () => {
+  test("23. an existing folder is picked by clicking through folders, filtering, or typing a path with tab completion", async () => {
     const { root } = await folders();
     for (const language of languages) {
       const { page, say } = await paired(language);
-      const [typed, next, name] =
-        language === "en" ? ["exis", "p", "existing-app"] : ["exis", "r", "existing-archive"];
       await openAdding(page);
-      await paletteInput(page).fill(`${root}/code/${typed}`);
-      await palette(page).getByRole("option", { name: name }).waitFor();
-      await paletteInput(page).press("Tab");
+      await palette(page)
+        .getByRole("option", { name: say("say.addp.source.local") })
+        .click();
+      const field = palette(page).getByRole("combobox", {
+        name: say("say.addp.filter_placeholder"),
+      });
+      await field.waitFor();
+      expect(await field.inputValue()).toBe("");
+      await field.fill(`${root}/`);
+      await palette(page).getByRole("option", { name: "code", exact: true }).click();
+      await palette(page).getByRole("option", { name: "registered" }).waitFor();
+      expect(await field.inputValue()).toBe("");
+      if (language === "en") {
+        const name = "existing-app";
+        await field.fill("exis");
+        await palette(page).getByRole("option", { name: "existing-archive" }).waitFor();
+        expect(await palette(page).getByRole("option", { name: "registered" }).count()).toBe(0);
+        await palette(page)
+          .getByRole("button", { name: say("act.addp.add", { name }), exact: true })
+          .waitFor();
+        await palette(page).getByRole("option", { name }).click();
+        await until(
+          () => field.inputValue(),
+          (value) => value === "",
+        );
+        const add = palette(page).getByRole("button", {
+          name: say("act.addp.add", { name }),
+          exact: true,
+        });
+        await until(
+          () => add.isEnabled(),
+          (enabled) => enabled,
+        );
+        await field.press("ControlOrMeta+Enter");
+        await startsIn(page, name);
+        continue;
+      }
+      const name = "existing-archive";
+      await field.pressSequentially("../code/exis");
+      await palette(page).getByRole("option", { name }).waitFor();
+      await field.press("Tab");
       await until(
-        () => paletteInput(page).inputValue(),
-        (value) => value === `${root}/code/existing-a`,
+        () => field.inputValue(),
+        (value) => value === "../code/existing-a",
       );
-      await paletteInput(page).press(next);
-      await palette(page).getByRole("option", { name: name }).waitFor();
-      await paletteInput(page).press("Tab");
+      await field.press("r");
+      await field.press("Tab");
       await until(
-        () => paletteInput(page).inputValue(),
-        (value) => value === `${root}/code/${name}/`,
+        () => field.inputValue(),
+        (value) => value === `../code/${name}/`,
       );
-      const add = palette(page).getByRole("button", { name: say("act.addp.add"), exact: true });
+      const add = palette(page).getByRole("button", {
+        name: say("act.addp.add", { name }),
+        exact: true,
+      });
       await until(
         () => add.isEnabled(),
         (enabled) => enabled,
       );
-      await paletteInput(page).press("ControlOrMeta+Enter");
+      await field.press("ControlOrMeta+Enter");
       await startsIn(page, name);
     }
   }, 120_000);
@@ -745,7 +820,9 @@ describe("the web interface served by the daemon", () => {
       const { page, say } = await paired(language);
       await openAdding(page);
       await paletteInput(page).fill(registered);
-      const open = palette(page).getByRole("button", { name: say("act.addp.open") });
+      const open = palette(page).getByRole("button", {
+        name: say("act.addp.open", { name: "registered" }),
+      });
       await until(
         () => open.isEnabled(),
         (enabled) => enabled,
@@ -765,9 +842,13 @@ describe("the web interface served by the daemon", () => {
       await paletteInput(page).press("Enter");
       await palette(page).getByText(say("say.addp.git_init")).waitFor();
       await paletteInput(page).fill(name);
-      await palette(page).locator("p button").first().click();
+      await palette(page)
+        .getByRole("button", { name: new RegExp(`^${escaped(say("say.addp.location"))}`) })
+        .click();
       await paletteInput(page).fill(`${root}/code/`);
-      const use = palette(page).getByRole("button", { name: say("act.addp.use_folder") });
+      const use = palette(page).getByRole("button", {
+        name: say("act.addp.use_folder", { name: "code" }),
+      });
       await until(
         () => use.isEnabled(),
         (enabled) => enabled,
@@ -841,6 +922,54 @@ describe("the web interface served by the daemon", () => {
     }
   }, 120_000);
 
+  test("31. a slow clone is cancelled from the drawer, its folder is removed and the drawer dismissed", async () => {
+    const { root, slow } = await folders();
+    for (const language of languages) {
+      const { page, say } = await paired(language);
+      const destination = join(root, "code", `slow-${language}`);
+      const drawer = await cloneInto(page, say, `file://${slow}`, destination);
+      const cancel = drawer.getByRole("button", { name: say("act.common.cancel") });
+      await until(
+        () => cancel.isEnabled(),
+        (enabled) => enabled,
+      );
+      await cancel.click();
+      await drawer.getByText(say("say.creation.cancelled", { name: "slow" })).waitFor({
+        timeout: 30_000,
+      });
+      await until(
+        () => existsSync(destination),
+        (exists) => !exists,
+      );
+      await drawer.getByRole("button", { name: say("act.creation.dismiss") }).click();
+      await drawer.waitFor({ state: "detached" });
+      expect(existsSync(destination)).toBe(false);
+    }
+  }, 150_000);
+
+  test("34. adding a folder inside a project names that project on the draft screen", async () => {
+    const { registered } = await folders();
+    for (const language of languages) {
+      const { page, say } = await paired(language);
+      await openAdding(page);
+      await paletteInput(page).fill(join(registered, `inner-${language}`));
+      const create = palette(page).getByRole("button", { name: say("act.addp.create_add") });
+      await until(
+        () => create.isEnabled(),
+        (enabled) => enabled,
+      );
+      await create.click();
+      await startsIn(page, `inner-${language}`);
+      await page
+        .locator('[data-slot="start-relations"]')
+        .getByText(say("say.addp.relation.inside", { names: "registered" }), { exact: true })
+        .waitFor();
+      await page.reload({ waitUntil: "load" });
+      await page.locator('[data-slot="start-heading"]').getByText(`inner-${language}`).waitFor();
+      expect(await page.locator('[data-slot="start-relations"]').count()).toBe(0);
+    }
+  }, 120_000);
+
   test("29. a project is renamed and removed from the project menu", async () => {
     for (const language of languages) {
       const paired_ = await paired(language);
@@ -895,6 +1024,67 @@ describe("the web interface served by the daemon", () => {
         await page.goto(new URL("/new", served().origin).href, { waitUntil: "load" });
         await page.getByText(connected).first().waitFor({ timeout: 30_000 });
       }
+    }
+  }, 150_000);
+
+  test("32. a thread starts without a project", async () => {
+    for (const language of languages) {
+      const paired_ = await paired(language);
+      const { page, say } = paired_;
+      await page.goto(new URL(`/new/${served().projectId}`, served().origin).href, {
+        waitUntil: "load",
+      });
+      await page.getByTestId("start").waitFor();
+      await page.getByRole("button", { name: say("act.start.without_project") }).click();
+      await until(
+        () => new URL(page.url()).pathname,
+        (path) => path !== `/new/${served().projectId}`,
+      );
+      await page
+        .getByRole("button", { name: say("say.composer.binding") })
+        .first()
+        .click();
+      await page
+        .locator("[data-slot=executor-menu]")
+        .getByRole("button", { name: "Replay: conversation" })
+        .click();
+      await send(paired_, `Save the flag color ${language === "en" ? "cobalt" : "coral"}.`);
+      await page.waitForURL(/\/c\/[0-9a-f-]{36}$/, { timeout: 20_000 });
+      await page.getByText("Saved the flag color cobalt.").waitFor({ timeout: 20_000 });
+      const id = new URL(page.url()).pathname.slice(3);
+      await page.locator(`nav#sidebar [data-thread="${id}"]`).waitFor();
+    }
+  }, 120_000);
+
+  test("33. the folder picker shows the dropped link inline and lists again after reconnecting", async () => {
+    const { root } = await folders();
+    const pages = await Promise.all(languages.map((language) => paired(language)));
+    for (const { page, say } of pages) {
+      await openAdding(page);
+      await palette(page)
+        .getByRole("option", { name: say("say.addp.source.local") })
+        .click();
+      await paletteInput(page).fill(`${root}/code/`);
+      await palette(page).getByRole("option", { name: "registered" }).waitFor();
+    }
+    const restart = await restartDaemon();
+    for (const { page, say } of pages) {
+      await palette(page)
+        .getByRole("alert")
+        .getByText(say("say.conn.offline"))
+        .waitFor({ timeout: 20_000 });
+      expect(await palette(page).count()).toBe(1);
+    }
+    await restart();
+    for (const { page, say, connected } of pages) {
+      await page.getByText(connected).first().waitFor({ timeout: 60_000 });
+      await palette(page).getByRole("alert").waitFor({ state: "detached", timeout: 20_000 });
+      await paletteInput(page).fill(`${root}/code/exis`);
+      await palette(page).getByRole("option", { name: "existing-archive" }).waitFor();
+      await palette(page)
+        .getByRole("button", { name: say("act.addp.close") })
+        .click();
+      await palette(page).waitFor({ state: "detached" });
     }
   }, 150_000);
 

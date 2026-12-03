@@ -39,6 +39,7 @@ import {
   RoundIdSchema,
   RoundPhaseSchema,
   sendLogicalRequest,
+  SERVER_STREAMS_MINOR,
   SessionSwitchHistoryItemSchema,
   ThreadIdSchema,
   TodoRequestSchema,
@@ -525,12 +526,12 @@ const failure = (receipt: ControlMessage | null) =>
   receipt?.kind === "rejected" ? receipt.failure.kind : receipt?.kind;
 
 test(
-  "the hello lists fourteen features in a fixed order at minor 13",
+  "the hello lists fourteen features in a fixed order at minor 14",
   () =>
     withFixture(async (f) => {
       const phone = await f.connect("device", 3, every);
       expect(phone.hello.features).toEqual([...every]);
-      expect(phone.hello.protocolVersion).toEqual({ major: 1, minor: 13 });
+      expect(phone.hello.protocolVersion).toEqual({ major: 1, minor: 14 });
     }),
   limit,
 );
@@ -2409,6 +2410,44 @@ test(
 );
 
 test(
+  "project.list names each project's conversation count from minor 14, the count project.remove expects",
+  () =>
+    withFixture(async (f) => {
+      const spare = join(f.root, "..", "counted-spare");
+      mkdirSync(spare);
+      const owner = await f.connect("device", SERVER_STREAMS_MINOR, every);
+      const registered = await owner.ask("project.register", { realPath: spare });
+      if (registered?.kind !== "accepted" || registered.result.kind !== "projectRegistered")
+        throw Error("Missing spare project");
+      const spareId = registered.result.project.id;
+      const listed = await owner.ask("project.list", {});
+      if (listed?.kind !== "accepted" || listed.result.kind !== "projectList")
+        throw Error("Expected a project list");
+      const counts = listed.result.threadCounts ?? {};
+      expect(counts[spareId]).toBe(0);
+      expect(counts[f.projectId]).toBeGreaterThan(0);
+      expect(Object.keys(counts).sort()).toEqual(listed.result.projects.map((p) => p.id).sort());
+      const removal = await owner.ask("project.remove", {
+        projectId: f.projectId,
+        expectedThreadCount: 100_000,
+      });
+      expect(removal).toMatchObject({
+        kind: "rejected",
+        failure: { threadCount: counts[f.projectId] },
+      });
+      const older = await f.connect("device", SERVER_STREAMS_MINOR - 1, every);
+      const legacy = await older.ask("project.list", {});
+      if (legacy?.kind !== "accepted" || legacy.result.kind !== "projectList")
+        throw Error("Expected a project list");
+      expect("threadCounts" in legacy.result).toBe(false);
+      expect(legacy.result.projects.map((p) => p.id)).toEqual(
+        listed.result.projects.map((p) => p.id),
+      );
+    }),
+  limit,
+);
+
+test(
   "a paired device works across the whole environment but does not administer access",
   () =>
     withFixture(async (f) => {
@@ -2599,6 +2638,190 @@ test(
         (error: unknown) => (error instanceof Error ? error.message : "failed"),
       );
       expect(after).toBe("Invalid signed session");
+    }),
+  limit,
+);
+
+test(
+  "a large command reply never takes the stream id a newer client picks for its next subscription",
+  () =>
+    withFixture(async (f) => {
+      const crowded = mkdtempSync(join(tmpdir(), "kraka-crowded-"));
+      try {
+        for (let n = 0; n < 60; n++)
+          writeFileSync(join(crowded, `a-rather-long-file-name-number-${n}.txt`), "x");
+        for (const minor of [SERVER_STREAMS_MINOR - 1, SERVER_STREAMS_MINOR]) {
+          const phone = await f.connect("device", minor, every);
+          const listed = await phone.ask("host.listDirectory", { directory: crowded, after: null });
+          expect(listed?.kind).toBe("accepted");
+          const opened = await phone.ask("subscription.openThread", {
+            subscriptionId: id(),
+            streamId: 1,
+            threadId: f.threadId,
+            knownWindow: [],
+            after: null,
+            recheckTodos: [],
+          });
+          expect(opened?.kind).toBe(minor < SERVER_STREAMS_MINOR ? "rejected" : "accepted");
+        }
+      } finally {
+        rmSync(crowded, { recursive: true, force: true });
+      }
+    }),
+  limit,
+);
+
+test(
+  "a paired device works in its projects but administers nothing, with the full-access switch on and off",
+  () =>
+    withFixture(async (f) => {
+      const upgrades: string[] = [];
+      const overrides = {
+        upgradeEnvironment: async (_actor: unknown, request: SignedRequest) => {
+          upgrades.push(request.commandId);
+          return notFound(request.commandId);
+        },
+      } as Overrides;
+      const browser = f.pair("browser");
+      const environment = { kind: "environment", environmentId: f.host.identity.id };
+      const registration = {
+        family: "codex",
+        instanceId: "added-by-device",
+        displayName: "Device codex",
+        enabled: true,
+        driver: {
+          executable: "/bin/false",
+          endpoint: null,
+          configurationRoot: null,
+          historyRoot: null,
+          variables: {},
+        },
+        credential: null,
+        model: null,
+        permission: { ceiling: "edits", selected: "ask" },
+      };
+      const administration = [
+        ["executor.configure", { expectedVersion: null, registration }],
+        [
+          "executor.startLogin",
+          { instanceId: "primary", interaction: "nativeCli", expectedAccount: "someone" },
+        ],
+        ["executor.readLogin", { instanceId: "primary", flowId: id() }],
+        ["executor.cancelLogin", { instanceId: "primary", flowId: id() }],
+        ["environment.upgrade", { targetVersion: "9.9.9" }],
+      ] as const;
+      const accessCommands = [
+        ["device.pairing.invite", { projectId: f.projectId }],
+        ["device.revoke", { deviceId: f.signer.deviceId, deviceKeyId: f.signer.keyId }],
+        ["access.listSessions", {}],
+        [
+          "access.grant",
+          {
+            target: environment,
+            principalId: browser.principalId,
+            permission: "settings.change",
+            inheritance: "children",
+            modeCeiling: "open",
+          },
+        ],
+      ] as const;
+      const administer = (method: string, payload: object) => {
+        const actor = f.host.store.device(browser.signer.deviceId);
+        if (!actor) throw Error("Missing paired device");
+        return f.host.store.command(actor, {
+          method,
+          commandId: v.parse(CommandIdSchema, id()),
+          payload,
+        } as Parameters<typeof f.host.store.command>[1]);
+      };
+      const owner = await f.connect("device", SERVER_STREAMS_MINOR, every, overrides);
+      const switchTo = async (value: boolean) => {
+        const read = await owner.ask("settings.read", {
+          field: "pairedDevicesFullAccess",
+          target: environment,
+          checkout: null,
+        });
+        if (read?.kind !== "accepted" || read.result.kind !== "settingRead")
+          throw Error(JSON.stringify(read));
+        return owner.ask("settings.write", {
+          field: "pairedDevicesFullAccess",
+          target: environment,
+          checkout: null,
+          baseVersion: read.result.readback.fieldVersion,
+          change: { kind: "set", value },
+        });
+      };
+      for (const full of [true, false]) {
+        if (!full) expect((await switchTo(false))?.kind).toBe("accepted");
+        const device = await f.connect("device", SERVER_STREAMS_MINOR, every, overrides, browser);
+        for (const [method, payload] of administration)
+          expect([full, method, failure(await device.ask(method, payload))]).toEqual([
+            full,
+            method,
+            "missingPermission",
+          ]);
+        for (const [method, payload] of accessCommands)
+          expect([full, method, failure(administer(method, payload))]).toEqual([
+            full,
+            method,
+            "missingPermission",
+          ]);
+        const read = await device.ask("settings.read", {
+          field: "pairedDevicesFullAccess",
+          target: environment,
+          checkout: null,
+        });
+        const fieldVersion =
+          read?.kind === "accepted" && read.result.kind === "settingRead"
+            ? read.result.readback.fieldVersion
+            : "1";
+        expect(
+          failure(
+            await device.ask("settings.write", {
+              field: "pairedDevicesFullAccess",
+              target: environment,
+              checkout: null,
+              baseVersion: fieldVersion,
+              change: { kind: "set", value: !full },
+            }),
+          ),
+        ).toBe("missingPermission");
+        expect(failure(await device.ask("executor.list", {}))).toBe("accepted");
+        const opened = await device.ask("terminal.open", {
+          threadId: f.threadId,
+          grid: { cols: 80, rows: 24 },
+        });
+        expect(failure(opened)).not.toBe("missingPermission");
+        if (opened?.kind === "accepted" && opened.result.kind === "terminalSession") {
+          const { threadId, terminalId, generation } = opened.result.session;
+          const closing = device.send("terminal.close", { threadId, terminalId, generation });
+          let closed = await device.receipt(closing);
+          for (let n = 0; !closed && n < 200; n++) {
+            await Bun.sleep(10);
+            closed = await device.receipt(closing);
+          }
+          expect(failure(closed)).toBe("accepted");
+        }
+        expect(
+          failure(
+            await device.ask("executor.refresh", { projectId: f.projectId, instanceId: "primary" }),
+          ),
+        ).not.toBe("missingPermission");
+        expect(
+          failure(await device.ask("executor.refresh", { projectId: null, instanceId: "primary" })),
+        ).toBe(
+          full
+            ? failure(
+                await owner.ask("executor.refresh", { projectId: null, instanceId: "primary" }),
+              )
+            : "missingPermission",
+        );
+      }
+      expect(upgrades).toEqual([]);
+      expect(
+        failure(await owner.ask("executor.configure", { expectedVersion: null, registration })),
+      ).not.toBe("missingPermission");
+      expect(failure(await switchTo(true))).toBe("accepted");
     }),
   limit,
 );

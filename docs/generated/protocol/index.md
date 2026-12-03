@@ -198,7 +198,7 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 
 Pairing and authentication exchange proofs before an authorized session exists. Replies, flow windows and subscription pages belong to that connection or its already authorized stream.
 
-A binary content message contains a four-byte unsigned big-endian JSON-header length, that many UTF-8 header bytes, and the raw chunk in the same WebSocket message. Validate the header and the remaining payload length before accepting the chunk. Other messages carry the frame header as JSON text. Use transport.content for oversized JSON: its authorized connection opens a nonzero stream for chunks of one logical message. Reassemble the declared byte length, then strictly decode the original message and enforce its own signature and object permissions before dispatch. Reserve stream zero for control. Subscription data retains its own flow budget.
+A binary content message contains a four-byte unsigned big-endian JSON-header length, that many UTF-8 header bytes, and the raw chunk in the same WebSocket message. Validate the header and the remaining payload length before accepting the chunk. Other messages carry the frame header as JSON text. Use transport.content for oversized JSON: its authorized connection opens a nonzero stream for chunks of one logical message. Reassemble the declared byte length, then strictly decode the original message and enforce its own signature and object permissions before dispatch. Reserve stream zero for control. Subscription data retains its own flow budget. Stream ids a client names in a request count up from 1 and stay below 1073741824. From protocol minor 14 the daemon numbers the streams it opens on its own, such as oversized replies, notices and attachment downloads, downward from 2147483647 and never below 1073741824, so they cannot take an id the client is about to name. Before minor 14 both share the upward sequence.
 
 ## AccessChange
 
@@ -7957,6 +7957,18 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                   "items": {
                     "$ref": "#/$defs/Project"
                   }
+                },
+                "threadCounts": {
+                  "type": "object",
+                  "propertyNames": {
+                    "$ref": "#/$defs/ProjectId"
+                  },
+                  "additionalProperties": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "description": "From protocol minor 14: the number of conversations in each listed project, the value project.remove expects as expectedThreadCount."
                 }
               },
               "required": [

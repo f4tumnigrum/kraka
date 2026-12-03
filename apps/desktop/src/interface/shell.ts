@@ -265,10 +265,11 @@ export function startInterface(): void {
       setAttentionCount: (count) => {
         app.setBadgeCount(count);
       },
-      chooseFolder: async (sender) => {
+      chooseFolder: async (sender, start) => {
         const window = BrowserWindow.fromWebContents(sender);
         const options: OpenDialogOptions = {
           properties: ["openDirectory", "createDirectory"],
+          ...(start === null ? {} : { defaultPath: start }),
         };
         const chosen =
           window === null
