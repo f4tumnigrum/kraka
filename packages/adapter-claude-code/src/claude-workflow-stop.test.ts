@@ -333,9 +333,21 @@ test("Late evidence settles only the original operation", async () => {
       threadId,
       deliveryId: compactId,
       version: "3",
-      state: { kind: "completed", acceptedAt, summary: "Kept the plan", firstKeptEntryId: null },
+      state: {
+        kind: "completed",
+        acceptedAt,
+        summary: "Kept the plan",
+        firstKeptEntryId: null,
+        beforeTokens: 4200,
+        afterTokens: 900,
+      },
     };
     expect(op).toMatchObject(settled);
+    expect(q.events.items.filter((p) => p.kind === "contextUpdated")).toContainEqual({
+      kind: "contextUpdated",
+      attemptId: q.attemptId,
+      usedTokens: null,
+    });
     s.control.command(q.native, "boundary", { trigger: "manual" });
     s.control.command(q.native, "finish");
     await q.wait("roundEnded");

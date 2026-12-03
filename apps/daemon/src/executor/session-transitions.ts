@@ -11,6 +11,7 @@ import {
   visibleRegistration,
   readImportedSessionSource,
   readThread,
+  readThreadContext,
   SessionBindings,
   type TransitionHost,
   type TransitionChannel,
@@ -19,9 +20,28 @@ import {
   type TransitionFacts,
   threadDirectory,
 } from "@kraka/environment";
-import type { ExecutorInstances, ExecutorSelection } from "./executor-instances";
+import {
+  catalogWindowTokens,
+  type ExecutorInstances,
+  type ExecutorSelection,
+} from "./executor-instances";
 import { resumeBinding } from "./durable-executor";
 import type { PreparedSession } from "./executor-dispatch";
+export function knownWindowTokens(
+  store: EnvironmentStore,
+  threadId: ThreadId,
+  instanceId: ExecutorInstanceId,
+  probe: Parameters<typeof catalogWindowTokens>[0],
+  model: ExecutorSelection["model"],
+) {
+  const held = readThreadContext(store, threadId);
+  return held &&
+    held.instanceId === instanceId &&
+    held.model === model.id &&
+    held.windowSource === "reported"
+    ? held.windowTokens
+    : catalogWindowTokens(probe, model);
+}
 export function executorTransitions(
   store: EnvironmentStore,
   instances: ExecutorInstances,
@@ -120,7 +140,7 @@ export function executorTransitions(
           canResume: matrix.resumeSessionAfterProcessExit.kind !== "unsupported",
           modelChange: matrix.changeModel.kind === "unsupported" ? null : policy.modelChange,
           acceptsHandoff: policy.handoff && matrix.startSession.kind !== "unsupported",
-          windowTokens: policy.windowTokens?.(p.model) ?? null,
+          windowTokens: knownWindowTokens(store, p.threadId, t.reg.instanceId, t.probe, p.model),
           ...(policy.handoffAllowance !== undefined
             ? { handoffAllowance: policy.handoffAllowance }
             : {}),

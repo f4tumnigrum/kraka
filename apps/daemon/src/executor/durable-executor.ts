@@ -291,6 +291,7 @@ export async function dispatchExecutor(request: DispatchRequest) {
         advanceQueue(store, round.threadId);
       })();
     }
+    if (reason === "usageLimited") store.services.accountUsage.usageChanged(round.threadId);
     emit({ kind: "executor.failed", ...ids, reason, message });
   };
   const preparation: Preparation = {

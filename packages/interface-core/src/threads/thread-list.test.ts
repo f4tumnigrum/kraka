@@ -1,10 +1,13 @@
 import { expect, test } from "bun:test";
 import {
+  alertsBetween,
   moveThread,
   placeThread,
   snoozeUntil,
   threadOffers,
   threadSections,
+  wantsAttention,
+  working,
   type ListLifecycle,
   type ListRow,
   type ListThread,
@@ -235,4 +238,43 @@ test("snooze choices land on the next hour marks and next weekday mornings", () 
   expect(new Date(snoozeUntil("week", wednesday))).toEqual(new Date(2026, 11, 7, 9));
   const monday = new Date(2026, 11, 7, 8).getTime();
   expect(new Date(snoozeUntil("week", monday))).toEqual(new Date(2026, 11, 14, 9));
+});
+
+test("an alert fires when a listed thread starts needing its owner, or needs them for a new reason", () => {
+  const before = [
+    row(thread("a"), "work"),
+    row(thread("b"), "approval", true),
+    row(thread("c"), "approval", true),
+    row(thread("d"), "work"),
+  ];
+  const after = [
+    row(thread("a"), "check", true),
+    row(thread("b"), "approval", true),
+    row(thread("c"), "failure", true),
+    row(thread("d"), "ready"),
+    row(thread("new"), "approval", true),
+    row(thread("gone", { lifecycle: { ...active(), archivedAt: 5 } }), "approval", true),
+  ];
+  expect(ids(alertsBetween(before, after))).toEqual(["a", "c"]);
+});
+
+test("the window is working while any unarchived thread runs, prepares or waits", () => {
+  expect(working([row(thread("a")), row(thread("b"), "wait")])).toBe(true);
+  expect(working([row(thread("a"), "approval", true)])).toBe(false);
+  expect(working([row(thread("a", { lifecycle: { ...active(), archivedAt: 5 } }), "work")])).toBe(
+    false,
+  );
+});
+
+test("the hidden sidebar calls for attention only for another thread that needs its owner", () => {
+  const rows = [row(thread("a"), "approval", true), row(thread("b"), "work")];
+  expect(wantsAttention(rows, null)).toBe(true);
+  expect(wantsAttention(rows, "a")).toBe(false);
+  const settled: ListLifecycle = {
+    archivedAt: null,
+    state: { kind: "settled", at: 5, reason: "manual" },
+  };
+  expect(wantsAttention([row(thread("a", { lifecycle: settled }), "check", true)], null)).toBe(
+    false,
+  );
 });

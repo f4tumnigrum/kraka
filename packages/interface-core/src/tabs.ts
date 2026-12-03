@@ -1,5 +1,3 @@
-import { scratchGroup } from "./listing";
-
 const ulid = "[0-9A-HJKMNP-TV-Z]{26}";
 
 export const conversationPattern = new RegExp(`^cnv_${ulid}$`);
@@ -29,9 +27,7 @@ const keyPattern = /^t[1-9][0-9]{0,8}$/;
 export const initialTabs: Tabs = { list: [{ key: "t1", page: home }], active: "t1" };
 
 export function draftProject(value: unknown): string | null {
-  return typeof value === "string" && (value === scratchGroup || projectPattern.test(value))
-    ? value
-    : null;
+  return typeof value === "string" && projectPattern.test(value) ? value : null;
 }
 
 export function parsePage(value: unknown): Page | null {

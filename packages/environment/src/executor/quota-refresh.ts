@@ -1,4 +1,9 @@
-import { canonicalJson, type AccountQuotaSnapshot, type QuotaWindow } from "@kraka/protocol";
+import {
+  canonicalJson,
+  type AccountQuotaSnapshot,
+  type QuotaCredits,
+  type QuotaWindow,
+} from "@kraka/protocol";
 import type { AccountBinding, AccountUsageStore } from "./account-usage";
 
 export type QuotaClock = {
@@ -16,8 +21,14 @@ const realClock: QuotaClock = {
     return () => clearTimeout(timer);
   },
 };
+export type QuotaDetails = { planType?: string | null; credits?: QuotaCredits | null };
 export type QuotaReply =
-  | { outcome: "success"; account: string; mode: "full" | "partial"; windows: QuotaWindow[] }
+  | ({
+      outcome: "success";
+      account: string;
+      mode: "full" | "partial";
+      windows: QuotaWindow[];
+    } & QuotaDetails)
   | { outcome: "unsupported" | "probeFailed" | "discarded" };
 export type QuotaTarget = {
   binding: AccountBinding;
@@ -109,7 +120,12 @@ export class QuotaRefresh {
       if (target && canonicalJson(target.binding) === key) view.publish(snapshot);
     }
   }
-  observe(target: QuotaTarget, account: string, windows: QuotaWindow[]) {
+  observe(
+    target: QuotaTarget,
+    account: string,
+    windows: QuotaWindow[],
+    details: QuotaDetails = {},
+  ) {
     if (this.closed || target.binding.source.account !== account) return;
     const now = this.clock.now(),
       binding = target.binding;
@@ -123,6 +139,7 @@ export class QuotaRefresh {
         mode: "partial",
         outcome: "success",
         windows,
+        ...details,
       })
     )
       this.publish(canonicalJson(binding), this.store.read(binding, now));
@@ -176,6 +193,12 @@ export class QuotaRefresh {
             outcome,
             mode: reply.outcome === "success" ? reply.mode : "full",
             windows: reply.outcome === "success" ? reply.windows : [],
+            ...(reply.outcome === "success" && reply.planType !== undefined
+              ? { planType: reply.planType }
+              : {}),
+            ...(reply.outcome === "success" && reply.credits !== undefined
+              ? { credits: reply.credits }
+              : {}),
           });
         const snapshot =
           this.closed || (abort.signal.aborted && abort.signal.reason !== "deadline")

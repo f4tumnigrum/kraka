@@ -3,6 +3,15 @@ export type MessageKey =
   | "act.agent.open"
   | "act.agent.stop"
   | "act.agent.stop_tree"
+  | "act.agents.all"
+  | "act.agents.answer"
+  | "act.agents.back"
+  | "act.agents.bring_back"
+  | "act.agents.fewer"
+  | "act.agents.parent"
+  | "act.agents.search"
+  | "act.agents.stop"
+  | "act.agents.stop_all"
   | "act.ask.approve_plan"
   | "act.ask.collapse"
   | "act.ask.dismiss"
@@ -204,7 +213,11 @@ export type MessageKey =
   | "act.project.remove"
   | "act.project.rename"
   | "act.q.skip"
+  | "act.queue.collapse"
+  | "act.queue.expand"
   | "act.queue.release"
+  | "act.queue.resume"
+  | "act.queue.save"
   | "act.queue.withdraw"
   | "act.quota.risk_info"
   | "act.rbk.apply"
@@ -221,9 +234,36 @@ export type MessageKey =
   | "act.rbk.workspace_to"
   | "act.relocate.confirm"
   | "act.relocate.open"
+  | "act.repo.branch"
+  | "act.repo.close_panel"
+  | "act.repo.commit"
+  | "act.repo.commit_push"
+  | "act.repo.commit_push_pull"
+  | "act.repo.create_branch"
+  | "act.repo.dismiss"
+  | "act.repo.link"
+  | "act.repo.open_panel"
+  | "act.repo.open_pull"
+  | "act.repo.pull_behind"
+  | "act.repo.pull_request"
+  | "act.repo.push"
+  | "act.repo.push_pull"
+  | "act.repo.resize_panel"
+  | "act.repo.scope"
+  | "act.repo.see_branch"
+  | "act.repo.select_file"
+  | "act.repo.short.commit"
+  | "act.repo.short.commit_push"
+  | "act.repo.short.commit_push_pull"
+  | "act.repo.short.pull_request"
+  | "act.repo.short.push"
+  | "act.repo.short.push_pull"
+  | "act.repo.unlink"
+  | "act.repo.view_log"
   | "act.set.back"
   | "act.set.restore"
   | "act.set.restore_row"
+  | "act.start.base"
   | "act.start.binding"
   | "act.start.pick_project"
   | "act.start.place"
@@ -268,6 +308,9 @@ export type MessageKey =
   | "act.tl.save_secret"
   | "act.tl.send_now"
   | "act.tl.submit"
+  | "act.tl.tool.copy_command"
+  | "act.tl.tool.copy_output"
+  | "act.tl.tool.open_link"
   | "act.tl.view_changes"
   | "act.tool.earlier_calls"
   | "act.tool.load_input"
@@ -443,6 +486,18 @@ export type MessageKey =
   | "enum.FileChange.created"
   | "enum.FileChange.deleted"
   | "enum.FileChange.modified"
+  | "enum.ForgeProblem.forbidden"
+  | "enum.ForgeProblem.hostNotConfigured"
+  | "enum.ForgeProblem.loginExpired"
+  | "enum.ForgeProblem.noRemote"
+  | "enum.ForgeProblem.notLoggedIn"
+  | "enum.ForgeProblem.notVisible"
+  | "enum.ForgeProblem.rateLimited"
+  | "enum.ForgeProblem.rootUnavailable"
+  | "enum.ForgeProblem.toolMissing"
+  | "enum.ForgeProblem.unexpectedResponse"
+  | "enum.ForgeProblem.unreachable"
+  | "enum.ForgeProblem.unsupportedRemote"
   | "enum.FsScope.read_only"
   | "enum.FsScope.unrestricted"
   | "enum.FsScope.workspace_write"
@@ -550,6 +605,9 @@ export type MessageKey =
   | "enum.NetMode.allowlist"
   | "enum.NetMode.off"
   | "enum.NetMode.open"
+  | "enum.PermissionMode.ask"
+  | "enum.PermissionMode.edits"
+  | "enum.PermissionMode.open"
   | "enum.PlanAction.create"
   | "enum.PlanAction.delete"
   | "enum.PlanAction.restore"
@@ -624,6 +682,11 @@ export type MessageKey =
   | "enum.StopEvidence.process_gone"
   | "enum.StopEvidence.unconfirmed_timeout"
   | "enum.SwitchLoss.unknown"
+  | "enum.SwitchRefusal.inputTooLarge"
+  | "enum.SwitchRefusal.invalidState"
+  | "enum.SwitchRefusal.sourceUnavailable"
+  | "enum.SwitchRefusal.targetUnavailable"
+  | "enum.SwitchRefusal.unsupported"
   | "enum.TimerState.cancelled"
   | "enum.TimerState.daemon_restart"
   | "enum.TimerState.due"
@@ -940,6 +1003,22 @@ export type MessageKey =
   | "err.exec.ticket_expired"
   | "err.exec.too_many_units"
   | "err.exec.unit_not_found"
+  | "err.forge.busy"
+  | "err.forge.forbidden"
+  | "err.forge.foreignLocator"
+  | "err.forge.hostNotConfigured"
+  | "err.forge.invalidLocator"
+  | "err.forge.loginExpired"
+  | "err.forge.noRemote"
+  | "err.forge.notLoggedIn"
+  | "err.forge.notVisible"
+  | "err.forge.rateLimited"
+  | "err.forge.rootUnavailable"
+  | "err.forge.shared"
+  | "err.forge.toolMissing"
+  | "err.forge.unexpectedResponse"
+  | "err.forge.unreachable"
+  | "err.forge.unsupportedRemote"
   | "err.fs.busy"
   | "err.fs.denied"
   | "err.fs.helper_unavailable"
@@ -959,6 +1038,8 @@ export type MessageKey =
   | "err.generic.final"
   | "err.generic.retryable"
   | "err.git.auth_required"
+  | "err.git.branchExists"
+  | "err.git.branchUnavailable"
   | "err.git.branch_checked_out"
   | "err.git.branch_exists"
   | "err.git.busy"
@@ -967,12 +1048,16 @@ export type MessageKey =
   | "err.git.failed"
   | "err.git.filter_required"
   | "err.git.identity_missing"
+  | "err.git.invalidRef"
+  | "err.git.localChanges"
   | "err.git.merge_target_missing"
   | "err.git.no_operation"
+  | "err.git.notFastForward"
   | "err.git.not_a_managed_worktree"
   | "err.git.not_a_repo"
   | "err.git.not_installed"
   | "err.git.nothing_to_commit"
+  | "err.git.observationFailed"
   | "err.git.operation_in_progress"
   | "err.git.pr_exists"
   | "err.git.pr_failed"
@@ -982,8 +1067,10 @@ export type MessageKey =
   | "err.git.ref_not_found"
   | "err.git.remote_not_found"
   | "err.git.remote_unreachable"
+  | "err.git.repositoryUnavailable"
   | "err.git.timeout"
   | "err.git.unsafe_config"
+  | "err.git.upstreamUnavailable"
   | "err.git.workspace_busy"
   | "err.git.worktree_limit"
   | "err.git.worktree_root_unusable"
@@ -1134,6 +1221,7 @@ export type MessageKey =
   | "err.question.already_answered"
   | "err.question.invalid_answer"
   | "err.question.not_found"
+  | "err.queue.changed"
   | "err.queue.mismatch"
   | "err.queue.not_held"
   | "err.quota.response_unrecognized"
@@ -1553,6 +1641,34 @@ export type MessageKey =
   | "say.agent.status_waiting_you"
   | "say.agent.waiting_n"
   | "say.agent.woke_parent"
+  | "say.agents.active"
+  | "say.agents.asks"
+  | "say.agents.asks_you"
+  | "say.agents.brief"
+  | "say.agents.brought"
+  | "say.agents.ceiling"
+  | "say.agents.ended"
+  | "say.agents.from"
+  | "say.agents.from_unknown"
+  | "say.agents.group.active"
+  | "say.agents.group.ended"
+  | "say.agents.group.waiting"
+  | "say.agents.isolated"
+  | "say.agents.more_ended"
+  | "say.agents.more_queued"
+  | "say.agents.more_replies"
+  | "say.agents.native"
+  | "say.agents.no_match"
+  | "say.agents.none"
+  | "say.agents.reply"
+  | "say.agents.reply_from"
+  | "say.agents.result"
+  | "say.agents.steps"
+  | "say.agents.title"
+  | "say.agents.unfinished"
+  | "say.agents.via"
+  | "say.agents.wants_run"
+  | "say.agents.wants_secret"
   | "say.appr.already_resolved"
   | "say.appr.delivered"
   | "say.appr.delivery_failed"
@@ -1614,8 +1730,13 @@ export type MessageKey =
   | "say.composer.files"
   | "say.composer.full_access_title"
   | "say.composer.label"
+  | "say.composer.mode.ask"
+  | "say.composer.mode.edits"
+  | "say.composer.mode.open"
   | "say.composer.model"
   | "say.composer.no_match"
+  | "say.composer.option.fast"
+  | "say.composer.option.thinking"
   | "say.composer.placeholder"
   | "say.composer.placeholder_new"
   | "say.composer.policy"
@@ -2365,10 +2486,32 @@ export type MessageKey =
   | "say.q.cut"
   | "say.q.unanswered_items"
   | "say.q.undelivered"
+  | "say.queue.count"
   | "say.queue.held"
   | "say.queue.held_new_input_runs"
+  | "say.queue.paused"
+  | "say.quota.about"
+  | "say.quota.balance"
+  | "say.quota.failed"
+  | "say.quota.left"
+  | "say.quota.none"
+  | "say.quota.refresh"
+  | "say.quota.remaining"
   | "say.quota.reported"
+  | "say.quota.resets"
   | "say.quota.risk"
+  | "say.quota.scoped"
+  | "say.quota.span.days"
+  | "say.quota.span.fiveHour"
+  | "say.quota.span.hours"
+  | "say.quota.span.monthly"
+  | "say.quota.span.other"
+  | "say.quota.span.weekly"
+  | "say.quota.unknown"
+  | "say.quota.unlimited"
+  | "say.quota.unread"
+  | "say.quota.unsupported"
+  | "say.quota.updated"
   | "say.rbk.agent_unaware"
   | "say.rbk.agents"
   | "say.rbk.blocks_turns"
@@ -2424,6 +2567,75 @@ export type MessageKey =
   | "say.remote.termination_is_declaration"
   | "say.remote.third_party"
   | "say.remote.wildcard"
+  | "say.repo.ahead"
+  | "say.repo.barrier.detached"
+  | "say.repo.barrier.none"
+  | "say.repo.barrier.shared"
+  | "say.repo.base_search"
+  | "say.repo.branch_busy"
+  | "say.repo.branch_current"
+  | "say.repo.branch_elsewhere"
+  | "say.repo.branch_search"
+  | "say.repo.check.failed"
+  | "say.repo.check.other"
+  | "say.repo.check.passed"
+  | "say.repo.check.pending"
+  | "say.repo.check.waiting"
+  | "say.repo.checks"
+  | "say.repo.checks_partial"
+  | "say.repo.comments"
+  | "say.repo.detached"
+  | "say.repo.empty.branch"
+  | "say.repo.empty.round"
+  | "say.repo.empty.working"
+  | "say.repo.files"
+  | "say.repo.heading.branch"
+  | "say.repo.heading.round"
+  | "say.repo.heading.working"
+  | "say.repo.link_placeholder"
+  | "say.repo.message"
+  | "say.repo.no_branches"
+  | "say.repo.no_checks"
+  | "say.repo.no_pulls"
+  | "say.repo.none"
+  | "say.repo.panel"
+  | "say.repo.pr_body"
+  | "say.repo.pr_title"
+  | "say.repo.publish_failed"
+  | "say.repo.publishing"
+  | "say.repo.pull.closed"
+  | "say.repo.pull.draft"
+  | "say.repo.pull.merged"
+  | "say.repo.pull.open"
+  | "say.repo.pull.unknown"
+  | "say.repo.scope.branch"
+  | "say.repo.scope.round"
+  | "say.repo.scope.working"
+  | "say.repo.scope_base"
+  | "say.repo.selected"
+  | "say.repo.signal.behind"
+  | "say.repo.signal.dirty"
+  | "say.repo.signal.idle"
+  | "say.repo.signal.publishing"
+  | "say.repo.step.branch"
+  | "say.repo.step.commit"
+  | "say.repo.step.pull"
+  | "say.repo.step.push"
+  | "say.repo.step_state.done"
+  | "say.repo.step_state.failed"
+  | "say.repo.step_state.noChanges"
+  | "say.repo.step_state.running"
+  | "say.repo.step_state.verifying"
+  | "say.repo.step_state.waiting"
+  | "say.repo.tab.changes"
+  | "say.repo.tab.pulls"
+  | "say.repo.truncated"
+  | "say.repo.verdict.failed"
+  | "say.repo.verdict.other"
+  | "say.repo.verdict.passed"
+  | "say.repo.verdict.pending"
+  | "say.repo.verdict.waiting"
+  | "say.repo.watch"
   | "say.review.card"
   | "say.review.choose_conv"
   | "say.review.draft_local"
@@ -2501,6 +2713,7 @@ export type MessageKey =
   | "say.set.page.appearance"
   | "say.set.page.general"
   | "say.set.page.keys"
+  | "say.set.page.usage"
   | "say.set.pi_user_extensions"
   | "say.set.region"
   | "say.set.region_description"
@@ -2531,13 +2744,22 @@ export type MessageKey =
   | "say.share.third_party_sees"
   | "say.share.until_opened"
   | "say.share.viewer_banner"
+  | "say.start.base"
   | "say.start.build_in"
   | "say.start.executors"
   | "say.start.in_use"
   | "say.start.need_executor"
+  | "say.start.need_model"
+  | "say.start.need_project"
   | "say.start.new_worktree_hint"
   | "say.start.pick_executor"
   | "say.start.work_on"
+  | "say.switch.carried"
+  | "say.switch.coverage_unknown"
+  | "say.switch.next_turn"
+  | "say.switch.partial"
+  | "say.switch.resume"
+  | "say.switch.window"
   | "say.tabs.label"
   | "say.term.close_ends_all"
   | "say.term.kraka_unavailable"
@@ -2734,7 +2956,9 @@ export type MessageKey =
   | "say.tl.request.secret_saved"
   | "say.tl.result"
   | "say.tl.revert_body"
+  | "say.tl.revert_files_hint"
   | "say.tl.revert_title"
+  | "say.tl.revert_turns"
   | "say.tl.rewind"
   | "say.tl.rewind_conflicts"
   | "say.tl.rewind_native_failed"
@@ -2772,6 +2996,23 @@ export type MessageKey =
   | "say.tl.thinking"
   | "say.tl.thought"
   | "say.tl.tokens"
+  | "say.tl.tool.asked"
+  | "say.tl.tool.background"
+  | "say.tl.tool.created"
+  | "say.tl.tool.empty_file"
+  | "say.tl.tool.errors"
+  | "say.tl.tool.files"
+  | "say.tl.tool.lines"
+  | "say.tl.tool.lines_from"
+  | "say.tl.tool.matches"
+  | "say.tl.tool.more_lines"
+  | "say.tl.tool.more_matches"
+  | "say.tl.tool.no_matches"
+  | "say.tl.tool.report"
+  | "say.tl.tool.sources"
+  | "say.tl.tool.status"
+  | "say.tl.tool.steps"
+  | "say.tl.tool.task"
   | "say.tl.truncated"
   | "say.tl.turn_actions"
   | "say.tl.unfinished"
@@ -2853,18 +3094,61 @@ export type MessageKey =
   | "say.upg.irreversible"
   | "say.upg.rolled_back"
   | "say.upg.will_interrupt"
+  | "say.usage.api_estimate"
   | "say.usage.at_least"
+  | "say.usage.breakdown"
+  | "say.usage.by.day"
+  | "say.usage.by.hour"
+  | "say.usage.by.label"
+  | "say.usage.by.model"
+  | "say.usage.chart.cost_day"
+  | "say.usage.chart.cost_hour"
+  | "say.usage.chart.tokens_day"
+  | "say.usage.chart.tokens_hour"
+  | "say.usage.col.share"
+  | "say.usage.col.time"
   | "say.usage.cost_estimate"
   | "say.usage.cost_partial"
   | "say.usage.cost_reported_by"
   | "say.usage.deleted_conv"
   | "say.usage.estimated"
+  | "say.usage.failed"
   | "say.usage.kept_after_delete"
+  | "say.usage.kind.cacheRead"
+  | "say.usage.kind.cacheWrite"
+  | "say.usage.kind.input"
+  | "say.usage.kind.other"
+  | "say.usage.kind.output"
+  | "say.usage.metric.cost"
+  | "say.usage.metric.label"
+  | "say.usage.metric.limits"
+  | "say.usage.metric.tokens"
+  | "say.usage.mix.cost"
+  | "say.usage.mix.tokens"
+  | "say.usage.more"
+  | "say.usage.no_price"
+  | "say.usage.none"
   | "say.usage.not_reported"
   | "say.usage.pending"
+  | "say.usage.period.day"
+  | "say.usage.period.label"
+  | "say.usage.period.month"
+  | "say.usage.period.quarter"
+  | "say.usage.period.week"
   | "say.usage.reported_by"
+  | "say.usage.share_cost"
+  | "say.usage.share_tokens"
   | "say.usage.subscription_no_money"
+  | "say.usage.sum.cached"
+  | "say.usage.sum.output"
+  | "say.usage.sum.processed"
+  | "say.usage.sum.saved"
+  | "say.usage.sum.uncached"
+  | "say.usage.threads"
+  | "say.usage.token_count"
+  | "say.usage.total"
   | "say.usage.unknown"
+  | "say.usage.unpriced_share"
   | "say.usage.with_agents"
   | "say.ws.baseline_building"
   | "say.ws.baseline_stale"
@@ -2918,6 +3202,7 @@ export type MessageKey =
   | "why.quota.unknown";
 
 export interface MessageArgs {
+  readonly "act.agents.all": "n";
   readonly "act.cmd.conversation.jump": "n";
   readonly "act.cmd.tab.select": "n";
   readonly "act.composer.detach": "name";
@@ -2930,8 +3215,13 @@ export interface MessageArgs {
   readonly "act.menu.look_up": "words";
   readonly "act.menu.quit.mac": "name";
   readonly "act.model.declare_no_tools": "model";
+  readonly "act.repo.create_branch": "name";
+  readonly "act.repo.pull_behind": "n";
+  readonly "act.repo.select_file": "name";
+  readonly "act.repo.view_log": "name";
   readonly "act.set.restore_row": "name";
   readonly "act.threads.many": "action" | "n";
+  readonly "act.tl.tool.open_link": "host";
   readonly "enum.HandoffLoss.assurance_lower": "d";
   readonly "enum.HandoffLoss.background_job": "n";
   readonly "enum.HandoffLoss.budget_trimmed": "n";
@@ -3090,6 +3380,18 @@ export interface MessageArgs {
   readonly "say.agent.handoff_with_background": "n";
   readonly "say.agent.status_waiting_you": "n";
   readonly "say.agent.waiting_n": "n";
+  readonly "say.agents.active": "n";
+  readonly "say.agents.asks": "n";
+  readonly "say.agents.brought": "title";
+  readonly "say.agents.ceiling": "mode";
+  readonly "say.agents.ended": "n";
+  readonly "say.agents.from": "title";
+  readonly "say.agents.more_ended": "n";
+  readonly "say.agents.more_queued": "n";
+  readonly "say.agents.more_replies": "n";
+  readonly "say.agents.reply_from": "title";
+  readonly "say.agents.steps": "n";
+  readonly "say.agents.via": "title";
   readonly "say.appr.already_resolved": "by_device" | "decision_text";
   readonly "say.appr.deny_at": "deadline";
   readonly "say.appr.evidence": "confidence_text" | "resource" | "source_text";
@@ -3218,7 +3520,16 @@ export interface MessageArgs {
   readonly "say.project.confirmed_digests": "n";
   readonly "say.project.scratch_note": "root";
   readonly "say.q.unanswered_items": "items";
+  readonly "say.queue.count": "n";
   readonly "say.queue.held": "reason_text";
+  readonly "say.quota.left": "percent" | "span";
+  readonly "say.quota.resets": "when";
+  readonly "say.quota.scoped": "scope" | "span";
+  readonly "say.quota.span.days": "n";
+  readonly "say.quota.span.hours": "n";
+  readonly "say.quota.unknown": "span";
+  readonly "say.quota.unsupported": "names";
+  readonly "say.quota.updated": "when";
   readonly "say.rbk.agents": "n" | "names" | "paths";
   readonly "say.rbk.class_uncovered": "why_text";
   readonly "say.rbk.copy_name": "copy_path";
@@ -3234,6 +3545,14 @@ export interface MessageArgs {
   readonly "say.relocate.children": "names";
   readonly "say.relocate.children_stay": "names";
   readonly "say.relocate.left": "n";
+  readonly "say.repo.ahead": "n";
+  readonly "say.repo.comments": "n";
+  readonly "say.repo.detached": "tip";
+  readonly "say.repo.files": "n";
+  readonly "say.repo.scope_base": "base";
+  readonly "say.repo.selected": "n" | "total";
+  readonly "say.repo.signal.behind": "n";
+  readonly "say.repo.signal.dirty": "n";
   readonly "say.review.card": "n";
   readonly "say.sample.script_limiter_result": "limiter";
   readonly "say.sample.script_migration_result": "settings";
@@ -3244,8 +3563,12 @@ export interface MessageArgs {
     | "signalTest"
     | "testCommand"
     | "titleExample";
+  readonly "say.start.base": "name";
   readonly "say.start.build_in": "project";
   readonly "say.start.in_use": "n";
+  readonly "say.switch.carried": "n";
+  readonly "say.switch.partial": "n";
+  readonly "say.switch.window": "used" | "window";
   readonly "say.threads.clear_working": "n";
   readonly "say.threads.rounds": "n";
   readonly "say.threads.settled_at": "time";
@@ -3287,6 +3610,7 @@ export interface MessageArgs {
   readonly "say.tl.opaque_unknown_size": "native_kind";
   readonly "say.tl.plan_progress": "done" | "total";
   readonly "say.tl.reasoning_hidden": "opaque_bytes";
+  readonly "say.tl.revert_turns": "n";
   readonly "say.tl.rewind": "turns";
   readonly "say.tl.rewound_turns": "n";
   readonly "say.tl.seconds": "n";
@@ -3307,6 +3631,14 @@ export interface MessageArgs {
   readonly "say.tl.sum.search": "n";
   readonly "say.tl.sum.web_search": "n";
   readonly "say.tl.tokens": "n";
+  readonly "say.tl.tool.files": "n";
+  readonly "say.tl.tool.lines": "first" | "last";
+  readonly "say.tl.tool.lines_from": "first";
+  readonly "say.tl.tool.matches": "n";
+  readonly "say.tl.tool.more_lines": "n";
+  readonly "say.tl.tool.more_matches": "n";
+  readonly "say.tl.tool.sources": "n";
+  readonly "say.tl.tool.status": "code";
   readonly "say.tl.waiting.agents": "n";
   readonly "say.tl.worked": "time";
   readonly "say.tl.working_for": "time";
@@ -3322,8 +3654,14 @@ export interface MessageArgs {
   readonly "say.usage.at_least": "n";
   readonly "say.usage.cost_reported_by": "executor";
   readonly "say.usage.kept_after_delete": "days";
+  readonly "say.usage.more": "n";
   readonly "say.usage.not_reported": "executor";
   readonly "say.usage.reported_by": "executor";
+  readonly "say.usage.share_cost": "share";
+  readonly "say.usage.share_tokens": "share";
+  readonly "say.usage.threads": "n";
+  readonly "say.usage.token_count": "n";
+  readonly "say.usage.unpriced_share": "share";
   readonly "say.ws.baseline_building": "bytes" | "files";
   readonly "say.ws.has_changes": "n";
 }
@@ -3334,6 +3672,15 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.agent.open": "Open sub-conversation",
     "act.agent.stop": "Stop it",
     "act.agent.stop_tree": "Stop everything",
+    "act.agents.all": "{n} more sub-agents",
+    "act.agents.answer": "Answer",
+    "act.agents.back": "All sub-agents",
+    "act.agents.bring_back": "Bring back to the parent",
+    "act.agents.fewer": "Show fewer",
+    "act.agents.parent": "Back to the parent conversation",
+    "act.agents.search": "Search sub-agents",
+    "act.agents.stop": "Stop",
+    "act.agents.stop_all": "Stop all",
     "act.ask.approve_plan": "Approve plan",
     "act.ask.collapse": "Collapse",
     "act.ask.dismiss": "Got it",
@@ -3535,7 +3882,11 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.project.remove": "Remove project",
     "act.project.rename": "Rename",
     "act.q.skip": "Skip",
+    "act.queue.collapse": "Hide queued messages",
+    "act.queue.expand": "Show queued messages",
     "act.queue.release": "Release queued inputs",
+    "act.queue.resume": "Resume",
+    "act.queue.save": "Save",
     "act.queue.withdraw": "Withdraw",
     "act.quota.risk_info": "Risk notice",
     "act.rbk.apply": "Restore as planned",
@@ -3552,9 +3903,36 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.rbk.workspace_to": "Restore the whole workspace to a point in time",
     "act.relocate.confirm": "Move",
     "act.relocate.open": "Move to another workspace",
+    "act.repo.branch": "Switch branch",
+    "act.repo.close_panel": "Close panel",
+    "act.repo.commit": "Commit",
+    "act.repo.commit_push": "Commit and push",
+    "act.repo.commit_push_pull": "Commit, push and open PR",
+    "act.repo.create_branch": "Create branch “{name}”",
+    "act.repo.dismiss": "Done",
+    "act.repo.link": "Link",
+    "act.repo.open_panel": "Changes and pull requests",
+    "act.repo.open_pull": "Open in browser",
+    "act.repo.pull_behind": "Pull {n, plural, one {# commit} other {# commits}}",
+    "act.repo.pull_request": "Open PR",
+    "act.repo.push": "Push",
+    "act.repo.push_pull": "Push and open PR",
+    "act.repo.resize_panel": "Resize the panel",
+    "act.repo.scope": "Choose what to compare",
+    "act.repo.see_branch": "See everything on this branch",
+    "act.repo.select_file": "Include {name}",
+    "act.repo.short.commit": "Commit",
+    "act.repo.short.commit_push": "Commit & push",
+    "act.repo.short.commit_push_pull": "Commit & open PR",
+    "act.repo.short.pull_request": "Open PR",
+    "act.repo.short.push": "Push",
+    "act.repo.short.push_pull": "Push & open PR",
+    "act.repo.unlink": "Unlink",
+    "act.repo.view_log": "Show the log of {name}",
     "act.set.back": "Back",
     "act.set.restore": "Restore default",
     "act.set.restore_row": "Restore “{name}” to its default",
+    "act.start.base": "Choose the base branch",
     "act.start.binding": "Choose an executor",
     "act.start.pick_project": "Pick a project",
     "act.start.place": "Choose where to work",
@@ -3599,6 +3977,9 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.tl.save_secret": "Save securely",
     "act.tl.send_now": "Send now",
     "act.tl.submit": "Submit",
+    "act.tl.tool.copy_command": "Copy command",
+    "act.tl.tool.copy_output": "Copy output",
+    "act.tl.tool.open_link": "Open {host}",
     "act.tl.view_changes": "View changes",
     "act.tool.earlier_calls": "Earlier calls",
     "act.tool.load_input": "Show full arguments",
@@ -3775,6 +4156,18 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "enum.FileChange.created": "created",
     "enum.FileChange.deleted": "deleted",
     "enum.FileChange.modified": "modified",
+    "enum.ForgeProblem.forbidden": "This account is not allowed to do that",
+    "enum.ForgeProblem.hostNotConfigured": "This host is not set up on the environment",
+    "enum.ForgeProblem.loginExpired": "The gh sign-in on the environment has expired",
+    "enum.ForgeProblem.noRemote": "This repository has no remote",
+    "enum.ForgeProblem.notLoggedIn": "gh is not signed in on the environment",
+    "enum.ForgeProblem.notVisible": "Not found, or not visible to this account",
+    "enum.ForgeProblem.rateLimited": "The host is rate limiting requests; try again later",
+    "enum.ForgeProblem.rootUnavailable": "The project directory is unavailable",
+    "enum.ForgeProblem.toolMissing": "The gh command is not installed on the environment",
+    "enum.ForgeProblem.unexpectedResponse": "The host answered in an unexpected way",
+    "enum.ForgeProblem.unreachable": "The host cannot be reached",
+    "enum.ForgeProblem.unsupportedRemote": "This remote is not a supported host",
     "enum.FsScope.read_only": "read-only",
     "enum.FsScope.unrestricted": "unrestricted",
     "enum.FsScope.workspace_write": "can write the workspace",
@@ -3895,6 +4288,9 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "enum.NetMode.allowlist": "allowed hosts only",
     "enum.NetMode.off": "no network",
     "enum.NetMode.open": "unrestricted",
+    "enum.PermissionMode.ask": "Ask every time",
+    "enum.PermissionMode.edits": "Edit files without asking",
+    "enum.PermissionMode.open": "Full access",
     "enum.PlanAction.create": "re-create",
     "enum.PlanAction.delete": "delete",
     "enum.PlanAction.restore": "restore",
@@ -3969,6 +4365,11 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "enum.StopEvidence.process_gone": "the process is gone",
     "enum.StopEvidence.unconfirmed_timeout": "could not confirm it stopped",
     "enum.SwitchLoss.unknown": "content that cannot carry over",
+    "enum.SwitchRefusal.inputTooLarge": "The conversation is too large for it",
+    "enum.SwitchRefusal.invalidState": "Can't switch right now",
+    "enum.SwitchRefusal.sourceUnavailable": "The current session can't be read",
+    "enum.SwitchRefusal.targetUnavailable": "That executor is unavailable",
+    "enum.SwitchRefusal.unsupported": "It doesn't support this switch",
     "enum.TimerState.cancelled": "Cancelled (the conversation was rewound to before it)",
     "enum.TimerState.daemon_restart": "Ended with a restart; it did not go off",
     "enum.TimerState.due": "Came due",
@@ -4382,6 +4783,22 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "err.exec.ticket_expired": "The execution preparation expired (internal).",
     "err.exec.too_many_units": "This turn has reached its limit of concurrent commands.",
     "err.exec.unit_not_found": "The execution unit does not exist (internal).",
+    "err.forge.busy": "A publication is still running",
+    "err.forge.forbidden": "This account is not allowed to do that",
+    "err.forge.foreignLocator": "That pull request belongs to another repository",
+    "err.forge.hostNotConfigured": "This host is not set up on the environment",
+    "err.forge.invalidLocator": "That is not a pull request link or number",
+    "err.forge.loginExpired": "The gh sign-in on the environment has expired",
+    "err.forge.noRemote": "This repository has no remote",
+    "err.forge.notLoggedIn": "gh is not signed in on the environment",
+    "err.forge.notVisible": "Not found, or not visible to this account",
+    "err.forge.rateLimited": "The host is rate limiting requests; try again later",
+    "err.forge.rootUnavailable": "The project directory is unavailable",
+    "err.forge.shared": "Publishing from here needs the conversation's own worktree",
+    "err.forge.toolMissing": "The gh command is not installed on the environment",
+    "err.forge.unexpectedResponse": "The host answered in an unexpected way",
+    "err.forge.unreachable": "The host cannot be reached",
+    "err.forge.unsupportedRemote": "This remote is not a supported host",
     "err.fs.busy": "The file is in use.",
     "err.fs.denied":
       "The operating system refused: the sandbox or file permissions do not allow it.",
@@ -4403,6 +4820,8 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "err.generic.retryable": "Something went wrong. Retrying.",
     "err.git.auth_required":
       "The remote requires credentials, and the credential helper could not provide them.",
+    "err.git.branchExists": "A branch with that name already exists",
+    "err.git.branchUnavailable": "That branch is unavailable or checked out elsewhere",
     "err.git.branch_checked_out": "This branch is checked out in another worktree.",
     "err.git.branch_exists": "This branch already exists.",
     "err.git.busy": "The repository is busy with another operation.",
@@ -4412,12 +4831,16 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "err.git.filter_required":
       "These files are managed by a content filter (such as LFS), which Kraka does not run, so they cannot be committed here. Commit in a terminal, or stage them and commit the staged changes.",
     "err.git.identity_missing": "No committer name and email are configured.",
+    "err.git.invalidRef": "That is not a valid branch name",
+    "err.git.localChanges": "There are uncommitted changes; commit or revert them first",
     "err.git.merge_target_missing": "The workspace to merge into no longer exists.",
     "err.git.no_operation": "No merge or rebase is in progress.",
+    "err.git.notFastForward": "The branch has diverged and cannot be fast-forwarded",
     "err.git.not_a_managed_worktree": "This is not a worktree created by Kraka.",
     "err.git.not_a_repo": "This workspace is not a git repository.",
     "err.git.not_installed": "No usable git on this machine (missing or too old).",
     "err.git.nothing_to_commit": "Nothing to commit.",
+    "err.git.observationFailed": "The repository state could not be read",
     "err.git.operation_in_progress":
       "A merge or rebase is unfinished in the repository. Finish or abort it first.",
     "err.git.pr_exists": "This branch already has a pull request.",
@@ -4428,10 +4851,12 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "err.git.ref_not_found": "The branch or ref does not exist.",
     "err.git.remote_not_found": "No such remote.",
     "err.git.remote_unreachable": "Could not reach the remote.",
+    "err.git.repositoryUnavailable": "This directory is not a usable git repository",
     "err.git.timeout":
       "The git operation timed out and was ended; the repository may be mid-operation. Please check it.",
     "err.git.unsafe_config":
       "This repository's git config names programs to run ({keys}). Kraka will not run them or run git here. Remove these settings.",
+    "err.git.upstreamUnavailable": "This branch has no upstream to pull from",
     "err.git.workspace_busy": "A turn is running in this workspace. Wait for it to finish.",
     "err.git.worktree_limit":
       "This project reached its limit of worktrees created by Kraka. Remove unused ones.",
@@ -4630,6 +5055,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "err.question.already_answered": "This question has already been settled.",
     "err.question.invalid_answer": "The answer does not fit the question. See the marked items.",
     "err.question.not_found": "This question does not exist.",
+    "err.queue.changed": "The queue changed; try again",
     "err.queue.mismatch": "The queue just changed and was redrawn in its current order.",
     "err.queue.not_held": "The queue is not on hold; nothing to release.",
     "err.quota.response_unrecognized":
@@ -5285,6 +5711,34 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.agent.status_waiting_you": "Waiting for your approval ({n})",
     "say.agent.waiting_n": "Waiting for sub-agents ({n} running)",
     "say.agent.woke_parent": "This reply woke the main agent",
+    "say.agents.active": "{n} active",
+    "say.agents.asks": "{n} waiting for you",
+    "say.agents.asks_you": "Asks you",
+    "say.agents.brief": "Brief",
+    "say.agents.brought": "From the sub-agent “{title}”:",
+    "say.agents.ceiling": "Up to {mode}",
+    "say.agents.ended": "{n} finished",
+    "say.agents.from": "Delegated from “{title}”",
+    "say.agents.from_unknown": "Delegated from another conversation",
+    "say.agents.group.active": "In progress",
+    "say.agents.group.ended": "Finished",
+    "say.agents.group.waiting": "Waiting for you",
+    "say.agents.isolated": "Own worktree",
+    "say.agents.more_ended": "{n} that finished earlier",
+    "say.agents.more_queued": "{n} more queued",
+    "say.agents.more_replies": "{n} earlier replies",
+    "say.agents.native": "Runs inside this conversation; view only",
+    "say.agents.no_match": "No sub-agent matches",
+    "say.agents.none": "No sub-agents yet",
+    "say.agents.reply": "Sub-agent reply",
+    "say.agents.reply_from": "Reply from the sub-agent “{title}”",
+    "say.agents.result": "Result",
+    "say.agents.steps": "{n, plural, one {# step} other {# steps}}",
+    "say.agents.title": "Sub-agents",
+    "say.agents.unfinished": "Did not finish",
+    "say.agents.via": "Its sub-agent “{title}”",
+    "say.agents.wants_run": "Wants to run",
+    "say.agents.wants_secret": "Needs a secret from you",
     "say.appr.already_resolved": "Already {decision_text} on {by_device}",
     "say.appr.delivered": "Delivered",
     "say.appr.delivery_failed":
@@ -5355,8 +5809,13 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.composer.files": "Files",
     "say.composer.full_access_title": "Give this conversation full access?",
     "say.composer.label": "Message",
+    "say.composer.mode.ask": "Ask",
+    "say.composer.mode.edits": "Auto-edit",
+    "say.composer.mode.open": "Full",
     "say.composer.model": "Model",
     "say.composer.no_match": "Nothing matches",
+    "say.composer.option.fast": "Fast",
+    "say.composer.option.thinking": "Thinking",
     "say.composer.placeholder": "Message",
     "say.composer.placeholder_new": "Say what you want done",
     "say.composer.policy": "Permissions",
@@ -6326,13 +6785,35 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.q.cut": "The question is long; only part is shown.",
     "say.q.unanswered_items": "Not answered yet: {items}",
     "say.q.undelivered": "The answer was not delivered",
+    "say.queue.count": "{n} queued",
     "say.queue.held":
       "The queue is on hold ({reason_text}); queued inputs will not start automatically.",
     "say.queue.held_new_input_runs":
       "Inputs you send now start right away; those queued before the hold wait for you to release them.",
+    "say.queue.paused": "Paused",
+    "say.quota.about": "What each account has left, as its executor reports it.",
+    "say.quota.balance": "Credits",
+    "say.quota.failed": "Could not be read",
+    "say.quota.left": "{span}: {percent}% left",
+    "say.quota.none": "No account reports its limits",
+    "say.quota.refresh": "Refresh",
+    "say.quota.remaining": "Remaining",
     "say.quota.reported": "Reported by the provider",
+    "say.quota.resets": "Resets {when}",
     "say.quota.risk":
       "This kind of lookup is not permitted by the provider's terms and may get the account restricted.",
+    "say.quota.scoped": "{scope} {span}",
+    "say.quota.span.days": "{n}-day",
+    "say.quota.span.fiveHour": "5 hours",
+    "say.quota.span.hours": "{n}-hour",
+    "say.quota.span.monthly": "Month",
+    "say.quota.span.other": "Limit",
+    "say.quota.span.weekly": "Week",
+    "say.quota.unknown": "{span}: not known",
+    "say.quota.unlimited": "Unlimited",
+    "say.quota.unread": "Not read yet",
+    "say.quota.unsupported": "{names} report no limits.",
+    "say.quota.updated": "Updated {when}",
     "say.rbk.agent_unaware": "It does not know the files were rolled back unless you tell it.",
     "say.rbk.agents":
       "Changes by {n} sub-agents in this workspace ({paths} paths) will be undone too; these sub-agents will be detached: {names}",
@@ -6411,6 +6892,76 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.remote.third_party":
       "It can see conversation content and impersonate your devices within restricted permission. Devices coming through it are capped at Restricted.",
     "say.remote.wildcard": "This port is open on every network this machine is connected to.",
+    "say.repo.ahead": "{n} to push",
+    "say.repo.barrier.detached": "The checkout is not on a branch. Switch to one to commit.",
+    "say.repo.barrier.none": "This directory is not a git repository.",
+    "say.repo.barrier.shared":
+      "This conversation works in the main checkout. Committing from here needs its own worktree.",
+    "say.repo.base_search": "Find a branch",
+    "say.repo.branch_busy": "Branches can be switched once the reply finishes",
+    "say.repo.branch_current": "Current",
+    "say.repo.branch_elsewhere": "In another worktree",
+    "say.repo.branch_search": "Find or create a branch",
+    "say.repo.check.failed": "Failed",
+    "say.repo.check.other": "Finished",
+    "say.repo.check.passed": "Passed",
+    "say.repo.check.pending": "Running",
+    "say.repo.check.waiting": "Awaiting approval",
+    "say.repo.checks": "Checks",
+    "say.repo.checks_partial": "Some checks could not be read",
+    "say.repo.comments": "{n, plural, one {# comment} other {# comments}}",
+    "say.repo.detached": "Detached at {tip}",
+    "say.repo.empty.branch": "No changes on this branch yet",
+    "say.repo.empty.round": "The latest turn changed no files",
+    "say.repo.empty.working": "Nothing uncommitted",
+    "say.repo.files": "{n, plural, one {# file} other {# files}}",
+    "say.repo.heading.branch": "Changes on this branch",
+    "say.repo.heading.round": "Changes from the latest turn",
+    "say.repo.heading.working": "Uncommitted changes",
+    "say.repo.link_placeholder": "Paste a pull request link or number",
+    "say.repo.message": "Commit message",
+    "say.repo.no_branches": "No branches match",
+    "say.repo.no_checks": "No checks",
+    "say.repo.no_pulls": "No pull request is linked to this conversation",
+    "say.repo.none": "None",
+    "say.repo.panel": "Repository",
+    "say.repo.pr_body": "Description (optional)",
+    "say.repo.pr_title": "Pull request title",
+    "say.repo.publish_failed": "Publish failed",
+    "say.repo.publishing": "Publishing…",
+    "say.repo.pull.closed": "Closed",
+    "say.repo.pull.draft": "Draft",
+    "say.repo.pull.merged": "Merged",
+    "say.repo.pull.open": "Open",
+    "say.repo.pull.unknown": "State unknown",
+    "say.repo.scope.branch": "This branch",
+    "say.repo.scope.round": "Latest turn",
+    "say.repo.scope.working": "Uncommitted",
+    "say.repo.scope_base": "Compared with {base}",
+    "say.repo.selected": "{n} of {total} selected",
+    "say.repo.signal.behind": "{n} behind",
+    "say.repo.signal.dirty": "{n, plural, one {# change} other {# changes}}",
+    "say.repo.signal.idle": "Repository",
+    "say.repo.signal.publishing": "Publishing",
+    "say.repo.step.branch": "Branch",
+    "say.repo.step.commit": "Commit",
+    "say.repo.step.pull": "Pull request",
+    "say.repo.step.push": "Push",
+    "say.repo.step_state.done": "Done",
+    "say.repo.step_state.failed": "Failed",
+    "say.repo.step_state.noChanges": "Nothing to commit",
+    "say.repo.step_state.running": "Running",
+    "say.repo.step_state.verifying": "Verifying",
+    "say.repo.step_state.waiting": "Waiting",
+    "say.repo.tab.changes": "Changes",
+    "say.repo.tab.pulls": "Pull requests",
+    "say.repo.truncated": "Some changes are not shown",
+    "say.repo.verdict.failed": "Checks failing",
+    "say.repo.verdict.other": "Checks finished",
+    "say.repo.verdict.passed": "Checks passed",
+    "say.repo.verdict.pending": "Checks running",
+    "say.repo.verdict.waiting": "Awaiting approval",
+    "say.repo.watch": "Wake the agent when checks finish",
     "say.review.card": "Review comments ({n})",
     "say.review.choose_conv":
       "Several conversations changed these paths. Which conversation should get the comments?",
@@ -6516,6 +7067,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.set.page.appearance": "Appearance",
     "say.set.page.general": "General",
     "say.set.page.keys": "Shortcuts",
+    "say.set.page.usage": "Usage",
     "say.set.pi_user_extensions":
       "When off, Pi loads only built-in extensions and Kraka's: model providers, tools and commands from your extensions are gone, in exchange for no actions outside the gate, no extra processes, and no argument rewriting.",
     "say.set.region": "Language and Time",
@@ -6561,14 +7113,25 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.share.until_opened":
       "A link that has not been opened does not survive a Kraka restart or upgrade and must be regenerated.",
     "say.share.viewer_banner": "You are viewing a read-only share of this one conversation.",
+    "say.start.base": "From {name}",
     "say.start.build_in": "What should we build in {project}?",
     "say.start.executors": "Executor",
     "say.start.in_use": "{n, plural, one {# conversation} other {# conversations}} here",
     "say.start.need_executor": "Choose an executor first",
+    "say.start.need_model": "Choose a model first",
+    "say.start.need_project": "Choose a project first",
     "say.start.new_worktree_hint":
       "A new branch from the main checkout, apart from other conversations",
     "say.start.pick_executor": "Choose an executor",
     "say.start.work_on": "What should we work on?",
+    "say.switch.carried":
+      "{n, plural, one {# message carries} other {# messages carry}} over as a summary",
+    "say.switch.coverage_unknown": "Some earlier history may not carry over",
+    "say.switch.next_turn": "Takes effect from the next turn",
+    "say.switch.partial":
+      "{n, plural, one {# earlier message is} other {# earlier messages are}} left out",
+    "say.switch.resume": "Its earlier session continues where it left off",
+    "say.switch.window": "The summary is about {used} tokens of its {window} window",
     "say.tabs.label": "Tabs",
     "say.term.close_ends_all":
       "Closing the terminal ends everything it started, including background processes; so do Kraka restarts and upgrades.",
@@ -6783,8 +7346,11 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.tl.request.secret": "The agent needs a secret",
     "say.tl.request.secret_saved": "Saved securely",
     "say.tl.result": "Result",
-    "say.tl.revert_body": "Later turns are removed and this message returns to the composer.",
+    "say.tl.revert_body": "This turn is removed and the message returns to the composer.",
+    "say.tl.revert_files_hint": "File changes made since then are undone too",
     "say.tl.revert_title": "Edit from here?",
+    "say.tl.revert_turns":
+      "This turn and the {n, plural, one {turn} other {# turns}} after it are removed, and the message returns to the composer.",
     "say.tl.rewind": "Rewound to before this turn ({turns} turns removed)",
     "say.tl.rewind_conflicts":
       "The file rollback has conflicts; resolve them in the rollback panel.",
@@ -6825,6 +7391,23 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.tl.thinking": "Thinking",
     "say.tl.thought": "Thought",
     "say.tl.tokens": "{n} tokens",
+    "say.tl.tool.asked": "Asked",
+    "say.tl.tool.background": "In the background",
+    "say.tl.tool.created": "New",
+    "say.tl.tool.empty_file": "The file is empty",
+    "say.tl.tool.errors": "Error output",
+    "say.tl.tool.files": "{n, plural, one {# file} other {# files}}",
+    "say.tl.tool.lines": "Lines {first}–{last}",
+    "say.tl.tool.lines_from": "From line {first}",
+    "say.tl.tool.matches": "{n, plural, one {# match} other {# matches}}",
+    "say.tl.tool.more_lines": "{n, plural, one {# more line} other {# more lines}} not shown",
+    "say.tl.tool.more_matches": "{n, plural, one {# more match} other {# more matches}} not shown",
+    "say.tl.tool.no_matches": "No matches",
+    "say.tl.tool.report": "Report",
+    "say.tl.tool.sources": "{n, plural, one {# source} other {# sources}}",
+    "say.tl.tool.status": "Status {code}",
+    "say.tl.tool.steps": "Steps",
+    "say.tl.tool.task": "Task",
     "say.tl.truncated": "Output truncated",
     "say.tl.turn_actions": "Turn actions",
     "say.tl.unfinished": "Unfinished",
@@ -6932,19 +7515,62 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.upg.rolled_back": "The upgrade did not succeed and was rolled back: {reason}",
     "say.upg.will_interrupt":
       "This will interrupt {turns} running turns and reopen {terminals} terminals.",
+    "say.usage.api_estimate": "API estimate",
     "say.usage.at_least": "At least {n}",
+    "say.usage.breakdown": "Breakdown",
+    "say.usage.by.day": "Day",
+    "say.usage.by.hour": "Hour",
+    "say.usage.by.label": "Break down by",
+    "say.usage.by.model": "Model",
+    "say.usage.chart.cost_day": "Daily cost",
+    "say.usage.chart.cost_hour": "Hourly cost",
+    "say.usage.chart.tokens_day": "Daily tokens",
+    "say.usage.chart.tokens_hour": "Hourly tokens",
+    "say.usage.col.share": "Share",
+    "say.usage.col.time": "Time",
     "say.usage.cost_estimate": "estimate",
     "say.usage.cost_partial":
       "Amounts exclude subscription usage, models without prices, and requests beyond the base pricing tier.",
     "say.usage.cost_reported_by": "Amount reported by {executor}",
     "say.usage.deleted_conv": "Deleted conversations",
     "say.usage.estimated": "Estimate; may be low",
+    "say.usage.failed": "Usage could not be read.",
     "say.usage.kept_after_delete": "Usage details are kept for {days} days.",
+    "say.usage.kind.cacheRead": "Cache read",
+    "say.usage.kind.cacheWrite": "Cache write",
+    "say.usage.kind.input": "Input",
+    "say.usage.kind.other": "Other",
+    "say.usage.kind.output": "Output",
+    "say.usage.metric.cost": "Cost",
+    "say.usage.metric.label": "View",
+    "say.usage.metric.limits": "Limits",
+    "say.usage.metric.tokens": "Tokens",
+    "say.usage.mix.cost": "Cost by type",
+    "say.usage.mix.tokens": "Tokens by type",
+    "say.usage.more": "{n} more",
+    "say.usage.no_price": "Unpriced",
+    "say.usage.none": "No activity in this window.",
     "say.usage.not_reported": "{executor} did not report usage for this turn",
     "say.usage.pending": "Usage is waiting for the final report",
+    "say.usage.period.day": "Past 24h",
+    "say.usage.period.label": "Period",
+    "say.usage.period.month": "30 days",
+    "say.usage.period.quarter": "90 days",
+    "say.usage.period.week": "7 days",
     "say.usage.reported_by": "Reported by {executor}",
+    "say.usage.share_cost": "{share} of cost",
+    "say.usage.share_tokens": "{share} of tokens",
     "say.usage.subscription_no_money": "Subscription usage is not converted to money",
+    "say.usage.sum.cached": "Cached input",
+    "say.usage.sum.output": "Output",
+    "say.usage.sum.processed": "Processed",
+    "say.usage.sum.saved": "Cache savings",
+    "say.usage.sum.uncached": "Uncached input",
+    "say.usage.threads": "{n} conversations",
+    "say.usage.token_count": "{n} tokens",
+    "say.usage.total": "Total",
     "say.usage.unknown": "Unknown",
+    "say.usage.unpriced_share": "{share} of tokens unpriced",
     "say.usage.with_agents": "Including sub-agents",
     "say.ws.baseline_building":
       "Taking the first backup: {files} files, {bytes, bytes} seen so far. Until it finishes, changes by commands and external agents cannot be rolled back.",
@@ -7007,6 +7633,15 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.agent.open": "打开子对话",
     "act.agent.stop": "叫停它",
     "act.agent.stop_tree": "全部停下",
+    "act.agents.all": "还有 {n} 个子代理",
+    "act.agents.answer": "去回答",
+    "act.agents.back": "全部子代理",
+    "act.agents.bring_back": "带回父对话",
+    "act.agents.fewer": "收起",
+    "act.agents.parent": "回到父对话",
+    "act.agents.search": "搜索子代理",
+    "act.agents.stop": "停止",
+    "act.agents.stop_all": "全部停止",
     "act.ask.approve_plan": "批准计划",
     "act.ask.collapse": "收起",
     "act.ask.dismiss": "知道了",
@@ -7208,7 +7843,11 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.project.remove": "移除项目",
     "act.project.rename": "改名",
     "act.q.skip": "跳过",
+    "act.queue.collapse": "收起排队的消息",
+    "act.queue.expand": "展开排队的消息",
     "act.queue.release": "放行排队的输入",
+    "act.queue.resume": "继续",
+    "act.queue.save": "保存",
     "act.queue.withdraw": "撤回",
     "act.quota.risk_info": "风险说明",
     "act.rbk.apply": "照计划改回",
@@ -7225,9 +7864,36 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.rbk.workspace_to": "把整个工作区回到某一刻",
     "act.relocate.confirm": "搬过去",
     "act.relocate.open": "搬到别的工作区",
+    "act.repo.branch": "切换分支",
+    "act.repo.close_panel": "关闭面板",
+    "act.repo.commit": "提交",
+    "act.repo.commit_push": "提交并推送",
+    "act.repo.commit_push_pull": "提交、推送并开 PR",
+    "act.repo.create_branch": "新建分支「{name}」",
+    "act.repo.dismiss": "好",
+    "act.repo.link": "关联",
+    "act.repo.open_panel": "改动与拉取请求",
+    "act.repo.open_pull": "在浏览器打开",
+    "act.repo.pull_behind": "拉取 {n} 个提交",
+    "act.repo.pull_request": "开 PR",
+    "act.repo.push": "推送",
+    "act.repo.push_pull": "推送并开 PR",
+    "act.repo.resize_panel": "调整面板宽度",
+    "act.repo.scope": "切换查看范围",
+    "act.repo.see_branch": "查看本分支的全部改动",
+    "act.repo.select_file": "包含 {name}",
+    "act.repo.short.commit": "提交",
+    "act.repo.short.commit_push": "提交并推送",
+    "act.repo.short.commit_push_pull": "提交并开 PR",
+    "act.repo.short.pull_request": "开 PR",
+    "act.repo.short.push": "推送",
+    "act.repo.short.push_pull": "推送并开 PR",
+    "act.repo.unlink": "取消关联",
+    "act.repo.view_log": "查看 {name} 的日志",
     "act.set.back": "返回",
     "act.set.restore": "恢复默认",
     "act.set.restore_row": "将“{name}”恢复默认",
+    "act.start.base": "选择基础分支",
     "act.start.binding": "选择执行者",
     "act.start.pick_project": "选个项目",
     "act.start.place": "选择在哪干活",
@@ -7272,6 +7938,9 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.tl.save_secret": "安全保存",
     "act.tl.send_now": "立即发送",
     "act.tl.submit": "提交",
+    "act.tl.tool.copy_command": "复制命令",
+    "act.tl.tool.copy_output": "复制输出",
+    "act.tl.tool.open_link": "打开 {host}",
     "act.tl.view_changes": "查看改动",
     "act.tool.earlier_calls": "更早的调用",
     "act.tool.load_input": "显示完整的参数",
@@ -7447,6 +8116,18 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "enum.FileChange.created": "新建",
     "enum.FileChange.deleted": "删除",
     "enum.FileChange.modified": "修改",
+    "enum.ForgeProblem.forbidden": "这个账号没有权限",
+    "enum.ForgeProblem.hostNotConfigured": "环境上还没有配置这个托管主机",
+    "enum.ForgeProblem.loginExpired": "环境上的 gh 登录已过期",
+    "enum.ForgeProblem.noRemote": "这个仓库没有远端",
+    "enum.ForgeProblem.notLoggedIn": "环境上的 gh 还没有登录",
+    "enum.ForgeProblem.notVisible": "找不到，或这个账号看不到",
+    "enum.ForgeProblem.rateLimited": "托管主机在限流，稍后再试",
+    "enum.ForgeProblem.rootUnavailable": "项目目录不可用",
+    "enum.ForgeProblem.toolMissing": "环境上没有安装 gh 命令",
+    "enum.ForgeProblem.unexpectedResponse": "托管主机的回应不符合预期",
+    "enum.ForgeProblem.unreachable": "连不上托管主机",
+    "enum.ForgeProblem.unsupportedRemote": "这个远端不是受支持的托管平台",
     "enum.FsScope.read_only": "只读",
     "enum.FsScope.unrestricted": "不受限",
     "enum.FsScope.workspace_write": "可写工作区",
@@ -7556,6 +8237,9 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "enum.NetMode.allowlist": "只连允许的主机",
     "enum.NetMode.off": "不能联网",
     "enum.NetMode.open": "不受限",
+    "enum.PermissionMode.ask": "每次询问",
+    "enum.PermissionMode.edits": "改文件不再询问",
+    "enum.PermissionMode.open": "完全放开",
     "enum.PlanAction.create": "重新建出",
     "enum.PlanAction.delete": "删除",
     "enum.PlanAction.restore": "改回",
@@ -7630,6 +8314,11 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "enum.StopEvidence.process_gone": "进程已经不在",
     "enum.StopEvidence.unconfirmed_timeout": "未能确认停止",
     "enum.SwitchLoss.unknown": "带不走的内容",
+    "enum.SwitchRefusal.inputTooLarge": "对话太长，它装不下",
+    "enum.SwitchRefusal.invalidState": "现在切换不了",
+    "enum.SwitchRefusal.sourceUnavailable": "当前会话读不出来",
+    "enum.SwitchRefusal.targetUnavailable": "这个执行者现在用不了",
+    "enum.SwitchRefusal.unsupported": "它不支持这样切换",
     "enum.TimerState.cancelled": "被取消（对话回退到了它之前）",
     "enum.TimerState.daemon_restart": "随重启结束，没有响",
     "enum.TimerState.due": "到点了",
@@ -7979,6 +8668,22 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "err.exec.ticket_expired": "执行的准备已过期（内部）。",
     "err.exec.too_many_units": "这一轮同时在跑的命令到了上限。",
     "err.exec.unit_not_found": "执行单元不存在（内部）。",
+    "err.forge.busy": "上一次发布还在进行",
+    "err.forge.forbidden": "这个账号没有权限",
+    "err.forge.foreignLocator": "这个拉取请求属于别的仓库",
+    "err.forge.hostNotConfigured": "环境上还没有配置这个托管主机",
+    "err.forge.invalidLocator": "这不是拉取请求的链接或编号",
+    "err.forge.loginExpired": "环境上的 gh 登录已过期",
+    "err.forge.noRemote": "这个仓库没有远端",
+    "err.forge.notLoggedIn": "环境上的 gh 还没有登录",
+    "err.forge.notVisible": "找不到，或这个账号看不到",
+    "err.forge.rateLimited": "托管主机在限流，稍后再试",
+    "err.forge.rootUnavailable": "项目目录不可用",
+    "err.forge.shared": "要从这里发布，对话需要有独立的 worktree",
+    "err.forge.toolMissing": "环境上没有安装 gh 命令",
+    "err.forge.unexpectedResponse": "托管主机的回应不符合预期",
+    "err.forge.unreachable": "连不上托管主机",
+    "err.forge.unsupportedRemote": "这个远端不是受支持的托管平台",
     "err.fs.busy": "文件被占用。",
     "err.fs.denied": "操作系统拒绝了：沙箱或文件权限不许。",
     "err.fs.helper_unavailable": "文件操作的辅助进程起不来，下次会再试。",
@@ -7998,6 +8703,8 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "err.generic.final": "出了问题，这次没有做成。",
     "err.generic.retryable": "出了问题，正在重试。",
     "err.git.auth_required": "远端要凭据，而凭据助手给不出。",
+    "err.git.branchExists": "已有同名分支",
+    "err.git.branchUnavailable": "这个分支不可用，或已在别处检出",
     "err.git.branch_checked_out": "这个分支已被另一个 worktree 检出。",
     "err.git.branch_exists": "这个分支已存在。",
     "err.git.busy": "仓库正被另一个操作占用。",
@@ -8007,12 +8714,16 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "err.git.filter_required":
       "这些文件由内容过滤器（如 LFS）管着，Kraka 不运行过滤器，提交不了。请在终端里提交，或先暂存再提交已暂存的部分。",
     "err.git.identity_missing": "没有配置提交者的名字与邮箱。",
+    "err.git.invalidRef": "这不是合法的分支名",
+    "err.git.localChanges": "有未提交的改动，先提交或回退",
     "err.git.merge_target_missing": "要并回去的那个工作区已经不在了。",
     "err.git.no_operation": "没有进行中的合并或变基。",
+    "err.git.notFastForward": "分支已分叉，不能快进",
     "err.git.not_a_managed_worktree": "这不是 Kraka 建的 worktree。",
     "err.git.not_a_repo": "这个工作区不是 git 仓库。",
     "err.git.not_installed": "这台机器上没有可用的 git（没装，或版本太旧）。",
     "err.git.nothing_to_commit": "没有可提交的改动。",
+    "err.git.observationFailed": "读不到仓库状态",
     "err.git.operation_in_progress": "仓库里有没做完的合并或变基，请先做完或放弃。",
     "err.git.pr_exists": "这个分支已经有拉取请求。",
     "err.git.pr_failed": "创建拉取请求失败。",
@@ -8022,9 +8733,11 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "err.git.ref_not_found": "分支或引用不存在。",
     "err.git.remote_not_found": "没有这个远端。",
     "err.git.remote_unreachable": "连不上远端。",
+    "err.git.repositoryUnavailable": "这个目录不是可用的 git 仓库",
     "err.git.timeout": "git 操作超时，已被结束；仓库可能停在中间状态，请看一眼。",
     "err.git.unsafe_config":
       "这个仓库的 git 配置指定了要运行的程序（{keys}），Kraka 不会代为运行，也不在它上面运行 git。请清掉这些配置项。",
+    "err.git.upstreamUnavailable": "这个分支没有可拉取的上游",
     "err.git.workspace_busy": "工作区里有轮次在跑，请等它结束。",
     "err.git.worktree_limit": "这个项目里 Kraka 建的 worktree 已到上限，请移除不用的。",
     "err.git.worktree_root_unusable": "放 worktree 的目录不能用，请改设置 git.worktree_root。",
@@ -8184,6 +8897,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "err.question.already_answered": "这个提问已经有了结果。",
     "err.question.invalid_answer": "回答不合提问的要求，请看标出的几问。",
     "err.question.not_found": "没有这个提问。",
+    "err.queue.changed": "队列已变化，请重试",
     "err.queue.mismatch": "队列刚刚变了，已按现在的次序重画。",
     "err.queue.not_held": "队列没有停住，不需要放行。",
     "err.quota.response_unrecognized":
@@ -8704,6 +9418,34 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.agent.status_waiting_you": "在等你批准（{n}）",
     "say.agent.waiting_n": "等待子代理（{n} 个在运行）",
     "say.agent.woke_parent": "这条回话叫起了主代理",
+    "say.agents.active": "{n} 个进行中",
+    "say.agents.asks": "{n} 个等你处理",
+    "say.agents.asks_you": "在问你",
+    "say.agents.brief": "任务说明",
+    "say.agents.brought": "来自子代理「{title}」：",
+    "say.agents.ceiling": "权限上限：{mode}",
+    "say.agents.ended": "{n} 个已结束",
+    "say.agents.from": "由「{title}」派出",
+    "say.agents.from_unknown": "由另一个对话派出",
+    "say.agents.group.active": "进行中",
+    "say.agents.group.ended": "已结束",
+    "say.agents.group.waiting": "等你处理",
+    "say.agents.isolated": "独立工作树",
+    "say.agents.more_ended": "更早结束的 {n} 个",
+    "say.agents.more_queued": "还有 {n} 个在排队",
+    "say.agents.more_replies": "更早的 {n} 条回复",
+    "say.agents.native": "在本对话内运行，只能查看",
+    "say.agents.no_match": "没有匹配的子代理",
+    "say.agents.none": "还没有子代理",
+    "say.agents.reply": "子代理的回复",
+    "say.agents.reply_from": "子代理「{title}」的回复",
+    "say.agents.result": "结果",
+    "say.agents.steps": "{n} 步",
+    "say.agents.title": "子代理",
+    "say.agents.unfinished": "没有完成",
+    "say.agents.via": "它派出的「{title}」",
+    "say.agents.wants_run": "想运行",
+    "say.agents.wants_secret": "需要你提供密钥",
     "say.appr.already_resolved": "已被{by_device}{decision_text}",
     "say.appr.delivered": "已送达",
     "say.appr.delivery_failed": "裁决没有送达。这一轮没有被结束，可以停止它。",
@@ -8765,8 +9507,13 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.composer.files": "文件",
     "say.composer.full_access_title": "要完全放开这个对话吗？",
     "say.composer.label": "消息",
+    "say.composer.mode.ask": "询问",
+    "say.composer.mode.edits": "自动编辑",
+    "say.composer.mode.open": "全开",
     "say.composer.model": "模型",
     "say.composer.no_match": "没有匹配项",
+    "say.composer.option.fast": "快速",
+    "say.composer.option.thinking": "思考",
     "say.composer.placeholder": "输入消息",
     "say.composer.placeholder_new": "说说你想做什么",
     "say.composer.policy": "权限",
@@ -9609,10 +10356,32 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.q.cut": "提问太长，只显示了一部分。",
     "say.q.unanswered_items": "这几问还没有回答：{items}",
     "say.q.undelivered": "回答没有送达",
+    "say.queue.count": "排队 {n}",
     "say.queue.held": "队列停住了（{reason_text}），排着的输入不会自动开始。",
     "say.queue.held_new_input_runs": "你现在新发的输入会立即开始；停住之前排着的要等你放行。",
+    "say.queue.paused": "已暂停",
+    "say.quota.about": "各账号还剩多少额度，由执行者自己报告。",
+    "say.quota.balance": "余额",
+    "say.quota.failed": "读取失败",
+    "say.quota.left": "{span}：剩 {percent}%",
+    "say.quota.none": "没有账号报告额度",
+    "say.quota.refresh": "刷新",
+    "say.quota.remaining": "剩余额度",
     "say.quota.reported": "由对方报告",
+    "say.quota.resets": "{when} 重置",
     "say.quota.risk": "这种查询不在该家条款许可之内，可能导致账号受限。",
+    "say.quota.scoped": "{scope} {span}",
+    "say.quota.span.days": "{n} 天",
+    "say.quota.span.fiveHour": "5 小时",
+    "say.quota.span.hours": "{n} 小时",
+    "say.quota.span.monthly": "本月",
+    "say.quota.span.other": "额度",
+    "say.quota.span.weekly": "本周",
+    "say.quota.unknown": "{span}：未知",
+    "say.quota.unlimited": "不限",
+    "say.quota.unread": "尚未读取",
+    "say.quota.unsupported": "{names} 不报告额度。",
+    "say.quota.updated": "更新于 {when}",
     "say.rbk.agent_unaware": "它不知道文件已被回退，除非你告诉它。",
     "say.rbk.agents":
       "会一并撤销 {n} 个子代理在这个工作区里的改动（{paths} 条路径）；这些子代理会被脱开：{names}",
@@ -9679,6 +10448,75 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.remote.third_party":
       "它看得到对话内容，并能在受限权限之内冒充你的设备。经它进来的设备最高只能是受限。",
     "say.remote.wildcard": "这台机器连上的每个网络里，这个端口都开着。",
+    "say.repo.ahead": "{n} 个待推送",
+    "say.repo.barrier.detached": "当前不在任何分支上，切到一个分支后才能提交。",
+    "say.repo.barrier.none": "这个目录不是 git 仓库。",
+    "say.repo.barrier.shared": "这个对话在主检出上工作，要从这里提交需要独立的 worktree。",
+    "say.repo.base_search": "搜索分支",
+    "say.repo.branch_busy": "回复结束后才能切换分支",
+    "say.repo.branch_current": "当前",
+    "say.repo.branch_elsewhere": "在其他 worktree",
+    "say.repo.branch_search": "搜索或新建分支",
+    "say.repo.check.failed": "未通过",
+    "say.repo.check.other": "已结束",
+    "say.repo.check.passed": "通过",
+    "say.repo.check.pending": "进行中",
+    "say.repo.check.waiting": "等待批准",
+    "say.repo.checks": "检查",
+    "say.repo.checks_partial": "部分检查读不到",
+    "say.repo.comments": "{n} 条评论",
+    "say.repo.detached": "游离于 {tip}",
+    "say.repo.empty.branch": "这个分支还没有改动",
+    "say.repo.empty.round": "最近一轮没有改动文件",
+    "say.repo.empty.working": "没有未提交的改动",
+    "say.repo.files": "{n} 个文件",
+    "say.repo.heading.branch": "本分支的改动",
+    "say.repo.heading.round": "最近一轮的改动",
+    "say.repo.heading.working": "未提交的改动",
+    "say.repo.link_placeholder": "粘贴拉取请求的链接或编号",
+    "say.repo.message": "提交说明",
+    "say.repo.no_branches": "没有匹配的分支",
+    "say.repo.no_checks": "没有检查",
+    "say.repo.no_pulls": "这个对话还没有关联拉取请求",
+    "say.repo.none": "没有",
+    "say.repo.panel": "仓库",
+    "say.repo.pr_body": "描述（选填）",
+    "say.repo.pr_title": "拉取请求标题",
+    "say.repo.publish_failed": "发布失败",
+    "say.repo.publishing": "正在发布…",
+    "say.repo.pull.closed": "已关闭",
+    "say.repo.pull.draft": "草稿",
+    "say.repo.pull.merged": "已合并",
+    "say.repo.pull.open": "已打开",
+    "say.repo.pull.unknown": "状态未知",
+    "say.repo.scope.branch": "本分支",
+    "say.repo.scope.round": "最近一轮",
+    "say.repo.scope.working": "未提交",
+    "say.repo.scope_base": "相对于 {base}",
+    "say.repo.selected": "已选 {n}/{total}",
+    "say.repo.signal.behind": "落后 {n}",
+    "say.repo.signal.dirty": "{n} 处改动",
+    "say.repo.signal.idle": "仓库",
+    "say.repo.signal.publishing": "发布中",
+    "say.repo.step.branch": "分支",
+    "say.repo.step.commit": "提交",
+    "say.repo.step.pull": "拉取请求",
+    "say.repo.step.push": "推送",
+    "say.repo.step_state.done": "完成",
+    "say.repo.step_state.failed": "失败",
+    "say.repo.step_state.noChanges": "没有可提交的改动",
+    "say.repo.step_state.running": "进行中",
+    "say.repo.step_state.verifying": "核对中",
+    "say.repo.step_state.waiting": "等待",
+    "say.repo.tab.changes": "改动",
+    "say.repo.tab.pulls": "拉取请求",
+    "say.repo.truncated": "部分改动没有显示",
+    "say.repo.verdict.failed": "检查未通过",
+    "say.repo.verdict.other": "检查已结束",
+    "say.repo.verdict.passed": "检查通过",
+    "say.repo.verdict.pending": "检查进行中",
+    "say.repo.verdict.waiting": "等待批准",
+    "say.repo.watch": "检查结束时叫醒代理",
     "say.review.card": "评审意见（{n} 条）",
     "say.review.choose_conv": "这些路径被几个对话改过，评审意见发给哪个对话？",
     "say.review.draft_local": "评审意见的草稿只存在这台设备上。",
@@ -9773,6 +10611,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.set.page.appearance": "外观",
     "say.set.page.general": "通用",
     "say.set.page.keys": "快捷键",
+    "say.set.page.usage": "用量",
     "say.set.pi_user_extensions":
       "关掉之后，Pi 只加载内建扩展与 Kraka 的扩展：你的扩展里的模型供应方、工具与命令都不在了，换来的是闸门之外的动作、另起的进程、改参数这几类不再发生。",
     "say.set.region": "语言与时间",
@@ -9807,13 +10646,22 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.share.third_party_sees": "经第三方入口打开时，那个第三方同样看得到这个对话。",
     "say.share.until_opened": "还没被打开的链接撑不过 Kraka 的重启或升级，要重新生成。",
     "say.share.viewer_banner": "你在看一个只读分享：只能看这一个对话。",
+    "say.start.base": "基于 {name}",
     "say.start.build_in": "想在 {project} 里做点什么？",
     "say.start.executors": "执行者",
     "say.start.in_use": "{n} 个对话在用",
     "say.start.need_executor": "先选择执行者",
+    "say.start.need_model": "先选择模型",
+    "say.start.need_project": "先选择项目",
     "say.start.new_worktree_hint": "从主检出新开一个分支，和别的对话互不干扰",
     "say.start.pick_executor": "选择执行者",
     "say.start.work_on": "想做点什么？",
+    "say.switch.carried": "{n} 条消息会以摘要带过去",
+    "say.switch.coverage_unknown": "部分更早的历史可能带不过去",
+    "say.switch.next_turn": "下一轮开始生效",
+    "say.switch.partial": "更早的 {n} 条消息带不过去",
+    "say.switch.resume": "接着它之前的会话继续",
+    "say.switch.window": "摘要约 {used} token，它的上下文窗口是 {window}",
     "say.tabs.label": "标签页",
     "say.term.close_ends_all": "关闭终端会结束它起的一切，含转入后台的；Kraka 重启与升级时也一样。",
     "say.term.kraka_unavailable": "这个终端被远程设备用过，Kraka 命令在这里不可用。",
@@ -10013,8 +10861,10 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.tl.request.secret": "代理需要一个密钥",
     "say.tl.request.secret_saved": "已安全保存",
     "say.tl.result": "结果",
-    "say.tl.revert_body": "之后的轮次会被移除，这条消息回到输入框。",
+    "say.tl.revert_body": "这一轮对话会被移除，消息回到输入框。",
+    "say.tl.revert_files_hint": "这之后对文件的改动也会被撤销",
     "say.tl.revert_title": "从这里编辑？",
+    "say.tl.revert_turns": "这一轮和之后的 {n} 轮对话会被移除，消息回到输入框。",
     "say.tl.rewind": "回退到这一轮之前（撤下 {turns} 轮）",
     "say.tl.rewind_conflicts": "文件回退有冲突，请到回退面板处理。",
     "say.tl.rewind_native_failed":
@@ -10053,6 +10903,23 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.tl.thinking": "正在思考",
     "say.tl.thought": "思考",
     "say.tl.tokens": "{n} 个 token",
+    "say.tl.tool.asked": "提问",
+    "say.tl.tool.background": "后台运行",
+    "say.tl.tool.created": "新建",
+    "say.tl.tool.empty_file": "文件是空的",
+    "say.tl.tool.errors": "错误输出",
+    "say.tl.tool.files": "{n} 个文件",
+    "say.tl.tool.lines": "第 {first}–{last} 行",
+    "say.tl.tool.lines_from": "从第 {first} 行起",
+    "say.tl.tool.matches": "{n} 处匹配",
+    "say.tl.tool.more_lines": "还有 {n} 行未显示",
+    "say.tl.tool.more_matches": "还有 {n} 处未显示",
+    "say.tl.tool.no_matches": "没有匹配",
+    "say.tl.tool.report": "报告",
+    "say.tl.tool.sources": "{n} 个来源",
+    "say.tl.tool.status": "状态 {code}",
+    "say.tl.tool.steps": "过程",
+    "say.tl.tool.task": "任务",
     "say.tl.truncated": "输出已截断",
     "say.tl.turn_actions": "这一轮的操作",
     "say.tl.unfinished": "未完成",
@@ -10140,18 +11007,61 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.upg.irreversible": "这次升级提交之后，现在这个版本就再也打不开这份数据了。",
     "say.upg.rolled_back": "升级没有成功，已回到上一版：{reason}",
     "say.upg.will_interrupt": "会打断 {turns} 个正在进行的轮次、重开 {terminals} 个终端。",
+    "say.usage.api_estimate": "按 API 价格估算",
     "say.usage.at_least": "至少 {n}",
+    "say.usage.breakdown": "明细",
+    "say.usage.by.day": "按天",
+    "say.usage.by.hour": "按小时",
+    "say.usage.by.label": "拆分方式",
+    "say.usage.by.model": "模型",
+    "say.usage.chart.cost_day": "每日费用",
+    "say.usage.chart.cost_hour": "每小时费用",
+    "say.usage.chart.tokens_day": "每日 Token",
+    "say.usage.chart.tokens_hour": "每小时 Token",
+    "say.usage.col.share": "占比",
+    "say.usage.col.time": "时间",
     "say.usage.cost_estimate": "估算",
     "say.usage.cost_partial": "金额不含订阅用量、没有价格的模型与超出基础计价档的请求。",
     "say.usage.cost_reported_by": "由 {executor} 报告的金额",
     "say.usage.deleted_conv": "已删除的对话",
     "say.usage.estimated": "估算，可能偏低",
+    "say.usage.failed": "用量读取失败。",
     "say.usage.kept_after_delete": "用量的明细保留 {days} 天。",
+    "say.usage.kind.cacheRead": "缓存读取",
+    "say.usage.kind.cacheWrite": "缓存写入",
+    "say.usage.kind.input": "输入",
+    "say.usage.kind.other": "其他",
+    "say.usage.kind.output": "输出",
+    "say.usage.metric.cost": "费用",
+    "say.usage.metric.label": "视图",
+    "say.usage.metric.limits": "额度",
+    "say.usage.metric.tokens": "Token",
+    "say.usage.mix.cost": "费用构成",
+    "say.usage.mix.tokens": "Token 构成",
+    "say.usage.more": "还有 {n} 行",
+    "say.usage.no_price": "未定价",
+    "say.usage.none": "这段时间没有用量。",
     "say.usage.not_reported": "{executor} 没有报告这一轮的用量",
     "say.usage.pending": "用量还在等最终报告",
+    "say.usage.period.day": "24 小时",
+    "say.usage.period.label": "时间范围",
+    "say.usage.period.month": "30 天",
+    "say.usage.period.quarter": "90 天",
+    "say.usage.period.week": "7 天",
     "say.usage.reported_by": "由 {executor} 报告",
+    "say.usage.share_cost": "占费用 {share}",
+    "say.usage.share_tokens": "占 Token {share}",
     "say.usage.subscription_no_money": "订阅用量不折算成钱",
+    "say.usage.sum.cached": "缓存输入",
+    "say.usage.sum.output": "输出",
+    "say.usage.sum.processed": "处理总量",
+    "say.usage.sum.saved": "缓存节省",
+    "say.usage.sum.uncached": "未缓存输入",
+    "say.usage.threads": "{n} 个对话",
+    "say.usage.token_count": "{n} Token",
+    "say.usage.total": "合计",
     "say.usage.unknown": "未知",
+    "say.usage.unpriced_share": "{share} 的 Token 未定价",
     "say.usage.with_agents": "含子代理",
     "say.ws.baseline_building":
       "正在做第一次备份：已看过 {files} 个文件、{bytes, bytes}。这段时间里命令与外部 agent 的改动还回退不了。",

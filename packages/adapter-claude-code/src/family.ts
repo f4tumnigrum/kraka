@@ -140,7 +140,7 @@ export const claudeCodeFamily: ExecutorFamily = {
                     enforcement: "native",
                     supportedModes: ["ask", "edits", "open"],
                   };
-                if (p.kind !== "toolActivity") return null;
+                if (p.kind !== "toolActivity" || p.parentCallId !== undefined) return null;
                 if (
                   p.phase === "started" &&
                   p.input &&

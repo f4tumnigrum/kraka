@@ -7,6 +7,7 @@ import {
   type DeliveryId,
 } from "@kraka/protocol";
 import { transitionContextOperation } from "../session/context-operations";
+import { resetThreadContext } from "../thread/thread-context";
 import type { EnvironmentStore, WithServices } from "../store/store";
 import type { ThreadSessionBinding } from "../executor/executor-records";
 
@@ -66,6 +67,13 @@ class ContextServices {
         this.store.sync.record([], { context: next.value });
         if (next.value.state.kind === "completed" || next.value.state.kind === "failed")
           this.routes.delete(result.deliveryId);
+        if (next.value.state.kind === "completed")
+          resetThreadContext(
+            this.store,
+            next.value.threadId,
+            next.value.action === "compact" ? (next.value.state.afterTokens ?? null) : null,
+            next.value.state.completedAt,
+          );
       }
     })();
     this.store.sync.notify();

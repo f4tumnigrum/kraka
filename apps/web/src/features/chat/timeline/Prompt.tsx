@@ -18,11 +18,18 @@ export const Prompt = memo(function Prompt({
   readonly message: ThreadMessage;
 }) {
   const text = useText();
-  const { platform, session, language, busy, redraft } = useTimelineScope();
+  const { platform, session, language, busy, redraft, held } = useTimelineScope();
   const [reverting, setReverting] = useState(false);
   const images = message.attachments.filter((attachment) => attachment.kind === "image");
   const files = message.attachments.filter((attachment) => attachment.kind !== "image");
   const settled = turn.phase === "settled" && !turn.round.rolledBack;
+  const later = (): readonly Turn[] => {
+    const { blocks } = held.timeline.get();
+    const from = blocks.findIndex((block) => block.type === "turn" && block.turn.key === turn.key);
+    return from === -1
+      ? [turn]
+      : blocks.slice(from).flatMap((block) => (block.type === "turn" ? [block.turn] : []));
+  };
   return (
     <div data-slot="prompt" className="-mb-1.5 flex flex-col items-end gap-0.5">
       <PromptImages images={images} />
@@ -55,7 +62,8 @@ export const Prompt = memo(function Prompt({
       {reverting ? (
         <RevertDialog
           open
-          files={turn.round.changes !== null}
+          later={later().length - 1}
+          files={later().some((known) => known.round.changes !== null)}
           onClose={() => {
             setReverting(false);
           }}

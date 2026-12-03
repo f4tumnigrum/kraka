@@ -1,52 +1,39 @@
 import { useCallback, useMemo, useState } from "react";
 import {
-  type Conversation,
+  type AgentPick,
   type ListChange,
-  type PolicyPreset,
-  type Text,
-  activityOf,
+  agentAsk,
+  agentsOf,
+  agentsSignal,
   asksOf,
+  barrierOf,
   draftKeyOf,
-  gate,
 } from "@kraka/interface-core";
 import { useReadable } from "../../hooks/use-readable";
 import { navigate } from "../../navigation/route";
-import type { EnvironmentAccess, Platform } from "../../platform/contract";
+import type { Platform, WorkAccess } from "../../platform/contract";
+import { barrierText } from "../../shared/i18n/conversations";
 import { useText } from "../../shared/i18n/text";
+import { TitlebarActions } from "../../shared/titlebar/titlebar-actions";
 import { AskDock } from "./asks/AskDock";
-import { BindingControl } from "./composer/BindingControl";
 import { Composer } from "./composer/Composer";
 import { conversationCommands } from "./composer/conversation-commands";
-import { HandoffNotice } from "./composer/HandoffNotice";
-import { QueueList } from "./composer/QueueList";
-import { PolicyButton } from "./composer/TurnTools";
+import { ExecutorControl } from "./composer/ExecutorControl";
+import { ModeControl } from "./composer/ModeControl";
+import { QueueDrawer } from "./composer/QueueDrawer";
+import { recentPanel, rememberPanel } from "../repo/panel-memory";
+import { RepoPanel } from "../repo/RepoPanel";
+import { RepoButton, type RepoTab } from "../repo/RepoButton";
+import { AgentPanel } from "./agents/AgentPanel";
+import { AgentsButton } from "./agents/AgentsButton";
+import { OriginCard } from "./agents/OriginCard";
+import { ParentButton } from "./agents/ParentButton";
+import { readDraft, writeDraft } from "./composer/drafts";
 import { Timeline } from "./timeline/Timeline";
 import { useThread } from "./timeline/thread-session";
 
 type ChatHost = Pick<Platform, "language" | "copyText" | "openLink" | "threads"> &
-  EnvironmentAccess<
-    | "state"
-    | "openThread"
-    | "listFiles"
-    | "searchFiles"
-    | "previewHandoff"
-    | "commitHandoff"
-    | "cancelHandoff"
-    | "interruptTurn"
-  >;
-
-function lockOf(text: Text, conversation: Conversation | undefined): string | null {
-  if (conversation === undefined) {
-    return null;
-  }
-  if (conversation.imported === true) {
-    return text.list.mark("imported", 1);
-  }
-  if (conversation.log_status === "frozen" || conversation.log_status === "damaged") {
-    return text.list.mark(conversation.log_status, 1);
-  }
-  return null;
-}
+  WorkAccess<"connection" | "catalog" | "openThread" | "listFiles" | "searchFiles">;
 
 function openThread(id: string): void {
   navigate({ kind: "conversation", id });
@@ -55,26 +42,56 @@ function openThread(id: string): void {
 export function ConversationView({
   id,
   platform,
+  panelWidth,
+  onPanelWidth,
+  embedded = null,
 }: {
   readonly id: string;
   readonly platform: ChatHost;
+  readonly panelWidth: number;
+  readonly onPanelWidth: (width: number) => void;
+  readonly embedded?: {
+    readonly onOpenAgent: (pick: AgentPick | null) => void;
+    readonly onBringBack: (text: string) => void;
+  } | null;
 }) {
   const text = useText();
-  const environment = useReadable(platform.environment.state);
+  const connection = useReadable(platform.work.connection);
+  const catalog = useReadable(platform.work.catalog);
   const { language } = useReadable(platform.language);
-  const held = useThread(platform.environment, id);
+  const held = useThread(platform.work, id);
   const timeline = useReadable(held.timeline);
   const snapshot = useReadable(held.session.state);
   const threads = useReadable(platform.threads.state);
   const asks = useMemo(() => asksOf(snapshot), [snapshot]);
-  const [preset, setPreset] = useState<PolicyPreset | null>(null);
   const [choosing, setChoosing] = useState(false);
+  const [panel, setShown] = useState<RepoTab | null>(recentPanel);
+  const setPanel = useCallback((next: RepoTab | null): void => {
+    rememberPanel(next);
+    setShown(next);
+  }, []);
+  const [picked, setPicked] = useState<AgentPick | null>(null);
+  const [listing, setListing] = useState(false);
+  const agents = useMemo(() => agentsOf(snapshot), [snapshot]);
+  const signal = useMemo(() => agentsSignal(agents), [agents]);
+  const onOpenAgent = embedded?.onOpenAgent;
+  const openAgent = useCallback(
+    (pick: AgentPick | null): void => {
+      if (onOpenAgent !== undefined) {
+        onOpenAgent(pick);
+        return;
+      }
+      setListing(true);
+      setPicked(pick);
+    },
+    [onOpenAgent],
+  );
+  const repo = useReadable(held.session.repo);
+  const [focus, setFocus] = useState(0);
   const [completing, setCompleting] = useState(false);
   const [seed, setSeed] = useState<{ readonly id: number; readonly text: string } | null>(null);
-  const conversation = environment.conversations.find((row) => row.conv_id === id);
-  const reason = gate(environment, "restricted");
-  const locked = lockOf(text, conversation);
-  const workspace = conversation?.workspace_id;
+  const { facts } = snapshot;
+  const executor = catalog.executors.find((known) => known.id === facts?.executor?.instanceId);
   const redraft = useCallback((draft: string): void => {
     setSeed((current) => ({ id: (current?.id ?? 0) + 1, text: draft }));
   }, []);
@@ -96,25 +113,189 @@ export function ConversationView({
     [platform.threads, thread],
   );
   const state = thread?.lifecycle.state;
+  const { origin } = snapshot;
+  const parentTitle =
+    origin === null
+      ? null
+      : (threads.rows.find((row) => row.summary.threadId === origin.parentId)?.summary.title ??
+        threads.earlier.find((known) => known.threadId === origin.parentId)?.title ??
+        null);
+  const ownTitle = thread?.title ?? null;
+  const onBringBack = embedded?.onBringBack;
+  const bringBack = useMemo(() => {
+    if (origin === null) {
+      return null;
+    }
+    return (answer: string): void => {
+      const quoted = answer
+        .split("\n")
+        .map((line) => `> ${line}`)
+        .join("\n");
+      const note = `${text.timeline.agents.brought(ownTitle ?? text.timeline.agents.title)}\n\n${quoted}\n\n`;
+      if (onBringBack !== undefined) {
+        onBringBack(note);
+        return;
+      }
+      const key = draftKeyOf({ kind: "conversation", id: origin.parentId }) ?? origin.parentId;
+      const before = readDraft(key);
+      writeDraft(key, before === "" ? note : `${before}\n\n${note}`);
+      openThread(origin.parentId);
+    };
+  }, [origin, ownTitle, onBringBack, text]);
+  const agentsShown = embedded === null && listing && (agents.length > 0 || picked !== null);
+  const dockAsks = useMemo(() => {
+    if (!agentsShown) {
+      return asks;
+    }
+    const open =
+      picked?.kind === "thread"
+        ? agents.find(
+            (agent) => agent.kind === "thread" && agent.child.threadId === picked.threadId,
+          )
+        : undefined;
+    const elsewhere = new Set(
+      picked === null
+        ? agents.flatMap((agent) => agentAsk(snapshot, agent)?.id ?? [])
+        : snapshot.requests.flatMap((request) =>
+            picked.kind === "thread" &&
+            (request.threadId === picked.threadId ||
+              (open !== undefined && request.via === open.id))
+              ? [request.id]
+              : [],
+          ),
+    );
+    return asks.filter((ask) => !("request" in ask) || !elsewhere.has(ask.request.id));
+  }, [agentsShown, asks, agents, picked, snapshot]);
+  const shownPanel =
+    embedded !== null || agentsShown || repo.status.kind !== "ready" ? null : panel;
   const lastRound =
     [...timeline.blocks]
       .reverse()
       .find((block) => block.type === "turn" && block.turn.phase === "settled") ?? null;
   const settle = useCallback(() => change({ kind: "settle" }), [change]);
   const snooze = useCallback((until: number) => change({ kind: "snooze", until }), [change]);
+  const files = useMemo(() => {
+    if (facts === null) {
+      return null;
+    }
+    const target = { projectId: facts.projectId, worktreeId: facts.worktreeId };
+    return {
+      scope: `${target.projectId}:${target.worktreeId ?? ""}`,
+      list: (path: string) => platform.work.listFiles(target, path),
+      search: (query: string) => platform.work.searchFiles(target, query),
+    };
+  }, [platform.work, facts]);
   return (
-    <Timeline id={id} platform={platform} held={held} onOpenThread={openThread} onRedraft={redraft}>
-      <QueueList queue={timeline.queue} session={held.session} />
-      <HandoffNotice
-        id={id}
-        platform={platform}
-        environment={environment}
-        conversation={conversation}
+    <Timeline
+      id={id}
+      platform={platform}
+      catalog={catalog}
+      held={held}
+      onOpenThread={openThread}
+      onOpenAgent={openAgent}
+      pickedAgent={agentsShown ? picked : null}
+      onBringBack={bringBack}
+      onRedraft={redraft}
+      lead={
+        origin === null || embedded !== null ? null : (
+          <OriginCard
+            origin={origin}
+            title={parentTitle}
+            onOpen={() => {
+              openThread(origin.parentId);
+            }}
+          />
+        )
+      }
+      side={
+        agentsShown ? (
+          <AgentPanel
+            snapshot={snapshot}
+            agents={agents}
+            work={platform.work}
+            picked={picked}
+            width={panelWidth}
+            renderThread={(threadId) => (
+              <ConversationView
+                key={threadId}
+                id={threadId}
+                platform={platform}
+                panelWidth={panelWidth}
+                onPanelWidth={onPanelWidth}
+                embedded={{ onOpenAgent: openAgent, onBringBack: redraft }}
+              />
+            )}
+            onPick={setPicked}
+            onWidth={onPanelWidth}
+            onClose={() => {
+              setListing(false);
+              setPicked(null);
+            }}
+          />
+        ) : shownPanel === null ? null : (
+          <RepoPanel
+            tab={shownPanel}
+            repo={repo}
+            lastRound={
+              lastRound?.type === "turn" && lastRound.turn.round.changes !== null
+                ? lastRound.turn.round.id
+                : null
+            }
+            focus={focus}
+            width={panelWidth}
+            onWidth={onPanelWidth}
+            onTab={setPanel}
+            onClose={() => {
+              setPanel(null);
+            }}
+          />
+        )
+      }
+    >
+      {embedded !== null ? null : (
+        <TitlebarActions>
+          {origin === null ? null : (
+            <ParentButton
+              title={parentTitle}
+              onOpen={() => {
+                openThread(origin.parentId);
+              }}
+            />
+          )}
+          <AgentsButton
+            signal={signal}
+            open={agentsShown}
+            onToggle={() => {
+              setPicked(null);
+              setListing(!agentsShown);
+            }}
+          />
+          <RepoButton
+            repo={repo}
+            shown={shownPanel}
+            onOpen={(next) => {
+              setListing(false);
+              setPicked(null);
+              setPanel(next);
+            }}
+            onAct={() => {
+              setListing(false);
+              setPicked(null);
+              setPanel("changes");
+              setFocus((current) => current + 1);
+            }}
+          />
+        </TitlebarActions>
+      )}
+      <QueueDrawer
+        queue={timeline.queue}
+        session={held.session}
+        stacked={dockAsks.length > 0}
         language={language}
       />
       <div className={completing ? "invisible" : undefined} inert={completing}>
         <AskDock
-          asks={asks}
+          asks={dockAsks}
           session={held.session}
           language={language}
           onSettle={settle}
@@ -125,15 +306,19 @@ export function ConversationView({
         platform={platform}
         draftKey={draftKeyOf({ kind: "conversation", id }) ?? id}
         placeholder={text.composer.placeholder}
-        activity={activityOf(conversation)}
-        blocked={reason === null ? null : text.list.reasons[reason]}
-        locked={locked}
-        autoFocus
+        activity={{
+          running: timeline.live !== null,
+          stopping: timeline.live?.round.state === "stopping",
+        }}
+        blocked={barrierText(text, barrierOf(connection, "thread.send"))}
+        locked={null}
+        autoFocus={embedded === null}
         seed={seed}
         onCompleting={setCompleting}
         commands={conversationCommands({
           text,
-          conversation,
+          projectId: facts?.projectId ?? null,
+          executor,
           session: held.session,
           pinned: state?.kind === "active" && state.pinnedAt !== null,
           lastRound: lastRound?.type === "turn" ? lastRound.turn.key : null,
@@ -147,15 +332,7 @@ export function ConversationView({
             navigate({ kind: "draft", project });
           },
         })}
-        files={
-          workspace === undefined
-            ? null
-            : {
-                scope: workspace,
-                list: (path: string) => platform.environment.listFiles(workspace, path),
-                search: (query: string) => platform.environment.searchFiles(workspace, query),
-              }
-        }
+        files={files}
         onSend={async (input) => {
           const idle = timeline.live === null;
           const after = timeline.blocks.at(-1)?.key ?? null;
@@ -167,20 +344,17 @@ export function ConversationView({
         }}
         onStop={() => held.session.stop()}
         tools={
-          <PolicyButton
-            preset={preset ?? conversation?.policy?.preset ?? "workspace_auto"}
-            language={language}
-            onPreset={setPreset}
-          />
+          facts === null || facts.mode === null ? undefined : (
+            <ModeControl mode={facts.mode} ceiling={facts.mode} language={language} />
+          )
         }
         controls={
-          conversation === undefined ? undefined : (
-            <BindingControl
-              platform={platform}
-              environment={environment}
-              conversation={conversation}
+          facts === null ? undefined : (
+            <ExecutorControl
+              session={held.session}
+              catalog={catalog}
+              facts={facts}
               language={language}
-              locked={locked}
               open={choosing}
               onOpenChange={setChoosing}
             />

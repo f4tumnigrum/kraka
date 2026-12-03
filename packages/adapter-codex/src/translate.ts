@@ -1,10 +1,16 @@
-import type { AdapterEventPayload, PermissionEffectiveAt, RoundEnd } from "@kraka/environment";
+import type {
+  AdapterEventPayload,
+  AdapterJsonValue,
+  PermissionEffectiveAt,
+  RoundEnd,
+} from "@kraka/environment";
 import type {
   AttemptId,
   DeliveryId,
   NativeItemId,
   NativeRootTurnId,
   NativeSessionId,
+  ToolActivityFileChange,
 } from "@kraka/protocol";
 import type { CodexNativeFrame } from "./native";
 type TokenReport = Extract<CodexNativeFrame, { method: "thread/tokenUsage/updated" }>["last"];
@@ -34,10 +40,142 @@ export type CodexTurnState = {
 };
 type ChildState = Extract<AdapterEventPayload, { kind: "childChanged" }>["state"];
 const planStates = { pending: "pending", inProgress: "active", completed: "complete" } as const;
+type Item = Extract<CodexNativeFrame, { method: "item/started" | "item/completed" }>["item"];
+type FileChange = Extract<Item, { type: "fileChange" }>["changes"][number];
+type Fields = { readonly [key: string]: AdapterJsonValue };
+function isFields(value: AdapterJsonValue | undefined): value is Fields {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function duration(raw: number | null | undefined) {
+  return typeof raw === "number" && Number.isFinite(raw) && raw >= 0
+    ? { facts: { durationMs: raw } }
+    : {};
+}
+function fileRows(content: string, sign: string) {
+  const rows = content.split("\n");
+  if (rows.at(-1) === "") rows.pop();
+  return { count: rows.length, text: rows.map((row) => sign + row + "\n").join("") };
+}
+function changePatch(change: FileChange) {
+  const file = change.path.replace(/^\/+/, "");
+  const diff = change.diff.endsWith("\n") || !change.diff.length ? change.diff : change.diff + "\n";
+  const headed = /^(?:diff --git |--- \S)/.test(diff);
+  const hunked = headed || /^@@ /m.test(diff);
+  if (change.kind.type === "update") {
+    const moved = change.kind.movePath?.replace(/^\/+/, "") || file;
+    return headed ? diff : hunked ? `--- a/${file}\n+++ b/${moved}\n${diff}` : null;
+  }
+  if (hunked) return headed ? diff : `--- a/${file}\n+++ b/${file}\n${diff}`;
+  const created = change.kind.type === "add";
+  const rows = fileRows(diff, created ? "+" : "-");
+  const head = created ? `--- /dev/null\n+++ b/${file}\n` : `--- a/${file}\n+++ /dev/null\n`;
+  if (!rows.count) return head;
+  return (
+    head + (created ? `@@ -0,0 +1,${rows.count} @@\n` : `@@ -1,${rows.count} +0,0 @@\n`) + rows.text
+  );
+}
+function fileChanges(changes: readonly FileChange[]): ToolActivityFileChange[] {
+  return changes.flatMap((change) => {
+    const destination = change.kind.type === "update" ? change.kind.movePath || null : null;
+    return change.path
+      ? [
+          {
+            path: change.path,
+            destination,
+            patch: changePatch(change),
+            change:
+              change.kind.type === "add"
+                ? ("created" as const)
+                : change.kind.type === "delete"
+                  ? ("deleted" as const)
+                  : destination
+                    ? ("moved" as const)
+                    : ("modified" as const),
+          },
+        ]
+      : [];
+  });
+}
+function resultText(result: AdapterJsonValue | undefined, error: AdapterJsonValue | undefined) {
+  if (isFields(error) && typeof error.message === "string") return error.message;
+  if (typeof error === "string") return error;
+  if (result === undefined || result === null) return null;
+  const content = isFields(result) ? result.content : undefined;
+  if (Array.isArray(content)) {
+    const texts = content.flatMap((block: AdapterJsonValue) =>
+      isFields(block) && typeof block.text === "string" ? [block.text] : [],
+    );
+    if (texts.length === content.length) return texts.join("\n");
+  }
+  return typeof result === "string" ? result : JSON.stringify(result);
+}
+function settledStatus(status: string | null | undefined, failed = false) {
+  return failed || status === "failed" || status === "declined"
+    ? "failed"
+    : status === "inProgress"
+      ? null
+      : "completed";
+}
+function toolCall(item: Item, start: boolean) {
+  const phase = start ? ("started" as const) : ("ended" as const);
+  if (item.type === "fileChange") {
+    const status = settledStatus(item.status);
+    const changes = start || status === "failed" ? [] : fileChanges(item.changes);
+    const paths = item.changes.flatMap((change) => (change.path ? [change.path] : []));
+    return {
+      tool: { name: "apply_patch", hint: "edit" as const },
+      phase,
+      input: paths.length ? { paths } : null,
+      output: start ? null : { text: null, status },
+      ...(changes.length ? { changes } : {}),
+    };
+  }
+  if (item.type === "mcpToolCall") {
+    const failed = item.error !== undefined && item.error !== null;
+    return {
+      tool: {
+        name: `mcp__${item.server || "server"}__${item.tool || "tool"}`,
+        hint: "other" as const,
+      },
+      phase,
+      input: item.arguments ?? null,
+      output: start
+        ? null
+        : { text: resultText(item.result, item.error), status: settledStatus(item.status, failed) },
+      ...(start ? {} : duration(item.durationMs)),
+    };
+  }
+  if (item.type !== "webSearch") return null;
+  const action = isFields(item.action) ? item.action : {};
+  const query =
+    item.query ||
+    (typeof action.query === "string" ? action.query : "") ||
+    (Array.isArray(action.queries) && typeof action.queries[0] === "string"
+      ? action.queries[0]
+      : "");
+  const input = {
+    ...(query ? { query } : {}),
+    ...(typeof action.url === "string" ? { url: action.url } : {}),
+    ...(typeof action.pattern === "string" ? { pattern: action.pattern } : {}),
+  };
+  return {
+    tool: { name: "webSearch", hint: "webSearch" as const },
+    phase,
+    input: Object.keys(input).length ? input : null,
+    output: start ? null : { text: null, status: "completed" },
+  };
+}
 function milliseconds(raw: unknown) {
   if (typeof raw !== "number") return null;
   const ms = raw * 1000;
   return Number.isSafeInteger(ms) && ms >= 0 ? ms : null;
+}
+function contextTokens(last: TokenReport) {
+  if (last.total !== null) return last.total;
+  const parts = [last.uncachedInput, last.cacheRead, last.cacheWrite, last.output];
+  return parts.every((part) => part !== null)
+    ? parts.reduce<number>((sum, part) => sum + (part ?? 0), 0)
+    : null;
 }
 export function translateCodexFrame(
   frame: CodexNativeFrame,
@@ -160,6 +298,12 @@ export function translateCodexFrame(
           priceSource: "unknown",
         });
       }
+      events.push({
+        kind: "contextUpdated",
+        attemptId,
+        usedTokens: contextTokens(frame.last),
+        ...(frame.window == null ? {} : { windowTokens: frame.window }),
+      });
     } else if (frame.method === "turn/plan/updated") {
       const items = frame.plan.map((step, i) => ({
         id: String(i + 1),
@@ -336,6 +480,20 @@ export function translateCodexFrame(
           });
         }
       }
+      const call = toolCall(item, frame.method === "item/started");
+      if (call && (call.phase === "ended" || !next.tools.has(item.id))) {
+        const tools = new Set(next.tools);
+        if (call.phase === "started") tools.add(item.id);
+        else tools.delete(item.id);
+        next = { ...next, tools };
+        events.push({
+          kind: "toolActivity",
+          attemptId,
+          callId: item.id,
+          relationship: { kind: "root", nativeRootTurnId: root },
+          ...call,
+        });
+      }
       if (item.type === "commandExecution") {
         const start = frame.method === "item/started",
           tools = new Set(state.tools);
@@ -359,6 +517,7 @@ export function translateCodexFrame(
                   status: item.status ?? null,
                   truncated: item.truncated ?? false,
                 },
+            ...(start ? {} : duration(item.durationMs)),
           });
         }
       }

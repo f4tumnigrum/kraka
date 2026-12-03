@@ -14,6 +14,8 @@ import { useReadable } from "../../../hooks/use-readable";
 import { cn } from "../../../lib/utils";
 import type { Platform } from "../../../platform/contract";
 import {
+  type AgentPick,
+  type Catalog,
   type Block,
   type Measure,
   bulkOf,
@@ -87,16 +89,28 @@ const Slot = memo(function Slot({
 export function Timeline({
   id,
   platform,
+  catalog,
   held,
   onOpenThread,
+  onOpenAgent,
+  pickedAgent = null,
+  onBringBack = null,
   onRedraft,
+  lead,
+  side,
   children,
 }: {
   readonly id: string;
   readonly platform: Pick<Platform, "language" | "openLink" | "copyText">;
+  readonly catalog: Catalog;
   readonly held: Held;
   readonly onOpenThread: (id: string) => void;
+  readonly onOpenAgent: (pick: AgentPick | null) => void;
+  readonly pickedAgent?: AgentPick | null;
+  readonly onBringBack?: ((text: string) => void) | null;
   readonly onRedraft: (text: string) => void;
+  readonly lead?: ReactNode;
+  readonly side?: ReactNode;
   readonly children: ReactNode;
 }) {
   const text = useText();
@@ -232,76 +246,100 @@ export function Timeline({
       session: held.session,
       scroller,
       language,
+      catalog,
       busy: timeline.live !== null,
       openThread: onOpenThread,
+      openAgent: onOpenAgent,
+      pickedAgent,
+      bringBack: onBringBack,
       redraft: onRedraft,
     }),
-    [id, platform, held, scroller, language, timeline.live, onOpenThread, onRedraft],
+    [
+      id,
+      platform,
+      held,
+      scroller,
+      language,
+      catalog,
+      timeline.live,
+      onOpenThread,
+      onOpenAgent,
+      pickedAgent,
+      onBringBack,
+      onRedraft,
+    ],
   );
 
   return (
     <TimelineContext value={scope}>
       <div
-        ref={viewport}
-        tabIndex={0}
-        data-testid="conversation"
-        data-slot="timeline-viewport"
-        className="page-viewport timeline-viewport relative grid grid-cols-[minmax(0,var(--chat-width))] grid-rows-[1fr_auto] justify-center overflow-x-hidden outline-none"
+        className="@container/row relative flex min-h-0 min-w-0 flex-1"
+        data-slot="conversation-row"
       >
         <div
-          ref={content}
-          role="log"
-          aria-label={text.timeline.label}
-          aria-busy={timeline.live !== null}
-          className="pt-2 pb-4"
-          data-slot="timeline-content"
+          ref={viewport}
+          tabIndex={0}
+          data-testid="conversation"
+          data-slot="timeline-viewport"
+          className="page-viewport timeline-viewport relative grid min-w-0 grid-cols-[minmax(0,var(--chat-width))] grid-rows-[1fr_auto] justify-center overflow-x-hidden outline-none"
         >
-          <div ref={sentinel} aria-hidden className="h-px" />
-          {!snapshot.ready ? null : snapshot.older ? (
-            <p
-              role="status"
-              className="px-4 py-3 text-center text-ui-caption text-muted-foreground"
-            >
-              {text.timeline.loadingOlder}
-            </p>
-          ) : order.length === 0 && timeline.queue.length === 0 ? (
-            <p className="px-4 py-16 text-center text-ui-body text-muted-foreground">
-              {text.timeline.empty}
-            </p>
-          ) : null}
-          {blocks.map((block) => (
-            <Slot
-              key={block.key}
-              block={block}
-              near={set.has(block.key)}
-              height={heightOf(held, block, measure)}
-            />
-          ))}
-          <div ref={spacer} aria-hidden data-slot="timeline-spacer" />
-        </div>
-        <div
-          ref={dock}
-          className="sticky bottom-0 z-10 px-4 pt-2 pb-4 [overflow-anchor:none]"
-          data-slot="composer-dock"
-        >
-          <button
-            type="button"
-            aria-label={text.timeline.latest}
-            tabIndex={away ? 0 : -1}
-            aria-hidden={!away}
-            data-slot="timeline-latest"
-            className={cn(
-              "absolute bottom-[calc(100%+0.25rem)] left-1/2 grid size-8 -translate-x-1/2 place-items-center rounded-full border border-(--section-edge) bg-popover text-foreground shadow-md transition-[opacity,translate,scale] duration-150 outline-none hover:bg-(--control-hover) focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-[0.96]",
-              away ? "opacity-100" : "pointer-events-none translate-y-2 opacity-0",
-            )}
-            onClick={() => {
-              scroller.latest();
-            }}
+          <div
+            ref={content}
+            role="log"
+            aria-label={text.timeline.label}
+            aria-busy={timeline.live !== null}
+            className="pt-2 pb-4"
+            data-slot="timeline-content"
           >
-            <ArrowDown className="size-4 stroke-[1.9]" aria-hidden />
-          </button>
-          {children}
+            <div ref={sentinel} aria-hidden className="h-px" />
+            {lead}
+            {!snapshot.ready ? null : snapshot.older ? (
+              <p
+                role="status"
+                className="px-4 py-3 text-center text-ui-caption text-muted-foreground"
+              >
+                {text.timeline.loadingOlder}
+              </p>
+            ) : order.length === 0 && timeline.queue.length === 0 ? (
+              <p className="px-4 py-16 text-center text-ui-body text-muted-foreground">
+                {text.timeline.empty}
+              </p>
+            ) : null}
+            {blocks.map((block) => (
+              <Slot
+                key={block.key}
+                block={block}
+                near={set.has(block.key)}
+                height={heightOf(held, block, measure)}
+              />
+            ))}
+            <div ref={spacer} aria-hidden data-slot="timeline-spacer" />
+          </div>
+          <div
+            ref={dock}
+            className="sticky bottom-0 z-10 px-4 pt-2 pb-4 [overflow-anchor:none] @max-[30rem]/row:px-2 @max-[30rem]/row:pb-2"
+            data-slot="composer-dock"
+          >
+            <button
+              type="button"
+              aria-label={text.timeline.latest}
+              tabIndex={away ? 0 : -1}
+              aria-hidden={!away}
+              data-slot="timeline-latest"
+              className={cn(
+                "absolute bottom-[calc(100%+0.25rem)] left-1/2 grid size-8 -translate-x-1/2 place-items-center rounded-full border border-(--section-edge) bg-popover text-foreground shadow-md transition-[opacity,translate,scale] duration-150 outline-none hover:bg-(--control-hover) focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-[0.96]",
+                away ? "opacity-100" : "pointer-events-none translate-y-2 opacity-0",
+              )}
+              onClick={() => {
+                scroller.latest();
+              }}
+            >
+              <ArrowDown className="size-4 stroke-[1.9]" aria-hidden />
+            </button>
+            {children}
+          </div>
         </div>
+        {side}
       </div>
     </TimelineContext>
   );

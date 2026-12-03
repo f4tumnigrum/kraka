@@ -193,6 +193,7 @@ export async function probePi(
             slug: m.id,
             displayName: m.name,
             isDefault: m.id === current?.id && m.provider === current.provider,
+            ...(m.contextWindow ? { contextWindowTokens: m.contextWindow } : {}),
             options: m.reasoning ? { thinkingLevel: { kind: "enum", values: thinkingLevels } } : {},
           })),
         };

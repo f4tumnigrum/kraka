@@ -6,6 +6,8 @@ import {
   type HistoryRow,
 } from "@kraka/protocol";
 import { ThreadJournal } from "./thread-journal";
+import { executorTables } from "../executor/executor-registry";
+import { worktreeTables } from "../worktree/worktree-storage";
 import { planListPass, earlierSettledPage } from "./list-pass";
 import { expect, test } from "bun:test";
 import * as v from "valibot";
@@ -42,7 +44,8 @@ test("the list keeps every cutoff tie and visible ancestor and excludes an unrea
   const db = new Database(":memory:");
   try {
     for (const table of ["threads", "rounds", "messages"])
-      db.exec("CREATE TABLE " + table + "(data TEXT)");
+      db.exec("CREATE TABLE " + table + "(id TEXT PRIMARY KEY,data TEXT)");
+    db.exec(worktreeTables + executorTables);
     const journal = ThreadJournal.open(db, v.parse(EnvironmentIdSchema, "env"));
     const rows: HistoryRow[] = [];
     function thread(id: string, at: number | null, parent?: string) {

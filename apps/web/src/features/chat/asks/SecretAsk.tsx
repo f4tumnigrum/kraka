@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { Ask } from "@kraka/interface-core";
 import { Button } from "../../../components/ui/button";
 import { useText } from "../../../shared/i18n/text";
-import { type AskFrame, AskNote, AskStrip } from "./AskStrip";
+import { type AskFrame, AskNote, AskStrip, askPrimary, askQuiet } from "./AskStrip";
 
 export function SecretAsk({
   ask,
@@ -55,7 +55,8 @@ export function SecretAsk({
             <Button
               type="button"
               variant="ghost"
-              size="sm"
+              size="xs"
+              className={askQuiet}
               disabled={busy}
               onClick={() => {
                 onSecret(null);
@@ -63,7 +64,7 @@ export function SecretAsk({
             >
               {text.timeline.decline}
             </Button>
-            <Button type="submit" size="sm" disabled={secret === "" || busy}>
+            <Button type="submit" size="xs" className={askPrimary} disabled={secret === "" || busy}>
               {text.timeline.saveSecret}
             </Button>
           </>

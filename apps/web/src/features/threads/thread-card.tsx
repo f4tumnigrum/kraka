@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { Language, ListThread, ThreadState } from "@kraka/interface-core";
+import type { ExecutorInstance, Language, ListThread, ThreadState } from "@kraka/interface-core";
 import { cn } from "../../lib/utils";
 import { phrases } from "../../shared/i18n/conversations";
 import { useText } from "../../shared/i18n/text";
@@ -20,11 +20,13 @@ export function ThreadCard({
   thread,
   state,
   project,
+  executors,
   language,
 }: {
   readonly thread: ListThread;
   readonly state: ThreadState | null;
   readonly project: string | null;
+  readonly executors: readonly ExecutorInstance[];
   readonly language: Language;
 }) {
   const text = useText();
@@ -32,12 +34,13 @@ export function ThreadCard({
     ...(state === null || state === "ready" ? [] : [text.threads.states[state]]),
     ...(thread.openTodos > 0 ? [text.threads.todos(thread.openTodos)] : []),
   ];
-  const executor =
-    thread.executor === undefined || thread.executor === null
-      ? null
-      : text.list.executors[thread.executor];
-  const model = thread.model ?? null;
   const branch = thread.branch ?? null;
+  const bound = thread.executor ?? null;
+  const instance = executors.find((known) => known.id === bound?.instanceId);
+  const model =
+    bound === null || bound.model === null
+      ? null
+      : (instance?.models.find((known) => known.id === bound.model)?.name ?? bound.model);
   return (
     <div className="flex min-w-0 flex-col gap-2.5" data-testid="thread-card">
       <div className="flex min-w-0 flex-col gap-1">
@@ -66,12 +69,10 @@ export function ThreadCard({
             <span className="font-mono font-normal">{branch}</span>
           </Fact>
         )}
-        {executor === null && model === null ? null : (
+        {instance === undefined ? null : (
           <Fact label={text.threads.card.executor}>
-            {executor ?? <span className="font-mono font-normal">{model}</span>}
-            {executor === null || model === null ? null : (
-              <span className="block font-mono font-normal text-muted-foreground">{model}</span>
-            )}
+            {instance.name}
+            {model === null ? null : <span className="block text-muted-foreground">{model}</span>}
           </Fact>
         )}
         <Fact label={text.threads.card.created}>

@@ -39,10 +39,12 @@ function addressOf(href: string): string | null {
 function Link({
   href,
   title,
+  bare,
   children,
 }: {
   readonly href: string;
   readonly title: string | null;
+  readonly bare: boolean;
   readonly children: ReactNode;
 }) {
   const text = useText();
@@ -62,6 +64,7 @@ function Link({
   return (
     <a
       className="md-link"
+      data-bare={bare ? "" : undefined}
       href={address}
       title={title ?? address}
       rel="noreferrer"
@@ -122,6 +125,8 @@ function inlines(nodes: readonly MdInline[]): ReactNode[] {
         return node.text;
       case "code":
         return <code key={index}>{node.text}</code>;
+      case "key":
+        return <kbd key={index}>{node.text}</kbd>;
       case "strong":
         return <strong key={index}>{inlines(node.children)}</strong>;
       case "em":
@@ -150,7 +155,14 @@ function inlines(nodes: readonly MdInline[]): ReactNode[] {
         return <NoteRef key={index} id={node.id} sub={node.sub} />;
       case "link":
         return (
-          <Link key={index} href={node.href} title={node.title}>
+          <Link
+            key={index}
+            href={node.href}
+            title={node.title}
+            bare={node.children.every(
+              (child) => child.type === "text" && !/\s/u.test(child.text) && child.text.length > 24,
+            )}
+          >
             {inlines(node.children)}
           </Link>
         );

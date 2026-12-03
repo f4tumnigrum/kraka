@@ -1,8 +1,8 @@
 import * as v from "valibot";
 import { NativeSessionIdSchema, NativeRootTurnIdSchema, NativeItemIdSchema } from "@kraka/protocol";
-import { normalizedTokens, unixSeconds } from "./native-numbers";
+import { nonnegative, normalizedTokens, optionalField, unixSeconds } from "./native-numbers";
 import { requestKey, type Callback } from "./requests";
-import type { RoundEnd } from "@kraka/environment";
+import type { AdapterJsonValue, RoundEnd } from "@kraka/environment";
 
 export function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -91,6 +91,16 @@ export function parseTurn(value: unknown, secrets: readonly string[]) {
   return { ...turn, outcome };
 }
 const address = { threadId: NativeSessionIdSchema, turnId: NativeRootTurnIdSchema };
+const json: v.GenericSchema<AdapterJsonValue> = v.lazy(() =>
+  v.union([
+    v.null(),
+    v.boolean(),
+    v.number(),
+    v.string(),
+    v.array(json),
+    v.record(v.string(), json),
+  ]),
+);
 const targeted = v.object(address);
 const item = v.variant("type", [
   v.object({
@@ -102,6 +112,7 @@ const item = v.variant("type", [
     truncated: v.optional(v.boolean()),
     aggregatedOutput: v.nullable(v.string()),
     exitCode: v.nullable(v.pipe(v.number(), v.integer())),
+    durationMs: v.optional(v.nullable(v.number())),
   }),
   v.object({
     type: v.literal("fileChange"),
@@ -117,6 +128,24 @@ const item = v.variant("type", [
         diff: v.string(),
       }),
     ),
+    status: v.optional(v.nullable(v.string())),
+  }),
+  v.object({
+    type: v.literal("mcpToolCall"),
+    id: NativeItemIdSchema,
+    server: v.optional(v.nullable(v.string())),
+    tool: v.optional(v.nullable(v.string())),
+    status: v.optional(v.nullable(v.string())),
+    arguments: v.optional(json),
+    result: v.optional(json),
+    error: v.optional(json),
+    durationMs: v.optional(v.nullable(v.number())),
+  }),
+  v.object({
+    type: v.literal("webSearch"),
+    id: NativeItemIdSchema,
+    query: v.optional(v.nullable(v.string())),
+    action: v.optional(json),
   }),
   v.object({ type: v.literal("agentMessage"), id: NativeItemIdSchema, text: v.string() }),
   v.object({
@@ -154,7 +183,14 @@ const item = v.variant("type", [
 export function notification(method: string, raw: unknown, secrets: readonly string[]) {
   if (method === "thread/tokenUsage/updated") {
     const p = v.parse(
-      v.object({ ...address, tokenUsage: v.object({ last: v.unknown(), total: v.unknown() }) }),
+      v.object({
+        ...address,
+        tokenUsage: v.object({
+          last: v.unknown(),
+          total: v.unknown(),
+          modelContextWindow: optionalField,
+        }),
+      }),
       raw,
     );
     return {
@@ -163,6 +199,7 @@ export function notification(method: string, raw: unknown, secrets: readonly str
       turnId: p.turnId,
       last: normalizedTokens(p.tokenUsage.last),
       total: normalizedTokens(p.tokenUsage.total),
+      window: nonnegative(p.tokenUsage.modelContextWindow),
     } as const;
   }
   if (method === "serverRequest/resolved") {
@@ -222,6 +259,8 @@ export function notification(method: string, raw: unknown, secrets: readonly str
         "agentMessage",
         "commandExecution",
         "fileChange",
+        "mcpToolCall",
+        "webSearch",
         "contextCompaction",
         "reasoning",
         "collabAgentToolCall",

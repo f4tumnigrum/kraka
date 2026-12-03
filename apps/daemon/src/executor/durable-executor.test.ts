@@ -3,6 +3,7 @@ import * as v from "valibot";
 import { createReplayAdapter, parseReplayRecording } from "@kraka/adapter-replay";
 import {
   bindExecutorAdapter,
+  observeThreadContext,
   readMessage,
   replaceBinding,
   savedBinding,
@@ -30,6 +31,8 @@ import * as registered from "../executor-families/registry";
 import { LiveContent, type LiveDelta } from "../connection/live-content";
 import { AccountQuota } from "./account-quota";
 import type { DispatchRequest } from "./executor-dispatch";
+import { catalogWindowTokens } from "./executor-instances";
+import { knownWindowTokens } from "./session-transitions";
 import {
   dispatchSite,
   scriptedRoot,
@@ -333,7 +336,8 @@ describe("each kind of event", () => {
       const committed: [ThreadId, RoundId][] = [];
       const usageCommitted = (thread: ThreadId, round: RoundId) => committed.push([thread, round]);
       const run = await play({ events }, { dispatch: { usageCommitted, now: () => 1000 } });
-      expect(run.wrote).toEqual({ ...turn, usage_records: 1 });
+      expect(run.wrote).toEqual({ ...turn, usage_records: 1, usage_versions: 1 });
+      expect(run.site.store.services.accountUsage.usageVersion(run.thread.threadId)).toBe(1);
       expect(run.site.rows("usage_records")).toMatchObject([
         { sourceId: "step-1", observedAt: 1000, model: "test", counters: { uncachedInput: 3 } },
       ]);
@@ -351,6 +355,137 @@ describe("each kind of event", () => {
       );
       expect(stale.wrote).toEqual(turn);
       expect(committed).toEqual([]);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "E5 contextUpdated keeps how full the thread's context window is and where the window comes from",
+    async () => {
+      const events = (c: ScriptContext): AdapterEventPayload[] => [
+        started(c),
+        { kind: "contextUpdated", attemptId: c.attemptId, usedTokens: 1200 },
+        { kind: "contextUpdated", attemptId: c.attemptId, usedTokens: 1200 },
+        {
+          kind: "contextUpdated",
+          attemptId: c.attemptId,
+          usedTokens: 4800,
+          windowTokens: 200000,
+        },
+        { kind: "contextUpdated", attemptId: c.attemptId, usedTokens: 5000 },
+        ended(c),
+      ];
+      const run = await play({ events }, { dispatch: { now: () => 1000 } });
+      expect(run.wrote).toEqual({ ...turn, thread_contexts: 1 });
+      expect(run.site.rows("thread_contexts")).toEqual([
+        {
+          threadId: run.thread.threadId,
+          instanceId: run.site.instance,
+          model: "test",
+          usedTokens: 5000,
+          windowTokens: 200000,
+          windowSource: "reported",
+          autoCompactAt: null,
+          observedAt: 1000,
+          version: "3",
+        },
+      ]);
+      await run.site.close();
+
+      const assumed = await play({
+        events: (c) => [
+          started(c),
+          { kind: "contextUpdated", attemptId: c.attemptId, usedTokens: 1200 },
+          ended(c),
+        ],
+      });
+      expect(assumed.site.rows("thread_contexts")).toMatchObject([
+        { usedTokens: 1200, windowTokens: 128000, windowSource: "estimated", version: "1" },
+      ]);
+      await assumed.site.close();
+
+      const listed = await play({
+        probe: (probe: FamilyProbe) => ({
+          ...probe,
+          models: {
+            checkedAt: 1,
+            models: [
+              {
+                id: "test",
+                slug: "test",
+                displayName: "Test",
+                isDefault: true,
+                options: {},
+                contextWindowTokens: 64000,
+              },
+            ],
+          },
+        }),
+        events: (c) => [
+          started(c),
+          { kind: "contextUpdated", attemptId: c.attemptId, usedTokens: 1200 },
+          ended(c),
+        ],
+      });
+      expect(listed.site.rows("thread_contexts")).toMatchObject([
+        { usedTokens: 1200, windowTokens: 64000, windowSource: "catalog" },
+      ]);
+      const probe = { models: null };
+      const model = { id: "test", options: {} };
+      const known = (from: Parameters<typeof knownWindowTokens>[3]) =>
+        knownWindowTokens(
+          listed.site.store,
+          listed.thread.threadId,
+          listed.site.instance,
+          from,
+          model,
+        );
+      expect(known(probe)).toBeNull();
+      observeThreadContext(listed.site.store, {
+        threadId: listed.thread.threadId,
+        instanceId: listed.site.instance,
+        model: "test",
+        windowTokens: 200000,
+        observedAt: 5,
+      });
+      expect(known(probe)).toBe(200000);
+      expect(
+        knownWindowTokens(listed.site.store, listed.thread.threadId, listed.site.instance, probe, {
+          id: "another",
+          options: {},
+        }),
+      ).toBeNull();
+      expect(
+        catalogWindowTokens(
+          {
+            models: {
+              checkedAt: 1,
+              models: [
+                {
+                  id: "test",
+                  slug: "test",
+                  displayName: "Test",
+                  isDefault: true,
+                  options: {},
+                  contextWindowTokens: 64000,
+                },
+              ],
+            },
+            sessionTransition: {
+              account: "a",
+              continuationKey: "k",
+              handoff: true,
+              modelChange: null,
+              windowTokens: (asked) => (asked.id === "test" ? 32000 : null),
+            },
+          },
+          model,
+        ),
+      ).toBe(32000);
+      await listed.site.close();
+
+      const stale = await play({ events }, { dispatch: { isCurrent: currentFor(3) } });
+      expect(stale.wrote).toEqual(turn);
     },
     TIMEOUT,
   );
@@ -808,7 +943,7 @@ describe("each kind of event", () => {
         { kind: "round.ended", outcome: "failed" },
       ]);
       expect(limited.phase).toMatchObject({ kind: "endedEarly", reason: "failed" });
-      expect(limited.wrote).toEqual(noCapture);
+      expect(limited.wrote).toEqual({ ...noCapture, usage_versions: 1 });
       expect(listedQuota(limited.site, limited.thread.roundId)).toEqual([{ resetAt: 5000 }]);
     },
     TIMEOUT,
@@ -1740,7 +1875,7 @@ describe("each way out of the preparation", () => {
         reason: "Limit reached",
         lateReceipt: null,
       });
-      expect(run.wrote).toEqual(noCapture);
+      expect(run.wrote).toEqual({ ...noCapture, usage_versions: 1 });
       expect(run.site.log.closed).toEqual(["finished"]);
       expect(listedQuota(run.site, run.thread.roundId)).toEqual([{ resetAt: 9000 }]);
     },

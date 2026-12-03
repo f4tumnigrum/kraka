@@ -29,6 +29,7 @@ export type Beat =
       readonly input: Readonly<Record<string, unknown>>;
       readonly display?: { readonly command?: string };
       readonly output?: string;
+      readonly errors?: string;
       readonly text?: string;
       readonly files?: readonly string[];
       readonly status?: "ok" | "error";

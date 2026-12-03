@@ -41,6 +41,7 @@ export async function listModels(
       ...(!model.enabled || (model.status && model.status !== "active")
         ? { unavailableReason: model.enabled ? "Model status is " + model.status : "Disabled" }
         : {}),
+      ...(model.limit?.context ? { contextWindowTokens: model.limit.context } : {}),
       options: model.variants.length
         ? { variant: { kind: "enum" as const, values: model.variants.map((x) => x.id) } }
         : ({} as Record<string, { kind: "enum"; values: string[] }>),
@@ -133,6 +134,8 @@ export async function readLimits(service: OpenCodeService, now: number, signal?:
       used,
       remaining: 100 - used,
       resetAt: m.resetsInMs === undefined ? null : now + m.resetsInMs,
+      usedAmount: m.used,
+      limitAmount: m.limit,
     });
   }
   return {

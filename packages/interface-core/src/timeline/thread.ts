@@ -1,3 +1,5 @@
+import type { PermissionMode, ThreadFacts } from "../work/work";
+
 export const toolKinds = [
   "edit",
   "command",
@@ -37,6 +39,7 @@ export interface ThreadMessage {
   readonly streaming: boolean;
   readonly attachments: readonly ThreadAttachment[];
   readonly mentions: readonly ThreadMention[];
+  readonly child: string | null;
 }
 
 export type RoundState =
@@ -61,6 +64,8 @@ export interface RoundSteer {
 export interface RoundChanges {
   readonly captureId: string;
   readonly files: number | null;
+  readonly added: number | null;
+  readonly removed: number | null;
 }
 
 export interface RoundUsage {
@@ -89,6 +94,36 @@ export interface ThreadRound {
 
 export type ToolStatus = "running" | "completed" | "failed" | "unknown";
 
+export type ToolFacts =
+  | {
+      readonly kind: "command";
+      readonly cwd: string | null;
+      readonly background: boolean;
+      readonly durationMs: number | null;
+    }
+  | { readonly kind: "edit"; readonly added: number | null; readonly removed: number | null }
+  | {
+      readonly kind: "read";
+      readonly path: string | null;
+      readonly first: number | null;
+      readonly count: number | null;
+    }
+  | {
+      readonly kind: "search";
+      readonly pattern: string | null;
+      readonly scope: string | null;
+      readonly matches: number | null;
+    }
+  | { readonly kind: "webSearch"; readonly query: string | null; readonly sources: number | null }
+  | { readonly kind: "fetch"; readonly url: string | null; readonly status: number | null }
+  | { readonly kind: "agent"; readonly threadId: string | null; readonly taskId: string | null };
+
+export interface WebSource {
+  readonly url: string;
+  readonly title: string | null;
+  readonly host: string;
+}
+
 export interface ThreadTool {
   readonly type: "tool";
   readonly id: string;
@@ -104,6 +139,8 @@ export interface ThreadTool {
   readonly status: ToolStatus;
   readonly exitCode: number | null;
   readonly files: number;
+  readonly facts: ToolFacts | null;
+  readonly parentId: string | null;
 }
 
 export interface ThreadThought {
@@ -206,6 +243,7 @@ export interface ThreadRequest {
   readonly id: string;
   readonly threadId: string | null;
   readonly from: string | null;
+  readonly via: string | null;
   readonly roundId: string;
   readonly order: number;
   readonly body: RequestBody;
@@ -225,6 +263,20 @@ export interface ThreadChild {
   readonly startedAt: number | null;
   readonly endedAt: number | null;
   readonly result: string | null;
+  readonly brief: string | null;
+  readonly activity: ChildActivity;
+  readonly executor: { readonly instanceId: string; readonly model: string | null } | null;
+  readonly mode: PermissionMode | null;
+  readonly isolated: boolean;
+}
+
+export type ChildActivity = "idle" | "working" | "waiting";
+
+export interface ThreadOrigin {
+  readonly parentId: string;
+  readonly taskId: string | null;
+  readonly roundId: string | null;
+  readonly mode: PermissionMode | null;
 }
 
 export type ThreadMarkKind =
@@ -245,11 +297,13 @@ export interface ThreadMark {
 export interface ThreadSnapshot {
   readonly ready: boolean;
   readonly older: boolean;
+  readonly facts: ThreadFacts | null;
   readonly messages: readonly ThreadMessage[];
   readonly rounds: readonly ThreadRound[];
   readonly items: readonly ThreadItem[];
   readonly requests: readonly ThreadRequest[];
   readonly children: readonly ThreadChild[];
+  readonly origin: ThreadOrigin | null;
   readonly marks: readonly ThreadMark[];
   readonly review: string | null;
 }
@@ -257,11 +311,13 @@ export interface ThreadSnapshot {
 export const emptyThread: ThreadSnapshot = {
   ready: false,
   older: false,
+  facts: null,
   messages: [],
   rounds: [],
   items: [],
   requests: [],
   children: [],
+  origin: null,
   marks: [],
   review: null,
 };
@@ -281,6 +337,8 @@ export interface ToolDetail {
   readonly truncated: boolean;
   readonly exitCode: number | null;
   readonly changes: readonly DiffFile[];
+  readonly streams: { readonly stdout: string; readonly stderr: string } | null;
+  readonly sources: readonly WebSource[] | null;
 }
 
 const fileHead = /^diff --git a\/(.+?) b\/(.+)$/;

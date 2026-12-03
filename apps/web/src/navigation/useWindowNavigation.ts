@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useState } from "react";
-import type { Environment, Layout } from "@kraka/interface-core";
-import type { Readable } from "../platform/contract";
+import type { Layout } from "@kraka/interface-core";
+import type { Readable, ThreadList } from "../platform/contract";
 import { currentRoute, replace, subscribeRoute } from "./route";
 import { WindowNavigation } from "./window-state";
 
 export function useWindowNavigation(
   layout: Layout,
-  environment: Readable<Environment>,
+  threads: Readable<ThreadList>,
 ): WindowNavigation {
   const [navigation] = useState(() => new WindowNavigation(layout, currentRoute(), replace));
 
@@ -22,16 +22,22 @@ export function useWindowNavigation(
   useEffect(() => {
     let known: Set<string> | undefined;
     const inspect = (): void => {
-      const next = environment.get();
-      if (next.link !== "connected") return;
-      const present = new Set(next.conversations.map((conversation) => conversation.conv_id));
+      const next = threads.get();
+      if (next.link !== "current") return;
+      const present = new Set([
+        ...next.rows.map((row) => row.summary.threadId),
+        ...next.earlier.map((thread) => thread.threadId),
+      ]);
       const gone = known && new Set([...known].filter((id) => !present.has(id)));
-      known = present;
-      if (gone !== undefined && gone.size > 0) navigation.removeConversations(gone);
+      known = known === undefined ? present : new Set([...known, ...present]);
+      if (gone !== undefined && gone.size > 0 && !next.moreEarlier) {
+        navigation.removeConversations(gone);
+        for (const id of gone) known.delete(id);
+      }
     };
     inspect();
-    return environment.subscribe(inspect);
-  }, [environment, navigation]);
+    return threads.subscribe(inspect);
+  }, [threads, navigation]);
 
   return navigation;
 }

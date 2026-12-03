@@ -1,5 +1,6 @@
 import * as v from "valibot";
 import { PermissionModeSchema } from "./access";
+import { USAGE_CONTEXT_MINOR } from "./account-usage";
 import {
   AdapterFamilySchema,
   ExecutorInstanceSnapshotSchema,
@@ -75,6 +76,14 @@ export const ModelCatalogSchema = v.strictObject({
       isDefault: v.boolean(),
       options: v.record(text, option),
       unavailableReason: v.optional(text),
+      contextWindowTokens: v.optional(
+        v.pipe(
+          time,
+          v.description(
+            "From protocol minor 10. The model's context window in tokens, when the executor's catalog states it.",
+          ),
+        ),
+      ),
     }),
   ),
 });
@@ -102,6 +111,24 @@ export const ExecutorRefreshedSchema = v.strictObject({
   versionAdvisory: v.nullable(text),
 });
 export type ExecutorRefreshed = v.InferOutput<typeof ExecutorRefreshedSchema>;
+export function executorRefreshedForProtocol(
+  refreshed: ExecutorRefreshed,
+  minor: number,
+): ExecutorRefreshed {
+  const catalog = refreshed.models;
+  if (
+    minor >= USAGE_CONTEXT_MINOR ||
+    !catalog?.models.some((model) => model.contextWindowTokens !== undefined)
+  )
+    return refreshed;
+  return {
+    ...refreshed,
+    models: {
+      ...catalog,
+      models: catalog.models.map(({ contextWindowTokens, ...model }) => model),
+    },
+  };
+}
 export const CodexEffectivePolicySchema = v.object({
   approvalsReviewer: v.literal("user"),
   approvalPolicy: v.union([

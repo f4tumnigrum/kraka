@@ -16,7 +16,7 @@ import type {
   AdapterInstance,
   SessionSetup,
 } from "@kraka/environment";
-import { quotaWindows } from "./account-usage";
+import { quotaDetails, quotaWindows } from "./account-usage";
 import { approvalWithItem, Callbacks, serverRequest } from "./requests";
 import type { AdapterEventPayload } from "@kraka/environment";
 import { OwnedChild, type ChildBinding } from "@kraka/environment";
@@ -86,14 +86,21 @@ export class CodexSessionHandle {
         quotaAccount &&
         capabilities.reportQuota.kind === "native"
       ) {
-        let windows: ReturnType<typeof quotaWindows>;
+        let windows: ReturnType<typeof quotaWindows>, details: ReturnType<typeof quotaDetails>;
         try {
           windows = quotaWindows(params);
+          details = quotaDetails(params, true);
         } catch {
           return;
         }
         this.publish(ordinal, [
-          { kind: "quotaUpdated", attemptId: this.attemptId, account: quotaAccount, windows },
+          {
+            kind: "quotaUpdated",
+            attemptId: this.attemptId,
+            account: quotaAccount,
+            windows,
+            ...details,
+          },
         ]);
         return;
       }

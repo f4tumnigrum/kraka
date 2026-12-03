@@ -13,6 +13,7 @@ import type {
   NativeItemId,
   NativeRequestId,
   NativeRootTurnId,
+  ToolActivityFileChange,
 } from "@kraka/protocol";
 import type {
   OpenCodeNativeFrame,
@@ -78,13 +79,20 @@ export function eventSource(e: OpenCodeEvent): string {
   return e.data.inboxID ?? eventAssistant(e) ?? e.id;
 }
 
-export function classifyFailure(error: OpenCodeEvent["data"]["error"]): AdapterFailure {
+export function classifyFailure(
+  error: OpenCodeEvent["data"]["error"],
+  at?: number,
+): AdapterFailure {
   const message = error?.message ?? "OpenCode execution failed";
   switch (error?.type) {
     case "provider.auth":
       return { kind: "authentication", message: "Upstream provider account: " + message };
     case "provider.quota":
-      return { kind: "usageLimit", resetAt: null };
+      return {
+        kind: "usageLimit",
+        resetAt:
+          at === undefined || error.retryAfterMs === undefined ? null : at + error.retryAfterMs,
+      };
     case "provider.rate-limit":
       return {
         kind: "operationRejected",
@@ -105,7 +113,7 @@ export function classifyFailure(error: OpenCodeEvent["data"]["error"]): AdapterF
 export function endOutcome(e: OpenCodeEvent): RoundEnd {
   const nativeReason = e.data.reason ?? e.data.error?.type ?? null;
   if (e.type === "session.execution.failed")
-    return { reason: "failed", failure: classifyFailure(e.data.error), nativeReason };
+    return { reason: "failed", failure: classifyFailure(e.data.error, e.created), nativeReason };
   if (e.type === "session.execution.succeeded") return { reason: "completed", nativeReason };
   return {
     reason:
@@ -283,6 +291,54 @@ function observation(
         : `OpenCode ${category} activity`,
   };
 }
+type Fields = { readonly [key: string]: AdapterJsonValue };
+function isFields(value: AdapterJsonValue | undefined): value is Fields {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function toolText(value: AdapterJsonValue | undefined) {
+  if (value === undefined || value === null) return null;
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) {
+    const texts = value.flatMap((block: AdapterJsonValue) =>
+      isFields(block) && typeof block.text === "string" ? [block.text] : [],
+    );
+    if (texts.length === value.length) return texts.join("\n");
+  }
+  return JSON.stringify(value);
+}
+function toolChanges(metadata: Fields | undefined): ToolActivityFileChange[] {
+  if (!metadata) return [];
+  const file = isFields(metadata.filediff) ? metadata.filediff : {};
+  const path = [file.file, metadata.filepath, metadata.filePath].find(
+    (value) => typeof value === "string" && value.length,
+  );
+  const patch = [metadata.diff, file.patch].find(
+    (value) => typeof value === "string" && /^@@ /m.test(value),
+  );
+  if (typeof path !== "string" || (typeof patch !== "string" && metadata.exists === undefined))
+    return [];
+  return [
+    {
+      path,
+      change: metadata.exists === false ? "created" : "modified",
+      destination: null,
+      patch: typeof patch === "string" ? patch : null,
+    },
+  ];
+}
+function toolEnd(e: OpenCodeEvent): AdapterJsonValue {
+  const failed = e.type.endsWith(".failed");
+  const exit = [e.data.metadata?.exit, e.data.metadata?.exitCode].find(
+    (value) => typeof value === "number" && Number.isSafeInteger(value),
+  );
+  return {
+    text:
+      toolText(e.data.output ?? e.data.content) ??
+      (failed ? (e.data.error?.message ?? null) : null),
+    status: failed ? "failed" : "completed",
+    ...(typeof exit === "number" ? { exitCode: exit } : {}),
+  };
+}
 function linked(
   frame: OpenCodeNativeFrame,
   e: OpenCodeEvent,
@@ -339,6 +395,8 @@ function linked(
   }
   if (e.type.startsWith("session.tool.") && e.data.id) {
     const ended = e.type.endsWith(".success") || e.type.endsWith(".failed");
+    const changes = e.type.endsWith(".success") ? toolChanges(e.data.metadata) : [];
+    const child = e.data.metadata?.sessionID;
     const events: AdapterEventPayload[] = [
       {
         kind: "toolActivity",
@@ -348,12 +406,13 @@ function linked(
         ...(e.data.name ? { tool: { name: e.data.name } } : {}),
         phase: ended ? "ended" : e.type.endsWith(".progress") ? "progress" : "started",
         input: e.data.input ?? null,
-        output: e.data.output ?? e.data.content ?? null,
+        output: ended ? toolEnd(e) : (e.data.output ?? e.data.content ?? null),
+        ...(changes.length ? { changes } : {}),
+        ...(typeof child === "string" && child.length ? { facts: { taskId: child } } : {}),
       },
     ];
     const plan = e.type.endsWith(".success") ? planItems(e.data.metadata) : null;
     if (plan) events.push({ kind: "planChanged", attemptId, items: plan });
-    const child = e.data.metadata?.sessionID;
     if (typeof child === "string" && frame.root)
       events.push({
         kind: "childChanged",
@@ -381,6 +440,15 @@ function linked(
         currency: e.data.cost === undefined ? null : "USD",
         priceSource: e.data.cost === undefined ? "unknown" : "reported",
       },
+      ...(e.data.tokens
+        ? [
+            {
+              kind: "contextUpdated" as const,
+              attemptId,
+              usedTokens: usageCounters(e.data.tokens).total,
+            },
+          ]
+        : []),
     ];
   if (e.type === "permission.asked" && e.data.id && e.data.action)
     return [

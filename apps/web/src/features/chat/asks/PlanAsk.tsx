@@ -6,7 +6,17 @@ import { useText } from "../../../shared/i18n/text";
 import { Markdown } from "../timeline/Markdown";
 import { onceOf } from "./ApprovalAsk";
 import { cn } from "../../../lib/utils";
-import { type AskFrame, AskNote, AskStrip, AskTitle, askWell } from "./AskStrip";
+import {
+  type AskFrame,
+  AskNote,
+  AskSource,
+  AskStrip,
+  AskTitle,
+  askPrimary,
+  askQuiet,
+  askWell,
+} from "./AskStrip";
+import { useTimelineScope } from "../timeline/timeline-context";
 
 export function PlanAsk({
   ask,
@@ -20,14 +30,26 @@ export function PlanAsk({
   readonly onDecide: (decision: ApprovalDecision) => void;
 }) {
   const text = useText();
+  const { openAgent } = useTimelineScope();
   const once = onceOf(ask.body);
   return (
     <AskStrip
       frame={frame}
       icon={ListTodo}
+      source={
+        ask.request.from === null ? null : (
+          <AskSource
+            title={ask.request.from}
+            onOpen={() => {
+              if (ask.request.threadId !== null) {
+                openAgent({ kind: "thread", threadId: ask.request.threadId });
+              }
+            }}
+          />
+        )
+      }
       lead={
         <>
-          {ask.request.from === null ? null : <AskNote>{ask.request.from}</AskNote>}
           <AskTitle>{text.asks.kinds.plan}</AskTitle>
         </>
       }
@@ -35,7 +57,8 @@ export function PlanAsk({
         <>
           <Button
             variant="ghost"
-            size="sm"
+            size="xs"
+            className={askQuiet}
             disabled={busy}
             onClick={() => {
               onDecide({ key: once, decision: "deny", scope: "once" });
@@ -44,7 +67,8 @@ export function PlanAsk({
             {text.asks.revisePlan}
           </Button>
           <Button
-            size="sm"
+            size="xs"
+            className={askPrimary}
             disabled={busy}
             onClick={() => {
               onDecide({ key: once, decision: "allow", scope: "once" });

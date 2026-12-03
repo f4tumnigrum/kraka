@@ -61,7 +61,10 @@
       }
     },
     {
-      "includes": ["apps/web/src/app/frame/Splitter.tsx"],
+      "includes": [
+        "apps/web/src/app/frame/Splitter.tsx",
+        "apps/web/src/features/repo/PanelResizer.tsx"
+      ],
       "linter": {
         "rules": {
           "a11y": {
@@ -81,7 +84,7 @@
       }
     },
     {
-      "includes": ["apps/web/src/features/chat/composer/BindingMenu.tsx"],
+      "includes": ["apps/web/src/features/chat/composer/ExecutorMenu.tsx"],
       "linter": {
         "rules": {
           "a11y": {
@@ -126,17 +129,7 @@
       }
     },
     {
-      "includes": ["apps/web/src/features/chat/composer/HandoffDialog.tsx"],
-      "linter": {
-        "rules": {
-          "correctness": {
-            "useExhaustiveDependencies": "off"
-          }
-        }
-      }
-    },
-    {
-      "includes": ["apps/web/src/features/chat/composer/TurnTools.tsx"],
+      "includes": ["apps/web/src/features/chat/composer/ModeControl.tsx"],
       "linter": {
         "rules": {
           "a11y": {

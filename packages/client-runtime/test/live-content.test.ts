@@ -12,6 +12,7 @@ import {
   encodeFrame,
   type ControlMessage,
   type RoundLiveFrame,
+  type ThreadUsageChanged,
   type TransportFrame,
 } from "@kraka/protocol";
 import { fixtureSession } from "../../../tools/fixtures/shared/flow-session";
@@ -141,3 +142,57 @@ test("live frames on a thread subscription reach the host, are acknowledged and 
   expect(JSON.stringify(cache)).toBe(before);
   client.close();
 }, 30000);
+
+test("a usage change notice reaches the host and leaves the cache as it was", async () => {
+  const f = fixtureSession("phone", "epoch", undefined, true);
+  const epoch = f.hello.connectionId;
+  const utf8 = {
+    encode: (s: string) => new TextEncoder().encode(s),
+    decode: (b: Uint8Array) => new TextDecoder("utf-8", { fatal: true }).decode(b),
+  };
+  const notices: ThreadUsageChanged[] = [];
+  const kinds: string[] = [];
+  let cache = emptyThreadCache(),
+    controlOffset = 0;
+  const client = new ThreadReplica(
+    f.hello,
+    f.authorized,
+    { utf8, now: () => performance.now(), write: () => 1 },
+    {
+      read: () => cache,
+      store: {
+        async transact(edit) {
+          const { next, result } = edit(cache);
+          cache = next;
+          return result;
+        },
+      },
+      sign: f.request,
+      id: () => v.parse(SubscriptionIdSchema, "watcher"),
+      usageChanged: (notice) => notices.push(notice),
+      received: (kind) => kinds.push(kind),
+    },
+  );
+  function control(message: ControlMessage) {
+    const wire = encodeFrame(
+      { lane: "control", streamId: 0, epoch, offsetBytes: controlOffset, message },
+      utf8,
+    );
+    controlOffset += typeof wire === "string" ? utf8.encode(wire).length : wire.length;
+    client.peer.input(wire);
+  }
+  control(f.authorized);
+  control(f.configuration);
+  await client.ready;
+  const before = JSON.stringify(cache);
+  const notice: ThreadUsageChanged = {
+    kind: "thread.usageChanged",
+    threadId: v.parse(ThreadIdSchema, "thread"),
+    version: 3,
+  };
+  control(notice);
+  control({ ...notice, version: 4 });
+  expect(notices).toEqual([notice, { ...notice, version: 4 }]);
+  expect(kinds).toEqual(["thread.usageChanged", "thread.usageChanged"]);
+  expect(JSON.stringify(cache)).toBe(before);
+}, 5000);

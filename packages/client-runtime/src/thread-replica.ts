@@ -29,8 +29,11 @@ import {
   ToolActivityDetailFrameSchema,
   RoundLiveFrameSchema,
   type RoundLiveFrame,
+  type ThreadUsageChanged,
   TOOL_ACTIVITY_DETAIL_MINOR,
   ATTACHMENT_TRANSFERS_MINOR,
+  CHILD_CONTROL_MINOR,
+  USAGE_CONTEXT_MINOR,
   MAX_ATTACHMENT_BYTES,
   ContentTransferIdSchema,
   SubscriptionIdSchema,
@@ -114,6 +117,7 @@ type Host = {
   acknowledged?: (head: SyncCursor) => void;
   installed?: (head: SyncCursor) => void;
   received?: (kind: string, message: unknown) => void;
+  usageChanged?: (notice: ThreadUsageChanged) => void;
   live?: (frame: RoundLiveFrame) => void;
 };
 const SIGNED_ENVELOPE_BYTES = 2_048;
@@ -230,6 +234,13 @@ export class ThreadReplica {
     return result;
   }
   async rpc(method: SignedRequest["method"], payload: unknown, commandId?: CommandId) {
+    if (
+      method === "thread.stopChildren" &&
+      this.expected.protocolVersion.minor < CHILD_CONTROL_MINOR
+    )
+      throw Error("Child control is not negotiated");
+    if (method === "usage.readHistory" && this.expected.protocolVersion.minor < USAGE_CONTEXT_MINOR)
+      throw Error("Usage history is not negotiated");
     const send = async () => {
       const signed = await this.sign(method, payload, commandId);
       if (commandId && signed.commandId !== commandId) throw Error("Signed command ID changed");
@@ -877,6 +888,10 @@ export class ThreadReplica {
       return;
     }
     this.host.received?.(m.kind, m);
+    if (m.kind === "thread.usageChanged") {
+      this.host.usageChanged?.(m);
+      return;
+    }
     if (m.kind === "accepted" || m.kind === "programError" || m.kind === "rejected") {
       if (m.kind === "accepted" && m.result.kind === "textReturned") {
         if (m.result.target.environmentId === this.hello.identity.id)

@@ -8,19 +8,32 @@ import * as v from "valibot";
 import {
   AttemptIdSchema,
   canonicalJson,
+  CHANGE_LINES_MINOR,
+  CHILD_CONTROL_MINOR,
+  TOOL_FACTS_MINOR,
+  USAGE_CONTEXT_MINOR,
+  NativeSessionIdSchema,
+  CheckpointCaptureSchema,
+  checkpointSummary,
   CommandIdSchema,
   CommandReceiptSchema,
   ControlContentReceiver,
   DataMessageSchema,
+  DelegatedChildRecordSchema,
   DeviceIdSchema,
   DeviceKeyIdSchema,
+  ExecutorInstanceIdSchema,
   FlowPeer,
   HostInstanceIdSchema,
+  LIST_BRANCH_EXECUTOR_MINOR,
   NativeItemIdSchema,
   P256PublicKeySchema,
   PrincipalIdSchema,
   RoundIdSchema,
+  RoundPhaseSchema,
+  sendLogicalRequest,
   ThreadIdSchema,
+  TodoRequestSchema,
   type CommandReceipt,
   type ControlMessage,
   type DataMessage,
@@ -31,13 +44,24 @@ import {
   acceptFirstInput,
   GitStatusCache,
   inputHistory,
+  observeThreadContext,
   openStore,
   openWriter,
   ownerForUpload,
+  readRound,
   readThread,
   registerProject,
+  renameThread,
+  setRoundPhase,
   type ExecutorToolGrant,
 } from "@kraka/environment";
+import {
+  childOverviewsOf,
+  descendantRequestsOf,
+  emptyThreadCache,
+  threadContextOf,
+  ThreadInstallation,
+} from "@kraka/client-runtime";
 import { AccountQuota } from "../executor/account-quota";
 import type { ExecutorToolHost } from "../executor/executor-tool-host";
 import type { ExecutorInstances } from "../executor/executor-instances";
@@ -344,11 +368,12 @@ async function fixture() {
       },
       send(method: string, payload: unknown, hold = false) {
         const commandId = id();
-        client.control(
+        sendLogicalRequest(
+          client,
           signed(
             { kind: "signedRequest", ...common, sequence: ++sequence, commandId, method, payload },
             key,
-          ) as ControlMessage,
+          ) as SignedRequest,
         );
         deliver(!hold);
         return commandId;
@@ -358,19 +383,23 @@ async function fixture() {
       pushed,
       settle,
       async subscribe(streamId: number, threadId: string) {
+        return (await this.open(streamId, threadId)).payload.subscriptionId;
+      },
+      async open(streamId: number, threadId: string) {
         subscribed.set(streamId, null);
         client.receive.open(streamId);
-        const subscriptionId = id();
-        const opened = await this.ask("subscription.openThread", {
-          subscriptionId,
+        const payload = {
+          subscriptionId: id(),
           streamId,
           threadId,
           knownWindow: [],
           after: null,
           recheckTodos: [],
-        });
+        };
+        const commandId = this.send("subscription.openThread", payload);
+        const opened = await this.receipt(commandId);
         if (opened?.kind !== "accepted") throw Error("Subscription refused");
-        return subscriptionId;
+        return { commandId, payload };
       },
       async receipt(commandId: string) {
         await settle();
@@ -398,6 +427,7 @@ async function fixture() {
     calls,
     grant,
     signer,
+    owner: owner.id,
     connect,
     admitExecutor,
     denyAll() {
@@ -436,12 +466,12 @@ const failure = (receipt: ControlMessage | null) =>
   receipt?.kind === "rejected" ? receipt.failure.kind : receipt?.kind;
 
 test(
-  "the hello lists fourteen features in a fixed order at minor 5",
+  "the hello lists fourteen features in a fixed order at minor 10",
   () =>
     withFixture(async (f) => {
       const phone = await f.connect("device", 3, every);
       expect(phone.hello.features).toEqual([...every]);
-      expect(phone.hello.protocolVersion).toEqual({ major: 1, minor: 5 });
+      expect(phone.hello.protocolVersion).toEqual({ major: 1, minor: 10 });
     }),
   limit,
 );
@@ -808,6 +838,193 @@ test(
 );
 
 test(
+  "a list summary carries the thread's branch and executor from minor 6 and neither below it",
+  () =>
+    withFixture(async (f) => {
+      f.store.db.run("INSERT INTO round_executors SELECT id,'primary','1',? FROM rounds", [
+        JSON.stringify({ id: "gpt-5.4", options: { effort: "high" } }),
+      ]);
+      const page = { query: { kind: "recent", projectId: f.projectId }, continuation: null };
+      const read = async (minor: number) => {
+        const client = await f.connect("device", minor, every);
+        const receipt = v.parse(CommandReceiptSchema, await client.ask("thread.readPage", page));
+        if (receipt.kind !== "accepted" || receipt.result.kind !== "threadPage")
+          throw Error("Expected a thread page");
+        const row = receipt.result.page.rows.find((r) => r.summary.threadId === f.threadId);
+        if (!row) throw Error("The thread is missing from its page");
+        return { client, summary: row.summary };
+      };
+      const current = await read(LIST_BRANCH_EXECUTOR_MINOR);
+      expect(current.summary.branch).toBeNull();
+      expect(current.summary.executor).toEqual({
+        instanceId: v.parse(ExecutorInstanceIdSchema, "primary"),
+        model: "gpt-5.4",
+      });
+      const older = await read(LIST_BRANCH_EXECUTOR_MINOR - 1);
+      expect(older.summary).toEqual({
+        ...current.summary,
+        branch: undefined,
+        executor: undefined,
+      });
+      expect(older.summary).not.toHaveProperty("branch");
+      expect(older.summary).not.toHaveProperty("executor");
+      const changed = async (client: typeof older.client, kind: "pin" | "unpin") => {
+        const receipt = await client.ask("thread.changeLifecycle", {
+          threadId: f.threadId,
+          baseVersion: readThread(f.store.db, f.threadId)?.version,
+          change: kind === "pin" ? { kind, position: null } : { kind },
+        });
+        if (receipt?.kind !== "accepted" || receipt.result.kind !== "threadChanged")
+          throw Error("The change was not accepted");
+        return receipt.result.summary;
+      };
+      expect((await changed(current.client, "pin")).executor).toEqual(current.summary.executor);
+      const unpinned = await changed(older.client, "unpin");
+      expect(unpinned.threadVersion).toBe(readThread(f.store.db, f.threadId)?.version);
+      expect(unpinned).not.toHaveProperty("branch");
+      expect(unpinned).not.toHaveProperty("executor");
+    }),
+  limit,
+);
+
+test(
+  "a thread subscription sends a round's changed lines from minor 7 and only its file count below it",
+  () =>
+    withFixture(async (f) => {
+      const round = inputHistory(f.store, f.threadId).rounds[0];
+      if (!round) throw Error("Missing round");
+      const summary = { kind: "changed" as const, fileCount: 2, insertions: 15, deletions: 7 };
+      const capture = v.parse(CheckpointCaptureSchema, {
+        id: "capture",
+        roundId: round.id,
+        attemptId: round.attempt.attemptId,
+        version: "1",
+        result: {
+          kind: "ready",
+          directoryId: f.workspace.directoryId,
+          generation: f.workspace.generation,
+          comparison: { before: "a".repeat(40), after: "b".repeat(40), summary },
+        },
+      });
+      setRoundPhase(
+        f.store,
+        round,
+        v.parse(RoundPhaseSchema, {
+          kind: "finished",
+          root: { sessionId: "native", id: "root", beganAt: 1 },
+          receipt: null,
+          endedAt: 2,
+          captureId: capture.id,
+        }),
+        capture,
+      );
+      const read = async (minor: number) => {
+        const client = await f.connect("device", minor, every);
+        await client.subscribe(1, f.threadId);
+        await client.settle();
+        const sent = client.pushed.flatMap((message) =>
+          message.kind === "subscription.page"
+            ? message.changes.flatMap((change) =>
+                change.kind === "object.replace" && change.object.objectType === "checkpointCapture"
+                  ? [change.object.value]
+                  : [],
+              )
+            : [],
+        );
+        expect(sent).toHaveLength(1);
+        const through = client.received.find((message) => message.kind === "subscription.begin");
+        if (through?.kind !== "subscription.begin" || !sent[0]) throw Error("Missing pass");
+        return { summary: checkpointSummary(sent[0].result), shape: through.through.shapeVersion };
+      };
+      const current = await read(CHANGE_LINES_MINOR);
+      expect(current.summary).toEqual(summary);
+      const older = await read(CHANGE_LINES_MINOR - 1);
+      expect(older.summary).toEqual({ kind: "changed", fileCount: 2 });
+      expect(older.summary).not.toHaveProperty("insertions");
+      expect(older.summary).not.toHaveProperty("deletions");
+      expect(older.shape).not.toBe(current.shape);
+    }),
+  limit,
+);
+
+test(
+  "a thread subscription sends a call's facts and a sub-agent's calls from minor 8 and neither below it",
+  () =>
+    withFixture(async (f) => {
+      const round = inputHistory(f.store, f.threadId).rounds[0];
+      if (!round) throw Error("Missing round");
+      const call = {
+        threadId: f.threadId,
+        roundId: round.id,
+        instanceId: "instance",
+        nativeSessionId: "native",
+        epoch: 1,
+        attemptId: round.attempt.attemptId,
+        nativeRootTurnId: "root",
+        phase: "started" as const,
+        outputText: null,
+        exitCode: null,
+        at: 10,
+      };
+      expect(
+        f.store.sync.recordToolActivity({
+          ...call,
+          eventId: "agent",
+          callId: "agent",
+          inputJson: JSON.stringify({ description: "Review the notes" }),
+          tool: { name: "Task" },
+          facts: { taskId: "task-1" },
+        }),
+      ).toBe("stored");
+      expect(
+        f.store.sync.recordToolActivity({
+          ...call,
+          eventId: "inner",
+          callId: "inner",
+          parentCallId: "agent",
+          inputJson: JSON.stringify({ file_path: "notes/outline.md", offset: 3 }),
+          tool: { name: "Read" },
+        }),
+      ).toBe("stored");
+      const read = async (minor: number) => {
+        const client = await f.connect("device", minor, every);
+        await client.subscribe(1, f.threadId);
+        await client.settle();
+        const items = client.pushed.flatMap((message) =>
+          message.kind === "subscription.page"
+            ? message.changes.flatMap((change) =>
+                change.kind === "tool.activity" ? [change.item] : [],
+              )
+            : [],
+        );
+        const through = client.received.find((message) => message.kind === "subscription.begin");
+        if (through?.kind !== "subscription.begin") throw Error("Missing pass");
+        return { items, shape: through.through.shapeVersion };
+      };
+      const current = await read(TOOL_FACTS_MINOR);
+      const agent = current.items.find((item) => item.source.callId === "agent");
+      const inner = current.items.find((item) => item.source.callId === "inner");
+      expect(current.items).toHaveLength(2);
+      expect(agent?.facts).toEqual({ kind: "agent", childThreadId: null, taskId: "task-1" });
+      expect(agent).not.toHaveProperty("parentItemId");
+      expect(inner?.parentItemId).toBe(agent?.id);
+      expect(inner?.facts).toEqual({
+        kind: "read",
+        path: "notes/outline.md",
+        startLine: 3,
+        lineCount: null,
+      });
+      const older = await read(TOOL_FACTS_MINOR - 1);
+      expect(older.items).toHaveLength(1);
+      expect(older.items[0]?.id).toBe(agent?.id);
+      expect(older.items[0]?.tool).toEqual(agent?.tool);
+      expect(older.items[0]).not.toHaveProperty("facts");
+      expect(older.shape).not.toBe(current.shape);
+    }),
+  limit,
+);
+
+test(
   "a page read and a lifecycle change are held to the visibility they were answered under",
   () =>
     withFixture(async (f) => {
@@ -1004,6 +1221,540 @@ test(
           final: false,
         },
       ] as DataMessage[]);
+    }),
+  limit,
+);
+
+function delegate(f: Awaited<ReturnType<typeof fixture>>, instruction: string) {
+  const parentRound = inputHistory(f.store, f.threadId).rounds[0];
+  if (!parentRound) throw Error("Missing parent round");
+  const childCommandId = v.parse(CommandIdSchema, id());
+  const environmentId = f.host.identity.id;
+  const started = acceptFirstInput({
+    transaction: f.store,
+    verifiedActor: {
+      id: f.grant.principal.id,
+      environmentId,
+      allows: () => true,
+      executor: { ...f.grant.principal, attemptId: parentRound.attempt.attemptId },
+    },
+    commandId: childCommandId,
+    threadStart: {
+      projectId: f.projectId,
+      worktreeId: null,
+      content: { text: instruction, references: [], attachments: [] },
+    },
+  });
+  if (started.kind !== "accepted" || started.result.kind !== "threadStarted")
+    throw Error("Missing child");
+  const { threadId, roundId } = started.result;
+  const record = v.parse(DelegatedChildRecordSchema, {
+    taskId: id(),
+    parentThreadId: f.threadId,
+    parentRoundId: parentRound.id,
+    childCommandId,
+    childThreadId: threadId,
+    childRoundId: roundId,
+    instanceId: "primary",
+    model: { id: "model-a", options: {} },
+    requestedMode: "edits",
+    effectiveMode: "ask",
+    returnTransferId: id(),
+    state: { kind: "queued" },
+  });
+  if (f.store.services.childTransfers.accept(record) !== "stored") throw Error("Missing record");
+  f.store.db.run(
+    "INSERT INTO child_launches(parent,command,intent,owner,child,receipt) VALUES(?,?,?,?,?,?)",
+    [
+      f.threadId,
+      childCommandId,
+      canonicalJson({
+        attemptId: parentRound.attempt.attemptId,
+        item: { childCommandId, projectId: f.projectId, instruction, checkout: "shared" },
+      }),
+      f.owner,
+      threadId,
+      JSON.stringify({
+        kind: "accepted",
+        taskId: record.taskId,
+        childCommandId,
+        threadId,
+        roundId,
+      }),
+    ],
+  );
+  f.store.sync.notify();
+  return record;
+}
+type Phone = Awaited<ReturnType<Awaited<ReturnType<typeof fixture>>["connect"]>>;
+async function replica(phone: Phone, streamId: number, threadId: string) {
+  const { commandId, payload } = await phone.open(streamId, threadId);
+  let cache = emptyThreadCache();
+  const installation = new ThreadInstallation(
+    {
+      kind: "signedRequest",
+      method: "subscription.openThread",
+      environmentId: phone.hello.identity.id,
+      connectionId: phone.hello.connectionId,
+      commandId,
+      payload,
+    } as never,
+    {
+      store: {
+        async transact(edit) {
+          const { next, result } = edit(cache);
+          cache = next;
+          return result;
+        },
+      },
+      ack: (ack) => void phone.send(ack.method, ack.payload),
+    },
+  );
+  let controls = 0;
+  const epoch = phone.hello.connectionId;
+  return {
+    read: () => cache,
+    installation,
+    async sync() {
+      for (let turn = 0; turn < 3; turn++) {
+        await phone.settle();
+        for (const message of phone.received.slice(controls)) {
+          controls++;
+          if (message.kind === "subscription.seal")
+            for (const page of phone.pushed)
+              if (page.kind === "subscription.page" && page.passId === message.passId)
+                installation.frame({ epoch, streamId, message: page });
+          installation.frame({ epoch, streamId: 0, message });
+        }
+        await installation.settled;
+      }
+      await phone.settle();
+      return cache;
+    },
+  };
+}
+function changesOf(phone: Phone) {
+  return phone.pushed.flatMap((message) =>
+    message.kind === "subscription.page" ? message.changes : [],
+  );
+}
+
+test(
+  "a parent thread's subscription carries its delegated children and their requests from minor 9",
+  () =>
+    withFixture(async (f) => {
+      const child = delegate(f, "Review the notes");
+      const environmentId = f.host.identity.id;
+      const phone = await f.connect("device", CHILD_CONTROL_MINOR, every);
+      const parent = await replica(phone, 1, f.threadId);
+      const first = await parent.sync();
+      expect(parent.installation.state.status).toBe("current");
+      expect(childOverviewsOf(first, environmentId, f.threadId)).toMatchObject([
+        {
+          taskId: child.taskId,
+          parentThreadId: f.threadId,
+          parentRoundId: child.parentRoundId,
+          childThreadId: child.childThreadId,
+          title: "Review the notes",
+          instruction: "Review the notes",
+          state: { kind: "queued" },
+          activity: { kind: "working", roundId: child.childRoundId },
+          instanceId: "primary",
+          model: { id: "model-a", options: {} },
+          effectiveMode: "ask",
+          checkout: "shared",
+          startedAt: null,
+          endedAt: null,
+          deletedAt: null,
+        },
+      ]);
+      expect(descendantRequestsOf(first, environmentId, f.threadId)).toEqual([]);
+      expect(childOverviewsOf(first, environmentId, child.childThreadId)).toEqual([]);
+
+      const round = readRound(f.store.db, child.childRoundId);
+      if (!round) throw Error("Missing child round");
+      setRoundPhase(
+        f.store,
+        round,
+        v.parse(RoundPhaseSchema, {
+          kind: "working",
+          root: { sessionId: "native", id: "root", beganAt: 40 },
+          receipt: null,
+        }),
+      );
+      const todo = v.parse(TodoRequestSchema, {
+        id: "approval",
+        threadId: child.childThreadId,
+        roundId: child.childRoundId,
+        body: { kind: "approval", tool: "command", choices: [] },
+        state: {
+          kind: "open",
+          route: {
+            kind: "live",
+            subject: "approval",
+            sessionId: "native",
+            requestId: "native-approval",
+            fallback: { kind: "expire" },
+          },
+        },
+        version: "1",
+      });
+      f.store.db.transaction(() => {
+        f.store.db.run("INSERT INTO todo_requests VALUES(?,?,?)", [
+          todo.id,
+          JSON.stringify(todo),
+          "{}",
+        ]);
+        f.store.sync.record([{ objectType: "todoRequest", value: todo }]);
+      })();
+      renameThread({
+        actor: { id: f.owner, environmentId, allows: () => true },
+        commandId: v.parse(CommandIdSchema, id()),
+        transaction: f.store,
+        threadId: child.childThreadId,
+        title: "Notes review",
+      });
+      const waiting = await parent.sync();
+      expect(childOverviewsOf(waiting, environmentId, f.threadId)).toMatchObject([
+        {
+          taskId: child.taskId,
+          title: "Notes review",
+          state: { kind: "waitingApproval", requestId: "approval" },
+          activity: { kind: "waiting", roundId: child.childRoundId, requestId: "approval" },
+          startedAt: 40,
+        },
+      ]);
+      expect(descendantRequestsOf(waiting, environmentId, f.threadId)).toEqual([
+        {
+          ancestorThreadId: f.threadId,
+          childTaskId: child.taskId,
+          threadId: child.childThreadId,
+          title: "Notes review",
+          answerable: false,
+          request: todo,
+        },
+      ]);
+      expect(
+        changesOf(phone).filter(
+          (change) =>
+            change.kind === "object.replace" && change.object.objectType === "todoRequest",
+        ),
+      ).toEqual([]);
+
+      f.store.db.transaction(() =>
+        f.store.services.todos.save(todo, { kind: "expired", reason: "settled" }),
+      )();
+      f.store.sync.notify();
+      const settled = await parent.sync();
+      expect(descendantRequestsOf(settled, environmentId, f.threadId)).toEqual([]);
+      expect(childOverviewsOf(settled, environmentId, f.threadId)).toMatchObject([
+        { state: { kind: "working" }, activity: { kind: "working" } },
+      ]);
+      expect(parent.installation.state.status).toBe("current");
+      expect(phone.closed).toBeNull();
+
+      const inside = await replica(phone, 2, child.childThreadId);
+      const own = (await inside.sync()).rows[JSON.stringify(["thread", child.childThreadId])]?.row;
+      expect(own?.objectType === "thread" && own.value.lineage).toEqual({
+        kind: "child",
+        parentThreadId: f.threadId,
+        taskId: child.taskId,
+        parentRoundId: child.parentRoundId,
+        effectiveMode: "ask",
+      });
+
+      const older = await f.connect("device", CHILD_CONTROL_MINOR - 1, every);
+      await older.subscribe(1, f.threadId);
+      await older.subscribe(2, child.childThreadId);
+      await older.settle();
+      const sent = changesOf(older);
+      expect(
+        sent.filter(
+          (change) => change.kind === "child.overview" || change.kind === "descendant.request",
+        ),
+      ).toEqual([]);
+      expect(
+        sent.flatMap((change) =>
+          change.kind === "object.replace" &&
+          change.object.objectType === "thread" &&
+          change.object.value.id === child.childThreadId
+            ? [change.object.value.lineage]
+            : [],
+        ),
+      ).toEqual([{ kind: "child", parentThreadId: f.threadId }]);
+      const shape = (client: Phone) =>
+        client.received.flatMap((message) =>
+          message.kind === "subscription.begin" ? [message.through.shapeVersion] : [],
+        )[0];
+      expect(shape(older)).not.toBe(shape(phone));
+      const related = async (client: Phone) => {
+        const receipt = await client.ask("thread.readPage", {
+          query: { kind: "related", threadId: f.threadId },
+          continuation: null,
+        });
+        if (receipt?.kind !== "accepted" || receipt.result.kind !== "threadPage")
+          throw Error("Missing page");
+        return receipt.result.page.rows.map((row) => row.lineage);
+      };
+      expect(await related(phone)).toEqual([
+        {
+          kind: "child",
+          parentThreadId: f.threadId,
+          taskId: child.taskId,
+          parentRoundId: child.parentRoundId,
+          effectiveMode: "ask",
+        },
+      ]);
+      expect(await related(older)).toEqual([{ kind: "child", parentThreadId: f.threadId }]);
+    }),
+  limit,
+);
+
+test(
+  "a person reads, cancels and stops the delegated children of a thread, and deleting it cancels them",
+  () =>
+    withFixture(async (f) => {
+      const [one, two, three] = ["one", "two", "three"].map((name) => delegate(f, name));
+      if (!one || !two || !three) throw Error("Missing children");
+      const phone = await f.connect("device", CHILD_CONTROL_MINOR, every);
+      const result = async (method: string, payload: unknown) => {
+        const receipt = await phone.ask(method, payload);
+        return receipt?.kind === "accepted" ? receipt.result : failure(receipt);
+      };
+      expect(
+        await result("thread.readChild", { threadId: f.threadId, taskId: one.taskId, waitMs: 0 }),
+      ).toEqual({
+        kind: "childStatus",
+        child: {
+          taskId: one.taskId,
+          childCommandId: one.childCommandId,
+          threadId: one.childThreadId,
+          state: { kind: "queued" },
+        },
+      });
+      expect(
+        await result("thread.readChild", { threadId: f.threadId, taskId: "missing", waitMs: 0 }),
+      ).toBe("notFound");
+      expect(
+        await result("thread.cancelChild", { threadId: one.childThreadId, taskId: one.taskId }),
+      ).toBe("notFound");
+      expect(
+        await result("thread.cancelChild", { threadId: f.threadId, taskId: one.taskId }),
+      ).toMatchObject({ kind: "childStatus", child: { state: { kind: "cancelled" } } });
+      expect(readRound(f.store.db, one.childRoundId)?.attempt.phase.kind).toBe("notDelivered");
+      expect(readRound(f.store.db, two.childRoundId)?.attempt.phase.kind).toBe("filed");
+      const parentRound = inputHistory(f.store, f.threadId).rounds[0];
+      expect(parentRound?.attempt.phase.kind).toBe("filed");
+
+      expect(await result("thread.stopChildren", { threadId: f.threadId })).toEqual({
+        kind: "childrenStopped",
+        threadId: f.threadId,
+        stopped: 2,
+      });
+      expect(await result("thread.stopChildren", { threadId: f.threadId })).toEqual({
+        kind: "childrenStopped",
+        threadId: f.threadId,
+        stopped: 0,
+      });
+      for (const record of [two, three])
+        expect(readRound(f.store.db, record.childRoundId)?.attempt.phase.kind).toBe("notDelivered");
+      expect(inputHistory(f.store, f.threadId).rounds[0]?.attempt.phase.kind).toBe("filed");
+
+      const late = delegate(f, "late");
+      const thread = readThread(f.store.db, f.threadId);
+      expect(
+        await result("thread.delete", { threadId: f.threadId, baseVersion: thread?.version }),
+      ).toMatchObject({ kind: "threadDeleted", threadId: f.threadId });
+      expect(readRound(f.store.db, late.childRoundId)?.attempt.phase).toMatchObject({
+        kind: "notDelivered",
+        reason: "Parent cancelled",
+      });
+      expect(f.store.services.childTransfers.status(late.taskId, f.threadId)?.state).toEqual({
+        kind: "cancelled",
+      });
+
+      f.denyAll();
+      f.accessChanged();
+      expect(await result("thread.stopChildren", { threadId: f.threadId })).toBe(
+        "missingPermission",
+      );
+    }),
+  limit,
+);
+
+test(
+  "a thread's subscription carries its context state and announces usage changes from minor 10",
+  () =>
+    withFixture(async (f) => {
+      const environmentId = f.host.identity.id;
+      const instanceId = v.parse(ExecutorInstanceIdSchema, "primary");
+      const observe = (usedTokens: number, windowTokens?: number) =>
+        observeThreadContext(f.store, {
+          threadId: f.threadId,
+          instanceId,
+          model: "model-a",
+          usedTokens,
+          windowTokens,
+          observedAt: 10,
+        });
+      const spend = (thread: typeof f.threadId, output: number) =>
+        f.store.services.accountUsage.recordUsage({
+          instanceId,
+          threadId: thread,
+          nativeSessionId: v.parse(NativeSessionIdSchema, "native"),
+          sourceId: "step-1",
+          scope: { kind: "step", roundId: v.parse(RoundIdSchema, "round"), stepId: "step-1" },
+          model: "model-a",
+          observedAt: 20,
+          counters: {
+            uncachedInput: 10,
+            cacheRead: 0,
+            cacheWrite: 0,
+            output,
+            reasoning: null,
+            total: null,
+          },
+          amount: 0.25,
+          currency: "USD",
+          priceSource: "reported",
+        });
+      const notices = (client: Phone) =>
+        client.received.filter((message) => message.kind === "thread.usageChanged");
+      const usage = async (client: Phone) => {
+        const receipt = await client.ask("thread.readUsage", { threadId: f.threadId });
+        if (receipt?.kind !== "accepted" || receipt.result.kind !== "threadUsage")
+          throw Error("Missing usage");
+        return receipt.result;
+      };
+
+      observe(1200);
+      const phone = await f.connect("device", USAGE_CONTEXT_MINOR, every);
+      const thread = await replica(phone, 1, f.threadId);
+      expect<unknown>(threadContextOf(await thread.sync(), environmentId, f.threadId)).toEqual({
+        threadId: f.threadId,
+        instanceId,
+        model: "model-a",
+        usedTokens: 1200,
+        windowTokens: 128000,
+        windowSource: "estimated",
+        autoCompactAt: null,
+        observedAt: 10,
+        version: "1",
+      });
+      expect(thread.installation.state.status).toBe("current");
+      observe(4800, 200000);
+      observe(4800, 200000);
+      expect(threadContextOf(await thread.sync(), environmentId, f.threadId)).toMatchObject({
+        usedTokens: 4800,
+        windowTokens: 200000,
+        windowSource: "reported",
+        version: "2",
+      });
+      expect(threadContextOf(thread.read(), environmentId, "another-thread")).toBeNull();
+
+      const older = await f.connect("device", USAGE_CONTEXT_MINOR - 1, every);
+      await older.subscribe(1, f.threadId);
+      await older.settle();
+      expect(changesOf(older).filter((change) => change.kind === "thread.context")).toEqual([]);
+
+      spend(f.threadId, 4);
+      spend(f.threadId, 4);
+      spend(v.parse(ThreadIdSchema, "another-thread"), 4);
+      await phone.settle();
+      await older.settle();
+      expect(notices(phone)).toEqual([
+        { kind: "thread.usageChanged", threadId: f.threadId, version: 1 },
+      ]);
+      expect(notices(older)).toEqual([]);
+      expect(await usage(phone)).toMatchObject({
+        version: 1,
+        buckets: [{ sourceId: "step-1", amount: 0.25 }],
+        rounds: [
+          {
+            roundId: "round",
+            basis: "steps",
+            records: 1,
+            counters: { uncachedInput: 10, output: 4, reasoning: null, total: 14 },
+            amount: 0.25,
+            currency: "USD",
+            incomplete: false,
+          },
+        ],
+      });
+      const legacy = await usage(older);
+      expect(legacy.buckets).toHaveLength(1);
+      expect(legacy).not.toHaveProperty("version");
+      expect(legacy).not.toHaveProperty("rounds");
+
+      spend(f.threadId, 9);
+      await phone.settle();
+      expect(notices(phone).at(-1)).toEqual({
+        kind: "thread.usageChanged",
+        threadId: f.threadId,
+        version: 2,
+      });
+      await phone.ask("subscription.close", {
+        subscriptionId: thread.installation.state.request.payload.subscriptionId,
+      });
+      spend(f.threadId, 12);
+      await phone.settle();
+      expect(notices(phone)).toHaveLength(2);
+
+      const day = 86_400_000;
+      const history = await phone.ask("usage.readHistory", {
+        from: 0,
+        to: 2 * day,
+        grain: "day",
+        timeZone: "UTC",
+      });
+      expect(history).toMatchObject({
+        kind: "accepted",
+        result: {
+          kind: "usageHistory",
+          grain: "day",
+          starts: [0, day],
+          buckets: [
+            {
+              start: 0,
+              instanceId,
+              model: "model-a",
+              counters: { uncachedInput: 20, output: 16, reasoning: null, total: 36 },
+              amount: 0.5,
+              currency: "USD",
+              amountByKind: null,
+              cacheSavings: null,
+              records: 2,
+              unpricedRecords: 0,
+              unpricedTokens: 0,
+            },
+          ],
+          threads: [{ instanceId, count: 2 }],
+          threadCount: 2,
+        },
+      });
+      const refused = async (payload: object) => {
+        const receipt = await phone.ask("usage.readHistory", payload);
+        return receipt?.kind === "rejected" ? receipt.failure : receipt?.kind;
+      };
+      expect(
+        await refused({ from: 0, to: 49 * 3_600_000, grain: "hour", timeZone: "UTC" }),
+      ).toEqual({ kind: "usageWindowTooWide", grain: "hour", maxBuckets: 48 });
+      expect(await refused({ from: 0, to: 93 * day, grain: "day", timeZone: "UTC" })).toEqual({
+        kind: "usageWindowTooWide",
+        grain: "day",
+        maxBuckets: 92,
+      });
+      expect(await refused({ from: day, to: day, grain: "day", timeZone: "UTC" })).toEqual({
+        kind: "invalidState",
+      });
+      expect(await refused({ from: 0, to: day, grain: "day", timeZone: "Mars/Olympus" })).toEqual({
+        kind: "invalidState",
+      });
+      f.denyAll();
+      expect(await refused({ from: 0, to: day, grain: "day", timeZone: "UTC" })).toMatchObject({
+        kind: "missingPermission",
+        permission: "thread.view",
+      });
     }),
   limit,
 );

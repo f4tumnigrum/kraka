@@ -14,7 +14,8 @@ import {
 } from "../git/git-process";
 import { win32 } from "node:path";
 import { captureBoundary, captureLayout } from "./capture-boundary";
-import { LocalDiffService } from "./local-diff";
+import { LocalDiffService, compareCaptureFiles, countChangedLines } from "./local-diff";
+import { ThreadJournal } from "../thread/thread-journal";
 import { test, expect } from "bun:test";
 import * as v from "valibot";
 import { transitionRound } from "../thread/round";
@@ -26,6 +27,7 @@ import {
   REQUEST_METHODS,
   hasMethodPermissions,
   CaptureIdSchema,
+  CHANGE_LINES_MINOR,
   EnvironmentIdSchema,
   CheckpointCaptureSchema,
   CommandIdSchema,
@@ -36,6 +38,7 @@ import {
   RollbackTargetSchema,
   RoundIdSchema,
   ThreadIdSchema,
+  ThreadSchema,
   WorktreeIdSchema,
   checkpointSummary,
 } from "@kraka/protocol";
@@ -216,6 +219,165 @@ test("distinguishes an uncomputed summary, a proven empty comparison, missing ca
   }
   expect(checkpointSummary({ kind: "ready", worktreeId: key.worktreeId }).kind).toBe("unknown");
 }, 30000);
+
+test("a settled round totals the lines Git counts for its change, and a capture or a peer from before the counts carries none", () => {
+  const dir = mkdtempSync(join(tmpdir(), "kraka-change-lines-")),
+    db = new Database(":memory:");
+  try {
+    const repo = seedGit(dir);
+    const write = (name: string, body: string | Uint8Array) =>
+      writeFileSync(join(repo.path, name), body);
+    const tree = () => {
+      git(repo.path, "add", "-A");
+      return v.parse(GitObjectIdSchema, git(repo.path, "write-tree"));
+    };
+    const directory = {
+      path: repo.path,
+      address: {
+        kind: "managedWorktree" as const,
+        threadId: key.threadId,
+        worktreeId: key.worktreeId,
+        directoryId: "dir",
+        generation: v.parse(WorktreeGenerationSchema, "1"),
+      },
+    };
+    const waiting = step(
+      step(beginCapture(key), {
+        ...key,
+        kind: "baselinePublished",
+        point: point(key, "before", "1"),
+      }),
+      { ...key, kind: "rootEnded" },
+    );
+    const settle = (from: ReturnType<typeof tree>, to: ReturnType<typeof tree>) => {
+      const files = from === to ? [] : compareCaptureFiles(directory, from, to);
+      const ended = step(waiting, {
+        ...key,
+        kind: "endPublished",
+        point: point(key, "after", "2"),
+        version,
+        comparison: {
+          kind: "compared",
+          files,
+          lines: files.length ? countChangedLines(repo.path, from, to) : null,
+        },
+      });
+      if (ended.kind !== "settled") throw Error("Expected settlement");
+      return v.parse(CheckpointCaptureSchema, ended.capture);
+    };
+    write("edited.txt", "one\ntwo\nthree\n");
+    write("removed.txt", "gone\ngone too\n");
+    write("moved.txt", "a\nb\nc\nd\ne\nf\ng\nh\n");
+    write("image.bin", new Uint8Array([0, 1, 2, 3]));
+    const base = tree();
+    write("edited.txt", "one\nTWO\nthree\nfour\n");
+    rmSync(join(repo.path, "removed.txt"));
+    write("added.txt", "x\ny\nz\n");
+    git(repo.path, "mv", "moved.txt", "renamed.txt");
+    write("renamed.txt", "a\nb\nc\nd\ne\nf\ng\nh\ni\n");
+    write(process.platform === "win32" ? "spaced name.txt" : "1\t2\ttabbed.txt", "tab\n");
+    const text = tree();
+    write("image.bin", new Uint8Array([0, 9, 8, 7, 6]));
+    const mixed = tree();
+    git(repo.path, "mv", "renamed.txt", "again.txt");
+    const moved = tree();
+
+    const counted = settle(base, mixed);
+    expect(checkpointSummary(counted.result)).toEqual({
+      kind: "changed",
+      fileCount: 6,
+      insertions: 7,
+      deletions: 3,
+    });
+    expect(checkpointSummary(settle(base, text).result)).toEqual({
+      kind: "changed",
+      fileCount: 5,
+      insertions: 7,
+      deletions: 3,
+    });
+    expect(checkpointSummary(settle(mixed, mixed).result)).toEqual({ kind: "empty" });
+    const binary = checkpointSummary(settle(text, mixed).result);
+    expect(binary).toEqual({ kind: "changed", fileCount: 1 });
+    expect("insertions" in binary || "deletions" in binary).toBe(false);
+    expect(checkpointSummary(settle(mixed, moved).result)).toEqual({
+      kind: "changed",
+      fileCount: 1,
+      insertions: 0,
+      deletions: 0,
+    });
+    expect(countChangedLines(repo.path, base, oid("f"))).toBeNull();
+    expect(countChangedLines(join(dir, "absent"), base, mixed)).toBeNull();
+
+    const environmentId = v.parse(EnvironmentIdSchema, "environment");
+    db.exec(
+      "CREATE TABLE threads(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE messages(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE rounds(id TEXT PRIMARY KEY,data TEXT NOT NULL);",
+    );
+    const sync = ThreadJournal.open(db, environmentId);
+    const thread = v.parse(ThreadSchema, {
+      id: key.threadId,
+      projectId: "project",
+      worktreeId: key.worktreeId,
+      title: "thread",
+      lineage: { kind: "root" },
+      version: "1",
+    });
+    const earlier = v.parse(CheckpointCaptureSchema, {
+      ...counted,
+      id: "earlier capture",
+      result: {
+        ...counted.result,
+        comparison: {
+          before: oid("1"),
+          after: oid("2"),
+          summary: { kind: "changed", fileCount: 6 },
+        },
+      },
+    });
+    db.transaction(() => {
+      sync.record([{ objectType: "thread", value: thread }]);
+      sync.record(
+        [counted, earlier].map((value) => ({ objectType: "checkpointCapture" as const, value })),
+        { captureThread: thread.id },
+      );
+    })();
+    const read = (protocolMinor: number) => {
+      const view = sync.read(
+        {
+          threadId: thread.id,
+          environmentId,
+          canRead: () => true,
+          timelineItems: false,
+          protocolMinor,
+        },
+        "visible",
+      );
+      const summaries = new Map(
+        view.rows.flatMap(({ row }) =>
+          row.objectType === "checkpointCapture"
+            ? [[row.value.id, checkpointSummary(row.value.result)] as const]
+            : [],
+        ),
+      );
+      return { shapeVersion: view.head.shapeVersion, summaries };
+    };
+    const current = read(CHANGE_LINES_MINOR),
+      older = read(CHANGE_LINES_MINOR - 1);
+    expect(current.summaries.get(counted.id)).toEqual(checkpointSummary(counted.result));
+    for (const summary of [
+      current.summaries.get(earlier.id),
+      older.summaries.get(earlier.id),
+      older.summaries.get(counted.id),
+    ]) {
+      expect(summary).toEqual({ kind: "changed", fileCount: 6 });
+      expect(summary).not.toHaveProperty("insertions");
+      expect(summary).not.toHaveProperty("deletions");
+    }
+    expect(older.shapeVersion).not.toBe(current.shapeVersion);
+  } finally {
+    db.close(true);
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 60000);
 
 test("preserves successful dialogue rollback when file restore fails, retries or has an uncertain outcome", () => {
   const id = v.parse(CommandIdSchema, "rollback");

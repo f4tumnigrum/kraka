@@ -144,6 +144,12 @@ export async function runClaudeWorkflowPeer(socket: WebSocket, scenario: "workfl
             content,
             stop_reason: null,
             stop_sequence: null,
+            usage: {
+              input_tokens: 96,
+              output_tokens: 12,
+              cache_read_input_tokens: 7,
+              cache_creation_input_tokens: 0,
+            },
           },
           ...answered(input),
         },
@@ -177,6 +183,11 @@ export async function runClaudeWorkflowPeer(socket: WebSocket, scenario: "workfl
           output_tokens: 19,
           cache_read_input_tokens: 7,
           cache_creation_input_tokens: 0,
+          output_tokens_details: { thinking_tokens: 5 },
+        },
+        modelUsage: {
+          "claude-haiku-4-5": { contextWindow: 150000, maxOutputTokens: 32000, costUSD: 0 },
+          "claude-sonnet-4-6": { contextWindow: 200000, maxOutputTokens: 64000, costUSD: 0.0004 },
         },
         ...answered(input),
       }),
@@ -342,7 +353,11 @@ export async function runClaudeWorkflowPeer(socket: WebSocket, scenario: "workfl
           frame({
             type: "system",
             subtype: "compact_boundary",
-            compact_metadata: { trigger: detail.trigger ?? "manual", pre_tokens: 4200 },
+            compact_metadata: {
+              trigger: detail.trigger ?? "manual",
+              pre_tokens: 4200,
+              ...(detail.trigger === "auto" ? {} : { post_tokens: 900 }),
+            },
             ...(typeof detail.summary === "string" ? { summary: detail.summary } : {}),
             ...(detail.foreign
               ? { user_message_uuid: crypto.randomUUID() }
@@ -476,6 +491,16 @@ export async function runClaudeWorkflowPeer(socket: WebSocket, scenario: "workfl
                 ? {
                     five_hour: window(42, "2026-01-01T05:00:00.000Z"),
                     seven_day: window(7.5, "2026-01-07T00:00:00.000Z"),
+                    seven_day_opus: window(61, "2026-01-07T00:00:00.000Z"),
+                    seven_day_sonnet: null,
+                    model_scoped: [{ display_name: "Fable", utilization: 12, resets_at: null }],
+                    extra_usage: {
+                      is_enabled: true,
+                      monthly_limit: 5000,
+                      used_credits: 1250,
+                      utilization: 25,
+                      currency: "USD",
+                    },
                   }
                 : null,
               behaviors: null,

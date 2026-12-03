@@ -10,13 +10,14 @@ import {
   Sparkles,
   SquarePen,
 } from "lucide-react";
-import type { Conversation, ListChange, Text } from "@kraka/interface-core";
+import { type ExecutorInstance, type ListChange, type Text, supports } from "@kraka/interface-core";
 import type { ThreadSession } from "../../../platform/contract";
 import type { SlashCommand } from "./useCompletion";
 
 export interface CommandHost {
   readonly text: Text;
-  readonly conversation: Conversation | undefined;
+  readonly projectId: string | null;
+  readonly executor: ExecutorInstance | undefined;
   readonly session: ThreadSession;
   readonly pinned: boolean;
   readonly lastRound: string | null;
@@ -29,7 +30,8 @@ export interface CommandHost {
 
 export function conversationCommands({
   text,
-  conversation,
+  projectId,
+  executor,
   session,
   pinned,
   lastRound,
@@ -39,22 +41,34 @@ export function conversationCommands({
   openThread,
   startNew,
 }: CommandHost): readonly SlashCommand[] {
-  if (conversation === undefined) {
+  if (projectId === null) {
     return [];
   }
   return [
-    {
-      name: "compact",
-      icon: Shrink,
-      label: text.composer.compact,
-      argument: text.composer.compactHint,
-      run: (instructions: string) => session.compact(instructions === "" ? null : instructions),
-    },
-    { name: "clear", icon: Eraser, label: text.composer.clearContext, run: () => session.clear() },
-    ...(conversation.executor === "kernel"
-      ? [{ name: "model", icon: Sparkles, label: text.composer.switchModel, run: chooseModel }]
+    ...(supports(executor, "compactContext")
+      ? [
+          {
+            name: "compact",
+            icon: Shrink,
+            label: text.composer.compact,
+            argument: text.composer.compactHint,
+            run: (instructions: string) =>
+              session.compact(instructions === "" ? null : instructions),
+          },
+        ]
       : []),
-    ...(lastRound === null
+    ...(supports(executor, "clearSession")
+      ? [
+          {
+            name: "clear",
+            icon: Eraser,
+            label: text.composer.clearContext,
+            run: () => session.clear(),
+          },
+        ]
+      : []),
+    { name: "model", icon: Sparkles, label: text.composer.switchModel, run: chooseModel },
+    ...(lastRound === null || !supports(executor, "forkAtRound")
       ? []
       : [
           {
@@ -94,7 +108,7 @@ export function conversationCommands({
       icon: SquarePen,
       label: text.list.new,
       run: () => {
-        startNew(conversation.project_id);
+        startNew(projectId);
       },
     },
   ];

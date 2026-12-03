@@ -12,6 +12,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import * as v from "valibot";
 import {
+  comparePositions,
+  listShapeVersion,
+  LIST_BRANCH_EXECUTOR_MINOR,
   AttemptIdSchema,
   CommandIdSchema,
   HostInstanceIdSchema,
@@ -33,13 +36,14 @@ import { replaceBinding, savedBinding } from "../executor/executor-bindings";
 import { WriterExecutorRegistry } from "../executor/executor-registry";
 import { invokeExecutorTool } from "../executor/executor-tools";
 import { acceptFirstInput } from "../thread/thread-commands";
+import { planListPass } from "../thread/list-pass";
 import { registerProject } from "../project/project-register-command";
 import { readThread } from "../store/store";
 import { openStore } from "../store-features/composition";
 import { physicalDirectory } from "../project/project-directory";
 import { commitMove, moveExecutorCheckout, moveProgress, unsettledMoves } from "./worktree-move";
 import { applyWorktreeEvent } from "./worktree-prepare";
-import { readManaged, saveManaged } from "./worktree-storage";
+import { readManaged, saveManaged, touchWorktree } from "./worktree-storage";
 import { openWriter } from "../store/writer";
 import { removeFixtureState } from "../../../../tools/fixtures/shared/replay-process";
 import { threadDirectory } from "./thread-directory";
@@ -597,4 +601,62 @@ CREATE INDEX preparing_worktrees ON managed_worktrees(id) WHERE unfinished=1;`,
       )
       .get(),
   ).toEqual({ name: "preparing_worktrees" });
+}, 60000);
+
+test("the list names a thread's executor and model, and its branch while it works in a managed worktree", async () => {
+  await using f = await fixture();
+  const a = f.start(),
+    b = f.start(),
+    scope = { kind: "list" as const, projectId: null };
+  const sent = (minor = LIST_BRANCH_EXECUTOR_MINOR) => {
+    const plan = planListPass({
+      actor: f.owner.id,
+      scope,
+      knownThreads: [],
+      base: null,
+      readView: f.store.sync.readList(
+        scope,
+        "visible",
+        f.owner.id,
+        () => true,
+        () => false,
+        listShapeVersion(minor),
+      ),
+    });
+    if (plan.kind !== "pass") throw Error(plan.kind);
+    return plan.changes.flatMap((c) => (c.kind === "thread.summary" ? [c.summary] : []));
+  };
+  const row = (threadId: ThreadId, minor?: number) => {
+    const summary = sent(minor).find((s) => s.threadId === threadId);
+    if (!summary) throw Error("Missing list row");
+    return summary;
+  };
+  const executor = { instanceId: "replay", model: "gpt-5.4" };
+  const started = row(a.threadId);
+  expect(started).toMatchObject({ branch: null, executor });
+  const payload = f.request(a.threadId, "move/listed"),
+    id = cmd();
+  moved(f.call(a.grant, "thread.moveCheckout", payload, id));
+  f.build(payload.worktreeId);
+  expect(commitMove(f.store, id, null)?.move.status.kind).toBe("moved");
+  const isolated = row(a.threadId);
+  expect(isolated).toMatchObject({ branch: "move/listed", executor });
+  expect(comparePositions(isolated.version, started.version)).toBeGreaterThan(0);
+  expect(row(b.threadId)).toMatchObject({ branch: null, executor });
+  const claim = readManaged(f.store.db, payload.worktreeId);
+  if (!claim) throw Error("Missing claim");
+  saveManaged(f.store.db, { ...claim, claim: { ...claim.claim, branch: "listed/next" } });
+  expect(row(a.threadId).version).toBe(isolated.version);
+  touchWorktree(f.store, payload.worktreeId);
+  const switched = row(a.threadId);
+  expect(switched.branch).toBe("listed/next");
+  expect(comparePositions(switched.version, isolated.version)).toBeGreaterThan(0);
+  const older = row(a.threadId, LIST_BRANCH_EXECUTOR_MINOR - 1);
+  expect(older).toEqual({ ...switched, branch: undefined, executor: undefined });
+  expect(older).not.toHaveProperty("branch");
+  expect(older).not.toHaveProperty("executor");
+  f.store.db.exec("DROP TABLE list_sources; DROP TABLE list_attempts; DROP TABLE list_watermarks;");
+  f.reopen();
+  expect(row(a.threadId)).toMatchObject({ branch: "listed/next", executor });
+  expect(row(b.threadId)).toMatchObject({ branch: null, executor });
 }, 60000);

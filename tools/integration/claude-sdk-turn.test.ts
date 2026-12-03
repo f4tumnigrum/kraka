@@ -247,7 +247,14 @@ test("An approved Edit changes the requested file", async () => {
       expect.objectContaining({
         kind: "toolActivity",
         phase: "ended",
-        changes: [{ path: "note.txt", change: "modified", destination: null, patch: null }],
+        changes: [
+          {
+            path: "note.txt",
+            change: "modified",
+            destination: null,
+            patch: "--- a/note.txt\n+++ b/note.txt\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+          },
+        ],
       }),
     );
   } finally {

@@ -1,6 +1,15 @@
 import { expect, test } from "bun:test";
 import * as v from "valibot";
-import { MessageIdSchema, AttemptIdSchema, DeliveryIdSchema, RoundIdSchema } from "@kraka/protocol";
+import {
+  comparePositions,
+  listShapeVersion,
+  LIST_BRANCH_EXECUTOR_MINOR,
+  MessageIdSchema,
+  AttemptIdSchema,
+  DeliveryIdSchema,
+  RoundIdSchema,
+  type SyncCursor,
+} from "@kraka/protocol";
 import {
   withTransitionStore,
   original,
@@ -22,6 +31,7 @@ import { readSessionTransition, switchThreadSession } from "./session-transition
 import { forkAtRound, readForkRelationships, reservedForkRound } from "./session-fork";
 import { readThread, readRound } from "../store/store";
 import { fileInputRound, loadQueue } from "../thread/input-store";
+import { planListPass } from "../thread/list-pass";
 import { HandoffDeliveries } from "./session-delivery";
 const openEvidence = v.object({
   kind: v.string(),
@@ -43,6 +53,7 @@ function peers(store: Parameters<typeof fixtureTransitionHost>[0], ack = "inject
     if (kind === "handle") return original.nativeSessionId;
     if (cmd?.kind === "nativeAction") return "empty-alpha";
     if (cmd?.request?.kind === "handoff") return ack;
+    if (cmd?.request?.kind === "changeModel") return "changed";
     return null;
   };
   const states = new Map(["alpha", "beta"].map((k) => [k, peerState(k)]));
@@ -191,3 +202,72 @@ test("clear retains prior thread records", { timeout: 30000 }, () =>
     expect(readRound(store.db, rid)).toEqual(prior);
   }),
 );
+
+test("a switched session relists the thread under its new executor and model", {
+  timeout: 30000,
+}, async () => {
+  for (const [instance, model, kind] of [
+    ["beta", "model-beta", "createWithHandoff"],
+    ["alpha", "model-alpha-new", "changeModel"],
+  ] as const)
+    await fixture(async (store, actor) => {
+      store.db.run("INSERT INTO round_executors VALUES(?,?,?,?)", [
+        rid,
+        original.instanceId,
+        "1",
+        JSON.stringify({ id: "model-alpha", options: {} }),
+      ]);
+      const { host, jobs } = peers(store),
+        scope = { kind: "list" as const, projectId: null };
+      const read = (minor: number) =>
+        store.sync.readList(
+          scope,
+          "visible",
+          actor.id,
+          () => true,
+          () => false,
+          listShapeVersion(minor),
+        );
+      const before = read(LIST_BRANCH_EXECUTOR_MINOR),
+        older = read(LIST_BRANCH_EXECUTOR_MINOR - 1),
+        row = before.sources.get(tid)?.summary;
+      if (!row) throw Error("Missing list row");
+      expect(row).toMatchObject({
+        branch: null,
+        executor: { instanceId: "alpha", model: "model-alpha" },
+      });
+      const payload = { ...proposal(instance), model: { id: model, options: {} } };
+      const preview = previewSessionTransition(
+        store,
+        { actor, ...payload },
+        host.facts(actor, payload),
+      );
+      expect(preview.kind).toBe(kind);
+      await switchThreadSession(store, host, {
+        actor,
+        previewId: preview.id,
+        commandId: command("switch"),
+      });
+      await Promise.all(jobs);
+      expect(new SessionBindings(store, "").get(tid)).toMatchObject({ epoch: 2 });
+      const relisted = (minor: number, base: SyncCursor) => {
+        const plan = planListPass({
+          actor: actor.id,
+          scope,
+          base,
+          knownThreads: [{ threadId: tid, version: row.version }],
+          readView: read(minor),
+        });
+        if (plan.kind !== "pass") throw Error(plan.kind);
+        return plan.changes.flatMap((c) => (c.kind === "thread.summary" ? [c.summary] : []));
+      };
+      const [current, ...rest] = relisted(LIST_BRANCH_EXECUTOR_MINOR, before.head);
+      expect(rest).toEqual([]);
+      expect(current).toMatchObject({ branch: null, executor: { instanceId: instance, model } });
+      expect(comparePositions(current?.version ?? "0", row.version)).toBeGreaterThan(0);
+      const [old] = relisted(LIST_BRANCH_EXECUTOR_MINOR - 1, older.head);
+      expect(old?.version).toBe(current?.version);
+      expect(old).not.toHaveProperty("executor");
+      expect(old).not.toHaveProperty("branch");
+    });
+});

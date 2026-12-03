@@ -11,7 +11,7 @@ import {
 } from "react";
 import {
   type Activity,
-  type InputPart,
+  type InputDraft,
   type Language,
   type Staged,
   type Text,
@@ -47,7 +47,7 @@ export interface ComposerInput {
   readonly commands: readonly SlashCommand[];
   readonly files: FileSource | null;
   readonly seed: ComposerSeed | null;
-  readonly onSend: (input: readonly InputPart[], text: string) => Promise<void>;
+  readonly onSend: (input: InputDraft, text: string) => Promise<void>;
   readonly onStop: (() => Promise<void>) | undefined;
 }
 

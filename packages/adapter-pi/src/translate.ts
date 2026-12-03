@@ -85,6 +85,8 @@ export type PiCompactEvidence = {
   event: PiCompaction | "aborted" | null;
   stored: readonly PiCompaction[] | null;
 };
+const tokenCount = (value: unknown) =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
 const sameSummary = (a: PiCompaction, b: PiCompaction) =>
   a.summary === b.summary && a.firstKeptEntryId === b.firstKeptEntryId;
 export function joinPiCompaction(
@@ -94,13 +96,24 @@ export function joinPiCompaction(
   const { reply, event, stored } = evidence;
   if (reply === "rejected")
     return { kind: "failed", failedAt: at, reason: event === "aborted" ? "aborted" : "rejected" };
-  const completed = (result: PiCompaction) =>
-    ({
+  const sized = (result: PiCompaction | "rejected" | "aborted" | null) =>
+    typeof result === "object" && result !== null
+      ? { before: tokenCount(result.tokensBefore), after: tokenCount(result.estimatedTokensAfter) }
+      : { before: null, after: null };
+  const completed = (result: PiCompaction) => {
+    const stated = sized(result),
+      other = sized(result === reply ? event : reply);
+    const beforeTokens = stated.before ?? other.before,
+      afterTokens = stated.after ?? other.after;
+    return {
       kind: "completed",
       completedAt: at,
       summary: result.summary,
       firstKeptEntryId: result.firstKeptEntryId,
-    }) as const;
+      ...(beforeTokens === null ? {} : { beforeTokens }),
+      ...(afterTokens === null ? {} : { afterTokens }),
+    } as const;
+  };
   const written = (result: PiCompaction) =>
     stored?.filter((entry) => sameSummary(entry, result)).length === 1;
   if (reply) {
@@ -420,6 +433,7 @@ export function translatePiFrame(
               finalText: value,
             });
         });
+      if (used && total > 0) events.push({ kind: "contextUpdated", attemptId, usedTokens: total });
       state.messagePosition = null;
     }
     if (event.type === "agent_settled") {

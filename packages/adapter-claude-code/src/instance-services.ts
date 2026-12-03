@@ -138,13 +138,35 @@ export async function claudeModels(
   });
 }
 const windows = [
-  ["five_hour", 300],
-  ["seven_day", 10080],
+  ["five_hour", 300, null],
+  ["seven_day", 10080, null],
+  ["seven_day_opus", 10080, "Opus"],
+  ["seven_day_sonnet", 10080, "Sonnet"],
+  ["seven_day_oauth_apps", 10080, "OAuth apps"],
 ] as const;
+const required = ["five_hour", "seven_day"] as const;
+type Meter = { utilization: number | null; resets_at?: string | null };
+function meter(row: Meter) {
+  const reset = row.resets_at == null ? Number.NaN : Date.parse(row.resets_at);
+  const used = row.utilization === null ? null : Math.min(100, Math.max(0, row.utilization));
+  return {
+    unit: "percent" as const,
+    used,
+    remaining: used === null ? null : 100 - used,
+    resetAt: Number.isSafeInteger(reset) ? reset : null,
+  };
+}
+const amount = (value: number | null | undefined) =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
 export async function claudeQuota(site: Site): Promise<
   AdapterCallResult<{
     kind: "service";
-    result: { account: string; mode: "full" | "partial"; windows: QuotaWindow[] };
+    result: {
+      account: string;
+      mode: "full" | "partial";
+      windows: QuotaWindow[];
+      planType: string | null;
+    };
   }>
 > {
   const read = await ask(site, async (q) => ({
@@ -158,24 +180,42 @@ export async function claudeQuota(site: Site): Promise<
   if (!account) return rejected("notAuthenticated");
   if (!read.usage.rate_limits_available)
     return rejected("unsupported", "This account reports no subscription usage window");
+  const limits = read.usage.rate_limits;
   const rows: QuotaWindow[] = [];
-  for (const [id, durationMinutes] of windows) {
-    const row = read.usage.rate_limits?.[id];
-    if (!row) continue;
-    const reset = row.resets_at === null ? Number.NaN : Date.parse(row.resets_at);
-    const used = row.utilization === null ? null : Math.min(100, Math.max(0, row.utilization));
+  for (const [id, durationMinutes, label] of windows) {
+    const row = limits?.[id];
+    if (row) rows.push({ id, kind: id, durationMinutes, ...meter(row), ...(label && { label }) });
+  }
+  for (const row of limits?.model_scoped ?? [])
+    if (row.display_name)
+      rows.push({
+        id: JSON.stringify(["model_scoped", row.display_name]),
+        kind: "seven_day_model",
+        durationMinutes: 10080,
+        ...meter(row),
+        label: row.display_name,
+      });
+  const extra = limits?.extra_usage;
+  if (extra?.is_enabled) {
+    const usedAmount = amount(extra.used_credits),
+      limitAmount = amount(extra.monthly_limit);
     rows.push({
-      id,
-      kind: id,
-      unit: "percent",
-      durationMinutes,
-      used,
-      remaining: used === null ? null : 100 - used,
-      resetAt: Number.isSafeInteger(reset) ? reset : null,
+      id: "extra_usage",
+      kind: "extra_usage",
+      durationMinutes: null,
+      ...meter(extra),
+      ...(usedAmount === undefined ? {} : { usedAmount }),
+      ...(limitAmount === undefined ? {} : { limitAmount }),
     });
   }
+  const subscription = read.usage.subscription_type;
   return ok({
     kind: "service",
-    result: { account, mode: rows.length === windows.length ? "full" : "partial", windows: rows },
+    result: {
+      account,
+      mode: required.every((id) => rows.some((row) => row.id === id)) ? "full" : "partial",
+      windows: rows,
+      planType: typeof subscription === "string" && subscription ? subscription : null,
+    },
   });
 }

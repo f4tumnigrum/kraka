@@ -14,6 +14,7 @@ import {
   type ToolKind,
   toolKinds,
 } from "./thread";
+import { delegationTool, quietTool } from "./tool-view";
 
 export type WorkItem = ThreadTool | ThreadThought;
 export type WorkKind = ToolKind | "thought";
@@ -32,6 +33,12 @@ export interface WorkSummary {
 export type Entry =
   | { readonly type: "text"; readonly key: string; readonly message: ThreadMessage }
   | {
+      readonly type: "replies";
+      readonly key: string;
+      readonly messages: readonly ThreadMessage[];
+      readonly children: readonly (ThreadChild | null)[];
+    }
+  | {
       readonly type: "steer";
       readonly key: string;
       readonly message: ThreadMessage;
@@ -41,6 +48,7 @@ export type Entry =
       readonly type: "work";
       readonly key: string;
       readonly items: readonly WorkItem[];
+      readonly nested: readonly ThreadTool[];
       readonly summary: WorkSummary;
       readonly live: boolean;
     }
@@ -118,6 +126,11 @@ interface Placed {
   readonly id: string;
   readonly entry:
     | { readonly type: "text"; readonly message: ThreadMessage }
+    | {
+        readonly type: "reply";
+        readonly message: ThreadMessage;
+        readonly child: ThreadChild | null;
+      }
     | { readonly type: "steer"; readonly message: ThreadMessage; readonly read: boolean }
     | { readonly type: "item"; readonly item: WorkItem }
     | { readonly type: "plan"; readonly plan: ThreadPlan }
@@ -145,13 +158,21 @@ function sameEntry(first: Entry, second: Entry): boolean {
   switch (first.type) {
     case "text":
       return first.message === (second as typeof first).message;
+    case "replies": {
+      const other = second as typeof first;
+      return sameList(first.messages, other.messages) && sameList(first.children, other.children);
+    }
     case "steer": {
       const other = second as typeof first;
       return first.message === other.message && first.read === other.read;
     }
     case "work": {
       const other = second as typeof first;
-      return first.live === other.live && sameList(first.items, other.items);
+      return (
+        first.live === other.live &&
+        sameList(first.items, other.items) &&
+        sameList(first.nested, other.nested)
+      );
     }
     case "plan":
       return first.plan === (second as typeof first).plan;
@@ -173,17 +194,49 @@ function settleEntries(next: readonly Entry[], before: readonly Entry[]): readon
   return sameList(settled, before) ? before : settled;
 }
 
-function entriesOf(placed: readonly Placed[], live: boolean): Entry[] {
+function nestedUnder(
+  items: readonly WorkItem[],
+  inner: ReadonlyMap<string, readonly ThreadTool[]>,
+): readonly ThreadTool[] {
+  const found: ThreadTool[] = [];
+  const visit = (id: string): void => {
+    for (const tool of inner.get(id) ?? []) {
+      found.push(tool);
+      visit(tool.id);
+    }
+  };
+  for (const item of items) {
+    visit(item.id);
+  }
+  return found;
+}
+
+function entriesOf(
+  placed: readonly Placed[],
+  live: boolean,
+  inner: ReadonlyMap<string, readonly ThreadTool[]>,
+): Entry[] {
   const entries: Entry[] = [];
   let work: WorkItem[] | null = null;
   let children: ThreadChild[] | null = null;
+  let replies: { messages: ThreadMessage[]; children: (ThreadChild | null)[] } | null = null;
   const close = (): void => {
+    if (replies !== null) {
+      entries.push({
+        type: "replies",
+        key: `replies:${replies.messages[0]?.id ?? ""}`,
+        messages: replies.messages,
+        children: replies.children,
+      });
+      replies = null;
+    }
     if (work !== null) {
       const [head] = work;
       entries.push({
         type: "work",
         key: `work:${head?.id ?? ""}`,
         items: work,
+        nested: nestedUnder(work, inner),
         summary: summarize(work),
         live: false,
       });
@@ -199,8 +252,17 @@ function entriesOf(placed: readonly Placed[], live: boolean): Entry[] {
     }
   };
   for (const { entry } of placed) {
+    if (entry.type === "reply") {
+      if (work !== null || children !== null) {
+        close();
+      }
+      replies ??= { messages: [], children: [] };
+      replies.messages.push(entry.message);
+      replies.children.push(entry.child);
+      continue;
+    }
     if (entry.type === "item") {
-      if (children !== null) {
+      if (children !== null || replies !== null) {
         close();
       }
       work ??= [];
@@ -208,7 +270,7 @@ function entriesOf(placed: readonly Placed[], live: boolean): Entry[] {
       continue;
     }
     if (entry.type === "child") {
-      if (work !== null) {
+      if (work !== null || replies !== null) {
         close();
       }
       children ??= [];
@@ -297,12 +359,16 @@ function turnOf(
   const phase = phaseOf(round);
   const placed: Placed[] = [];
   const read = new Map(round.steers.map((steer) => [steer.messageId, steer.read]));
+  const kin = new Map((gathered?.children ?? []).map((child) => [child.id, child]));
   for (const message of gathered?.texts ?? []) {
     placed.push({
       order: message.order,
       rank: 1,
       id: message.id,
-      entry: { type: "text", message },
+      entry:
+        message.child === null
+          ? { type: "text", message }
+          : { type: "reply", message, child: kin.get(message.child) ?? null },
     });
   }
   for (const message of gathered?.steers ?? []) {
@@ -314,9 +380,25 @@ function turnOf(
     });
   }
   let plan: ThreadPlan | null = null;
-  for (const item of gathered?.items ?? []) {
+  const items = gathered?.items ?? [];
+  const planned = items.some((item) => item.type === "plan" && item.steps.length > 0);
+  const tools = new Set(items.flatMap((item) => (item.type === "tool" ? [item.id] : [])));
+  const inner = new Map<string, ThreadTool[]>();
+  for (const item of items) {
     switch (item.type) {
       case "tool":
+        if ((planned && quietTool(item)) || (kin.size > 0 && delegationTool(item))) {
+          break;
+        }
+        if (item.parentId !== null && tools.has(item.parentId)) {
+          const known = inner.get(item.parentId);
+          if (known === undefined) {
+            inner.set(item.parentId, [item]);
+          } else {
+            known.push(item);
+          }
+          break;
+        }
         placed.push({ order: item.order, rank: 2, id: item.id, entry: { type: "item", item } });
         break;
       case "thought":
@@ -353,11 +435,29 @@ function turnOf(
       entry: { type: "request", request },
     });
   }
-  for (const child of gathered?.children ?? []) {
-    placed.push({ order: child.order, rank: 3, id: child.id, entry: { type: "child", child } });
+  const kids = [...(gathered?.children ?? [])].sort((first, second) => first.order - second.order);
+  const [eldest] = kids;
+  if (eldest !== undefined) {
+    const busy =
+      phase === "live" &&
+      kids.some(
+        (child) =>
+          child.activity !== "idle" || child.state === "queued" || child.state === "working",
+      );
+    for (const child of kids) {
+      placed.push({
+        order: busy ? Number.POSITIVE_INFINITY : eldest.order,
+        rank: 3,
+        id: `${String(child.order).padStart(16, "0")}:${child.id}`,
+        entry: { type: "child", child },
+      });
+    }
   }
   placed.sort(byPlace);
-  const entries = entriesOf(placed, phase === "live");
+  for (const list of inner.values()) {
+    list.sort((first, second) => first.order - second.order);
+  }
+  const entries = entriesOf(placed, phase === "live", inner);
   let last = -1;
   entries.forEach((entry, index) => {
     if (entry.type === "text") {
@@ -540,7 +640,7 @@ export function deriveTimeline(
     blocks.push(block);
   }
   const prior = new Map(before.blocks.map((block) => [block.key, block]));
-  const settled = blocks.map((block) => {
+  const settled = effectiveSwitches(blocks).map((block) => {
     const held = prior.get(block.key);
     return held !== undefined && sameBlock(held, block) ? held : block;
   });
@@ -549,6 +649,33 @@ export function deriveTimeline(
   return nextBlocks === before.blocks && nextQueue === before.queue && live === before.live
     ? before
     : { blocks: nextBlocks, queue: nextQueue, live };
+}
+
+function effectiveSwitches(blocks: readonly Block[]): readonly Block[] {
+  const kept: Block[] = [];
+  let pending: Extract<Block, { type: "mark" }> | null = null;
+  let name: string | null = null;
+  let model: string | null = null;
+  for (const block of blocks) {
+    if (block.type === "mark" && block.mark.kind === "switched") {
+      pending = block;
+      continue;
+    }
+    if (pending !== null && (block.type === "turn" || block.type === "undone")) {
+      const next = pending.mark.detail ?? "";
+      const same = next === name || next === model || (name?.endsWith(` · ${next}`) ?? false);
+      if (!same) {
+        kept.push(pending);
+        name = next;
+      }
+      pending = null;
+    }
+    if (block.type === "turn") {
+      model = block.turn.round.usage?.model ?? model;
+    }
+    kept.push(block);
+  }
+  return kept;
 }
 
 export function planProgress(plan: ThreadPlan): {

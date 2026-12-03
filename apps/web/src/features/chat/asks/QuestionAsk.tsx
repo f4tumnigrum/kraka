@@ -3,7 +3,16 @@ import type { Ask } from "@kraka/interface-core";
 import { Button } from "../../../components/ui/button";
 import { cn } from "../../../lib/utils";
 import { useText } from "../../../shared/i18n/text";
-import { type AskFrame, AskNote, AskStrip, AskTitle, askWell } from "./AskStrip";
+import {
+  type AskFrame,
+  AskNote,
+  AskSource,
+  AskStrip,
+  AskTitle,
+  askPrimary,
+  askWell,
+} from "./AskStrip";
+import { useTimelineScope } from "../timeline/timeline-context";
 
 export interface AnswerDraft {
   readonly picked: readonly string[];
@@ -32,6 +41,7 @@ export function QuestionAsk({
   readonly onSubmit: () => void;
 }) {
   const text = useText();
+  const { openAgent } = useTimelineScope();
   const question = ask.question;
   const last = ask.step === ask.steps;
   const answered =
@@ -50,6 +60,18 @@ export function QuestionAsk({
         frame={frame}
         icon={MessageCircleQuestionMark}
         folds={false}
+        source={
+          ask.request.from === null ? null : (
+            <AskSource
+              title={ask.request.from}
+              onOpen={() => {
+                if (ask.request.threadId !== null) {
+                  openAgent({ kind: "thread", threadId: ask.request.threadId });
+                }
+              }}
+            />
+          )
+        }
         lead={
           <>
             {question.header === null ? null : <AskNote>{question.header}</AskNote>}
@@ -57,7 +79,12 @@ export function QuestionAsk({
           </>
         }
         actions={
-          <Button type="submit" size="sm" disabled={busy || !(last ? ready : answered)}>
+          <Button
+            type="submit"
+            size="xs"
+            className={askPrimary}
+            disabled={busy || !(last ? ready : answered)}
+          >
             {last ? text.timeline.submit : text.asks.nextQuestion}
           </Button>
         }

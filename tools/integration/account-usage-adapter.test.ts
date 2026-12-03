@@ -35,11 +35,18 @@ test("A compiled Codex peer reports account windows without opening a turn and k
         case "account/rateLimits/read":
           return Response.json({
             result: {
-              rateLimits: {},
+              rateLimits: {
+                planType: "plus",
+                credits: { hasCredits: true, unlimited: false, balance: "12.50" },
+              },
               rateLimitsByLimitId: {
                 standard: {
                   secondary: { usedPercent: 100, windowDurationMins: 10080, resetsAt: 999 },
                   primary: { usedPercent: 78 },
+                },
+                spark: {
+                  limitName: "Spark",
+                  secondary: { usedPercent: 5, windowDurationMins: 10080, resetsAt: 999 },
                 },
               },
             },
@@ -71,7 +78,11 @@ test("A compiled Codex peer reports account windows without opening a turn and k
             params: {
               threadId,
               turnId,
-              tokenUsage: { last, total: { ...last, inputTokens: 9000, totalTokens: 9075 } },
+              tokenUsage: {
+                last,
+                total: { ...last, inputTokens: 9000, totalTokens: 9075 },
+                modelContextWindow: 272000,
+              },
             },
           };
           return Response.json({
@@ -157,7 +168,15 @@ test("A compiled Codex peer reports account windows without opening a turn and k
       expect(quota.value.result.windows).toMatchObject([
         { used: 78, resetAt: null },
         { kind: "weekly", used: 100, remaining: 0, resetAt: 999000 },
+        { kind: "weekly", used: 5, durationMinutes: 10080, label: "Spark" },
       ]);
+      expect(quota.value.result.windows.slice(0, 2).some((window) => "label" in window)).toBe(
+        false,
+      );
+      expect(quota.value.result).toMatchObject({
+        planType: "plus",
+        credits: { hasCredits: true, unlimited: false, balance: "12.50" },
+      });
       expect(calls.filter((x) => x.startsWith(label + "/"))).toEqual([
         label + "/account/rateLimits/read",
       ]);
@@ -205,6 +224,9 @@ test("A compiled Codex peer reports account windows without opening a turn and k
           counters: { uncachedInput: 750, cacheRead: 250, output: 75, reasoning: 25 },
           sourceId: "native-root",
         });
+        expect(payloads.filter((p) => p.kind === "contextUpdated")).toEqual([
+          { kind: "contextUpdated", attemptId, usedTokens: 1075, windowTokens: 272000 },
+        ]);
         expect(payloads.at(-1)).toMatchObject({
           kind: "roundEnded",
           outcome: { reason: "failed", failure: { kind: "usageLimit", resetAt: 999000 } },

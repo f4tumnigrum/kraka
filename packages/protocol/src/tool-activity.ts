@@ -27,6 +27,15 @@ export const ToolActivityFileChangeSchema = v.strictObject({
   patch: v.nullable(v.string()),
 });
 
+const ToolActivityStreamsSchema = v.strictObject({
+  stdout: v.string(),
+  stderr: v.string(),
+});
+const ToolActivitySourceSchema = v.strictObject({
+  url: v.pipe(v.string(), v.minLength(1)),
+  title: v.nullable(v.string()),
+});
+
 export const ToolActivityBodySchema = v.strictObject({
   input: capturedInput,
   output: capturedOutput,
@@ -35,6 +44,22 @@ export const ToolActivityBodySchema = v.strictObject({
   success: v.nullable(v.boolean()),
   fileCoverage: v.literal("unknown"),
   changes: v.array(ToolActivityFileChangeSchema),
+  streams: v.optional(
+    v.pipe(
+      v.nullable(ToolActivityStreamsSchema),
+      v.description(
+        "A command's standard output and standard error kept apart, when the executor reports them apart; output still holds the text the executor showed the model. Absent or null when they are not known apart. Sent from protocol minor 8.",
+      ),
+    ),
+  ),
+  sources: v.optional(
+    v.pipe(
+      v.array(ToolActivitySourceSchema),
+      v.description(
+        "The pages a web search returned, in the order the executor listed them, at most 50. Absent when they could not be read from the result. Sent from protocol minor 8.",
+      ),
+    ),
+  ),
 });
 
 export const ToolActivityContentSchema = v.strictObject({
@@ -70,6 +95,7 @@ export const ToolActivityReadResultSchema = v.variant("kind", [
 ]);
 
 export type ToolActivityBody = v.InferOutput<typeof ToolActivityBodySchema>;
+export type ToolActivitySource = v.InferOutput<typeof ToolActivitySourceSchema>;
 export type ToolActivityFileChange = v.InferOutput<typeof ToolActivityFileChangeSchema>;
 export type ToolActivityReference = v.InferOutput<typeof ToolActivityReferenceSchema>;
 export type ToolActivityDetailFrame = v.InferOutput<typeof ToolActivityDetailFrameSchema>;
@@ -77,6 +103,8 @@ export type ToolActivityReadResult = v.InferOutput<typeof ToolActivityReadResult
 
 export const toolActivitySchemas = {
   ToolActivityFileChange: ToolActivityFileChangeSchema,
+  ToolActivityStreams: ToolActivityStreamsSchema,
+  ToolActivitySource: ToolActivitySourceSchema,
   ToolActivityBody: ToolActivityBodySchema,
   ToolActivityContent: ToolActivityContentSchema,
   ToolActivityReference: ToolActivityReferenceSchema,

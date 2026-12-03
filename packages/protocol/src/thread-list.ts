@@ -2,14 +2,17 @@ import * as v from "valibot";
 import {
   ObjectVersionSchema,
   EnvironmentIdSchema,
+  ExecutorInstanceIdSchema,
   ProjectIdSchema,
   ThreadIdSchema,
   QueuePositionSchema,
   SyncCursorSchema,
 } from "./ids";
 const count = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
+const name = v.pipe(v.string(), v.minLength(1));
 
 export const LIST_THREAD_VERSION_MINOR = 4;
+export const LIST_BRANCH_EXECUTOR_MINOR = 6;
 const order = {
   pinnedAt: v.nullable(count),
   pinPosition: v.nullable(QueuePositionSchema),
@@ -54,6 +57,22 @@ export const ThreadSummarySchema = v.strictObject({
       v.picklist(["root", "child", "fork", "sideChat"]),
       v.description(
         "How the thread came to be: started directly, launched by its parent as a child, forked, or forked as a side chat. Sent from protocol minor 4, in list window shape 3.",
+      ),
+    ),
+  ),
+  branch: v.optional(
+    v.pipe(
+      v.nullable(name),
+      v.description(
+        "The branch of the managed worktree the thread works in, kept while that worktree is cleaned up and can be rebuilt. Null when the thread works in the project root or a temporary directory. Sent from protocol minor 6, in list window shape 4.",
+      ),
+    ),
+  ),
+  executor: v.optional(
+    v.pipe(
+      v.nullable(v.strictObject({ instanceId: ExecutorInstanceIdSchema, model: v.nullable(name) })),
+      v.description(
+        "The executor instance the thread runs on and the id of the model selected for it, as chosen at its start or by its latest session switch. The model is null when no model id is recorded. Null when the thread has never selected an executor. Sent from protocol minor 6, in list window shape 4.",
       ),
     ),
   ),
@@ -116,15 +135,19 @@ export const threadListSchemas = {
   EarlierSettledPage: EarlierSettledPageSchema,
 } as const;
 
-export function listShapeVersion(minor: number): 2 | 3 {
-  return minor >= LIST_THREAD_VERSION_MINOR ? 3 : 2;
+const shapeFields = [
+  [3, ["threadVersion", "lineage"]],
+  [4, ["branch", "executor"]],
+] as const;
+
+export function listShapeVersion(minor: number): 2 | 3 | 4 {
+  return minor >= LIST_BRANCH_EXECUTOR_MINOR ? 4 : minor >= LIST_THREAD_VERSION_MINOR ? 3 : 2;
 }
 
 export function summaryForShape<T extends ThreadSummary>(summary: T, shapeVersion: number): T {
-  if (shapeVersion >= 3 || (summary.threadVersion === undefined && summary.lineage === undefined))
-    return summary;
+  const later = shapeFields.flatMap(([shape, fields]) => (shapeVersion < shape ? fields : []));
+  if (later.every((field) => summary[field] === undefined)) return summary;
   const older = { ...summary };
-  delete older.threadVersion;
-  delete older.lineage;
+  for (const field of later) delete older[field];
   return older;
 }

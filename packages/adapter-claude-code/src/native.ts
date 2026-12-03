@@ -28,9 +28,37 @@ const result = v.object({
       output_tokens: tokens,
       cache_read_input_tokens: tokens,
       cache_creation_input_tokens: tokens,
+      output_tokens_details: v.optional(v.unknown()),
     }),
   ),
+  modelUsage: v.optional(v.unknown()),
 });
+const whole = (value: unknown) =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
+const field = (value: unknown, key: string): unknown =>
+  typeof value === "object" && value !== null && !Array.isArray(value) && key in value
+    ? Object.getOwnPropertyDescriptor(value, key)?.value
+    : undefined;
+function requestTokens(raw: unknown) {
+  const parts = [
+    "input_tokens",
+    "cache_read_input_tokens",
+    "cache_creation_input_tokens",
+    "output_tokens",
+  ].map((key) => whole(field(raw, key)));
+  if (parts[0] === null || parts[0] === undefined) return null;
+  const total = parts.reduce<number>((sum, part) => sum + (part ?? 0), 0);
+  return total === 0 ? null : total;
+}
+function modelWindows(raw: unknown) {
+  const windows = new Map<string, number>();
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return windows;
+  for (const [model, usage] of Object.entries(raw)) {
+    const window = whole(field(usage, "contextWindow"));
+    if (window) windows.set(model, window);
+  }
+  return windows;
+}
 const rateLimit = v.object({
   rate_limit_info: v.object({ status: text, resetsAt: v.optional(v.nullable(v.number())) }),
 });
@@ -109,10 +137,13 @@ function body(raw: Record<string, unknown>) {
     }
     case "assistant": {
       const message = v.parse(v.object({ id: text, content: v.array(v.unknown()) }), raw.message);
+      const model = field(raw.message, "model");
       return {
         kind: "assistant" as const,
         itemIds: message.content.map((_, i) => v.parse(NativeItemIdSchema, message.id + "/" + i)),
         blocks: message.content.map(block),
+        model: typeof model === "string" && model ? model : null,
+        contextTokens: requestTokens(field(raw.message, "usage")),
       };
     }
     case "user": {
@@ -139,8 +170,15 @@ function body(raw: Record<string, unknown>) {
     }
     case "tool_progress":
       return { kind: "progress" as const, id: v.parse(NativeItemIdSchema, raw.tool_use_id) };
-    case "result":
-      return { kind: "result" as const, ...v.parse(result, raw) };
+    case "result": {
+      const { modelUsage, ...parsed } = v.parse(result, raw);
+      return {
+        kind: "result" as const,
+        ...parsed,
+        thinkingTokens: whole(field(parsed.usage?.output_tokens_details, "thinking_tokens")),
+        windows: modelWindows(modelUsage),
+      };
+    }
     case "rate_limit_event": {
       const info = v.parse(rateLimit, raw).rate_limit_info;
       return {
@@ -151,6 +189,14 @@ function body(raw: Record<string, unknown>) {
     }
     default:
       return null;
+  }
+}
+
+function nestedBody(raw: Record<string, unknown>) {
+  try {
+    return body(raw);
+  } catch {
+    return null;
   }
 }
 
@@ -170,12 +216,17 @@ export function decodeClaudeCodeFrame(value: unknown, observedAt: number) {
     return null;
   if (raw.type === "system" && raw.subtype !== "init") return null;
   const base = v.parse(envelope, raw);
-  if (base.parent_tool_use_id != null || base.resume_reason !== undefined) return null;
-  const payload = body(raw);
+  if (base.resume_reason !== undefined) return null;
+  const nested = v.safeParse(NativeItemIdSchema, base.parent_tool_use_id);
+  if (base.parent_tool_use_id != null && !nested.success) return null;
+  const parent = nested.success ? nested.output : null;
+  if (parent !== null && base.type !== "assistant" && base.type !== "user") return null;
+  const payload = parent === null ? body(raw) : nestedBody(raw);
   return (
     payload && {
       source: base.uuid,
       sessionId: base.session_id,
+      parent,
       observedAt,
       firstAnswered: ["stream_event", "assistant", "result"].includes(base.type)
         ? (base.user_message_uuids?.[0] ?? base.user_message_uuid ?? null)
@@ -199,6 +250,7 @@ const taskFrame = v.object({
   parent_task_id: v.optional(text),
   parent_run_id: v.optional(text),
   task_type: v.optional(text),
+  tool_use_id: v.optional(text),
   workflow_name: v.optional(text),
   status: v.optional(text),
   patch: v.optional(v.object({ status: v.optional(text) })),
@@ -206,6 +258,8 @@ const taskFrame = v.object({
 const boundaryFrame = v.object({
   compact_metadata: v.object({
     trigger: text,
+    pre_tokens: v.optional(v.unknown()),
+    post_tokens: v.optional(v.unknown()),
     preserved_segment: v.optional(v.object({ head_uuid: text })),
     preserved_messages: v.optional(v.object({ uuids: v.array(text) })),
   }),
@@ -249,7 +303,8 @@ export function decodeClaudeSessionFrame(value: unknown, observedAt: number) {
   switch (kind) {
     case "task": {
       const frame = v.parse(taskFrame, raw),
-        state = taskState(system, frame);
+        state = taskState(system, frame),
+        toolUse = v.safeParse(NativeItemIdSchema, frame.tool_use_id);
       return {
         ...head,
         kind: "task" as const,
@@ -261,6 +316,7 @@ export function decodeClaudeSessionFrame(value: unknown, observedAt: number) {
             : v.parse(NativeRootTurnIdSchema, frame.parent_task_id),
         parentRun: frame.parent_run_id ?? null,
         workflow: frame.task_type === "local_workflow",
+        toolUseId: toolUse.success ? toolUse.output : null,
         name: frame.workflow_name ?? null,
         state,
       };
@@ -276,6 +332,8 @@ export function decodeClaudeSessionFrame(value: unknown, observedAt: number) {
         summary: frame.summary ?? null,
         firstKeptEntryId:
           kept.preserved_messages?.uuids[0] ?? kept.preserved_segment?.head_uuid ?? null,
+        beforeTokens: whole(kept.pre_tokens),
+        afterTokens: whole(kept.post_tokens),
       };
     }
     case "reset": {

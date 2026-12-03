@@ -82,7 +82,7 @@ test("round phases become the states the timeline draws", () => {
             comparison: {
               before: "a".repeat(40),
               after: "b".repeat(40),
-              summary: { kind: "changed", fileCount: 3 },
+              summary: { kind: "changed", fileCount: 3, insertions: 12, deletions: 4 },
             },
           },
           version: "1",
@@ -99,7 +99,12 @@ test("round phases become the states the timeline draws", () => {
     "stopping",
     "held",
   ]);
-  expect(snapshot.rounds[0]?.changes).toEqual({ captureId: "cap1", files: 3 });
+  expect(snapshot.rounds[0]?.changes).toEqual({
+    captureId: "cap1",
+    files: 3,
+    added: 12,
+    removed: 4,
+  });
   expect(snapshot.rounds[0]?.endedAt).toBe(9_000);
   expect(snapshot.rounds[1]?.failure).toBe("overloaded");
   expect(snapshot.rounds[1]?.limit).toEqual({ resetAt: 7_000 });
@@ -250,4 +255,27 @@ test("unchanged objects keep their projected identity", () => {
   expect(next.rounds).toBe(first.rounds);
   expect(next.messages[0]).toBe(first.messages[0]);
   expect(next.messages[1]?.streaming).toBe(true);
+});
+
+test("thread facts pass through and keep their identity while they are equal", () => {
+  const facts = {
+    projectId: "p1",
+    worktreeId: null,
+    mode: "edits",
+    executor: { instanceId: "codex", model: { id: "gpt", options: { effort: "high" } } },
+  } as const;
+  expect(projectThread(objects({}), emptyThread).facts).toBeNull();
+  const first = projectThread(objects({ facts }), emptyThread);
+  expect(first.facts).toBe(facts);
+  const same = projectThread(
+    objects({ facts: { ...facts, executor: { ...facts.executor } } }),
+    first,
+  );
+  expect(same).toBe(first);
+  const switched = projectThread(
+    objects({ facts: { ...facts, executor: { instanceId: "pi", model: null } } }),
+    first,
+  );
+  expect(switched.facts?.executor).toEqual({ instanceId: "pi", model: null });
+  expect(switched.rounds).toBe(first.rounds);
 });

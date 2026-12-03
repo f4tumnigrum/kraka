@@ -1,52 +1,4 @@
-import type {
-  Conversation,
-  Environment,
-  Executor,
-  ExecutorRow,
-  ModelRow,
-  Workspace,
-} from "./environment";
-import { scratchGroup } from "./listing";
 import type { Page } from "./tabs";
-
-export type InputPart =
-  | { readonly kind: "text"; readonly text: string }
-  | { readonly kind: "file_ref"; readonly path: string }
-  | {
-      readonly kind: "image";
-      readonly data: string;
-      readonly media: string;
-      readonly name?: string;
-    }
-  | {
-      readonly kind: "attachment";
-      readonly data: string;
-      readonly media?: string;
-      readonly name: string;
-    };
-
-export interface ModelChoice {
-  readonly provider: string;
-  readonly model_id: string;
-}
-
-export interface ExecutorChoice {
-  readonly executor: Executor;
-  readonly model?: ModelChoice;
-  readonly native_model?: string;
-  readonly acp_agent?: string;
-}
-
-export type StartPlace =
-  | { readonly kind: "primary" }
-  | { readonly kind: "new_worktree" }
-  | { readonly kind: "workspace"; readonly workspace_id: string };
-
-export interface ConversationStart {
-  readonly project: string | null;
-  readonly place: StartPlace;
-  readonly binding: ExecutorChoice;
-}
 
 export const maxInputParts = 64;
 export const maxTextBytes = 1_048_576;
@@ -66,27 +18,18 @@ export function isImage(media: string): boolean {
   return imageMedia.includes(media);
 }
 
-export function partOf(staged: Staged): InputPart {
-  const name = staged.name.slice(0, maxNameLength);
-  if (isImage(staged.media)) {
-    return { kind: "image", data: staged.data, media: staged.media, name };
-  }
-  return staged.media === ""
-    ? { kind: "attachment", data: staged.data, name }
-    : { kind: "attachment", data: staged.data, media: staged.media, name };
+export interface InputDraft {
+  readonly text: string;
+  readonly mentions: readonly string[];
+  readonly attachments: readonly Staged[];
 }
 
 export function inputOf(
   text: string,
   staged: readonly Staged[] = [],
   references: readonly string[] = [],
-): readonly InputPart[] {
-  const trimmed = text.trim();
-  const parts: InputPart[] = [
-    ...references.map((path): InputPart => ({ kind: "file_ref", path })),
-    ...staged.map(partOf),
-  ];
-  return trimmed === "" ? parts : [{ kind: "text", text: trimmed }, ...parts];
+): InputDraft {
+  return { text: text.trim(), mentions: references, attachments: staged };
 }
 
 export function draftTextBytes(text: string): number {
@@ -252,15 +195,6 @@ export interface Activity {
   readonly stopping: boolean;
 }
 
-export function activityOf(conversation: Conversation | undefined): Activity {
-  const status = conversation?.status;
-  return {
-    running:
-      status === "running" || status === "stopping" || conversation?.running_turn !== undefined,
-    stopping: status === "stopping",
-  };
-}
-
 export function primaryOf(activity: Activity, canSend: boolean): Primary {
   if (!activity.running) {
     return "send";
@@ -280,195 +214,4 @@ export function draftKeyOf(page: Page): string | null {
     case "draft":
       return `d:${page.project ?? ""}`;
   }
-}
-
-export interface Candidate {
-  readonly choice: ExecutorChoice;
-  readonly row: ExecutorRow;
-  readonly available: boolean;
-  readonly why: string | null;
-  readonly version: string | null;
-}
-
-export function candidatesOf(environment: Environment): readonly Candidate[] {
-  return [...environment.executors]
-    .sort((first, second) =>
-      first.executor < second.executor ? -1 : first.executor > second.executor ? 1 : 0,
-    )
-    .flatMap((row): Candidate[] => {
-      if (row.executor !== "acp" || (row.agents ?? []).length === 0) {
-        return [
-          {
-            choice: { executor: row.executor },
-            row,
-            available: row.available,
-            why: row.why ?? null,
-            version: row.version ?? null,
-          },
-        ];
-      }
-      return (row.agents ?? []).map((agent) => ({
-        choice: { executor: "acp", acp_agent: agent.name },
-        row,
-        available: row.available && agent.available,
-        why: agent.why ?? row.why ?? null,
-        version: agent.version ?? null,
-      }));
-    });
-}
-
-export function sameExecutor(first: ExecutorChoice, second: ExecutorChoice): boolean {
-  return (
-    first.executor === second.executor && (first.acp_agent ?? null) === (second.acp_agent ?? null)
-  );
-}
-
-export function usable(environment: Environment, choice: ExecutorChoice): boolean {
-  return candidatesOf(environment).some(
-    (candidate) => candidate.available && sameExecutor(candidate.choice, choice),
-  );
-}
-
-function modelRow(environment: Environment, model: ModelChoice | undefined): ModelRow | undefined {
-  return model === undefined
-    ? undefined
-    : environment.models.find(
-        (row) => row.provider === model.provider && row.model_id === model.model_id,
-      );
-}
-
-export function defaultModelOf(environment: Environment): ModelChoice | undefined {
-  const row = environment.models.find((known) => known.is_default === true && known.available);
-  return row === undefined ? undefined : { provider: row.provider, model_id: row.model_id };
-}
-
-export function completeChoice(environment: Environment, choice: ExecutorChoice): ExecutorChoice {
-  if (choice.executor !== "kernel") {
-    return choice;
-  }
-  const kept =
-    modelRow(environment, choice.model)?.available === true
-      ? choice.model
-      : defaultModelOf(environment);
-  return kept === undefined ? { executor: "kernel" } : { executor: "kernel", model: kept };
-}
-
-export function choiceOf(conversation: Conversation): ExecutorChoice | null {
-  if (conversation.executor === undefined) {
-    return null;
-  }
-  if (conversation.executor === "acp" && conversation.acp_agent !== undefined) {
-    return { executor: "acp", acp_agent: conversation.acp_agent };
-  }
-  if (conversation.executor === "kernel") {
-    const model = conversation.model;
-    return model?.provider !== undefined && model.model_id !== undefined
-      ? { executor: "kernel", model: { provider: model.provider, model_id: model.model_id } }
-      : { executor: "kernel" };
-  }
-  return conversation.native_model === undefined
-    ? { executor: conversation.executor }
-    : { executor: conversation.executor, native_model: conversation.native_model };
-}
-
-export function presetBinding(
-  environment: Environment,
-  project: string | null,
-): ExecutorChoice | null {
-  if (project !== null) {
-    const latest = environment.conversations
-      .filter((row) => row.project_id === project && row.executor !== undefined)
-      .sort((first, second) => second.created_ts_ms - first.created_ts_ms)[0];
-    const previous = latest === undefined ? null : choiceOf(latest);
-    if (
-      previous !== null &&
-      (previous.executor !== "acp" || previous.acp_agent !== undefined) &&
-      usable(environment, previous)
-    ) {
-      return completeChoice(environment, previous);
-    }
-  }
-  const open = candidatesOf(environment).filter((candidate) => candidate.available);
-  const [only] = open;
-  return open.length === 1 && only !== undefined ? completeChoice(environment, only.choice) : null;
-}
-
-export type Missing = "executor" | "model" | "unavailable";
-
-export function missingOf(
-  environment: Environment,
-  binding: ExecutorChoice | null,
-): Missing | null {
-  if (binding === null) {
-    return "executor";
-  }
-  if (!usable(environment, binding)) {
-    return "unavailable";
-  }
-  if (binding.executor === "kernel" && modelRow(environment, binding.model)?.available !== true) {
-    return "model";
-  }
-  return null;
-}
-
-export interface PlaceChoice {
-  readonly place: StartPlace;
-  readonly workspace: Workspace | null;
-}
-
-export function placesOf(environment: Environment, project: string | null): readonly PlaceChoice[] {
-  const owner = environment.projects.find((known) => known.project_id === project);
-  if (owner?.kind !== "repo") {
-    return [];
-  }
-  const primary =
-    environment.workspaces.find((known) => known.workspace_id === owner.primary_workspace_id) ??
-    null;
-  const worktrees = environment.workspaces
-    .filter(
-      (known) =>
-        known.project_id === owner.project_id &&
-        known.kind === "worktree" &&
-        known.workspace_id !== owner.primary_workspace_id &&
-        known.root_missing !== true,
-    )
-    .map(
-      (workspace): PlaceChoice => ({
-        place: { kind: "workspace", workspace_id: workspace.workspace_id },
-        workspace,
-      }),
-    );
-  return [
-    { place: { kind: "primary" }, workspace: primary },
-    { place: { kind: "new_worktree" }, workspace: null },
-    ...worktrees,
-  ];
-}
-
-export function placeKey(place: StartPlace): string {
-  return place.kind === "workspace" ? place.workspace_id : place.kind;
-}
-
-export function startProjectOf(environment: Environment): string {
-  const named = (id: string): boolean =>
-    environment.projects.some((project) => project.project_id === id && project.scratch !== true);
-  const latest = [...environment.conversations]
-    .filter((row) => !row.archived)
-    .sort((first, second) => second.last_activity_ts_ms - first.last_activity_ts_ms)[0];
-  if (latest !== undefined) {
-    return named(latest.project_id) ? latest.project_id : scratchGroup;
-  }
-  return (
-    environment.projects.find((project) => project.scratch !== true)?.project_id ?? scratchGroup
-  );
-}
-
-export function resolveStartProject(environment: Environment, chosen: string | null): string {
-  if (chosen === scratchGroup) {
-    return scratchGroup;
-  }
-  if (chosen !== null && environment.projects.some((project) => project.project_id === chosen)) {
-    return chosen;
-  }
-  return startProjectOf(environment);
 }

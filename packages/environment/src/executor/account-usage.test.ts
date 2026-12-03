@@ -273,3 +273,33 @@ test("The account deadline records one failed attempt", async () => {
   });
   expect(queries).toBe(1);
 });
+test("A plan, credits and native amounts stay with the account until the executor states otherwise", () => {
+  store.bind(binding);
+  const apply = (t: number, mode: "full" | "partial", more: object = {}) =>
+    store.applyQuotaObservation({
+      ...store.begin(binding, t),
+      observedAt: t,
+      attemptedAt: t,
+      outcome: "success",
+      mode,
+      windows: [{ ...weekly, label: "Spark", usedAmount: 50, limitAmount: 200 }],
+      ...more,
+    });
+  const credits = { hasCredits: true, unlimited: false, balance: "12.50" };
+  expect(apply(1, "full")).toBe(true);
+  expect(store.read(binding, 1)).not.toHaveProperty("planType");
+  expect(store.read(binding, 1)).not.toHaveProperty("credits");
+  expect(apply(2, "full", { planType: "plus", credits })).toBe(true);
+  expect(apply(3, "partial")).toBe(true);
+  expect(store.read(binding, 3)).toMatchObject({
+    version: 3,
+    planType: "plus",
+    credits,
+    windows: [{ label: "Spark", usedAmount: 50, limitAmount: 200, observedAt: 3 }],
+  });
+  expect(apply(4, "full", { planType: null, credits: null })).toBe(true);
+  expect(store.read(binding, 4)).toMatchObject({ planType: null, credits: null });
+  db.close(true);
+  openDatabase();
+  expect(store.read(binding, 4)).toMatchObject({ planType: null, credits: null });
+});

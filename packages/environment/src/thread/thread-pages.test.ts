@@ -10,12 +10,15 @@ import {
   type HistoryRow,
 } from "@kraka/protocol";
 import { ThreadJournal } from "./thread-journal";
+import { executorTables } from "../executor/executor-registry";
+import { worktreeTables } from "../worktree/worktree-storage";
 
 function fixture() {
   const db = new Database(":memory:");
   db.exec(
     "CREATE TABLE threads(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE messages(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE rounds(id TEXT PRIMARY KEY,data TEXT NOT NULL);",
   );
+  db.exec(worktreeTables + executorTables);
   const journal = ThreadJournal.open(db, v.parse(EnvironmentIdSchema, "environment"));
   const record = (
     id: string,

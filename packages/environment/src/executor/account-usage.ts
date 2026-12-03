@@ -5,7 +5,9 @@ import {
   UsageBucketSchema,
   canonicalJson,
   type AccountQuotaSnapshot,
+  type QuotaCredits,
   type QuotaWindow,
+  type RoundUsage,
   type UsageBucket,
   type ModelRates,
   type ObjectVersion,
@@ -16,6 +18,9 @@ export const accountUsageTables = `
 CREATE TABLE IF NOT EXISTS quota_sources(instance TEXT PRIMARY KEY, binding TEXT NOT NULL, refresh INTEGER NOT NULL, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS quota_schedule(singleton INTEGER PRIMARY KEY CHECK(singleton=1), attempted INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS usage_records(thread TEXT NOT NULL, instance TEXT NOT NULL, session TEXT NOT NULL, scope TEXT NOT NULL, source TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(thread,instance,session,scope,source));
+CREATE INDEX IF NOT EXISTS usage_records_observed ON usage_records(json_extract(data,'$.observedAt'));
+CREATE TABLE IF NOT EXISTS usage_versions(thread TEXT PRIMARY KEY, version INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS thread_contexts(thread TEXT PRIMARY KEY, changed TEXT NOT NULL, data TEXT NOT NULL);
 `;
 export type QuotaSource = AccountQuotaSnapshot["source"];
 type Outcome = NonNullable<AccountQuotaSnapshot["outcome"]>;
@@ -30,6 +35,8 @@ export type QuotaObservation = Ticket & {
   observedAt: number;
   attemptedAt: number;
   windows: readonly QuotaWindow[];
+  planType?: string | null;
+  credits?: QuotaCredits | null;
   outcome: Outcome;
 };
 function empty(source: QuotaSource): AccountQuotaSnapshot {
@@ -61,57 +68,193 @@ export type PriceTable = { models: ModelRates["models"]; version: ObjectVersion 
 type Fact = Omit<UsageBucket, "unpricedRecords" | "priceVersion" | "priceSource"> & {
   priceSource: "reported" | "providerEstimated" | "unknown";
 };
+type Counters = UsageBucket["counters"];
+type Stated = Pick<Fact, "model" | "counters" | "amount" | "currency" | "priceSource">;
+const priced = ["uncachedInput", "cacheRead", "cacheWrite", "output"] as const;
+const counted = [...priced, "reasoning", "total"] as const;
+export type UsagePrice = Pick<
+  UsageBucket,
+  "amount" | "currency" | "priceSource" | "priceVersion"
+> & {
+  kinds: { input: number; cacheRead: number; cacheWrite: number; output: number } | null;
+  savings: number | null;
+};
 function estimate(
-  fact: Fact,
+  stated: Stated,
   table: PriceTable | null,
   priceSource: "custom" | "catalog",
-): UsageBucket | null {
-  const price = table && Object.hasOwn(table.models, fact.model) && table.models[fact.model];
+): UsagePrice | null {
+  const price = table && Object.hasOwn(table.models, stated.model) && table.models[stated.model];
   if (!price || !table) return null;
-  let micros = 0;
-  for (const key of ["uncachedInput", "cacheRead", "cacheWrite", "output"] as const) {
-    const n = fact.counters[key],
+  const parts = { uncachedInput: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
+  for (const key of priced) {
+    const n = stated.counters[key],
       rate = price[key];
     if (n === 0) continue;
     if (n === null || rate === undefined) return null;
-    micros += n * rate;
+    parts[key] = (n * rate) / 1_000_000;
   }
-  if (!Number.isFinite(micros)) return null;
+  const amount = parts.uncachedInput + parts.cacheRead + parts.cacheWrite + parts.output;
+  if (!Number.isFinite(amount)) return null;
+  const read = stated.counters.cacheRead;
+  const saved =
+    read === null || price.uncachedInput === undefined || price.cacheRead === undefined
+      ? null
+      : Math.max(0, (read * (price.uncachedInput - price.cacheRead)) / 1_000_000);
   return {
-    ...fact,
-    amount: micros / 1_000_000,
+    amount,
     currency: price.currency,
     priceSource,
     priceVersion: table.version,
-    unpricedRecords: 0,
+    kinds: {
+      input: parts.uncachedInput,
+      cacheRead: parts.cacheRead,
+      cacheWrite: parts.cacheWrite,
+      output: parts.output,
+    },
+    savings: saved !== null && Number.isFinite(saved) ? saved : null,
   };
+}
+export function priceUsage(
+  stated: Stated,
+  custom: PriceTable | null,
+  catalog: PriceTable | null,
+): UsagePrice {
+  const chosen = estimate(stated, custom, "custom");
+  if (chosen) return chosen;
+  if (stated.priceSource !== "unknown" && stated.amount !== null && stated.currency)
+    return {
+      amount: stated.amount,
+      currency: stated.currency,
+      priceSource: stated.priceSource,
+      priceVersion: null,
+      kinds: null,
+      savings: null,
+    };
+  return (
+    estimate(stated, catalog, "catalog") ?? {
+      amount: null,
+      currency: null,
+      priceSource: "unknown",
+      priceVersion: null,
+      kinds: null,
+      savings: null,
+    }
+  );
 }
 function priceBucket(
   fact: Fact,
   custom: PriceTable | null,
   catalog: PriceTable | null,
 ): UsageBucket {
-  const chosen = estimate(fact, custom, "custom");
-  if (chosen) return chosen;
-  if (fact.priceSource !== "unknown" && fact.amount !== null && fact.currency)
-    return { ...fact, priceVersion: null, unpricedRecords: 0 };
-  return (
-    estimate(fact, catalog, "catalog") ?? {
-      ...fact,
-      amount: null,
-      currency: null,
-      priceVersion: null,
-      priceSource: "unknown",
-      unpricedRecords: 1,
-    }
-  );
+  const { kinds: _kinds, savings: _savings, ...price } = priceUsage(fact, custom, catalog);
+  return { ...fact, ...price, unpricedRecords: price.amount === null ? 1 : 0 };
 }
+export const noCounters = (): Counters => ({
+  uncachedInput: null,
+  cacheRead: null,
+  cacheWrite: null,
+  output: null,
+  reasoning: null,
+  total: null,
+});
+export function countedTotal(counters: Counters) {
+  if (counters.total !== null) return counters.total;
+  const parts = priced.map((key) => counters[key]);
+  return parts.every((part) => part !== null)
+    ? parts.reduce<number>((sum, part) => sum + (part ?? 0), 0)
+    : null;
+}
+export function addCounters(into: Counters, counters: Counters) {
+  for (const key of counted) {
+    const value = key === "total" ? countedTotal(counters) : counters[key];
+    if (value !== null) into[key] = (into[key] ?? 0) + value;
+  }
+  return priced.every((key) => counters[key] !== null);
+}
+export const sessionCostSource = (currency: string, priceSource: string) =>
+  JSON.stringify(["sessionCost", currency, priceSource]);
 const factSchema = v.strictObject({
   ...UsageBucketSchema.entries,
   priceSource: v.picklist(["reported", "providerEstimated", "unknown"]),
 });
+export function roundUsage(buckets: readonly UsageBucket[]): RoundUsage[] {
+  const rounds = new Map<RoundUsage["roundId"], { round: UsageBucket[]; steps: UsageBucket[] }>();
+  for (const bucket of buckets) {
+    if (bucket.scope.kind === "session") continue;
+    const held = rounds.get(bucket.scope.roundId) ?? { round: [], steps: [] };
+    rounds.set(bucket.scope.roundId, held);
+    (bucket.scope.kind === "round" ? held.round : held.steps).push(bucket);
+  }
+  return [...rounds].map(([roundId, held]) => {
+    const basis = held.round.length ? ("round" as const) : ("steps" as const);
+    const records = basis === "round" ? held.round : held.steps;
+    const counters = noCounters();
+    const currencies = new Set<string>();
+    let amount = 0,
+      unpriced = false,
+      incomplete = false;
+    for (const record of records) {
+      if (!addCounters(counters, record.counters)) incomplete = true;
+      if (record.amount === null || record.currency === null) unpriced = true;
+      else {
+        amount += record.amount;
+        currencies.add(record.currency);
+      }
+    }
+    const [currency] = currencies;
+    const summed =
+      !unpriced && currencies.size === 1 && currency !== undefined && Number.isFinite(amount);
+    return {
+      roundId,
+      basis,
+      records: records.length,
+      counters,
+      amount: summed ? amount : null,
+      currency: summed ? currency : null,
+      incomplete: incomplete || !summed,
+    };
+  });
+}
+export type ObservedUsage = {
+  threadId: ThreadId;
+  instanceId: UsageBucket["instanceId"];
+  observedAt: number;
+  model: string;
+  uncachedInput: number | null;
+  cacheRead: number | null;
+  cacheWrite: number | null;
+  output: number | null;
+  reasoning: number | null;
+  total: number | null;
+  amount: number | null;
+  currency: string | null;
+  priceSource: Fact["priceSource"];
+};
 export class AccountUsageStore {
+  private readonly usageListeners = new Set<(thread: ThreadId, version: number) => void>();
   constructor(private db: Database) {}
+  onUsage(listener: (thread: ThreadId, version: number) => void) {
+    this.usageListeners.add(listener);
+    return () => {
+      this.usageListeners.delete(listener);
+    };
+  }
+  usageVersion(thread: ThreadId) {
+    return (
+      this.db
+        .query<{ version: number }, [string]>("SELECT version FROM usage_versions WHERE thread=?")
+        .get(thread)?.version ?? 0
+    );
+  }
+  usageChanged(thread: ThreadId) {
+    this.db.run(
+      "INSERT INTO usage_versions VALUES(?,1) ON CONFLICT(thread) DO UPDATE SET version=version+1",
+      [thread],
+    );
+    const version = this.usageVersion(thread);
+    for (const listener of [...this.usageListeners]) listener(thread, version);
+  }
   private row(instance: string) {
     return this.db
       .query<{ binding: string; refresh: number; data: string }, [string]>(
@@ -173,6 +316,10 @@ export class AccountUsageStore {
         );
       if (success)
         for (const w of observation.windows) windows.set(w.id, { ...w, observedAt, stale: false });
+      const planType =
+          success && observation.planType !== undefined ? observation.planType : prior.planType,
+        credits =
+          success && observation.credits !== undefined ? observation.credits : prior.credits;
       const snapshot = v.parse(AccountQuotaSnapshotSchema, {
         source: source.source,
         version: revision + 1,
@@ -183,6 +330,8 @@ export class AccountUsageStore {
           ? { kind: "fresh" }
           : { kind: prior.lastSuccessAt === null ? "unavailable" : "stale", reason: outcome },
         windows: [...windows.values()],
+        ...(planType === undefined ? {} : { planType }),
+        ...(credits === undefined ? {} : { credits }),
       });
       this.db.run("UPDATE quota_sources SET data=? WHERE instance=?", [
         JSON.stringify(snapshot),
@@ -207,17 +356,70 @@ export class AccountUsageStore {
       priceVersion: null,
       unpricedRecords: fact.amount === null ? 1 : 0,
     });
-    this.db.run(
+    const key = [
+      fact.threadId,
+      fact.instanceId,
+      fact.nativeSessionId,
+      canonicalJson(fact.scope),
+      fact.sourceId,
+    ];
+    const prior = this.db
+      .query<{ data: string }, string[]>(
+        "SELECT data FROM usage_records WHERE thread=? AND instance=? AND session=? AND scope=? AND source=?",
+      )
+      .get(...key);
+    const written = this.db.run(
       `INSERT INTO usage_records VALUES(?,?,?,?,?,?) ON CONFLICT(thread,instance,session,scope,source) DO UPDATE SET data=excluded.data WHERE json_extract(excluded.data,'$.observedAt') >= json_extract(usage_records.data,'$.observedAt')`,
-      [
-        fact.threadId,
-        fact.instanceId,
-        fact.nativeSessionId,
-        canonicalJson(fact.scope),
-        fact.sourceId,
-        JSON.stringify(data),
-      ],
-    );
+      [...key, JSON.stringify(data)],
+    ).changes;
+    const stated = (record: unknown) =>
+      canonicalJson({ ...v.parse(factSchema, record), observedAt: 0 });
+    if (written && (!prior || stated(JSON.parse(prior.data)) !== stated(data)))
+      this.usageChanged(fact.threadId);
+  }
+  sessionCost(
+    session: Pick<UsageBucket, "threadId" | "instanceId" | "nativeSessionId">,
+    currency: string,
+    priceSource: "reported" | "providerEstimated",
+  ) {
+    const row = this.db
+      .query<{ amount: number | null }, [string, string, string, string, string]>(
+        "SELECT json_extract(data,'$.amount') AS amount FROM usage_records WHERE thread=? AND instance=? AND session=? AND scope=? AND source=?",
+      )
+      .get(
+        session.threadId,
+        session.instanceId,
+        session.nativeSessionId,
+        canonicalJson({ kind: "session" }),
+        sessionCostSource(currency, priceSource),
+      );
+    return row?.amount ?? null;
+  }
+  observedBetween(from: number, to: number) {
+    return this.db
+      .query<ObservedUsage, [number, number]>(
+        `SELECT u.thread AS threadId, u.instance AS instanceId,
+          json_extract(u.data,'$.observedAt') AS observedAt,
+          json_extract(u.data,'$.model') AS model,
+          json_extract(u.data,'$.counters.uncachedInput') AS uncachedInput,
+          json_extract(u.data,'$.counters.cacheRead') AS cacheRead,
+          json_extract(u.data,'$.counters.cacheWrite') AS cacheWrite,
+          json_extract(u.data,'$.counters.output') AS output,
+          json_extract(u.data,'$.counters.reasoning') AS reasoning,
+          json_extract(u.data,'$.counters.total') AS total,
+          json_extract(u.data,'$.amount') AS amount,
+          json_extract(u.data,'$.currency') AS currency,
+          json_extract(u.data,'$.priceSource') AS priceSource
+        FROM usage_records u
+        WHERE json_extract(u.data,'$.observedAt')>=? AND json_extract(u.data,'$.observedAt')<?
+          AND json_extract(u.data,'$.scope.kind')<>'session'
+          AND NOT (json_extract(u.data,'$.scope.kind')='step' AND EXISTS(
+            SELECT 1 FROM usage_records r WHERE r.thread=u.thread
+              AND json_extract(r.data,'$.scope.kind')='round'
+              AND json_extract(r.data,'$.scope.roundId')=json_extract(u.data,'$.scope.roundId')))
+        ORDER BY json_extract(u.data,'$.observedAt'), u.rowid`,
+      )
+      .all(from, to);
   }
   buckets(threadId: ThreadId, custom: PriceTable | null, catalog: PriceTable | null = null) {
     return this.db

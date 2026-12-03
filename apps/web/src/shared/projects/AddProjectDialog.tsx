@@ -1,9 +1,10 @@
 import { FolderPlus } from "lucide-react";
 import { useState } from "react";
-import { maxLabel, maxRootBytes } from "@kraka/interface-core";
 import { ControlRow, TextField } from "../../design-system/controls";
 import { DialogButton, SettingsDialog } from "../../design-system/dialogs";
 import { useText } from "../i18n/text";
+
+const maxRootBytes = 4096;
 
 export function AddProjectDialog({
   open,
@@ -14,19 +15,17 @@ export function AddProjectDialog({
   readonly open: boolean;
   readonly explain: (error: unknown) => string;
   readonly onClose: () => void;
-  readonly onAdd: (root: string, label: string | null) => Promise<void>;
+  readonly onAdd: (root: string) => Promise<unknown>;
 }) {
   const text = useText();
   const t = text.list.adding;
   const [root, setRoot] = useState("");
-  const [label, setLabel] = useState("");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<{ readonly error: unknown } | null>(null);
   const path = root.trim();
   const ready = path !== "" && new TextEncoder().encode(path).length <= maxRootBytes && !busy;
   const close = (): void => {
     setRoot("");
-    setLabel("");
     setFailure(null);
     onClose();
   };
@@ -35,7 +34,7 @@ export function AddProjectDialog({
       return;
     }
     setBusy(true);
-    onAdd(path, label.trim() === "" ? null : label.trim()).then(
+    onAdd(path).then(
       () => {
         setBusy(false);
         close();
@@ -96,32 +95,6 @@ export function AddProjectDialog({
           />
         }
       />
-      <ControlRow
-        title={t.label}
-        description={t.labelHint}
-        control={
-          <TextField
-            value={label}
-            maxLength={maxLabel}
-            aria-label={t.label}
-            autoComplete="off"
-            className="w-[min(17rem,48vw)]"
-            onChange={(event) => {
-              setLabel(event.target.value);
-            }}
-            onKeyDown={(event) => {
-              if (submit(event.key, event.nativeEvent.isComposing)) {
-                event.preventDefault();
-              }
-            }}
-          />
-        }
-      />
-      {failure === null ? null : (
-        <p role="alert" className="px-2.5 pt-1 pb-1.5 text-ui-caption text-destructive">
-          {text.list.failed(explain(failure.error))}
-        </p>
-      )}
     </SettingsDialog>
   );
 }

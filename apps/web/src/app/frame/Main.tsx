@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ConversationView } from "../../features/chat/ConversationView";
 import { StartView } from "../../features/chat/StartView";
 import { cn } from "../../lib/utils";
@@ -7,6 +7,7 @@ import { SettingsView } from "../../features/settings/SettingsView";
 import { HostNotice } from "./HostNotice";
 import { tabPanel } from "./TabStrip";
 import type { Route } from "../../navigation/route";
+import { TitlebarSlot } from "../../shared/titlebar/titlebar-actions";
 
 export interface MainProps {
   readonly route: Route;
@@ -14,14 +15,29 @@ export interface MainProps {
   readonly leading: boolean;
   readonly header: ReactNode;
   readonly panel: string | null;
+  readonly panelWidth: number;
+  readonly onPanelWidth: (width: number) => void;
 }
 
-function View({ route, platform }: Pick<MainProps, "route" | "platform">) {
+function View({
+  route,
+  platform,
+  panelWidth,
+  onPanelWidth,
+}: Pick<MainProps, "route" | "platform" | "panelWidth" | "onPanelWidth">) {
   switch (route.kind) {
     case "home":
       return <StartView key="home" project={null} platform={platform} />;
     case "conversation":
-      return <ConversationView key={route.id} id={route.id} platform={platform} />;
+      return (
+        <ConversationView
+          key={route.id}
+          id={route.id}
+          platform={platform}
+          panelWidth={panelWidth}
+          onPanelWidth={onPanelWidth}
+        />
+      );
     case "draft":
       return (
         <StartView
@@ -35,10 +51,26 @@ function View({ route, platform }: Pick<MainProps, "route" | "platform">) {
   }
 }
 
-export function Main({ route, platform, leading, header, panel }: MainProps) {
+export function Main({
+  route,
+  platform,
+  leading,
+  header,
+  panel,
+  panelWidth,
+  onPanelWidth,
+}: MainProps) {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   return (
     <main className="relative col-start-2 row-start-1 flex min-w-0 flex-col overflow-hidden">
-      <div className={cn("titlebar titlebar-end drag", leading && "titlebar-lead")}>{header}</div>
+      <div className={cn("titlebar titlebar-end drag", leading && "titlebar-lead")}>
+        {header}
+        <div
+          ref={setSlot}
+          className="mr-1 ml-auto flex min-w-0 shrink-0 items-center pl-2 empty:hidden"
+          data-slot="titlebar-actions"
+        />
+      </div>
       <div
         className="content-card"
         data-region="main"
@@ -48,7 +80,14 @@ export function Main({ route, platform, leading, header, panel }: MainProps) {
         aria-labelledby={panel ?? undefined}
       >
         <HostNotice platform={platform} />
-        <View route={route} platform={platform} />
+        <TitlebarSlot value={slot}>
+          <View
+            route={route}
+            platform={platform}
+            panelWidth={panelWidth}
+            onPanelWidth={onPanelWidth}
+          />
+        </TitlebarSlot>
       </div>
     </main>
   );

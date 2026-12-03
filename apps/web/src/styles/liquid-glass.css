@@ -46,6 +46,12 @@
     [data-slot="ask-actions"] {
       animation: ask-in 120ms ease-out backwards;
     }
+
+    [data-slot="repo-panel"],
+    [data-slot="publish-steps"],
+    [data-slot="publish-form"] {
+      animation: ask-in 140ms ease-out backwards;
+    }
   }
 
   [data-slot="liquid-glass-backdrop"] {

@@ -1,4 +1,5 @@
-import { readThreadUsage } from "@kraka/environment";
+import { readThreadUsage, readUsageHistory } from "@kraka/environment";
+import { quotaSnapshotForProtocol, usageReadForProtocol } from "@kraka/protocol";
 import { plain, type Handler } from "./context";
 
 export const quotaTraits = { ...plain, recheck: "beforeEverySend" } as const;
@@ -10,7 +11,43 @@ export const threadUsage: Handler<"thread.readUsage"> = (request, { store, allow
   } = request;
   const allowed = () => allows(threadId, "thread.view");
   if (!allowed()) return { kind: "rejected", commandId, failure: { kind: "notFound" } };
-  disclose({ kind: "accepted", commandId, result: readThreadUsage(store, threadId) }, allowed);
+  disclose(
+    {
+      kind: "accepted",
+      commandId,
+      result: usageReadForProtocol(readThreadUsage(store, threadId), request.protocolVersion.minor),
+    },
+    allowed,
+  );
+};
+
+export const usageHistory: Handler<"usage.readHistory"> = (m, c) => {
+  const { commandId, payload } = m;
+  const allowed = c.allowsEnvironmentView;
+  if (!allowed())
+    return {
+      kind: "rejected",
+      commandId,
+      failure: {
+        kind: "missingPermission",
+        target: { kind: "environment", environmentId: c.host.identity.id },
+        permission: "thread.view",
+      },
+    };
+  const history = readUsageHistory(c.store, payload, Date.now());
+  if (history.kind === "invalid")
+    return { kind: "rejected", commandId, failure: { kind: "invalidState" } };
+  if (history.kind === "tooWide")
+    return {
+      kind: "rejected",
+      commandId,
+      failure: {
+        kind: "usageWindowTooWide",
+        grain: payload.grain,
+        maxBuckets: history.maxBuckets,
+      },
+    };
+  c.disclose({ kind: "accepted", commandId, result: history }, allowed);
 };
 
 export const accountQuota: Handler<"executor.readQuota" | "executor.refreshQuota"> = (m, c) => {
@@ -48,7 +85,14 @@ export const accountQuota: Handler<"executor.readQuota" | "executor.refreshQuota
       return;
     }
     c.disclose(
-      { kind: "accepted", commandId: m.commandId, result: { kind: "accountQuota", snapshot } },
+      {
+        kind: "accepted",
+        commandId: m.commandId,
+        result: {
+          kind: "accountQuota",
+          snapshot: quotaSnapshotForProtocol(snapshot, m.protocolVersion.minor),
+        },
+      },
       matches,
     );
     if (subscribe === true) {

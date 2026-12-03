@@ -28,7 +28,7 @@ import { useReadable } from "../../hooks/use-readable";
 import { wallClock } from "../../lib/clock";
 import { neighbor } from "../../lib/roving";
 import { cn } from "../../lib/utils";
-import type { EnvironmentAccess, Platform, Readable } from "../../platform/contract";
+import type { Platform, Readable, WorkAccess } from "../../platform/contract";
 import {
   type Layout,
   type ListChange,
@@ -39,10 +39,9 @@ import {
   type ThreadAction,
   type ThreadShelf,
   type ThreadState,
-  draftGate,
+  barrierOf,
   jumpCommands,
   lifecycleChange,
-  listMenu,
   moveThread,
   placeThread,
   shortcutOf,
@@ -53,9 +52,10 @@ import {
   toggleShelf,
 } from "@kraka/interface-core";
 import { useText } from "../../shared/i18n/text";
-import { explain } from "../../shared/i18n/conversations";
+import { barrierText, explain } from "../../shared/i18n/conversations";
 import { AddProjectDialog } from "../../shared/projects/AddProjectDialog";
 import { SidebarFooter } from "../conversations/sidebar/Footer";
+import { UsageButton } from "../usage/UsageButton";
 import { ListHeader } from "../conversations/sidebar/ListHeader";
 import type { MenuEntry, MenuSections } from "../conversations/sidebar/menus";
 import { Tip } from "../conversations/sidebar/Tip";
@@ -85,7 +85,7 @@ export type ThreadSidebarHost = Pick<
   Platform,
   "kind" | "keys" | "os" | "language" | "copyText" | "threads"
 > &
-  EnvironmentAccess<"state" | "addWorkspace" | "acknowledgeDevice">;
+  WorkAccess<"connection" | "catalog" | "quotas" | "addProject">;
 
 export interface ThreadSidebarProps {
   readonly platform: ThreadSidebarHost;
@@ -97,6 +97,7 @@ export interface ThreadSidebarProps {
   readonly onNavigate: (route: Route) => void;
   readonly onOpenTab?: (page: Page, background: boolean) => void;
   readonly onSettings: () => void;
+  readonly onUsage: () => void;
 }
 
 type Place = "pinned" | "active" | "working" | "snoozed" | "settled" | "other";
@@ -207,11 +208,14 @@ export function ThreadSidebar({
   onNavigate,
   onOpenTab,
   onSettings,
+  onUsage,
 }: ThreadSidebarProps) {
   const text = useText();
   const client = platform.threads;
   const list = useReadable(client.state);
-  const environment = useReadable(platform.environment.state);
+  const connection = useReadable(platform.work.connection);
+  const catalog = useReadable(platform.work.catalog);
+  const quotas = useReadable(platform.work.quotas);
   const { language } = useReadable(platform.language);
   const now = useReadable(wallClock);
   const listId = useId();
@@ -243,24 +247,21 @@ export function ThreadSidebar({
   const { threads: settings } = layout;
   const shelves = useMemo(() => new Set(settings.shelves), [settings.shelves]);
 
-  const scratch = useMemo(
+  const projects = useMemo(
     () =>
-      new Set(
-        environment.projects.flatMap((project) =>
-          project.scratch === true ? [project.project_id] : [],
+      new Map(
+        catalog.projects.flatMap((project) =>
+          project.scratch ? [] : [[project.id, project.name] as const],
         ),
       ),
-    [environment.projects],
+    [catalog.projects],
   );
+  const unfiled = catalog.projects.some((project) => project.scratch);
   const scopes = useMemo(
-    () =>
-      [...list.projects]
-        .filter(([id]) => !scratch.has(id))
-        .sort(([, a], [, b]) => a.localeCompare(b)),
-    [list.projects, scratch],
+    () => [...projects].sort(([, a], [, b]) => a.localeCompare(b)),
+    [projects],
   );
-  const scope =
-    settings.scope !== null && list.projects.has(settings.scope) ? settings.scope : null;
+  const scope = settings.scope !== null && projects.has(settings.scope) ? settings.scope : null;
   const within = (thread: ListThread): boolean => scope === null || thread.projectId === scope;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: results are read again whenever the list changes
@@ -364,10 +365,9 @@ export function ThreadSidebar({
 
   const selected = route.kind === "conversation" ? route.id : null;
   const opened = selected === null ? undefined : shown.get(selected);
-  const draftReason = draftGate(environment);
-  const newReason = draftReason === null ? null : text.list.reasons[draftReason];
+  const newReason = barrierText(text, barrierOf(connection, "thread.send"));
   const renamed = renaming !== null && shown.has(renaming) ? renaming : null;
-  const named = scope === null && scopes.length + (scratch.size > 0 ? 1 : 0) > 1;
+  const named = scope === null && scopes.length + (unfiled ? 1 : 0) > 1;
   const visible = useRef(selected);
 
   useEffect(() => {
@@ -606,7 +606,7 @@ export function ThreadSidebar({
     const at = pins.findIndex((thread) => thread.threadId === entry.thread.threadId);
     const can = movable(entry.place);
     return threadOffers(entry.thread, entry.state, {
-      canSend: client.canSend(entry.thread.threadId),
+      canSend: barrierOf(connection, "thread.send") === null,
       now,
       up: can && at > 0,
       down: can && at >= 0 && at < pins.length - 1,
@@ -708,7 +708,7 @@ export function ThreadSidebar({
     steady.release();
     onLayout((current) => ({ ...current, threads: { ...current.threads, scope: next } }));
   };
-  const addReason = listMenu(environment).find((offer) => offer.action === "add_project")?.reason;
+  const addReason = barrierText(text, barrierOf(connection, "workspace.change"));
   const scoping = (id: string | null, label: string): MenuEntry => ({
     id: id ?? "all",
     label,
@@ -728,7 +728,7 @@ export function ThreadSidebar({
       {
         id: "add_project",
         label: text.list.addProject,
-        reason: addReason === null || addReason === undefined ? null : text.list.reasons[addReason],
+        reason: addReason,
         destructive: false,
         checked: null,
         run: () => {
@@ -881,8 +881,7 @@ export function ThreadSidebar({
     if (title !== "" && title !== thread.title) attempt(client.rename(thread, title));
   };
 
-  const nameOf = (thread: ListThread): string | null =>
-    scratch.has(thread.projectId) ? null : (list.projects.get(thread.projectId) ?? null);
+  const nameOf = (thread: ListThread): string | null => projects.get(thread.projectId) ?? null;
   const row = (id: string, slim: boolean) => {
     const entry = shown.get(id);
     if (entry === undefined) return null;
@@ -1091,7 +1090,7 @@ export function ThreadSidebar({
     <div hidden={hidden} className="flex min-h-0 flex-1 flex-col" data-testid="thread-list">
       <ListHeader
         query={query}
-        scope={scope === null ? null : (list.projects.get(scope) ?? null)}
+        scope={scope === null ? null : (projects.get(scope) ?? null)}
         scopes={scopeMenu}
         newReason={newReason}
         shortcut={shortcutOf(keys, "conversation.new")}
@@ -1229,6 +1228,7 @@ export function ThreadSidebar({
                   thread={entry.thread}
                   state={entry.state}
                   project={nameOf(entry.thread)}
+                  executors={catalog.executors}
                   language={language}
                 />
               </div>
@@ -1279,16 +1279,16 @@ export function ThreadSidebar({
         onClose={() => {
           setAdding(false);
         }}
-        onAdd={platform.environment.addWorkspace}
+        onAdd={platform.work.addProject}
       />
       <SidebarFooter
-        environment={environment}
+        connection={connection}
         undo={undone === null ? null : { label: text.threads.undone[undone.kind], run: undo }}
         onLinger={setLingering}
         settingsShortcut={shortcutOf(keys, "settings.open")}
-        onAcknowledge={(device) => {
-          attempt(platform.environment.acknowledgeDevice(device));
-        }}
+        usage={
+          <UsageButton catalog={catalog} quotas={quotas} language={language} onOpen={onUsage} />
+        }
         onSettings={onSettings}
       />
     </div>

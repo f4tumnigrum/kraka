@@ -1,8 +1,8 @@
 import {
-  type Conversation,
+  type Barrier,
   type Language,
+  type ListThread,
   Refusal,
-  type RowState,
   type Text,
   elapsed,
   format,
@@ -42,44 +42,8 @@ export function phrases(language: Language, parts: readonly string[]): string {
   return rest.reduce((joined, next) => say("say.list.phrase_pair", { first: joined, next }), first);
 }
 
-export function titleOf(text: Text, conversation: Conversation): string {
-  return conversation.title === undefined || conversation.title === ""
-    ? text.list.untitled
-    : conversation.title;
-}
-
-export function tellState(
-  text: Text,
-  conversation: Conversation,
-  state: RowState | null,
-): readonly string[] {
-  switch (state) {
-    case null:
-      return [];
-    case "done":
-      return [text.list.unread];
-    case "approval":
-    case "question": {
-      const { approvals, questions } = conversation.pending;
-      const waiting = [
-        ...(approvals > 0 ? [text.list.approvals(approvals)] : []),
-        ...(questions > 0 ? [text.list.questions(questions)] : []),
-      ];
-      return waiting.length === 0 ? [text.list.statuses.waiting_user] : waiting;
-    }
-    case "stopping":
-    case "running":
-    case "waiting_agents":
-    case "unbound":
-    case "interrupted":
-    case "failed":
-    case "held":
-      return [text.list.statuses[state]];
-  }
-}
-
-export function modelOf(conversation: Conversation): string | null {
-  return conversation.model?.model_id ?? conversation.native_model ?? null;
+export function titleOf(text: Text, thread: Pick<ListThread, "title">): string {
+  return thread.title === "" ? text.list.untitled : thread.title;
 }
 
 export function explain(text: Text, language: Language, error: unknown): string {
@@ -88,4 +52,12 @@ export function explain(text: Text, language: Language, error: unknown): string 
     return known === null ? text.list.unexplained(error.key) : format(known, error.args, language);
   }
   return text.list.unexplained(error instanceof Error ? error.name : "Error");
+}
+
+export function barrierText(text: Text, barrier: Barrier | null): string | null {
+  return barrier === null
+    ? null
+    : barrier === "offline"
+      ? text.list.reasons.offline
+      : text.threads.reasons.permission;
 }

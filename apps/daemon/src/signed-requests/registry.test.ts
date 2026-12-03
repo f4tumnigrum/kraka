@@ -11,8 +11,8 @@ function declaring(trait: keyof typeof plain) {
     .map(([method]) => method);
 }
 
-test("the registry holds 157 methods, and these are the ones that are not plain", () => {
-  expect(registered.size).toBe(157);
+test("the registry holds 161 methods, and these are the ones that are not plain", () => {
+  expect(registered.size).toBe(161);
   expect(declaring("needs")).toEqual([
     "attachment.upload",
     "attachment.status",
@@ -91,6 +91,11 @@ test("the offers keep the order and the minors server.hello has always sent", ()
     { minor: 2 },
     { minor: 4 },
     { minor: 5 },
+    { minor: 6 },
+    { minor: 7 },
+    { minor: 8 },
+    { minor: 9 },
+    { minor: 10 },
     { feature: "liveContent", minor: 0 },
   ]);
 }, 5000);
@@ -168,7 +173,7 @@ test("the thread connection names no method", () => {
     PRIVATE_SECRET_METHOD.method,
     "session.authenticate",
   ]);
-  expect(methods.size).toBeGreaterThan(157);
+  expect(methods.size).toBeGreaterThan(160);
   const source = readFileSync(join(import.meta.dir, "../connection/thread-connection.ts"), "utf8");
   const literals = stringLiterals(source);
   expect(literals).toContain("server.hello");

@@ -212,6 +212,7 @@ test("A compact event and response describe one summary.", async () => {
     summary: "The ribbon color is jade.",
     firstKeptEntryId: "face0001",
   };
+  const sized = { ...jade, beforeTokens: 9600, afterTokens: 3850 };
   try {
     const first = await f.open();
     await turn(first, "turn The ribbon is jade.");
@@ -237,7 +238,7 @@ test("A compact event and response describe one summary.", async () => {
     const replyFirst = compact(f, second, two);
     await Promise.all([f.wait("compactEvent", 2), f.wait("compactReply", 2)]);
     f.release("compactReply");
-    expect((await replyFirst).result).toMatchObject({ deliveryId: two, state: jade });
+    expect((await replyFirst).result).toMatchObject({ deliveryId: two, state: sized });
     f.release("compactEvent");
     await f.wait("compactEventWritten", 2);
     expect((await history(f, second)).rows).toMatchObject([{ type: "compaction" }]);
@@ -259,6 +260,16 @@ test("A compact event and response describe one summary.", async () => {
     expect(await frames(f, "compact")).toHaveLength(3);
 
     const result = { summary: "The ribbon color is jade.", firstKeptEntryId: "face0001" };
+    const measured = { ...result, tokensBefore: 9600, estimatedTokensAfter: 3850 };
+    expect(joinPiCompaction({ reply: measured, event: null, stored: null }, 5)).toMatchObject(
+      sized,
+    );
+    expect(joinPiCompaction({ reply: result, event: measured, stored: [result] }, 5)).toMatchObject(
+      sized,
+    );
+    const unsized = joinPiCompaction({ reply: result, event: null, stored: null }, 5);
+    expect(unsized).not.toHaveProperty("beforeTokens");
+    expect(unsized).not.toHaveProperty("afterTokens");
     const automatic = { summary: "An automatic summary.", firstKeptEntryId: "auto0001" };
     expect(joinPiCompaction({ reply: result, event: null, stored: null }, 5)).toMatchObject(jade);
     expect(joinPiCompaction({ reply: null, event: result, stored: null }, 5)).toBeNull();
@@ -584,9 +595,10 @@ test("The model and its thinking level are read back, also when only one of them
   try {
     const reasoner = "other-provider/sample-reasoner";
     expect(f.probe.models?.models).toMatchObject([
-      { id: "sample-provider/sample-chat", options: {} },
+      { id: "sample-provider/sample-chat", options: {}, contextWindowTokens: 64000 },
       { id: reasoner, options: { thinkingLevel: { kind: "enum" } } },
     ]);
+    expect(f.probe.models?.models[1]).not.toHaveProperty("contextWindowTokens");
     const h = await f.open();
     expect(ok(await change(h, reasoner, { thinkingLevel: "high" }))).toEqual({
       kind: "service",
@@ -828,6 +840,9 @@ test("File changes, usage, cost and the input receipt come from Pi's own records
         currency: "USD",
         priceSource: "estimated",
       },
+    ]);
+    expect(of("contextUpdated").map(({ attemptId: _, ...rest }) => rest)).toEqual([
+      { kind: "contextUpdated", usedTokens: 23 },
     ]);
     expect(seen.map((p) => p.kind).indexOf("deliveryReceived")).toBeLessThan(seen.length - 1);
     const service = (capability: "reportTokenUsage" | "reportCost", scope: "round" | "session") =>

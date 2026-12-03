@@ -1,4 +1,4 @@
-import { accountQuota, quotaTraits, threadUsage } from "./account-usage";
+import { accountQuota, quotaTraits, threadUsage, usageHistory } from "./account-usage";
 import { sessionTraits, terminal } from "./terminal";
 import { resizeTraits, terminalInput } from "./terminal-input";
 import { compact } from "./context-operations";
@@ -6,6 +6,7 @@ import { rollback } from "./rollback";
 import { session } from "./session";
 import { fork, relationships } from "./session-fork";
 import { checkoutMove } from "./checkout-moves";
+import { cancelChild, readChild, stopChildren } from "./children";
 import { checkpoint, directoryDiffOffer } from "./checkpoint";
 import { editQueue, input, queueDecision, queueEditingOffer, sendTraits } from "./inputs";
 import { lifecycle, lifecycleTraits, rename, roundControl } from "./threads";
@@ -19,6 +20,11 @@ import {
   toolActivityOffer,
   listThreadVersionOffer,
   timelineDetailOffer,
+  listBranchExecutorOffer,
+  changeLinesOffer,
+  toolFactsOffer,
+  childControlOffer,
+  usageContextOffer,
   liveContentOffer,
 } from "./subscriptions";
 import { branches } from "./branches";
@@ -69,6 +75,11 @@ export const offers: readonly Offer[] = [
   toolActivityOffer,
   listThreadVersionOffer,
   timelineDetailOffer,
+  listBranchExecutorOffer,
+  changeLinesOffer,
+  toolFactsOffer,
+  childControlOffer,
+  usageContextOffer,
   liveContentOffer,
 ];
 
@@ -249,6 +260,7 @@ const routes = new Map<Request["method"], Route>([
   route("terminal.open", terminal, sessionTraits),
   route("terminal.resize", terminalInput, resizeTraits),
   route("terminal.write", terminalInput, plain),
+  route("thread.cancelChild", cancelChild, plain),
   route("thread.changeLifecycle", lifecycle, lifecycleTraits),
   route("thread.clear", session, plain),
   route("thread.compact", compact, plain),
@@ -258,6 +270,7 @@ const routes = new Map<Request["method"], Route>([
   route("thread.markRead", subscription, plain),
   route("thread.previewSession", session, plain),
   route("thread.readCheckoutMove", checkoutMove, plain),
+  route("thread.readChild", readChild, plain),
   route("thread.readEarlierSettled", subscription, pageTraits),
   route("thread.readPage", subscription, pageTraits),
   route("thread.readHistory", subscription, plain),
@@ -268,6 +281,7 @@ const routes = new Map<Request["method"], Route>([
   shared("thread.rename", rename, plain),
   route("thread.search", threadSearch, plain),
   shared("thread.start", executor, startTraits),
+  route("thread.stopChildren", stopChildren, plain),
   route("thread.stopWorkflow", stopWorkflow, plain),
   route("thread.switchSession", session, plain),
   route("todo.answer", todo, answerTraits),
@@ -276,6 +290,7 @@ const routes = new Map<Request["method"], Route>([
   route("todo.readSecretReceipt", todo, plain),
   route("todo.submitSecret", todo, secretTraits),
   route("tool.readActivity", subscription, plain),
+  route("usage.readHistory", usageHistory, plain),
   route("workspace.list", workspaceFiles, plain),
   route("workspace.openEditor", workspaceFiles, plain),
   route("workspace.readFile", workspaceFiles, plain),

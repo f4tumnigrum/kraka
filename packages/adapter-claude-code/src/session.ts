@@ -40,6 +40,7 @@ import { claudeToolBridge, claudeToolServer } from "./tools-bridge";
 import {
   emptyClaudeTasks,
   runningClaudeWorkflow,
+  linkClaudeTask,
   translateClaudeCodeFrame,
   translateClaudeTask,
   type ClaudeTurnState,
@@ -376,14 +377,22 @@ export class ClaudeCodeSessionHandle {
           attemptId: this.attemptId,
           root: turn.input.root,
         });
-        this.state = { ...turn, tasks: next.tasks };
-        this.publish(frame.source, next.events);
+        const linked = linkClaudeTask(frame, { ...turn, tasks: next.tasks });
+        this.state = linked.state;
+        this.publish(frame.source, [...next.events, ...linked.events]);
         return;
       }
       case "boundary": {
         const write = this.compacting;
-        if (!write || !frame.manual || (frame.input !== null && frame.input !== write.input))
+        if (!frame.manual) {
+          const turn = this.state;
+          if (turn?.answered && !turn.ended)
+            this.publish(frame.source, [
+              { kind: "contextUpdated", attemptId: this.attemptId, usedTokens: frame.afterTokens },
+            ]);
           return;
+        }
+        if (!write || (frame.input !== null && frame.input !== write.input)) return;
         this.compacting = null;
         this.publish(frame.source, [
           {
@@ -393,6 +402,8 @@ export class ClaudeCodeSessionHandle {
               completedAt: Math.max(at, write.acceptedAt),
               summary: frame.summary,
               firstKeptEntryId: frame.firstKeptEntryId,
+              ...(frame.beforeTokens === null ? {} : { beforeTokens: frame.beforeTokens }),
+              ...(frame.afterTokens === null ? {} : { afterTokens: frame.afterTokens }),
             }),
           },
         ]);
@@ -465,6 +476,7 @@ export class ClaudeCodeSessionHandle {
         return;
       }
       if (frame.payload.kind !== "init" && !this.state) return;
+      if (frame.parent !== null && this.consumed.has(frame.source)) return;
       if (!this.fresh(frame.source, raw)) return;
       if (frame.payload.kind === "init") {
         const init = frame.payload.value;
@@ -574,6 +586,7 @@ export class ClaudeCodeSessionHandle {
       blocks: new Map(),
       tools: new Map(),
       tasks: emptyClaudeTasks,
+      fresh: !this.resumed,
     };
     const pickup = this.write(command.input.id, body);
     this.state = turn;

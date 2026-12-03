@@ -1,5 +1,6 @@
 import {
   matchesAdapterEvent,
+  observeThreadContext,
   readRound,
   recordAdapterActivity,
   recordPlan,
@@ -15,6 +16,7 @@ import {
   type EventKind,
   type EventOf,
 } from "./executor-dispatch";
+import { catalogWindowTokens } from "./executor-instances";
 import { openLive } from "./executor-live";
 import { roundEnded, sessionLost } from "./executor-round-ended";
 
@@ -81,7 +83,26 @@ const permissionApplied: EventHandler<"permissionApplied"> = (dispatch, p) => {
 const quotaUpdated: EventHandler<"quotaUpdated"> = (dispatch, p) => {
   const { isCurrent, quota } = dispatch;
   const target = isCurrent() && quota?.target(dispatch.selection.reg.instanceId);
-  if (target) quota?.refreshes.observe(target, p.account, p.windows);
+  if (target)
+    quota?.refreshes.observe(target, p.account, p.windows, {
+      ...(p.planType === undefined ? {} : { planType: p.planType }),
+      ...(p.credits === undefined ? {} : { credits: p.credits }),
+    });
+};
+
+const contextUpdated: EventHandler<"contextUpdated"> = (dispatch, p) => {
+  const { store, binding, round, selection, isCurrent, now } = dispatch;
+  if (!isCurrent()) return;
+  observeThreadContext(store, {
+    threadId: round.threadId,
+    instanceId: binding.instanceId,
+    model: selection.model.id,
+    usedTokens: p.usedTokens,
+    windowTokens: p.windowTokens,
+    catalogWindowTokens: catalogWindowTokens(selection.probe, selection.model),
+    autoCompactAt: p.autoCompactAt,
+    observedAt: now(),
+  });
 };
 
 const usageUpdated: EventHandler<"usageUpdated"> = (dispatch, _p, event) => {
@@ -208,6 +229,7 @@ export const eventHandlers: { readonly [K in EventKind]: EventHandler<K> } = {
   permissionApplied: ofAttempt(permissionApplied),
   quotaUpdated: ofAttempt(quotaUpdated),
   usageUpdated: ofAttempt(usageUpdated),
+  contextUpdated: ofAttempt(contextUpdated),
   steerRead: ofAttempt(steerRead),
   childChanged: ofAttempt(childChanged),
   roundStarted: ofAttempt(roundStarted),

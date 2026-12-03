@@ -1,18 +1,18 @@
 import type {
+  AccountQuota,
   AppearancePatch,
   ApprovalScope,
   Behavior,
+  Catalog,
+  ChangeScope,
+  ChangeSet,
   CommandId,
-  ConversationMeta,
-  ConversationStart,
-  DiffFile,
-  Environment,
-  ExecutorChoice,
-  FileEntry,
-  HandoffChoice,
-  HandoffPreview,
+  Connection,
+  ExecutorPick,
+  FileHit,
+  FileTarget,
   HostState,
-  InputPart,
+  InputDraft,
   Keymap,
   LanguageChoice,
   LanguageState,
@@ -25,10 +25,18 @@ import type {
   MaterialChoice,
   Os,
   Preferences,
-  ProjectUpdate,
+  ProjectBranches,
+  PublishDraft,
+  RepoBranch,
+  RepoState,
+  SwitchPreview,
   ThreadSnapshot,
+  ThreadStart,
   ToolDetail,
+  UsageHistory,
+  UsagePeriod,
   WallpaperImage,
+  WorkFile,
 } from "@kraka/interface-core";
 
 export interface Readable<T> {
@@ -87,7 +95,7 @@ export interface ThreadSession {
   readonly live: LiveText;
   readonly close: () => void;
   readonly older: () => Promise<void>;
-  readonly send: (input: readonly InputPart[]) => Promise<void>;
+  readonly send: (input: InputDraft) => Promise<void>;
   readonly stop: () => Promise<void>;
   readonly forceStop: () => Promise<void>;
   readonly decide: (requestId: string, decision: ApprovalDecision) => Promise<void>;
@@ -96,50 +104,45 @@ export interface ThreadSession {
   readonly sendQueuedNow: (roundId: string) => Promise<void>;
   readonly editQueued: (roundId: string, text: string) => Promise<void>;
   readonly cancelQueued: (roundId: string) => Promise<void>;
+  readonly reorderQueue: (roundIds: readonly string[]) => Promise<void>;
   readonly releaseQueue: () => Promise<void>;
   readonly revert: (roundId: string, mode: RevertMode) => Promise<string>;
   readonly fork: (roundId: string) => Promise<string>;
-  readonly diff: (roundId: string) => Promise<readonly DiffFile[]>;
+  readonly repo: Readable<RepoState>;
+  readonly changes: (scope: ChangeScope) => Promise<ChangeSet>;
+  readonly branches: () => Promise<readonly RepoBranch[]>;
+  readonly createBranch: (name: string) => Promise<void>;
+  readonly checkoutBranch: (name: string) => Promise<void>;
+  readonly pullBranch: () => Promise<void>;
+  readonly publish: (draft: PublishDraft) => Promise<void>;
+  readonly linkPull: (locator: string) => Promise<void>;
+  readonly unlinkPull: (pull: number) => Promise<void>;
+  readonly watchPull: (pull: number, watch: boolean) => Promise<void>;
+  readonly checkLog: (pull: number, checkId: string) => Promise<string>;
   readonly toolDetail: (itemId: string) => Promise<ToolDetail>;
+  readonly cancelChild: (taskId: string) => Promise<void>;
+  readonly stopChildren: () => Promise<number>;
   readonly retry: (roundId: string) => Promise<void>;
   readonly compact: (instructions: string | null) => Promise<void>;
+  readonly previewSwitch: (pick: ExecutorPick) => Promise<SwitchPreview>;
+  readonly switchSession: (previewId: string) => Promise<void>;
   readonly clear: () => Promise<void>;
   readonly markReviewed: () => Promise<void>;
 }
 
-export interface FileHit {
-  readonly path: string;
-  readonly kind: "file" | "dir";
-}
-
-export interface EnvironmentClient {
-  readonly state: Readable<Environment>;
+export interface WorkClient {
+  readonly connection: Readable<Connection>;
+  readonly catalog: Readable<Catalog>;
+  readonly quotas: Readable<readonly AccountQuota[]>;
+  readonly refreshQuota: (instanceId: string) => Promise<void>;
+  readonly usageHistory: (period: UsagePeriod) => Promise<UsageHistory>;
   readonly openThread: (threadId: string) => ThreadSession;
-  readonly setConversationMeta: (conv_id: string, meta: ConversationMeta) => Promise<void>;
-  readonly removeConversation: (conv_id: string, interrupt_running: boolean) => Promise<void>;
-  readonly addWorkspace: (root: string, label: string | null) => Promise<void>;
-  readonly updateProject: (project_id: string, update: ProjectUpdate) => Promise<void>;
-  readonly removeProject: (project_id: string) => Promise<void>;
-  readonly acknowledgeDevice: (device_id: string) => Promise<void>;
-  readonly pageConversations: () => Promise<void>;
-  readonly createConversation: (start: ConversationStart) => Promise<string>;
-  readonly previewHandoff: (
-    id: string,
-    to: ExecutorChoice,
-    choice: HandoffChoice,
-  ) => Promise<HandoffPreview>;
-  readonly commitHandoff: (
-    id: string,
-    to: ExecutorChoice,
-    choice: HandoffChoice & { readonly expect_digest: string },
-  ) => Promise<void>;
-  readonly cancelHandoff: (id: string, handoffSeq: number) => Promise<void>;
-  readonly submitTurn: (conv_id: string, input: readonly InputPart[]) => Promise<void>;
-  readonly interruptTurn: (conv_id: string, reason?: "handoff") => Promise<void>;
-  readonly releaseQueue: (conv_id: string) => Promise<void>;
-  readonly compactConversation: (conv_id: string) => Promise<void>;
-  readonly listFiles: (workspace_id: string, path: string) => Promise<readonly FileEntry[]>;
-  readonly searchFiles: (workspace_id: string, query: string) => Promise<readonly FileHit[]>;
+  readonly startThread: (start: ThreadStart) => Promise<string>;
+  readonly addProject: (path: string) => Promise<string>;
+  readonly openScratch: () => Promise<string>;
+  readonly projectBranches: (projectId: string) => Promise<ProjectBranches>;
+  readonly listFiles: (target: FileTarget, directory: string) => Promise<readonly WorkFile[]>;
+  readonly searchFiles: (target: FileTarget, query: string) => Promise<readonly FileHit[]>;
 }
 
 export interface ThreadList {
@@ -148,7 +151,6 @@ export interface ThreadList {
   readonly counts: ListCounts;
   readonly earlier: readonly ListThread[];
   readonly moreEarlier: boolean;
-  readonly projects: ReadonlyMap<string, string>;
 }
 
 export interface ThreadSearch {
@@ -158,7 +160,6 @@ export interface ThreadSearch {
 
 export interface ThreadListClient {
   readonly state: Readable<ThreadList>;
-  readonly canSend: (threadId: string) => boolean;
   readonly change: (thread: ListThread, change: ListChange) => Promise<void>;
   readonly rename: (thread: ListThread, title: string) => Promise<void>;
   readonly remove: (thread: ListThread) => Promise<void>;
@@ -167,8 +168,8 @@ export interface ThreadListClient {
   readonly search: (text: string) => Promise<ThreadSearch>;
 }
 
-export interface EnvironmentAccess<Method extends keyof EnvironmentClient> {
-  readonly environment: Pick<EnvironmentClient, Method>;
+export interface WorkAccess<Method extends keyof WorkClient> {
+  readonly work: Pick<WorkClient, Method>;
 }
 
 export interface Platform {
@@ -195,7 +196,7 @@ export interface Platform {
   readonly openNoteSettings: (() => void) | null;
   readonly setWorking: (working: boolean) => void;
   readonly wallpapers: Wallpapers;
-  readonly environment: EnvironmentClient;
+  readonly work: WorkClient;
   readonly threads: ThreadListClient;
   readonly openLink: (url: string) => void;
   readonly copyText: (text: string) => Promise<void>;

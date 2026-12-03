@@ -4,7 +4,7 @@ import { isAbsolute, relative, sep } from "node:path";
 import { createInterface } from "node:readline";
 import * as v from "valibot";
 import type { NativeRootTurnId, NativeSessionId } from "@kraka/protocol";
-import { normalizedTokens } from "./native-numbers";
+import { nonnegative, normalizedTokens } from "./native-numbers";
 
 const record = v.object({ type: v.string(), payload: v.record(v.string(), v.unknown()) });
 function counters(raw: unknown) {
@@ -70,7 +70,11 @@ export async function* historyUsage(
         }
         if (!selected || type !== "event_msg" || payload.type !== "token_count") continue;
         const usage = v.safeParse(
-          v.object({ last_token_usage: v.unknown(), total_token_usage: v.unknown() }),
+          v.object({
+            last_token_usage: v.unknown(),
+            total_token_usage: v.unknown(),
+            model_context_window: v.optional(v.unknown()),
+          }),
           payload.info,
         );
         if (!usage.success) continue;
@@ -83,6 +87,7 @@ export async function* historyUsage(
             turnId: root,
             last,
             total,
+            window: nonnegative(usage.output.model_context_window),
           };
       }
     } finally {

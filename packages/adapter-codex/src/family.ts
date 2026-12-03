@@ -94,7 +94,7 @@ export const codexFamily: ExecutorFamily = {
                     supportedModes: [setup.permission.selected],
                     enforcement: "native",
                   };
-                if (p.kind !== "toolActivity") return null;
+                if (p.kind !== "toolActivity" || p.tool?.hint !== "command") return null;
                 const callId = p.callId;
                 if (p.phase === "started") {
                   const input = v.safeParse(v.object({ command: v.string() }), p.input);

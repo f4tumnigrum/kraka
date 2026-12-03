@@ -14,6 +14,8 @@ import { ToolActivityBodySchema } from "@kraka/protocol";
 
 import { ToolActivityHistoryItemSchema } from "@kraka/protocol";
 import * as v from "valibot";
+import type { AdapterToolFacts } from "../executor/adapter-events";
+import { boundedSources, outputSources, toolFacts } from "./tool-facts";
 import { classifyTool, summaryText as summary, toolSubject } from "./tool-identity";
 
 export type ToolActivityEvent = {
@@ -36,6 +38,8 @@ export type ToolActivityEvent = {
   exitCode: number | null;
   changes?: readonly ToolActivityFileChange[] | undefined;
   tool?: { name: string; hint?: ToolKind } | undefined;
+  facts?: AdapterToolFacts | undefined;
+  parentCallId?: string | undefined;
   at: number;
 };
 
@@ -77,10 +81,14 @@ function nextPhase(
   return "started";
 }
 
-function updateBody(current: ToolActivityBody, event: ToolActivityEvent) {
-  let input = current.input;
-  if (event.inputJson !== null && input.kind === "unobserved")
-    input = { kind: "captured", json: event.inputJson };
+function nextInput(current: ToolActivityBody["input"], event: ToolActivityEvent) {
+  return event.inputJson !== null && current.kind === "unobserved"
+    ? { kind: "captured" as const, json: event.inputJson }
+    : current;
+}
+
+function updateBody(current: ToolActivityBody, event: ToolActivityEvent, kind: ToolKind | null) {
+  const input = nextInput(current.input, event);
 
   let output = current.output;
   if (event.phase === "progress" && event.outputText !== null && output.kind !== "complete") {
@@ -137,6 +145,15 @@ function updateBody(current: ToolActivityBody, event: ToolActivityEvent) {
         ),
       ]
     : current.changes;
+  const streams = (kind === "command" ? event.facts?.streams : undefined) ?? current.streams;
+  let sources = current.sources;
+  if (kind === "webSearch" && event.phase === "ended") {
+    if (event.facts?.sources) sources = boundedSources(event.facts.sources);
+    else if (!sources && status === "completed" && output.kind === "complete") {
+      const linked = outputSources(output.text);
+      if (linked.length) sources = linked;
+    }
+  }
   return v.parse(ToolActivityBodySchema, {
     input,
     output,
@@ -145,13 +162,15 @@ function updateBody(current: ToolActivityBody, event: ToolActivityEvent) {
     success,
     fileCoverage: "unknown",
     changes,
+    ...(streams === undefined ? {} : { streams }),
+    ...(sources === undefined ? {} : { sources }),
   });
 }
 
 export function evolveToolActivity(
   current: { item: ToolActivityHistoryItem; body: ToolActivityBody } | null,
   event: ToolActivityEvent,
-  identity: { id: TimelineItemId; createdPosition: string },
+  identity: { id: TimelineItemId; createdPosition: string; parentItemId?: TimelineItemId | null },
 ): { item: ToolActivityHistoryItem; body: ToolActivityBody; changed: boolean } {
   const source = current?.item.source ?? {
     instanceId: event.instanceId,
@@ -172,18 +191,31 @@ export function evolveToolActivity(
       fileCoverage: "unknown",
       changes: [],
     });
-  const body = updateBody(priorBody, event);
+  const captured = nextInput(priorBody.input, event);
+  const inputJson = captured.kind === "captured" ? captured.json : null;
+  const tool = nextTool(current?.item.tool, event.tool, inputJson);
+  const body = updateBody(priorBody, event, tool?.kind ?? null);
   const phase = nextPhase(current?.item.phase ?? null, event.phase);
-  const inputJson = body.input.kind === "captured" ? body.input.json : null;
   const input = inputSummary(inputJson);
   const output = outputSummary(body);
-  const tool = nextTool(current?.item.tool, event.tool, inputJson);
+  const facts =
+    tool &&
+    toolFacts({
+      prior: current?.item.facts,
+      kind: tool.kind,
+      inputJson,
+      body,
+      ended: phase === "ended",
+      reported: event.facts,
+    });
+  const parentItemId = current ? current.item.parentItemId : identity.parentItemId;
   const changed =
     !current ||
     phase !== current.item.phase ||
     input !== current.item.inputSummary ||
     output !== current.item.outputSummary ||
     tool !== current.item.tool ||
+    JSON.stringify(facts) !== JSON.stringify(current.item.facts) ||
     JSON.stringify(body) !== JSON.stringify(current.body);
   if (!changed && current) return { ...current, changed: false };
 
@@ -208,6 +240,8 @@ export function evolveToolActivity(
     exitCode: body.exitCode,
     changedFiles: body.changes.length,
     endedAt: phase === "ended" ? (current?.item.endedAt ?? event.at) : null,
+    ...(facts ? { facts } : {}),
+    ...(parentItemId === undefined ? {} : { parentItemId }),
     createdAt: current?.item.createdAt ?? event.at,
     createdPosition: current?.item.createdPosition ?? identity.createdPosition,
     version: current ? String(BigInt(current.item.version) + 1n) : "1",

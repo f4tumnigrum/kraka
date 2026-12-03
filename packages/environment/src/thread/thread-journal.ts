@@ -28,10 +28,16 @@ import {
   keyString,
   rowKey,
   roundForProtocol,
+  captureForProtocol,
   messageForProtocol,
   todoRequestForProtocol,
   toolActivityForProtocol,
+  sendsTimelineItem,
   TIMELINE_DETAIL_MINOR,
+  TOOL_FACTS_MINOR,
+  CHANGE_LINES_MINOR,
+  CHILD_CONTROL_MINOR,
+  USAGE_CONTEXT_MINOR,
   type HistoryPage,
   type HistoryRow,
   type ObjectKey,
@@ -402,9 +408,27 @@ export class ThreadJournal {
             .get(source.id);
         const stored = latest && this.activityTransfer(event.threadId, id, latest.version);
         const previous = stored ? { item: stored.item, body: this.activityBody(stored) } : null;
+        const parent =
+          source || event.parentCallId === undefined
+            ? undefined
+            : this.db
+                .query<{ item_id: string }, [string, string, string, number, string, string]>(
+                  "SELECT item_id FROM tool_activity_sources WHERE thread_id=? AND instance_id=? AND session_id=? AND epoch=? AND call_id=? AND attempt_id=?",
+                )
+                .get(
+                  event.threadId,
+                  event.instanceId,
+                  event.nativeSessionId,
+                  event.epoch,
+                  event.parentCallId,
+                  event.attemptId,
+                );
         const next = evolveToolActivity(previous, event, {
           id,
           createdPosition: this.nextPosition(),
+          ...(event.parentCallId === undefined
+            ? {}
+            : { parentItemId: parent ? v.parse(TimelineItemIdSchema, parent.item_id) : null }),
         });
 
         if (!next.changed) return "unchanged";
@@ -479,7 +503,7 @@ export class ThreadJournal {
     actor: PrincipalId,
     canRead: (id: ThreadId) => boolean,
     canAnswer: (todo: TodoRequest) => boolean,
-    shapeVersion: 2 | 3 = 2,
+    shapeVersion: 2 | 3 | 4 = 2,
   ) {
     return this.db.transaction(() => {
       const meta = this.meta();
@@ -634,7 +658,11 @@ export class ThreadJournal {
           (scope.protocolMinor >= 1 ? 3 : 1) +
           Number(scope.timelineItems) +
           (scope.directoryDiff ? 4 : 0) +
-          (scope.protocolMinor >= TIMELINE_DETAIL_MINOR ? 8 : 0),
+          (scope.protocolMinor >= TIMELINE_DETAIL_MINOR ? 8 : 0) +
+          (scope.protocolMinor >= CHANGE_LINES_MINOR ? 16 : 0) +
+          (scope.protocolMinor >= TOOL_FACTS_MINOR ? 32 : 0) +
+          (scope.protocolMinor >= CHILD_CONTROL_MINOR ? 64 : 0) +
+          (scope.protocolMinor >= USAGE_CONTEXT_MINOR ? 128 : 0),
         through: meta.head,
       });
       const result: ThreadReadView = {
@@ -674,22 +702,25 @@ export class ThreadJournal {
             });
           } else {
             const payload: unknown = JSON.parse(data.payload);
-            const row =
+            const activity =
               typeof payload === "string"
-                ? {
-                    objectType: "timelineItem" as const,
-                    value: toolActivityForProtocol(
-                      this.activities.summary(source, payload, data.version),
-                      scope.protocolMinor,
-                    ),
-                  }
-                : decodeJournalRow(payload);
+                ? this.activities.summary(source, payload, data.version)
+                : null;
+            if (activity && !sendsTimelineItem(activity, scope.protocolMinor)) continue;
+            const row = activity
+              ? {
+                  objectType: "timelineItem" as const,
+                  value: toolActivityForProtocol(activity, scope.protocolMinor),
+                }
+              : decodeJournalRow(payload);
             if (row.objectType === "round")
               row.value = roundForProtocol(row.value, scope.protocolMinor);
             if (row.objectType === "message")
               row.value = messageForProtocol(row.value, scope.protocolMinor);
             if (row.objectType === "todoRequest")
               row.value = todoRequestForProtocol(row.value, scope.protocolMinor);
+            if (row.objectType === "checkpointCapture")
+              row.value = captureForProtocol(row.value, scope.protocolMinor);
             if (
               row.objectType === "checkpointCapture" &&
               !scope.directoryDiff &&

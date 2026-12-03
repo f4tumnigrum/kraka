@@ -12,27 +12,18 @@ import type {
 } from "../appearance";
 import { brand } from "../brand";
 import type { CommandGroup, CommandId } from "../commands";
-import type {
-  Assurance,
-  ConversationStatus,
-  DeviceKind,
-  DeviceTier,
-  Executor,
-  PolicyPreset,
-} from "../environment";
 import type { FontId, PresetId } from "../fonts";
-import type {
-  ConversationAction,
-  MarkKind,
-  ProjectAction,
-  Reason,
-  RemovalNote,
-  RowState,
-  Signal,
-  Standing,
-} from "../listing";
 import type { BaseThemeId, ThemeSource } from "../theme";
 import type { Role, Weight } from "../typography";
+import type { Checkout, PermissionMode, SwitchRefusal } from "../work/work";
+import type {
+  ChangeScope,
+  CheckState,
+  PublishAction,
+  PublishBarrier,
+  PublishStep,
+  RepoPull,
+} from "../repo/repo";
 import type { Clock, NotifyMode } from "../behavior";
 import type { AskKind } from "../timeline/asks";
 import type { ApprovalScope, ChildState, ToolKind } from "../timeline/thread";
@@ -64,36 +55,23 @@ export function textOf(say: Say) {
   };
   return {
     app: brand.name,
-    handoff: {
+    switching: {
       title: (name: string) => say("say.handoff.switch_title", { name }),
-      hint: (name: string) => say("say.handoff.switch_hint", { name }),
       confirm: say("act.handoff.switch_now"),
-      cancel: say("act.handoff.undo_switch"),
-      stop: say("act.handoff.stop_reply"),
       preparing: say("say.handoff.preparing_summary"),
-      retry: say("act.common.retry"),
-      proceed: say("act.handoff.proceed"),
-      pending: (name: string) => say("say.handoff.switch_pending", { name }),
-      pendingBefore: say("say.handoff.delivery_pending"),
-      interrupt: say("say.handoff.reply_in_progress"),
-      protection: say("say.handoff.fewer_protections"),
-      jobs: (n: number, name: string) => say("say.handoff.remaining_jobs", { n, name }),
-      agentSandbox: (name: string) => say("say.handoff.agent_sandbox", { name }),
-      askNext: say("act.handoff.ask_next"),
-      useWindow: say("act.handoff.use_window"),
-      agents: (n: number) => say("say.handoff.children_continue", { n }),
-      child: say("say.agent.child_method_unavailable.handoff"),
-      quotes: say("say.handoff.quotes_masked"),
-      stale: say("say.handoff.updated_summary"),
-      note: (name: string) => say("say.handoff.note", { name }),
-      package: say("say.handoff.package"),
-      size: say("say.handoff.size"),
-      estimate: (low: number, high: number) => say("say.handoff.estimate", { low, high }),
-      tiers: {
-        small: say("enum.HandoffTier.small"),
-        medium: say("enum.HandoffTier.medium"),
-        large: say("enum.HandoffTier.large"),
-      },
+      carried: (n: number) => say("say.switch.carried", { n }),
+      partial: (n: number) => say("say.switch.partial", { n }),
+      unknown: say("say.switch.coverage_unknown"),
+      window: (used: string, window: string) => say("say.switch.window", { used, window }),
+      nextTurn: say("say.switch.next_turn"),
+      resume: say("say.switch.resume"),
+      refusals: {
+        invalidState: say("enum.SwitchRefusal.invalidState"),
+        targetUnavailable: say("enum.SwitchRefusal.targetUnavailable"),
+        unsupported: say("enum.SwitchRefusal.unsupported"),
+        inputTooLarge: say("enum.SwitchRefusal.inputTooLarge"),
+        sourceUnavailable: say("enum.SwitchRefusal.sourceUnavailable"),
+      } satisfies Record<SwitchRefusal, string>,
     },
     frame: {
       navigation: say("say.frame.navigation"),
@@ -102,41 +80,154 @@ export function textOf(say: Say) {
       resizeSidebar: say("act.frame.resize_sidebar"),
       appMenu: say("act.frame.app_menu"),
     },
+    repo: {
+      panel: say("say.repo.panel"),
+      openPanel: say("act.repo.open_panel"),
+      closePanel: say("act.repo.close_panel"),
+      resizePanel: say("act.repo.resize_panel"),
+      branch: say("act.repo.branch"),
+      detached: (tip: string) => say("say.repo.detached", { tip }),
+      pullBehind: (n: number) => say("act.repo.pull_behind", { n }),
+      ahead: (n: number) => say("say.repo.ahead", { n }),
+      files: (n: number) => say("say.repo.files", { n }),
+      verdicts: {
+        failed: say("say.repo.verdict.failed"),
+        pending: say("say.repo.verdict.pending"),
+        waiting: say("say.repo.verdict.waiting"),
+        passed: say("say.repo.verdict.passed"),
+        other: say("say.repo.verdict.other"),
+      } satisfies Record<CheckState, string>,
+      pullStates: {
+        open: say("say.repo.pull.open"),
+        merged: say("say.repo.pull.merged"),
+        closed: say("say.repo.pull.closed"),
+        unknown: say("say.repo.pull.unknown"),
+      } satisfies Record<RepoPull["state"], string>,
+      draft: say("say.repo.pull.draft"),
+      actions: {
+        commit: say("act.repo.commit"),
+        commitPush: say("act.repo.commit_push"),
+        commitPushPull: say("act.repo.commit_push_pull"),
+        push: say("act.repo.push"),
+        pushPull: say("act.repo.push_pull"),
+        pull: say("act.repo.pull_request"),
+      } satisfies Record<PublishAction, string>,
+      shortActions: {
+        commit: say("act.repo.short.commit"),
+        commitPush: say("act.repo.short.commit_push"),
+        commitPushPull: say("act.repo.short.commit_push_pull"),
+        push: say("act.repo.short.push"),
+        pushPull: say("act.repo.short.push_pull"),
+        pull: say("act.repo.short.pull_request"),
+      } satisfies Record<PublishAction, string>,
+      signals: {
+        publishing: say("say.repo.signal.publishing"),
+        dirty: (n: number) => say("say.repo.signal.dirty", { n }),
+        behind: (n: number) => say("say.repo.signal.behind", { n }),
+      },
+      publishing: say("say.repo.publishing"),
+      publishFailed: say("say.repo.publish_failed"),
+      branchSearch: say("say.repo.branch_search"),
+      baseSearch: say("say.repo.base_search"),
+      createBranch: (name: string) => say("act.repo.create_branch", { name }),
+      branchCurrent: say("say.repo.branch_current"),
+      branchElsewhere: say("say.repo.branch_elsewhere"),
+      branchBusy: say("say.repo.branch_busy"),
+      noBranches: say("say.repo.no_branches"),
+      tabs: {
+        changes: say("say.repo.tab.changes"),
+        pulls: say("say.repo.tab.pulls"),
+      },
+      scopes: {
+        workingTree: say("say.repo.scope.working"),
+        branch: say("say.repo.scope.branch"),
+        round: say("say.repo.scope.round"),
+      } satisfies Record<ChangeScope["kind"], string>,
+      headings: {
+        workingTree: say("say.repo.heading.working"),
+        branch: say("say.repo.heading.branch"),
+        round: say("say.repo.heading.round"),
+      } satisfies Record<ChangeScope["kind"], string>,
+      chooseScope: say("act.repo.scope"),
+      none: say("say.repo.none"),
+      truncated: say("say.repo.truncated"),
+      seeBranch: say("act.repo.see_branch"),
+      selectFile: (name: string) => say("act.repo.select_file", { name }),
+      selected: (n: number, total: number) => say("say.repo.selected", { n, total }),
+      message: say("say.repo.message"),
+      pullTitle: say("say.repo.pr_title"),
+      togglePush: say("act.repo.push"),
+      togglePull: say("act.repo.pull_request"),
+      barrier: (barrier: PublishBarrier): string | null => {
+        switch (barrier) {
+          case "pending":
+            return null;
+          case "shared":
+            return say("say.repo.barrier.shared");
+          case "detached":
+            return say("say.repo.barrier.detached");
+          case "none":
+            return say("say.repo.barrier.none");
+          default:
+            return say(`enum.ForgeProblem.${barrier}`);
+        }
+      },
+      steps: {
+        branch: say("say.repo.step.branch"),
+        commit: say("say.repo.step.commit"),
+        push: say("say.repo.step.push"),
+        pull: say("say.repo.step.pull"),
+      } satisfies Record<PublishStep, string>,
+      stepStates: {
+        waiting: say("say.repo.step_state.waiting"),
+        running: say("say.repo.step_state.running"),
+        verifying: say("say.repo.step_state.verifying"),
+        done: say("say.repo.step_state.done"),
+        failed: say("say.repo.step_state.failed"),
+        noChanges: say("say.repo.step_state.noChanges"),
+      },
+      dismiss: say("act.repo.dismiss"),
+      retry: say("act.common.retry"),
+      noPulls: say("say.repo.no_pulls"),
+      linkPlaceholder: say("say.repo.link_placeholder"),
+      link: say("act.repo.link"),
+      unlink: say("act.repo.unlink"),
+      openPull: say("act.repo.open_pull"),
+      watch: say("say.repo.watch"),
+      comments: (n: number) => say("say.repo.comments", { n }),
+      checks: say("say.repo.checks"),
+      checkStates: {
+        failed: say("say.repo.check.failed"),
+        pending: say("say.repo.check.pending"),
+        waiting: say("say.repo.check.waiting"),
+        passed: say("say.repo.check.passed"),
+        other: say("say.repo.check.other"),
+      } satisfies Record<CheckState, string>,
+      viewLog: (name: string) => say("act.repo.view_log", { name }),
+      checksPartial: say("say.repo.checks_partial"),
+      noChecks: say("say.repo.no_checks"),
+    },
     start: {
       buildIn: (project: string): string => say("say.start.build_in", { project }),
       workOn: say("say.start.work_on"),
       withoutProject: say("act.start.without_project"),
       pickProject: say("act.start.pick_project"),
       project: say("act.start.project"),
-      place: say("act.start.place"),
-      binding: say("act.start.binding"),
-      primary: say("enum.ConvPlace.primary"),
-      newWorktree: say("enum.ConvPlace.new_worktree"),
-      newWorktreeHint: say("say.start.new_worktree_hint"),
-      worktrees: say("enum.ConvPlace.workspace"),
-      cleaned: say("say.place.cleaned"),
-      inUse: (n: number): string => say("say.start.in_use", { n }),
-      executors: say("say.start.executors"),
+      checkout: say("act.start.place"),
+      checkouts: {
+        current: say("enum.ConvPlace.primary"),
+        new: say("enum.ConvPlace.new_worktree"),
+      } satisfies Record<Checkout, string>,
+      newHint: say("say.start.new_worktree_hint"),
+      base: (name: string) => say("say.start.base", { name }),
+      chooseBase: say("act.start.base"),
       pickExecutor: say("say.start.pick_executor"),
+      needProject: say("say.start.need_project"),
       needExecutor: say("say.start.need_executor"),
-      executorWhy: (why: string | null): string => {
-        switch (why ?? "") {
-          case "not_installed":
-            return say("why.exec.not_installed");
-          case "not_logged_in":
-            return say("why.exec.not_logged_in");
-          case "version_unsupported":
-            return say("why.exec.version_unsupported");
-          case "probe_failed":
-            return say("why.exec.probe_failed");
-          case "no_credential":
-            return say("why.exec.no_credential");
-          case "disabled":
-            return say("why.exec.disabled");
-          default:
-            return say("why.exec.unknown");
-        }
-      },
+      needModel: say("say.start.need_model"),
+      signedOut: say("why.exec.not_logged_in"),
+      disabled: say("why.exec.disabled"),
+      unavailable: say("why.exec.unknown"),
     },
     composer: {
       label: say("say.composer.label"),
@@ -151,13 +242,16 @@ export function textOf(say: Say) {
       detach: (name: string): string => say("act.composer.detach", { name }),
       tooLarge: say("say.input.attachment_too_large"),
       policy: say("say.composer.policy"),
-      choosePolicy: say("act.policy.choose"),
-      presets: {
-        ask: say("say.composer.preset.ask"),
-        workspace_auto: say("say.composer.preset.workspace_auto"),
-        unattended: say("say.composer.preset.unattended"),
-        full_access: say("say.composer.preset.full_access"),
-      } satisfies Record<PolicyPreset, string>,
+      modes: {
+        ask: say("say.composer.mode.ask"),
+        edits: say("say.composer.mode.edits"),
+        open: say("say.composer.mode.open"),
+      } satisfies Record<PermissionMode, string>,
+      modeNames: {
+        ask: say("enum.PermissionMode.ask"),
+        edits: say("enum.PermissionMode.edits"),
+        open: say("enum.PermissionMode.open"),
+      } satisfies Record<PermissionMode, string>,
       fullAccessTitle: say("say.composer.full_access_title"),
       fullAccessWarn: say("say.policy.full_access_warn"),
       model: say("say.composer.model"),
@@ -172,18 +266,16 @@ export function textOf(say: Say) {
       loading: say("say.list.loading"),
       search: say("say.composer.search"),
       noMatch: say("say.composer.no_match"),
-      modelWhy: (why: string | null): string => {
-        switch (why ?? "") {
-          case "endpoint_unreachable":
-            return say("why.model.endpoint_unreachable");
-          case "needs_login":
-            return say("why.model.needs_login");
-          case "no_credential":
-            return say("why.model.no_credential");
-          case "policy_denied":
-            return say("why.model.policy_denied");
+      optionName: (key: string): string => {
+        switch (key) {
+          case "effort":
+            return say("say.composer.effort");
+          case "thinking":
+            return say("say.composer.option.thinking");
+          case "fast":
+            return say("say.composer.option.fast");
           default:
-            return say("why.model.unknown");
+            return key;
         }
       },
       effort: say("say.composer.effort"),
@@ -206,10 +298,14 @@ export function textOf(say: Say) {
             return name;
         }
       },
-      held: say("say.composer.queue_held"),
-      heldHint: say("say.queue.held_new_input_runs"),
-      release: say("act.composer.release"),
-      releaseLabel: say("act.queue.release"),
+    },
+    queue: {
+      count: (n: number): string => say("say.queue.count", { n }),
+      paused: say("say.queue.paused"),
+      resume: say("act.queue.resume"),
+      expand: say("act.queue.expand"),
+      collapse: say("act.queue.collapse"),
+      save: say("act.queue.save"),
     },
     asks: {
       label: say("say.ask.label"),
@@ -349,6 +445,28 @@ export function textOf(say: Say) {
       moreWork: (n: number): string => say("say.tl.more_work", { n }),
       failedCount: (n: number): string => say("say.tl.failed_count", { n }),
       exitCode: (code: number): string => say("say.tl.exit_code", { code }),
+      tools: {
+        lines: (first: number, last: number): string => say("say.tl.tool.lines", { first, last }),
+        linesFrom: (first: number): string => say("say.tl.tool.lines_from", { first }),
+        matches: (n: number): string => say("say.tl.tool.matches", { n }),
+        files: (n: number): string => say("say.tl.tool.files", { n }),
+        sources: (n: number): string => say("say.tl.tool.sources", { n }),
+        noMatches: say("say.tl.tool.no_matches"),
+        moreLines: (n: number): string => say("say.tl.tool.more_lines", { n }),
+        moreMatches: (n: number): string => say("say.tl.tool.more_matches", { n }),
+        background: say("say.tl.tool.background"),
+        errors: say("say.tl.tool.errors"),
+        copyCommand: say("act.tl.tool.copy_command"),
+        copyOutput: say("act.tl.tool.copy_output"),
+        asked: say("say.tl.tool.asked"),
+        task: say("say.tl.tool.task"),
+        steps: say("say.tl.tool.steps"),
+        report: say("say.tl.tool.report"),
+        created: say("say.tl.tool.created"),
+        emptyFile: say("say.tl.tool.empty_file"),
+        status: (code: number): string => say("say.tl.tool.status", { code }),
+        openLink: (host: string): string => say("act.tl.tool.open_link", { host }),
+      },
       output: say("say.tl.output"),
       arguments: say("say.tl.arguments"),
       noOutput: say("say.tl.no_output"),
@@ -386,11 +504,42 @@ export function textOf(say: Say) {
         cancelled: say("say.tl.child.cancelled"),
       } satisfies Record<ChildState, string>,
       subagents: (n: number): string => say("say.tl.subagents", { n }),
+      agents: {
+        title: say("say.agents.title"),
+        stop: say("act.agents.stop"),
+        stopAll: say("act.agents.stop_all"),
+        parent: say("act.agents.parent"),
+        from: (title: string | null): string =>
+          title === null ? say("say.agents.from_unknown") : say("say.agents.from", { title }),
+        ceiling: (mode: string): string => say("say.agents.ceiling", { mode }),
+        isolated: say("say.agents.isolated"),
+        native: say("say.agents.native"),
+        active: (n: number): string => say("say.agents.active", { n }),
+        asks: (n: number): string => say("say.agents.asks", { n }),
+        ended: (n: number): string => say("say.agents.ended", { n }),
+        wantsRun: say("say.agents.wants_run"),
+        asksYou: say("say.agents.asks_you"),
+        wantsSecret: say("say.agents.wants_secret"),
+        via: (title: string): string => say("say.agents.via", { title }),
+        unfinished: say("say.agents.unfinished"),
+        answer: say("act.agents.answer"),
+        moreReplies: (n: number): string => say("say.agents.more_replies", { n }),
+        replyFrom: (title: string | null): string =>
+          title === null ? say("say.agents.reply") : say("say.agents.reply_from", { title }),
+        moreQueued: (n: number): string => say("say.agents.more_queued", { n }),
+        moreEnded: (n: number): string => say("say.agents.more_ended", { n }),
+        search: say("act.agents.search"),
+        noMatch: say("say.agents.no_match"),
+        fewer: say("act.agents.fewer"),
+        all: (n: number): string => say("act.agents.all", { n }),
+        back: say("act.agents.back"),
+        bringBack: say("act.agents.bring_back"),
+        brought: (title: string): string => say("say.agents.brought", { title }),
+      },
       openThread: say("act.tl.open_thread"),
       changedFiles: (n: number): string => say("say.tl.changed_files", { n }),
       moreFiles: (n: number): string => say("say.tl.more_files", { n }),
       viewChanges: say("act.tl.view_changes"),
-      hideChanges: say("act.tl.hide_changes"),
       diffUnavailable: say("say.tl.diff_unavailable"),
       queued: say("say.tl.queued"),
       sendNow: say("act.tl.send_now"),
@@ -398,8 +547,9 @@ export function textOf(say: Say) {
       removeQueued: say("act.tl.remove_queued"),
       editingQueued: say("say.tl.editing_queued"),
       revertTitle: say("say.tl.revert_title"),
-      revertBody: say("say.tl.revert_body"),
-      revertKeep: say("act.tl.revert_keep"),
+      revertTurns: (later: number): string =>
+        later === 0 ? say("say.tl.revert_body") : say("say.tl.revert_turns", { n: later }),
+      revertFilesHint: say("say.tl.revert_files_hint"),
       revertFiles: say("act.tl.revert_files"),
     },
     tabs: {
@@ -505,12 +655,10 @@ export function textOf(say: Say) {
     list: {
       searchLabel: say("say.list.search_label"),
       clearSearch: say("act.list.clear_search"),
-      more: say("act.list.more"),
       pinned: say("say.list.pinned"),
       untitled: say("say.list.untitled"),
       noProject: say("say.project.none"),
       noMatch: say("say.list.no_match"),
-      older: say("act.list.older"),
       loading: say("say.list.loading"),
       count: (n: number): string => say("say.list.count", { n }),
       failed: (reason: string): string => say("say.list.failed", { reason }),
@@ -518,14 +666,8 @@ export function textOf(say: Say) {
       dismiss: say("act.list.dismiss"),
       cancel: say("act.common.cancel"),
       new: say("act.list.new"),
-      newIn: (name: string): string => say("act.list.new_in", { name }),
-      newScratch: say("act.list.new_scratch"),
       addProject: say("act.list.project.add"),
-      showArchived: say("act.list.show_archived"),
-      collapseAll: say("act.list.collapse_all"),
-      expandAll: say("act.list.expand_all"),
       renameTitle: say("say.list.rename_title"),
-      renameProject: say("say.list.rename_project"),
       conversation: {
         rename: say("act.list.rename"),
         pin: say("act.list.pin"),
@@ -536,136 +678,17 @@ export function textOf(say: Say) {
         convert: say("act.project.convert"),
         copy_id: say("act.common.copy_id"),
         remove: say("act.list.remove"),
-      } satisfies Record<ConversationAction, string>,
-      project: {
-        new: say("act.list.new"),
-        rename: say("act.project.rename"),
-        copy_path: say("act.list.copy_path"),
-        copy_id: say("act.common.copy_id"),
-        remove: say("act.project.remove"),
-      } satisfies Record<ProjectAction, string>,
+      },
       reasons: {
         offline: say("say.conn.offline"),
         need_restricted: say("say.tier.need_restricted"),
         need_full: say("say.tier.need_full"),
         has_conversations: say("say.list.project_in_use"),
-      } satisfies Record<Reason, string>,
-      states: {
-        approval: say("say.list.state.approval"),
-        question: say("say.list.state.question"),
-        stopping: say("say.list.state.stopping"),
-        running: say("say.list.state.running"),
-        waiting_agents: say("say.list.state.waiting_agents"),
-        unbound: say("say.list.state.unbound"),
-        interrupted: say("say.list.state.interrupted"),
-        failed: say("say.list.state.failed"),
-        held: say("say.list.state.held"),
-        done: say("say.list.state.done"),
-      } satisfies Record<RowState, string>,
-      blocked: say("say.list.state.blocked"),
-      statuses: {
-        waiting_user: say("enum.ConvStatus.waiting_user"),
-        stopping: say("enum.ConvStatus.stopping"),
-        running: say("enum.ConvStatus.running"),
-        unbound: say("enum.ConvStatus.unbound"),
-        waiting_agents: say("enum.ConvStatus.waiting_agents"),
-        interrupted: say("enum.ConvStatus.interrupted"),
-        failed: say("enum.ConvStatus.failed"),
-        held: say("enum.ConvStatus.held"),
-        idle: say("enum.ConvStatus.idle"),
-      } satisfies Record<ConversationStatus, string>,
-      signals: {
-        error: say("say.list.signal.error"),
-        asks: say("say.list.signal.asks"),
-        busy: say("say.list.signal.busy"),
-      } satisfies Record<Signal, string>,
-      executors: {
-        kernel: say("enum.Executor.kernel"),
-        claude_code: say("enum.Executor.claude_code"),
-        codex: say("enum.Executor.codex"),
-        opencode: say("enum.Executor.opencode"),
-        pi: say("enum.Executor.pi"),
-        acp: say("enum.Executor.acp"),
-      } satisfies Record<Executor, string>,
-      presets: {
-        ask: say("enum.PolicyPreset.ask"),
-        workspace_auto: say("enum.PolicyPreset.workspace_auto"),
-        full_access: say("enum.PolicyPreset.full_access"),
-        unattended: say("enum.PolicyPreset.unattended"),
-      } satisfies Record<PolicyPreset, string>,
-      guards: {
-        os_kraka: say("say.obs.assurance.os_kraka"),
-        os_executor: say("say.obs.assurance.os_executor"),
-        gate: say("say.obs.assurance.gate"),
-        none: say("say.obs.assurance.none"),
-      } satisfies Record<Assurance, string>,
-      card: {
-        directory: say("say.list.card.directory"),
-        executor: say("say.list.card.executor"),
-        policy: say("say.list.card.policy"),
-        created: say("say.list.card.created"),
-      },
-      worktree: say("say.list.card.worktree"),
-      unread: say("say.list.card.unread"),
-      changes: (n: number): string => say("say.ws.has_changes", { n }),
-      shared: say("say.obs.shared_dir"),
-      approvals: (n: number): string => say("say.list.card.approvals", { n }),
-      questions: (n: number): string => say("say.list.card.questions", { n }),
-      mark: (kind: MarkKind, n: number): string => {
-        switch (kind) {
-          case "archived":
-            return say("say.list.mark.archived");
-          case "imported":
-            return say("say.list.mark.imported");
-          case "frozen":
-            return say("say.list.mark.frozen");
-          case "damaged":
-            return say("say.list.mark.damaged");
-          case "missing":
-            return say("say.list.mark.missing");
-          case "cleaned":
-            return say("say.place.cleaned");
-          case "unconfirmed":
-            return say("say.place.config_pending");
-          case "policy_unavailable":
-            return say("say.obs.policy_unavailable");
-          case "full_access":
-            return say("enum.PolicyPreset.full_access");
-          case "gate":
-            return say("say.obs.assurance.gate");
-          case "unguarded":
-            return say("say.obs.assurance.none");
-          case "queued":
-            return say("say.list.mark.queued", { n });
-          case "jobs":
-            return say("say.list.mark.jobs", { n });
-          case "agents":
-            return say("say.list.mark.agents", { n });
-          case "timers":
-            return say("say.list.mark.timers", { n });
-        }
       },
       removing: {
         title: say("say.list.remove.title"),
         body: say("say.list.remove.body"),
-        note: (note: RemovalNote, dependents: number): string => {
-          switch (note) {
-            case "running":
-              return say("say.list.remove.running");
-            case "retained":
-              return say("say.conv.delete_retained", { n: dependents });
-            case "scratch":
-              return say("say.project.scratch_delete");
-            case "worktree":
-              return say("say.ws.last_conv_delete");
-          }
-        },
         confirm: say("act.list.remove_confirm"),
-      },
-      removingProject: {
-        title: say("act.project.remove"),
-        body: say("say.project.remove_confirm"),
-        confirm: say("act.project.remove"),
       },
       adding: {
         title: say("say.list.add.title"),
@@ -688,31 +711,7 @@ export function textOf(say: Say) {
         draining: say("say.conn.draining"),
         safe_mode: say("say.conn.safe_mode"),
         stopping: say("say.conn.stopping"),
-      } satisfies Record<Standing, string>,
-      tiers: {
-        read_only: say("enum.DeviceTier.read_only"),
-        restricted: say("enum.DeviceTier.restricted"),
-        full: say("enum.DeviceTier.full"),
-      } satisfies Record<DeviceTier, string>,
-      deviceKinds: {
-        desktop: say("enum.DeviceKind.desktop"),
-        cli: say("enum.DeviceKind.cli"),
-        web: say("enum.DeviceKind.web"),
-        share: say("enum.DeviceKind.share"),
-      } satisfies Record<DeviceKind, string>,
-      notices: say("act.list.notices"),
-      notice: {
-        safe_mode: say("say.daemon.safe_mode"),
-        draining: say("say.daemon.draining"),
-        prev_crash: say("say.daemon.prev_crash"),
-        staged: say("enum.UpgradeState.staged"),
-        probation: say("enum.UpgradeState.probation"),
-        rolled_back: say("enum.UpgradeState.rolled_back"),
       },
-      newDevice: (name: string, kind: string, platform: string, registered: number): string =>
-        say("say.dev.new_local_device", { name, kind, platform, registered }),
-      acknowledge: say("act.dev.acknowledge"),
-      unknown: say("say.obs.unknown"),
     },
     time: {
       now: say("say.time.now"),
@@ -721,6 +720,81 @@ export function textOf(say: Say) {
       days: (n: number): string => say("say.time.days", { n }),
       at: (at: number): string => say("say.time.at", { at }),
     },
+    usage: {
+      periods: {
+        day: say("say.usage.period.day"),
+        week: say("say.usage.period.week"),
+        month: say("say.usage.period.month"),
+        quarter: say("say.usage.period.quarter"),
+      },
+      period: say("say.usage.period.label"),
+      metrics: {
+        cost: say("say.usage.metric.cost"),
+        tokens: say("say.usage.metric.tokens"),
+        limits: say("say.usage.metric.limits"),
+      },
+      metric: say("say.usage.metric.label"),
+      threads: (n: number): string => say("say.usage.threads", { n }),
+      apiEstimate: say("say.usage.api_estimate"),
+      unpricedShare: (share: string): string => say("say.usage.unpriced_share", { share }),
+      tokenCount: (n: string): string => say("say.usage.token_count", { n }),
+      charts: {
+        cost: { day: say("say.usage.chart.cost_day"), hour: say("say.usage.chart.cost_hour") },
+        tokens: {
+          day: say("say.usage.chart.tokens_day"),
+          hour: say("say.usage.chart.tokens_hour"),
+        },
+      },
+      total: say("say.usage.total"),
+      sums: {
+        saved: say("say.usage.sum.saved"),
+      },
+      kinds: {
+        input: say("say.usage.kind.input"),
+        cacheRead: say("say.usage.kind.cacheRead"),
+        cacheWrite: say("say.usage.kind.cacheWrite"),
+        output: say("say.usage.kind.output"),
+        other: say("say.usage.kind.other"),
+      },
+      mixes: { tokens: say("say.usage.mix.tokens"), cost: say("say.usage.mix.cost") },
+      breakdown: say("say.usage.breakdown"),
+      by: say("say.usage.by.label"),
+      bys: {
+        model: say("say.usage.by.model"),
+        day: say("say.usage.by.day"),
+        hour: say("say.usage.by.hour"),
+      },
+      share: say("say.usage.col.share"),
+      time: say("say.usage.col.time"),
+      noPrice: say("say.usage.no_price"),
+      none: say("say.usage.none"),
+      failed: say("say.usage.failed"),
+      more: (n: number): string => say("say.usage.more", { n }),
+    },
+    quota: {
+      remaining: say("say.quota.remaining"),
+      spans: {
+        fiveHour: say("say.quota.span.fiveHour"),
+        weekly: say("say.quota.span.weekly"),
+        monthly: say("say.quota.span.monthly"),
+        other: say("say.quota.span.other"),
+      },
+      days: (n: number): string => say("say.quota.span.days", { n }),
+      hours: (n: number): string => say("say.quota.span.hours", { n }),
+      about: say("say.quota.about"),
+      refresh: say("say.quota.refresh"),
+      updated: (when: string): string => say("say.quota.updated", { when }),
+      unsupported: (names: string): string => say("say.quota.unsupported", { names }),
+      unread: say("say.quota.unread"),
+      balance: say("say.quota.balance"),
+      unlimited: say("say.quota.unlimited"),
+      resets: (when: string): string => say("say.quota.resets", { when }),
+      scoped: (scope: string, span: string): string => say("say.quota.scoped", { scope, span }),
+      failed: say("say.quota.failed"),
+      none: say("say.quota.none"),
+      left: (span: string, percent: number): string => say("say.quota.left", { span, percent }),
+      unknown: (span: string): string => say("say.quota.unknown", { span }),
+    },
     settings: {
       title: say("say.set.title"),
       back: say("act.set.back"),
@@ -728,6 +802,7 @@ export function textOf(say: Say) {
       general: say("say.set.page.general"),
       appearance: say("say.set.page.appearance"),
       keys: say("say.set.page.keys"),
+      usage: say("say.set.page.usage"),
       about: say("say.set.page.about"),
       restore: say("act.set.restore"),
       restoreRow: (name: string): string => say("act.set.restore_row", { name }),

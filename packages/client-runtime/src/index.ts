@@ -61,10 +61,13 @@ export type { ThreadLinkOutcome, ThreadLinkTarget } from "./thread-link";
 export { earlierPage, installedList } from "./thread-list";
 export {
   cachedHistory,
+  childOverviewsOf,
+  descendantRequestsOf,
   emptyThreadCache,
   installHistoryPage,
   returnsForInput,
   scopeKey,
+  threadContextOf,
 } from "./thread-pass";
 export type { ThreadCache, ThreadCacheStore } from "./thread-pass";
 export { ThreadReplica } from "./thread-replica";

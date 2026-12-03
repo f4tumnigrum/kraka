@@ -1,7 +1,10 @@
 import * as v from "valibot";
 import {
+  CHILD_CONTROL_MINOR,
+  USAGE_CONTEXT_MINOR,
   listShapeVersion,
   objectChangeForProtocol,
+  sendsObjectChange,
   summaryForShape,
   binarySource,
   CommandIdSchema,
@@ -29,6 +32,10 @@ import {
   type TimelineItemId,
 } from "@kraka/protocol";
 import {
+  childChanges,
+  contextChanges,
+  delegatedLineage,
+  delegatedOrigin,
   readActivity,
   readThread,
   readManaged,
@@ -371,6 +378,7 @@ export class ThreadSubscriptions {
     let part: SubscriptionPage["changes"] = [],
       bytes = 0;
     for (const planned of plan.changes) {
+      if (!sendsObjectChange(planned, this.access.protocolMinor)) continue;
       const change = objectChangeForProtocol(planned, this.access.protocolMinor);
       const n = Buffer.byteLength(
         JSON.stringify(
@@ -468,6 +476,35 @@ export class ThreadSubscriptions {
             .get(worktreeId, after, plan.through.through));
       const managed = worktreeId && newer ? readManaged(this.store.db, worktreeId) : null;
       if (managed) plan.changes.push({ kind: "worktree.state", view: managedView(managed) });
+      if (this.access.protocolMinor >= CHILD_CONTROL_MINOR) {
+        for (const [index, change] of plan.changes.entries())
+          if (change.kind === "object.replace" && change.object.objectType === "thread")
+            plan.changes[index] = {
+              kind: change.kind,
+              object: {
+                objectType: "thread",
+                value: delegatedOrigin(this.store, change.object.value),
+              },
+            };
+        plan.changes.push(
+          ...childChanges({
+            store: this.store,
+            threadId: open.threadId,
+            after: open.after?.through ?? null,
+            canRead: scope.canRead,
+            canAnswer: this.access.canAnswer,
+          }),
+        );
+      }
+      if (this.access.protocolMinor >= USAGE_CONTEXT_MINOR)
+        plan.changes.push(
+          ...contextChanges(
+            this.store,
+            open.threadId,
+            open.after?.through ?? null,
+            plan.through.through,
+          ),
+        );
     }
     return plan;
   }
@@ -533,8 +570,13 @@ export class ThreadSubscriptions {
             return rejected("cursorExpired");
           case "page": {
             const shape = listShapeVersion(this.access.protocolMinor);
+            const origins = this.access.protocolMinor >= CHILD_CONTROL_MINOR;
             const rows = result.page.rows.map((row) => ({
               ...row,
+              lineage:
+                origins && row.lineage
+                  ? delegatedLineage(this.store, row.summary.threadId, row.lineage)
+                  : row.lineage,
               summary: summaryForShape(row.summary, shape),
             }));
             return accepted({ kind: "threadPage", page: { ...result.page, rows } });
@@ -569,9 +611,23 @@ export class ThreadSubscriptions {
           "threadId" in open
             ? this.live?.subscribe(open.threadId, (delta) => writer.offerLive(delta))
             : undefined;
+        const unmeter =
+          "threadId" in open && this.access.protocolMinor >= USAGE_CONTEXT_MINOR
+            ? this.store.services.accountUsage.onUsage((threadId, version) => {
+                if (
+                  threadId !== open.threadId ||
+                  this.subs.get(open.subscriptionId) !== s ||
+                  !this.access.canRead(threadId)
+                )
+                  return;
+                this.peer.control({ kind: "thread.usageChanged", threadId, version });
+                this.wake();
+              })
+            : undefined;
         s.off = () => {
           unfollow();
           unhear?.();
+          unmeter?.();
         };
         queueMicrotask(() => {
           if (this.subs.get(open.subscriptionId) === s) this.advance(s);

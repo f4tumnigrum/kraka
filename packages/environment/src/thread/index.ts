@@ -1,4 +1,5 @@
 export { AttachmentStore, ownerForUpload } from "./attachments";
+export { childChanges, delegatedLineage, delegatedOrigin } from "./child-overviews";
 export { prepareChildResultTransfer } from "./child-results";
 export {
   applyInputCommand,
@@ -25,11 +26,12 @@ export { recoverInputDelivery, transitionRound } from "./round";
 export type { DeliveryRecovery, RoundReport } from "./round";
 export { setRoundPhase } from "./round-phase";
 export { acceptFirstInput, applyThreadChange, renameThread } from "./thread-commands";
+export { contextChanges, observeThreadContext, readThreadContext } from "./thread-context";
 export { deleteThread } from "./thread-delete";
 export { planThreadPass } from "./thread-pass";
 export type { AuthorizedScope, ThreadOpen } from "./thread-pass";
 export { refreshThreadPullLink } from "./thread-search-store";
-export { readThreadUsage, recordUsageEvent } from "./thread-usage";
+export { readThreadUsage, readUsageHistory, recordUsageEvent } from "./thread-usage";
 export { acceptTodoReply } from "./todo-command";
 export { bindTodoSession } from "./todo-session";
 export type { StoredToolActivityVersion } from "./tool-activity";

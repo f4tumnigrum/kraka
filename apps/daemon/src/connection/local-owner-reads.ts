@@ -14,6 +14,7 @@ import {
   HistoryPageSchema,
   CheckpointCaptureSchema,
   roundForProtocol,
+  captureForProtocol,
   messageForProtocol,
   type SynchronizedObjectSchema,
 } from "@kraka/protocol";
@@ -69,7 +70,10 @@ export function localOwnerReads(store: EnvironmentStore, actor: LocalActor) {
         )
         .get(threadId, JSON.stringify(["checkpointCapture", phase.captureId]));
       if (!saved) continue;
-      const value = v.parse(CheckpointCaptureSchema, JSON.parse(saved.payload).value);
+      const value = captureForProtocol(
+        v.parse(CheckpointCaptureSchema, JSON.parse(saved.payload).value),
+        minor,
+      );
       if (value.result.kind === "ready" && "directoryId" in value.result)
         value.result = { kind: "missing", reason: "directoryDiffUnsupported" };
       rows.push({ objectType: "checkpointCapture", value });

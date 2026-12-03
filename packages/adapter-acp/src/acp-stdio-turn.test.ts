@@ -9,7 +9,7 @@ import {
 } from "@kraka/protocol";
 import type { AcpTransport, AcpConnection } from "./acp";
 import { AcpDuplex } from "./rpc";
-import { reversePermission, sessionUpdate } from "./native";
+import { reversePermission, sessionUpdate, toolOutput } from "./native";
 import { translateAcpFrame } from "./translate";
 import { decodeAcpLines } from "./transport";
 import { settled } from "../../../tools/fixtures/shared/settled";
@@ -123,6 +123,47 @@ test("A tool call names its title and category, and a permission states what the
     tool: null,
     input: null,
   });
+
+  const raw = { command: ["bun", "test"], cwd: "/repo" };
+  expect(
+    update({
+      sessionUpdate: "tool_call",
+      status: "pending",
+      title: "Run",
+      kind: "execute",
+      rawInput: raw,
+    }),
+  ).toMatchObject({ tool: { name: "Run", hint: "command" }, input: raw, status: "pending" });
+  for (const rawInput of [{}, "bun test", ["bun"], null])
+    expect(
+      update({ sessionUpdate: "tool_call", status: "pending", title: "Run", rawInput }),
+    ).toMatchObject({ input: { command: "Run" } });
+
+  const text = (value: string) => ({ type: "content", content: { type: "text", text: value } });
+  const told = (status: string, content?: readonly string[], sent = "") => {
+    const decoded = update({
+      sessionUpdate: "tool_call_update",
+      status,
+      ...(content ? { content: content.map(text) } : {}),
+    });
+    if (decoded?.kind !== "tool") throw Error("Missing tool update");
+    return toolOutput(decoded, sent);
+  };
+  expect(told("pending", ["a"])).toEqual({ output: { text: "a" }, sent: "" });
+  expect(told("in_progress", ["a"])).toEqual({ output: { text: "a" }, sent: "a" });
+  expect(told("in_progress", ["a", "b"], "a")).toEqual({ output: { text: "b" }, sent: "ab" });
+  expect(told("in_progress", ["ab"], "ab")).toEqual({ output: null, sent: "ab" });
+  expect(told("in_progress", ["other"], "ab")).toEqual({ output: null, sent: "ab" });
+  expect(told("in_progress", undefined, "ab")).toEqual({ output: null, sent: "ab" });
+  expect(told("completed", ["abc"], "ab")).toEqual({
+    output: { text: "abc", status: "completed" },
+    sent: "",
+  });
+  expect(told("completed", undefined, "ab")).toEqual({
+    output: { text: "ab", status: "completed" },
+    sent: "",
+  });
+  expect(told("failed")).toEqual({ output: { text: null, status: "failed" }, sent: "" });
 
   const options = [
     { optionId: "yes", kind: "allow_once", name: "Allow" },

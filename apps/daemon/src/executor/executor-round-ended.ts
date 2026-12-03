@@ -53,6 +53,8 @@ export const roundEnded: EventHandler<"roundEnded"> = async (
       throw Error("Conflicting child completion");
     await store.services.childTransfers.returnToParent(prepared.value.id);
   } else store.db.transaction(finishRound)();
+  if (p.outcome.reason === "failed" && p.outcome.failure.kind === "usageLimit")
+    store.services.accountUsage.usageChanged(initial.threadId);
   live.stops.ended(ids.attemptId);
   await recordSessionCost(
     store,

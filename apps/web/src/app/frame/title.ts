@@ -1,12 +1,12 @@
 import type { Route } from "../../navigation/route";
 import { useReadable } from "../../hooks/use-readable";
-import type { EnvironmentAccess } from "../../platform/contract";
+import type { Platform } from "../../platform/contract";
 import { useText } from "../../shared/i18n/text";
 import { titleOf } from "../../shared/i18n/conversations";
 
-export function useRouteTitle(route: Route, platform: EnvironmentAccess<"state">): string | null {
+export function useRouteTitle(route: Route, platform: Pick<Platform, "threads">): string | null {
   const text = useText();
-  const environment = useReadable(platform.environment.state);
+  const threads = useReadable(platform.threads.state);
   switch (route.kind) {
     case "home":
     case "draft":
@@ -14,7 +14,9 @@ export function useRouteTitle(route: Route, platform: EnvironmentAccess<"state">
     case "settings":
       return text.settings.title;
     case "conversation": {
-      const found = environment.conversations.find((row) => row.conv_id === route.id);
+      const found =
+        threads.rows.find((row) => row.summary.threadId === route.id)?.summary ??
+        threads.earlier.find((thread) => thread.threadId === route.id);
       return found === undefined ? null : titleOf(text, found);
     }
   }

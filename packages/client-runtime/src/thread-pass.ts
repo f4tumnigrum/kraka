@@ -1,4 +1,9 @@
-import type { ChildResultTransfer } from "@kraka/protocol";
+import type {
+  ChildOverview,
+  ChildResultTransfer,
+  DescendantRequest,
+  ThreadContext,
+} from "@kraka/protocol";
 import * as v from "valibot";
 import {
   canonicalJson,
@@ -235,7 +240,10 @@ export interface ThreadCache {
   accepted: Record<string, AcceptedInput>;
   returns: Record<string, TextReturnedEvent>;
   childTransfers?: Record<string, ChildResultTransfer>;
+  childOverviews?: Record<string, ChildOverview>;
+  descendantRequests?: Record<string, DescendantRequest>;
   contextOperations?: Record<string, import("@kraka/protocol").ContextOperation>;
+  contexts?: Record<string, ThreadContext>;
   summaries: Record<string, Extract<ObjectChange, { kind: "thread.summary" }>["summary"]>;
 }
 export function emptyThreadCache(): ThreadCache {
@@ -243,6 +251,27 @@ export function emptyThreadCache(): ThreadCache {
 }
 export function scopeKey(head: SyncCursor) {
   return canonicalJson(head.scope);
+}
+const heldBy = (environmentId: string, threadId: string) =>
+  `${JSON.stringify([environmentId, threadId]).slice(0, -1)},`;
+function held<T>(saved: Record<string, T> | undefined, environmentId: string, threadId: string) {
+  const prefix = heldBy(environmentId, threadId);
+  return Object.entries(saved ?? {}).flatMap(([key, value]) =>
+    key.startsWith(prefix) ? [value] : [],
+  );
+}
+export function childOverviewsOf(cache: ThreadCache, environmentId: string, threadId: string) {
+  return held(cache.childOverviews, environmentId, threadId).sort(
+    (a, b) =>
+      comparePositions(a.createdPosition, b.createdPosition) ||
+      (a.taskId < b.taskId ? -1 : a.taskId > b.taskId ? 1 : 0),
+  );
+}
+export function descendantRequestsOf(cache: ThreadCache, environmentId: string, threadId: string) {
+  return held(cache.descendantRequests, environmentId, threadId);
+}
+export function threadContextOf(cache: ThreadCache, environmentId: string, threadId: string) {
+  return cache.contexts?.[JSON.stringify([environmentId, threadId])] ?? null;
 }
 export interface ThreadCacheStore {
   transact<T>(edit: (current: ThreadCache) => { next: ThreadCache; result: T }): Promise<T>;
@@ -334,8 +363,20 @@ export async function installThreadPass(
       scopes: { ...old.scopes },
       returns: { ...old.returns },
       childTransfers: { ...old.childTransfers },
+      childOverviews: { ...old.childOverviews },
+      descendantRequests: { ...old.descendantRequests },
       summaries: { ...old.summaries },
     };
+    if (begin.mode === "replace" && begin.through.scope.kind === "thread") {
+      const prefix = heldBy(begin.through.environmentId, begin.through.scope.threadId);
+      for (const saved of [cache.childOverviews, cache.descendantRequests])
+        for (const id of Object.keys(saved)) if (id.startsWith(prefix)) delete saved[id];
+      const held = JSON.stringify([begin.through.environmentId, begin.through.scope.threadId]);
+      if (cache.contexts?.[held]) {
+        const { [held]: _replaced, ...others } = cache.contexts;
+        cache.contexts = others;
+      }
+    }
     const scope: Membership = {
       cursor: begin.through,
       members: begin.mode === "replace" ? {} : { ...prior?.members },
@@ -406,6 +447,55 @@ export async function installThreadPass(
               cache.childTransfers[id] = t;
             else if (earlier.version === t.version && canonicalJson(t) !== canonicalJson(earlier))
               throw Error("Conflicting child result");
+            break;
+          }
+          case "child.overview": {
+            const overview = change.overview;
+            if (
+              begin.through.scope.kind !== "thread" ||
+              overview.parentThreadId !== begin.through.scope.threadId
+            )
+              throw Error("Child overview outside parent");
+            const id = JSON.stringify([
+              begin.through.environmentId,
+              overview.parentThreadId,
+              overview.taskId,
+            ]);
+            const earlier = cache.childOverviews[id];
+            if (!earlier || comparePositions(overview.version, earlier.version) >= 0)
+              cache.childOverviews[id] = overview;
+            break;
+          }
+          case "descendant.request": {
+            const entry = change.request;
+            if (
+              begin.through.scope.kind !== "thread" ||
+              entry.ancestorThreadId !== begin.through.scope.threadId
+            )
+              throw Error("Descendant request outside ancestor");
+            const id = JSON.stringify([
+              begin.through.environmentId,
+              entry.ancestorThreadId,
+              entry.request.id,
+            ]);
+            const earlier = cache.descendantRequests[id];
+            if (earlier && comparePositions(entry.request.version, earlier.request.version) < 0)
+              break;
+            if (entry.request.state.kind === "open") cache.descendantRequests[id] = entry;
+            else delete cache.descendantRequests[id];
+            break;
+          }
+          case "thread.context": {
+            const context = change.context;
+            if (
+              begin.through.scope.kind !== "thread" ||
+              context.threadId !== begin.through.scope.threadId
+            )
+              throw Error("Context state outside thread");
+            const id = JSON.stringify([begin.through.environmentId, context.threadId]);
+            const earlier = cache.contexts?.[id];
+            if (!earlier || comparePositions(context.version, earlier.version) >= 0)
+              cache.contexts = { ...cache.contexts, [id]: context };
             break;
           }
           case "context.operation": {

@@ -75,6 +75,7 @@ const catalog = [
     id: "sample-chat",
     name: "Sample Chat",
     reasoning: false,
+    contextWindow: 64000,
     levels: ["off"],
   },
   ...(process.env.KRAKA_PI_SECOND_MODEL

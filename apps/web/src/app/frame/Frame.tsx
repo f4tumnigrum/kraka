@@ -71,7 +71,7 @@ function Controls({ platform, keys, shown, calling, run }: ControlsProps) {
 
 export function Frame({ platform }: { readonly platform: Platform }) {
   const text = useText();
-  const navigation = useWindowNavigation(platform.layout, platform.environment.state);
+  const navigation = useWindowNavigation(platform.layout, platform.threads.state);
   const state = useReadable(navigation.state);
   const route = visibleRoute(state);
   const { layout } = state;
@@ -84,9 +84,9 @@ export function Frame({ platform }: { readonly platform: Platform }) {
   const [resizing, setResizing] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
   const shown = wide ? layout.open : drawer;
-  const environment = useReadable(platform.environment.state);
+  const listed = useReadable(platform.threads.state);
   const calling =
-    !shown && wantsAttention(environment, route.kind === "conversation" ? route.id : null);
+    !shown && wantsAttention(listed.rows, route.kind === "conversation" ? route.id : null);
   const tabbed = route.kind !== "settings" && tabs.list.length > 1;
 
   useEffect(() => {
@@ -201,11 +201,15 @@ export function Frame({ platform }: { readonly platform: Platform }) {
         <Main
           route={route}
           platform={platform}
+          panelWidth={layout.panel}
+          onPanelWidth={(panel) => {
+            navigation.updateLayout((current) => ({ ...current, panel }));
+          }}
           leading={!(wide && layout.open)}
           panel={tabbed ? tabId(tabs.active) : null}
           header={
             !tabbed ? (
-              <span className="truncate pr-1 pl-[3px] text-ui-body font-semibold text-sidebar-foreground/85">
+              <span className="truncate pr-1 pl-1 text-ui-body font-semibold text-sidebar-foreground/85">
                 {title ?? ""}
               </span>
             ) : (

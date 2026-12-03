@@ -207,6 +207,8 @@ export function recordAdapterActivity(
     ...(status === "failed" || status === "completed" ? { reportedStatus: status } : {}),
     changes: p.changes,
     ...(p.tool ? { tool: p.tool } : {}),
+    ...(p.facts ? { facts: p.facts } : {}),
+    ...(p.parentCallId === undefined ? {} : { parentCallId: p.parentCallId }),
     at: Date.now(),
   });
 }

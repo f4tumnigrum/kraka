@@ -25,7 +25,7 @@ import { readProject, readThread } from "../store/store";
 import { checkCommand, recordCommand, type LocalActor } from "../store/command-receipts";
 import type { ForgeLookupDriver } from "../forge/forge";
 import { privateHooks } from "./private-git";
-import { readManaged, saveManaged } from "../worktree/worktree-storage";
+import { readManaged, saveManaged, touchWorktree } from "../worktree/worktree-storage";
 import { threadDirectory } from "../worktree/thread-directory";
 import { projectDirectory } from "../project/project-registration";
 
@@ -316,9 +316,16 @@ function saveActualBranch(store: EnvironmentStore, checkout: ResolvedCheckout, v
   if (checkout.binding.binding.kind !== "managedWorktree" || !view.ref?.startsWith("refs/heads/"))
     return;
   const managed = readManaged(store.db, checkout.binding.binding.worktreeId);
-  if (!managed || managed.claim.generation !== checkout.binding.binding.generation) return;
-  managed.claim = { ...managed.claim, branch: view.ref.slice("refs/heads/".length) };
+  const branch = view.ref.slice("refs/heads/".length);
+  if (
+    !managed ||
+    managed.claim.generation !== checkout.binding.binding.generation ||
+    managed.claim.branch === branch
+  )
+    return;
+  managed.claim = { ...managed.claim, branch };
   saveManaged(store.db, managed);
+  touchWorktree(store, managed.claim.worktreeId);
 }
 
 async function withCheckoutLeaseForStore<T>(

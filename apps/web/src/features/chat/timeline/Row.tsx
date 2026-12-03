@@ -6,9 +6,13 @@ export function Row({
   icon: Icon,
   label,
   subject,
+  aside,
   code = false,
+  fact,
   mark,
   meta,
+  lasting = false,
+  tone,
   busy = false,
   open,
   onToggle,
@@ -17,9 +21,13 @@ export function Row({
   readonly icon: LucideIcon;
   readonly label: string;
   readonly subject?: string | null;
+  readonly aside?: string | null;
   readonly code?: boolean;
+  readonly fact?: ReactNode;
   readonly mark?: ReactNode;
   readonly meta?: ReactNode;
+  readonly lasting?: boolean;
+  readonly tone?: "strong" | "alert" | undefined;
   readonly busy?: boolean;
   readonly open?: boolean;
   readonly onToggle?: () => void;
@@ -28,7 +36,16 @@ export function Row({
   const head = (
     <>
       <Icon aria-hidden className="size-3.5 shrink-0 stroke-[1.8] opacity-75" />
-      <span className={cn("shrink-0", busy && "ink-busy")}>{label}</span>
+      <span
+        className={cn(
+          "shrink-0",
+          busy && "ink-busy",
+          tone === "strong" && "font-medium text-foreground",
+          tone === "alert" && "text-destructive",
+        )}
+      >
+        {label}
+      </span>
       {subject === null || subject === undefined || subject === "" ? null : (
         <span
           className={cn("min-w-0 truncate", code ? "font-mono text-code opacity-80" : "opacity-80")}
@@ -36,6 +53,17 @@ export function Row({
           {subject}
         </span>
       )}
+      {aside === null || aside === undefined || aside === "" ? null : (
+        <span
+          className={cn(
+            "min-w-0 shrink-[100] truncate opacity-55",
+            code ? "font-mono text-ui-micro" : "text-ui-caption",
+          )}
+        >
+          {aside}
+        </span>
+      )}
+      {fact}
       {mark}
       {onToggle === undefined ? null : (
         <ChevronRight
@@ -49,7 +77,12 @@ export function Row({
         />
       )}
       {meta === undefined || meta === null ? null : (
-        <span className="ml-auto shrink-0 pl-2 text-ui-micro tabular-nums opacity-0 group-hover/row:opacity-70">
+        <span
+          className={cn(
+            "ml-auto shrink-0 pl-2 text-ui-micro tabular-nums group-hover/row:opacity-70",
+            lasting ? "opacity-60" : "opacity-0",
+          )}
+        >
           {meta}
         </span>
       )}

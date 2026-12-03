@@ -30,7 +30,7 @@ import { useReadable } from "../../hooks/use-readable";
 import { wallClock } from "../../lib/clock";
 import { cn } from "../../lib/utils";
 import { pathOf } from "../../navigation/route";
-import type { EnvironmentAccess, Platform } from "../../platform/contract";
+import type { Platform, WorkAccess } from "../../platform/contract";
 import {
   type Keys,
   type ListThread,
@@ -40,6 +40,7 @@ import {
   type Text,
   type ThreadAction,
   type ThreadState,
+  barrierOf,
   lifecycleChange,
   maxTitle,
   shortcutOf,
@@ -49,7 +50,8 @@ import {
 import { useText } from "../../shared/i18n/text";
 import { TitleButton } from "./TitleButton";
 
-type TabsHost = Pick<Platform, "copyText" | "language" | "threads"> & EnvironmentAccess<"state">;
+type TabsHost = Pick<Platform, "copyText" | "language" | "threads"> &
+  WorkAccess<"catalog" | "connection">;
 
 interface Entry {
   readonly thread: ListThread;
@@ -110,7 +112,9 @@ export function TabStrip({
   const text = useText();
   const client = platform.threads;
   const threads = useReadable(client.state);
-  const environment = useReadable(platform.environment.state);
+  const catalog = useReadable(platform.work.catalog);
+  const connection = useReadable(platform.work.connection);
+  const canSend = barrierOf(connection, "thread.send") === null;
   const { language } = useReadable(platform.language);
   const now = useReadable(wallClock);
   const [stored, setStored] = useState<readonly ListThread[]>([]);
@@ -152,25 +156,23 @@ export function TabStrip({
       !threads.earlier.some((thread) => thread.threadId === id)
     );
   });
-  const scratch = useMemo(
+  const projects = useMemo(
     () =>
-      new Set(
-        environment.projects.flatMap((project) =>
-          project.scratch === true ? [project.project_id] : [],
+      new Map(
+        catalog.projects.flatMap((project) =>
+          project.scratch ? [] : [[project.id, project.name] as const],
         ),
       ),
-    [environment.projects],
+    [catalog.projects],
   );
   const whereOf = (entry: Entry | undefined): string | null => {
     if (entry === undefined) {
       return null;
     }
-    const project = scratch.has(entry.thread.projectId)
-      ? null
-      : (threads.projects.get(entry.thread.projectId) ?? null);
-    const parts = [project, entry.thread.branch ?? null].filter(
-      (part) => part !== null && part !== "",
-    );
+    const parts = [
+      projects.get(entry.thread.projectId) ?? null,
+      entry.thread.branch ?? null,
+    ].filter((part) => part !== null && part !== "");
     return parts.length === 0 ? null : parts.join(" · ");
   };
 
@@ -334,7 +336,7 @@ export function TabStrip({
         : threadEntries(
             text,
             threadOffers(entry.thread, entry.state, {
-              canSend: client.canSend(entry.thread.threadId),
+              canSend,
               now,
               up: false,
               down: false,
@@ -443,7 +445,7 @@ export function TabStrip({
           ref={list}
           role="tablist"
           aria-label={text.tabs.label}
-          className="scrollbar-none relative z-10 -mb-[2px] -ml-2 flex min-w-0 shrink overflow-x-auto pr-2"
+          className="scrollbar-none relative z-10 -mb-[2px] ml-(--tabs-lead,-0.5rem) flex min-w-0 shrink overflow-x-auto pr-2"
           onContextMenuCapture={pick}
           onWheel={wheel}
         >
@@ -469,7 +471,7 @@ export function TabStrip({
                 data-tab={tab.key}
                 data-active={active ? "" : undefined}
                 data-dragged={dragged === tab.key ? "" : undefined}
-                className="tab group/tab relative flex w-56 min-w-24 shrink items-center"
+                className="tab group/tab relative flex w-56 min-w-24 shrink items-center data-active:min-w-40"
               >
                 <span className="tab-separator" aria-hidden />
                 {renaming === tab.key ? (
@@ -493,7 +495,7 @@ export function TabStrip({
                           aria-selected={active}
                           aria-controls={active ? tabPanel : undefined}
                           tabIndex={active ? 0 : -1}
-                          className="relative flex h-full w-full min-w-0 items-center gap-2 rounded-t-[calc(var(--radius)-1px)] pr-8 pb-[3px] pl-[11px] text-left text-ui-body outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset"
+                          className="relative flex h-full w-full min-w-0 items-center gap-1.5 rounded-t-[calc(var(--radius)-1px)] pr-2.5 pb-[3px] pl-[11px] text-left text-ui-body outline-none select-none group-data-active/tab:pr-8 focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset"
                           onPointerDown={(event) => {
                             press(event, tab);
                           }}
@@ -522,7 +524,7 @@ export function TabStrip({
                     >
                       <span
                         className={cn(
-                          "min-w-0 flex-1 truncate",
+                          "tab-label min-w-0 flex-1",
                           entry !== undefined && sweeps(entry.state, entry.needsHuman)
                             ? "ink-busy"
                             : active
@@ -536,11 +538,13 @@ export function TabStrip({
                         <span className="sr-only">{phrases(language, told)}</span>
                       )}
                       {entry === undefined ? null : (
-                        <ThreadMark
-                          state={entry.state}
-                          needsHuman={entry.needsHuman}
-                          count={entry.thread.openTodos}
-                        />
+                        <span className="flex shrink-0 items-center empty:hidden [.tab:not([data-active]):hover_&]:invisible">
+                          <ThreadMark
+                            state={entry.state}
+                            needsHuman={entry.needsHuman}
+                            count={entry.thread.openTodos}
+                          />
+                        </span>
                       )}
                     </TooltipTrigger>
                     <TooltipContent side="bottom" sideOffset={8}>
@@ -556,12 +560,12 @@ export function TabStrip({
                     type="button"
                     tabIndex={-1}
                     aria-label={text.commands["tab.close"]}
-                    className="absolute top-[calc(50%-1.5px)] right-2 grid size-5 -translate-y-1/2 place-items-center rounded-sm text-sidebar-foreground/55 opacity-0 transition-opacity duration-100 outline-none group-hover/tab:opacity-100 group-data-active/tab:text-foreground/55 group-data-active/tab:opacity-100 hover:bg-foreground/8 hover:text-sidebar-foreground group-data-active/tab:hover:text-foreground"
+                    className="absolute top-[calc(50%-1.5px)] right-1.5 grid size-5 -translate-y-1/2 place-items-center rounded-sm text-sidebar-foreground/55 opacity-0 transition-opacity duration-100 outline-none group-hover/tab:opacity-100 group-data-active/tab:text-foreground/55 group-data-active/tab:opacity-100 hover:bg-foreground/8 hover:text-sidebar-foreground group-data-active/tab:hover:text-foreground"
                     onClick={() => {
                       onClose(tab.key);
                     }}
                   >
-                    <X className="size-3" aria-hidden />
+                    <X className="size-3 stroke-[2]" aria-hidden />
                   </button>
                 )}
               </div>

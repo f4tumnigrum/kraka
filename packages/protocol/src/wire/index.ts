@@ -32,6 +32,7 @@ export {
   sameHead,
   sameRange,
   sameScope,
+  sendsObjectChange,
 } from "./sync";
 export type { HistoryRow, ObjectChange, ObjectKey, SyncObject } from "./sync";
 export {

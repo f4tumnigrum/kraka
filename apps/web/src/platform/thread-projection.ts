@@ -5,14 +5,19 @@ import {
   type RoundState,
   type ThreadAttachment,
   type ThreadChild,
+  type ThreadFacts,
   type ThreadItem,
+  type PermissionMode,
   type ThreadMark,
+  type ThreadOrigin,
   type ThreadMessage,
   type ThreadRequest,
   type ThreadRound,
   type ThreadSnapshot,
   type ToolDetail,
+  type ToolFacts,
   countPatch,
+  splitAddress,
   splitPatch,
 } from "@kraka/interface-core";
 import type {
@@ -26,6 +31,7 @@ import type {
   ThreadLineage,
   TimelineItemSchema,
   ToolActivityBody,
+  ToolActivityHistoryItem,
   TodoReplyContent,
   TodoRequest,
   UsageBucket,
@@ -47,10 +53,22 @@ export interface ChildFacts {
   readonly roundId: string | null;
   readonly startedAt: number | null;
   readonly endedAt: number | null;
+  readonly instruction: string | null;
+  readonly activity: "idle" | "working" | "waiting";
+  readonly executor: { readonly instanceId: string; readonly model: string | null } | null;
+  readonly mode: PermissionMode | null;
+  readonly isolated: boolean;
+}
+
+export interface OriginFacts {
+  readonly taskId: string | null;
+  readonly roundId: string | null;
+  readonly mode: PermissionMode | null;
 }
 
 export interface DescendantFacts {
   readonly threadId: string;
+  readonly childTaskId: string | null;
   readonly title: string;
   readonly requests: readonly TodoRequest[];
 }
@@ -64,7 +82,9 @@ export interface SessionSwitch {
 export interface ThreadObjects {
   readonly ready: boolean;
   readonly older: boolean;
+  readonly facts: ThreadFacts | null;
   readonly lineage: ThreadLineage | null;
+  readonly origin: OriginFacts | null;
   readonly messages: readonly Message[];
   readonly rounds: readonly Round[];
   readonly requests: readonly TodoRequest[];
@@ -73,6 +93,7 @@ export interface ThreadObjects {
   readonly operations: readonly ContextOperation[];
   readonly switches: readonly SessionSwitch[];
   readonly children: readonly ChildFacts[];
+  readonly returns: ReadonlyMap<string, string>;
   readonly descendants: readonly DescendantFacts[];
   readonly review: string | null;
   readonly usage: readonly UsageBucket[];
@@ -87,7 +108,9 @@ export interface ThreadObjects {
 export const emptyObjects: ThreadObjects = {
   ready: false,
   older: false,
+  facts: null,
   lineage: null,
+  origin: null,
   messages: [],
   rounds: [],
   requests: [],
@@ -96,6 +119,7 @@ export const emptyObjects: ThreadObjects = {
   operations: [],
   switches: [],
   children: [],
+  returns: new Map(),
   descendants: [],
   review: null,
   usage: [],
@@ -338,7 +362,12 @@ export function projectThread(objects: ThreadObjects, before: ThreadSnapshot): T
       })),
       changes:
         capture !== undefined && summary?.kind === "changed"
-          ? { captureId: capture.id, files: summary.fileCount }
+          ? {
+              captureId: capture.id,
+              files: summary.fileCount,
+              added: summary.insertions ?? null,
+              removed: summary.deletions ?? null,
+            }
           : null,
       usage: bucket === undefined ? null : { model: bucket.model, tokens: bucket.counters.total },
     };
@@ -374,6 +403,7 @@ export function projectThread(objects: ThreadObjects, before: ThreadSnapshot): T
         at: message.createdAt ?? null,
         order: message.createdAt ?? round?.order ?? 0,
         streaming: objects.streaming.has(message.id),
+        child: objects.returns.get(message.id) ?? null,
         attachments,
         mentions: message.references.map((reference) =>
           reference.kind === "thread"
@@ -420,6 +450,8 @@ export function projectThread(objects: ThreadObjects, before: ThreadSnapshot): T
           status: item.status ?? (item.phase === "ended" ? "completed" : "running"),
           exitCode: item.exitCode ?? null,
           files: item.changedFiles ?? 0,
+          facts: factsOf(item.facts),
+          parentId: item.parentItemId ?? null,
         });
         break;
       }
@@ -464,6 +496,7 @@ export function projectThread(objects: ThreadObjects, before: ThreadSnapshot): T
     request: TodoRequest,
     threadId: string | null,
     from: string | null,
+    via: string | null,
   ): ThreadRequest => {
     const body = request.body;
     const call = body.kind === "approval" ? body.requestedTool?.id : undefined;
@@ -471,6 +504,7 @@ export function projectThread(objects: ThreadObjects, before: ThreadSnapshot): T
       id: request.id,
       threadId,
       from,
+      via,
       roundId: request.roundId,
       order: (call === undefined ? undefined : calls.get(call)) ?? last,
       body: bodyOf(request),
@@ -479,10 +513,10 @@ export function projectThread(objects: ThreadObjects, before: ThreadSnapshot): T
     };
   };
   const requests: ThreadRequest[] = [
-    ...objects.requests.map((request) => requestOf(request, null, null)),
+    ...objects.requests.map((request) => requestOf(request, null, null, null)),
     ...objects.descendants.flatMap((descendant) =>
       descendant.requests.map((request) =>
-        requestOf(request, descendant.threadId, descendant.title),
+        requestOf(request, descendant.threadId, descendant.title, descendant.childTaskId),
       ),
     ),
   ];
@@ -500,8 +534,23 @@ export function projectThread(objects: ThreadObjects, before: ThreadSnapshot): T
       endedAt: child.endedAt,
       result:
         state.kind === "completed" ? state.result : state.kind === "failed" ? state.reason : null,
+      brief: child.instruction,
+      activity: child.activity,
+      executor: child.executor,
+      mode: child.mode,
+      isolated: child.isolated,
     };
   });
+
+  const origin: ThreadOrigin | null =
+    objects.lineage?.kind === "child"
+      ? {
+          parentId: objects.lineage.parentThreadId,
+          taskId: objects.origin?.taskId ?? null,
+          roundId: objects.origin?.roundId ?? null,
+          mode: objects.origin?.mode ?? null,
+        }
+      : null;
 
   const marks: ThreadMark[] = [];
   if (objects.lineage?.kind === "fork") {
@@ -536,21 +585,25 @@ export function projectThread(objects: ThreadObjects, before: ThreadSnapshot): T
   const next: ThreadSnapshot = {
     ready: objects.ready,
     older: objects.older,
+    facts: sameValue(objects.facts, before.facts) ? before.facts : objects.facts,
     messages: keep(messages, before.messages),
     rounds: keep(rounds, before.rounds),
     items: keep(items, before.items),
     requests: keep(requests, before.requests),
     children: keep(children, before.children),
+    origin: sameValue(origin, before.origin) ? before.origin : origin,
     marks: keep(marks, before.marks),
     review: objects.review,
   };
   return next.ready === before.ready &&
     next.older === before.older &&
+    next.facts === before.facts &&
     next.messages === before.messages &&
     next.rounds === before.rounds &&
     next.items === before.items &&
     next.requests === before.requests &&
     next.children === before.children &&
+    next.origin === before.origin &&
     next.marks === before.marks &&
     next.review === before.review
     ? before
@@ -600,5 +653,30 @@ export function projectToolDetail(body: ToolActivityBody): ToolDetail {
         patch,
       };
     }),
+    streams: body.streams ?? null,
+    sources:
+      body.sources === undefined
+        ? null
+        : body.sources.map((source) => ({
+            url: source.url,
+            title: source.title,
+            host: splitAddress(source.url)?.host ?? source.url,
+          })),
   };
+}
+
+function factsOf(facts: ToolActivityHistoryItem["facts"]): ToolFacts | null {
+  if (facts === undefined) {
+    return null;
+  }
+  switch (facts.kind) {
+    case "edit":
+      return { kind: "edit", added: facts.insertions, removed: facts.deletions };
+    case "read":
+      return { kind: "read", path: facts.path, first: facts.startLine, count: facts.lineCount };
+    case "agent":
+      return { kind: "agent", threadId: facts.childThreadId, taskId: facts.taskId };
+    default:
+      return facts;
+  }
 }

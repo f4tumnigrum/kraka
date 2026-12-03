@@ -1,4 +1,4 @@
-import { QuotaSourceSchema } from "../account-usage";
+import { QuotaSourceSchema, ThreadContextSchema, ThreadUsageChangedSchema } from "../account-usage";
 import { AppNoteReadSchema } from "../executor-tools";
 import { TextReturnedEventSchema } from "../handoffs";
 import { ContextOperationChangeSchema } from "../context-operations";
@@ -10,7 +10,7 @@ import {
   ToolActivityHistoryItemSchema,
   TimelineItemSchema,
 } from "../timeline";
-import { ChildResultTransferSchema } from "../executor-tools";
+import { ChildOverviewSchema, ChildResultTransferSchema } from "../executor-tools";
 import { ThreadSummarySchema, ListCountsSchema } from "../thread-list";
 import { GitStatusSchema } from "../workspace";
 import { ForgeProgressSchema, ForgeHistorySchema } from "../forge";
@@ -48,6 +48,7 @@ import {
 } from "../ids";
 import {
   CheckpointCaptureSchema,
+  DescendantRequestSchema,
   ObjectKeySchema,
   EnvironmentSchema,
   MessageSchema,
@@ -169,6 +170,7 @@ export const ControlMessageSchema = v.union([
     source: QuotaSourceSchema,
     version: safeCounter,
   }),
+  ThreadUsageChangedSchema,
   TerminalGapSchema,
   v.strictObject({
     kind: v.literal("terminal.state"),
@@ -271,6 +273,24 @@ export const ObjectChangeSchema = v.union([
   v.strictObject({ kind: v.literal("timeline.reasoning"), item: ReasoningHistoryItemSchema }),
   v.strictObject({ kind: v.literal("timeline.plan"), item: PlanHistoryItemSchema }),
   v.strictObject({ kind: v.literal("child.resultTransfer"), transfer: ChildResultTransferSchema }),
+  v.pipe(
+    v.strictObject({ kind: v.literal("child.overview"), overview: ChildOverviewSchema }),
+    v.description(
+      "Sent in a thread subscription from protocol minor 9. A replacing pass carries every delegated child of the thread; a merging pass carries the ones that changed.",
+    ),
+  ),
+  v.pipe(
+    v.strictObject({ kind: v.literal("descendant.request"), request: DescendantRequestSchema }),
+    v.description(
+      "Sent in a thread subscription from protocol minor 9. A replacing pass carries every open request of the thread's delegated descendants; a merging pass carries each one that opened, changed or was settled.",
+    ),
+  ),
+  v.pipe(
+    v.strictObject({ kind: v.literal("thread.context"), context: ThreadContextSchema }),
+    v.description(
+      "Sent in a thread subscription from protocol minor 10. A replacing pass carries the thread's context state when one is known; a merging pass carries it when it changed.",
+    ),
+  ),
   v.strictObject({ kind: v.literal("app.noteRead"), observation: AppNoteReadSchema }),
   v.strictObject({ kind: v.literal("thread.summary"), summary: ThreadSummarySchema }),
   v.strictObject({ kind: v.literal("list.counts"), counts: ListCountsSchema }),
@@ -315,7 +335,7 @@ const listPage = v.strictObject({
   ...fullPage.entries,
   through: v.strictObject({
     ...SyncCursorSchema.entries,
-    shapeVersion: v.picklist([2, 3]),
+    shapeVersion: v.picklist([2, 3, 4]),
     scope: SyncCursorSchema.entries.scope.options[0],
   }),
   changes: v.array(v.union([ListValueChangeSchema, ObjectChangeSchema])),

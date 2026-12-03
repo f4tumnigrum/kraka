@@ -15,10 +15,13 @@ import {
   PrincipalIdSchema,
   ProjectIdSchema,
   RoundIdSchema,
+  SyncPositionSchema,
   ThreadIdSchema,
 } from "./ids";
 import { DirectoryBindingSchema } from "./workspace";
 import { PermissionModeSchema } from "./access";
+export const CHILD_CONTROL_MINOR = 9;
+export const CHILD_INSTRUCTION_LIMIT = 4000;
 const text = v.pipe(v.string(), v.minLength(1));
 const time = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 export const CheckoutResultSchema = v.variant("kind", [
@@ -100,8 +103,83 @@ export const DelegatedChildRecordSchema = v.strictObject({
   returnTransferId: ChildResultTransferIdSchema,
   state: ChildStatusSchema.entries.state,
 });
+export const ChildActivitySchema = v.variant("kind", [
+  v.strictObject({ kind: v.literal("idle") }),
+  v.strictObject({ kind: v.literal("working"), roundId: RoundIdSchema }),
+  v.strictObject({
+    kind: v.literal("waiting"),
+    roundId: RoundIdSchema,
+    requestId: TodoRequestIdSchema,
+  }),
+]);
+export const ChildOverviewSchema = v.pipe(
+  v.strictObject({
+    taskId: ChildTaskIdSchema,
+    parentThreadId: ThreadIdSchema,
+    parentRoundId: RoundIdSchema,
+    childThreadId: ThreadIdSchema,
+    title: v.pipe(v.string(), v.description("The child thread's current title.")),
+    instruction: v.pipe(
+      v.string(),
+      v.description("The delegated instruction, cut to its first 4000 characters."),
+    ),
+    state: v.pipe(
+      ChildStatusSchema.entries.state,
+      v.description(
+        "The state of the delegated task as thread.readChild reports it. It follows the child's first round only.",
+      ),
+    ),
+    activity: v.pipe(
+      ChildActivitySchema,
+      v.description(
+        "What the child thread is doing now, in any of its rounds: waiting names the earliest open request of the thread, working names its first unfinished round.",
+      ),
+    ),
+    instanceId: v.pipe(
+      v.nullable(ExecutorInstanceIdSchema),
+      v.description(
+        "The executor instance of the child's latest round, or the delegated one before any is recorded.",
+      ),
+    ),
+    model: v.nullable(ChildModelSchema),
+    effectiveMode: v.pipe(
+      PermissionModeSchema,
+      v.description(
+        "The permission mode the child was delegated with: the ceiling of every round.",
+      ),
+    ),
+    checkout: v.picklist(["shared", "isolated"]),
+    startedAt: v.pipe(
+      v.nullable(time),
+      v.description("Null while the first round waits to be delivered."),
+    ),
+    endedAt: v.pipe(
+      v.nullable(time),
+      v.description(
+        "When the first round ended. Null while it runs, and when it was cancelled before delivery.",
+      ),
+    ),
+    deletedAt: v.pipe(v.nullable(time), v.description("When the child thread was deleted.")),
+    createdPosition: v.pipe(
+      SyncPositionSchema,
+      v.description("Where the child thread was created. Children order by it."),
+    ),
+    version: v.pipe(
+      ObjectVersionSchema,
+      v.description(
+        "The position of the latest change to the child thread, its rounds or its requests. A higher version replaces a lower one.",
+      ),
+    ),
+  }),
+  v.description(
+    "One delegated child task of a thread, sent in that thread's subscription from protocol minor 9 and only for a child thread the subscriber may view.",
+  ),
+);
 export type ChildResultTransfer = v.InferOutput<typeof ChildResultTransferSchema>;
 export type DelegatedChildRecord = v.InferOutput<typeof DelegatedChildRecordSchema>;
+export type ChildStatus = v.InferOutput<typeof ChildStatusSchema>;
+export type ChildActivity = v.InferOutput<typeof ChildActivitySchema>;
+export type ChildOverview = v.InferOutput<typeof ChildOverviewSchema>;
 const item = {
   environmentId: EnvironmentIdSchema,
   threadId: ThreadIdSchema,
@@ -180,6 +258,8 @@ export const executorToolSchemas = {
   ChildStatus: ChildStatusSchema,
   ChildResultTransfer: ChildResultTransferSchema,
   DelegatedChildRecord: DelegatedChildRecordSchema,
+  ChildActivity: ChildActivitySchema,
+  ChildOverview: ChildOverviewSchema,
   AppSource: AppSourceSchema,
   AppAction: AppActionSchema,
   AppCallback: AppCallbackSchema,

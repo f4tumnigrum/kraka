@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import { NativeSessionIdSchema, type Round, type DeliveryId } from "@kraka/protocol";
-import type { ExecutorSession, EnvironmentStore } from "@kraka/environment";
+import { sessionCostSource, type ExecutorSession, type EnvironmentStore } from "@kraka/environment";
 import type { ExecutorSelection } from "./executor-instances";
 
 const feeResult = v.object({
@@ -43,7 +43,7 @@ export async function recordSessionCost(
       threadId: round.threadId,
       nativeSessionId: session.nativeSessionId,
       scope: { kind: "session" },
-      sourceId: JSON.stringify(["sessionCost", fee.currency, fee.priceSource]),
+      sourceId: sessionCostSource(fee.currency, fee.priceSource),
       model: selection.model.id,
       observedAt: now(),
       counters: {

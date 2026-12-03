@@ -29,7 +29,7 @@ import { useText } from "../shared/i18n/text";
 import { focusSettingControl } from "./focus-control";
 
 export interface SectionProps extends Omit<ComponentProps<"section">, "title"> {
-  readonly icon: LucideIcon;
+  readonly icon: LucideIcon | ((props: { readonly className?: string }) => ReactNode);
   readonly title: string;
   readonly action?: ReactNode;
 }

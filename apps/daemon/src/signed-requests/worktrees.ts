@@ -12,6 +12,7 @@ import {
   selectWorktreeBase,
   selectWorktreeSource,
 } from "@kraka/environment";
+import { stopOwnedChildren } from "../work/child-authority";
 import type { FeatureOffer, Handler, SourceContext, SourceHandler } from "./context";
 
 export const checkoutStartOffer = {
@@ -72,12 +73,28 @@ export const deletion: Handler<"thread.delete"> = (m, c) => {
     m.payload,
   );
   if (!repeated && deleted.receipt.kind === "accepted") {
-    for (const attemptId of deleted.stopping)
-      c.stopCommand?.(c.principal, {
+    let cascaded = false;
+    for (const attemptId of deleted.stopping) {
+      const stopped = c.stopCommand?.(c.principal, {
         method: "round.stop",
         commandId: v.parse(CommandIdSchema, crypto.randomUUID()),
         payload: { threadId, attemptId },
       });
+      cascaded ||= stopped?.kind === "accepted";
+    }
+    if (!cascaded)
+      try {
+        stopOwnedChildren({
+          store: c.store,
+          access: c.host.store,
+          stops: { command: (context, command) => c.stopCommand(context.actor, command) },
+          parent: threadId,
+          environmentId: c.store.writer.environmentId,
+        });
+        c.store.sync.notify();
+      } catch (error) {
+        console.error("Could not stop the delegated children of", threadId, error);
+      }
     if (deleted.setup) void cancelWriter(deleted.setup).catch(() => {});
     if (deleted.cleanup)
       void c.store.services.worktreeLifecycle

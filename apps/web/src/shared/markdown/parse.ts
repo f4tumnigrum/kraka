@@ -54,6 +54,26 @@ function calloutOf(
   return kind === null ? null : { kind, title: end === -1 ? "" : info.slice(end).trim() };
 }
 
+const tags = /<kbd>([^<>]{1,40})<\/kbd>|<br\s*\/?>/giu;
+
+function tagged(content: string): MdInline[] {
+  const out: MdInline[] = [];
+  let from = 0;
+  for (const found of content.matchAll(tags)) {
+    if (found.index > from) {
+      out.push({ type: "text", text: content.slice(from, found.index) });
+    }
+    out.push(
+      found[1] === undefined ? { type: "break", hard: true } : { type: "key", text: found[1] },
+    );
+    from = found.index + found[0].length;
+  }
+  if (from < content.length) {
+    out.push({ type: "text", text: content.slice(from) });
+  }
+  return out;
+}
+
 function inlinesOf(tokens: readonly Token[]): MdInline[] {
   let at = 0;
   const walk = (until: string | null): MdInline[] => {
@@ -117,9 +137,7 @@ function inlinesOf(tokens: readonly Token[]): MdInline[] {
           out.push({ type: "image", src: attribute(token, "src") ?? "", alt: token.content });
           break;
         default:
-          if (token.content !== "") {
-            out.push({ type: "text", text: token.content });
-          }
+          out.push(...tagged(token.content));
       }
     }
     return out;

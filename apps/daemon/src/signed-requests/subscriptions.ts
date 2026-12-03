@@ -1,8 +1,13 @@
 import { hasTerminal } from "./terminal";
 import {
+  CHANGE_LINES_MINOR,
+  CHILD_CONTROL_MINOR,
+  LIST_BRANCH_EXECUTOR_MINOR,
   LIST_THREAD_VERSION_MINOR,
   TIMELINE_DETAIL_MINOR,
   TOOL_ACTIVITY_DETAIL_MINOR,
+  TOOL_FACTS_MINOR,
+  USAGE_CONTEXT_MINOR,
 } from "@kraka/protocol";
 import {
   plain,
@@ -17,6 +22,13 @@ export const timelineOffer = { feature: "timelineItems", minor: 0 } as const sat
 export const toolActivityOffer = { minor: TOOL_ACTIVITY_DETAIL_MINOR } as const satisfies Offer;
 export const listThreadVersionOffer = { minor: LIST_THREAD_VERSION_MINOR } as const satisfies Offer;
 export const timelineDetailOffer = { minor: TIMELINE_DETAIL_MINOR } as const satisfies Offer;
+export const listBranchExecutorOffer = {
+  minor: LIST_BRANCH_EXECUTOR_MINOR,
+} as const satisfies Offer;
+export const changeLinesOffer = { minor: CHANGE_LINES_MINOR } as const satisfies Offer;
+export const toolFactsOffer = { minor: TOOL_FACTS_MINOR } as const satisfies Offer;
+export const childControlOffer = { minor: CHILD_CONTROL_MINOR } as const satisfies Offer;
+export const usageContextOffer = { minor: USAGE_CONTEXT_MINOR } as const satisfies Offer;
 export const liveContentOffer = {
   feature: "liveContent",
   minor: 0,

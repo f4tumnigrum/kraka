@@ -1,4 +1,12 @@
-import { ChevronLeft, Info, Keyboard, Settings2, SunMoon, type LucideIcon } from "lucide-react";
+import {
+  ChevronLeft,
+  Gauge,
+  Info,
+  Keyboard,
+  Settings2,
+  SunMoon,
+  type LucideIcon,
+} from "lucide-react";
 import { useId } from "react";
 import { Tip } from "../../features/conversations/sidebar/Tip";
 import { ThreadSidebar, type ThreadSidebarHost } from "../../features/threads/ThreadSidebar";
@@ -29,6 +37,7 @@ const settingsIcons: Readonly<Record<SettingsPage, LucideIcon>> = {
   general: Settings2,
   appearance: SunMoon,
   keys: Keyboard,
+  usage: Gauge,
   about: Info,
 };
 
@@ -136,6 +145,9 @@ export function Sidebar({
           onOpenTab={onOpenTab}
           onSettings={() => {
             onSettings("general");
+          }}
+          onUsage={() => {
+            onSettings("usage");
           }}
         />
       </div>

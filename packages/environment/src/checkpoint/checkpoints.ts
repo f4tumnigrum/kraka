@@ -135,7 +135,11 @@ export type CaptureEvent = { id: CaptureId; attemptId: AttemptId } & (
       point: PublishedBoundary;
       version: CheckpointCapture["version"];
       comparison:
-        | { kind: "compared"; files: readonly FileChange[] }
+        | {
+            kind: "compared";
+            files: readonly FileChange[];
+            lines?: { insertions: number; deletions: number } | null;
+          }
         | { kind: "unknown"; reason: string };
     }
   | {
@@ -173,7 +177,7 @@ export function transitionCapture(
         comparison.kind === "unknown"
           ? comparison
           : comparison.files.length
-            ? { kind: "changed" as const, fileCount: comparison.files.length }
+            ? { kind: "changed" as const, fileCount: comparison.files.length, ...comparison.lines }
             : { kind: "empty" as const };
       const result = {
         kind: "ready" as const,

@@ -7,7 +7,11 @@ import {
   type SourceHandler,
 } from "./context";
 import { readProject, type LocalActor } from "@kraka/environment";
-import { REQUEST_METHODS, type CommandReceipt } from "@kraka/protocol";
+import {
+  REQUEST_METHODS,
+  executorRefreshedForProtocol,
+  type CommandReceipt,
+} from "@kraka/protocol";
 
 export const loginTraits = { ...plain, recheck: "beforeEverySend" } as const;
 export const startTraits = {
@@ -59,7 +63,15 @@ export const executor: SourceHandler<"executor.configure" | "executor.refresh" |
   void executors.track(execute()).then(
     (receipt) => {
       if (!c.active()) return;
-      c.settle(receipt, allowed);
+      c.settle(
+        receipt.kind === "accepted" && receipt.result.kind === "executorRefreshed"
+          ? {
+              ...receipt,
+              result: executorRefreshedForProtocol(receipt.result, req.protocolVersion.minor),
+            }
+          : receipt,
+        allowed,
+      );
       c.wake();
     },
     () => c.failed(req.commandId),

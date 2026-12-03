@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect } from "react";
-import type { Activity, InputPart } from "@kraka/interface-core";
+import type { Activity, InputDraft } from "@kraka/interface-core";
 import { LiquidGlass } from "../../../components/ui/liquid-glass";
 import { useReadable } from "../../../hooks/use-readable";
 import { cn } from "../../../lib/utils";
@@ -23,7 +23,7 @@ export interface ComposerProps {
   readonly blocked: string | null;
   readonly locked: string | null;
   readonly autoFocus?: boolean;
-  readonly onSend: (input: readonly InputPart[], text: string) => Promise<void>;
+  readonly onSend: (input: InputDraft, text: string) => Promise<void>;
   readonly onStop?: () => Promise<void>;
   readonly top?: ReactNode;
   readonly tools?: ReactNode;
@@ -79,7 +79,7 @@ export function Composer({
   }, [onCompleting, completing]);
   return (
     <form
-      className="flex w-full min-w-0 flex-col gap-1.5"
+      className="@container/composer flex w-full min-w-0 flex-col gap-1.5"
       data-slot="composer"
       onSubmit={(event) => {
         event.preventDefault();
@@ -124,12 +124,12 @@ export function Composer({
             </p>
           )}
           <div
-            className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 px-2.5 pb-2"
+            className="flex min-w-0 items-center gap-x-1.5 pr-2 pb-2 pl-2.5"
             data-slot="composer-footer"
           >
             <AttachButton disabled={locked !== null} onAttach={model.attach} />
-            <div className="mr-auto flex min-w-0 flex-wrap items-center gap-1">{tools}</div>
-            <div className="ml-auto flex min-w-0 items-center gap-1.5">
+            <div className="mr-auto flex min-w-0 items-center gap-1">{tools}</div>
+            <div className="ml-auto flex min-w-0 shrink items-center gap-1.5">
               {controls}
               <SendButton model={model} language={language} />
             </div>

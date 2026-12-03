@@ -34,7 +34,15 @@ const namedKinds: Readonly<Record<Exclude<ToolKind, "other">, readonly string[]>
   ],
   fetch: ["webfetch", "fetch", "fetchurl"],
   webSearch: ["websearch"],
-  agent: ["task", "agent", "workflow", "collabagenttoolcall", "subagentactivity", "spawnagent"],
+  agent: [
+    "task",
+    "agent",
+    "subagent",
+    "workflow",
+    "collabagenttoolcall",
+    "subagentactivity",
+    "spawnagent",
+  ],
   plan: ["todowrite", "todoread", "updateplan", "plan", "enterplanmode", "exitplanmode"],
 };
 const kindByName = new Map<string, ToolKind>(
@@ -74,7 +82,7 @@ export function toolKind(name: string, hint?: ToolKind): ToolKind {
   return named ?? hint ?? "other";
 }
 
-export function toolSubject(kind: ToolKind, inputJson: string | null): string | null {
+export function inputFields(inputJson: string | null): Readonly<Record<string, unknown>> | null {
   if (inputJson === null) return null;
   let input: unknown;
   try {
@@ -83,7 +91,12 @@ export function toolSubject(kind: ToolKind, inputJson: string | null): string | 
     return null;
   }
   if (!input || typeof input !== "object" || Array.isArray(input)) return null;
-  const fields: Readonly<Record<string, unknown>> = { ...input };
+  return { ...input };
+}
+
+export function toolSubject(kind: ToolKind, inputJson: string | null): string | null {
+  const fields = inputFields(inputJson);
+  if (!fields) return null;
   for (const key of subjectKeys[kind]) {
     const text = textOf(fields[key], kind === "command");
     if (text !== null) return summaryText(text);

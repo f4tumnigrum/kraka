@@ -1,4 +1,4 @@
-import type { AdapterEventPayload, RoundEnd } from "@kraka/environment";
+import type { AdapterEventPayload, AdapterJsonValue, RoundEnd } from "@kraka/environment";
 import type {
   AttemptId,
   DeliveryId,
@@ -6,6 +6,7 @@ import type {
   NativeItemId,
   NativeRootTurnId,
   NativeSessionId,
+  ToolActivityFileChange,
 } from "@kraka/protocol";
 import type { ClaudeCodeNativeFrame, ClaudeTaskFrame } from "./native";
 
@@ -220,15 +221,248 @@ export type ClaudeTurnState = {
   answered: boolean;
   ended: boolean;
   blocks: ReadonlyMap<number, NativeItemId>;
-  tools: ReadonlyMap<
-    NativeItemId,
-    { path: string | null; name?: string; workflow?: boolean; plan?: Plan }
-  >;
+  tools: ReadonlyMap<NativeItemId, ClaudeToolCall>;
   tasks: ClaudeTaskState;
   limit?: { resetAt: number | null };
   steers?: ReadonlyMap<string, MessageId>;
+  fresh?: boolean;
+  contextModel?: string | null;
+};
+type ClaudeToolCall = {
+  name: string;
+  edit: AdapterJsonValue;
+  workflow?: boolean;
+  plan?: Plan;
+  parent?: NativeItemId;
+  task?: NativeRootTurnId;
 };
 type Plan = Extract<AdapterEventPayload, { kind: "planChanged" }>["items"];
+type Activity = Extract<AdapterEventPayload, { kind: "toolActivity" }>;
+type Fields = { readonly [key: string]: AdapterJsonValue };
+const editTools = ["Edit", "MultiEdit", "Write", "NotebookEdit"];
+
+function isFields(value: AdapterJsonValue | undefined): value is Fields {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function text(value: AdapterJsonValue | undefined) {
+  return typeof value === "string" ? value : null;
+}
+function whole(value: AdapterJsonValue | undefined) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+function rows(content: string) {
+  const split = content.split("\n");
+  if (split.at(-1) === "") split.pop();
+  return split;
+}
+function replaced(before: readonly string[], after: readonly string[]) {
+  const range = (side: readonly string[]) => `${side.length ? 1 : 0},${side.length}`;
+  return [
+    `@@ -${range(before)} +${range(after)} @@`,
+    ...before.map((row) => "-" + row),
+    ...after.map((row) => "+" + row),
+    "",
+  ].join("\n");
+}
+function placed(hunks: AdapterJsonValue | undefined) {
+  if (!Array.isArray(hunks) || !hunks.length) return null;
+  const parts: string[] = [];
+  for (const hunk of hunks) {
+    if (!isFields(hunk) || !Array.isArray(hunk.lines)) return null;
+    const range = [hunk.oldStart, hunk.oldLines, hunk.newStart, hunk.newLines].map(whole);
+    if (range.includes(null)) return null;
+    parts.push(`@@ -${range[0]},${range[1]} +${range[2]},${range[3]} @@`);
+    for (const line of hunk.lines) {
+      if (typeof line !== "string") return null;
+      parts.push(line);
+    }
+  }
+  return parts.join("\n") + "\n";
+}
+function fileChanges(
+  name: string,
+  input: AdapterJsonValue,
+  result: AdapterJsonValue | undefined,
+): ToolActivityFileChange[] {
+  const given = isFields(input) ? input : {},
+    made = isFields(result) ? result : {};
+  const path =
+    text(given.file_path) ??
+    text(given.notebook_path) ??
+    text(made.filePath) ??
+    text(made.notebook_path);
+  if (!path) return [];
+  const change = (created: boolean, hunks: string | null): ToolActivityFileChange[] => {
+    const file = path.replace(/^\/+/, "");
+    return [
+      {
+        path,
+        change: created ? "created" : "modified",
+        destination: null,
+        patch:
+          hunks === null
+            ? null
+            : `--- ${created ? "/dev/null" : "a/" + file}\n+++ b/${file}\n${hunks}`,
+      },
+    ];
+  };
+  if (name === "Edit" || name === "MultiEdit") {
+    const edits = name === "Edit" ? [given] : Array.isArray(given.edits) ? given.edits : [];
+    const hunks = edits.flatMap((edit: AdapterJsonValue) => {
+      const before = isFields(edit) ? text(edit.old_string) : null,
+        after = isFields(edit) ? text(edit.new_string) : null;
+      return before === null || after === null ? [] : [replaced(rows(before), rows(after))];
+    });
+    return change(false, placed(made.structuredPatch) ?? (hunks.length ? hunks.join("") : null));
+  }
+  if (name === "Write") {
+    const content = text(made.content) ?? text(given.content);
+    const all =
+      made.type === "update" || content === null
+        ? null
+        : replaced([], rows(content)) +
+          (content.length && !content.endsWith("\n") ? "\\ No newline at end of file\n" : "");
+    return change(made.type === "create", placed(made.structuredPatch) ?? all);
+  }
+  if (name !== "NotebookEdit") return [];
+  const mode = text(made.edit_mode) ?? text(given.edit_mode) ?? "replace",
+    before = text(made.old_source),
+    after = text(made.new_source) ?? text(given.new_source);
+  if (mode === "insert") return change(false, after === null ? null : replaced([], rows(after)));
+  if (mode === "delete") return change(false, before === null ? null : replaced(rows(before), []));
+  return change(
+    false,
+    before === null || after === null ? null : replaced(rows(before), rows(after)),
+  );
+}
+function resultFacts(name: string, result: AdapterJsonValue | undefined): Activity["facts"] {
+  if (!isFields(result)) return undefined;
+  if (name === "Bash") {
+    const stdout = text(result.stdout),
+      stderr = text(result.stderr);
+    return {
+      ...(stdout !== null && stderr !== null ? { streams: { stdout, stderr } } : {}),
+      ...(typeof result.backgroundTaskId === "string" ? { background: true } : {}),
+    };
+  }
+  if (name === "Read") {
+    const file = isFields(result.file) ? result.file : null,
+      startLine = whole(file?.startLine),
+      lineCount = whole(file?.numLines);
+    return result.type === "text" && startLine !== null && lineCount !== null
+      ? { startLine, lineCount }
+      : undefined;
+  }
+  if (name === "Grep" || name === "Glob") {
+    const matches =
+      name === "Glob"
+        ? (whole(result.totalMatches) ?? whole(result.numFiles))
+        : result.mode === "content"
+          ? (whole(result.numMatches) ?? whole(result.numLines))
+          : result.mode === "count"
+            ? (whole(result.numMatches) ?? whole(result.numFiles))
+            : whole(result.numFiles);
+    return matches === null ? undefined : { matches };
+  }
+  if (name === "WebFetch") {
+    const httpStatus = whole(result.code);
+    return httpStatus === null ? undefined : { httpStatus };
+  }
+  if (name !== "WebSearch" || !Array.isArray(result.results)) return undefined;
+  const sources = result.results.flatMap((group: AdapterJsonValue) =>
+    isFields(group) && Array.isArray(group.content)
+      ? group.content.flatMap((entry: AdapterJsonValue) => {
+          const url = isFields(entry) ? text(entry.url) : null;
+          return isFields(entry) && url ? [{ url, title: text(entry.title) }] : [];
+        })
+      : [],
+  );
+  return { sources };
+}
+function toolEnd(
+  attemptId: AttemptId,
+  root: NativeRootTurnId,
+  call: ClaudeToolCall,
+  output: { id: NativeItemId; value: AdapterJsonValue; error: boolean },
+  result: AdapterJsonValue,
+  alone: boolean,
+  task?: NativeRootTurnId,
+): Activity {
+  const structured = alone ? result : undefined;
+  const changes = output.error ? [] : fileChanges(call.name, call.edit, structured);
+  const facts = {
+    ...(output.error ? {} : resultFacts(call.name, structured)),
+    ...(task && { taskId: task }),
+  };
+  return {
+    kind: "toolActivity",
+    attemptId,
+    callId: output.id,
+    phase: "ended",
+    relationship: { kind: "root", nativeRootTurnId: root },
+    tool: { name: call.name },
+    ...(call.parent && { parentCallId: call.parent }),
+    input: null,
+    output: {
+      text: typeof output.value === "string" ? output.value : JSON.stringify(output.value),
+      status: output.error ? "failed" : "completed",
+      result,
+    },
+    ...(changes.length ? { changes } : {}),
+    ...(Object.keys(facts).length ? { facts } : {}),
+  };
+}
+function nestedCalls(frame: ClaudeCodeNativeFrame, state: ClaudeTurnState, parent: NativeItemId) {
+  const events: AdapterEventPayload[] = [];
+  const p = frame.payload,
+    { attemptId, input } = state;
+  if (!state.answered || (p.kind !== "assistant" && p.kind !== "outputs")) return { state, events };
+  const tools = new Map(state.tools);
+  if (p.kind === "assistant")
+    for (const b of p.blocks) {
+      if (b?.kind !== "tool" || tools.has(b.id)) continue;
+      tools.set(b.id, { name: b.name, edit: editTools.includes(b.name) ? b.input : null, parent });
+      events.push({
+        kind: "toolActivity",
+        attemptId,
+        callId: b.id,
+        phase: "started",
+        relationship: { kind: "root", nativeRootTurnId: input.root },
+        tool: { name: b.name },
+        parentCallId: parent,
+        input: b.input,
+        output: null,
+      });
+    }
+  else {
+    const outputs = p.blocks.flatMap((b) => (b?.kind === "output" ? [b] : []));
+    for (const b of outputs) {
+      const call = tools.get(b.id);
+      if (call?.parent === undefined) continue;
+      events.push(toolEnd(attemptId, input.root, call, b, p.structured, outputs.length === 1));
+    }
+  }
+  return { state: events.length ? { ...state, tools } : state, events };
+}
+export function linkClaudeTask(frame: ClaudeTaskFrame, state: ClaudeTurnState) {
+  const events: AdapterEventPayload[] = [];
+  const call = frame.toolUseId === null ? undefined : state.tools.get(frame.toolUseId);
+  if (frame.toolUseId === null || !call || call.task !== undefined) return { state, events };
+  events.push({
+    kind: "toolActivity",
+    attemptId: state.attemptId,
+    callId: frame.toolUseId,
+    phase: "progress",
+    relationship: { kind: "root", nativeRootTurnId: state.input.root },
+    tool: { name: call.name },
+    ...(call.parent && { parentCallId: call.parent }),
+    input: null,
+    output: null,
+    facts: { taskId: frame.taskId },
+  });
+  const tools = new Map(state.tools).set(frame.toolUseId, { ...call, task: frame.taskId });
+  return { state: { ...state, tools }, events };
+}
 const planStates = { pending: "pending", in_progress: "active", completed: "complete" } as const;
 function plan(input: unknown): Plan | null {
   if (!input || typeof input !== "object" || !("todos" in input) || !Array.isArray(input.todos))
@@ -265,9 +499,19 @@ function outcome(
     return { reason: "completed", nativeReason };
   return { reason: "unknown", nativeReason };
 }
+function windowReport(
+  attemptId: AttemptId,
+  windows: ReadonlyMap<string, number>,
+  model: string | null | undefined,
+): AdapterEventPayload[] {
+  const [only] = windows.size === 1 ? windows.values() : [];
+  const windowTokens = (model ? windows.get(model) : undefined) ?? only;
+  return windowTokens === undefined ? [] : [{ kind: "contextUpdated", attemptId, windowTokens }];
+}
 export function translateClaudeCodeFrame(frame: ClaudeCodeNativeFrame, state: ClaudeTurnState) {
   const events: AdapterEventPayload[] = [];
   if (frame.sessionId !== state.sessionId || state.ended) return { state, events };
+  if (frame.parent !== null) return nestedCalls(frame, state, frame.parent);
   const p = frame.payload,
     { attemptId, input } = state;
   if (p.kind === "limit")
@@ -346,18 +590,10 @@ export function translateClaudeCodeFrame(frame: ClaudeCodeNativeFrame, state: Cl
             finalText: b.value,
           });
         } else if (b?.kind === "tool" && !tools.has(b.id)) {
-          const path =
-            b.name === "Edit" &&
-            b.input &&
-            typeof b.input === "object" &&
-            "file_path" in b.input &&
-            typeof b.input.file_path === "string"
-              ? b.input.file_path
-              : null;
           const todos = b.name === "TodoWrite" ? plan(b.input) : null;
           tools.set(b.id, {
-            path,
             name: b.name,
+            edit: editTools.includes(b.name) ? b.input : null,
             workflow: b.name === "Workflow",
             ...(todos && { plan: todos }),
           });
@@ -374,6 +610,10 @@ export function translateClaudeCodeFrame(frame: ClaudeCodeNativeFrame, state: Cl
         }
       }
       next = { ...next, tools, blocks: new Map() };
+      if (p.contextTokens !== null) {
+        next = { ...next, contextModel: p.model };
+        events.push({ kind: "contextUpdated", attemptId, usedTokens: p.contextTokens });
+      }
       break;
     }
     case "progress": {
@@ -385,46 +625,41 @@ export function translateClaudeCodeFrame(frame: ClaudeCodeNativeFrame, state: Cl
           callId: p.id,
           phase: "progress",
           relationship,
-          ...(running.name && { tool: { name: running.name } }),
+          tool: { name: running.name },
           input: null,
           output: null,
         });
       break;
     }
     case "outputs": {
-      for (const b of p.blocks) {
-        if (b?.kind !== "output" || !next.tools.has(b.id)) continue;
-        const path = next.tools.get(b.id)?.path,
-          name = next.tools.get(b.id)?.name,
-          items = next.tools.get(b.id)?.plan;
-        if (items && !b.error) events.push({ kind: "planChanged", attemptId, items });
-        if (next.tools.get(b.id)?.workflow && !b.error && p.workflow) {
-          const launched = registerClaudeWorkflow(
+      const outputs = p.blocks.flatMap((b) => (b?.kind === "output" ? [b] : []));
+      for (const b of outputs) {
+        const call = next.tools.get(b.id);
+        if (!call || call.parent !== undefined) continue;
+        if (call.plan && !b.error)
+          events.push({ kind: "planChanged", attemptId, items: call.plan });
+        const launched = call.workflow && !b.error && p.workflow ? p.workflow : null;
+        if (launched) {
+          const registered = registerClaudeWorkflow(
             next.tasks,
             { attemptId, root: input.root },
-            p.workflow.taskId,
-            p.workflow.name,
+            launched.taskId,
+            launched.name,
           );
-          next = { ...next, tasks: launched.tasks };
-          events.push(...launched.events);
+          next = { ...next, tasks: registered.tasks };
+          events.push(...registered.events);
         }
-        events.push({
-          kind: "toolActivity",
-          attemptId,
-          callId: b.id,
-          phase: "ended",
-          relationship,
-          ...(name && { tool: { name } }),
-          input: null,
-          output: {
-            text: typeof b.value === "string" ? b.value : JSON.stringify(b.value),
-            status: b.error ? "failed" : "completed",
-            result: p.structured,
-          },
-          ...(path && !b.error
-            ? { changes: [{ path, change: "modified", destination: null, patch: null }] }
-            : {}),
-        });
+        events.push(
+          toolEnd(
+            attemptId,
+            input.root,
+            call,
+            b,
+            p.structured,
+            outputs.length === 1,
+            launched?.taskId,
+          ),
+        );
       }
       break;
     }
@@ -440,13 +675,19 @@ export function translateClaudeCodeFrame(frame: ClaudeCodeNativeFrame, state: Cl
             cacheRead: p.usage.cache_read_input_tokens ?? null,
             cacheWrite: p.usage.cache_creation_input_tokens ?? null,
             output: p.usage.output_tokens ?? null,
-            reasoning: null,
+            reasoning: p.thinkingTokens,
             total: null,
           },
           cost: null,
-          currency: null,
-          priceSource: "unknown",
+          ...(p.total_cost_usd === undefined
+            ? { currency: null, priceSource: "unknown" as const }
+            : {
+                currency: "USD",
+                priceSource: "estimated" as const,
+                sessionCost: { total: p.total_cost_usd, fresh: next.fresh === true },
+              }),
         });
+      events.push(...windowReport(attemptId, p.windows, next.contextModel));
       events.push({
         kind: "roundEnded",
         attemptId,

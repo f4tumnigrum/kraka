@@ -29,7 +29,7 @@ afterEach(async () => {
 type Session = Awaited<ReturnType<OpenCodeSite["open"]>>;
 const seed = {
   models: [
-    { id: "model-a", variants: [] },
+    { id: "model-a", variants: [], limit: { context: 128000 } },
     { id: "model-b", variants: [{ id: "high" }] },
   ],
   credentials: [
@@ -226,13 +226,79 @@ test("Reasoning, tools, the plan, usage, file changes, child work and the end re
     ["started", null, null],
     ["started", { command: "printf seed" }, null],
     ["progress", null, null],
-    ["ended", null, [{ type: "text", text: "seed" }]],
+    ["ended", null, { text: "seed", status: "completed" }],
   ]);
   expect(s.payloads().flatMap((p) => (p.kind === "toolActivity" ? [p.tool] : []))).toEqual([
     { name: "shell" },
     undefined,
     undefined,
     undefined,
+  ]);
+
+  await peer.emit("session.tool.failed", session, {
+    assistantMessageID: "msg_reply",
+    id: "sample-call-lost",
+    error: { type: "tool", message: "No such file" },
+  });
+  await peer.emit("session.tool.success", session, {
+    assistantMessageID: "msg_reply",
+    id: "sample-call-edit",
+    name: "edit",
+    output: "Edit applied",
+    metadata: {
+      diff: "--- notes.md\n+++ notes.md\n@@ -1 +1 @@\n-old\n+new\n",
+      filediff: { file: "notes.md", additions: 1, deletions: 1 },
+    },
+  });
+  await peer.emit("session.tool.success", session, {
+    assistantMessageID: "msg_reply",
+    id: "sample-call-write",
+    name: "write",
+    content: [
+      { type: "text", text: "Wrote" },
+      { type: "text", text: "the file" },
+    ],
+    metadata: { filepath: "fresh.md", exists: false },
+  });
+  await peer.emit("session.tool.success", session, {
+    assistantMessageID: "msg_reply",
+    id: "sample-call-exit",
+    name: "shell",
+    output: "",
+    metadata: { exit: 2, diff: "not a patch" },
+  });
+  const exited = await s.until(
+    (p): p is Extract<typeof p, { kind: "toolActivity" }> =>
+      p.kind === "toolActivity" && p.callId === "sample-call-exit",
+    "tool exit",
+  );
+  expect(exited.output).toEqual({ text: "", status: "completed", exitCode: 2 });
+  expect(exited).not.toHaveProperty("changes");
+  expect(
+    s
+      .payloads()
+      .flatMap((p) =>
+        p.kind === "toolActivity" && p.callId !== "sample-call-seed" && p.callId !== exited.callId
+          ? [[p.output, p.changes]]
+          : [],
+      ),
+  ).toEqual([
+    [{ text: "No such file", status: "failed" }, undefined],
+    [
+      { text: "Edit applied", status: "completed" },
+      [
+        {
+          path: "notes.md",
+          change: "modified",
+          destination: null,
+          patch: "--- notes.md\n+++ notes.md\n@@ -1 +1 @@\n-old\n+new\n",
+        },
+      ],
+    ],
+    [
+      { text: "Wrote\nthe file", status: "completed" },
+      [{ path: "fresh.md", change: "created", destination: null, patch: null }],
+    ],
   ]);
 
   await peer.emit("session.tool.success", session, {
@@ -264,6 +330,9 @@ test("Reasoning, tools, the plan, usage, file changes, child work and the end re
     origin: "nativeTask",
     state: "completed",
   });
+  expect(
+    s.payloads().find((p) => p.kind === "toolActivity" && p.callId === "sample-call-subagent"),
+  ).toMatchObject({ tool: { name: "subagent" }, facts: { taskId: "ses_child" } });
 
   await peer.set({
     diff: {
@@ -297,6 +366,11 @@ test("Reasoning, tools, the plan, usage, file changes, child work and the end re
     currency: "USD",
     priceSource: "reported",
   });
+  expect(await s.kind("contextUpdated")).toEqual({
+    kind: "contextUpdated",
+    attemptId: s.attemptId,
+    usedTokens: 19,
+  });
   await s.until(
     (p): p is typeof p => p.kind === "fileChanged" && p.path === "old.txt",
     "second file change",
@@ -329,6 +403,15 @@ test("Reasoning, tools, the plan, usage, file changes, child work and the end re
   expect(kinds("provider.rate-limit")).toEqual({
     kind: "operationRejected",
     message: "provider.rate-limit retryAfterMs=500: m",
+  });
+  expect(kinds("provider.quota")).toEqual({ kind: "usageLimit", resetAt: null });
+  expect(classifyFailure({ type: "provider.quota", retryAfterMs: 500 }, 1000)).toEqual({
+    kind: "usageLimit",
+    resetAt: 1500,
+  });
+  expect(classifyFailure({ type: "provider.quota" }, 1000)).toEqual({
+    kind: "usageLimit",
+    resetAt: null,
   });
   expect(kinds("provider.transport")).toEqual({ kind: "transportError", message: "m" });
   expect(kinds("protocol")).toEqual({ kind: "protocolError", message: "m" });
@@ -896,7 +979,7 @@ test("The instance reads its account, models, quota and sessions, and signs in",
     value: {
       result: {
         models: [
-          { id: "model-a", isDefault: true, options: {} },
+          { id: "model-a", isDefault: true, options: {}, contextWindowTokens: 128000 },
           { id: "model-b", options: { variant: { kind: "enum", values: ["high"] } } },
         ],
       },
@@ -920,8 +1003,24 @@ test("The instance reads its account, models, quota and sessions, and signs in",
     account: probe.quotaAccount,
     mode: "full",
     windows: [
-      { id: "rolling", unit: "percent", durationMinutes: 300, used: 25, remaining: 75 },
-      { id: "weekly", durationMinutes: 10080, used: 25, remaining: 75, resetAt: null },
+      {
+        id: "rolling",
+        unit: "percent",
+        durationMinutes: 300,
+        used: 25,
+        remaining: 75,
+        usedAmount: 25,
+        limitAmount: 100,
+      },
+      {
+        id: "weekly",
+        durationMinutes: 10080,
+        used: 25,
+        remaining: 75,
+        resetAt: null,
+        usedAmount: 1,
+        limitAmount: 4,
+      },
     ],
   });
   const reset = quota.value.result.windows[0]?.resetAt ?? 0;

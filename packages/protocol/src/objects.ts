@@ -1,11 +1,13 @@
 import * as v from "valibot";
 import { PermissionModeSchema } from "./access";
-import { CheckpointResultSchema } from "./checkpoints";
+import { CHANGE_LINES_MINOR, CheckpointResultSchema } from "./checkpoints";
+import { CHILD_CONTROL_MINOR } from "./executor-tools";
 import { HistoryCoverageSchema } from "./handoffs";
 import {
   AttachmentIdSchema,
   AttemptIdSchema,
   CaptureIdSchema,
+  ChildTaskIdSchema,
   CommandIdSchema,
   EnvironmentIdSchema,
   ExecutorInstanceIdSchema,
@@ -49,7 +51,33 @@ export const WorktreeSchema = v.strictObject({
 
 const rootLineageSchema = v.strictObject({ kind: v.literal("root") });
 const childLineageFields = { kind: v.literal("child"), parentThreadId: ThreadIdSchema };
-const childLineageSchema = v.strictObject(childLineageFields);
+const childLineageSchema = v.strictObject({
+  ...childLineageFields,
+  taskId: v.optional(
+    v.pipe(
+      ChildTaskIdSchema,
+      v.description(
+        "The delegated task this thread carries out for its parent. Sent from protocol minor 9, in the thread's own subscription and in thread page rows.",
+      ),
+    ),
+  ),
+  parentRoundId: v.optional(
+    v.pipe(
+      RoundIdSchema,
+      v.description(
+        "The round of the parent thread that delegated the task. Sent from protocol minor 9, in the thread's own subscription and in thread page rows.",
+      ),
+    ),
+  ),
+  effectiveMode: v.optional(
+    v.pipe(
+      PermissionModeSchema,
+      v.description(
+        "The permission mode the task was delegated with. No round of this thread runs above it. Sent from protocol minor 9, in the thread's own subscription and in thread page rows.",
+      ),
+    ),
+  ),
+});
 const forkLineageFields = {
   kind: v.literal("fork"),
   parentThreadId: ThreadIdSchema,
@@ -227,6 +255,36 @@ export const TodoRequestSchema = v.strictObject({
   version: ObjectVersionSchema,
 });
 
+export const DescendantRequestSchema = v.pipe(
+  v.strictObject({
+    ancestorThreadId: v.pipe(
+      ThreadIdSchema,
+      v.description("The subscribed thread, an ancestor of the thread that holds the request."),
+    ),
+    childTaskId: v.pipe(
+      ChildTaskIdSchema,
+      v.description(
+        "The delegated child task of the subscribed thread that the request's thread descends from, or is.",
+      ),
+    ),
+    threadId: v.pipe(
+      ThreadIdSchema,
+      v.description(
+        "The descendant thread that holds the request. todo.decide, todo.answer and todo.submitSecret address this thread.",
+      ),
+    ),
+    title: v.pipe(v.string(), v.description("The descendant thread's current title.")),
+    answerable: v.pipe(
+      v.boolean(),
+      v.description("Whether the subscriber may settle the request now."),
+    ),
+    request: TodoRequestSchema,
+  }),
+  v.description(
+    "A request of a delegated descendant thread, sent in the subscription of an ancestor thread from protocol minor 9. An open request is shown; one that is no longer open ends its showing.",
+  ),
+);
+
 export const WorkRelationshipSchema = v.variant("kind", [
   v.strictObject({ ...childLineageFields, targetThreadId: ThreadIdSchema }),
   v.strictObject({ ...forkLineageFields, targetThreadId: ThreadIdSchema }),
@@ -245,6 +303,14 @@ export type Project = v.InferOutput<typeof ProjectSchema>;
 export type Worktree = v.InferOutput<typeof WorktreeSchema>;
 export type ThreadLineage = v.InferOutput<typeof ThreadLineageSchema>;
 export type Thread = v.InferOutput<typeof ThreadSchema>;
+export function threadForProtocol(thread: Thread, minor: number): Thread {
+  const { lineage } = thread;
+  if (minor >= CHILD_CONTROL_MINOR || lineage.kind !== "child") return thread;
+  const { taskId, parentRoundId, effectiveMode, ...known } = lineage;
+  if (taskId === undefined && parentRoundId === undefined && effectiveMode === undefined)
+    return thread;
+  return { ...thread, lineage: known };
+}
 export type ThreadReference = v.InferOutput<typeof ThreadReferenceSchema>;
 export type AttachmentReference = v.InferOutput<typeof AttachmentReferenceSchema>;
 export type MessageReference = v.InferOutput<typeof MessageReferenceSchema>;
@@ -268,8 +334,18 @@ export function messageForProtocol(message: Message, minor: number): Message {
 }
 
 export type CheckpointCapture = v.InferOutput<typeof CheckpointCaptureSchema>;
+export function captureForProtocol(capture: CheckpointCapture, minor: number): CheckpointCapture {
+  const { result } = capture;
+  if (minor >= CHANGE_LINES_MINOR || result.kind !== "ready") return capture;
+  const { comparison } = result;
+  if (comparison?.summary.kind !== "changed") return capture;
+  const { insertions, deletions, ...summary } = comparison.summary;
+  if (insertions === undefined && deletions === undefined) return capture;
+  return { ...capture, result: { ...result, comparison: { ...comparison, summary } } };
+}
 export type TodoRequestBody = v.InferOutput<typeof TodoRequestBodySchema>;
 export type TodoRequest = v.InferOutput<typeof TodoRequestSchema>;
+export type DescendantRequest = v.InferOutput<typeof DescendantRequestSchema>;
 export type ApprovalDetail = v.InferOutput<typeof ApprovalDetailSchema>;
 export function todoBodyForProtocol(body: TodoRequestBody, minor: number): TodoRequestBody {
   if (minor >= TIMELINE_DETAIL_MINOR) return body;
@@ -325,6 +401,7 @@ export const objectSchemas = {
   CheckpointCapture: CheckpointCaptureSchema,
   ApprovalDetail: ApprovalDetailSchema,
   TodoRequest: TodoRequestSchema,
+  DescendantRequest: DescendantRequestSchema,
   WorkRelationship: WorkRelationshipSchema,
   ObjectKey: ObjectKeySchema,
 } as const;

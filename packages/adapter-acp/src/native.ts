@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import { NativeSessionIdSchema, NativeItemIdSchema, NativeRequestIdSchema } from "@kraka/protocol";
-import type { AdapterEventPayload, ApprovalAuthority } from "@kraka/environment";
+import type { AdapterEventPayload, AdapterJsonValue, ApprovalAuthority } from "@kraka/environment";
 import type { RpcId } from "./rpc";
 import { AcpProtocolError } from "./transport";
 import { agentCapabilities } from "./negotiation";
@@ -88,6 +88,16 @@ const chunk = v.object({
   messageId: v.optional(NativeItemIdSchema),
 });
 const locations = v.optional(v.nullable(v.array(v.object({ path: v.optional(v.unknown()) }))));
+const json: v.GenericSchema<AdapterJsonValue> = v.lazy(() =>
+  v.union([
+    v.null(),
+    v.boolean(),
+    v.number(),
+    v.string(),
+    v.array(json),
+    v.record(v.string(), json),
+  ]),
+);
 const tool = v.object({
   toolCallId: NativeItemIdSchema,
   status: v.picklist(["pending", "in_progress", "completed", "failed"]),
@@ -95,7 +105,13 @@ const tool = v.object({
   kind: v.optional(v.unknown()),
   locations,
   content: v.optional(v.array(v.unknown())),
+  rawInput: v.optional(v.unknown()),
 });
+function captured(rawInput: unknown) {
+  if (Array.isArray(rawInput)) return null;
+  const raw = v.safeParse(v.record(v.string(), json), rawInput);
+  return raw.success && Object.keys(raw.output).length ? raw.output : null;
+}
 const toolKinds = {
   read: "read",
   edit: "edit",
@@ -157,6 +173,24 @@ export function reversePermission(raw: unknown, id: RpcId) {
   };
   return { sessionId: p.sessionId, id, requestId, choices, payload };
 }
+export function toolOutput(
+  update: { phase: "started" | "progress" | "ended"; output: string | null; status: string },
+  sent: string,
+): { output: AdapterJsonValue; sent: string } {
+  const { phase, output: full } = update;
+  if (phase === "ended")
+    return {
+      output: {
+        text: full ?? (sent.length ? sent : null),
+        status: update.status === "failed" ? "failed" : "completed",
+      },
+      sent: "",
+    };
+  if (phase === "started") return { output: full === null ? null : { text: full }, sent };
+  if (full === null || !full.startsWith(sent) || full.length === sent.length)
+    return { output: null, sent };
+  return { output: { text: full.slice(sent.length) }, sent: full };
+}
 export function sessionUpdate(raw: unknown) {
   const p = validated(update, raw);
   const u = p.update;
@@ -202,12 +236,15 @@ export function sessionUpdate(raw: unknown) {
         callId: data.toolCallId,
         phase,
         tool: named(data.title, data.kind),
-        input: data.title
-          ? { command: data.title, ...(paths.length ? { paths } : {}) }
-          : paths.length
-            ? { paths }
-            : null,
+        input:
+          captured(data.rawInput) ??
+          (data.title
+            ? { command: data.title, ...(paths.length ? { paths } : {}) }
+            : paths.length
+              ? { paths }
+              : null),
         output: outputs?.join("") ?? null,
+        status: data.status,
       };
     }
     case "available_commands_update": {

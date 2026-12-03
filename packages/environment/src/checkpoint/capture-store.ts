@@ -48,6 +48,7 @@ import { advanceQueue } from "../thread/input-store";
 import { transitionRound } from "../thread/round";
 import {
   compareCaptureFiles,
+  countChangedLines,
   type ResolvedDiffDirectory,
   type EndpointPair,
   type DiffActor,
@@ -505,7 +506,13 @@ export class RoundCaptures {
               )
                 owners.set(f.path, f.owner);
             }
-            comparison = { kind: "compared", files };
+            comparison = {
+              kind: "compared",
+              files,
+              lines: files.length
+                ? countChangedLines(dir.path, state.baseline.tree, point.tree)
+                : null,
+            };
           } catch {
             comparison = { kind: "unknown", reason: "summaryUnavailable" };
           }

@@ -6,7 +6,7 @@ import {
   type PictureSize,
 } from "../design-system/appearance/pictures";
 import { Store } from "../lib/store";
-import type { EnvironmentClient, Imported, Platform, Surface } from "./contract";
+import type { Imported, Platform, Surface } from "./contract";
 import {
   type KrakaBridge,
   type Opening,
@@ -24,7 +24,6 @@ import {
   sameLanguage,
   sameLayout,
 } from "@kraka/interface-core";
-import { legacyThreads } from "./legacy-threads";
 
 declare global {
   interface Window {
@@ -43,7 +42,7 @@ async function bytesOf(picture: Blob): Promise<Uint8Array> {
 export function desktopPlatform(
   bridge: KrakaBridge,
   opening: Opening,
-  environment: EnvironmentClient,
+  clients: Pick<Platform, "work" | "threads">,
 ): Platform {
   const { info } = opening;
   const saved = new Store(parsePreferences(opening.preferences));
@@ -265,8 +264,8 @@ export function desktopPlatform(
       },
       revision: urls.revision,
     },
-    environment,
-    threads: legacyThreads(environment),
+    work: clients.work,
+    threads: clients.threads,
     openLink: (url) => {
       bridge.openLink(url);
     },

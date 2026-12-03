@@ -14,6 +14,7 @@ import {
 } from "./ids";
 
 export const TIMELINE_DETAIL_MINOR = 5;
+export const TOOL_FACTS_MINOR = 8;
 
 const time = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 const epoch = v.pipe(v.number(), v.safeInteger(), v.minValue(1));
@@ -69,6 +70,48 @@ export const ToolIdentitySchema = v.strictObject({
   kind: ToolKindSchema,
   subject: v.nullable(v.string()),
 });
+const factCount = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
+const factText = v.nullable(v.string());
+const ToolFactsSchema = v.variant("kind", [
+  v.strictObject({
+    kind: v.literal("command"),
+    cwd: factText,
+    background: v.boolean(),
+    durationMs: v.nullable(factCount),
+  }),
+  v.strictObject({
+    kind: v.literal("edit"),
+    insertions: v.nullable(factCount),
+    deletions: v.nullable(factCount),
+  }),
+  v.strictObject({
+    kind: v.literal("read"),
+    path: factText,
+    startLine: v.nullable(factCount),
+    lineCount: v.nullable(factCount),
+  }),
+  v.strictObject({
+    kind: v.literal("search"),
+    pattern: factText,
+    scope: factText,
+    matches: v.nullable(factCount),
+  }),
+  v.strictObject({
+    kind: v.literal("webSearch"),
+    query: factText,
+    sources: v.nullable(factCount),
+  }),
+  v.strictObject({
+    kind: v.literal("fetch"),
+    url: factText,
+    status: v.nullable(factCount),
+  }),
+  v.strictObject({
+    kind: v.literal("agent"),
+    childThreadId: v.nullable(ThreadIdSchema),
+    taskId: factText,
+  }),
+]);
 export const ToolActivityHistoryItemSchema = v.strictObject({
   kind: v.literal("toolActivity"),
   id: TimelineItemIdSchema,
@@ -83,6 +126,22 @@ export const ToolActivityHistoryItemSchema = v.strictObject({
   exitCode: v.optional(v.nullable(v.pipe(v.number(), v.safeInteger()))),
   changedFiles: v.optional(v.pipe(v.number(), v.safeInteger(), v.minValue(0))),
   endedAt: v.optional(v.nullable(time)),
+  facts: v.optional(
+    v.pipe(
+      ToolFactsSchema,
+      v.description(
+        "What is known about the call beyond its subject, in the variant of the tool's kind; a plan or other tool has none. Each text is at most 240 characters. A count is null until the call ends and stays null when it cannot be read from the call's result. durationMs is the time the executor reports, never a measured one. Sent from protocol minor 8.",
+      ),
+    ),
+  ),
+  parentItemId: v.optional(
+    v.pipe(
+      v.nullable(TimelineItemIdSchema),
+      v.description(
+        "Present only on a call a sub-agent made: the timeline item of the agent call that started the sub-agent, or null when that call was never recorded. An item that has it is sent only from protocol minor 8.",
+      ),
+    ),
+  ),
   createdAt: time,
   createdPosition: SyncPositionSchema,
   version: ObjectVersionSchema,
@@ -133,16 +192,22 @@ export type ReasoningHistoryItem = v.InferOutput<typeof ReasoningHistoryItemSche
 export type PlanHistoryItem = v.InferOutput<typeof PlanHistoryItemSchema>;
 export type TimelineItem = v.InferOutput<typeof TimelineItemSchema>;
 export function sendsTimelineItem(item: TimelineItem, minor: number) {
+  if (item.kind === "toolActivity")
+    return minor >= TOOL_FACTS_MINOR || item.parentItemId === undefined;
   return minor >= TIMELINE_DETAIL_MINOR || (item.kind !== "reasoning" && item.kind !== "plan");
 }
 export type ToolKind = v.InferOutput<typeof ToolKindSchema>;
 export type ToolIdentity = v.InferOutput<typeof ToolIdentitySchema>;
+export type ToolFacts = v.InferOutput<typeof ToolFactsSchema>;
 export function toolActivityForProtocol(
   item: ToolActivityHistoryItem,
   minor: number,
 ): ToolActivityHistoryItem {
-  if (minor >= TIMELINE_DETAIL_MINOR) return item;
-  const { tool, status, exitCode, changedFiles, endedAt, ...legacy } = item;
+  if (minor >= TOOL_FACTS_MINOR) return item;
+  const { facts, parentItemId, ...known } = item;
+  const sent = facts === undefined && parentItemId === undefined ? item : known;
+  if (minor >= TIMELINE_DETAIL_MINOR) return sent;
+  const { tool, status, exitCode, changedFiles, endedAt, ...legacy } = sent;
   return legacy;
 }
 export type NativeObservationRelationship = v.InferOutput<
@@ -153,6 +218,7 @@ export const timelineSchemas = {
   ExecutorSessionObservation: ExecutorSessionObservationSchema,
   ToolKind: ToolKindSchema,
   ToolIdentity: ToolIdentitySchema,
+  ToolFacts: ToolFactsSchema,
   ToolActivityHistoryItem: ToolActivityHistoryItemSchema,
   ReasoningHistoryItem: ReasoningHistoryItemSchema,
   PlanHistoryItem: PlanHistoryItemSchema,

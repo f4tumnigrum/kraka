@@ -10,7 +10,17 @@ import {
 import type { ApprovalDecision } from "../../../platform/contract";
 import { useText } from "../../../shared/i18n/text";
 import { cn } from "../../../lib/utils";
-import { type AskFrame, AskNote, AskStrip, AskTitle, askWell } from "./AskStrip";
+import {
+  type AskFrame,
+  AskNote,
+  AskSource,
+  AskStrip,
+  AskTitle,
+  askPrimary,
+  askQuiet,
+  askWell,
+} from "./AskStrip";
+import { useTimelineScope } from "../timeline/timeline-context";
 
 export function onceOf(body: ApprovalBody): string {
   return (body.choices.find((choice) => choice.scope === "once") ?? body.choices[0])?.key ?? "once";
@@ -28,6 +38,7 @@ export function ApprovalAsk({
   readonly onDecide: (decision: ApprovalDecision) => void;
 }) {
   const text = useText();
+  const { openAgent } = useTimelineScope();
   const body = ask.body;
   const once = onceOf(body);
   const wider = body.choices.filter(
@@ -39,9 +50,20 @@ export function ApprovalAsk({
     <AskStrip
       frame={frame}
       icon={Hand}
+      source={
+        ask.request.from === null ? null : (
+          <AskSource
+            title={ask.request.from}
+            onOpen={() => {
+              if (ask.request.threadId !== null) {
+                openAgent({ kind: "thread", threadId: ask.request.threadId });
+              }
+            }}
+          />
+        )
+      }
       lead={
         <>
-          {ask.request.from === null ? null : <AskNote>{ask.request.from}</AskNote>}
           <AskTitle>{body.title ?? text.timeline.requests[body.tool]}</AskTitle>
           {where.length === 0 || body.command !== null ? null : (
             <AskNote code>{where.join("  ")}</AskNote>
@@ -52,8 +74,9 @@ export function ApprovalAsk({
         <>
           <Button
             variant="ghost"
-            size="sm"
+            size="xs"
             disabled={busy}
+            className={askQuiet}
             onClick={() => {
               onDecide({ key: once, decision: "deny", scope: "once" });
             }}
@@ -62,9 +85,9 @@ export function ApprovalAsk({
           </Button>
           <div className="flex items-center">
             <Button
-              size="sm"
+              size="xs"
               disabled={busy}
-              className={wider.length > 0 ? "rounded-r-none" : undefined}
+              className={cn(askPrimary, wider.length > 0 && "rounded-r-none border-r-0 pr-1.5")}
               onClick={() => {
                 onDecide({ key: once, decision: "allow", scope: "once" });
               }}
@@ -76,19 +99,27 @@ export function ApprovalAsk({
                 <DropdownMenuTrigger
                   render={
                     <Button
-                      size="sm"
+                      size="xs"
                       disabled={busy}
                       aria-label={text.timeline.moreChoices}
-                      className="rounded-l-none border-l-background/25 px-1.5"
+                      className="-ml-0.5 rounded-l-none border-l-0 pr-1 pl-0.5"
                     />
                   }
                 >
-                  <ChevronDown aria-hidden className="size-3.5 stroke-2" />
+                  <ChevronDown aria-hidden className="size-3 stroke-[2.2] opacity-80" />
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" side="top">
+                <DropdownMenuContent
+                  align="end"
+                  side="top"
+                  sideOffset={6}
+                  data-slot="approve-scopes"
+                  className="w-auto min-w-40 rounded-[calc(var(--radius)+4px)] p-[3px]"
+                >
                   {wider.map((choice) => (
                     <DropdownMenuItem
                       key={choice.key}
+                      data-scope={choice.scope}
+                      className="min-h-6 rounded-[calc(var(--radius)-2px)] px-2 py-0.5 text-ui-caption"
                       onClick={() => {
                         onDecide({ key: choice.key, decision: "allow", scope: choice.scope });
                       }}
@@ -111,7 +142,7 @@ export function ApprovalAsk({
                 {body.command}
               </pre>
               {where.length === 0 ? null : (
-                <span className="max-w-[45%] shrink-0 truncate py-1.5 pr-2 text-muted-foreground">
+                <span className="max-w-[45%] shrink-0 truncate py-1.5 pr-2 text-muted-foreground @max-[26rem]/drawer:hidden">
                   {where.join("  ")}
                 </span>
               )}

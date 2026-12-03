@@ -1,5 +1,12 @@
 import { memo } from "react";
-import type { Entry, Language, Text, WorkItem, WorkSummary } from "@kraka/interface-core";
+import type {
+  Entry,
+  Language,
+  Text,
+  ThreadTool,
+  WorkItem,
+  WorkSummary,
+} from "@kraka/interface-core";
 import { phrases } from "../../../shared/i18n/conversations";
 import { useText } from "../../../shared/i18n/text";
 import { useOpen } from "./open";
@@ -7,6 +14,7 @@ import { Row } from "./Row";
 import { ThoughtRow } from "./ThoughtRow";
 import { useTimelineScope } from "./timeline-context";
 import { ToolRow } from "./ToolRow";
+import { CommandTail } from "./tools/CommandTail";
 import { workIcons } from "./tool-icons";
 
 const shownClauses = 3;
@@ -20,8 +28,20 @@ export function summaryLine(text: Text, language: Language, summary: WorkSummary
   return line.charAt(0).toLocaleUpperCase(language) + line.slice(1);
 }
 
-function ItemRow({ item, live }: { readonly item: WorkItem; readonly live: boolean }) {
-  return item.type === "tool" ? <ToolRow tool={item} live={live} /> : <ThoughtRow thought={item} />;
+function ItemRow({
+  item,
+  nested,
+  live,
+}: {
+  readonly item: WorkItem;
+  readonly nested: readonly ThreadTool[];
+  readonly live: boolean;
+}) {
+  return item.type === "tool" ? (
+    <ToolRow tool={item} nested={nested} live={live} />
+  ) : (
+    <ThoughtRow thought={item} />
+  );
 }
 
 export const WorkGroup = memo(function WorkGroup({
@@ -40,7 +60,7 @@ export const WorkGroup = memo(function WorkGroup({
   if (entry.items.length === 1) {
     return (
       <div data-slot="work">
-        <ItemRow item={only} live={entry.live} />
+        <ItemRow item={only} nested={entry.nested} live={entry.live} />
       </div>
     );
   }
@@ -76,11 +96,15 @@ export const WorkGroup = memo(function WorkGroup({
             <ItemRow
               key={item.id}
               item={item}
+              nested={entry.nested}
               live={entry.live && index === entry.items.length - 1}
             />
           ))}
         </div>
       </Row>
+      {!open && current && tail.type === "tool" && tail.kind === "command" ? (
+        <CommandTail tool={tail} />
+      ) : null}
     </div>
   );
 });

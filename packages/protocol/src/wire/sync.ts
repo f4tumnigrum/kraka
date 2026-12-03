@@ -1,7 +1,17 @@
 import * as v from "valibot";
 import type { SyncCursor } from "../ids";
-import { ObjectKeySchema, messageForProtocol, todoRequestForProtocol } from "../objects";
-import { TIMELINE_DETAIL_MINOR, toolActivityForProtocol } from "../timeline";
+import { USAGE_CONTEXT_MINOR } from "../account-usage";
+import { contextOperationForProtocol } from "../context-operations";
+import { CHANGE_LINES_MINOR } from "../checkpoints";
+import { CHILD_CONTROL_MINOR } from "../executor-tools";
+import {
+  ObjectKeySchema,
+  captureForProtocol,
+  messageForProtocol,
+  threadForProtocol,
+  todoRequestForProtocol,
+} from "../objects";
+import { TIMELINE_DETAIL_MINOR, TOOL_FACTS_MINOR, toolActivityForProtocol } from "../timeline";
 import type { HistoryPage, SubscriptionPage } from "./transport";
 
 export type ObjectChange = SubscriptionPage["changes"][number];
@@ -41,11 +51,40 @@ export function keyString(key: ObjectKey) {
       : [key.objectType, key.id],
   );
 }
+export function sendsObjectChange(change: ObjectChange, minor: number) {
+  if (change.kind === "thread.context") return minor >= USAGE_CONTEXT_MINOR;
+  return (
+    minor >= CHILD_CONTROL_MINOR ||
+    (change.kind !== "child.overview" && change.kind !== "descendant.request")
+  );
+}
 export function objectChangeForProtocol(change: ObjectChange, minor: number): ObjectChange {
+  if (minor >= USAGE_CONTEXT_MINOR) return change;
+  if (change.kind === "context.operation") {
+    const operation = contextOperationForProtocol(change.operation, minor);
+    return operation === change.operation ? change : { kind: change.kind, operation };
+  }
+  if (minor >= CHILD_CONTROL_MINOR) return change;
+  if (change.kind === "object.replace" && change.object.objectType === "thread") {
+    const value = threadForProtocol(change.object.value, minor);
+    return value === change.object.value
+      ? change
+      : { kind: change.kind, object: { objectType: "thread", value } };
+  }
+  if (minor >= TOOL_FACTS_MINOR) return change;
+  if (change.kind === "tool.activity") {
+    const item = toolActivityForProtocol(change.item, minor);
+    return item === change.item ? change : { kind: change.kind, item };
+  }
+  if (minor >= CHANGE_LINES_MINOR) return change;
+  if (change.kind === "object.replace" && change.object.objectType === "checkpointCapture") {
+    const value = captureForProtocol(change.object.value, minor);
+    return value === change.object.value
+      ? change
+      : { kind: change.kind, object: { objectType: "checkpointCapture", value } };
+  }
   if (minor >= TIMELINE_DETAIL_MINOR) return change;
   switch (change.kind) {
-    case "tool.activity":
-      return { kind: change.kind, item: toolActivityForProtocol(change.item, minor) };
     case "object.replace": {
       const object = change.object;
       if (object.objectType === "message")

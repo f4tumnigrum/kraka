@@ -3,7 +3,7 @@ import type { Ask, Language } from "@kraka/interface-core";
 import { Button } from "../../../components/ui/button";
 import { useText } from "../../../shared/i18n/text";
 import { clockLabel } from "../timeline/words";
-import { type AskFrame, AskNote, AskStrip, AskTitle } from "./AskStrip";
+import { type AskFrame, AskNote, AskStrip, AskTitle, askPrimary, askQuiet } from "./AskStrip";
 
 export function LimitAsk({
   ask,
@@ -39,7 +39,8 @@ export function LimitAsk({
           {resetAt === null || resetAt <= Date.now() ? null : (
             <Button
               variant="ghost"
-              size="sm"
+              size="xs"
+              className={askQuiet}
               disabled={busy}
               onClick={() => {
                 onRemind(resetAt);
@@ -48,7 +49,7 @@ export function LimitAsk({
               {text.asks.remind}
             </Button>
           )}
-          <Button size="sm" disabled={busy} onClick={onRetry}>
+          <Button size="xs" className={askPrimary} disabled={busy} onClick={onRetry}>
             {text.timeline.retry}
           </Button>
         </>

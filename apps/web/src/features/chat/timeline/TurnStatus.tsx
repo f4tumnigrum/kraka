@@ -47,6 +47,9 @@ export const TurnStatus = memo(function TurnStatus({ turn }: { readonly turn: Tu
             ? text.timeline.working
             : text.timeline.workingFor(spanLabel(text, elapsed));
   const asks = waiting === "approval" || waiting === "question" || waiting === "secret";
+  const grouped = waiting === "agents" && turn.shown.some((entry) => entry.type === "children");
+  const tail = turn.shown.at(-1);
+  const voiced = waiting === null && !stopping && tail?.type === "work" && tail.live;
   return (
     <p
       role="status"
@@ -54,13 +57,17 @@ export const TurnStatus = memo(function TurnStatus({ turn }: { readonly turn: Tu
       data-waiting={waiting ?? undefined}
       className={cn(
         "flex h-6 min-w-0 items-center gap-3 text-ui-label",
-        asks && !round.unresponsive && "sr-only",
+        (asks || grouped) && !round.unresponsive && "sr-only",
       )}
     >
       <span
         className={cn(
           "truncate tabular-nums",
-          asks ? "font-medium text-foreground" : stopping ? "text-muted-foreground" : "ink-busy",
+          asks
+            ? "font-medium text-foreground"
+            : stopping || voiced
+              ? "text-muted-foreground"
+              : "ink-busy",
         )}
       >
         {line}

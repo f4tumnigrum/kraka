@@ -12,7 +12,9 @@ export function Divider({
   readonly onClick?: () => void;
   readonly expanded?: boolean;
 }) {
-  const line = <span aria-hidden className="h-px flex-1 bg-(--section-edge)" />;
+  const edge = "h-px flex-1 from-transparent to-foreground/14";
+  const before = <span aria-hidden className={cn(edge, "bg-linear-to-r")} />;
+  const after = <span aria-hidden className={cn(edge, "bg-linear-to-l")} />;
   const shape = cn(
     "flex h-7 w-full min-w-0 items-center gap-3 text-ui-caption",
     tone === "failed" ? "text-destructive" : "text-muted-foreground",
@@ -20,9 +22,9 @@ export function Divider({
   const label = <span className="flex shrink-0 items-center gap-1.5">{children}</span>;
   return onClick === undefined ? (
     <div data-slot="divider" className={shape}>
-      {line}
+      {before}
       {label}
-      {line}
+      {after}
     </div>
   ) : (
     <button
@@ -35,9 +37,9 @@ export function Divider({
       )}
       onClick={onClick}
     >
-      {line}
+      {before}
       {label}
-      {line}
+      {after}
     </button>
   );
 }

@@ -1,13 +1,12 @@
 import { useEffect, useRef } from "react";
-import { useReadable } from "../../hooks/use-readable";
-import type { EnvironmentAccess, Platform } from "../../platform/contract";
 import { alertsBetween, shows, sounds, working } from "@kraka/interface-core";
-import { useText } from "../../shared/i18n/text";
+import { useReadable } from "../../hooks/use-readable";
 import { chime } from "../../platform/chime";
-import { phrases, tellState, titleOf } from "../../shared/i18n/conversations";
+import type { Platform } from "../../platform/contract";
+import { titleOf } from "../../shared/i18n/conversations";
+import { useText } from "../../shared/i18n/text";
 
-type AlertHost = Pick<Platform, "behavior" | "language" | "notify" | "setWorking"> &
-  EnvironmentAccess<"state">;
+type AlertHost = Pick<Platform, "behavior" | "notify" | "setWorking" | "threads">;
 const maxBanners = 3;
 
 export function useAlerts(
@@ -16,25 +15,24 @@ export function useAlerts(
   show: (id: string) => void,
 ): void {
   const text = useText();
-  const environment = useReadable(platform.environment.state);
+  const { rows } = useReadable(platform.threads.state);
   const behavior = useReadable(platform.behavior);
-  const { language } = useReadable(platform.language);
-  const before = useRef(environment);
-  const latest = useRef({ text, behavior, language, open, show });
+  const before = useRef(rows);
+  const latest = useRef({ text, behavior, open, show });
   useEffect(() => {
-    latest.current = { text, behavior, language, open, show };
+    latest.current = { text, behavior, open, show };
   });
 
   useEffect(() => {
     const previous = before.current;
-    before.current = environment;
+    before.current = rows;
     const now = latest.current;
-    if (previous === environment || now.behavior.notify === "off") {
+    if (previous === rows || now.behavior.notify === "off") {
       return;
     }
     const looking = document.hasFocus() && document.visibilityState === "visible";
-    const due = alertsBetween(previous, environment).filter(
-      (alert) => !(looking && alert.conversation.conv_id === now.open),
+    const due = alertsBetween(previous, rows).filter(
+      (row) => !(looking && row.summary.threadId === now.open),
     );
     if (due.length === 0) {
       return;
@@ -43,12 +41,12 @@ export function useAlerts(
       chime();
     }
     if (shows(now.behavior.notify)) {
-      for (const alert of due.slice(0, maxBanners)) {
-        const id = alert.conversation.conv_id;
+      for (const row of due.slice(0, maxBanners)) {
+        const id = row.summary.threadId;
         platform.notify(
           {
-            title: titleOf(now.text, alert.conversation),
-            body: phrases(now.language, tellState(now.text, alert.conversation, alert.state)),
+            title: titleOf(now.text, row.summary),
+            body: now.text.threads.states[row.state],
           },
           () => {
             latest.current.show(id);
@@ -56,9 +54,9 @@ export function useAlerts(
         );
       }
     }
-  }, [environment, platform]);
+  }, [rows, platform]);
 
-  const busy = working(environment);
+  const busy = working(rows);
   useEffect(() => {
     platform.setWorking(busy);
   }, [platform, busy]);

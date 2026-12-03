@@ -2,7 +2,6 @@ import * as v from "valibot";
 import {
   ChildReceiptSchema,
   ChildTaskIdSchema,
-  CommandIdSchema,
   DelegatedChildRecordSchema,
   WorktreeIdSchema,
   canonicalJson,
@@ -21,7 +20,6 @@ import {
   acceptFirstInput,
   lowerMode as lower,
   permitsChildLaunch,
-  readRound,
   type AccessStore,
   type ExecutorToolGrant,
   type EnvironmentStore,
@@ -29,7 +27,7 @@ import {
   type OrdinaryStops,
   projectDirectory,
 } from "@kraka/environment";
-import { parentAuthority } from "./child-authority";
+import { cancelOwnedChild, parentAuthority } from "./child-authority";
 
 type Launch = Extract<SignedRequest, { method: "thread.launchChildren" }>;
 type Item = Launch["payload"]["items"][number];
@@ -92,52 +90,19 @@ export function delegatedWork(options: {
       kind: "notFound" | "invalidState" | "idConflict" | "unsupported",
     ): CommandReceipt => ({ kind: "rejected", commandId: request.commandId, failure: { kind } });
     const children = store.services.childTransfers;
-    if (request.method === "thread.cancelChild") {
-      const child = children.status(request.payload.taskId, parent.id);
-      if (!child) return fail("notFound");
-      if (!["completed", "cancelled", "failed"].includes(child.state.kind)) {
-        const original = children.forParent(child.taskId, parent.id);
-        const round = original && readRound(store.db, original.childRoundId);
-        if (!round) return fail("notFound");
-        const authority = parentAuthority(store, access, original);
-        if (
-          !store.services.delegation.within(
-            original,
-            authority && lower(authority, selection.sessionPermission.selected),
-          )
-        )
-          return {
-            kind: "rejected",
-            commandId: request.commandId,
-            failure: {
-              kind: "missingPermission",
-              permission: "thread.send",
-              target: { kind: "thread", threadId: child.threadId },
-            },
-          };
-        if (children.cancelQueued(child.taskId, parent.id))
-          return { kind: "childStatus", child: children.status(child.taskId, parent.id) ?? child };
-        const commandId = v.parse(CommandIdSchema, crypto.randomUUID());
-        const response = stops.command(
-          {
-            actor: {
-              ...actor,
-              allows: (right, t) =>
-                right === "thread.send" && t.kind === "thread" && t.threadId === child.threadId,
-            },
-            transaction: store,
-            commandId,
-          },
-          {
-            method: "round.stop",
-            commandId,
-            payload: { threadId: child.threadId, attemptId: round.attempt.attemptId },
-          },
-        );
-        if (response.kind === "rejected") return { ...response, commandId: request.commandId };
-      }
-      return { kind: "childStatus", child: children.status(child.taskId, parent.id) ?? child };
-    }
+    if (request.method === "thread.cancelChild")
+      return cancelOwnedChild({
+        store,
+        stops,
+        parent: parent.id,
+        taskId: request.payload.taskId,
+        commandId: request.commandId,
+        actor,
+        authority(record) {
+          const authority = parentAuthority(store, access, record);
+          return authority && lower(authority, selection.sessionPermission.selected);
+        },
+      });
     const { mode } = request.payload;
     const projects = new Map<ProjectId, Set<"shared" | "isolated">>();
     const allowed = new Set<"shared" | "isolated">();

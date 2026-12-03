@@ -1,4 +1,4 @@
-import { Copy, GitFork } from "lucide-react";
+import { Copy, CornerLeftUp, GitFork } from "lucide-react";
 import { memo } from "react";
 import type { ThreadMessage, Turn } from "@kraka/interface-core";
 import { cn } from "../../../lib/utils";
@@ -15,7 +15,7 @@ export const AnswerMeta = memo(function AnswerMeta({
   readonly message: ThreadMessage;
 }) {
   const text = useText();
-  const { platform, session, language, openThread } = useTimelineScope();
+  const { platform, session, language, openThread, bringBack } = useTimelineScope();
   const usage = turn.round.usage;
   const at = turn.round.endedAt ?? message.at;
   const facts = [
@@ -36,6 +36,16 @@ export const AnswerMeta = memo(function AnswerMeta({
         label={text.timeline.fork}
         onAct={() => session.fork(turn.round.id).then(openThread)}
       />
+      {bringBack === null ? null : (
+        <ActionButton
+          icon={CornerLeftUp}
+          label={text.timeline.agents.bringBack}
+          confirms={false}
+          onAct={() => {
+            bringBack(message.text);
+          }}
+        />
+      )}
       {at === null ? null : (
         <Stamp label={clockLabel(language, at)} title={fullTime(language, at)} />
       )}

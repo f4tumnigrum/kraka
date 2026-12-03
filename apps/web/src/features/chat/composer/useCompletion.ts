@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
-import { type FileEntry, type Trigger, triggerAt } from "@kraka/interface-core";
+import { type FileHit, type Trigger, type WorkFile, triggerAt } from "@kraka/interface-core";
 
 export interface SlashCommand {
   readonly name: string;
@@ -10,14 +10,9 @@ export interface SlashCommand {
   readonly run: (argument: string) => void | Promise<void>;
 }
 
-export interface FileHit {
-  readonly path: string;
-  readonly kind: "file" | "dir";
-}
-
 export interface FileSource {
   readonly scope: string;
-  readonly list: (path: string) => Promise<readonly FileEntry[]>;
+  readonly list: (path: string) => Promise<readonly WorkFile[]>;
   readonly search?: (query: string) => Promise<readonly FileHit[]>;
 }
 
@@ -32,7 +27,7 @@ export type Option =
 
 type Listing =
   | { readonly kind: "loading" }
-  | { readonly kind: "ready"; readonly entries: readonly FileEntry[] }
+  | { readonly kind: "ready"; readonly entries: readonly WorkFile[] }
   | {
       readonly kind: "failed";
       readonly error: unknown;
@@ -77,25 +72,24 @@ function folderOf(query: string): { readonly folder: string; readonly leaf: stri
 }
 
 function fileOptions(
-  entries: readonly FileEntry[],
+  entries: readonly WorkFile[],
   folder: string,
   leaf: string,
 ): readonly Option[] {
   const needle = leaf.toLowerCase();
   return entries
-    .filter((entry) => entry.denied !== true && entry.lossy !== true && entry.kind !== "other")
     .filter((entry) => !entry.name.startsWith(".") || leaf.startsWith("."))
     .map((entry) => ({ entry, score: rank(entry.name, needle) }))
-    .filter((item): item is { entry: FileEntry; score: number } => item.score !== null)
+    .filter((item): item is { entry: WorkFile; score: number } => item.score !== null)
     .sort(
       (first, second) =>
         first.score - second.score ||
-        Number(second.entry.kind === "dir") - Number(first.entry.kind === "dir"),
+        Number(second.entry.kind === "directory") - Number(first.entry.kind === "directory"),
     )
     .slice(0, limit)
     .map(({ entry }): Option => {
       const path = folder === "" ? entry.name : `${folder}/${entry.name}`;
-      const kind = entry.kind === "dir" ? "dir" : "file";
+      const kind = entry.kind === "directory" ? "dir" : "file";
       return { key: `${kind}:${path}`, kind, name: entry.name, path };
     });
 }
@@ -226,7 +220,7 @@ export function useCompletion({
           .map(
             (hit): Option => ({
               key: `${hit.kind}:${hit.path}`,
-              kind: hit.kind,
+              kind: hit.kind === "directory" ? "dir" : "file",
               name: hit.path.slice(hit.path.lastIndexOf("/") + 1),
               path: hit.path,
             }),

@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { type Anchor, type Timeline, deriveTimeline, emptyTimeline } from "@kraka/interface-core";
-import type { EnvironmentClient, Readable, ThreadSession } from "../../../platform/contract";
+import type { Readable, ThreadSession, WorkClient } from "../../../platform/contract";
 
 export interface Held {
   readonly session: ThreadSession;
@@ -16,7 +16,7 @@ export interface Held {
 
 const keepFor = 60_000;
 
-type ThreadSource = Pick<EnvironmentClient, "openThread">;
+type ThreadSource = Pick<WorkClient, "openThread">;
 
 const clients = new WeakMap<ThreadSource, Map<string, Held>>();
 

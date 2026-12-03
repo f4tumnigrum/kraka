@@ -206,6 +206,17 @@ export const threadMethods = {
     "thread",
     v.strictObject(childTask),
   ),
+  stopChildren: defineRequestMethod(
+    "thread.stopChildren",
+    "thread.send",
+    "thread",
+    v.pipe(
+      v.strictObject(parent),
+      v.description(
+        "Stops every unfinished delegated child of the thread, and their own children, and leaves the thread's own round running. Accepted from protocol minor 9.",
+      ),
+    ),
+  ),
   stopWorkflow: defineRequestMethod(
     "thread.stopWorkflow",
     "thread.send",
@@ -301,6 +312,14 @@ export const threadRequestResults = [
   v.strictObject({ kind: v.literal("workspaceMove"), move: WorkspaceMoveSchema }),
   v.strictObject({ kind: v.literal("childrenAccepted"), items: v.array(ChildReceiptSchema) }),
   v.strictObject({ kind: v.literal("childStatus"), child: ChildStatusSchema }),
+  v.strictObject({
+    kind: v.literal("childrenStopped"),
+    threadId: ThreadIdSchema,
+    stopped: v.pipe(
+      safeCounter,
+      v.description("How many unfinished delegated children were cancelled or asked to stop."),
+    ),
+  }),
   v.strictObject({ kind: v.literal("childResultTransfer"), transfer: ChildResultTransferSchema }),
   WorkflowStopResultSchema,
   WorkflowActivityResultSchema,

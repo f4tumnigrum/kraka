@@ -1,6 +1,6 @@
 export type MdInline =
   | { readonly type: "text"; readonly text: string }
-  | { readonly type: "code"; readonly text: string }
+  | { readonly type: "code" | "key"; readonly text: string }
   | {
       readonly type: "strong" | "em" | "strike" | "mark" | "sub" | "sup";
       readonly children: readonly MdInline[];

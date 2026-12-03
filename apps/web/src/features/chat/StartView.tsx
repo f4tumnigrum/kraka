@@ -1,36 +1,42 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
-import { replace, type Route } from "../../navigation/route";
+import {
+  type Checkout,
+  type ExecutorPick,
+  type InputDraft,
+  type PermissionMode,
+  type ProjectBranches,
+  barrierOf,
+  draftKeyOf,
+  missingOf,
+  startPick,
+  startProjectOf,
+  withinCeiling,
+} from "@kraka/interface-core";
 import { useReadable } from "../../hooks/use-readable";
 import { cn } from "../../lib/utils";
-import type { EnvironmentAccess, Platform } from "../../platform/contract";
-import {
-  type ExecutorChoice,
-  type InputPart,
-  type PolicyPreset,
-  type StartPlace,
-  completeChoice,
-  draftKeyOf,
-  gate,
-  missingOf,
-  placesOf,
-  presetBinding,
-  projectName,
-  resolveStartProject,
-  scratchGroup,
-} from "@kraka/interface-core";
+import { replace, type Route } from "../../navigation/route";
+import type { Platform, WorkAccess } from "../../platform/contract";
+import { barrierText, explain } from "../../shared/i18n/conversations";
 import { useText } from "../../shared/i18n/text";
 import { Composer } from "./composer/Composer";
-import { writeDraft } from "./composer/drafts";
-import { BindingMenu } from "./composer/BindingMenu";
-import type { SlashCommand } from "./composer/useCompletion";
+import { ExecutorMenu } from "./composer/ExecutorMenu";
+import { ModeControl } from "./composer/ModeControl";
 import { ProjectMenu } from "./composer/ProjectMenu";
 import { StartOptions } from "./composer/StartOptions";
-import { PolicyButton } from "./composer/TurnTools";
+import { recentStart, rememberStart } from "./composer/start-memory";
+import type { SlashCommand } from "./composer/useCompletion";
 
 type StartHost = Pick<Platform, "language"> &
-  EnvironmentAccess<
-    "state" | "listFiles" | "searchFiles" | "createConversation" | "submitTurn" | "addWorkspace"
+  WorkAccess<
+    | "connection"
+    | "catalog"
+    | "startThread"
+    | "addProject"
+    | "openScratch"
+    | "projectBranches"
+    | "listFiles"
+    | "searchFiles"
   >;
 const idle = { running: false, stopping: false } as const;
 
@@ -55,44 +61,62 @@ export function StartView({
   readonly platform: StartHost;
 }) {
   const text = useText();
-  const environment = useReadable(platform.environment.state);
+  const connection = useReadable(platform.work.connection);
+  const catalog = useReadable(platform.work.catalog);
   const { language } = useReadable(platform.language);
-  const chosen = resolveStartProject(environment, project);
-  const owner = chosen === scratchGroup ? null : chosen;
-  const [picked, setPicked] = useState<ExecutorChoice | null>(null);
-  const [place, setPlace] = useState<StartPlace>({ kind: "primary" });
-  const [preset, setPreset] = useState<PolicyPreset>("workspace_auto");
-  const [effort, setEffort] = useState<string | null>(null);
+  const [recent] = useState(recentStart);
+  const [picked, setPicked] = useState<ExecutorPick | null>(null);
+  const [checkout, setCheckout] = useState<Checkout>("current");
+  const [wanted, setWanted] = useState<PermissionMode | null>(null);
+  const [chosenBase, setChosenBase] = useState<string | null>(null);
+  const [repository, setRepository] = useState<{
+    readonly projectId: string;
+    readonly found: ProjectBranches;
+  } | null>(null);
   const [choosing, setChoosing] = useState(false);
-  const binding = picked ?? presetBinding(environment, owner);
-  const missing = missingOf(environment, binding);
-  const offline = gate(environment, "restricted");
-  const named = environment.projects.find(
-    (known) => known.project_id === owner && known.scratch !== true,
-  );
-  const name =
-    named === undefined
-      ? null
-      : projectName(
-          named,
-          new Map(environment.workspaces.map((workspace) => [workspace.workspace_id, workspace])),
-        );
-  const hasProjects = environment.projects.some((known) => known.scratch !== true);
-  const home = environment.projects.find((known) => known.project_id === owner);
-  const workspace =
-    home === undefined
-      ? null
-      : place.kind === "workspace"
-        ? place.workspace_id
-        : home.primary_workspace_id;
+  const [failure, setFailure] = useState<{ readonly error: unknown } | null>(null);
+  const projectId = startProjectOf(catalog, project, recent.projectId);
+  const home = catalog.projects.find((known) => known.id === projectId);
+  const named = home === undefined || home.scratch ? undefined : home;
+  const versioned = home?.repository === true ? home.id : null;
+  const branches =
+    repository !== null && repository.projectId === versioned ? repository.found : null;
+  const base = chosenBase ?? (branches?.head?.kind === "branch" ? branches.head.name : null);
+  const pick = picked ?? startPick(catalog, recent.executor);
+  const instance = catalog.executors.find((known) => known.id === pick?.instanceId);
+  const ceiling = instance?.ceiling ?? "ask";
+  const mode =
+    wanted !== null && withinCeiling(wanted, ceiling) ? wanted : (instance?.mode ?? "ask");
+  const missing = missingOf(catalog, pick);
+  const barrier = barrierOf(connection, "thread.send");
+  const canAdd = barrierOf(connection, "workspace.change") === null;
   const files =
-    workspace === null
+    projectId === null
       ? null
       : {
-          scope: workspace,
-          list: (path: string) => platform.environment.listFiles(workspace, path),
-          search: (query: string) => platform.environment.searchFiles(workspace, query),
+          scope: projectId,
+          list: (path: string) => platform.work.listFiles({ projectId, worktreeId: null }, path),
+          search: (query: string) =>
+            platform.work.searchFiles({ projectId, worktreeId: null }, query),
         };
+  useEffect(() => {
+    if (versioned === null) {
+      return;
+    }
+    let live = true;
+    platform.work.projectBranches(versioned).then(
+      (found) => {
+        if (live) {
+          setRepository({ projectId: versioned, found });
+        }
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [platform.work, versioned]);
+
   const commands: readonly SlashCommand[] = [
     {
       name: "model",
@@ -103,38 +127,56 @@ export function StartView({
     },
   ];
   const choose = (next: string): void => {
+    setFailure(null);
     replace({ kind: "draft", project: next });
   };
-  const slot = "\uE000";
+  const unfile = (): void => {
+    const known = catalog.projects.find((held) => held.scratch);
+    if (known !== undefined) {
+      choose(known.id);
+      return;
+    }
+    setFailure(null);
+    platform.work.openScratch().then(choose, (error: unknown) => {
+      setFailure({ error });
+    });
+  };
+  const slot = "";
   const [before = "", after = ""] = text.start.buildIn(slot).split(slot);
   const pickerClass =
     "ink-busy rounded-[0.2em] font-semibold outline-none transition-opacity duration-150 hover:opacity-70 focus-visible:ring-2 focus-visible:ring-ring/60 data-popup-open:opacity-70";
   const quietLink =
     "rounded-sm text-ui-body text-muted-foreground outline-none transition-colors duration-100 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 data-popup-open:text-foreground";
   const reason =
-    offline !== null
-      ? text.list.reasons[offline]
-      : missing === "executor"
-        ? text.start.needExecutor
-        : missing === "model"
-          ? text.start.executorWhy("no_credential")
-          : missing === "unavailable"
-            ? text.start.executorWhy(null)
-            : null;
+    barrier !== null
+      ? barrierText(text, barrier)
+      : projectId === null
+        ? text.start.needProject
+        : missing === "executor"
+          ? text.start.needExecutor
+          : missing === "model"
+            ? text.start.needModel
+            : missing === "unavailable"
+              ? instance === undefined
+                ? text.start.unavailable
+                : instance.enabled
+                  ? text.start.signedOut
+                  : text.start.disabled
+              : null;
 
-  const start = async (input: readonly InputPart[], typed: string): Promise<void> => {
-    const client = platform.environment;
-    if (binding === null) {
+  const start = async (input: InputDraft): Promise<void> => {
+    if (pick === null || projectId === null) {
       return;
     }
-    const id = await client.createConversation({ project: owner, place, binding });
-    try {
-      await client.submitTurn(id, input);
-    } catch (error: unknown) {
-      writeDraft(draftKeyOf({ kind: "conversation", id }) ?? id, typed);
-      replace({ kind: "conversation", id });
-      throw error;
-    }
+    const id = await platform.work.startThread({
+      projectId,
+      checkout: versioned === null ? "current" : checkout,
+      base: versioned !== null && checkout === "new" ? base : null,
+      executor: pick,
+      mode,
+      input,
+    });
+    rememberStart({ projectId, executor: pick });
     arrive({ kind: "conversation", id });
   };
 
@@ -151,22 +193,24 @@ export function StartView({
           <h1
             className={cn(
               "text-center text-[calc(var(--type-heading-size)*1.4)] leading-[1.25] font-normal text-balance",
-              name === null ? "text-foreground" : "text-muted-foreground",
+              named === undefined ? "text-foreground" : "text-muted-foreground",
             )}
           >
-            {name === null ? (
+            {named === undefined ? (
               text.start.workOn
             ) : (
               <>
                 {before}
                 <ProjectMenu
                   platform={platform}
-                  environment={environment}
-                  project={chosen}
+                  catalog={catalog}
+                  project={projectId}
+                  canAdd={canAdd}
                   onProject={choose}
+                  onScratch={unfile}
                   trigger={
                     <button type="button" aria-label={text.start.project} className={pickerClass}>
-                      {name}
+                      {named.name}
                     </button>
                   }
                 />
@@ -175,25 +219,29 @@ export function StartView({
             )}
           </h1>
           <p className="mt-2 flex h-6 items-center justify-center" data-slot="start-alternative">
-            {name !== null ? (
-              <button
-                type="button"
-                className={quietLink}
-                onClick={() => {
-                  choose(scratchGroup);
-                }}
-              >
-                {text.start.withoutProject}
-              </button>
+            {failure !== null ? (
+              <span role="alert" className="text-ui-body text-destructive">
+                {explain(text, language, failure.error)}
+              </span>
+            ) : named !== undefined ? (
+              barrier === null ? (
+                <button type="button" className={quietLink} onClick={unfile}>
+                  {text.start.withoutProject}
+                </button>
+              ) : null
             ) : (
               <ProjectMenu
                 platform={platform}
-                environment={environment}
-                project={chosen}
+                catalog={catalog}
+                project={projectId}
+                canAdd={canAdd}
                 onProject={choose}
+                onScratch={unfile}
                 trigger={
                   <button type="button" aria-label={text.start.project} className={quietLink}>
-                    {hasProjects ? text.start.pickProject : text.list.addProject}
+                    {catalog.projects.some((known) => !known.scratch)
+                      ? text.start.pickProject
+                      : text.list.addProject}
                   </button>
                 }
               />
@@ -201,9 +249,9 @@ export function StartView({
           </p>
         </div>
         <Composer
-          key={chosen}
+          key={projectId ?? "none"}
           platform={platform}
-          draftKey={draftKeyOf({ kind: "draft", project: chosen }) ?? "draft"}
+          draftKey={draftKeyOf({ kind: "draft", project: projectId ?? "" }) ?? "draft"}
           placeholder={text.composer.placeholderNew}
           activity={idle}
           blocked={reason}
@@ -213,28 +261,29 @@ export function StartView({
           files={files}
           onSend={start}
           below={
-            placesOf(environment, owner).length === 0 ? undefined : (
+            home?.repository === true ? (
               <StartOptions
-                environment={environment}
-                project={chosen}
-                place={place}
-                onPlace={setPlace}
+                checkout={checkout}
+                repository={branches}
+                base={base}
+                onCheckout={setCheckout}
+                onBase={setChosenBase}
               />
+            ) : undefined
+          }
+          tools={
+            instance === undefined ? undefined : (
+              <ModeControl mode={mode} ceiling={ceiling} language={language} onMode={setWanted} />
             )
           }
-          tools={<PolicyButton preset={preset} language={language} onPreset={setPreset} />}
           controls={
-            <BindingMenu
+            <ExecutorMenu
               open={choosing}
               onOpenChange={setChoosing}
-              environment={environment}
-              binding={binding}
-              effort={effort}
+              catalog={catalog}
+              pick={pick}
               language={language}
-              onBinding={(next) => {
-                setPicked(completeChoice(environment, next));
-              }}
-              onEffort={setEffort}
+              onPick={setPicked}
             />
           }
         />

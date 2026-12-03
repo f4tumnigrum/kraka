@@ -3,7 +3,7 @@ import type { Ask } from "@kraka/interface-core";
 import { Button } from "../../../components/ui/button";
 import { useText } from "../../../shared/i18n/text";
 import { spanLabel } from "../timeline/words";
-import { type AskFrame, AskNote, AskStrip, AskTitle } from "./AskStrip";
+import { type AskFrame, AskNote, AskStrip, AskTitle, askPrimary, askQuiet } from "./AskStrip";
 
 export function ReviewAsk({
   ask,
@@ -43,10 +43,16 @@ export function ReviewAsk({
       }
       actions={
         <>
-          <Button variant="ghost" size="sm" disabled={busy} onClick={onDismiss}>
+          <Button
+            variant="ghost"
+            size="xs"
+            className={askQuiet}
+            disabled={busy}
+            onClick={onDismiss}
+          >
             {text.asks.dismiss}
           </Button>
-          <Button size="sm" disabled={busy} onClick={onDone}>
+          <Button size="xs" className={askPrimary} disabled={busy} onClick={onDone}>
             {text.asks.done}
           </Button>
         </>

@@ -1,7 +1,6 @@
 import { chooseFiles } from "../design-system/appearance/pictures";
 import { Store } from "../lib/store";
-import { environmentFor } from "./environment";
-import type { EnvironmentClient, Imported, NoteAccess, Platform, Surface } from "./contract";
+import type { Imported, NoteAccess, Platform, Surface } from "./contract";
 import {
   type HostState,
   type Language,
@@ -16,7 +15,7 @@ import {
 import { BrowserWallpapers } from "./wallpapers";
 
 import { browserSettings } from "./settings-storage";
-import { legacyThreads } from "./legacy-threads";
+import { workFor } from "./work";
 
 function noteAccess(): NoteAccess {
   if (typeof Notification === "undefined" || !window.isSecureContext) {
@@ -51,7 +50,7 @@ export async function webPlatform(): Promise<Platform> {
   window.addEventListener("languagechange", resolve);
   const files = await BrowserWallpapers.open();
   await files.load(saved.get().wallpaper.images);
-  const environment = await environmentFor(language.get().language);
+  const { work, threads } = await workFor(language.get().language);
   saved.subscribe(() => {
     void files.load(saved.get().wallpaper.images);
   });
@@ -136,8 +135,8 @@ export async function webPlatform(): Promise<Platform> {
     notesBlocked,
     openNoteSettings: null,
     setWorking: () => undefined,
-    environment,
-    threads: legacyThreads(environment),
+    work,
+    threads,
     openLink: (url) => {
       window.open(url, "_blank", "noopener,noreferrer");
     },

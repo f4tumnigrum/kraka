@@ -29,6 +29,7 @@ import {
   terminal,
   validated,
   sessionUpdate,
+  toolOutput,
   reversePermission,
   type AcpCommand,
 } from "./native";
@@ -72,6 +73,7 @@ export class AcpSessionHandle {
   private wake = Promise.withResolvers<void>();
   private callbacks = new Map<NativeRequestId, Permission>();
   private deliveries = new Set<DeliveryId>();
+  private toolText = new Map<string, string>();
   private turn: AcpTurnState | null = null;
   private prompt: RpcId | null = null;
   private compactions: AcpCompactionState;
@@ -158,7 +160,10 @@ export class AcpSessionHandle {
             finalText: null,
           },
         ]);
-      } else
+      } else {
+        const told = toolOutput(value, this.toolText.get(value.callId) ?? "");
+        if (value.phase === "ended") this.toolText.delete(value.callId);
+        else this.toolText.set(value.callId, told.sent);
         this.publish(cursor, [
           {
             kind: "toolActivity",
@@ -168,9 +173,10 @@ export class AcpSessionHandle {
             ...(value.tool ? { tool: value.tool } : {}),
             phase: value.phase,
             input: value.input,
-            output: value.output === null ? null : { text: value.output },
+            output: told.output,
           },
         ]);
+      }
     };
   }
   pendingRoot = () => (this.turn && !this.turn.ended ? this.turn.root : null);

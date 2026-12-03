@@ -80,6 +80,8 @@ const retry = v.object({ type: v.literal("auto_retry_start") });
 export const compactionSchema = v.object({
   summary: v.nullable(v.string()),
   firstKeptEntryId: v.nullable(v.string()),
+  tokensBefore: v.optional(v.unknown()),
+  estimatedTokensAfter: v.optional(v.unknown()),
 });
 const compaction = v.object({
   type: v.picklist(["compaction_start", "compaction_end"]),

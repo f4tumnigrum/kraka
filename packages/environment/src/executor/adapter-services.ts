@@ -107,6 +107,8 @@ type Services = {
       account: string;
       mode: "full" | "partial";
       windows: import("@kraka/protocol").QuotaWindow[];
+      planType?: string | null;
+      credits?: import("@kraka/protocol").QuotaCredits | null;
     };
   };
   changeModel: { request: { kind: "changeModel"; model: SessionSetup["model"] } };
@@ -186,6 +188,7 @@ export type ModelCatalog = {
     slug: string;
     isDefault: boolean;
     unavailableReason?: string | undefined;
+    contextWindowTokens?: number | undefined;
     options: Readonly<Record<string, ModelOption>>;
   }[];
 };

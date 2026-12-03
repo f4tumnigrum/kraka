@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { USAGE_CONTEXT_MINOR } from "./account-usage";
 import {
   DeliveryIdSchema,
   NativeSessionIdSchema,
@@ -19,6 +20,22 @@ const compactCompleted = v.strictObject({
   completedAt: time,
   summary: v.nullable(v.string()),
   firstKeptEntryId: v.nullable(v.string()),
+  beforeTokens: v.optional(
+    v.pipe(
+      time,
+      v.description(
+        "From protocol minor 10. The context size before the compaction, when the executor reports it.",
+      ),
+    ),
+  ),
+  afterTokens: v.optional(
+    v.pipe(
+      time,
+      v.description(
+        "From protocol minor 10. The context size after the compaction, when the executor reports or estimates it.",
+      ),
+    ),
+  ),
 });
 const clearCompleted = v.strictObject({
   kind: v.literal("completed"),
@@ -77,6 +94,21 @@ export const ContextOperationChangeSchema = v.strictObject({
   operation: ContextOperationSchema,
 });
 export type ContextOperation = v.InferOutput<typeof ContextOperationSchema>;
+export function contextOperationForProtocol(
+  operation: ContextOperation,
+  minor: number,
+): ContextOperation {
+  if (
+    minor >= USAGE_CONTEXT_MINOR ||
+    operation.action !== "compact" ||
+    operation.state.kind !== "completed"
+  )
+    return operation;
+  const { beforeTokens, afterTokens, ...state } = operation.state;
+  return beforeTokens === undefined && afterTokens === undefined
+    ? operation
+    : { ...operation, state };
+}
 export type ContextOperationObservation = v.InferOutput<typeof ContextOperationObservationSchema>;
 export type ContextOperationReceipt = v.InferOutput<typeof ContextOperationReceiptSchema>;
 

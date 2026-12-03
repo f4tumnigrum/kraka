@@ -10,6 +10,7 @@ import {
 } from "../objects";
 import {
   TIMELINE_DETAIL_MINOR,
+  TOOL_FACTS_MINOR,
   TimelineItemSchema,
   ToolActivityHistoryItemSchema,
   ToolKindSchema,
@@ -17,6 +18,7 @@ import {
   toolActivityForProtocol,
 } from "../timeline";
 import { objectChangeForProtocol, type ObjectChange } from "./sync";
+import { ToolActivityBodySchema } from "../tool-activity";
 import { ObjectChangeSchema } from "./transport";
 
 const message = {
@@ -275,4 +277,89 @@ test("approvals and questions carry optional detail that older peers never recei
     kind: "object.replace",
     object: { objectType: "message", value: v.parse(MessageSchema, message) },
   });
+});
+
+test("a tool item may carry the facts of its kind and its parent call, which peers below minor 8 never receive", () => {
+  const detailed = v.parse(ToolActivityHistoryItemSchema, {
+    ...tool,
+    tool: { name: "Bash", kind: "command", subject: "bun test" },
+    status: "completed",
+    exitCode: 0,
+    changedFiles: 0,
+    endedAt: 20,
+  });
+  const facts = { kind: "command", cwd: "/repo", background: false, durationMs: 12 } as const;
+  const current = v.parse(ToolActivityHistoryItemSchema, { ...detailed, facts });
+  expect(TOOL_FACTS_MINOR).toBe(8);
+  expect(toolActivityForProtocol(current, TOOL_FACTS_MINOR)).toBe(current);
+  expect(toolActivityForProtocol(current, TOOL_FACTS_MINOR - 1)).toEqual(detailed);
+  expect(toolActivityForProtocol(detailed, TOOL_FACTS_MINOR - 1)).toBe(detailed);
+  expect(JSON.stringify(toolActivityForProtocol(current, TIMELINE_DETAIL_MINOR - 1))).toBe(
+    JSON.stringify(v.parse(ToolActivityHistoryItemSchema, tool)),
+  );
+
+  const nested = v.parse(ToolActivityHistoryItemSchema, { ...current, parentItemId: "parent" });
+  const orphan = v.parse(ToolActivityHistoryItemSchema, { ...detailed, parentItemId: null });
+  expect(toolActivityForProtocol(nested, TOOL_FACTS_MINOR - 1)).toEqual(detailed);
+  for (const item of [nested, orphan]) {
+    expect(sendsTimelineItem(item, TOOL_FACTS_MINOR)).toBe(true);
+    expect(sendsTimelineItem(item, TOOL_FACTS_MINOR - 1)).toBe(false);
+  }
+  expect(sendsTimelineItem(current, 0)).toBe(true);
+
+  const change: ObjectChange = { kind: "tool.activity", item: current };
+  expect(objectChangeForProtocol(change, TOOL_FACTS_MINOR)).toBe(change);
+  expect(objectChangeForProtocol(change, TOOL_FACTS_MINOR - 1)).toEqual({
+    kind: "tool.activity",
+    item: detailed,
+  });
+  const plain: ObjectChange = { kind: "tool.activity", item: detailed };
+  expect(objectChangeForProtocol(plain, TOOL_FACTS_MINOR - 1)).toBe(plain);
+
+  const variants = [
+    facts,
+    { kind: "edit", insertions: 3, deletions: null },
+    { kind: "read", path: "a.ts", startLine: 1, lineCount: 20 },
+    { kind: "search", pattern: "needle", scope: null, matches: 0 },
+    { kind: "webSearch", query: "bun sqlite", sources: 4 },
+    { kind: "fetch", url: "https://example.test/", status: 200 },
+    { kind: "agent", childThreadId: "child", taskId: null },
+  ];
+  for (const variant of variants)
+    expect(
+      v.safeParse(ToolActivityHistoryItemSchema, { ...detailed, facts: variant }).success,
+    ).toBe(true);
+  for (const wrong of [
+    { kind: "plan" },
+    { kind: "command", cwd: "/repo", background: false },
+    { kind: "command", cwd: "/repo", background: false, durationMs: -1 },
+    { kind: "edit", insertions: 1.5, deletions: 0 },
+    { kind: "fetch", url: null, status: null, body: "" },
+  ])
+    expect(v.safeParse(ToolActivityHistoryItemSchema, { ...detailed, facts: wrong }).success).toBe(
+      false,
+    );
+
+  const body = {
+    input: { kind: "unobserved" },
+    output: { kind: "complete", text: "ok" },
+    status: "completed",
+    exitCode: 0,
+    success: true,
+    fileCoverage: "unknown",
+    changes: [],
+  };
+  for (const extra of [
+    {},
+    { streams: { stdout: "ok", stderr: "" } },
+    { streams: null },
+    { sources: [{ url: "https://example.test/", title: null }] },
+  ])
+    expect(v.safeParse(ToolActivityBodySchema, { ...body, ...extra }).success).toBe(true);
+  for (const wrong of [
+    { streams: { stdout: "ok" } },
+    { sources: [{ url: "", title: null }] },
+    { sources: [{ url: "https://example.test/" }] },
+  ])
+    expect(v.safeParse(ToolActivityBodySchema, { ...body, ...wrong }).success).toBe(false);
 });

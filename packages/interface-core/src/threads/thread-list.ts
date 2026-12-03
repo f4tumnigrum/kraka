@@ -1,5 +1,3 @@
-import type { Executor } from "../environment";
-
 export const threadStates = [
   "approval",
   "answer",
@@ -55,6 +53,11 @@ export type ListLifecycle = {
     | { readonly kind: "settled"; readonly at: number; readonly reason: string };
 };
 
+export interface ListExecutor {
+  readonly instanceId: string;
+  readonly model: string | null;
+}
+
 export interface ListThread {
   readonly threadId: string;
   readonly projectId: string;
@@ -69,8 +72,7 @@ export interface ListThread {
   readonly openTodos: number;
   readonly activeRounds: number;
   readonly branch?: string | null;
-  readonly executor?: Executor | null;
-  readonly model?: string | null;
+  readonly executor?: ListExecutor | null;
 }
 
 export interface ListRow {
@@ -357,4 +359,38 @@ export function lifecycleChange(action: ThreadAction): ListChange | null {
     default:
       return null;
   }
+}
+
+export function alertsBetween(
+  before: readonly ListRow[],
+  after: readonly ListRow[],
+): readonly ListRow[] {
+  const earlier = new Map(before.map((row) => [row.summary.threadId, row]));
+  return after.filter((row) => {
+    const previous = earlier.get(row.summary.threadId);
+    return (
+      previous !== undefined &&
+      row.needsHuman &&
+      row.summary.lifecycle.archivedAt === null &&
+      !(previous.needsHuman && previous.state === row.state)
+    );
+  });
+}
+
+export function working(rows: readonly ListRow[]): boolean {
+  return rows.some(
+    (row) =>
+      row.summary.lifecycle.archivedAt === null &&
+      (row.state === "work" || row.state === "preparation" || row.state === "wait"),
+  );
+}
+
+export function wantsAttention(rows: readonly ListRow[], selected: string | null): boolean {
+  return rows.some(
+    (row) =>
+      row.needsHuman &&
+      row.summary.threadId !== selected &&
+      row.summary.lifecycle.archivedAt === null &&
+      row.summary.lifecycle.state.kind === "active",
+  );
 }

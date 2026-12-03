@@ -46,6 +46,7 @@ function message(id: string, roundId: string, author: "person" | "executor", ord
     streaming: false,
     attachments: [],
     mentions: [],
+    child: null,
   } satisfies ThreadMessage;
 }
 
@@ -65,6 +66,8 @@ function tool(id: string, roundId: string, order: number, patch: Partial<ThreadT
     status: "completed",
     exitCode: null,
     files: 0,
+    facts: null,
+    parentId: null,
     ...patch,
   } satisfies ThreadTool;
 }
@@ -93,6 +96,7 @@ function approval(
     id,
     threadId: null,
     from: null,
+    via: null,
     roundId,
     order: Number.MAX_SAFE_INTEGER,
     body: {
@@ -149,6 +153,40 @@ test("a settled turn folds everything before its final answer", () => {
   });
 });
 
+test("calls inside a sub-agent sit under it and todo updates give way to the plan", () => {
+  const snapshot = thread({
+    rounds: [round("r1", { state: "failed", failure: "overloaded" })],
+    messages: [message("r1-m", "r1", "person", 1000)],
+    items: [
+      tool("agent", "r1", 1010, { kind: "agent", name: "Task" }),
+      tool("inner", "r1", 1020, { parentId: "agent" }),
+      tool("deeper", "r1", 1030, { parentId: "inner" }),
+      tool("orphan", "r1", 1040, { parentId: "gone" }),
+      tool("todo", "r1", 1050, { kind: "plan", name: "TodoWrite" }),
+      {
+        type: "plan",
+        id: "p1",
+        roundId: "r1",
+        order: 1060,
+        at: 1060,
+        steps: [{ id: "0", text: "one", state: "active" }],
+      },
+    ],
+  });
+  const [block] = deriveTimeline(snapshot).blocks;
+  const entries = block?.type === "turn" ? block.turn.shown : [];
+  const work = entries.find((entry) => entry.type === "work");
+  expect(work?.type === "work" ? work.items.map((item) => item.id) : null).toEqual([
+    "agent",
+    "orphan",
+  ]);
+  expect(work?.type === "work" ? work.nested.map((item) => item.id) : null).toEqual([
+    "inner",
+    "deeper",
+  ]);
+  expect(entries.map((entry) => entry.type)).toEqual(["work", "plan"]);
+});
+
 test("a failed turn stays itemized and a live turn marks its tail group", () => {
   const failed = deriveTimeline(
     thread({
@@ -193,6 +231,7 @@ test("asks come in one order: this thread, then its subagents, then the round it
     id: "q3",
     threadId: null,
     from: null,
+    via: null,
     roundId: "r2",
     order: 5,
     body: {
@@ -346,4 +385,40 @@ test("a patch splits by file and counts its changed lines", () => {
   expect([...parts.keys()]).toEqual(["src/a.ts", "b.md"]);
   expect(countPatch(parts.get("src/a.ts") ?? "")).toEqual({ added: 2, removed: 1 });
   expect(countPatch(parts.get("b.md") ?? "")).toEqual({ added: 1, removed: 0 });
+});
+
+test("switch marks collapse to the one that took effect before the next turn", () => {
+  const mark = (id: string, order: number, detail: string) =>
+    ({ id, order, kind: "switched", detail }) as const;
+  const snapshot = thread({
+    rounds: [
+      round("r1", { usage: { model: "Opus", tokens: 1 } }),
+      round("r2", { order: 2000, usage: { model: "GPT", tokens: 1 } }),
+      round("r3", { order: 3000 }),
+      round("r4", { order: 4000 }),
+    ],
+    messages: [
+      message("r1-m", "r1", "person", 1000),
+      message("r2-m", "r2", "person", 2000),
+      message("r3-m", "r3", "person", 3000),
+      message("r4-m", "r4", "person", 4000),
+    ],
+    marks: [
+      mark("s1", 1500, "Opus"),
+      mark("s2", 1600, "Sonnet"),
+      mark("s3", 1700, "Codex · GPT"),
+      mark("s4", 2500, "GPT"),
+      mark("s5", 2600, "GPT"),
+      mark("s6", 3500, "Sonnet"),
+      mark("s7", 3600, "GPT"),
+      mark("s8", 4500, "Opus"),
+    ],
+  });
+  expect(deriveTimeline(snapshot).blocks.map((block) => block.key)).toEqual([
+    "turn:r1",
+    "mark:s3",
+    "turn:r2",
+    "turn:r3",
+    "turn:r4",
+  ]);
 });

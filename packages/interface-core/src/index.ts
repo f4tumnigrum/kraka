@@ -1,4 +1,3 @@
-export { alertsBetween, working } from "./alerts";
 export {
   accents,
   addImages,
@@ -77,42 +76,22 @@ export {
 } from "./commands";
 export type { Command, CommandGroup, CommandId, Family, MenuPlace } from "./commands";
 export {
-  activityOf,
-  candidatesOf,
-  choiceOf,
-  completeChoice,
   draftKeyOf,
   draftTextBytes,
   inputOf,
   isImage,
   maxPartBytes,
   maxTextBytes,
-  missingOf,
-  placeKey,
-  placesOf,
-  presetBinding,
   primaryOf,
   referencesOf,
   replaceToken,
-  resolveStartProject,
-  sameExecutor,
   segmentsOf,
   sendable,
   sendsOn,
   slashOf,
   triggerAt,
-  usable,
 } from "./composer";
-export type {
-  Activity,
-  ConversationStart,
-  ExecutorChoice,
-  InputPart,
-  ModelChoice,
-  Staged,
-  StartPlace,
-  Trigger,
-} from "./composer";
+export type { Activity, InputDraft, Staged, Trigger } from "./composer";
 export { noteOf } from "./desktop-bridge";
 export type {
   KrakaBridge,
@@ -134,32 +113,6 @@ export {
   maxPatchBytes,
 } from "./desktop-checks";
 export {
-  Refusal,
-  emptyEnvironment,
-  executors,
-  maxLabel,
-  maxRootBytes,
-  maxTitle,
-} from "./environment";
-export type {
-  Assurance,
-  Conversation,
-  ConversationMeta,
-  Device,
-  DeviceTier,
-  Environment,
-  Executor,
-  ExecutorRow,
-  FileEntry,
-  Link,
-  ModelRow,
-  PolicyPreset,
-  Project,
-  ProjectUpdate,
-  RefusalArgs,
-  Workspace,
-} from "./environment";
-export {
   codeFonts,
   contentFonts,
   familyName,
@@ -170,7 +123,6 @@ export {
   uiFonts,
 } from "./fonts";
 export type { BundledFace, FontId } from "./fonts";
-export type { HandoffChoice, HandoffPreview } from "./handoff";
 export { isHostState } from "./host";
 export type { HostState } from "./host";
 export {
@@ -218,7 +170,10 @@ export {
 } from "./language";
 export type { Language, LanguageChoice, LanguageState } from "./language";
 export {
+  clampPanel,
   clampWidth,
+  panelBounds,
+  panelKey,
   parseLayout,
   sameLayout,
   sidebarBounds,
@@ -226,21 +181,6 @@ export {
   toggleShelf,
 } from "./layout";
 export type { Layout } from "./layout";
-export {
-  draftGate,
-  elapsed,
-  gate,
-  listMenu,
-  pressing,
-  projectName,
-  removalInterrupts,
-  rowState,
-  scratchGroup,
-  standingNotices,
-  standingOf,
-  wantsAttention,
-} from "./listing";
-export type { Notice, RowState } from "./listing";
 export {
   colorKeys,
   fontFamilies,
@@ -327,7 +267,9 @@ export type {
   ThreadRound,
   ThreadSnapshot,
   ThreadThought,
+  ThreadOrigin,
   ThreadTool,
+  ToolFacts,
   Timeline,
   ToolDetail,
   ToolKind,
@@ -337,6 +279,7 @@ export type {
   WorkSummary,
 } from "./timeline/timeline";
 export {
+  alertsBetween,
   lifecycleChange,
   moveThread,
   placeThread,
@@ -345,6 +288,8 @@ export {
   snoozeUntil,
   threadOffers,
   threadSections,
+  wantsAttention,
+  working,
 } from "./threads/thread-list";
 export type {
   ListChange,
@@ -362,3 +307,116 @@ export { roleVariable, roles, typeRoles, weights } from "./typography";
 export type { Role, RoleMetrics, Weight } from "./typography";
 export { osOf, titleBarHeight, titleBarLift, windowSize } from "./window";
 export type { Os } from "./window";
+export {
+  executorFace,
+  Refusal,
+  barrierOf,
+  completePick,
+  disconnected,
+  elapsed,
+  emptyCatalog,
+  maxTitle,
+  missingOf,
+  modelOf,
+  permissionModes,
+  samePick,
+  startPick,
+  startProjectOf,
+  supports,
+  usableExecutor,
+  withinCeiling,
+} from "./work/work";
+export type {
+  AdapterFamily,
+  Barrier,
+  Catalog,
+  Checkout,
+  Connection,
+  ExecutorInstance,
+  ExecutorModel,
+  ExecutorPick,
+  FileHit,
+  FileTarget,
+  ModelOption,
+  OptionValue,
+  PermissionMode,
+  SwitchPreview,
+  ThreadFacts,
+  ThreadStart,
+  WorkFile,
+  WorkProject,
+} from "./work/work";
+export {
+  branchChoices,
+  changeTotals,
+  checksVerdict,
+  commitBarrier,
+  draftProblem,
+  emptyRepo,
+  headName,
+  publishAction,
+  publishDefaults,
+  publishOutcome,
+  publishSteps,
+  remoteBarrier,
+  repoSignal,
+  shownPull,
+} from "./repo/repo";
+export type {
+  ChangeScope,
+  ChangeSet,
+  CheckState,
+  ProjectBranches,
+  PublishChoice,
+  PublishDraft,
+  PublishProgress,
+  PublishStep,
+  PullCheck,
+  PullChecks,
+  RepoBranch,
+  RepoPull,
+  RepoSignal,
+  RepoState,
+  RepoStatus,
+  StepState,
+} from "./repo/repo";
+export { patchLines } from "./timeline/patch";
+export {
+  agentAsk,
+  agentBrief,
+  agentPreview,
+  agentsOf,
+  agentsSignal,
+  childPhase,
+  conversationOrder,
+  leadLine,
+  liveVoice,
+} from "./timeline/agents";
+export type {
+  Agent,
+  AgentAsk,
+  AgentPick,
+  AgentVoice,
+  AgentsSignal,
+} from "./timeline/agents";
+export {
+  plainOutput,
+  splitAddress,
+  splitPath,
+  toolLine,
+  toolView,
+} from "./timeline/tool-view";
+export type { SearchGroup, ToolFact, ToolView } from "./timeline/tool-view";
+export type { PatchLine } from "./timeline/patch";
+export { quotaAccounts, quotaGlance } from "./work/quota";
+export type { AccountQuota, QuotaAccount, QuotaLine } from "./work/quota";
+
+export { emptyHistory, usagePeriods, usageReport } from "./work/usage-history";
+export type {
+  UsageBucket,
+  UsageHistory,
+  UsageMetric,
+  UsagePeriod,
+  UsageProvider,
+  UsageReport,
+} from "./work/usage-history";

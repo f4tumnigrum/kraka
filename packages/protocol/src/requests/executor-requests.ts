@@ -1,5 +1,9 @@
 import * as v from "valibot";
-import { AccountQuotaSnapshotSchema } from "../account-usage";
+import {
+  AccountQuotaSnapshotSchema,
+  UsageHistoryQuerySchema,
+  UsageHistorySchema,
+} from "../account-usage";
 import { ExecutorRefreshedSchema, RegistrationInputSchema } from "../executor-instance";
 import { ExecutorInstanceIdSchema, ObjectVersionSchema, ProjectIdSchema } from "../ids";
 import { InstanceLoginResultSchema, LoginTargetSchema, StartLoginSchema } from "../instance-login";
@@ -22,6 +26,12 @@ export const executorMethods = {
     "thread.view",
     "environment",
     v.strictObject({ instanceId: ExecutorInstanceIdSchema }),
+  ),
+  readUsageHistory: defineRequestMethod(
+    "usage.readHistory",
+    "thread.view",
+    "environment",
+    UsageHistoryQuerySchema,
   ),
   startLogin: defineRequestMethod(
     "executor.startLogin",
@@ -77,6 +87,7 @@ export const executorMethods = {
 export const executorRequestResults = [
   v.strictObject({ kind: v.literal("accountQuota"), snapshot: AccountQuotaSnapshotSchema }),
   ...nativeSessionResults,
+  UsageHistorySchema,
   ExecutorRefreshedSchema,
   InstanceLoginResultSchema,
   v.strictObject({

@@ -46,6 +46,18 @@ export type NativeReceipt =
   | { kind: "input" | "steer"; sessionId: NativeSessionId; itemId: NativeItemId }
   | { kind: "answer"; sessionId: NativeSessionId; requestId: NativeRequestId };
 export type AdapterToolName = { name: string; hint?: ToolKind };
+export type AdapterToolFacts = {
+  cwd?: string;
+  background?: boolean;
+  durationMs?: number;
+  streams?: { stdout: string; stderr: string };
+  startLine?: number;
+  lineCount?: number;
+  matches?: number;
+  sources?: readonly { url: string; title: string | null }[];
+  httpStatus?: number;
+  taskId?: string;
+};
 export type AdapterEventPayload =
   | { kind: "deliveryWritten"; deliveryId: DeliveryId; attemptId: AttemptId; at: number }
   | {
@@ -76,6 +88,8 @@ export type AdapterEventPayload =
       observation?: { eventId: string; sourceId: string };
       changes?: readonly ToolActivityFileChange[];
       tool?: AdapterToolName;
+      facts?: AdapterToolFacts;
+      parentCallId?: NativeItemId;
       phase: "started" | "progress" | "ended";
       input: AdapterJsonValue | null;
       output: AdapterJsonValue | null;
@@ -129,6 +143,15 @@ export type AdapterEventPayload =
       attemptId: AttemptId;
       account: string;
       windows: import("@kraka/protocol").QuotaWindow[];
+      planType?: string | null;
+      credits?: import("@kraka/protocol").QuotaCredits | null;
+    }
+  | {
+      kind: "contextUpdated";
+      attemptId: AttemptId;
+      usedTokens?: number | null;
+      windowTokens?: number | null;
+      autoCompactAt?: number | null;
     }
   | {
       kind: "usageUpdated";
@@ -140,6 +163,7 @@ export type AdapterEventPayload =
       cost: number | null;
       currency: string | null;
       priceSource: "reported" | "estimated" | "unknown";
+      sessionCost?: { total: number; fresh: boolean };
     }
   | {
       kind: "nativeActionCompleted";

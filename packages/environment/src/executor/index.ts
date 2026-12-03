@@ -1,4 +1,4 @@
-export { AccountUsageStore } from "./account-usage";
+export { AccountUsageStore, sessionCostSource } from "./account-usage";
 export type { AdapterCommand, InvocationResult } from "./adapter-commands";
 export { matchesAdapterEvent } from "./adapter-contract";
 export type {

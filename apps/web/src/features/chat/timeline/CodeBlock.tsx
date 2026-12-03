@@ -14,7 +14,7 @@ const lineEnd = /\r?\n/u;
 const unheard = (): (() => void) => () => undefined;
 const still = (): number => 0;
 
-function useRows(
+export function useCodeRows(
   lang: string,
   code: string,
   lines: readonly string[],
@@ -41,7 +41,7 @@ function useRows(
   return kept === undefined ? (index) => session?.row(index) : (index) => kept[index];
 }
 
-const CodeLine = memo(function CodeLine({
+export const CodeLine = memo(function CodeLine({
   text,
   row,
 }: {
@@ -91,7 +91,7 @@ export const CodeBlock = memo(function CodeBlock({
   const text = useText();
   const { platform } = useTimelineScope();
   const lines = useMemo(() => code.split(lineEnd), [code]);
-  const rows = useRows(lang, code, lines, !live);
+  const rows = useCodeRows(lang, code, lines, !live);
   const [wrap, setWrap] = useState(false);
   const [copied, setCopied] = useState(false);
   useEffect(() => {

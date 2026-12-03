@@ -300,6 +300,23 @@
                   }
                 ]
               },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "description": "From protocol minor 10. The executor's own name for the window, such as the model a weekly window counts."
+              },
+              "usedAmount": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1.7976931348623157e+308,
+                "description": "From protocol minor 10. The absolute amount used in the executor's own unit, when the executor reports one beside the percent."
+              },
+              "limitAmount": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1.7976931348623157e+308,
+                "description": "From protocol minor 10. The absolute limit in the executor's own unit, when the executor reports one beside the percent."
+              },
               "observedAt": {
                 "type": "integer",
                 "minimum": 0,
@@ -322,6 +339,53 @@
             ],
             "additionalProperties": false
           }
+        },
+        "planType": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "From protocol minor 10. The account's plan as the executor names it. Absent when the executor reports no plan."
+        },
+        "credits": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "hasCredits": {
+                  "type": "boolean"
+                },
+                "unlimited": {
+                  "type": "boolean"
+                },
+                "balance": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "hasCredits",
+                "unlimited",
+                "balance"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "From protocol minor 10. The account's credit state as the executor reports it. Absent when the executor reports none."
         }
       },
       "required": [
@@ -3998,6 +4062,18 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 9007199254740991
+            },
+            "insertions": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "description": "The lines the change adds, summed over its changed files as git diff --numstat counts them with the rename detection that lists those files. A file Git treats as binary adds nothing. Absent when the lines were not counted or when every changed file is binary. Sent from protocol minor 7."
+            },
+            "deletions": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "description": "The lines the change removes, counted as insertions is and present exactly when insertions is. Sent from protocol minor 7."
             }
           },
           "required": [
@@ -4196,6 +4272,58 @@
         }
       ]
     },
+    "ChildActivity": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "idle"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "working"
+            },
+            "roundId": {
+              "$ref": "#/$defs/RoundId"
+            }
+          },
+          "required": [
+            "kind",
+            "roundId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "waiting"
+            },
+            "roundId": {
+              "$ref": "#/$defs/RoundId"
+            },
+            "requestId": {
+              "$ref": "#/$defs/TodoRequestId"
+            }
+          },
+          "required": [
+            "kind",
+            "roundId",
+            "requestId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
     "ChildLaunch": {
       "type": "object",
       "properties": {
@@ -4263,6 +4391,296 @@
         "checkout"
       ],
       "additionalProperties": false
+    },
+    "ChildOverview": {
+      "type": "object",
+      "properties": {
+        "taskId": {
+          "$ref": "#/$defs/ChildTaskId"
+        },
+        "parentThreadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "parentRoundId": {
+          "$ref": "#/$defs/RoundId"
+        },
+        "childThreadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "title": {
+          "type": "string",
+          "description": "The child thread's current title."
+        },
+        "instruction": {
+          "type": "string",
+          "description": "The delegated instruction, cut to its first 4000 characters."
+        },
+        "state": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "queued",
+                    "working",
+                    "cancelled"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "waitingApproval"
+                },
+                "roundId": {
+                  "$ref": "#/$defs/RoundId"
+                },
+                "requestId": {
+                  "$ref": "#/$defs/TodoRequestId"
+                }
+              },
+              "required": [
+                "kind",
+                "roundId",
+                "requestId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "completed"
+                },
+                "result": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "result"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "failed"
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "kind",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "description": "The state of the delegated task as thread.readChild reports it. It follows the child's first round only."
+        },
+        "activity": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "idle"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "working"
+                },
+                "roundId": {
+                  "$ref": "#/$defs/RoundId"
+                }
+              },
+              "required": [
+                "kind",
+                "roundId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "waiting"
+                },
+                "roundId": {
+                  "$ref": "#/$defs/RoundId"
+                },
+                "requestId": {
+                  "$ref": "#/$defs/TodoRequestId"
+                }
+              },
+              "required": [
+                "kind",
+                "roundId",
+                "requestId"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "description": "What the child thread is doing now, in any of its rounds: waiting names the earliest open request of the thread, working names its first unfinished round."
+        },
+        "instanceId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExecutorInstanceId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The executor instance of the child's latest round, or the delegated one before any is recorded."
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "options": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "options"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "effectiveMode": {
+          "enum": [
+            "ask",
+            "edits",
+            "open"
+          ],
+          "type": "string",
+          "description": "The permission mode the child was delegated with: the ceiling of every round."
+        },
+        "checkout": {
+          "enum": [
+            "shared",
+            "isolated"
+          ],
+          "type": "string"
+        },
+        "startedAt": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null while the first round waits to be delivered."
+        },
+        "endedAt": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When the first round ended. Null while it runs, and when it was cancelled before delivery."
+        },
+        "deletedAt": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When the child thread was deleted."
+        },
+        "createdPosition": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "description": "Where the child thread was created. Children order by it."
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "description": "The position of the latest change to the child thread, its rounds or its requests. A higher version replaces a lower one."
+        }
+      },
+      "required": [
+        "taskId",
+        "parentThreadId",
+        "parentRoundId",
+        "childThreadId",
+        "title",
+        "instruction",
+        "state",
+        "activity",
+        "instanceId",
+        "model",
+        "effectiveMode",
+        "checkout",
+        "startedAt",
+        "endedAt",
+        "deletedAt",
+        "createdPosition",
+        "version"
+      ],
+      "additionalProperties": false,
+      "description": "One delegated child task of a thread, sent in that thread's subscription from protocol minor 9 and only for a child thread the subscriber may view."
     },
     "ChildReceipt": {
       "oneOf": [
@@ -5186,6 +5604,288 @@
                   "type": "object",
                   "properties": {
                     "kind": {
+                      "const": "usageHistory"
+                    },
+                    "grain": {
+                      "enum": [
+                        "hour",
+                        "day"
+                      ],
+                      "type": "string"
+                    },
+                    "starts": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "buckets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "start": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "instanceId": {
+                            "$ref": "#/$defs/ExecutorInstanceId"
+                          },
+                          "model": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "counters": {
+                            "type": "object",
+                            "properties": {
+                              "uncachedInput": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "cacheRead": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "cacheWrite": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "output": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "reasoning": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "total": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "uncachedInput",
+                              "cacheRead",
+                              "cacheWrite",
+                              "output",
+                              "reasoning",
+                              "total"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "amount": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1.7976931348623157e+308
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "currency": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "amountByKind": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "input": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1.7976931348623157e+308
+                                  },
+                                  "cacheRead": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1.7976931348623157e+308
+                                  },
+                                  "cacheWrite": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1.7976931348623157e+308
+                                  },
+                                  "output": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1.7976931348623157e+308
+                                  }
+                                },
+                                "required": [
+                                  "input",
+                                  "cacheRead",
+                                  "cacheWrite",
+                                  "output"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "cacheSavings": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1.7976931348623157e+308
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "records": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "unpricedRecords": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "unpricedTokens": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "start",
+                          "instanceId",
+                          "model",
+                          "counters",
+                          "amount",
+                          "currency",
+                          "amountByKind",
+                          "cacheSavings",
+                          "records",
+                          "unpricedRecords",
+                          "unpricedTokens"
+                        ],
+                        "additionalProperties": false,
+                        "description": "The usage of one executor instance and model whose records were last observed in the bucket that begins at start. A round counts once: by its round records when the executor reported any, otherwise by its step records. Session records are running totals and are never counted. Each counter is the sum of the values the records report and is null when none reports it. The amount is the sum of the priced records and is null when none is priced or they are priced in more than one currency. amountByKind is set only when every priced record was priced from model rates, and cacheSavings only for records priced from rates that state both the input and the cache read rate. unpricedTokens is the total of the records without an amount."
+                      }
+                    },
+                    "threads": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "instanceId": {
+                            "$ref": "#/$defs/ExecutorInstanceId"
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "instanceId",
+                          "count"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "threadCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "observedAt": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "grain",
+                    "starts",
+                    "buckets",
+                    "threads",
+                    "threadCount",
+                    "observedAt"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Usage across every thread of the environment, deleted ones included. starts lists every bucket of the window in order, also the empty ones; buckets lists only the cells that have records, ordered by start, instance and model. threads counts the distinct threads with usage in the window for each instance, and threadCount counts them once overall."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
                       "const": "executorRefreshed"
                     },
                     "displayName": {
@@ -5471,6 +6171,12 @@
                                   "unavailableReason": {
                                     "type": "string",
                                     "minLength": 1
+                                  },
+                                  "contextWindowTokens": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991,
+                                    "description": "From protocol minor 10. The model's context window in tokens, when the executor's catalog states it."
                                   }
                                 },
                                 "required": [
@@ -6946,6 +7652,159 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991,
+                      "description": "From protocol minor 10. Rises whenever the thread's usage records change. A thread.usageChanged notice carries the same counter."
+                    },
+                    "rounds": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "roundId": {
+                            "$ref": "#/$defs/RoundId"
+                          },
+                          "basis": {
+                            "enum": [
+                              "round",
+                              "steps"
+                            ],
+                            "type": "string"
+                          },
+                          "records": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "counters": {
+                            "type": "object",
+                            "properties": {
+                              "uncachedInput": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "cacheRead": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "cacheWrite": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "output": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "reasoning": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "total": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "uncachedInput",
+                              "cacheRead",
+                              "cacheWrite",
+                              "output",
+                              "reasoning",
+                              "total"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "amount": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1.7976931348623157e+308
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "currency": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "incomplete": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "roundId",
+                          "basis",
+                          "records",
+                          "counters",
+                          "amount",
+                          "currency",
+                          "incomplete"
+                        ],
+                        "additionalProperties": false,
+                        "description": "One round's total. The basis is round when the executor reported round buckets, which are summed, and steps when it reported only step buckets, which are summed instead. Each counter is the sum of the values the records report and is null when no record reports it; total falls back to the four priced counters of a record that reports no total. The amount is null unless every record is priced in one currency. incomplete is true when the amount is null or a record lacks uncachedInput, cacheRead, cacheWrite or output."
+                      },
+                      "description": "From protocol minor 10. One total for each round that has usage records."
                     }
                   },
                   "required": [
@@ -7227,6 +8086,29 @@
                   "required": [
                     "kind",
                     "child"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "childrenStopped"
+                    },
+                    "threadId": {
+                      "$ref": "#/$defs/ThreadId"
+                    },
+                    "stopped": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991,
+                      "description": "How many unfinished delegated children were cancelled or asked to stop."
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "threadId",
+                    "stopped"
                   ],
                   "additionalProperties": false
                 },
@@ -8213,6 +9095,32 @@
                 },
                 {
                   "$ref": "#/$defs/WorkspaceRefusal"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "usageWindowTooWide"
+                    },
+                    "grain": {
+                      "enum": [
+                        "hour",
+                        "day"
+                      ],
+                      "type": "string"
+                    },
+                    "maxBuckets": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "grain",
+                    "maxBuckets"
+                  ],
+                  "additionalProperties": false
                 }
               ]
             }
@@ -8389,6 +9297,18 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "beforeTokens": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991,
+                      "description": "From protocol minor 10. The context size before the compaction, when the executor reports it."
+                    },
+                    "afterTokens": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991,
+                      "description": "From protocol minor 10. The context size after the compaction, when the executor reports or estimates it."
                     },
                     "acceptedAt": {
                       "type": "integer",
@@ -8640,6 +9560,18 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "beforeTokens": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991,
+                      "description": "From protocol minor 10. The context size before the compaction, when the executor reports it."
+                    },
+                    "afterTokens": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991,
+                      "description": "From protocol minor 10. The context size after the compaction, when the executor reports or estimates it."
                     }
                   },
                   "required": [
@@ -8890,6 +9822,29 @@
             "version"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "thread.usageChanged"
+            },
+            "threadId": {
+              "$ref": "#/$defs/ThreadId"
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "kind",
+            "threadId",
+            "version"
+          ],
+          "additionalProperties": false,
+          "description": "Sent from protocol minor 10 on a connection with an open subscription to the thread, after the thread's usage records changed. Read thread.readUsage again when the version is above the one last read."
         },
         {
           "$ref": "#/$defs/TerminalGap"
@@ -9525,6 +10480,47 @@
     "DeliveryId": {
       "type": "string",
       "minLength": 1
+    },
+    "DescendantRequest": {
+      "type": "object",
+      "properties": {
+        "ancestorThreadId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The subscribed thread, an ancestor of the thread that holds the request."
+        },
+        "childTaskId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The delegated child task of the subscribed thread that the request's thread descends from, or is."
+        },
+        "threadId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The descendant thread that holds the request. todo.decide, todo.answer and todo.submitSecret address this thread."
+        },
+        "title": {
+          "type": "string",
+          "description": "The descendant thread's current title."
+        },
+        "answerable": {
+          "type": "boolean",
+          "description": "Whether the subscriber may settle the request now."
+        },
+        "request": {
+          "$ref": "#/$defs/TodoRequest"
+        }
+      },
+      "required": [
+        "ancestorThreadId",
+        "childTaskId",
+        "threadId",
+        "title",
+        "answerable",
+        "request"
+      ],
+      "additionalProperties": false,
+      "description": "A request of a delegated descendant thread, sent in the subscription of an ancestor thread from protocol minor 9. An open request is shown; one that is no longer open ends its showing."
     },
     "DesktopOpenRequest": {
       "type": "object",
@@ -10853,6 +11849,50 @@
                 ],
                 "type": "string",
                 "description": "How the thread came to be: started directly, launched by its parent as a child, forked, or forked as a side chat. Sent from protocol minor 4, in list window shape 3."
+              },
+              "branch": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The branch of the managed worktree the thread works in, kept while that worktree is cleaned up and can be rebuilt. Null when the thread works in the project root or a temporary directory. Sent from protocol minor 6, in list window shape 4."
+              },
+              "executor": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "instanceId": {
+                        "$ref": "#/$defs/ExecutorInstanceId"
+                      },
+                      "model": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "instanceId",
+                      "model"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The executor instance the thread runs on and the id of the model selected for it, as chosen at its start or by its latest session switch. The model is null when no model id is recorded. Null when the thread has never selected an executor. Sent from protocol minor 6, in list window shape 4."
               },
               "title": {
                 "type": "string"
@@ -20788,6 +21828,57 @@
             "transfer"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "child.overview"
+            },
+            "overview": {
+              "$ref": "#/$defs/ChildOverview"
+            }
+          },
+          "required": [
+            "kind",
+            "overview"
+          ],
+          "additionalProperties": false,
+          "description": "Sent in a thread subscription from protocol minor 9. A replacing pass carries every delegated child of the thread; a merging pass carries the ones that changed."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "descendant.request"
+            },
+            "request": {
+              "$ref": "#/$defs/DescendantRequest"
+            }
+          },
+          "required": [
+            "kind",
+            "request"
+          ],
+          "additionalProperties": false,
+          "description": "Sent in a thread subscription from protocol minor 9. A replacing pass carries every open request of the thread's delegated descendants; a merging pass carries each one that opened, changed or was settled."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "thread.context"
+            },
+            "context": {
+              "$ref": "#/$defs/ThreadContext"
+            }
+          },
+          "required": [
+            "kind",
+            "context"
+          ],
+          "additionalProperties": false,
+          "description": "Sent in a thread subscription from protocol minor 10. A replacing pass carries the thread's context state when one is known; a merging pass carries it when it changed."
         },
         {
           "type": "object",
@@ -39192,6 +40283,9 @@
           "$ref": "#/$defs/executor.refreshQuota"
         },
         {
+          "$ref": "#/$defs/usage.readHistory"
+        },
+        {
           "$ref": "#/$defs/executor.startLogin"
         },
         {
@@ -39558,6 +40652,9 @@
           "$ref": "#/$defs/thread.cancelChild"
         },
         {
+          "$ref": "#/$defs/thread.stopChildren"
+        },
+        {
           "$ref": "#/$defs/thread.stopWorkflow"
         },
         {
@@ -39776,7 +40873,8 @@
                 "shapeVersion": {
                   "enum": [
                     2,
-                    3
+                    3,
+                    4
                   ],
                   "type": "number"
                 },
@@ -39853,6 +40951,50 @@
                                 ],
                                 "type": "string",
                                 "description": "How the thread came to be: started directly, launched by its parent as a child, forked, or forked as a side chat. Sent from protocol minor 4, in list window shape 3."
+                              },
+                              "branch": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "The branch of the managed worktree the thread works in, kept while that worktree is cleaned up and can be rebuilt. Null when the thread works in the project root or a temporary directory. Sent from protocol minor 6, in list window shape 4."
+                              },
+                              "executor": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "instanceId": {
+                                        "$ref": "#/$defs/ExecutorInstanceId"
+                                      },
+                                      "model": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "instanceId",
+                                      "model"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "The executor instance the thread runs on and the id of the model selected for it, as chosen at its start or by its latest session switch. The model is null when no model id is recorded. Null when the thread has never selected an executor. Sent from protocol minor 6, in list window shape 4."
                               },
                               "title": {
                                 "type": "string"
@@ -43807,6 +44949,86 @@
         }
       ]
     },
+    "ThreadContext": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "instanceId": {
+          "$ref": "#/$defs/ExecutorInstanceId"
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "usedTokens": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "windowTokens": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "windowSource": {
+          "enum": [
+            "reported",
+            "catalog",
+            "estimated"
+          ],
+          "type": "string"
+        },
+        "autoCompactAt": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "observedAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "version": {
+          "$ref": "#/$defs/ObjectVersion"
+        }
+      },
+      "required": [
+        "threadId",
+        "instanceId",
+        "model",
+        "usedTokens",
+        "windowTokens",
+        "windowSource",
+        "autoCompactAt",
+        "observedAt",
+        "version"
+      ],
+      "additionalProperties": false,
+      "description": "How full the context window of a thread's executor session is. usedTokens is what the executor last reported as occupying the window, after the latest model request or compaction, and is null when the size is not known, as right after a compaction that reports no size. windowTokens is reported when the executor named the window of the running session, catalog when it comes from the executor's model catalog, and estimated when neither is known and the environment assumes 128000. autoCompactAt is where the executor compacts on its own and is null when it does not say."
+    },
     "ThreadId": {
       "type": "string",
       "minLength": 1
@@ -44206,6 +45428,25 @@
             },
             "parentThreadId": {
               "$ref": "#/$defs/ThreadId"
+            },
+            "taskId": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The delegated task this thread carries out for its parent. Sent from protocol minor 9, in the thread's own subscription and in thread page rows."
+            },
+            "parentRoundId": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The round of the parent thread that delegated the task. Sent from protocol minor 9, in the thread's own subscription and in thread page rows."
+            },
+            "effectiveMode": {
+              "enum": [
+                "ask",
+                "edits",
+                "open"
+              ],
+              "type": "string",
+              "description": "The permission mode the task was delegated with. No round of this thread runs above it. Sent from protocol minor 9, in the thread's own subscription and in thread page rows."
             }
           },
           "required": [
@@ -44638,6 +45879,50 @@
           ],
           "type": "string",
           "description": "How the thread came to be: started directly, launched by its parent as a child, forked, or forked as a side chat. Sent from protocol minor 4, in list window shape 3."
+        },
+        "branch": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The branch of the managed worktree the thread works in, kept while that worktree is cleaned up and can be rebuilt. Null when the thread works in the project root or a temporary directory. Sent from protocol minor 6, in list window shape 4."
+        },
+        "executor": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "instanceId": {
+                  "$ref": "#/$defs/ExecutorInstanceId"
+                },
+                "model": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "instanceId",
+                "model"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The executor instance the thread runs on and the id of the model selected for it, as chosen at its start or by its latest session switch. The model is null when no model id is recorded. Null when the thread has never selected an executor. Sent from protocol minor 6, in list window shape 4."
         },
         "title": {
           "type": "string"
@@ -45404,6 +46689,24 @@
           "items": {
             "$ref": "#/$defs/ToolActivityFileChange"
           }
+        },
+        "streams": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ToolActivityStreams"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A command's standard output and standard error kept apart, when the executor reports them apart; output still holds the text the executor showed the model. Absent or null when they are not known apart. Sent from protocol minor 8."
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ToolActivitySource"
+          },
+          "description": "The pages a web search returned, in the order the executor listed them, at most 50. Absent when they could not be read from the result. Sent from protocol minor 8."
         }
       },
       "required": [
@@ -45705,6 +47008,302 @@
             }
           ]
         },
+        "facts": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "command"
+                },
+                "cwd": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "background": {
+                  "type": "boolean"
+                },
+                "durationMs": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "cwd",
+                "background",
+                "durationMs"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "edit"
+                },
+                "insertions": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "deletions": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "insertions",
+                "deletions"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "read"
+                },
+                "path": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "startLine": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "lineCount": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "path",
+                "startLine",
+                "lineCount"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "search"
+                },
+                "pattern": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "scope": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "matches": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "pattern",
+                "scope",
+                "matches"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "webSearch"
+                },
+                "query": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "sources": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "query",
+                "sources"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "fetch"
+                },
+                "url": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "status": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "url",
+                "status"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "agent"
+                },
+                "childThreadId": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/ThreadId"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "taskId": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "childThreadId",
+                "taskId"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "description": "What is known about the call beyond its subject, in the variant of the tool's kind; a plan or other tool has none. Each text is at most 240 characters. A count is null until the call ends and stays null when it cannot be read from the call's result. durationMs is the time the executor reports, never a measured one. Sent from protocol minor 8."
+        },
+        "parentItemId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TimelineItemId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Present only on a call a sub-agent made: the timeline item of the agent call that started the sub-agent, or null when that call was never recorded. An item that has it is sent only from protocol minor 8."
+        },
         "createdAt": {
           "type": "integer",
           "minimum": 0,
@@ -45816,6 +47415,330 @@
         "sha256"
       ],
       "additionalProperties": false
+    },
+    "ToolActivitySource": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "url",
+        "title"
+      ],
+      "additionalProperties": false
+    },
+    "ToolActivityStreams": {
+      "type": "object",
+      "properties": {
+        "stdout": {
+          "type": "string"
+        },
+        "stderr": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "stdout",
+        "stderr"
+      ],
+      "additionalProperties": false
+    },
+    "ToolFacts": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "command"
+            },
+            "cwd": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "background": {
+              "type": "boolean"
+            },
+            "durationMs": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "cwd",
+            "background",
+            "durationMs"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "edit"
+            },
+            "insertions": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "deletions": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "insertions",
+            "deletions"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "read"
+            },
+            "path": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "startLine": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "lineCount": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "path",
+            "startLine",
+            "lineCount"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "search"
+            },
+            "pattern": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "scope": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "matches": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "pattern",
+            "scope",
+            "matches"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "webSearch"
+            },
+            "query": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "sources": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "query",
+            "sources"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "fetch"
+            },
+            "url": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "url",
+            "status"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "agent"
+            },
+            "childThreadId": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ThreadId"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "taskId": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "childThreadId",
+            "taskId"
+          ],
+          "additionalProperties": false
+        }
+      ]
     },
     "ToolIdentity": {
       "type": "object",
@@ -66859,6 +68782,116 @@
       "additionalProperties": false,
       "description": "Requires thread.send on project. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
     },
+    "thread.stopChildren": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "signedRequest"
+        },
+        "protocolVersion": {
+          "$ref": "#/$defs/ProtocolVersion"
+        },
+        "environmentId": {
+          "$ref": "#/$defs/EnvironmentId"
+        },
+        "connectionId": {
+          "$ref": "#/$defs/ConnectionId"
+        },
+        "challengeId": {
+          "$ref": "#/$defs/ConnectionChallengeId"
+        },
+        "challenge": {
+          "$ref": "#/$defs/ConnectionChallenge"
+        },
+        "signer": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "device"
+                },
+                "deviceId": {
+                  "$ref": "#/$defs/DeviceId"
+                },
+                "keyId": {
+                  "$ref": "#/$defs/DeviceKeyId"
+                }
+              },
+              "required": [
+                "kind",
+                "deviceId",
+                "keyId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "executor"
+                },
+                "principalId": {
+                  "$ref": "#/$defs/PrincipalId"
+                },
+                "keyId": {
+                  "$ref": "#/$defs/ExecutorKeyId"
+                }
+              },
+              "required": [
+                "kind",
+                "principalId",
+                "keyId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "commandId": {
+          "$ref": "#/$defs/CommandId"
+        },
+        "method": {
+          "const": "thread.stopChildren"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "threadId": {
+              "$ref": "#/$defs/ThreadId"
+            }
+          },
+          "required": [
+            "threadId"
+          ],
+          "additionalProperties": false,
+          "description": "Stops every unfinished delegated child of the thread, and their own children, and leaves the thread's own round running. Accepted from protocol minor 9."
+        },
+        "signature": {
+          "$ref": "#/$defs/P256Signature"
+        }
+      },
+      "required": [
+        "kind",
+        "protocolVersion",
+        "environmentId",
+        "connectionId",
+        "challengeId",
+        "challenge",
+        "signer",
+        "sequence",
+        "commandId",
+        "method",
+        "payload",
+        "signature"
+      ],
+      "additionalProperties": false,
+      "description": "Requires thread.send on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+    },
     "thread.stopWorkflow": {
       "type": "object",
       "properties": {
@@ -67795,6 +69828,137 @@
       ],
       "additionalProperties": false,
       "description": "Requires thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+    },
+    "usage.readHistory": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "signedRequest"
+        },
+        "protocolVersion": {
+          "$ref": "#/$defs/ProtocolVersion"
+        },
+        "environmentId": {
+          "$ref": "#/$defs/EnvironmentId"
+        },
+        "connectionId": {
+          "$ref": "#/$defs/ConnectionId"
+        },
+        "challengeId": {
+          "$ref": "#/$defs/ConnectionChallengeId"
+        },
+        "challenge": {
+          "$ref": "#/$defs/ConnectionChallenge"
+        },
+        "signer": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "device"
+                },
+                "deviceId": {
+                  "$ref": "#/$defs/DeviceId"
+                },
+                "keyId": {
+                  "$ref": "#/$defs/DeviceKeyId"
+                }
+              },
+              "required": [
+                "kind",
+                "deviceId",
+                "keyId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "executor"
+                },
+                "principalId": {
+                  "$ref": "#/$defs/PrincipalId"
+                },
+                "keyId": {
+                  "$ref": "#/$defs/ExecutorKeyId"
+                }
+              },
+              "required": [
+                "kind",
+                "principalId",
+                "keyId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "commandId": {
+          "$ref": "#/$defs/CommandId"
+        },
+        "method": {
+          "const": "usage.readHistory"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "to": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "grain": {
+              "enum": [
+                "hour",
+                "day"
+              ],
+              "type": "string"
+            },
+            "timeZone": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "from",
+            "to",
+            "grain",
+            "timeZone"
+          ],
+          "additionalProperties": false,
+          "description": "From protocol minor 10. Times are epoch milliseconds. from is moved back to the start of its bucket and to is exclusive. Day buckets start at local midnight of the IANA time zone, hour buckets at its local hour. A window of more than 48 hour buckets or 92 day buckets is rejected with usageWindowTooWide; a window that ends at or before its start, or an unknown time zone, with invalidState."
+        },
+        "signature": {
+          "$ref": "#/$defs/P256Signature"
+        }
+      },
+      "required": [
+        "kind",
+        "protocolVersion",
+        "environmentId",
+        "connectionId",
+        "challengeId",
+        "challenge",
+        "signer",
+        "sequence",
+        "commandId",
+        "method",
+        "payload",
+        "signature"
+      ],
+      "additionalProperties": false,
+      "description": "Requires thread.view on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
     },
     "workspace.list": {
       "type": "object",

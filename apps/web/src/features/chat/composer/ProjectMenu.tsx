@@ -1,5 +1,6 @@
 import { Check, Folder, FolderPlus, MessageSquareDashed } from "lucide-react";
 import { useState, type ReactElement } from "react";
+import type { Catalog } from "@kraka/interface-core";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -9,65 +10,62 @@ import {
   DropdownMenuTrigger,
 } from "../../../components/ui/dropdown-menu";
 import { useReadable } from "../../../hooks/use-readable";
-import type { EnvironmentAccess, Platform } from "../../../platform/contract";
-import { type Environment, gate, projectName, scratchGroup } from "@kraka/interface-core";
+import type { Platform, WorkAccess } from "../../../platform/contract";
+import { explain } from "../../../shared/i18n/conversations";
 import { useText } from "../../../shared/i18n/text";
 import { AddProjectDialog } from "../../../shared/projects/AddProjectDialog";
-import { explain } from "../../../shared/i18n/conversations";
 
-type ProjectMenuHost = Pick<Platform, "language"> & EnvironmentAccess<"addWorkspace">;
+type ProjectMenuHost = Pick<Platform, "language"> & WorkAccess<"addProject">;
+
 export function ProjectMenu({
   platform,
-  environment,
+  catalog,
   project,
+  canAdd,
   trigger,
   onProject,
+  onScratch,
 }: {
   readonly platform: ProjectMenuHost;
-  readonly environment: Environment;
-  readonly project: string;
+  readonly catalog: Catalog;
+  readonly project: string | null;
+  readonly canAdd: boolean;
   readonly trigger: ReactElement;
   readonly onProject: (project: string) => void;
+  readonly onScratch: () => void;
 }) {
   const text = useText();
   const { language } = useReadable(platform.language);
   const [adding, setAdding] = useState(false);
-  const workspaces = new Map(
-    environment.workspaces.map((workspace) => [workspace.workspace_id, workspace]),
-  );
-  const named = environment.projects.filter((known) => known.scratch !== true);
-  const canAdd = gate(environment, "full") === null;
+  const projects = catalog.projects.filter((known) => !known.scratch);
+  const unfiled = catalog.projects.some((known) => known.scratch && known.id === project);
   return (
     <>
       <DropdownMenu>
         <DropdownMenuTrigger render={trigger} />
         <DropdownMenuContent align="center" className="w-auto max-w-80 min-w-56">
-          {named.length === 0 ? null : (
+          {projects.length === 0 ? null : (
             <DropdownMenuGroup>
-              {named.map((known) => (
+              {projects.map((known) => (
                 <DropdownMenuItem
-                  key={known.project_id}
+                  key={known.id}
                   onClick={() => {
-                    onProject(known.project_id);
+                    onProject(known.id);
                   }}
                 >
                   <Folder />
-                  <span className="min-w-0 flex-1 truncate">{projectName(known, workspaces)}</span>
-                  {known.project_id === project ? <Check className="ml-2" /> : null}
+                  <span className="min-w-0 flex-1 truncate">{known.name}</span>
+                  {known.id === project ? <Check className="ml-2" /> : null}
                 </DropdownMenuItem>
               ))}
             </DropdownMenuGroup>
           )}
-          {named.length === 0 ? null : <DropdownMenuSeparator />}
+          {projects.length === 0 ? null : <DropdownMenuSeparator />}
           <DropdownMenuGroup>
-            <DropdownMenuItem
-              onClick={() => {
-                onProject(scratchGroup);
-              }}
-            >
+            <DropdownMenuItem onClick={onScratch}>
               <MessageSquareDashed />
               <span className="min-w-0 flex-1">{text.list.noProject}</span>
-              {project === scratchGroup ? <Check className="ml-2" /> : null}
+              {unfiled ? <Check className="ml-2" /> : null}
             </DropdownMenuItem>
             {canAdd ? (
               <DropdownMenuItem
@@ -88,7 +86,7 @@ export function ProjectMenu({
         onClose={() => {
           setAdding(false);
         }}
-        onAdd={platform.environment.addWorkspace}
+        onAdd={(path) => platform.work.addProject(path).then(onProject)}
       />
     </>
   );

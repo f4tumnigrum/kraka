@@ -38,6 +38,16 @@ export function declaredSessionPolicy(declaration: FamilyProbe["declaration"]) {
     enforcement: declaration.permission.enforcement,
   };
 }
+export function catalogWindowTokens(
+  probe: Pick<FamilyProbe, "models" | "sessionTransition">,
+  model: SessionSetup["model"],
+) {
+  return (
+    probe.sessionTransition?.windowTokens?.(model) ??
+    probe.models?.models.find((listed) => listed.id === model.id)?.contextWindowTokens ??
+    null
+  );
+}
 export class ExecutorInstances {
   readonly registry;
   private entries = new Map<string, InstanceEntry>();
