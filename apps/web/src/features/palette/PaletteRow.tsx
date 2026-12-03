@@ -15,7 +15,7 @@ export function PaletteRow({
   onHover,
 }: {
   readonly id: string;
-  readonly icon: LucideIcon;
+  readonly icon?: LucideIcon;
   readonly label: ReactNode;
   readonly detail?: ReactNode;
   readonly trailing?: ReactNode;
@@ -52,7 +52,9 @@ export function PaletteRow({
         if (!disabled) onPick();
       }}
     >
-      <Icon aria-hidden className="size-3.5 shrink-0 stroke-[1.8] text-muted-foreground" />
+      {Icon === undefined ? null : (
+        <Icon aria-hidden className="size-3.5 shrink-0 stroke-[1.8] text-muted-foreground" />
+      )}
       <span className="flex min-w-0 flex-1 items-baseline gap-2">
         <span className={cn("min-w-0 truncate", mono && "font-mono text-code")}>{label}</span>
         {detail === undefined ? null : (

@@ -47,8 +47,8 @@ export function PaletteInput({
       placeholder={placeholder}
       className={
         mono
-          ? "h-9 w-full min-w-0 rounded-md bg-foreground/[0.045] px-2.5 font-mono text-code text-foreground outline-none placeholder:font-sans placeholder:text-ui-body placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
-          : "h-9 w-full min-w-0 rounded-md bg-foreground/[0.045] px-2.5 text-ui-body text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+          ? "h-9 w-full min-w-0 bg-transparent px-2 font-mono text-[length:calc(var(--type-code-size)*1.1)] text-foreground caret-(--highlight) outline-none placeholder:font-sans placeholder:text-ui-title placeholder:font-normal placeholder:text-muted-foreground/80"
+          : "h-9 w-full min-w-0 bg-transparent px-2 text-ui-title font-normal text-foreground caret-(--highlight) outline-none placeholder:text-muted-foreground/80"
       }
       onChange={(event) => {
         onChange(event.target.value);

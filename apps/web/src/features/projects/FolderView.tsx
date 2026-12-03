@@ -10,7 +10,7 @@ import {
   typedPath,
   withSeparator,
 } from "@kraka/interface-core";
-import { CornerLeftUp, Folder, GitBranch } from "lucide-react";
+import { GitBranch } from "lucide-react";
 import { type KeyboardEvent, useState } from "react";
 import { explain } from "../../shared/i18n/conversations";
 import { useText } from "../../shared/i18n/text";
@@ -245,7 +245,6 @@ export function FolderView({
               <PaletteRow
                 key={up}
                 id={optionId(scope.listId, up)}
-                icon={CornerLeftUp}
                 label=".."
                 trailing={t.up}
                 active={index === at}
@@ -261,7 +260,6 @@ export function FolderView({
               <PaletteRow
                 key={row.name}
                 id={optionId(scope.listId, row.name)}
-                icon={Folder}
                 label={row.name}
                 mono
                 trailing={

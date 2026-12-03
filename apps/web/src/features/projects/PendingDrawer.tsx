@@ -7,6 +7,7 @@ import { explain } from "../../shared/i18n/conversations";
 import { useText } from "../../shared/i18n/text";
 import { AskNote, AskStrip, AskTitle, askPrimary, askQuiet } from "../chat/asks/AskStrip";
 import { ComposerDrawer } from "../chat/composer/ComposerDrawer";
+import { InkLine } from "../usage/InkLine";
 import { creationName } from "./creation-label";
 
 export function PendingDrawer({
@@ -54,11 +55,7 @@ export function PendingDrawer({
         <span className="min-w-0 shrink-0 truncate text-ui-label ink-busy">
           {view.stage === null ? "" : t.stages[view.stage]}
         </span>
-        <AskNote>
-          {[view.phase, view.percent === null ? null : t.percent(view.percent)]
-            .filter((part) => part !== null)
-            .join(" ")}
-        </AskNote>
+        <AskNote>{view.phase ?? ""}</AskNote>
       </>
     );
   const actions =
@@ -117,6 +114,15 @@ export function PendingDrawer({
         lead={lead}
         actions={actions}
       />
+      {view.tone === "running" && view.percent !== null ? (
+        <div className="px-3">
+          <InkLine share={view.percent / 100} className="h-4">
+            <span className="text-ui-micro font-medium text-foreground tabular-nums">
+              {t.percent(view.percent)}
+            </span>
+          </InkLine>
+        </div>
+      ) : null}
       {creation.destination === "" ? null : (
         <p
           title={creation.destination}
