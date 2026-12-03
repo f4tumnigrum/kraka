@@ -304,7 +304,7 @@ test("A dynamic tool call is answered with the environment's own signed receipt"
   try {
     const q = await s.open();
     expect(await s.note("opened")).toMatchObject({
-      dynamicTools: Object.keys(EXECUTOR_TOOL_METHODS),
+      dynamicTools: Object.keys(EXECUTOR_TOOL_METHODS).map((name) => name.replaceAll(".", "_")),
     });
     expect(
       s.ledger.rows().filter((r) => r.event === "capabilities" && r.experimental),

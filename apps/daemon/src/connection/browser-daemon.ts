@@ -62,11 +62,7 @@ export async function listenBrowserDaemon(
       publish = writer.publish;
       port.confirmInstance = writer.confirmInstance;
       port.openThread = (nonce) => writer.openThread(nonce, true);
-      port.request = identityRequests({
-        services: writer.services,
-        methods: ["forge.account", "project.repositorySource", "project.register", "thread.rename"],
-        access: port.request,
-      });
+      port.request = identityRequests({ services: writer.services, access: port.request });
     }
     const listener = listenIdentity(port, binding.port, [], undefined, {
       binding,

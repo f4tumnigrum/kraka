@@ -13,6 +13,7 @@ import {
 } from "@kraka/protocol";
 import type { ExecutorRegistration, ExecutorRegistry, InstanceProbe } from "./executor-records";
 import type { CredentialBinding } from "./adapter-types";
+import { executorHostEnvironment } from "./host-environment";
 import { recordCommand, type CommandContext } from "../store/command-receipts";
 import type { EnvironmentStore } from "../store/store";
 
@@ -43,8 +44,8 @@ export class WriterExecutorRegistry implements ExecutorRegistry {
         .get(instance, canonicalJson(binding))?.value ?? null
     );
   }
-  environment(r: ExecutorRegistration) {
-    const env: Record<string, string> = Object.create(null);
+  environment(r: ExecutorRegistration, host = executorHostEnvironment()) {
+    const env: Record<string, string> = host;
     for (const [name, variable] of Object.entries(r.driver.variables)) {
       const value =
         variable.kind === "literal" ? variable.value : this.secret(r.instanceId, variable.binding);

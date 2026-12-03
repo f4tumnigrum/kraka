@@ -8,6 +8,7 @@ import {
   persistBootReport,
   type DirectoryWriter,
   type EnvironmentStore,
+  type ExecutorFamily,
   readDatabaseHeader,
   registerProject,
   upgradeView,
@@ -39,6 +40,7 @@ import {
 } from "./upgrade";
 import { requestStart } from "../service/host";
 import { openWriterBase } from "./writer-base";
+import { loginShellPath, settleHostPath } from "./host-path";
 import { listenOwnerSocket, localOwnerRegistrar } from "./owner-socket";
 import daemonManifest from "../../package.json";
 
@@ -69,8 +71,11 @@ export async function startForeground(
   mode: "print" | "open" | "service" | "desktop",
   installRoot?: string,
   site?: StaticInterface,
+  families?: readonly ExecutorFamily[],
 ) {
-  return measureWriterStartup((mark) => openForeground(stateDir, mode, installRoot, mark, site));
+  return measureWriterStartup((mark) =>
+    openForeground(stateDir, mode, installRoot, mark, site, families),
+  );
 }
 async function openForeground(
   stateDir: string,
@@ -78,6 +83,7 @@ async function openForeground(
   installRoot: string | undefined,
   mark: WriterStartupMark,
   site: StaticInterface | undefined,
+  families: readonly ExecutorFamily[] | undefined,
 ) {
   const cleanup: (() => void | Promise<void>)[] = [];
   let closing: Promise<void> | undefined;
@@ -138,7 +144,9 @@ async function openForeground(
             },
             probe: fixtureDispatchGate(dir),
           }
-        : undefined,
+        : families
+          ? { options: { families } }
+          : undefined,
     locked(lease, dir) {
       held = true;
       if (mode === "service") return checkUpgrade(lease, dir);
@@ -164,6 +172,7 @@ async function openForeground(
     closeExecutors(executors),
   );
   try {
+    process.env.PATH = await settleHostPath(dir, process.env.PATH);
     const local =
       mode === "service" || mode === "desktop"
         ? null
@@ -269,19 +278,7 @@ async function openForeground(
           req,
         ),
       );
-    host.port.request = identityRequests({
-      services: work.services,
-      methods: [
-        "environment.upgrade",
-        "thread.start",
-        "executor.configure",
-        "executor.refresh",
-        "forge.account",
-        "project.repositorySource",
-        "project.register",
-      ],
-      access: host.port.request,
-    });
+    host.port.request = identityRequests({ services: work.services, access: host.port.request });
     const applications = new Map<string, PairingPending>();
     host.port.pairingPending = (p) => {
       if (p.inviteId === pairing?.invite.inviteId) {
@@ -384,6 +381,18 @@ async function openForeground(
       mark("publish");
       emit({ kind: "ready", publication });
     });
+    if (mode === "service" || mode === "desktop") {
+      const shell = new AbortController();
+      const settling = settleHostPath(dir, process.env.PATH, () => loginShellPath(shell.signal))
+        .then((path) => {
+          process.env.PATH = path;
+        })
+        .catch(() => undefined);
+      cleanup.push(() => {
+        shell.abort();
+        return settling;
+      });
+    }
     if (process.connected) process.once("disconnect", close);
     process.once("SIGINT", close);
     process.once("SIGTERM", close);

@@ -239,20 +239,28 @@ test(
       thread: await record(foregroundHost, "thread"),
     }).toEqual({
       control: {
-        "rename unknown": "rejected unsupported; access holds nothing",
-        rename: "rejected unsupported; access holds nothing",
-        "rename again": "rejected unsupported; access holds nothing",
-        "start in seeded project": "closed 1011; access holds nothing",
-        register: "accepted projectRegistered; access holds new project",
-        "start in new project": "rejected unsupported; access holds new project",
-        configure: "rejected unsupported; access holds new project",
-        refresh: "rejected notFound; access holds new project",
-        "repository source": "closed 1011; access holds new project",
-        "repository source of new project": "accepted repositorySource; access holds new project",
-        "forge account": "accepted forgeAccount; access holds new project",
-        upgrade: "rejected unsupported; access holds new project",
-        "rename after conflict": "rejected unsupported; access holds new project",
-        "rename anew after conflict": "rejected unsupported; access holds new project",
+        "rename unknown": "closed 1011; access holds nothing",
+        rename: "accepted threadRenamed; access holds seeded project, seeded thread",
+        "rename again": "accepted threadRenamed; access holds seeded project, seeded thread",
+        "start in seeded project":
+          "rejected unsupported; access holds seeded project, seeded thread",
+        register:
+          "accepted projectRegistered; access holds new project, seeded project, seeded thread",
+        "start in new project":
+          "rejected unsupported; access holds new project, seeded project, seeded thread",
+        configure: "rejected unsupported; access holds new project, seeded project, seeded thread",
+        refresh: "rejected notFound; access holds new project, seeded project, seeded thread",
+        "repository source":
+          "accepted repositorySource; access holds new project, seeded project, seeded thread",
+        "repository source of new project":
+          "accepted repositorySource; access holds new project, seeded project, seeded thread",
+        "forge account":
+          "accepted forgeAccount; access holds new project, seeded project, seeded thread",
+        upgrade: "rejected unsupported; access holds new project, seeded project, seeded thread",
+        "rename after conflict":
+          "closed 1011; access holds new project, seeded project, seeded thread",
+        "rename anew after conflict":
+          "closed 1011; access holds new project, seeded project, seeded thread",
       },
       thread: {
         "rename unknown": "rejected missingPermission; access holds nothing",
@@ -300,7 +308,7 @@ test(
         "start in new project":
           "rejected unsupported; access holds new project, seeded project, seeded thread",
         configure: "rejected unsupported; access holds new project, seeded project, seeded thread",
-        refresh: "rejected unsupported; access holds new project, seeded project, seeded thread",
+        refresh: "rejected notFound; access holds new project, seeded project, seeded thread",
         "repository source":
           "accepted repositorySource; access holds new project, seeded project, seeded thread",
         "repository source of new project":

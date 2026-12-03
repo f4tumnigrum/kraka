@@ -323,7 +323,9 @@ export function createClaudeCodeAdapter(
       if (!valid(instance)) return rejected("notFound");
       if (
         !v.safeParse(InstancePermissionSchema, setup.permission).success ||
-        Object.keys(setup.model.options).length
+        Object.entries(setup.model.options).some(
+          ([name, value]) => name !== "effort" || typeof value !== "string",
+        )
       )
         return rejected("unsupported");
       if (resume && !scoped) return rejected("unsupported", claudeHistoryUnscoped);

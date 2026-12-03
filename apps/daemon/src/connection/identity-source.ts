@@ -1,18 +1,17 @@
 import { readProject, readThread, type LocalActor } from "@kraka/environment";
 import type { CommandReceipt } from "@kraka/protocol";
 import type { Request, SourceContext, WriterServices } from "../signed-requests/context";
-import { dispatchShared, traitsOf } from "../signed-requests/registry";
+import { dispatchShared, sharedMethods, traitsOf } from "../signed-requests/registry";
 import { writerProbe } from "../work/writer-probe";
 import type { IdentityPort } from "./identity";
 
 export function identityRequests(input: {
   services: WriterServices;
-  methods: readonly Request["method"][];
   access: IdentityPort["request"];
 }): IdentityPort["request"] {
   const { services } = input;
   const { store, host } = services;
-  const handed = new Set<string>(input.methods);
+  const handed = new Set<string>(sharedMethods());
   const quiet = writerProbe();
   return (device, request) => {
     if (!services.accepting() && traitsOf(request).whileNotAccepting === "refused")

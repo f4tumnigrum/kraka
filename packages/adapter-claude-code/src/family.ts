@@ -2,8 +2,19 @@ import { bindExecutorAdapter, type ExecutorFamily, type FamilyProbe } from "@kra
 import { AttemptIdSchema, canonicalJson } from "@kraka/protocol";
 import * as v from "valibot";
 import { createClaudeCodeAdapter, type ClaudeLaunch } from "./adapter";
-import { claudeAccountKey, claudeModelRows } from "./instance-services";
+import {
+  claudeAccountKey,
+  claudeModelRows,
+  claudeOptionsOffered,
+  claudeSignIn,
+} from "./instance-services";
 import { within } from "./session";
+
+const claudeSignInReason = {
+  yes: null,
+  no: "Claude reports no signed-in account for this configuration",
+  unknown: "Claude signs in through an external provider that it does not report",
+} as const;
 
 export const claudeCodeFamily: ExecutorFamily = {
   family: "claude-code",
@@ -37,7 +48,8 @@ export const claudeCodeFamily: ExecutorFamily = {
       let binaryVersion: string | null = null,
         sdkVersion: string | null = null;
       let models: FamilyProbe["models"] = null,
-        quotaAccount: string | null = null;
+        quotaAccount: string | null = null,
+        signIn: ReturnType<typeof claudeSignIn> | null = null;
       const ready = { state: "yes", verifiedAt: now } as const;
       const d = declaration.value;
       d.readiness = { ...d.readiness, configured: ready };
@@ -68,15 +80,11 @@ export const claudeCodeFamily: ExecutorFamily = {
           const rows = claudeModelRows(info.models, reg.model?.id ?? null);
           quotaAccount = claudeAccountKey(info.account);
           models = { checkedAt: now, models: rows };
-          const authenticated = !!(
-            (info.account.tokenSource && info.account.tokenSource !== "none") ||
-            info.account.email ||
-            (info.account.apiKeySource && info.account.apiKeySource !== "none")
-          );
+          signIn = claudeSignIn(info.account);
           const model = rows.some((m) => !reg.model || m.id === reg.model.id);
           d.readiness = {
             ...d.readiness,
-            authenticated: authenticated ? ready : d.readiness.authenticated,
+            authenticated: { state: signIn, verifiedAt: now },
             model: model ? ready : d.readiness.model,
             operation: ready,
           };
@@ -91,7 +99,9 @@ export const claudeCodeFamily: ExecutorFamily = {
         models,
         compatibilityAdvisory: null,
         versionAdvisory: sdkVersion ? "Claude Agent SDK " + sdkVersion : null,
-        quotaAccount,
+        authenticationReason: signIn ? claudeSignInReason[signIn] : null,
+        canStartWithUnknownAccountAndModel: signIn === "unknown",
+        quotaAccount: signIn === "yes" ? quotaAccount : null,
         retryAt: now + 60000,
         bindingContext: canonicalJson({
           instance: reg.instanceId,
@@ -105,9 +115,8 @@ export const claudeCodeFamily: ExecutorFamily = {
             request ??
             reg.model ??
             (models?.models[0] ? { id: models.models[0].id, options: {} } : null);
-          return selected &&
-            !Object.keys(selected.options).length &&
-            models?.models.some((m) => m.id === selected.id)
+          const row = selected && models?.models.find((m) => m.id === selected.id);
+          return selected && row && claudeOptionsOffered(selected.options, row.options)
             ? selected
             : null;
         },

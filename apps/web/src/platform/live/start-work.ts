@@ -6,6 +6,7 @@ import {
   type ThreadStart,
   isImage,
   missingOf,
+  Refusal,
 } from "@kraka/interface-core";
 import {
   type AttachmentReference,
@@ -120,7 +121,11 @@ export async function startWork(
       content,
     },
     "threadStarted",
-  );
+  ).catch((error: unknown) => {
+    throw error instanceof Refusal && error.key === "err.proto.unavailable"
+      ? executorRefusal(catalog, start)
+      : error;
+  });
   return result.threadId;
 }
 

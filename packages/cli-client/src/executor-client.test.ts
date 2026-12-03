@@ -144,4 +144,23 @@ test("the readiness report names the step a person must take", () => {
       "ready",
     ],
   });
+  const external = readinessReport("claude-code", {
+    ...base,
+    authenticationReason: "Claude signs in through an external provider that it does not report",
+    readiness: {
+      ...base.readiness,
+      authenticated: layer("unknown"),
+      model: layer("yes"),
+      operation: layer("yes"),
+    },
+  } as never);
+  expect(external.ready).toBe(true);
+  expect(external.lines).toContain(
+    "sign-in not reported (Claude signs in through an external provider that it does not report); conversations can start and will fail if the program is not signed in",
+  );
+  const inconclusive = readinessReport("codex", {
+    ...base,
+    readiness: { ...base.readiness, authenticated: layer("unknown") },
+  } as never);
+  expect(inconclusive.ready).toBe(false);
 }, 10_000);

@@ -7,7 +7,9 @@ import {
   type Query,
   type SDKUserMessage,
   type CanUseTool,
+  type ModelInfo,
 } from "@anthropic-ai/claude-agent-sdk";
+import { claudeEffort, claudeModelMatches } from "./instance-services";
 import type {
   AdapterAttachment,
   AdapterEventPayload,
@@ -173,6 +175,7 @@ export class ClaudeCodeSessionHandle {
   private tools: ReturnType<typeof claudeToolBridge> = null;
   private handed = false;
   private early: { raw: unknown; observedAt: number }[] = [];
+  private offered: readonly ModelInfo[] = [];
 
   get processId() {
     return this.child?.pid ?? null;
@@ -217,6 +220,7 @@ export class ClaudeCodeSessionHandle {
       cwd: setup.workingDirectory,
       additionalDirectories: [...setup.additionalDirectories],
       model: setup.model.id,
+      ...claudeEffort(setup.model.options.effort),
       env: { ...setup.environment },
       ...(this.resumed
         ? { resume: binding.nativeSessionId }
@@ -483,7 +487,7 @@ export class ClaudeCodeSessionHandle {
         if (
           init.claude_code_version !== this.cliVersion ||
           init.permissionMode !== sdkMode[this.setup.permission.selected] ||
-          init.model !== this.setup.model.id ||
+          !claudeModelMatches(init.model, this.setup.model.id, this.offered) ||
           realpathSync.native(init.cwd) !== realpathSync.native(this.setup.workingDirectory)
         )
           throw Error("CLI init disagrees with session setup");
@@ -522,8 +526,11 @@ export class ClaudeCodeSessionHandle {
     this.reader ??= this.read();
   }
   private async read() {
-    void within(this.connection.initializationResult(), 10000).catch(() =>
-      this.lose({ kind: "transportError", message: "Claude SDK initialization failed" }),
+    void within(this.connection.initializationResult(), 10000).then(
+      (info) => {
+        this.offered = info.models;
+      },
+      () => this.lose({ kind: "transportError", message: "Claude SDK initialization failed" }),
     );
     try {
       for await (const raw of this.connection) {

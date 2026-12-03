@@ -47,7 +47,7 @@ test(
       const first = { ...started, turn: await s.event("turn", begun) };
       expect(await s.event("opened", begun)).toMatchObject({
         handle: first.turn.handle,
-        dynamicTools: Object.keys(EXECUTOR_TOOL_METHODS),
+        dynamicTools: Object.keys(EXECUTOR_TOOL_METHODS).map((name) => name.replaceAll(".", "_")),
       });
       const device = await sessionDevice(s, first.threadId, 3);
       try {

@@ -33,10 +33,16 @@ const call = v.object({
 function known(name: string): name is keyof typeof EXECUTOR_TOOL_METHODS {
   return Object.hasOwn(EXECUTOR_TOOL_METHODS, name);
 }
+const codexToolName = (name: string) => name.replaceAll(".", "_");
+const byWireName = new Map(
+  Object.keys(EXECUTOR_TOOL_METHODS)
+    .filter(known)
+    .map((name) => [codexToolName(name), name] as const),
+);
 export const codexDynamicTools = Object.keys(EXECUTOR_TOOL_METHODS)
   .filter(known)
   .map((name) => ({
-    name,
+    name: codexToolName(name),
     description: "Calls " + EXECUTOR_TOOL_METHODS[name].method + " for this thread and attempt.",
     inputSchema: {
       type: "object",
@@ -153,8 +159,9 @@ export function codexToolBridge(tools: readonly { name: string; configuration: u
     async call(params: unknown): Promise<ToolCallResponse> {
       const request = v.safeParse(call, params);
       if (!request.success) return toolRefusal("The call needs a commandId and a payload object");
-      const { tool, arguments: args } = request.output;
-      if (!names.has(tool) || !known(tool)) return toolRefusal("Unknown tool " + tool);
+      const { tool: wire, arguments: args } = request.output;
+      const tool = byWireName.get(wire) ?? wire;
+      if (!names.has(tool) || !known(tool)) return toolRefusal("Unknown tool " + wire);
       try {
         const receipt = await client.send(
           EXECUTOR_TOOL_METHODS[tool].method,

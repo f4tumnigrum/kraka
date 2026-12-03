@@ -168,6 +168,10 @@ export function readinessReport(
     lines.push(
       `not ready: not signed in${result.authenticationReason ? ` (${result.authenticationReason})` : ""}${spec ? `; ${spec.signIn}, then run kraka executor list` : ""}`,
     );
+  } else if (r.authenticated.state === "unknown" && r.operation.state === "yes") {
+    lines.push(
+      `sign-in not reported${result.authenticationReason ? ` (${result.authenticationReason})` : ""}; conversations can start and will fail if the program is not signed in`,
+    );
   } else if (r.authenticated.state === "unknown") {
     ready = false;
     lines.push(

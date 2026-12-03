@@ -639,6 +639,16 @@ test("starting a thread refuses empty input, unknown projects and unusable execu
   });
 });
 
+test("an executor the host cannot start yet is named instead of a generic refusal", async () => {
+  const { link, work } = await ready();
+  link.reject("thread.start", { kind: "unsupported" });
+  expect(
+    await rejection(
+      work.startThread(start({ projectId: "prj-notes", input: { ...draft, attachments: [] } })),
+    ),
+  ).toMatchObject({ key: "err.binding.executor_unavailable" });
+});
+
 test("the scratch project is opened", async () => {
   const { link, work } = await ready();
   link.answer("project.scratch", () =>

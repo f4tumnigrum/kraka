@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import {
   query,
   type AccountInfo,
+  type ModelInfo,
   type Query,
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
@@ -96,12 +97,44 @@ async function ask<T>(
   }
 }
 type Site = Parameters<typeof ask>[0];
-const signedIn = (account: AccountInfo) =>
-  !!(
+export function claudeSignIn(account: AccountInfo): "yes" | "no" | "unknown" {
+  if (
     account.email ||
     (account.tokenSource && account.tokenSource !== "none") ||
     (account.apiKeySource && account.apiKeySource !== "none")
-  );
+  )
+    return "yes";
+  return account.apiProvider && account.apiProvider !== "firstParty" ? "unknown" : "no";
+}
+const signedIn = (account: AccountInfo) => claudeSignIn(account) === "yes";
+const efforts = ["low", "medium", "high", "xhigh", "max"] as const;
+export function claudeEffort(value: unknown): { effort?: (typeof efforts)[number] } {
+  const effort = efforts.find((level) => level === value);
+  return effort ? { effort } : {};
+}
+export function claudeOptionsOffered(
+  chosen: Readonly<Record<string, unknown>>,
+  offered: Readonly<Record<string, { kind: string; values?: readonly string[] }>>,
+) {
+  return Object.entries(chosen).every(([name, value]) => {
+    const option = offered[name];
+    return (
+      name === "effort" &&
+      option?.kind === "enum" &&
+      typeof value === "string" &&
+      option.values?.includes(value) === true
+    );
+  });
+}
+export function claudeModelMatches(
+  reported: string,
+  requested: string,
+  offered: readonly Pick<ModelInfo, "value" | "resolvedModel">[],
+) {
+  if (reported === requested) return true;
+  const resolved = offered.find((m) => m.value === requested)?.resolvedModel;
+  return resolved !== undefined && resolved === reported;
+}
 
 export async function claudeAuthentication(
   site: Site,
@@ -111,7 +144,7 @@ export async function claudeAuthentication(
   if (authorize && !authorize()) return rejected("invalidState");
   const status = !account
     ? ({ state: "unknown", verifiedAt: null } as const)
-    : { state: signedIn(account) ? ("yes" as const) : ("no" as const), verifiedAt: Date.now() };
+    : { state: claudeSignIn(account), verifiedAt: Date.now() };
   return ok({
     kind: "service",
     result: { status, account: account && signedIn(account) ? claudeAccountKey(account) : null },

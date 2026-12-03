@@ -480,8 +480,9 @@ async function version(launch: Launch) {
     timeout: 10000,
   });
   const [out, code] = await Promise.all([new Response(p.stdout).text(), p.exited]);
-  return code === 0 ? (/\b(\d+\.\d+\.\d+)\b/.exec(out)?.[1] ?? null) : null;
+  return code === 0 ? codexVersionOf(out) : null;
 }
+export const codexVersionOf = (out: string) => /\b(\d+\.\d+\.\d+)\b/.exec(out)?.[1] ?? null;
 export function accountFingerprint(result: Record<string, unknown>) {
   return new Bun.CryptoHasher("sha256").update(canonicalJson(result.account)).digest("hex");
 }
@@ -548,11 +549,12 @@ export async function probeCodex(
     binaryVersion = await version(launch);
     if (authorize() && binaryVersion && Bun.semver.order(binaryVersion, "0.149.0") < 0)
       binaryVersion = await version(launch);
-    readiness.installed = verified("yes");
-  } catch {
+  } catch {}
+  if (!binaryVersion) {
     readiness.installed = verified("no");
     return result();
   }
+  readiness.installed = verified("yes");
   if (binaryVersion && Bun.semver.order(binaryVersion, "0.159.0") < 0)
     versionAdvisory = "Recommended Codex version is 0.159.0 or newer";
   if (binaryVersion && Bun.semver.order(binaryVersion, "0.149.0") < 0) {
