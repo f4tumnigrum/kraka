@@ -57,16 +57,17 @@ export function ExecutorDefaults({
       {model === null
         ? null
         : model.options
-            .filter((option) => option.kind === "enum" && option.values.length > 0)
+            .filter((option) => option.kind === "enum" && option.values.length > 1)
             .map((option) => {
               const held = options[option.key];
+              const name = text.composer.optionName(option.key);
               return (
                 <ControlRow
                   key={option.key}
-                  title={text.composer.optionName(option.key)}
+                  title={name}
                   control={
                     <ChoiceSelect
-                      label={text.composer.optionName(option.key)}
+                      label={name}
                       disabled={!edit.allowed}
                       value={typeof held === "string" && option.values.includes(held) ? held : auto}
                       options={[
@@ -90,20 +91,6 @@ export function ExecutorDefaults({
               );
             })}
       <ControlRow
-        title={words.ceiling}
-        control={
-          <ChoiceSelect
-            label={words.ceiling}
-            disabled={!edit.allowed}
-            value={instance.ceiling}
-            options={modes(permissionModes)}
-            onValueChange={(ceiling) => {
-              void edit.apply("defaults", { ceiling });
-            }}
-          />
-        }
-      />
-      <ControlRow
         title={words.startMode}
         control={
           <ChoiceSelect
@@ -117,11 +104,23 @@ export function ExecutorDefaults({
           />
         }
       />
-      {failure === null ? null : (
-        <p role="alert" className="px-2.5 pb-2 text-ui-micro text-destructive">
-          {failure}
-        </p>
-      )}
+      <ControlRow
+        title={words.ceiling}
+        description={
+          failure === null ? undefined : <span className="text-destructive">{failure}</span>
+        }
+        control={
+          <ChoiceSelect
+            label={words.ceiling}
+            disabled={!edit.allowed}
+            value={instance.ceiling}
+            options={modes(permissionModes)}
+            onValueChange={(ceiling) => {
+              void edit.apply("defaults", { ceiling });
+            }}
+          />
+        }
+      />
     </Section>
   );
 }

@@ -3,7 +3,7 @@ import { TextField } from "../../design-system/controls";
 import { MiddleText } from "../../design-system/MiddleText";
 import { cn } from "../../lib/utils";
 
-export function EditableField({
+export function EditField({
   label,
   value,
   placeholder,
@@ -13,37 +13,38 @@ export function EditableField({
 }: {
   readonly label: string;
   readonly value: string;
-  readonly placeholder?: string;
+  readonly placeholder: string;
   readonly mono?: boolean;
   readonly allowed: boolean;
   readonly onCommit: (value: string) => Promise<boolean>;
 }) {
   const [draft, setDraft] = useState(value);
-  const [held, setHeld] = useState(value);
   useEffect(() => {
     setDraft(value);
-    setHeld(value);
   }, [value]);
   if (!allowed) {
-    return value === "" ? (
-      <span>{placeholder}</span>
-    ) : (
-      <MiddleText text={value} tail={18} className={cn(mono && "font-mono text-code")} />
+    return (
+      <span className="flex min-w-0 text-ui-label text-muted-foreground">
+        {value === "" ? (
+          placeholder
+        ) : (
+          <MiddleText text={value} tail={18} className={cn(mono && "font-mono text-code")} />
+        )}
+      </span>
     );
   }
   const commit = (): void => {
     const next = draft.trim();
-    if (next === held) {
+    if (next === value) {
       setDraft(next);
       return;
     }
-    setHeld(next);
     onCommit(next).then(
       (kept) => {
-        if (!kept) setHeld(value);
+        if (!kept) setDraft(value);
       },
       () => {
-        setHeld(value);
+        setDraft(value);
       },
     );
   };
@@ -55,7 +56,7 @@ export function EditableField({
       autoComplete="off"
       autoCapitalize="off"
       spellCheck={false}
-      className={cn("w-[min(24rem,100%)] text-end", mono && "font-mono text-code md:text-code")}
+      className={cn("max-w-full", mono ? "w-[24rem] font-mono text-code md:text-code" : "w-64")}
       onChange={(event) => {
         setDraft(event.target.value);
       }}
@@ -66,8 +67,9 @@ export function EditableField({
           event.preventDefault();
           event.currentTarget.blur();
         } else if (event.key === "Escape") {
+          event.preventDefault();
           event.stopPropagation();
-          setDraft(held);
+          setDraft(value);
         }
       }}
     />

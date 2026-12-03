@@ -80,3 +80,11 @@ export function modeChoices(ceiling: PermissionMode): readonly PermissionMode[] 
   const all: readonly PermissionMode[] = ["ask", "edits", "open"];
   return all.slice(0, all.indexOf(ceiling) + 1);
 }
+
+export function maskAccount(account: string): string {
+  const at = account.lastIndexOf("@");
+  if (at > 0) return `${account.slice(0, 1)}•••${account.slice(at)}`;
+  const chars = Array.from(account);
+  if (chars.length <= 4) return "•".repeat(Math.max(3, chars.length));
+  return `${chars.slice(0, 2).join("")}•••${chars.slice(-2).join("")}`;
+}

@@ -1,11 +1,11 @@
 import { type ExecutorVariable, variableNameValid } from "@kraka/interface-core";
-import { Lock, LockOpen, X } from "lucide-react";
+import { Lock, LockOpen, Variable, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "../../components/ui/button";
-import { TextField } from "../../design-system/controls";
 import { cn } from "../../lib/utils";
 import { useText } from "../../shared/i18n/text";
 import { askQuiet } from "../chat/asks/AskStrip";
+import { Section, TextField } from "../../design-system/controls";
 
 interface Draft {
   readonly key: number;
@@ -19,8 +19,10 @@ function ready(draft: Draft): boolean {
   return variableNameValid(draft.name) && (draft.stored || draft.value !== "" || !draft.secret);
 }
 
-const icon =
-  "grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground outline-none transition-colors duration-100 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring/60";
+const cell =
+  "min-w-0 font-mono text-code placeholder:font-sans placeholder:text-ui-label md:text-code";
+const tool =
+  "grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground opacity-50 outline-none transition-[opacity,color] duration-100 group-hover/variable:opacity-100 group-focus-within/variable:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-ring/60 pointer-coarse:opacity-100";
 
 export function ExecutorVariables({
   variables,
@@ -45,6 +47,7 @@ export function ExecutorVariables({
     })),
   );
   const [next, setNext] = useState(variables.length);
+  if (!allowed && variables.length === 0) return null;
   const send = (list: readonly Draft[]): void => {
     const kept = list.filter(ready);
     if (new Set(kept.map((draft) => draft.name)).size !== kept.length) return;
@@ -62,16 +65,16 @@ export function ExecutorVariables({
     if (commit) send(list);
   };
   return (
-    <div data-slot="executor-variables" className="flex min-w-0 flex-col rounded-lg px-2.5 py-1.5">
-      <div className="flex min-h-[calc(var(--control-row)-0.75rem)] min-w-0 items-center gap-4">
-        <span className="min-w-0 flex-1 truncate text-ui-body text-foreground/88">
-          {words.variables}
-        </span>
-        {allowed ? (
+    <Section
+      icon={Variable}
+      title={words.variables}
+      data-section="variables"
+      action={
+        allowed ? (
           <Button
             variant="ghost"
             size="xs"
-            className={cn(askQuiet, "-mr-1.5")}
+            className={askQuiet}
             onClick={() => {
               setDrafts([
                 ...drafts,
@@ -82,99 +85,114 @@ export function ExecutorVariables({
           >
             {words.addVariable}
           </Button>
-        ) : null}
-      </div>
-      {drafts.length === 0 ? null : (
-        <ul className="m-0 flex min-w-0 list-none flex-col gap-1 p-0 pt-0.5 pb-1">
-          {drafts.map((draft) => (
-            <li
-              key={draft.key}
-              data-slot="variable-row"
-              className="flex min-w-0 items-center gap-1.5"
-            >
-              <TextField
-                aria-label={words.variableName}
-                aria-invalid={draft.name !== "" && !variableNameValid(draft.name)}
-                value={draft.name}
-                placeholder="NAME"
-                disabled={!allowed}
-                autoComplete="off"
-                autoCapitalize="off"
-                spellCheck={false}
-                className="w-[min(13rem,40%)] shrink-0 font-mono text-code aria-invalid:ring-2 aria-invalid:ring-destructive/50 md:text-code"
-                onChange={(event) => {
-                  patch(draft.key, { name: event.target.value.trim() });
-                }}
-                onBlur={() => {
-                  send(drafts);
-                }}
-              />
-              <TextField
-                aria-label={words.variableValue}
-                type={draft.secret ? "password" : "text"}
-                value={draft.value}
-                placeholder={draft.stored ? words.secretSaved : words.variableValue}
-                disabled={!allowed}
-                autoComplete="off"
-                autoCapitalize="off"
-                spellCheck={false}
-                className="min-w-0 flex-1 font-mono text-code md:text-code"
-                onChange={(event) => {
-                  patch(draft.key, { value: event.target.value });
-                }}
-                onBlur={() => {
-                  send(drafts);
-                }}
-              />
-              {allowed ? (
-                <>
-                  <button
-                    type="button"
+        ) : undefined
+      }
+    >
+      {drafts.length === 0 ? (
+        <p className="flex min-h-(--control-row) items-center px-2.5 text-ui-body text-muted-foreground">
+          {words.noVariables}
+        </p>
+      ) : (
+        <ul className="m-0 flex min-w-0 list-none flex-col gap-1.5 p-2.5">
+          {drafts.map((draft) => {
+            const wrong = draft.name !== "" && !variableNameValid(draft.name);
+            return (
+              <li
+                key={draft.key}
+                data-slot="variable-row"
+                className="group/variable grid min-w-0 grid-cols-[minmax(0,min(13rem,40%))_minmax(0,1fr)_auto] items-center gap-1.5"
+              >
+                <TextField
+                  aria-label={words.variableName}
+                  aria-invalid={wrong || undefined}
+                  value={draft.name}
+                  placeholder={words.variableName}
+                  disabled={!allowed}
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  className={cn(cell, wrong && "text-destructive ring-2 ring-destructive/40")}
+                  onChange={(event) => {
+                    patch(draft.key, { name: event.target.value.trim() });
+                  }}
+                  onBlur={() => {
+                    send(drafts);
+                  }}
+                />
+                <TextField
+                  aria-label={words.variableValue}
+                  type={draft.secret ? "password" : "text"}
+                  value={draft.value}
+                  placeholder={draft.stored ? words.secretSaved : words.variableValue}
+                  disabled={!allowed}
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  className={cell}
+                  onChange={(event) => {
+                    patch(draft.key, { value: event.target.value });
+                  }}
+                  onBlur={() => {
+                    send(drafts);
+                  }}
+                />
+                {allowed ? (
+                  <span className="flex items-center">
+                    <button
+                      type="button"
+                      aria-label={words.secret}
+                      aria-pressed={draft.secret}
+                      title={words.secret}
+                      className={cn(tool, draft.secret && "text-foreground opacity-100")}
+                      onClick={() => {
+                        patch(
+                          draft.key,
+                          draft.secret
+                            ? { secret: false, stored: false, value: "" }
+                            : { secret: true },
+                          true,
+                        );
+                      }}
+                    >
+                      {draft.secret ? (
+                        <Lock aria-hidden className="size-3.5 stroke-[1.8]" />
+                      ) : (
+                        <LockOpen aria-hidden className="size-3.5 stroke-[1.8]" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={words.removeVariable(
+                        draft.name === "" ? words.variableName : draft.name,
+                      )}
+                      className={tool}
+                      onClick={() => {
+                        const list = drafts.filter((held) => held.key !== draft.key);
+                        setDrafts(list);
+                        send(list);
+                      }}
+                    >
+                      <X aria-hidden className="size-3.5 stroke-[1.8]" />
+                    </button>
+                  </span>
+                ) : draft.secret ? (
+                  <Lock
                     aria-label={words.secret}
-                    aria-pressed={draft.secret}
-                    title={words.secret}
-                    className={cn(icon, draft.secret && "text-foreground")}
-                    onClick={() => {
-                      patch(
-                        draft.key,
-                        draft.secret
-                          ? { secret: false, stored: false, value: "" }
-                          : { secret: true },
-                        true,
-                      );
-                    }}
-                  >
-                    {draft.secret ? (
-                      <Lock aria-hidden className="size-3.5 stroke-[1.8]" />
-                    ) : (
-                      <LockOpen aria-hidden className="size-3.5 stroke-[1.8]" />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={words.removeVariable(
-                      draft.name === "" ? words.variables : draft.name,
-                    )}
-                    className={icon}
-                    onClick={() => {
-                      const list = drafts.filter((held) => held.key !== draft.key);
-                      setDrafts(list);
-                      send(list);
-                    }}
-                  >
-                    <X aria-hidden className="size-3.5 stroke-[1.8]" />
-                  </button>
-                </>
-              ) : null}
-            </li>
-          ))}
+                    className="size-3.5 stroke-[1.8] text-muted-foreground"
+                  />
+                ) : (
+                  <span />
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
       {note === null ? null : (
-        <p role="alert" className="text-ui-micro text-destructive">
+        <p role="alert" className="px-2.5 pb-2.5 text-ui-caption text-destructive">
           {note}
         </p>
       )}
-    </div>
+    </Section>
   );
 }

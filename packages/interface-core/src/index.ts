@@ -356,6 +356,7 @@ export type {
 export {
   launchLine,
   launchWords,
+  maskAccount,
   modeChoices,
   variableNameValid,
 } from "./work/executor-config";

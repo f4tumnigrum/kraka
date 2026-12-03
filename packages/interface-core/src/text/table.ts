@@ -97,8 +97,10 @@ export type MessageKey =
   | "act.exec.copy"
   | "act.exec.forget"
   | "act.exec.get"
+  | "act.exec.hide_account"
   | "act.exec.open"
   | "act.exec.remove_variable"
+  | "act.exec.show_account"
   | "act.exec.sign_in"
   | "act.exec.sign_in_browser"
   | "act.exec.sign_in_code"
@@ -616,6 +618,7 @@ export type MessageKey =
   | "say.dev.this_device"
   | "say.dev.unnamed"
   | "say.dev.wants"
+  | "say.exec.account"
   | "say.exec.add.added"
   | "say.exec.add.adding"
   | "say.exec.add.agents"
@@ -639,6 +642,8 @@ export type MessageKey =
   | "say.exec.default_auto"
   | "say.exec.default_model"
   | "say.exec.defaults"
+  | "say.exec.empty"
+  | "say.exec.enabled"
   | "say.exec.endpoint"
   | "say.exec.forget_body"
   | "say.exec.forget_title"
@@ -648,11 +653,15 @@ export type MessageKey =
   | "say.exec.home"
   | "say.exec.launch"
   | "say.exec.name"
+  | "say.exec.next"
+  | "say.exec.no_variables"
   | "say.exec.none"
   | "say.exec.none_ready"
+  | "say.exec.plan"
   | "say.exec.secret"
   | "say.exec.secret_saved"
   | "say.exec.shown"
+  | "say.exec.signed_in_as"
   | "say.exec.signin.cancelled"
   | "say.exec.signin.code"
   | "say.exec.signin.done"
@@ -682,23 +691,17 @@ export type MessageKey =
   | "say.exec.title"
   | "say.exec.toggle_unavailable"
   | "say.exec.usable"
-  | "say.exec.account"
   | "say.exec.context"
   | "say.exec.default"
   | "say.exec.gone"
   | "say.exec.last_checked"
   | "say.exec.model_count"
   | "say.exec.models"
-  | "say.exec.next"
   | "say.exec.path"
-  | "say.exec.plan"
   | "say.exec.program"
-  | "say.exec.signed_in_as"
-  | "say.exec.source"
   | "say.exec.variable_name"
   | "say.exec.variable_value"
   | "say.exec.variables"
-  | "say.exec.version"
   | "say.frame.attention"
   | "say.frame.navigation"
   | "say.handoff.preparing_summary"
@@ -1743,8 +1746,10 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.exec.copy": "Copy",
     "act.exec.forget": "Forget",
     "act.exec.get": "Download",
+    "act.exec.hide_account": "Hide account",
     "act.exec.open": "Open",
     "act.exec.remove_variable": "Remove {name}",
+    "act.exec.show_account": "Show account",
     "act.exec.sign_in": "Sign in",
     "act.exec.sign_in_browser": "Sign in with a browser",
     "act.exec.sign_in_code": "Sign in with a code",
@@ -2298,6 +2303,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.dev.this_device": "this device",
     "say.dev.unnamed": "A new device",
     "say.dev.wants": "{name} wants to connect",
+    "say.exec.account": "Account",
     "say.exec.add.added": "Added",
     "say.exec.add.adding": "Adding",
     "say.exec.add.agents": "ACP agents",
@@ -2321,6 +2327,8 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.exec.default_auto": "Chosen by the executor",
     "say.exec.default_model": "Default model",
     "say.exec.defaults": "New conversations",
+    "say.exec.empty": "None",
+    "say.exec.enabled": "Enabled",
     "say.exec.endpoint": "Server address",
     "say.exec.forget_body":
       "It leaves the model menu. Threads that used it keep their history but cannot continue with it.",
@@ -2331,11 +2339,15 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.exec.home": "Home directory",
     "say.exec.launch": "Launch arguments",
     "say.exec.name": "Name",
+    "say.exec.next": "Next step",
+    "say.exec.no_variables": "None set",
     "say.exec.none": "No executors found on this computer",
     "say.exec.none_ready": "No executor is ready yet",
+    "say.exec.plan": "Plan",
     "say.exec.secret": "Secret",
     "say.exec.secret_saved": "Saved",
     "say.exec.shown": "Show {name} in the model menu",
+    "say.exec.signed_in_as": "Signed in as",
     "say.exec.signin.cancelled": "Sign-in cancelled",
     "say.exec.signin.code": "Open this address and enter the code",
     "say.exec.signin.done": "Signed in",
@@ -2365,23 +2377,17 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.exec.title": "{name} is {state}",
     "say.exec.toggle_unavailable": "This Kraka can't turn executors on or off yet.",
     "say.exec.usable": "ready to use",
-    "say.exec.account": "Account",
     "say.exec.context": "{n} context",
     "say.exec.default": "Default",
     "say.exec.gone": "This executor is no longer here",
     "say.exec.last_checked": "Last checked",
     "say.exec.model_count": "Models {n}",
     "say.exec.models": "Models",
-    "say.exec.next": "Next step",
     "say.exec.path": "Path",
-    "say.exec.plan": "Plan",
     "say.exec.program": "Program",
-    "say.exec.signed_in_as": "Signed in as",
-    "say.exec.source": "Source",
     "say.exec.variable_name": "Variable name",
     "say.exec.variable_value": "Value",
     "say.exec.variables": "Environment variables",
-    "say.exec.version": "Version",
     "say.frame.attention": "A conversation is waiting for you",
     "say.frame.navigation": "Navigation",
     "say.handoff.preparing_summary": "Preparing the summary…",
@@ -3293,8 +3299,10 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.exec.copy": "复制",
     "act.exec.forget": "移除",
     "act.exec.get": "下载",
+    "act.exec.hide_account": "隐藏账号",
     "act.exec.open": "打开",
     "act.exec.remove_variable": "移除 {name}",
+    "act.exec.show_account": "显示账号",
     "act.exec.sign_in": "登录",
     "act.exec.sign_in_browser": "用浏览器登录",
     "act.exec.sign_in_code": "用设备码登录",
@@ -3826,6 +3834,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.dev.this_device": "本机",
     "say.dev.unnamed": "新设备",
     "say.dev.wants": "{name} 请求连接",
+    "say.exec.account": "账号",
     "say.exec.add.added": "已添加",
     "say.exec.add.adding": "正在添加",
     "say.exec.add.agents": "ACP 代理",
@@ -3849,6 +3858,8 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.exec.default_auto": "由执行器决定",
     "say.exec.default_model": "默认模型",
     "say.exec.defaults": "新对话",
+    "say.exec.empty": "无",
+    "say.exec.enabled": "启用",
     "say.exec.endpoint": "服务地址",
     "say.exec.forget_body": "它会从模型菜单中消失，用过它的对话会保留记录，但无法继续使用它。",
     "say.exec.forget_title": "移除 {name}？",
@@ -3858,11 +3869,15 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.exec.home": "主目录",
     "say.exec.launch": "启动参数",
     "say.exec.name": "名称",
+    "say.exec.next": "下一步",
+    "say.exec.no_variables": "没有设置",
     "say.exec.none": "这台电脑上还没有找到执行器",
     "say.exec.none_ready": "还没有可用的执行器",
+    "say.exec.plan": "套餐",
     "say.exec.secret": "保密",
     "say.exec.secret_saved": "已保存",
     "say.exec.shown": "在模型菜单中显示 {name}",
+    "say.exec.signed_in_as": "登录身份",
     "say.exec.signin.cancelled": "已取消登录",
     "say.exec.signin.code": "打开这个地址并输入代码",
     "say.exec.signin.done": "已登录",
@@ -3892,23 +3907,17 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.exec.title": "{name}{state}",
     "say.exec.toggle_unavailable": "这个 Kraka 还不能开关执行器。",
     "say.exec.usable": "可以使用",
-    "say.exec.account": "账号",
     "say.exec.context": "{n} 上下文",
     "say.exec.default": "默认",
     "say.exec.gone": "这个执行器已经不在了",
     "say.exec.last_checked": "上次检查",
     "say.exec.model_count": "模型 {n}",
     "say.exec.models": "模型",
-    "say.exec.next": "下一步",
     "say.exec.path": "路径",
-    "say.exec.plan": "套餐",
     "say.exec.program": "程序",
-    "say.exec.signed_in_as": "登录身份",
-    "say.exec.source": "来源",
     "say.exec.variable_name": "变量名",
     "say.exec.variable_value": "值",
     "say.exec.variables": "环境变量",
-    "say.exec.version": "版本",
     "say.frame.attention": "有对话在等你查看",
     "say.frame.navigation": "导航",
     "say.handoff.preparing_summary": "正在准备对话摘要…",
