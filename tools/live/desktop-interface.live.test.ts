@@ -1089,12 +1089,9 @@ describe("the desktop interface window in Electron against a replay daemon", () 
   );
 
   caseOf(
-    "20. an executor that is not ready shows its next step in the model menu and becomes ready after the fixture flips it",
+    "20. an executor that is not ready stays out of the model menu, shows its next step in settings and joins the menu after the fixture flips it",
     async () => {
-      const stubRow = () =>
-        page()
-          .locator("[data-slot=executor-menu] [data-slot=waiting-executor]")
-          .filter({ hasText: "Stub" });
+      const menu = () => page().locator("[data-slot=executor-menu]");
       const openMenu = async () => {
         await navigate(`/new/${served().projectId}`);
         await page().getByTestId("start").waitFor();
@@ -1102,19 +1099,30 @@ describe("the desktop interface window in Electron against a replay daemon", () 
           .getByRole("button", { name: say("say.composer.binding") })
           .first()
           .click();
-        await page().locator("[data-slot=executor-menu]").waitFor();
+        await menu().waitFor();
       };
       await served().request("stub", { action: "add" });
-      await openMenu();
-      await stubRow().getByText(say("say.exec.state.signedOut")).waitFor({ timeout: 30_000 });
-      const lead = stubRow().getByRole("button", { name: /Stub/ });
-      if ((await lead.getAttribute("aria-expanded")) !== "true") await lead.click();
-      const stepView = stubRow().locator("[data-slot=executor-step]");
-      await stepView.waitFor();
+      await navigate("/settings/executors");
+      const card = page().locator("[data-executor]").filter({ hasText: "Stub" }).first();
+      await card.waitFor({ timeout: 30_000 });
+      await card.locator("a").click();
+      const detail = page().locator("[data-slot=executor-detail]");
+      const next = detail.locator("[data-section=next]");
+      const stepView = next.locator("[data-slot=executor-step]");
+      await stepView.waitFor({ timeout: 30_000 });
       await shot("20-executor-signed-out");
+      await openMenu();
+      expect(await menu().getByText("Stub").count()).toBe(0);
+      await page().keyboard.press("Escape");
+      await navigate("/settings/executors");
+      await card.waitFor({ timeout: 30_000 });
+      await card.locator("a").click();
+      await stepView.waitFor({ timeout: 30_000 });
       await served().request("stub", { action: "signIn" });
       await stepView.getByRole("button", { name: say("act.exec.check_again") }).click();
-      await stubRow().waitFor({ state: "detached", timeout: 30_000 });
+      await next.waitFor({ state: "detached", timeout: 30_000 });
+      await openMenu();
+      await menu().getByText("Stub").first().waitFor({ timeout: 30_000 });
       await page().keyboard.press("Escape");
       await navigate("/new");
     },

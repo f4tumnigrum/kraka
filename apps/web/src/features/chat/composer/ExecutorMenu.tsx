@@ -19,8 +19,6 @@ import { MenuSurface } from "../../../components/ui/menu-surface";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../components/ui/popover";
 import { cn } from "../../../lib/utils";
 import { useText } from "../../../shared/i18n/text";
-import type { ExecutorHelp } from "../../executors/executor-help";
-import { WaitingRow } from "../../executors/WaitingRow";
 import { menuItem, raised } from "../../repo/repo-chrome";
 import { chip } from "./chrome";
 import { OptionDial } from "./OptionDial";
@@ -40,12 +38,10 @@ export function ExecutorMenu({
   side = "bottom",
   fixed,
   language,
-  help,
   onPick,
   open: shown,
   onOpenChange,
 }: {
-  readonly help: ExecutorHelp | null;
   readonly catalog: Catalog;
   readonly pick: ExecutorPick | null;
   readonly side?: "top" | "bottom";
@@ -65,11 +61,10 @@ export function ExecutorMenu({
   const [rail, setRail] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const results = useRef<HTMLDivElement>(null);
-  const { ready: instances, waiting } = menuExecutors(catalog);
+  const { ready: instances } = menuExecutors(catalog);
   const split = instances.length > 1;
   const current = catalog.executors.find((known) => known.id === pick?.instanceId);
   const stuck = current !== undefined && !usableExecutor(current) ? current : undefined;
-  const [unfolded, setUnfolded] = useState<string | null>(stuck?.id ?? null);
   const active =
     instances.find((known) => known.id === rail) ??
     instances.find((known) => known.id === current?.id) ??
@@ -114,7 +109,6 @@ export function ExecutorMenu({
     setOpen(false);
     setQuery("");
     setRail(null);
-    setUnfolded(stuck?.id ?? null);
   };
   const choose = (instance: ExecutorInstance, next: ExecutorModel | null): void => {
     const kept = pick?.instanceId === instance.id && pick.model?.id === next?.id;
@@ -284,12 +278,12 @@ export function ExecutorMenu({
                     <span className="shrink-0 text-ui-micro">{text.start.unavailable}</span>
                   </div>
                 ) : null}
-                {active === undefined && waiting.length > 0 && !missing ? null : active ===
-                    undefined ||
-                  (models.length === 0 && needle !== "") ? (
+                {active === undefined || (models.length === 0 && needle !== "") ? (
                   missing && needle === "" ? null : (
                     <div role="status" className="px-2 py-1 text-ui-caption text-muted-foreground">
-                      {text.composer.noMatch}
+                      {active === undefined && needle === ""
+                        ? text.executors.noneReady
+                        : text.composer.noMatch}
                     </div>
                   )
                 ) : models.length === 0 ? (
@@ -365,26 +359,6 @@ export function ExecutorMenu({
                 )}
               </div>
             </div>
-            {waiting.length === 0 || help === null || needle !== "" ? null : (
-              <div
-                role="group"
-                aria-label={text.settings.executors}
-                data-slot="waiting-executors"
-                className="flex min-w-0 flex-col gap-0.5 pt-0.5"
-              >
-                {waiting.map((instance) => (
-                  <WaitingRow
-                    key={instance.id}
-                    instance={instance}
-                    help={help}
-                    open={unfolded === instance.id}
-                    onOpen={(next) => {
-                      setUnfolded(next ? instance.id : null);
-                    }}
-                  />
-                ))}
-              </div>
-            )}
           </div>
         </PopoverContent>
       </Popover>

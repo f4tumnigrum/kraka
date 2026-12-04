@@ -38,7 +38,6 @@ import { ParentButton } from "./agents/ParentButton";
 import { readDraft, writeDraft } from "./composer/drafts";
 import { Timeline } from "./timeline/Timeline";
 import { useThread } from "./timeline/thread-session";
-import { useExecutorHelp } from "../executors/use-executor-help";
 
 type ChatHost = Pick<Platform, "language" | "copyText" | "openLink" | "machines"> &
   Pick<MachineScope, "threads"> &
@@ -91,7 +90,6 @@ export function ConversationView({
   const connection = useReadable(platform.work.connection);
   const catalog = useReadable(platform.work.catalog);
   const { language } = useReadable(platform.language);
-  const help = useExecutorHelp(platform);
   const held = useThread(platform.work, id);
   const timeline = useReadable(held.timeline);
   const snapshot = useReadable(held.session.state);
@@ -446,7 +444,6 @@ export function ConversationView({
                 catalog={catalog}
                 facts={withListedModel(facts, thread?.executor ?? null)}
                 language={language}
-                help={help}
                 open={choosing}
                 onOpenChange={setChoosing}
               />

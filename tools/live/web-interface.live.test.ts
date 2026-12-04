@@ -1398,13 +1398,10 @@ describe("the web interface served by the daemon", () => {
   );
 
   caseOf(
-    "35. an executor that is not signed in shows its next step and recovers after a re-check",
+    "35. an executor that is not signed in stays out of the model menu, shows its next step in settings and joins the menu after a re-check",
     async () => {
       const pages = await Promise.all(languages.map((language) => paired(language)));
-      const stubRow = (page: Page) =>
-        page.locator("[data-slot=executor-menu] [data-slot=waiting-executor]").filter({
-          hasText: "Stub",
-        });
+      const menu = (page: Page) => page.locator("[data-slot=executor-menu]");
       const openMenu = async (viewer: Paired) => {
         const { page, say } = viewer;
         await visit(viewer, `/new/${served().projectId}`);
@@ -1413,33 +1410,47 @@ describe("the web interface served by the daemon", () => {
           .getByRole("button", { name: say("say.composer.binding") })
           .first()
           .click();
-        await page.locator("[data-slot=executor-menu]").waitFor();
+        await menu(page).waitFor();
+      };
+      const nextStep = (page: Page) =>
+        page.locator("[data-slot=executor-detail] [data-section=next] [data-slot=executor-step]");
+      const openStub = async (viewer: Paired) => {
+        const { page } = viewer;
+        step("visit /settings/executors");
+        await page.goto(new URL("/settings/executors", served().origin).href, {
+          waitUntil: "load",
+        });
+        const card = page.locator("[data-executor]").filter({ hasText: "Stub" }).first();
+        await card.waitFor({ timeout: 20_000 });
+        await card.locator("a").click();
+        await page.locator("[data-slot=executor-detail]").waitFor();
       };
       for (const [index, acting] of pages.entries()) {
         step(`stub ${index === 0 ? "added" : "reset"} signed out`);
         await served().request("stub", { action: index === 0 ? "add" : "reset" });
         for (const viewer of pages) {
-          await openMenu(viewer);
-          await stubRow(viewer.page)
-            .getByText(viewer.say("say.exec.state.signedOut"))
+          await openStub(viewer);
+          await nextStep(viewer.page)
+            .getByText(/stub-program login/)
             .waitFor({ timeout: 20_000 });
+          await openMenu(viewer);
+          expect(await menu(viewer.page).getByText("Stub").count()).toBe(0);
+          await viewer.page.keyboard.press("Escape");
         }
         const { page, say } = acting;
-        const lead = stubRow(page).getByRole("button", { name: /Stub/ });
-        if ((await lead.getAttribute("aria-expanded")) !== "true") await lead.click();
-        const stepView = stubRow(page).locator("[data-slot=executor-step]");
-        await stepView.getByText(/stub-program login/).waitFor();
+        await openStub(acting);
+        const stepView = nextStep(page);
+        await stepView.getByText(/stub-program login/).waitFor({ timeout: 20_000 });
         step(`${acting.language}: stub signed in, check again`);
         await served().request("stub", { action: "signIn" });
         await stepView.getByRole("button", { name: say("act.exec.check_again") }).click();
-        await stubRow(page).waitFor({ state: "detached", timeout: 20_000 });
+        await stepView.waitFor({ state: "detached", timeout: 20_000 });
         for (const viewer of pages) {
-          if (viewer === acting) continue;
           await openMenu(viewer);
-          await stubRow(viewer.page).waitFor({ state: "detached", timeout: 20_000 });
+          await menu(viewer.page).getByText("Stub").first().waitFor({ timeout: 20_000 });
+          await viewer.page.keyboard.press("Escape");
         }
       }
-      for (const { page } of pages) await page.keyboard.press("Escape");
     },
     150_000,
   );

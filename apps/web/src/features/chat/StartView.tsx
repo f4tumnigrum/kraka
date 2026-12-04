@@ -468,7 +468,6 @@ export function StartView({
               catalog={catalog}
               pick={pick}
               language={language}
-              help={help}
               onPick={setPicked}
             />
           }
