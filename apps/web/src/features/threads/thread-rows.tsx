@@ -14,6 +14,7 @@ import {
   Undo2,
   type LucideIcon,
 } from "lucide-react";
+import { localMachine, splitMachineKey } from "@kraka/interface-core";
 import type { CSSProperties, ReactNode } from "react";
 import { DropdownMenuTrigger, type DropdownMenuHandle } from "../../components/ui/dropdown-menu";
 import { HoverCardTrigger, type HoverCardHandle } from "../../components/ui/hover-card";
@@ -281,6 +282,7 @@ export function ThreadRow({
 }: ThreadRowProps) {
   const text = useText();
   const id = thread.threadId;
+  const own = splitMachineKey(id) ?? { machine: localMachine, id };
   const mark = markOf(state, needsHuman);
   const title = thread.title === "" ? text.list.untitled : thread.title;
   const told = [
@@ -307,7 +309,7 @@ export function ThreadRow({
   );
   if (renaming) {
     return (
-      <li data-thread={id}>
+      <li data-row={id} data-thread={own.id} data-machine={own.machine}>
         <div className={cn(shape, "bg-(--sidebar-hover)")}>
           <span className="flex h-5 min-w-0 items-center">
             <RenameField
@@ -329,7 +331,9 @@ export function ThreadRow({
   return (
     <li
       className={cn("group/row relative", dragging && "opacity-45")}
-      data-thread={id}
+      data-row={id}
+      data-thread={own.id}
+      data-machine={own.machine}
       data-active={active ? "" : undefined}
       data-drag={drag ?? undefined}
       data-picked={picked ? "" : undefined}

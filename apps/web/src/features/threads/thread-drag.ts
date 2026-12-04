@@ -39,7 +39,7 @@ function aim(element: HTMLElement, id: string, y: number): Pick<Dragging, "to" |
   const scroller = zone.closest<HTMLElement>("[data-scroll]") ?? element;
   const origin = scroller.getBoundingClientRect().top - scroller.scrollTop;
   const rows = [...zone.querySelectorAll<HTMLElement>('[data-drag="pinned"]')].filter(
-    (row) => row.dataset["thread"] !== id,
+    (row) => row.dataset["row"] !== id,
   );
   let index = 0;
   let line = rows[0] === undefined ? null : rows[0].getBoundingClientRect().top - 1;
@@ -104,8 +104,8 @@ export function useThreadDrag(
     const down = (event: PointerEvent): void => {
       if (event.button !== 0 || event.pointerType === "touch") return;
       if (!(event.target instanceof Element) || event.target.closest("button, input")) return;
-      const row = event.target.closest<HTMLElement>("[data-thread][data-drag]");
-      const id = row?.dataset["thread"];
+      const row = event.target.closest<HTMLElement>("[data-row][data-drag]");
+      const id = row?.dataset["row"];
       const from = row?.dataset["drag"];
       if (id === undefined || (from !== "pinned" && from !== "active")) return;
       start = { id, from, x: event.clientX, y: event.clientY, pointer: event.pointerId };

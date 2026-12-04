@@ -548,13 +548,13 @@ export function ThreadSidebar({
   const focusRow = (id: string): void => {
     requestAnimationFrame(() => {
       results.current
-        ?.querySelector<HTMLElement>(`[data-thread="${CSS.escape(id)}"] a[data-item]`)
+        ?.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"] a[data-item]`)
         ?.focus();
     });
   };
   const focused = (): string | null =>
     document.activeElement instanceof Element
-      ? (document.activeElement.closest<HTMLElement>("[data-thread]")?.dataset["thread"] ?? null)
+      ? (document.activeElement.closest<HTMLElement>("[data-row]")?.dataset["row"] ?? null)
       : null;
   const put = (threads: readonly ListThread[], change: ListChange, kind: Undoable | null): void => {
     const ids = threads.map((thread) => thread.threadId);
@@ -867,7 +867,7 @@ export function ThreadSidebar({
       event.stopPropagation();
       return;
     }
-    const id = event.target.closest<HTMLElement>("[data-thread]")?.dataset["thread"] ?? null;
+    const id = event.target.closest<HTMLElement>("[data-row]")?.dataset["row"] ?? null;
     if (id === null || !picked.has(id)) unpick();
     setCarded(false);
     setTarget(id);
@@ -1160,7 +1160,7 @@ export function ThreadSidebar({
               return;
             }
             if (event.key === "F2" && event.target instanceof Element) {
-              const id = event.target.closest<HTMLElement>("[data-thread]")?.dataset["thread"];
+              const id = event.target.closest<HTMLElement>("[data-row]")?.dataset["row"];
               const entry = id === undefined ? undefined : shown.get(id);
               if (
                 entry !== undefined &&
@@ -1177,7 +1177,7 @@ export function ThreadSidebar({
           onClick={(event) => {
             if (
               event.target instanceof Element &&
-              event.target.closest("[data-thread], button, input") === null
+              event.target.closest("[data-row], button, input") === null
             ) {
               unpick();
             }

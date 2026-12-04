@@ -24,10 +24,10 @@ export function useRowMotion(area: RefObject<HTMLElement | null>, signature: str
   useLayoutEffect(() => {
     const element = area.current;
     if (element === null) return;
-    const rows = [...element.querySelectorAll<HTMLElement>("[data-thread]")];
+    const rows = [...element.querySelectorAll<HTMLElement>("[data-row]")];
     const now = new Map<string, Spot>();
     for (const row of rows) {
-      const id = row.dataset["thread"];
+      const id = row.dataset["row"];
       const scroller = scrollerOf(row);
       if (id === undefined || scroller === null) continue;
       now.set(id, {
@@ -43,7 +43,7 @@ export function useRowMotion(area: RefObject<HTMLElement | null>, signature: str
     if (known === null || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const moves: (() => void)[] = [];
     for (const row of rows) {
-      const id = row.dataset["thread"];
+      const id = row.dataset["row"];
       const spot = id === undefined ? undefined : now.get(id);
       if (id === undefined || spot === undefined) continue;
       const was = known.get(id);
