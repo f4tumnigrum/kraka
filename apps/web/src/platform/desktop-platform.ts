@@ -7,7 +7,7 @@ import {
 } from "../design-system/appearance/pictures";
 import { Store } from "../lib/store";
 import type { Imported, Platform, Surface } from "./contract";
-import type { EnvironmentLink } from "./live/link";
+import { machinesFor } from "./work";
 import {
   type KrakaBridge,
   type Opening,
@@ -33,10 +33,27 @@ declare global {
   }
 }
 
-export async function desktopWorkLink(bridge: KrakaBridge): Promise<EnvironmentLink | null> {
-  if (process.env.NODE_ENV !== "production" && process.env.KRAKA_WEB_WORK !== "live") return null;
-  const { desktopLink } = await import("./live/desktop-link");
-  return desktopLink(bridge.work);
+export async function desktopMachineList(
+  bridge: KrakaBridge,
+  opening: Opening,
+): Promise<Platform["machines"]> {
+  if (process.env.NODE_ENV !== "production" && process.env.KRAKA_WEB_WORK !== "live")
+    return machinesFor(opening.info.language.language, null, { kind: "this" }, { kind: "desktop" });
+  const [{ desktopHub }, { desktopLink }, { liveWork }, { desktopMachines }] = await Promise.all([
+    import("./live/desktop-hub"),
+    import("./live/desktop-link"),
+    import("./live/live-platform"),
+    import("./machines/desktop-machines"),
+  ]);
+  const hub = desktopHub(bridge.work);
+  return desktopMachines(
+    hub,
+    (machine) => {
+      const link = desktopLink(hub.channel(machine));
+      return { link, scope: liveWork(link) };
+    },
+    opening.info.version,
+  );
 }
 
 function surfaceOf(info: ShellInfo): Surface {
