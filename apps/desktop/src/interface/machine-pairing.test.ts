@@ -12,7 +12,7 @@ import {
 } from "@kraka/protocol";
 import { signP256 } from "@kraka/protocol/web-crypto";
 import type { InviteLink, RouteDial } from "@kraka/client-runtime";
-import { pairMachine, type PairingEvent } from "./machine-pairing";
+import { desktopDeviceLabel, pairMachine, type PairingEvent } from "./machine-pairing";
 
 type Frame = Record<string, unknown> & { readonly kind: string };
 
@@ -153,7 +153,12 @@ function inviteOf(identity: EnvironmentIdentity, at = origin): InviteLink {
   };
 }
 
-function run(host: Awaited<ReturnType<typeof fakeHost>>, invite: InviteLink, waitMs?: number) {
+function run(
+  host: Awaited<ReturnType<typeof fakeHost>>,
+  invite: InviteLink,
+  waitMs?: number,
+  label?: string,
+) {
   const events: PairingEvent[] = [];
   const saved: RegisteredDevice[] = [];
   const cancel = pairMachine({
@@ -170,6 +175,7 @@ function run(host: Awaited<ReturnType<typeof fakeHost>>, invite: InviteLink, wai
       events.push(event);
     },
     ...(waitMs === undefined ? {} : { waitMs }),
+    ...(label === undefined ? {} : { label }),
   });
   return { events, saved, cancel };
 }
@@ -184,13 +190,16 @@ async function until(done: () => boolean, ms = 2_000) {
 
 test("an invite link pairs through a verified hello, shows the code, and stores the registration once approved", async () => {
   const host = await fakeHost();
-  const flow = run(host, inviteOf(host.identity));
+  const flow = run(host, inviteOf(host.identity), undefined, "Kraka desktop on Studio");
   await until(() => flow.events.length > 0);
-  expect(flow.events).toEqual([{ kind: "confirming", code }]);
   const request = host.frames.find((frame) => frame.kind === "pairing.request");
+  expect(flow.events).toEqual([
+    { kind: "confirming", code, requestId: String(request?.["requestId"]) },
+  ]);
   expect(request).toMatchObject({
     environmentId: "env-b",
     target: { kind: "environment", environmentId: "env-b" },
+    label: "Kraka desktop on Studio",
   });
   host.approve();
   await until(() => flow.events.length > 1);
@@ -270,7 +279,7 @@ test("an approval that never comes ends as expired, and a cancel closes the atte
   const waiting = run(slow, inviteOf(slow.identity), 30);
   await until(() => waiting.events.length > 1);
   expect(waiting.events).toEqual([
-    { kind: "confirming", code },
+    { kind: "confirming", code, requestId: expect.any(String) },
     { kind: "failed", problem: "expired", detail: null },
   ]);
 
@@ -281,7 +290,23 @@ test("an approval that never comes ends as expired, and a cancel closes the atte
   expect(host.closes.length).toBeGreaterThan(0);
   host.approve();
   await Bun.sleep(30);
-  expect(flow.events).toEqual([{ kind: "confirming", code }]);
+  expect(flow.events).toEqual([{ kind: "confirming", code, requestId: expect.any(String) }]);
   expect(flow.saved).toHaveLength(0);
   expect(host.frames.map((frame) => frame.kind)).toEqual(["pairing.request"]);
 }, 10_000);
+
+test("the desktop names itself after this computer without paths or control characters", () => {
+  expect(desktopDeviceLabel("Studio")).toBe("Kraka desktop on Studio");
+  expect(desktopDeviceLabel(null)).toBe("Kraka desktop");
+  expect(desktopDeviceLabel("Ro\u0000nin's Mac")).toBe("Kraka desktop on Ro nin's Mac");
+  expect(Array.from(desktopDeviceLabel("x".repeat(200))).length).toBeLessThanOrEqual(64);
+});
+
+test("without a label the request carries none", async () => {
+  const host = await fakeHost();
+  const flow = run(host, inviteOf(host.identity));
+  await until(() => flow.events.length > 0);
+  const request = host.frames.find((frame) => frame.kind === "pairing.request");
+  expect(request && "label" in request).toBe(false);
+  flow.cancel();
+});

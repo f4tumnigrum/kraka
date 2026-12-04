@@ -14,12 +14,20 @@ import {
 } from "@kraka/protocol";
 import { openLocalInputs } from "@kraka/client-runtime/sqlite";
 import type { Pairing, PairingEvent } from "./machine-pairing";
-import { addRemote, readMachineBook, remoteRoute } from "./machine-store";
+import {
+  addRemote,
+  moveSshPort,
+  readMachineBook,
+  readSshProfile,
+  remoteRoute,
+  remoteRoutes,
+} from "./machine-store";
 import {
   openMachines,
   type IpcClient,
   type MachineHooks,
   type MachineService,
+  type SshAdding,
 } from "./machines-service";
 
 const cleanup: (() => Promise<void>)[] = [];
@@ -88,6 +96,7 @@ async function harness(
   options: {
     readonly dir?: string;
     readonly pair?: Pairing;
+    readonly ssh?: SshAdding;
     readonly seed?: readonly EnvironmentIdentity[];
   } = {},
 ) {
@@ -103,6 +112,7 @@ async function harness(
   const hooks = new Map<string, MachineHooks>();
   const dropped: string[] = [];
   const removed: string[] = [];
+  const forgotten: string[] = [];
   const machines = openMachines({
     local: (made) => {
       hooks.set("local", made);
@@ -115,6 +125,9 @@ async function harness(
       return {
         service,
         close: () => service.close(),
+        async forget() {
+          forgotten.push(`${environmentId}${service.closed ? " after closing" : ""}`);
+        },
         async drop() {
           dropped.push(environmentId);
         },
@@ -122,6 +135,7 @@ async function harness(
     },
     state: storage.state,
     pair: options.pair ?? (() => () => undefined),
+    ...(options.ssh === undefined ? {} : { ssh: options.ssh }),
     removed: (id) => {
       removed.push(id);
     },
@@ -139,7 +153,7 @@ async function harness(
   });
   await machines.loaded();
   machines.start();
-  return { dir, storage, local, remotes, hooks, dropped, removed, machines, close };
+  return { dir, storage, local, remotes, hooks, dropped, removed, forgotten, machines, close };
 }
 
 function client() {
@@ -253,13 +267,21 @@ test("names are kept per machine across a restart, and the local machine cannot 
   expect(reply).toEqual({
     kind: "done",
     value: [
-      { id: "local", environmentId: null, hostLabel: null, localName: "Desk", origin: null },
+      {
+        id: "local",
+        environmentId: null,
+        hostLabel: null,
+        localName: "Desk",
+        origin: null,
+        ssh: null,
+      },
       {
         id: "env-studio",
         environmentId: "env-studio",
         hostLabel: null,
         localName: "Studio",
         origin: "http://127.0.0.1:47003",
+        ssh: null,
       },
     ],
   });
@@ -295,7 +317,9 @@ test("a sendable session's machine label is shown and remembered for when the ma
 
 test("removing a machine closes it, drops its data, and refuses its requests from then on", async () => {
   const studio = await identityOf("env-studio");
-  const { machines, remotes, dropped, removed, storage } = await harness({ seed: [studio] });
+  const { machines, remotes, dropped, removed, forgotten, storage } = await harness({
+    seed: [studio],
+  });
   const window = client();
   const ask = asker(machines, window);
   await ask({ machines: { kind: "watch" } });
@@ -305,6 +329,7 @@ test("removing a machine closes it, drops its data, and refuses its requests fro
     value: null,
   });
   expect(remotes.get("env-studio")?.closed).toBe(true);
+  expect(forgotten).toEqual(["env-studio"]);
   expect(dropped).toEqual(["env-studio"]);
   expect(removed).toEqual(["env-studio"]);
   expect(lastList(window.pushes)?.map((machine) => machine.id)).toEqual(["local"]);
@@ -343,7 +368,7 @@ test("adding refuses malformed, plain-network and known links, and adopts a pair
   ).toEqual(["malformed", "notSecure", "known"]);
   const handle = await add(inviteLink(garden));
   await until(() => reports.length === 1);
-  reports[0]?.({ kind: "confirming", code: "482913" });
+  reports[0]?.({ kind: "confirming", code: "482913", requestId: "request-1" });
   reports[0]?.({ kind: "added", identity: garden, origin: "http://127.0.0.1:47002" });
   await until(() => steps(window.pushes).some((step) => step.kind === "added"));
   expect(steps(window.pushes).slice(3)).toEqual([
@@ -400,4 +425,132 @@ test("a window that goes away cancels its additions and is forgotten by every ma
   expect(cancels).toBe(1);
   expect(local.forgotten).toHaveLength(1);
   expect(remotes.get("env-studio")?.forgotten).toHaveLength(1);
+}, 10_000);
+
+test("adding over SSH reports each step, routes approval to the addition, and saves an SSH route", async () => {
+  const garden = await identityOf("env-garden");
+  const started: Parameters<SshAdding["start"]>[0][] = [];
+  const approvals: number[] = [];
+  const cancels: number[] = [];
+  const { machines, storage, remotes } = await harness({
+    ssh: {
+      hosts: async () => ["garden", "pi@studio.local:2222"],
+      start(input) {
+        started.push(input);
+        return {
+          approve: async () => {
+            approvals.push(started.length);
+            return true;
+          },
+          cancel: () => {
+            cancels.push(started.length);
+          },
+        };
+      },
+    },
+  });
+  const window = client();
+  const ask = asker(machines, window);
+  await ask({ machines: { kind: "watch" } });
+  expect(await ask({ machines: { kind: "sshHosts" } })).toEqual({
+    kind: "done",
+    value: ["garden", "pi@studio.local:2222"],
+  });
+  const bad = await ask({ machines: { kind: "addSsh", destination: "-oProxyCommand=x" } });
+  expect(bad.kind).toBe("done");
+  await until(() => steps(window.pushes).length === 1);
+  expect(steps(window.pushes)[0]).toEqual({ kind: "failed", problem: "malformed", detail: null });
+  expect(started).toHaveLength(0);
+  const reply = await ask({ machines: { kind: "addSsh", destination: " pi@garden.lan:2222 " } });
+  const handle = (reply as { readonly value: { readonly addition: string } }).value.addition;
+  await until(() => started.length === 1);
+  const input = started[0];
+  if (!input) throw Error("Not started");
+  expect(input.destination).toEqual({ user: "pi", host: "garden.lan", port: 2222 });
+  expect(input.known(v.parse(EnvironmentIdSchema, "env-garden"))).toBe(false);
+  input.report({ kind: "preparing", stage: "checking" });
+  input.report({
+    kind: "confirming",
+    code: "482913",
+    label: null,
+    remote: { code: "482913", approving: false },
+  });
+  expect(
+    await asker(machines, client())({ machines: { kind: "approve", addition: handle } }),
+  ).toEqual(refused);
+  expect(await ask({ machines: { kind: "approve", addition: handle } })).toEqual({
+    kind: "done",
+    value: true,
+  });
+  expect(approvals).toEqual([1]);
+  const profile = {
+    reference: "ssh-garden",
+    environmentId: garden.id,
+    hostAlias: "garden.lan",
+    remotePort: 41234,
+    user: "pi",
+    port: 2222,
+  };
+  const machine = await input.adopt(garden, profile);
+  input.report({ kind: "added", machine, label: null });
+  expect(machine).toBe("env-garden");
+  expect(steps(window.pushes).slice(1)).toEqual([
+    { kind: "preparing", stage: "checking" },
+    {
+      kind: "confirming",
+      code: "482913",
+      label: null,
+      remote: { code: "482913", approving: false },
+    },
+    { kind: "added", machine: "env-garden", label: null },
+  ]);
+  expect(lastList(window.pushes)?.map((each) => [each.id, each.origin, each.ssh])).toEqual([
+    ["local", null, null],
+    ["env-garden", null, "pi@garden.lan:2222"],
+  ]);
+  expect(remotes.get("env-garden")?.started).toBe(1);
+  expect(await readSshProfile(storage.state, garden.id)).toEqual(profile);
+  expect(await remoteRoutes(storage.state, garden)).toEqual([]);
+  expect((await readMachineBook(storage.state)).remotes).toEqual([
+    {
+      environmentId: garden.id,
+      localName: null,
+      hostLabel: null,
+      origin: null,
+      ssh: "pi@garden.lan:2222",
+    },
+  ]);
+  expect(await moveSshPort(storage.state, garden.id, 41999)).toEqual({
+    ...profile,
+    remotePort: 41999,
+  });
+  expect((await readSshProfile(storage.state, garden.id))?.remotePort).toBe(41999);
+  expect(await ask({ machines: { kind: "remove", machine: "env-garden" } })).toEqual({
+    kind: "done",
+    value: null,
+  });
+  expect(await readSshProfile(storage.state, garden.id)).toBeNull();
+  expect(cancels).toEqual([]);
+}, 10_000);
+
+test("an SSH addition is cancelled with its window", async () => {
+  let cancels = 0;
+  const { machines } = await harness({
+    ssh: {
+      hosts: async () => [],
+      start: () => ({
+        approve: async () => false,
+        cancel: () => {
+          cancels += 1;
+        },
+      }),
+    },
+  });
+  const window = client();
+  const ask = asker(machines, window);
+  const reply = await ask({ machines: { kind: "addSsh", destination: "garden" } });
+  expect(reply.kind).toBe("done");
+  await Bun.sleep(10);
+  machines.forget(window);
+  expect(cancels).toBe(1);
 }, 10_000);

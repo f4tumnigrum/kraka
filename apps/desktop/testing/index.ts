@@ -11,3 +11,6 @@ export { openWorkService } from "../src/interface/work-service";
 export { openMachines } from "../src/interface/machines-service";
 export { desktopPairing } from "../src/interface/machine-pairing";
 export { machineDirectory, openRemoteMachine } from "../src/interface/remote-machine";
+export { sshPlaces } from "../src/ssh-hosts";
+export { systemSshAdding, systemSshLink } from "../src/interface/ssh-machines";
+export { desktopDeviceLabel } from "../src/interface/machine-pairing";

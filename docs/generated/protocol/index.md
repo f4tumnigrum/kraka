@@ -12870,6 +12870,17 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                             "type": "null"
                           }
                         ]
+                      },
+                      "ssh": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 512
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
@@ -12877,7 +12888,8 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                       "environmentId",
                       "hostLabel",
                       "localName",
-                      "origin"
+                      "origin",
+                      "ssh"
                     ],
                     "additionalProperties": false
                   }
@@ -12917,6 +12929,29 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                       "type": "object",
                       "properties": {
                         "kind": {
+                          "const": "preparing"
+                        },
+                        "stage": {
+                          "enum": [
+                            "checking",
+                            "installing",
+                            "starting",
+                            "inviting",
+                            "forwarding"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "stage"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
                           "const": "confirming"
                         },
                         "code": {
@@ -12933,6 +12968,30 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                               "type": "null"
                             }
                           ]
+                        },
+                        "remote": {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^\\d{6}$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "approving": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "approving"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -12988,6 +13047,11 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                             "outdated",
                             "mismatch",
                             "unavailable",
+                            "hostKey",
+                            "hostKeyChanged",
+                            "login",
+                            "install",
+                            "ssh",
                             "other"
                           ],
                           "type": "string"
@@ -13086,6 +13150,52 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "required": [
                 "kind",
                 "link"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "sshHosts"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "addSsh"
+                },
+                "destination": {
+                  "type": "string",
+                  "maxLength": 512
+                }
+              },
+              "required": [
+                "kind",
+                "destination"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "approve"
+                },
+                "addition": {
+                  "type": "string",
+                  "pattern": "^a[1-9][0-9]{0,11}$"
+                }
+              },
+              "required": [
+                "kind",
+                "addition"
               ],
               "additionalProperties": false
             },
@@ -48092,6 +48202,15 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,251}[A-Za-z0-9])?$"
     },
     "remotePort": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535
+    },
+    "user": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$"
+    },
+    "port": {
       "type": "integer",
       "minimum": 1,
       "maximum": 65535

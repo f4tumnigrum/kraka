@@ -289,17 +289,36 @@ export const DESKTOP_ADD_PROBLEMS = [
   "outdated",
   "mismatch",
   "unavailable",
+  "hostKey",
+  "hostKeyChanged",
+  "login",
+  "install",
+  "ssh",
   "other",
 ] as const;
 
 export type DesktopAddProblem = (typeof DESKTOP_ADD_PROBLEMS)[number];
 
+export const DESKTOP_SSH_STAGES = [
+  "checking",
+  "installing",
+  "starting",
+  "inviting",
+  "forwarding",
+] as const;
+
+export type DesktopSshStage = (typeof DESKTOP_SSH_STAGES)[number];
+
 const AdditionHandleSchema = v.pipe(v.string(), v.regex(/^a[1-9][0-9]{0,11}$/));
 const MachineTextSchema = v.nullable(v.pipe(v.string(), v.maxLength(256)));
+const CodeSchema = v.pipe(v.string(), v.regex(/^\d{6}$/));
 
 const DesktopMachinesRequestSchema = v.variant("kind", [
   bare("watch"),
   v.strictObject({ kind: v.literal("add"), link: v.pipe(v.string(), v.maxLength(4096)) }),
+  bare("sshHosts"),
+  v.strictObject({ kind: v.literal("addSsh"), destination: v.pipe(v.string(), v.maxLength(512)) }),
+  v.strictObject({ kind: v.literal("approve"), addition: AdditionHandleSchema }),
   v.strictObject({ kind: v.literal("cancel"), addition: AdditionHandleSchema }),
   v.strictObject({ kind: v.literal("remove"), machine: DesktopMachineIdSchema }),
   v.strictObject({
@@ -317,16 +336,19 @@ export const DesktopMachineSchema = v.strictObject({
   hostLabel: MachineTextSchema,
   localName: MachineTextSchema,
   origin: v.nullable(v.pipe(v.string(), v.maxLength(2048))),
+  ssh: v.nullable(v.pipe(v.string(), v.maxLength(512))),
 });
 
 export type DesktopMachine = v.InferOutput<typeof DesktopMachineSchema>;
 
 export const DesktopAddStepSchema = v.variant("kind", [
   bare("connecting"),
+  v.strictObject({ kind: v.literal("preparing"), stage: v.picklist(DESKTOP_SSH_STAGES) }),
   v.strictObject({
     kind: v.literal("confirming"),
-    code: v.pipe(v.string(), v.regex(/^\d{6}$/)),
+    code: CodeSchema,
     label: MachineTextSchema,
+    remote: v.optional(v.strictObject({ code: v.nullable(CodeSchema), approving: v.boolean() })),
   }),
   v.strictObject({
     kind: v.literal("added"),

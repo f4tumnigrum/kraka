@@ -10,6 +10,7 @@ import { log } from "./log";
 import { remoteRoutes } from "./machine-store";
 import type { MachineHooks, RemoteMachine } from "./machines-service";
 import { remoteReach } from "./remote-reach";
+import type { SshLink } from "./ssh-reach";
 import type { WorkSocketFactory } from "./work-connection";
 import { openWorkService, type KeyRenewal, type ListedRow } from "./work-service";
 
@@ -30,6 +31,8 @@ export function openRemoteMachine(input: {
   readonly renewal: KeyRenewal | null;
   readonly listed?: (rows: readonly ListedRow[]) => void;
   readonly socket?: WorkSocketFactory;
+  readonly ssh?: SshLink;
+  readonly forgetMs?: number;
 }): RemoteMachine {
   const { environmentId, devices } = input;
   const directory = machineDirectory(input.desk, environmentId);
@@ -44,7 +47,11 @@ export function openRemoteMachine(input: {
     reach: remoteReach({
       environmentId,
       key: (id) => readDeviceKey(devices, id),
-      routes: (identity) => remoteRoutes(input.catalog, identity),
+      async routes(identity, step) {
+        const direct = await remoteRoutes(input.catalog, identity);
+        const tunnelled = input.ssh === undefined ? null : await input.ssh.route(step);
+        return tunnelled === null ? direct : [tunnelled, ...direct];
+      },
     }),
     ...(input.listed === undefined ? {} : { listed: input.listed }),
     ...(input.socket === undefined ? {} : { socket: input.socket }),
@@ -52,12 +59,27 @@ export function openRemoteMachine(input: {
   });
   let closing: Promise<void> | null = null;
   const close = () => {
-    closing ??= service.close().finally(() => own.close());
+    closing ??= service
+      .close()
+      .then(() => input.ssh?.close())
+      .finally(() => own.close());
     return closing;
   };
   return {
     service,
     close,
+    async forget() {
+      let deviceId: string;
+      try {
+        deviceId = (await readDeviceKey(devices, environmentId)).registration.deviceId;
+      } catch {
+        return;
+      }
+      await Promise.race([
+        service.rpc("device.forget", { deviceId }).catch(() => null),
+        new Promise((resolve) => setTimeout(resolve, input.forgetMs ?? 5_000)),
+      ]);
+    },
     async drop() {
       await close();
       try {

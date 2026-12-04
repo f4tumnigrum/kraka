@@ -16,6 +16,7 @@ const studio: DesktopMachine = v.parse(DesktopMachineSchema, {
   hostLabel: "studio-mac",
   localName: null,
   origin,
+  ssh: null,
 });
 
 function bridge(answer: (message: Record<string, unknown>) => unknown) {
@@ -90,7 +91,14 @@ test("the list keeps this computer first, names remotes by their label, and clos
     machines: {
       kind: "list",
       machines: [
-        { id: "local", environmentId: null, hostLabel: null, localName: "Desk", origin: null },
+        {
+          id: "local",
+          environmentId: null,
+          hostLabel: null,
+          localName: "Desk",
+          origin: null,
+          ssh: null,
+        },
         { ...studio, localName: "Studio" },
       ],
     },
@@ -100,7 +108,14 @@ test("the list keeps this computer first, names remotes by their label, and clos
     machines: {
       kind: "list",
       machines: [
-        { id: "local", environmentId: null, hostLabel: null, localName: null, origin: null },
+        {
+          id: "local",
+          environmentId: null,
+          hostLabel: null,
+          localName: null,
+          origin: null,
+          ssh: null,
+        },
       ],
     },
   });
@@ -186,4 +201,72 @@ test("adding follows the steps main reports, even ones that arrive before the re
     },
   });
   expect(flow.step.get()).toEqual({ kind: "idle" });
+});
+
+test("adding over SSH lists the hosts, follows the stages, and approves only through main", async () => {
+  const fake = bridge((message) => {
+    const request = message["machines"] as { readonly kind: string } | undefined;
+    if (request?.kind === "sshHosts") return { kind: "done", value: ["studio", "garden:2222"] };
+    if (request?.kind === "addSsh") {
+      fake.push({
+        machines: {
+          kind: "addition",
+          addition: "a1",
+          step: { kind: "preparing", stage: "installing" },
+        },
+      });
+      return { kind: "done", value: { addition: "a1" } };
+    }
+    if (request?.kind === "approve") return { kind: "done", value: true };
+    return { kind: "done", value: request?.kind === "watch" ? [] : null };
+  });
+  const { machines } = machinesOver(fake);
+  expect(await machines.sshHosts?.()).toEqual(["studio", "garden:2222"]);
+  const flow = machines.add();
+  flow.submitSsh("pi@garden.lan:2222");
+  expect(flow.step.get()).toEqual({ kind: "preparing", stage: "checking" });
+  await settle();
+  expect(flow.step.get()).toEqual({ kind: "preparing", stage: "installing" });
+  expect(fake.requests).toContainEqual({
+    machines: { kind: "addSsh", destination: "pi@garden.lan:2222" },
+  });
+  fake.push({
+    machines: {
+      kind: "addition",
+      addition: "a1",
+      step: {
+        kind: "confirming",
+        code: "482913",
+        label: null,
+        remote: { code: "482913", approving: false },
+      },
+    },
+  });
+  expect(flow.step.get()).toMatchObject({ remote: { code: "482913" } });
+  flow.approve();
+  await settle();
+  expect(fake.requests.at(-1)).toEqual({ machines: { kind: "approve", addition: "a1" } });
+  fake.push({
+    machines: {
+      kind: "list",
+      machines: [
+        {
+          id: "local",
+          environmentId: null,
+          hostLabel: null,
+          localName: null,
+          origin: null,
+          ssh: null,
+        },
+        {
+          ...studio,
+          id: "env-garden",
+          environmentId: "env-garden",
+          origin: null,
+          ssh: "pi@garden.lan:2222",
+        },
+      ],
+    },
+  });
+  expect(machines.list.get()[1]?.reach).toEqual({ kind: "ssh", host: "pi@garden.lan:2222" });
 });

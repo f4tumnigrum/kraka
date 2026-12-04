@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test";
-import { type AddDialog, addDialogStart, addDialogStep, readMachineInvite } from "./add-machine";
+import {
+  type AddDialog,
+  addDialogStart,
+  addDialogStep,
+  codesMatch,
+  readMachineInvite,
+  readSshDestination,
+  sshDestinationText,
+} from "./add-machine";
 
 const remote = "6f1d2a40-0b7e-4c3a-9c55-0d5c2b7e9a11";
 const fragment = `#environmentId=${remote}&publicKey=pk&keyVersion=1&inviteId=inv_1`;
@@ -126,4 +134,162 @@ test("a failure or a cancel returns to the link and stale steps are ignored", ()
       step: { kind: "added", machine: remote, label: null },
     }).dialog,
   ).toBe(cancelled.dialog);
+});
+
+test("an SSH destination is a plain host with an optional user and port", () => {
+  expect(readSshDestination(" studio ")).toEqual({ user: null, host: "studio", port: null });
+  expect(readSshDestination("pi@garden.lan:2222")).toEqual({
+    user: "pi",
+    host: "garden.lan",
+    port: 2222,
+  });
+  expect(readSshDestination("10.0.0.4")).toEqual({ user: null, host: "10.0.0.4", port: null });
+  for (const bad of [
+    "",
+    "-oProxyCommand=x",
+    "a b",
+    "host:0",
+    "host:70000",
+    "user@",
+    "@host",
+    "host;rm",
+    "*.example.com",
+    "[::1]:22",
+  ])
+    expect(readSshDestination(bad)).toBeNull();
+  expect(sshDestinationText({ user: "pi", host: "garden.lan", port: 2222 })).toBe(
+    "pi@garden.lan:2222",
+  );
+  expect(sshDestinationText({ user: null, host: "studio", port: null })).toBe("studio");
+});
+
+function runSsh(start: AddDialog, ...events: Parameters<typeof addDialogStep>[1][]) {
+  let dialog = start;
+  const ssh: string[] = [];
+  let approved = 0;
+  let cancelled = 0;
+  for (const event of events) {
+    const next = addDialogStep(dialog, event);
+    dialog = next.dialog;
+    if (next.ssh !== null) ssh.push(next.ssh);
+    if (next.approve) approved += 1;
+    if (next.cancel) cancelled += 1;
+  }
+  return { dialog, ssh, approved, cancelled };
+}
+
+test("over SSH the dialog shows each step, both codes, and approves only when they match", () => {
+  const begun = runSsh(
+    addDialogStart,
+    { kind: "way", way: "ssh" },
+    { kind: "host", host: " pi@garden.lan:2222 " },
+    { kind: "submit", source: desktop, known: [] },
+    { kind: "step", step: { kind: "preparing", stage: "installing" } },
+  );
+  expect(begun.ssh).toEqual(["pi@garden.lan:2222"]);
+  expect(begun.dialog).toEqual({
+    stage: "preparing",
+    host: "pi@garden.lan:2222",
+    progress: "installing",
+  });
+  const waiting = runSsh(begun.dialog, {
+    kind: "step",
+    step: {
+      kind: "confirming",
+      code: "482913",
+      label: null,
+      remote: { code: null, approving: false },
+    },
+  });
+  expect(waiting.dialog).toEqual({
+    stage: "comparing",
+    host: "pi@garden.lan:2222",
+    code: "482913",
+    remote: null,
+    approving: false,
+  });
+  expect(codesMatch(waiting.dialog)).toBe(false);
+  expect(runSsh(waiting.dialog, { kind: "approve" }).approved).toBe(0);
+  const differ = runSsh(
+    waiting.dialog,
+    {
+      kind: "step",
+      step: {
+        kind: "confirming",
+        code: "482913",
+        label: null,
+        remote: { code: "771204", approving: false },
+      },
+    },
+    { kind: "approve" },
+  );
+  expect(differ.approved).toBe(0);
+  expect(codesMatch(differ.dialog)).toBe(false);
+  const same = runSsh(
+    waiting.dialog,
+    {
+      kind: "step",
+      step: {
+        kind: "confirming",
+        code: "482913",
+        label: null,
+        remote: { code: "482913", approving: false },
+      },
+    },
+    { kind: "approve" },
+    { kind: "approve" },
+  );
+  expect(same.approved).toBe(1);
+  expect(same.dialog).toMatchObject({ stage: "comparing", approving: true });
+  expect(
+    addDialogStep(same.dialog, {
+      kind: "step",
+      step: { kind: "added", machine: remote, label: "garden" },
+    }).dialog,
+  ).toEqual({ stage: "added", machine: remote, label: "garden" });
+});
+
+test("an SSH failure or cancel returns to the host with its problem", () => {
+  const started = runSsh(
+    addDialogStart,
+    { kind: "way", way: "ssh" },
+    { kind: "host", host: "garden" },
+    { kind: "submit", source: desktop, known: [] },
+  ).dialog;
+  expect(
+    addDialogStep(started, {
+      kind: "step",
+      step: { kind: "failed", problem: "install", detail: "Linux x86_64" },
+    }).dialog,
+  ).toEqual({ stage: "ssh", host: "garden", problem: "install", detail: "Linux x86_64" });
+  const back = runSsh(started, { kind: "back" });
+  expect(back.cancelled).toBe(1);
+  expect(back.dialog).toEqual({ stage: "ssh", host: "garden", problem: null, detail: null });
+  expect(
+    runSsh(
+      addDialogStart,
+      { kind: "way", way: "ssh" },
+      { kind: "host", host: "a b" },
+      {
+        kind: "submit",
+        source: desktop,
+        known: [],
+      },
+    ).dialog,
+  ).toEqual({ stage: "ssh", host: "a b", problem: "malformed", detail: null });
+  expect(
+    runSsh(
+      addDialogStart,
+      { kind: "way", way: "ssh" },
+      { kind: "host", host: "garden" },
+      {
+        kind: "submit",
+        source: tailnetPage,
+        known: [],
+      },
+    ).dialog,
+  ).toEqual({ stage: "ssh", host: "garden", problem: "unavailable", detail: null });
+  expect(
+    runSsh(addDialogStart, { kind: "way", way: "ssh" }, { kind: "way", way: "link" }).dialog,
+  ).toEqual(addDialogStart);
 });

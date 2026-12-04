@@ -207,6 +207,7 @@ export function browserMachines(store: BrowserMachines, source: AddSource): Mach
   return {
     source,
     list,
+    sshHosts: null,
     add: (): MachineAddition => {
       const step = new Store<AddStep>({ kind: "idle" });
       let cancel: (() => void) | null = null;
@@ -231,6 +232,10 @@ export function browserMachines(store: BrowserMachines, source: AddSource): Mach
             if (mine === turn) step.set(stepOf(progress));
           });
         },
+        submitSsh: () => {
+          step.set({ kind: "failed", problem: "unavailable", detail: null });
+        },
+        approve: () => undefined,
         cancel: () => {
           turn += 1;
           cancel?.();

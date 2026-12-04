@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { EnvironmentId } from "@kraka/protocol";
 import { channel } from "@kraka/interface-core";
 import { readActiveRelease } from "@kraka/client-runtime/installed-release";
+import { machineLabel } from "@kraka/client-runtime/machine-label";
 import { openLocalInputs } from "@kraka/client-runtime/sqlite";
 import {
   adoptRenewedKey,
@@ -18,12 +19,14 @@ import { localDaemon } from "./local-daemon";
 import type { EnvironmentFolders } from "./local-environment";
 import { desktopDeviceDirectory, sharedDeviceDirectory } from "./local-site";
 import { log } from "./log";
-import { desktopPairing } from "./machine-pairing";
+import { sshPlaces } from "../ssh-hosts";
+import { desktopDeviceLabel, desktopPairing } from "./machine-pairing";
 import { openMachines, type Machines } from "./machines-service";
 import { bootstrapOwner, ownerSocketPath, ownerSocketSupported } from "./owner-bootstrap";
 import { unregistrableDetail } from "./platform-plan";
 import { openRemoteMachine } from "./remote-machine";
 import { isPage } from "./session";
+import { systemSshAdding, systemSshLink } from "./ssh-machines";
 import { workGate } from "./work-gate";
 import { openWorkService, type KeyRenewal, type ListedRow } from "./work-service";
 
@@ -57,6 +60,9 @@ export function startWorkBridge(control: {
         },
       }
     : null;
+  const places = sshPlaces(process.env, homedir(), APP_BUILD !== "release");
+  const pair = desktopPairing(devices, desktopDeviceLabel(machineLabel()));
+  const ssh = systemSshAdding({ places, home: homedir(), prefix, pair });
   let machines: Machines | null = null;
   const remote = (environmentId: EnvironmentId) => machines?.remote(environmentId) ?? false;
   machines = openMachines({
@@ -106,8 +112,10 @@ export function startWorkBridge(control: {
         hooks,
         renewal,
         listed: (rows) => control.listed(environmentId, rows),
+        ssh: systemSshLink({ places, environmentId, catalog: storage.state }),
       }),
-    pair: desktopPairing(devices),
+    pair,
+    ssh,
   });
   const service = machines;
   const handle = workGate<WebFrameMain, WebContents>({

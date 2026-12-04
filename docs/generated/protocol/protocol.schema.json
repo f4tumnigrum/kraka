@@ -12247,6 +12247,17 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "ssh": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 512
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -12254,7 +12265,8 @@
                           "environmentId",
                           "hostLabel",
                           "localName",
-                          "origin"
+                          "origin",
+                          "ssh"
                         ],
                         "additionalProperties": false
                       }
@@ -12294,6 +12306,29 @@
                           "type": "object",
                           "properties": {
                             "kind": {
+                              "const": "preparing"
+                            },
+                            "stage": {
+                              "enum": [
+                                "checking",
+                                "installing",
+                                "starting",
+                                "inviting",
+                                "forwarding"
+                              ],
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "stage"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
                               "const": "confirming"
                             },
                             "code": {
@@ -12310,6 +12345,30 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "remote": {
+                              "type": "object",
+                              "properties": {
+                                "code": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^\\d{6}$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "approving": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "code",
+                                "approving"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -12365,6 +12424,11 @@
                                 "outdated",
                                 "mismatch",
                                 "unavailable",
+                                "hostKey",
+                                "hostKeyChanged",
+                                "login",
+                                "install",
+                                "ssh",
                                 "other"
                               ],
                               "type": "string"
@@ -12458,6 +12522,52 @@
                   "required": [
                     "kind",
                     "link"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "sshHosts"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "addSsh"
+                    },
+                    "destination": {
+                      "type": "string",
+                      "maxLength": 512
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "destination"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "approve"
+                    },
+                    "addition": {
+                      "type": "string",
+                      "pattern": "^a[1-9][0-9]{0,11}$"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "addition"
                   ],
                   "additionalProperties": false
                 },
@@ -45859,6 +45969,15 @@
           "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,251}[A-Za-z0-9])?$"
         },
         "remotePort": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "user": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$"
+        },
+        "port": {
           "type": "integer",
           "minimum": 1,
           "maximum": 65535

@@ -5,7 +5,7 @@ import type { ReachStep, WorkReach } from "./work-reach";
 export function remoteReach(input: {
   readonly environmentId: EnvironmentId;
   readonly key: (environmentId: EnvironmentId) => Promise<DeviceKey>;
-  readonly routes: (identity: EnvironmentIdentity) => Promise<Route[]>;
+  readonly routes: (identity: EnvironmentIdentity, step: ReachStep) => Promise<Route[]>;
 }): WorkReach {
   async function open(step: ReachStep) {
     let key: DeviceKey;
@@ -34,7 +34,8 @@ export function remoteReach(input: {
     }
     if (!step.current()) return null;
     if (key.registration.identity.id !== input.environmentId) return null;
-    const routes = await input.routes(key.registration.identity).catch((): Route[] => []);
+    const routes = await input.routes(key.registration.identity, step).catch((): Route[] => []);
+    if (!step.current()) return null;
     return { key, routes };
   }
   return { local: false, open };

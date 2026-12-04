@@ -5,6 +5,7 @@ import {
   type RouteId,
   type SshProfile,
 } from "@kraka/protocol";
+import { sshTargetArguments } from "./ssh-command";
 
 export type ForwardKey = { environmentId: EnvironmentId; routeId: RouteId };
 export type SshHostKeyFailure = Extract<RouteDiagnostic["detail"], { stage: "sshHostKey" }>;
@@ -87,7 +88,7 @@ type Attempt =
     };
 
 export function sshForwardArguments(
-  profile: Pick<SshProfile, "hostAlias" | "remotePort">,
+  profile: Pick<SshProfile, "hostAlias" | "remotePort" | "user" | "port">,
   localPort: number,
   configFile?: string,
 ) {
@@ -104,6 +105,7 @@ export function sshForwardArguments(
     "LogLevel=DEBUG1",
     "-L",
     `127.0.0.1:${localPort}:127.0.0.1:${profile.remotePort}`,
+    ...sshTargetArguments(profile),
     "--",
     profile.hostAlias,
   ];

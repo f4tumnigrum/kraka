@@ -228,12 +228,21 @@ export type {
   MachineStatus,
   SettingsPage,
 } from "./machines/machines";
-export { addDialogStart, addDialogStep, readMachineInvite } from "./machines/add-machine";
+export {
+  addDialogStart,
+  addDialogStep,
+  codesMatch,
+  readMachineInvite,
+  readSshDestination,
+  sshDestinationText,
+} from "./machines/add-machine";
 export type {
   AddDialog,
   AddEvent,
   AddSource,
   AddStep,
+  AddWay,
+  SshDestination,
 } from "./machines/add-machine";
 export { parsePath, pathOf } from "./machines/pages";
 export type { PagePath, SettingsPath } from "./machines/pages";

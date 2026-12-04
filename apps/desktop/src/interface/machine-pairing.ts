@@ -2,11 +2,13 @@ import * as v from "valibot";
 import {
   canonicalJson,
   DEFAULT_DEVICE_PERMISSIONS,
+  DEVICE_ADMIN_MINOR,
   DevicePairingResultSchema,
   PAIRING_LIMITS,
   PairingChallengeSchema,
   PairingPendingSchema,
   PairingRequestIdSchema,
+  sanitizeDeviceLabel,
   type DesktopAddProblem,
   type EnvironmentIdentity,
   type PairingExchange,
@@ -26,7 +28,7 @@ import { ensureDeviceKey, saveRegistration, type LocalDeviceKey } from "../devic
 import { remoteRoute } from "./machine-store";
 
 export type PairingEvent =
-  | { readonly kind: "confirming"; readonly code: string }
+  | { readonly kind: "confirming"; readonly code: string; readonly requestId: string }
   | { readonly kind: "added"; readonly identity: EnvironmentIdentity; readonly origin: string }
   | {
       readonly kind: "failed";
@@ -105,6 +107,7 @@ export function pairMachine(input: {
   readonly dial: RouteDial;
   readonly device: PairingDevice;
   readonly report: (event: PairingEvent) => void;
+  readonly label?: string | null;
   readonly waitMs?: number;
   readonly now?: () => number;
 }): () => void {
@@ -182,7 +185,11 @@ export function pairMachine(input: {
         stage = "challenge";
         clearTimeout(wait);
         wait = setTimeout(() => fail("expired"), input.waitMs ?? PAIRING_LIMITS.inviteMs);
-        input.report({ kind: "confirming", code: summary.output.confirmationCode });
+        input.report({
+          kind: "confirming",
+          code: summary.output.confirmationCode,
+          requestId: pending.requestId,
+        });
         return;
       }
       if (stage === "challenge") {
@@ -240,6 +247,11 @@ export function pairMachine(input: {
       publicKey: pending.publicKey,
       target: pending.target,
       requestedPermissions: pending.requestedPermissions,
+      ...(input.label === undefined ||
+      input.label === null ||
+      hello.protocolVersion.minor < DEVICE_ADMIN_MINOR
+        ? {}
+        : { label: input.label }),
     });
   }
 
@@ -286,13 +298,23 @@ export function pairMachine(input: {
   };
 }
 
+export function desktopDeviceLabel(machine: string | null): string {
+  const named = machine === null ? null : sanitizeDeviceLabel(`Kraka desktop on ${machine}`);
+  return named ?? "Kraka desktop";
+}
+
 export type Pairing = (invite: InviteLink, report: (event: PairingEvent) => void) => () => void;
 
-export function desktopPairing(devices: string, dial: RouteDial = jsonDial): Pairing {
+export function desktopPairing(
+  devices: string,
+  label: string | null = null,
+  dial: RouteDial = jsonDial,
+): Pairing {
   return (invite, report) =>
     pairMachine({
       invite,
       dial,
+      label,
       device: {
         device: () => ensureDeviceKey(devices),
         save: (device, registration) => saveRegistration(devices, device, registration),

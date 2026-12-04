@@ -384,6 +384,8 @@ export interface Machine extends MachineScope {
 export interface MachineAddition {
   readonly step: Readable<AddStep>;
   readonly submit: (link: string) => void;
+  readonly submitSsh: (destination: string) => void;
+  readonly approve: () => void;
   readonly cancel: () => void;
 }
 
@@ -391,6 +393,7 @@ export interface Machines {
   readonly source: AddSource;
   readonly list: Readable<readonly Machine[]>;
   readonly add: () => MachineAddition;
+  readonly sshHosts: (() => Promise<readonly string[]>) | null;
   readonly remove: (id: string) => Promise<void>;
   readonly rename: (id: string, name: string | null) => Promise<void>;
 }

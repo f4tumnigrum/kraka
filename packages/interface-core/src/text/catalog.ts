@@ -42,7 +42,7 @@ import type {
   PlaceKind,
   RepositorySummary,
 } from "../projects/project-types";
-import type { AddProblem } from "../machines/add-machine";
+import type { AddProblem, SshStage } from "../machines/add-machine";
 import type { MachineStatus } from "../machines/machines";
 import type { Value } from "./format";
 import type { MessageArgs, MessageKey } from "./table";
@@ -1059,6 +1059,24 @@ export function textOf(say: Say) {
         approveThere: (code: string): string => say("say.mach.approve_there", { code }),
         added: (name: string): string => say("say.mach.added", { name }),
         browserNote: say("say.mach.browser_note"),
+        byInvite: say("say.mach.way_link"),
+        overSsh: say("say.mach.way_ssh"),
+        sshHost: say("say.mach.ssh_host"),
+        sshPlaceholder: say("say.mach.ssh_placeholder"),
+        stages: {
+          checking: say("say.mach.ssh.checking"),
+          installing: say("say.mach.ssh.installing"),
+          starting: say("say.mach.ssh.starting"),
+          inviting: say("say.mach.ssh.inviting"),
+          forwarding: say("say.mach.ssh.forwarding"),
+        } satisfies Record<SshStage, string>,
+        codeHere: say("say.mach.code_here"),
+        codeThere: (host: string): string => say("say.mach.code_there", { host }),
+        compareSsh: say("say.mach.compare_ssh"),
+        readingCode: say("say.mach.reading_code"),
+        codesDiffer: say("say.mach.codes_differ"),
+        approve: say("act.mach.approve"),
+        approving: say("say.mach.approving"),
         problems: {
           malformed: say("say.mach.problem.malformed"),
           mismatch: say("say.mach.problem.mismatch"),
@@ -1071,6 +1089,11 @@ export function textOf(say: Say) {
           declined: say("say.mach.problem.declined"),
           outdated: say("say.mach.problem.outdated"),
           unavailable: say("say.mach.problem.unavailable"),
+          hostKey: say("say.mach.problem.hostKey"),
+          hostKeyChanged: say("say.mach.problem.hostKeyChanged"),
+          login: say("say.mach.problem.login"),
+          install: say("say.mach.problem.install"),
+          ssh: say("say.mach.problem.ssh"),
           other: say("say.mach.problem.other"),
         } satisfies Record<AddProblem, string>,
       },

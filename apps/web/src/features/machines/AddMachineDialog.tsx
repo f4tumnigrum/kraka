@@ -2,16 +2,20 @@ import {
   type AddDialog,
   type AddEvent,
   type AddSource,
+  type AddWay,
   addDialogStart,
   addDialogStep,
+  codesMatch,
 } from "@kraka/interface-core";
 import { Server } from "lucide-react";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
-import { TextField } from "../../design-system/controls";
+import { Segmented, TextField } from "../../design-system/controls";
 import { DialogButton, SettingsDialog } from "../../design-system/dialogs";
 import type { MachineAddition, Machines } from "../../platform/contract";
 import { useText } from "../../shared/i18n/text";
 import { PairingCode } from "../pairing/PairingCode";
+import { SshCodes } from "./SshCodes";
+import { SshHostField } from "./SshHostField";
 
 export function AddMachineDialog({
   open,
@@ -22,7 +26,7 @@ export function AddMachineDialog({
   onOpenChange,
 }: {
   readonly open: boolean;
-  readonly machines: Pick<Machines, "add">;
+  readonly machines: Pick<Machines, "add" | "sshHosts">;
   readonly source: AddSource;
   readonly known: readonly string[];
   readonly onAdded?: (machine: string) => void;
@@ -34,14 +38,32 @@ export function AddMachineDialog({
   const [dialog, setDialog] = useState<AddDialog>(addDialogStart);
   const held = useRef<AddDialog>(addDialogStart);
   const flow = useRef<MachineAddition | null>(null);
+  const [hosts, setHosts] = useState<readonly string[]>([]);
+  const { sshHosts } = machines;
 
   const apply = (event: AddEvent): void => {
     const next = addDialogStep(held.current, event);
     held.current = next.dialog;
     setDialog(next.dialog);
     if (next.submit !== null) flow.current?.submit(next.submit);
+    if (next.ssh !== null) flow.current?.submitSsh(next.ssh);
+    if (next.approve) flow.current?.approve();
     if (next.cancel) flow.current?.cancel();
   };
+
+  useEffect(() => {
+    if (!open || sshHosts === null) return;
+    let live = true;
+    void sshHosts().then(
+      (found) => {
+        if (live) setHosts(found);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [open, sshHosts]);
 
   useEffect(() => {
     if (!open) return;
@@ -72,7 +94,14 @@ export function AddMachineDialog({
     event.preventDefault();
     apply({ kind: "submit", source, known });
   };
-  const busy = dialog.stage === "connecting" || dialog.stage === "confirming";
+  const busy =
+    dialog.stage === "connecting" ||
+    dialog.stage === "confirming" ||
+    dialog.stage === "preparing" ||
+    dialog.stage === "comparing";
+  const entering = dialog.stage === "link" || dialog.stage === "ssh";
+  const typed = dialog.stage === "link" ? dialog.link : dialog.stage === "ssh" ? dialog.host : "";
+  const way: AddWay = dialog.stage === "ssh" ? "ssh" : "link";
 
   return (
     <SettingsDialog
@@ -98,12 +127,24 @@ export function AddMachineDialog({
             >
               {text.machines.cancel}
             </DialogButton>
-            {busy ? null : (
+            {dialog.stage === "comparing" ? (
+              codesMatch(dialog) ? (
+                <DialogButton
+                  primary
+                  disabled={dialog.approving}
+                  onClick={() => {
+                    apply({ kind: "approve" });
+                  }}
+                >
+                  {dialog.approving ? t.approving : t.approve}
+                </DialogButton>
+              ) : null
+            ) : busy ? null : (
               <DialogButton
                 primary
                 type="submit"
                 form={id}
-                disabled={dialog.stage !== "link" || dialog.link.trim() === ""}
+                disabled={!entering || typed.trim() === ""}
               >
                 {t.next}
               </DialogButton>
@@ -113,23 +154,49 @@ export function AddMachineDialog({
       }
     >
       <div className="flex min-w-0 flex-col gap-2 px-2.5 pt-1 pb-2" data-slot="add-machine">
-        {dialog.stage === "link" ? (
+        {entering && sshHosts !== null ? (
+          <Segmented<AddWay>
+            label={t.title}
+            value={way}
+            options={[
+              { value: "link", label: t.byInvite },
+              { value: "ssh", label: t.overSsh },
+            ]}
+            onValueChange={(next) => {
+              apply({ kind: "way", way: next });
+            }}
+          />
+        ) : null}
+        {dialog.stage === "link" || dialog.stage === "ssh" ? (
           <form id={id} className="flex min-w-0 flex-col gap-1.5" onSubmit={submit}>
-            <label htmlFor={`${id}-link`} className="text-ui-label">
-              {t.link}
+            <label htmlFor={`${id}-${dialog.stage}`} className="text-ui-label">
+              {dialog.stage === "link" ? t.link : t.sshHost}
             </label>
-            <TextField
-              id={`${id}-link`}
-              value={dialog.link}
-              placeholder={t.placeholder}
-              autoComplete="off"
-              spellCheck={false}
-              autoFocus
-              aria-invalid={dialog.problem !== null}
-              onChange={(event) => {
-                apply({ kind: "type", link: event.target.value });
-              }}
-            />
+            {dialog.stage === "link" ? (
+              <TextField
+                id={`${id}-link`}
+                value={dialog.link}
+                placeholder={t.placeholder}
+                autoComplete="off"
+                spellCheck={false}
+                autoFocus
+                aria-invalid={dialog.problem !== null}
+                onChange={(event) => {
+                  apply({ kind: "type", link: event.target.value });
+                }}
+              />
+            ) : (
+              <SshHostField
+                id={`${id}-ssh`}
+                value={dialog.host}
+                hosts={hosts}
+                placeholder={t.sshPlaceholder}
+                invalid={dialog.problem !== null}
+                onChange={(host) => {
+                  apply({ kind: "host", host });
+                }}
+              />
+            )}
             {dialog.problem === null ? null : (
               <p role="alert" className="text-ui-caption text-destructive [overflow-wrap:anywhere]">
                 {dialog.detail === null
@@ -138,6 +205,18 @@ export function AddMachineDialog({
               </p>
             )}
           </form>
+        ) : dialog.stage === "preparing" ? (
+          <p
+            role="status"
+            data-stage={dialog.progress ?? "checking"}
+            className="ink-busy py-3 text-ui-body text-muted-foreground"
+          >
+            {dialog.progress === "connecting"
+              ? t.connecting
+              : t.stages[dialog.progress ?? "checking"]}
+          </p>
+        ) : dialog.stage === "comparing" ? (
+          <SshCodes dialog={dialog} />
         ) : dialog.stage === "connecting" ? (
           <p role="status" className="ink-busy py-3 text-ui-body text-muted-foreground">
             {t.connecting}

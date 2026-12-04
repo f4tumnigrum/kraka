@@ -148,6 +148,7 @@ interface Remote {
   readonly state: Store<SampleRemote>;
   readonly hostLabel: string;
   readonly origin: string;
+  readonly ssh?: string;
 }
 
 function remoteOf(
@@ -202,7 +203,10 @@ export function sampleMachines(options: SampleMachineOptions): Machines {
       hostLabel: remote.hostLabel,
       localName,
       local: false,
-      reach: { kind: "address", origin: remote.origin },
+      reach:
+        remote.ssh === undefined
+          ? { kind: "address", origin: remote.origin }
+          : { kind: "ssh", host: remote.ssh },
       update:
         remote.state.get() === "outdated"
           ? async () => {
@@ -243,6 +247,7 @@ export function sampleMachines(options: SampleMachineOptions): Machines {
   const add = (): MachineAddition => {
     const step = new Store<AddStep>({ kind: "idle" });
     let turn = 0;
+    let approving: (() => void) | null = null;
     const later = (mine: number, ms: number, run: () => void): void => {
       timers.set(() => {
         if (turn === mine) run();
@@ -282,8 +287,62 @@ export function sampleMachines(options: SampleMachineOptions): Machines {
           });
         });
       },
+      submitSsh: (destination) => {
+        turn += 1;
+        const mine = turn;
+        const host = destination.trim();
+        const stages = ["checking", "installing", "starting", "inviting", "forwarding"] as const;
+        stages.forEach((stage, index) => {
+          later(mine, index * 600, () => {
+            step.set({ kind: "preparing", stage });
+          });
+        });
+        const waited = stages.length * 600;
+        later(mine, waited, () => {
+          step.set({ kind: "connecting" });
+        });
+        later(mine, waited + 500, () => {
+          step.set({
+            kind: "confirming",
+            code: "482913",
+            label: null,
+            remote: { code: null, approving: false },
+          });
+        });
+        later(mine, waited + 1400, () => {
+          step.set({
+            kind: "confirming",
+            code: "482913",
+            label: null,
+            remote: { code: host.includes("other") ? "771204" : "482913", approving: false },
+          });
+        });
+        approving = () => {
+          later(mine, 900, () => {
+            const id = sampleArrival;
+            if (!remotes.has(id))
+              remotes.set(id, {
+                ...remoteOf(
+                  sampleWork({ ...common, shape: { ...arrivalShape, environmentId: id } }),
+                  "online",
+                  "garden",
+                  "",
+                ),
+                ssh: host,
+              });
+            refresh();
+            step.set({ kind: "added", machine: id, label: "garden" });
+          });
+        };
+      },
+      approve: () => {
+        const run = approving;
+        approving = null;
+        run?.();
+      },
       cancel: () => {
         turn += 1;
+        approving = null;
         step.set({ kind: "idle" });
       },
     };
@@ -293,6 +352,10 @@ export function sampleMachines(options: SampleMachineOptions): Machines {
     source,
     list,
     add,
+    sshHosts:
+      source.kind === "desktop"
+        ? async () => ["studio", "render-box", "pi@garden.local:2222"]
+        : null,
     remove: async (id) => {
       if (id === localMachine || !remotes.delete(id)) throw new Refusal("local.threads.invalid");
       refresh();

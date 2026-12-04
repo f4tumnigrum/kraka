@@ -1398,6 +1398,12 @@ export function openWorkService(
         return row?.objectType === "project" ? [row.value] : [];
       });
     },
+    async rpc(method: "device.forget", payload: { readonly deviceId: string }): Promise<boolean> {
+      const replica = sendable();
+      if (!replica) return false;
+      const receipt = await replica.rpc(method, payload as never);
+      return receipt.kind === "accepted";
+    },
     async stopRounds(): Promise<number> {
       const replica = sendable();
       const rows = listedRows();

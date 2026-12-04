@@ -1,4 +1,4 @@
-// Live cases 6; required groups ["1.", "2.", "3.", "4.", "5.", "6."]
+// Live cases 7; required groups ["1.", "2.", "3.", "4.", "5.", "6.", "7."]
 import { afterAll, beforeAll, describe, expect } from "bun:test";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
@@ -21,6 +21,12 @@ import {
   launchInterfaceWindow,
 } from "../fixtures/desktop/interface-window";
 import { liveCase } from "../fixtures/shared/live-report";
+import {
+  fixtureRelease,
+  sshMachineUnavailable,
+  startSshMachine,
+  type SshMachine,
+} from "../fixtures/ssh/ssh-machine";
 import { repositoryRoot } from "../fixtures/shared/repository";
 import { startWebDaemon } from "../fixtures/web/web-daemon-client";
 
@@ -41,6 +47,8 @@ let local: FixtureDaemon | undefined;
 let window: InterfaceWindow | undefined;
 let second: Second | undefined;
 let secondPort = 0;
+let ssh: SshMachine | undefined;
+let sshUnavailable: string | null = null;
 let say: Say = () => {
   throw Error("The interface text is not loaded");
 };
@@ -52,6 +60,7 @@ const place = (): InterfacePlace => ({
   desk: join(scratch, "desk"),
   clientDir: join(scratch, "client"),
   stateDir: join(scratch, "state"),
+  ...(ssh === undefined ? {} : { ssh: { config: ssh.config, knownHosts: ssh.knownHosts } }),
   daemon: { interfaceDirectory: join(build, "renderer"), control, paceMs: 0 },
 });
 const secondState = () => join(scratch, "second-state");
@@ -141,6 +150,24 @@ async function startSecond(port?: number) {
   return second;
 }
 
+function sshForwards(): number[] {
+  const config = ssh?.config;
+  if (config === undefined) return [];
+  const table = Bun.spawnSync(["ps", "-axo", "pid=,command="], { stdout: "pipe" });
+  return table.stdout
+    .toString()
+    .split("\n")
+    .filter((line) => line.includes(config) && line.includes(" -N "))
+    .map((line) => Number(line.trim().split(/\s+/)[0]));
+}
+
+async function sshJson(command: string): Promise<unknown> {
+  if (!ssh) throw Error("The SSH machine is not running");
+  const ran = await ssh.run(`"$HOME/.kraka/bin/kraka" ${command}`);
+  if (ran.code !== 0) throw Error(`${command} failed on the SSH machine: ${ran.stderr}`);
+  return JSON.parse(ran.stdout);
+}
+
 async function listed(): Promise<readonly Listed[]> {
   const reply = (await page().evaluate(() =>
     (
@@ -166,8 +193,19 @@ beforeAll(async () => {
   if (shots !== undefined) await mkdir(shots, { recursive: true });
   const [built, compiled] = await Promise.all([
     buildInterfaceDesktop(join(scratch, "build")),
-    buildFixtureLauncher(join(scratch, "bin")),
+    buildFixtureLauncher(join(scratch, "launcher")),
   ]);
+  sshUnavailable = sshMachineUnavailable();
+  if (sshUnavailable === null)
+    try {
+      ssh = await startSshMachine(await realpath(tmpdir()));
+      await fixtureRelease(scratch, "0.0.0-ssh-fixture", [
+        process.execPath,
+        join(repositoryRoot, "apps/daemon/src/index.ts"),
+      ]);
+    } catch (error) {
+      sshUnavailable = error instanceof Error ? error.message : String(error);
+    }
   build = built;
   launcher = compiled;
   window = await launchInterfaceWindow(place());
@@ -195,6 +233,7 @@ function cleanUp() {
       await window?.quit();
     } finally {
       try {
+        await ssh?.stop();
         await second?.stop();
         const left = local;
         await left?.shutdown();
@@ -392,5 +431,88 @@ describe("the desktop app with this computer and a second machine", () => {
       await shot("6-removed");
     },
     60_000,
+  );
+
+  caseOf(
+    "7. adding a machine over SSH copies Kraka there, shows both codes side by side, and connects after Approve",
+    async () => {
+      if (sshUnavailable !== null || !ssh) {
+        console.warn(`Skipping case 7, the SSH machine could not start: ${sshUnavailable ?? ""}`);
+        return;
+      }
+      const machine = ssh;
+      await navigate("/settings/machines");
+      await page()
+        .getByRole("button", { name: say("act.mach.add") })
+        .click();
+      const dialog = page().getByRole("dialog");
+      await dialog.getByText(say("say.mach.way_ssh"), { exact: true }).click();
+      const field = dialog.getByLabel(say("say.mach.ssh_host"));
+      await field.click();
+      await page()
+        .locator('[data-slot="ssh-hosts"]')
+        .getByText(machine.alias, { exact: true })
+        .click();
+      expect(await field.inputValue()).toBe(machine.alias);
+      await shot("7-host");
+      await dialog.getByRole("button", { name: say("act.mach.continue") }).click();
+      const codes = dialog.locator('[data-slot="ssh-codes"]');
+      const there = codes.locator('[data-side="there"] [data-slot="pairing-code"]');
+      await there.waitFor({ timeout: 120_000 });
+      const here = digits(
+        await codes.locator('[data-side="here"] [data-slot="pairing-code"]').innerText(),
+      );
+      const remote = digits(await there.innerText());
+      expect(here).toMatch(/^\d{6}$/);
+      const pending = v.parse(
+        v.array(v.object({ confirmationCode: v.string(), label: v.nullable(v.string()) })),
+        await sshJson("device pending --json"),
+      );
+      expect(pending.map((each) => digits(each.confirmationCode))).toEqual([remote]);
+      expect(pending[0]?.label ?? "").toStartWith("Kraka desktop on ");
+      await shot("7-codes");
+      if (here !== remote) throw Error("The two codes differ, so a person would not approve");
+      await dialog.getByRole("button", { name: say("act.mach.approve") }).click();
+      await dialog.getByRole("button", { name: say("act.mach.done") }).click({ timeout: 60_000 });
+      await dialog.waitFor({ state: "detached" });
+      const entry = await until(
+        async () => (await listed()).find((each) => each.id !== "local" && each.origin === null),
+        (found) => found !== undefined,
+      );
+      const id = entry?.id ?? "";
+      await until(
+        () => machineRow(id).getAttribute("data-status"),
+        (status) => status === "online",
+        90_000,
+      );
+      expect(await machineRow(id).innerText()).toContain(machine.alias);
+      expect(sshForwards()).toHaveLength(1);
+      await shot("7-added");
+      const row = machineRow(id);
+      await row.hover();
+      await row.locator('[data-slot="machine-more"]').click();
+      await page()
+        .getByRole("menuitem", { name: say("act.mach.remove") })
+        .click();
+      await page()
+        .getByRole("alertdialog")
+        .or(page().getByRole("dialog"))
+        .getByRole("button", { name: say("act.mach.remove") })
+        .click();
+      await row.waitFor({ state: "detached", timeout: 30_000 });
+      await until(
+        () => sshForwards().length,
+        (count) => count === 0,
+      );
+      const devices = v.parse(
+        v.array(v.object({ label: v.nullable(v.string()) })),
+        await sshJson("device list --json"),
+      );
+      expect(devices.some((each) => (each.label ?? "").startsWith("Kraka desktop on "))).toBe(
+        false,
+      );
+      expect(registeredEnvironments(place().clientDir)).not.toContain(id);
+    },
+    240_000,
   );
 });

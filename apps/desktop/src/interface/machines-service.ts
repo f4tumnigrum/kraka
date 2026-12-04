@@ -6,6 +6,8 @@ import type {
   DesktopMachinesRequest,
   DesktopWorkReply,
   EnvironmentId,
+  EnvironmentIdentity,
+  SshProfile,
 } from "@kraka/protocol";
 import {
   readInviteLink,
@@ -19,6 +21,8 @@ import {
   isMachineId,
   localMachine,
   readMachineInvite,
+  readSshDestination,
+  type SshDestination,
 } from "@kraka/interface-core";
 import type { Pairing, PairingEvent } from "./machine-pairing";
 import {
@@ -28,9 +32,12 @@ import {
   remoteRoute,
   removeRemote,
   renameMachine,
+  sshRoute,
+  sshText,
   type MachineBook,
   type RemoteRecord,
 } from "./machine-store";
+import type { SshAddition } from "./ssh-addition";
 import type { openWorkService, StatePush, WorkClient } from "./work-service";
 
 export interface IpcClient {
@@ -49,7 +56,18 @@ export interface MachineHooks {
 export interface RemoteMachine {
   readonly service: MachineService;
   readonly close: () => Promise<void>;
+  readonly forget: () => Promise<void>;
   readonly drop: () => Promise<void>;
+}
+
+export interface SshAdding {
+  readonly hosts: () => Promise<readonly string[]>;
+  readonly start: (input: {
+    readonly destination: SshDestination;
+    readonly known: (environmentId: EnvironmentId) => boolean;
+    readonly adopt: (identity: EnvironmentIdentity, profile: SshProfile) => Promise<string>;
+    readonly report: (step: DesktopAddStep) => void;
+  }) => SshAddition;
 }
 
 type Entry = {
@@ -60,9 +78,14 @@ type Entry = {
   hostLabel: string | null;
   localName: string | null;
   readonly origin: string | null;
+  readonly ssh: string | null;
 };
 
-type Addition = { readonly client: IpcClient; cancel: () => void };
+type Addition = {
+  readonly client: IpcClient;
+  cancel: () => void;
+  approve: () => Promise<boolean>;
+};
 
 const refused: DesktopWorkReply = { kind: "failed", failure: "refused" };
 const done = (value: unknown): DesktopWorkReply => ({ kind: "done", value });
@@ -73,6 +96,7 @@ export function openMachines<L extends MachineService>(options: {
   readonly remote: (environmentId: EnvironmentId, hooks: MachineHooks) => RemoteMachine;
   readonly state: TransactionalState;
   readonly pair: Pairing;
+  readonly ssh?: SshAdding;
   readonly removed?: (id: string) => void;
 }) {
   const entries = new Map<string, Entry>();
@@ -97,6 +121,7 @@ export function openMachines<L extends MachineService>(options: {
     hostLabel: null,
     localName: null,
     origin: null,
+    ssh: null,
   };
   entries.set(localMachine, local);
 
@@ -107,6 +132,7 @@ export function openMachines<L extends MachineService>(options: {
       hostLabel: entry.hostLabel,
       localName: entry.localName,
       origin: entry.origin,
+      ssh: entry.ssh,
     };
   }
 
@@ -152,6 +178,7 @@ export function openMachines<L extends MachineService>(options: {
       hostLabel: remote.hostLabel,
       localName: remote.localName,
       origin: remote.origin,
+      ssh: remote.ssh,
     };
     entries.set(entry.id, entry);
     if (started && !suspended) machine.service.start();
@@ -190,7 +217,7 @@ export function openMachines<L extends MachineService>(options: {
     );
   }
 
-  function add(client: IpcClient, link: string): string {
+  function begin(client: IpcClient) {
     handles += 1;
     const handle = `a${String(handles)}`;
     const report = (step: DesktopAddStep) => {
@@ -198,8 +225,37 @@ export function openMachines<L extends MachineService>(options: {
       if (step.kind === "added" || step.kind === "failed") additions.delete(handle);
       client.push({ machines: { kind: "addition", addition: handle, step } });
     };
-    const addition: Addition = { client, cancel: () => undefined };
+    const addition: Addition = {
+      client,
+      cancel: () => undefined,
+      approve: async () => false,
+    };
     additions.set(handle, addition);
+    return { handle, report, addition };
+  }
+
+  function addSsh(client: IpcClient, typed: string): string {
+    const { handle, report, addition } = begin(client);
+    queueMicrotask(() => {
+      const destination = readSshDestination(typed);
+      if (destination === null)
+        return report({ kind: "failed", problem: "malformed", detail: null });
+      if (options.ssh === undefined)
+        return report({ kind: "failed", problem: "unavailable", detail: null });
+      const started = options.ssh.start({
+        destination,
+        known,
+        adopt: async (identity, profile) => (await adopt(identity, null, profile)).id,
+        report,
+      });
+      addition.cancel = started.cancel;
+      addition.approve = started.approve;
+    });
+    return handle;
+  }
+
+  function add(client: IpcClient, link: string): string {
+    const { handle, report, addition } = begin(client);
     queueMicrotask(() => {
       const read = readMachineInvite(link, { kind: "desktop" });
       if (read.kind === "problem")
@@ -219,7 +275,7 @@ export function openMachines<L extends MachineService>(options: {
           return report({ kind: "confirming", code: event.code, label: null });
         if (event.kind === "failed")
           return report({ kind: "failed", problem: event.problem, detail: event.detail });
-        void adopt(event.identity, event.origin).then(
+        void adopt(event.identity, event.origin, null).then(
           (entry) => report({ kind: "added", machine: entry.id, label: entry.hostLabel }),
           () => report({ kind: "failed", problem: "unavailable", detail: null }),
         );
@@ -230,13 +286,15 @@ export function openMachines<L extends MachineService>(options: {
 
   async function adopt(
     identity: Extract<PairingEvent, { kind: "added" }>["identity"],
-    origin: string,
+    origin: string | null,
+    profile: SshProfile | null,
   ): Promise<Entry> {
     const present = entries.get(identity.id);
     if (present) return present;
-    const route = remoteRoute(identity, origin);
+    const route =
+      profile !== null ? sshRoute(profile) : origin === null ? null : remoteRoute(identity, origin);
     if (route === null) throw Error("The machine has no usable address");
-    await addRemote(options.state, identity, route);
+    await addRemote(options.state, identity, route, profile);
     if (closed) throw Error("The app is closing");
     const entry =
       entries.get(identity.id) ??
@@ -244,7 +302,8 @@ export function openMachines<L extends MachineService>(options: {
         environmentId: identity.id,
         localName: null,
         hostLabel: null,
-        origin: route.endpoint,
+        origin: profile === null ? route.endpoint : null,
+        ssh: profile === null ? null : sshText(profile),
       });
     pushList();
     return entry;
@@ -253,6 +312,8 @@ export function openMachines<L extends MachineService>(options: {
   async function remove(entry: Entry) {
     const environmentId = entry.environmentId;
     if (entry.remote === null || environmentId === null) return;
+    await entry.remote.forget().catch(() => undefined);
+    if (entries.get(entry.id) !== entry) return;
     entries.delete(entry.id);
     for (const held of clients.values()) held.delete(entry.id);
     pushList();
@@ -271,6 +332,17 @@ export function openMachines<L extends MachineService>(options: {
         return done(list());
       case "add":
         return done({ addition: add(client, request.link) });
+      case "sshHosts":
+        return options.ssh === undefined
+          ? done([])
+          : done(await options.ssh.hosts().catch((): readonly string[] => []));
+      case "addSsh":
+        return done({ addition: addSsh(client, request.destination) });
+      case "approve": {
+        const addition = additions.get(request.addition);
+        if (addition?.client !== client) return refused;
+        return done(await addition.approve());
+      }
       case "cancel": {
         const addition = additions.get(request.addition);
         if (addition?.client !== client) return refused;

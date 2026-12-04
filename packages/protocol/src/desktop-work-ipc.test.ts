@@ -313,6 +313,9 @@ test("every request names its machine, and machine management has its own closed
     { machines: { kind: "remove", machine: "env-b" } },
     { machines: { kind: "rename", machine: "local", name: "Desk" } },
     { machines: { kind: "rename", machine: "env-b", name: null } },
+    { machines: { kind: "sshHosts" } },
+    { machines: { kind: "addSsh", destination: "pi@garden.lan:2222" } },
+    { machines: { kind: "approve", addition: "a1" } },
   ])
     expect(parseDesktopIpcRequest(request)).toEqual(request as never);
   for (const request of [
@@ -325,6 +328,9 @@ test("every request names its machine, and machine management has its own closed
     { machines: { kind: "cancel", addition: "f1" } },
     { machines: { kind: "remove" } },
     { machines: { kind: "add", link: "x".repeat(4097) } },
+    { machines: { kind: "addSsh", destination: "x".repeat(513) } },
+    { machines: { kind: "approve" } },
+    { machines: { kind: "sshHosts", host: "studio" } },
     { machines: { kind: "watch" }, machine: "local" },
   ])
     expect(parseDesktopIpcRequest(request)).toBeNull();
@@ -337,15 +343,57 @@ test("pushes say which machine they come from, and machine pushes carry the list
       machines: {
         kind: "list",
         machines: [
-          { id: "local", environmentId: null, hostLabel: null, localName: null, origin: null },
+          {
+            id: "local",
+            environmentId: null,
+            hostLabel: null,
+            localName: null,
+            origin: null,
+            ssh: null,
+          },
           {
             id: "env-b",
             environmentId: "env-b",
             hostLabel: "studio",
             localName: "Studio",
             origin: "https://studio.example-tail.ts.net",
+            ssh: null,
+          },
+          {
+            id: "env-c",
+            environmentId: "env-c",
+            hostLabel: "garden",
+            localName: null,
+            origin: null,
+            ssh: "pi@garden.lan:2222",
           },
         ],
+      },
+    },
+    {
+      machines: {
+        kind: "addition",
+        addition: "a3",
+        step: { kind: "preparing", stage: "installing" },
+      },
+    },
+    {
+      machines: {
+        kind: "addition",
+        addition: "a3",
+        step: {
+          kind: "confirming",
+          code: "482913",
+          label: null,
+          remote: { code: "482913", approving: false },
+        },
+      },
+    },
+    {
+      machines: {
+        kind: "addition",
+        addition: "a3",
+        step: { kind: "failed", problem: "hostKey", detail: null },
       },
     },
     { machines: { kind: "addition", addition: "a1", step: { kind: "connecting" } } },
@@ -369,6 +417,9 @@ test("pushes say which machine they come from, and machine pushes carry the list
     { kind: "cache.reset", revision: 0, cache: {} },
     { machine: "local", work: { kind: "telemetry" } },
     { machines: { kind: "addition", addition: "a1", step: { kind: "confirming", code: "12" } } },
+    {
+      machines: { kind: "addition", addition: "a3", step: { kind: "preparing", stage: "copying" } },
+    },
     {
       machines: {
         kind: "addition",

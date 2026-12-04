@@ -1,6 +1,10 @@
 import { clientVersion, sessionMachineLabel } from "@kraka/client-runtime";
 import { type AddStep, Refusal, admitMachines, localMachine } from "@kraka/interface-core";
-import { type DesktopMachine, DesktopMachineSchema } from "@kraka/protocol";
+import {
+  type DesktopMachine,
+  DesktopMachineSchema,
+  type DesktopMachinesRequest,
+} from "@kraka/protocol";
 import * as v from "valibot";
 import { Store } from "../../lib/store";
 import type { Machine, MachineAddition, Machines, MachineScope } from "../contract";
@@ -15,12 +19,14 @@ interface Held {
 }
 
 const AdditionSchema = v.strictObject({ addition: v.string() });
+const HostsSchema = v.array(v.pipe(v.string(), v.maxLength(256)));
 const localRecord: DesktopMachine = {
   id: localMachine,
   environmentId: null,
   hostLabel: null,
   localName: null,
   origin: null,
+  ssh: null,
 };
 
 function outdated(state: LinkState): boolean {
@@ -73,6 +79,7 @@ export function desktopMachines(
       hostLabel,
       record.localName,
       record.origin,
+      record.ssh,
       updatable,
     ]);
     if (entry.shown?.key === key) return entry.shown.machine;
@@ -84,7 +91,11 @@ export function desktopMachines(
       hostLabel,
       localName: record.localName,
       local,
-      reach: local ? { kind: "this" } : { kind: "address", origin: record.origin ?? "" },
+      reach: local
+        ? { kind: "this" }
+        : record.ssh !== null
+          ? { kind: "ssh", host: record.ssh }
+          : { kind: "address", origin: record.origin ?? "" },
       update: updatable ? upgrade(entry.link) : null,
     };
     entry.shown = { key, machine };
@@ -131,31 +142,41 @@ export function desktopMachines(
       stop = null;
       addition = null;
     };
+    const start = (request: DesktopMachinesRequest, first: AddStep): void => {
+      turn += 1;
+      const mine = turn;
+      forget();
+      step.set(first);
+      void hub.manage(request).then((reply) => {
+        const parsed = reply.kind === "done" ? v.safeParse(AdditionSchema, reply.value) : null;
+        if (!parsed?.success) {
+          if (mine === turn) step.set({ kind: "failed", problem: "other", detail: null });
+          return;
+        }
+        const issued = parsed.output.addition;
+        if (mine !== turn) {
+          void hub.manage({ kind: "cancel", addition: issued });
+          return;
+        }
+        addition = issued;
+        stop = hub.onAddition(issued, (next) => {
+          if (mine !== turn) return;
+          step.set(next);
+          if (next.kind === "added" || next.kind === "failed") forget();
+        });
+      });
+    };
     return {
       step,
       submit: (link) => {
-        turn += 1;
-        const mine = turn;
-        forget();
-        step.set({ kind: "connecting" });
-        void hub.manage({ kind: "add", link }).then((reply) => {
-          const parsed = reply.kind === "done" ? v.safeParse(AdditionSchema, reply.value) : null;
-          if (!parsed?.success) {
-            if (mine === turn) step.set({ kind: "failed", problem: "other", detail: null });
-            return;
-          }
-          const issued = parsed.output.addition;
-          if (mine !== turn) {
-            void hub.manage({ kind: "cancel", addition: issued });
-            return;
-          }
-          addition = issued;
-          stop = hub.onAddition(issued, (next) => {
-            if (mine !== turn) return;
-            step.set(next);
-            if (next.kind === "added" || next.kind === "failed") forget();
-          });
-        });
+        start({ kind: "add", link }, { kind: "connecting" });
+      },
+      submitSsh: (destination) => {
+        start({ kind: "addSsh", destination }, { kind: "preparing", stage: "checking" });
+      },
+      approve: () => {
+        const issued = addition;
+        if (issued !== null) void hub.manage({ kind: "approve", addition: issued });
       },
       cancel: () => {
         turn += 1;
@@ -171,6 +192,11 @@ export function desktopMachines(
     source: { kind: "desktop" },
     list,
     add,
+    sshHosts: async () => {
+      const reply = await hub.manage({ kind: "sshHosts" });
+      const parsed = reply.kind === "done" ? v.safeParse(HostsSchema, reply.value) : null;
+      return parsed?.success ? parsed.output : [];
+    },
     remove: async (id) => {
       if (id === localMachine) throw refused();
       const reply = await hub.manage({ kind: "remove", machine: id });

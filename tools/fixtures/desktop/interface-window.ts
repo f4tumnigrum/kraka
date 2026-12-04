@@ -85,6 +85,7 @@ export interface InterfacePlace {
   readonly clientDir: string;
   readonly stateDir: string;
   readonly launcher: string;
+  readonly ssh?: { readonly config: string; readonly knownHosts: string };
   readonly daemon?: {
     readonly interfaceDirectory: string;
     readonly control: string;
@@ -106,6 +107,11 @@ export function interfaceEnv(input: InterfacePlace): Record<string, string> {
     KRAKA_LAUNCHER: input.launcher,
     KRAKA_DESKTOP_RUNTIME_DIR: join(input.home, "runtime"),
   });
+  if (input.ssh)
+    Object.assign(env, {
+      KRAKA_SSH_CONFIG: input.ssh.config,
+      KRAKA_SSH_KNOWN_HOSTS: input.ssh.knownHosts,
+    });
   if (input.daemon)
     Object.assign(env, {
       [fixtureEnv.bun]: process.execPath,

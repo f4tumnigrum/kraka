@@ -11,11 +11,17 @@ export const SshHostAliasSchema = v.pipe(
   v.regex(/^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,251}[A-Za-z0-9])?$/),
 );
 
+export const SshUserSchema = v.pipe(v.string(), v.regex(/^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$/));
+
+const PortSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(1), v.maxValue(65535));
+
 export const SshProfileSchema = v.strictObject({
   reference: SshProfileReferenceSchema,
   environmentId: EnvironmentIdSchema,
   hostAlias: SshHostAliasSchema,
-  remotePort: v.pipe(v.number(), v.safeInteger(), v.minValue(1), v.maxValue(65535)),
+  remotePort: PortSchema,
+  user: v.optional(SshUserSchema),
+  port: v.optional(PortSchema),
 });
 export type SshProfile = v.InferOutput<typeof SshProfileSchema>;
 

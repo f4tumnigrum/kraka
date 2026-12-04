@@ -38,6 +38,7 @@ export function singleMachine(
   return {
     source,
     list,
+    sshHosts: null,
     add: () => {
       const step = new Store<AddStep>({ kind: "idle" });
       return {
@@ -45,6 +46,10 @@ export function singleMachine(
         submit: () => {
           step.set({ kind: "failed", problem: "unavailable", detail: null });
         },
+        submitSsh: () => {
+          step.set({ kind: "failed", problem: "unavailable", detail: null });
+        },
+        approve: () => undefined,
         cancel: () => {
           step.set({ kind: "idle" });
         },
