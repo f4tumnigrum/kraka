@@ -208,7 +208,7 @@ export function ExecutorMenu({
           sideOffset={6}
           aria-label={text.composer.binding}
           onKeyDown={moveFocus}
-          className={cn("gap-0 text-foreground", split ? "w-[20rem]" : "w-56")}
+          className={cn("gap-0 text-foreground", split ? "w-[24rem]" : "w-68")}
         >
           <div className="flex min-h-0 flex-col gap-1" data-slot="executor-menu">
             <label className="flex h-8 min-w-0 shrink-0 cursor-text items-center gap-2 rounded-[calc(var(--radius)-1px)] bg-foreground/[0.05] px-2.5 text-muted-foreground focus-within:text-foreground">
