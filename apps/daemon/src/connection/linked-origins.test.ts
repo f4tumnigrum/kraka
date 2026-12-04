@@ -299,3 +299,97 @@ test("an application keeps the page origin it was made from", async () => {
   );
   expect(h.host.store.application(request, { origin: h.listener.origin })).toBe("invalidProof");
 }, 30_000);
+
+test("an invite probe answers a linked page whether its invite is live, and nobody else", async () => {
+  const h = await linkedHost();
+  const origin = h.listener.origin;
+  const nonce = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
+  const probe = async (
+    target: string,
+    headers: readonly (readonly [string, string])[],
+    method = "GET",
+  ) => {
+    const reply = await fetch(`${origin}${target}`, {
+      method,
+      headers: headers.map(([name, value]) => [name, value]),
+    });
+    const body = await reply.text();
+    return {
+      status: reply.status,
+      allow: reply.headers.get("access-control-allow-origin"),
+      credentials: reply.headers.get("access-control-allow-credentials"),
+      methods: reply.headers.get("access-control-allow-methods"),
+      vary: reply.headers.get("vary"),
+      store: reply.headers.get("cache-control"),
+      body,
+    };
+  };
+  const live = h.invite();
+  const target = (invite: string, at = nonce()) => `/ws?nonce=${at}&invite=${invite}`;
+
+  expect(await probe(target(live), [["Origin", pageA]])).toEqual({
+    status: 204,
+    allow: pageA,
+    credentials: null,
+    methods: null,
+    vary: "Origin",
+    store: "no-store",
+    body: "",
+  });
+  const unknown = crypto.randomUUID();
+  expect(await probe(target(unknown), [["Origin", pageA]])).toMatchObject({
+    status: 410,
+    allow: pageA,
+    credentials: null,
+  });
+
+  const refused = [
+    [target(live), []],
+    [target(live), [["Origin", origin]]],
+    [target(live), [["Origin", "null"]]],
+    [target(live), [["Origin", "http://a.example-tailnet.ts.net"]]],
+    [target(live), [["Origin", "https://localhost:8443"]]],
+    [target(live), [["Origin", "https://127.0.0.1:8443"]]],
+    [target(live), [["Origin", `${pageA}/`]]],
+    [target(live), [["Origin", "https://A.example-tailnet.ts.net"]]],
+    [target(live), [["Origin", `${pageA}:443`]]],
+    [target(live), [["Origin", "*"]]],
+    [
+      target(live),
+      [
+        ["Origin", pageA],
+        ["Origin", pageB],
+      ],
+    ],
+    [target(live, "short"), [["Origin", pageA]]],
+    [target(live.toUpperCase()), [["Origin", pageA]]],
+    [`${target(live)}&x=1`, [["Origin", pageA]]],
+    [`/ws?invite=${live}&nonce=${nonce()}`, [["Origin", pageA]]],
+    [`/ws?nonce=${nonce()}`, [["Origin", pageA]]],
+    [`/ws/?nonce=${nonce()}&invite=${live}`, [["Origin", pageA]]],
+  ] as const;
+  for (const [path, headers] of refused) {
+    const answer = await probe(path, headers);
+    expect([path, headers, answer.allow, answer.credentials]).toEqual([path, headers, null, null]);
+    expect([path, headers, answer.status]).not.toEqual([path, headers, 204]);
+  }
+  for (const method of ["POST", "PUT", "DELETE", "OPTIONS"]) {
+    const answer = await probe(
+      target(live),
+      [
+        ["Origin", pageA],
+        ["Access-Control-Request-Method", "GET"],
+      ],
+      method,
+    );
+    expect([method, answer.allow, answer.methods]).toEqual([method, null, null]);
+  }
+
+  await h.pair(pageA, live);
+  expect(await probe(target(live), [["Origin", pageA]])).toMatchObject({ status: 410 });
+  const expiring = h.invite();
+  h.advance(10 * 60_000);
+  expect(await probe(target(expiring), [["Origin", pageA]])).toMatchObject({ status: 410 });
+  expect(await probe("/ws", [["Origin", pageA]])).toMatchObject({ allow: null });
+  expect(await refusal(openPageSocket(origin, { origin: pageA, invite: live }))).toBe(403);
+}, 30_000);

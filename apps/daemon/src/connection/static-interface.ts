@@ -16,8 +16,24 @@ const contentTypes = new Map([
 ]);
 const servedPath = /^(\/[A-Za-z0-9_@-][A-Za-z0-9_.@-]*)+$/;
 const hashedAsset = /^\/[A-Za-z0-9_@-]+-[0-9a-hjkmnp-tv-z]{8}\.(?:js|css|svg|png|jpg|woff2|woff)$/;
-const appRoute =
-  /^\/(?:|new(?:\/[A-Za-z0-9_-]{1,128})?|c\/[A-Za-z0-9_-]{1,128}|settings(?:\/[a-z]{1,32})?)$/;
+const machine =
+  "(?!(?:local|settings|c|new|general|appearance|keys|usage|executors|devices|machines|about)/)[A-Za-z0-9_-]{1,128}";
+const ulid = "[0-9A-HJKMNP-TV-Z]{26}";
+const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const item = "[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}";
+const appRoute = new RegExp(
+  [
+    "^/(?:",
+    "|new(?:/[A-Za-z0-9_-]{1,128})?",
+    "|c/[A-Za-z0-9_-]{1,128}",
+    "|settings(?:/[a-z]{1,32})?",
+    `|settings/executors/${item}`,
+    `|c/${machine}/(?:cnv_${ulid}|${uuid})`,
+    `|new/${machine}/(?:prj_${ulid}|${uuid})`,
+    `|settings/${machine}/(?:usage|devices|executors(?:/${item})?)`,
+    ")$",
+  ].join(""),
+);
 const entry = "/index.html";
 
 interface InterfaceFile {

@@ -531,6 +531,20 @@ export function listenIdentity(
         res.end(answer);
         return;
       }
+      if (req.method === "GET" && !req.headers.upgrade && req.url?.startsWith("/ws?")) {
+        const d = admission(req, door);
+        if (d.kind === "linked" && d.inviteId !== null) {
+          const live = !!host.access?.liveInvite(v.parse(PairingInviteIdSchema, d.inviteId));
+          res.writeHead(live ? 204 : 410, {
+            "Access-Control-Allow-Origin": d.origin,
+            Vary: "Origin",
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+          });
+          res.end();
+          return;
+        }
+      }
       if (browser && (req.method === "GET" || req.method === "HEAD")) {
         const site = browser.interface;
         const js = req.url === "/assets/browser-host.js";
