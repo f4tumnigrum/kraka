@@ -25,8 +25,8 @@ export function MissingMachine({
       <h1 className="text-center text-[calc(var(--type-heading-size)*1.4)] leading-[1.25] font-normal text-balance text-foreground">
         {text.machines.missingTitle}
       </h1>
-      <p className="mt-2 text-ui-caption text-muted-foreground tabular-nums">
-        {text.machines.missingId(shortIdentity(id, 6))}
+      <p className="mt-2 font-mono text-code text-muted-foreground" title={id}>
+        {shortIdentity(id, 6)}
       </p>
       <Button
         className="mt-5"

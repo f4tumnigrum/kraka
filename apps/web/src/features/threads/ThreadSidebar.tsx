@@ -26,6 +26,7 @@ import { useCommandHandlers } from "../../navigation/command-hub";
 import { pathOf, type Route } from "../../navigation/route";
 import { conversationOfKey, draftOfKey } from "../machines/keyed-pages";
 import type { MachineWorld } from "../machines/machine-world";
+import { placeWithMachine, type RowMachine, rowMachineOf } from "../machines/row-machine";
 import { useKeys } from "../../hooks/use-keys";
 import { useReadable } from "../../hooks/use-readable";
 import { wallClock } from "../../lib/clock";
@@ -893,6 +894,10 @@ export function ThreadSidebar({
   };
 
   const nameOf = (thread: ListThread): string | null => projects.get(thread.projectId) ?? null;
+  const machineOf = (thread: ListThread): RowMachine | null =>
+    rowMachineOf(text, states, thread.threadId);
+  const placeOf = (thread: ListThread): string | null =>
+    placeWithMachine(text, nameOf(thread), machineOf(thread));
   const row = (id: string, slim: boolean) => {
     const entry = shown.get(id);
     if (entry === undefined) return null;
@@ -910,6 +915,7 @@ export function ThreadSidebar({
       <ThreadRow
         key={id}
         thread={entry.thread}
+        machine={machineOf(entry.thread)}
         state={entry.state}
         needsHuman={entry.needsHuman}
         moment={momentOf(entry.thread, now)}
@@ -1249,7 +1255,7 @@ export function ThreadSidebar({
                 <ThreadCard
                   thread={entry.thread}
                   state={entry.state}
-                  project={nameOf(entry.thread)}
+                  project={placeOf(entry.thread)}
                   executors={executorsOf(entry.thread.threadId)}
                   language={language}
                 />

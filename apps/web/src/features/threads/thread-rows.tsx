@@ -20,6 +20,7 @@ import { DropdownMenuTrigger, type DropdownMenuHandle } from "../../components/u
 import { HoverCardTrigger, type HoverCardHandle } from "../../components/ui/hover-card";
 import { pathOf } from "../../navigation/route";
 import { conversationOfKey } from "../machines/keyed-pages";
+import { placeWithMachine, type RowMachine } from "../machines/row-machine";
 import { cn } from "../../lib/utils";
 import {
   type Language,
@@ -235,6 +236,7 @@ export interface QuickAction {
 
 export interface ThreadRowProps {
   readonly thread: ListThread;
+  readonly machine: RowMachine | null;
   readonly state: ThreadState | null;
   readonly needsHuman: boolean;
   readonly moment: Moment;
@@ -259,6 +261,7 @@ export interface ThreadRowProps {
 
 export function ThreadRow({
   thread,
+  machine,
   state,
   needsHuman,
   moment,
@@ -292,16 +295,16 @@ export function ThreadRow({
   const branch = thread.branch ?? null;
   const shape = cn(rowShape, slim ? slimShape : pairShape);
   const stateMark = mark === null ? null : <StateMark mark={mark} count={thread.openTodos} />;
+  const place =
+    project === false
+      ? null
+      : project === null && branch === null && machine === null
+        ? text.list.noProject
+        : project;
   const where = slim ? null : (
     <span className={sub}>
       <Where
-        project={
-          project === false
-            ? null
-            : project === null && branch === null
-              ? text.list.noProject
-              : project
-        }
+        project={project === false ? place : placeWithMachine(text, place, machine)}
         branch={branch}
       />
       {stateMark}
@@ -334,6 +337,7 @@ export function ThreadRow({
       data-row={id}
       data-thread={own.id}
       data-machine={own.machine}
+      data-offline={machine?.offline ? "" : undefined}
       data-active={active ? "" : undefined}
       data-drag={drag ?? undefined}
       data-picked={picked ? "" : undefined}
@@ -355,7 +359,7 @@ export function ThreadRow({
           shape,
           focusRing,
           picked ? "bg-(--sidebar-picked)" : selected && "bg-(--sidebar-selected)",
-          thread.lifecycle.archivedAt !== null && "opacity-65",
+          (thread.lifecycle.archivedAt !== null || machine?.offline === true) && "opacity-65",
         )}
         onClick={(event) => {
           event.preventDefault();

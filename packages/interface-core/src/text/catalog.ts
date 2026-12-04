@@ -1074,7 +1074,6 @@ export function textOf(say: Say) {
         } satisfies Record<AddProblem, string>,
       },
       missingTitle: say("say.mach.missing_title"),
-      missingId: (id: string): string => say("say.mach.missing_id", { id }),
       composerOffline: (name: string): string => say("say.mach.composer_offline", { name }),
       composerOutdated: (name: string): string => say("say.mach.composer_outdated", { name }),
       pickTitle: say("say.mach.pick_title"),

@@ -78,7 +78,7 @@ export function MachinePalette({
         <>
           <PaletteCrumbs
             label={t.crumbs}
-            crumbs={[{ key: "machine", label: text.machines.machine, onSelect: () => undefined }]}
+            crumbs={[{ key: "machine", label: t.title, onSelect: () => undefined }]}
           />
           <button
             type="button"

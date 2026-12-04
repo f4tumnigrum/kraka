@@ -1,10 +1,20 @@
 import { expect, test } from "bun:test";
+import { texts } from "@kraka/interface-core";
 import { renderToStaticMarkup } from "react-dom/server";
+import { createDropdownMenuHandle } from "../src/components/ui/dropdown-menu";
+import { createHoverCardHandle } from "../src/components/ui/hover-card";
 import { defaultFlags } from "../src/dev/sample-flags";
-import { sampleMachines } from "../src/dev/sample-machines";
+import { sampleMachines, sampleRemote } from "../src/dev/sample-machines";
 import { worldOf } from "../src/features/machines/machine-world";
 import { MachineLine } from "../src/features/machines/MachineLine";
+import { mergedThreads } from "../src/features/machines/merged-threads";
 import { SettingsView } from "../src/features/settings/SettingsView";
+import {
+  placeWithMachine,
+  type RowMachine,
+  rowMachineOf,
+} from "../src/features/machines/row-machine";
+import { ThreadRow } from "../src/features/threads/thread-rows";
 import { Store } from "../src/lib/store";
 import type { Machines, Platform } from "../src/platform/contract";
 import { machineNames } from "../src/platform/machines/machine-names";
@@ -68,6 +78,7 @@ test("with two machines the machine settings start with the machine names", () =
 
 test("the machines page lists every machine with how it is reached and its state", () => {
   const html = settings("machines", machinesWith({ remote: "outdated" }));
+  expect(html.match(/>Machines</g)?.length).toBe(1);
   expect(html).toContain('data-machine="local"');
   expect(html).toContain("On this computer");
   expect(html).toContain("At studio.example-tail.ts.net");
@@ -90,4 +101,72 @@ test("the composer line speaks only when the machine cannot be reached", () => {
   const old = renderToStaticMarkup(<MachineLine machine={remoteOf(outdated)} />);
   expect(old).toContain("studio needs an update");
   expect(old).toContain(">Update<");
+});
+
+function rowHtml(machine: RowMachine | null): string {
+  const list = machinesWith({}).list.get();
+  const remote = list[1];
+  if (remote === undefined) throw new Error("remote expected");
+  const thread = mergedThreads(machinesWith({}).list)
+    .state.get()
+    .rows.find((row) => row.summary.threadId.startsWith(`${remote.id}/`))?.summary;
+  if (thread === undefined) throw new Error("remote thread expected");
+  return renderToStaticMarkup(
+    <ThreadRow
+      thread={thread}
+      machine={machine}
+      state={null}
+      needsHuman={false}
+      moment={{ kind: "activity", at: now }}
+      project="dotfiles"
+      slim={false}
+      selected={false}
+      picked={false}
+      active={false}
+      renaming={false}
+      drag={null}
+      dragging={false}
+      clock={null}
+      language="en"
+      quick={[]}
+      snoozes={createDropdownMenuHandle<string>()}
+      cards={createHoverCardHandle<string>()}
+      onQuick={() => undefined}
+      onOpen={() => undefined}
+      onPick={() => undefined}
+      onRename={() => undefined}
+    />,
+  );
+}
+
+test("a sidebar row names another machine and says when it is offline", () => {
+  const local = rowHtml(null);
+  expect(local).toContain("dotfiles");
+  expect(local).not.toContain("studio");
+  expect(local).not.toContain("data-offline");
+  const away = rowHtml({ name: "studio", offline: false });
+  expect(away).toContain("dotfiles · studio");
+  expect(away).not.toContain("data-offline");
+  const offline = rowHtml({ name: "studio", offline: true });
+  expect(offline).toContain("dotfiles · studio · offline");
+  expect(offline).toContain("data-offline");
+  expect(offline).toContain("opacity-65");
+});
+
+test("only threads on another machine carry its name, and only when there are several", () => {
+  const text = texts.en;
+  const one = machinesWith({ machines: "one" });
+  const two = machinesWith({ remote: "offline" });
+  const states = (machines: Machines) => worldOf(machines).states.get();
+  expect(rowMachineOf(text, states(one), `local/cnv_x`)).toBeNull();
+  expect(rowMachineOf(text, states(two), `local/cnv_x`)).toBeNull();
+  expect(rowMachineOf(text, states(two), `${sampleRemote}/cnv_x`)).toEqual({
+    name: "studio",
+    offline: true,
+  });
+  expect(rowMachineOf(text, states(two), "nobody/cnv_x")).toBeNull();
+  expect(placeWithMachine(text, "dotfiles", null)).toBe("dotfiles");
+  expect(placeWithMachine(text, null, { name: "studio", offline: false })).toBe(
+    `${text.list.noProject} · studio`,
+  );
 });

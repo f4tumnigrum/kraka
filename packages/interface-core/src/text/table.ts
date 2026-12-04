@@ -1010,7 +1010,6 @@ export type MessageKey =
   | "say.mach.link_placeholder"
   | "say.mach.list"
   | "say.mach.machine"
-  | "say.mach.missing_id"
   | "say.mach.missing_title"
   | "say.mach.name"
   | "say.mach.offline_word"
@@ -1623,7 +1622,6 @@ export interface MessageArgs {
   readonly "say.mach.approve_there": "code";
   readonly "say.mach.composer_offline": "name";
   readonly "say.mach.composer_outdated": "name";
-  readonly "say.mach.missing_id": "id";
   readonly "say.mach.reach.address": "host";
   readonly "say.mach.reach.ssh": "host";
   readonly "say.mach.remove_title": "name";
@@ -2790,7 +2788,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.mach.link_placeholder": "Paste the invite link from the other machine",
     "say.mach.list": "Machines",
     "say.mach.machine": "Machine",
-    "say.mach.missing_id": "Machine {id}",
     "say.mach.missing_title": "This machine is not added",
     "say.mach.name": "Name on this computer",
     "say.mach.offline_word": "offline",
@@ -4364,7 +4361,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.mach.link_placeholder": "粘贴另一台机器的邀请链接",
     "say.mach.list": "机器",
     "say.mach.machine": "机器",
-    "say.mach.missing_id": "机器 {id}",
     "say.mach.missing_title": "这台机器尚未添加",
     "say.mach.name": "在本机显示的名称",
     "say.mach.offline_word": "离线",

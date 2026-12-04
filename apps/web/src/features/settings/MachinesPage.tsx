@@ -1,7 +1,7 @@
-import { Plus, Server, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "../../components/ui/button";
-import { Section } from "../../design-system/controls";
+import { sheet } from "../../design-system/controls";
 import { ConfirmDialog } from "../../design-system/dialogs";
 import { useReadable } from "../../hooks/use-readable";
 import type { Machine, Platform } from "../../platform/contract";
@@ -59,32 +59,40 @@ export function MachinesPage({
           </Button>
         }
       />
-      <Section icon={Server} title={text.machines.list}>
-        <ul className="flex min-w-0 flex-col px-1 py-1.5" data-slot="machines">
-          {states.map((state) => (
-            <MachineRow
-              key={state.machine.id}
-              state={state}
-              onRename={(name) => attempt(platform.machines.rename(state.machine.id, name))}
-              onUpdate={
-                state.status === "outdated" && state.machine.update !== null
-                  ? () => {
-                      attempt(state.machine.update?.() ?? Promise.resolve()).catch(() => undefined);
-                    }
-                  : null
-              }
-              onRemove={() => {
-                setRemoving(state.machine);
-              }}
-            />
-          ))}
-        </ul>
-        {failure === null ? null : (
-          <p role="alert" className="px-3 pb-2 text-ui-caption text-destructive">
-            {explain(text, language, failure.error)}
-          </p>
-        )}
-      </Section>
+      <div className="rounded-xl bg-(--section) p-[3px] ring-1 ring-(--section-edge)">
+        <div className={sheet}>
+          <ul
+            aria-label={text.machines.list}
+            className="flex min-w-0 flex-col px-1 py-1.5"
+            data-slot="machines"
+          >
+            {states.map((state) => (
+              <MachineRow
+                key={state.machine.id}
+                state={state}
+                onRename={(name) => attempt(platform.machines.rename(state.machine.id, name))}
+                onUpdate={
+                  state.status === "outdated" && state.machine.update !== null
+                    ? () => {
+                        attempt(state.machine.update?.() ?? Promise.resolve()).catch(
+                          () => undefined,
+                        );
+                      }
+                    : null
+                }
+                onRemove={() => {
+                  setRemoving(state.machine);
+                }}
+              />
+            ))}
+          </ul>
+          {failure === null ? null : (
+            <p role="alert" className="px-3 pb-2 text-ui-caption text-destructive">
+              {explain(text, language, failure.error)}
+            </p>
+          )}
+        </div>
+      </div>
       <AddMachineDialog
         open={adding}
         machines={platform.machines}

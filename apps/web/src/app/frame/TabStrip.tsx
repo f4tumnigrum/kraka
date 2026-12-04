@@ -33,6 +33,7 @@ import { pathOf } from "../../navigation/route";
 import type { Platform } from "../../platform/contract";
 import { conversationOfKey } from "../../features/machines/keyed-pages";
 import type { MachineWorld } from "../../features/machines/machine-world";
+import { placeWithMachine, rowMachineOf } from "../../features/machines/row-machine";
 import {
   type Keys,
   type ListThread,
@@ -181,8 +182,10 @@ export function TabStrip({
     if (entry === undefined) {
       return null;
     }
+    const machine = rowMachineOf(text, states, entry.thread.threadId);
+    const project = projects.get(entry.thread.projectId) ?? null;
     const parts = [
-      projects.get(entry.thread.projectId) ?? null,
+      machine === null && project === null ? null : placeWithMachine(text, project, machine),
       entry.thread.branch ?? null,
     ].filter((part) => part !== null && part !== "");
     return parts.length === 0 ? null : parts.join(" · ");
