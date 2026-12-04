@@ -114,13 +114,16 @@ export async function startSshMachine(
   const keygen = program("ssh-keygen");
   const ssh = program("ssh");
   if (sshd === null || keygen === null || ssh === null) throw Error("OpenSSH is not installed");
-  const root = await realpath(await mkdtemp(join(base, "ksm-")));
+  const fits = (place: string) =>
+    join(remoteStateDir(join(place, "ksm-XXXXXX", "h")), "owner.sock").length <= socketLimit;
+  const resolved = await realpath(base);
+  const shallow = process.platform === "win32" ? resolved : await realpath("/tmp");
+  const parent = fits(resolved) ? resolved : shallow;
+  if (!fits(parent))
+    throw Error(`No temporary directory is short enough for the remote host's socket: ${base}`);
+  const root = await realpath(await mkdtemp(join(parent, "ksm-")));
   const home = join(root, "h");
   const stateDir = remoteStateDir(home);
-  if (join(stateDir, "owner.sock").length > socketLimit) {
-    await rm(root, { recursive: true, force: true });
-    throw Error(`The fixture home is too deep for a Unix socket path: ${stateDir}`);
-  }
   for (const dir of [home, join(home, "tmp"), join(root, "keys")])
     await mkdir(dir, { recursive: true, mode: 0o700 });
   const hostKey = join(root, "keys", "host_ed25519");
