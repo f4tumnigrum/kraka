@@ -1,6 +1,17 @@
-import { DEVICE_ADMIN_MINOR, DEVICE_FORGET_MINOR } from "@kraka/protocol";
+import {
+  DEVICE_ADMIN_MINOR,
+  DEVICE_FORGET_MINOR,
+  LINKED_ORIGINS_MINOR,
+  MACHINE_LABEL_MINOR,
+} from "@kraka/protocol";
 import { plain, type Handler, type Offer } from "../signed-requests/context";
-import { administer, isAdministration, notOwner, type AdministrationMethod } from "./device-admin";
+import {
+  administer,
+  forProtocolMinor,
+  isAdministration,
+  notOwner,
+  type AdministrationMethod,
+} from "./device-admin";
 
 export const deviceAdministration: Handler<AdministrationMethod> = (m, c) => {
   if (m.kind !== "signedRequest" || !isAdministration(m)) return null;
@@ -21,15 +32,16 @@ export const deviceAdministration: Handler<AdministrationMethod> = (m, c) => {
   )
     return notOwner(c.host.store, m.commandId);
   const receipt = administer(c.host, actor, m);
+  const minor = c.session.protocolVersion.minor;
   if (!(receipt instanceof Promise)) {
-    c.answerLarge(receipt);
+    c.answerLarge(forProtocolMinor(receipt, minor));
     c.wake();
     return;
   }
   receipt.then(
     (settled) => {
       if (!c.active()) return;
-      c.answerLarge(settled);
+      c.answerLarge(forProtocolMinor(settled, minor));
       c.wake();
     },
     () => c.failed(m.commandId),
@@ -39,3 +51,5 @@ export const deviceAdministration: Handler<AdministrationMethod> = (m, c) => {
 export const administrationTraits = { ...plain, executorChannel: "refused" } as const;
 export const deviceAdminOffer = { minor: DEVICE_ADMIN_MINOR } as const satisfies Offer;
 export const deviceForgetOffer = { minor: DEVICE_FORGET_MINOR } as const satisfies Offer;
+export const machineLabelOffer = { minor: MACHINE_LABEL_MINOR } as const satisfies Offer;
+export const linkedOriginsOffer = { minor: LINKED_ORIGINS_MINOR } as const satisfies Offer;

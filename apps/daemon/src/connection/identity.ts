@@ -15,7 +15,7 @@ import {
   BUSINESS_CLOSE_CODES,
   ControlStream,
   type WireMessage,
-  checkBusinessUpgrade,
+  admitBusinessUpgrade,
   canonicalHttpOrigin,
   ClientAuthenticationSchema,
   SignedRequestSchema,
@@ -30,6 +30,8 @@ import {
   base64url,
   TRANSPORT_LIMITS,
   PAIRING_LIMITS,
+  MACHINE_LABEL_MINOR,
+  PairingInviteIdSchema,
   type RegisteredDevice,
   type ServerHello,
   type EnvironmentIdentity,
@@ -49,6 +51,7 @@ import {
   type DevicePairingResult,
 } from "@kraka/protocol";
 import { verifyP256 } from "@kraka/protocol/web-crypto";
+import { forProtocolMinor } from "./device-admin";
 
 type IdentityDevice = Pick<
   RegisteredDevice,
@@ -89,8 +92,9 @@ export interface IdentityPort {
   }) => void;
   pairingPending?: (pending: PairingPending) => void;
   confirmInstance?: (nonce: string) => string | null;
-  openThread?: (nonce: string) => Promise<SocketApplication | null>;
+  openThread?: (nonce: string, linkedOrigin: string | null) => Promise<SocketApplication | null>;
   protocolMinor?: number;
+  machineLabel?: () => string | null;
   beforeConfiguration?: (session: SessionAuthorized) => Promise<void>;
   beforePairingReply?: (result: DevicePairingResult) => Promise<void>;
 }
@@ -108,7 +112,8 @@ type Peer = {
   application: PairingPending | null;
   challenge: { frame: PairingChallenge; issuedAt: number } | null;
   subscriptions: Map<SubscriptionId, ThreadId>;
-  seen: { userAgent?: string; origin: string | null };
+  seen: { userAgent?: string; origin: string | null; pageOrigin: string | null };
+  linked: { origin: string; inviteId: string | null } | null;
   offline: () => void;
 };
 type Door = { origins: Set<string>; websocket: () => string; local: boolean };
@@ -139,6 +144,7 @@ export function listenIdentity(
     asset: string;
     fixturePage?: string;
     interface?: StaticInterface | null;
+    linkedSources?: () => readonly string[];
   },
 ) {
   if (host.configuration.environment.id !== host.identity.id)
@@ -205,6 +211,8 @@ export function listenIdentity(
         for (const p of peers) {
           const session = p.session;
           if (event.kind === "selected" && p.application?.inviteId === event.inviteId) challenge(p);
+          if (event.kind === "inviteEnded" && p.linked?.inviteId === event.inviteId)
+            close(p, BUSINESS_CLOSE_CODES.revoked);
           if (
             event.kind === "applicationRejected" &&
             p.application?.requestId === event.requestId
@@ -262,7 +270,10 @@ export function listenIdentity(
       signer.kind !== "device" ||
       signer.deviceId !== device.deviceId ||
       signer.keyId !== device.keyId ||
-      canonicalJson(device.identity) !== canonicalJson(p.hello.identity)
+      canonicalJson(device.identity) !== canonicalJson(p.hello.identity) ||
+      (p.linked !== null &&
+        (p.linked.inviteId !== null ||
+          host.access?.pageOrigin(device.deviceId) !== p.linked.origin))
     ) {
       refuseProof(p, "unknownKey", commandId);
       return null;
@@ -287,6 +298,14 @@ export function listenIdentity(
     }
     const hello = p.hello,
       store = host.access;
+    const pairingFrame = raw.kind === "pairing.request" || raw.kind === "pairing.exchange";
+    if (
+      p.linked &&
+      (p.linked.inviteId === null
+        ? pairingFrame
+        : !pairingFrame || p.session || raw.inviteId !== p.linked.inviteId)
+    )
+      return close(p, 1008);
     if (!p.session && store && raw.kind === "pairing.request") {
       const parsed = v.safeParse(PairingRequestSchema, raw);
       if (!parsed.success || (p.application && p.application.requestId !== parsed.output.requestId))
@@ -294,6 +313,7 @@ export function listenIdentity(
       const result = store.application(parsed.output, p.seen);
       if (typeof result === "string") {
         send(p, { kind: "pairing.rejected", requestId: parsed.output.requestId, reason: result });
+        if (p.linked) close(p, BUSINESS_CLOSE_CODES.revoked);
         return;
       }
       p.application = result;
@@ -427,12 +447,15 @@ export function listenIdentity(
       send(p, session);
       if (host.beforeConfiguration) await host.beforeConfiguration(session);
       if (p.closed) return;
+      const machineLabel =
+        m.protocolVersion.minor >= MACHINE_LABEL_MINOR ? host.machineLabel?.() : null;
       send(p, {
         ...host.configuration,
         kind: "session.configuration",
         connectionId: hello.connectionId,
         environmentSessionId: session.environmentSessionId,
         transportLimits: TRANSPORT_LIMITS,
+        ...(machineLabel ? { machineLabel } : {}),
       } satisfies SessionConfiguration);
     } else {
       const login =
@@ -483,14 +506,20 @@ export function listenIdentity(
         )
           p.subscriptions.set(m.payload.subscriptionId, m.payload.threadId);
       }
-      send(p, receipt);
+      send(p, p.session ? forProtocolMinor(receipt, p.session.protocolVersion.minor) : receipt);
     }
   }
   function admission(req: IncomingMessage, door: Door) {
     const incoming: string[] = [];
     for (let i = 0; i < req.rawHeaders.length; i += 2)
       if (req.rawHeaders[i]?.toLowerCase() === "origin") incoming.push(req.rawHeaders[i + 1] ?? "");
-    return checkBusinessUpgrade(req.url ?? "", incoming, [...door.origins], URL);
+    return admitBusinessUpgrade(req.url ?? "", incoming, [...door.origins], URL);
+  }
+  function admitsLinked(linked: { origin: string; inviteId: string | null }, thread: boolean) {
+    const store = host.access;
+    if (!store) return false;
+    if (linked.inviteId === null) return store.admitsPageOrigin(linked.origin);
+    return !thread && store.liveInvite(v.parse(PairingInviteIdSchema, linked.inviteId));
   }
   const serving =
     (door: Door): RequestListener =>
@@ -526,7 +555,12 @@ export function listenIdentity(
           return;
         }
         if (site && !req.headers.upgrade) {
-          site(req.url ?? "", door.websocket(), req.headers["if-none-match"]).then(
+          site(
+            req.url ?? "",
+            door.websocket(),
+            req.headers["if-none-match"],
+            browser.linkedSources?.() ?? [],
+          ).then(
             (reply) => {
               if (!reply) return refuse(req, res, door);
               res.writeHead(reply.status, reply.headers);
@@ -557,15 +591,17 @@ export function listenIdentity(
         if (end > now()) break;
         seen.delete(n);
       }
-      if (d.kind === "reject" || seen.has(d.nonce)) {
-        const status = d.kind === "reject" ? d.status : 400;
+      const thread = !!browser && req.headers["sec-websocket-protocol"] === "kraka.thread.v1";
+      const linked = d.kind === "linked" ? { origin: d.origin, inviteId: d.inviteId } : null;
+      if (d.kind === "reject" || seen.has(d.nonce) || (linked && !admitsLinked(linked, thread))) {
+        const status = d.kind === "reject" ? d.status : linked ? 403 : 400;
         socket.end(`HTTP/1.1 ${status} Rejected\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
         return;
       }
       seen.set(d.nonce, now() + PAIRING_LIMITS.challengeMs);
-      if (browser && req.headers["sec-websocket-protocol"] === "kraka.thread.v1") {
+      if (thread) {
         void host
-          .openThread?.(d.nonce)
+          .openThread?.(d.nonce, linked?.origin ?? null)
           .then((app) => {
             if (!app || socket.destroyed) return socket.destroy();
             sockets.handleUpgrade(req, socket, head, (ws) => {
@@ -620,13 +656,26 @@ export function listenIdentity(
           challenge: null,
           subscriptions: new Map(),
           seen: {
-            origin: d.origin,
+            origin: linked ? null : d.origin,
+            pageOrigin: linked?.inviteId ? linked.origin : null,
             ...(typeof req.headers["user-agent"] === "string"
               ? { userAgent: req.headers["user-agent"].slice(0, 512) }
               : {}),
           },
+          linked,
           offline: () => {},
         };
+        if (linked?.inviteId && host.access) {
+          const ends = setTimeout(
+            () => close(peer, BUSINESS_CLOSE_CODES.revoked),
+            Math.max(
+              0,
+              host.access.inviteExpiry(v.parse(PairingInviteIdSchema, linked.inviteId)) - now(),
+            ),
+          );
+          ends.unref();
+          peer.lifetime.signal.addEventListener("abort", () => clearTimeout(ends));
+        }
         if (browser && req.headers["sec-websocket-protocol"] === "kraka.flow.v1") {
           const utf8 = {
             encode: (s: string) => new TextEncoder().encode(s),

@@ -225,6 +225,7 @@ export const packageLayouts: readonly PackageLayout[] = [
       "device-renewal.ts",
       "git-observations.ts",
       "index.ts",
+      "linked-machines.ts",
       "list-connection.ts",
       "new-work.ts",
       "outbox.ts",

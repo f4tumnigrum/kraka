@@ -11,7 +11,14 @@ export async function run(args: string[]) {
       parsed.interfaceDirectory === undefined
         ? undefined
         : await discoverInterface(parsed.interfaceDirectory);
-    await startForeground(parsed.stateDir, parsed.action, undefined, site ?? undefined);
+    await startForeground(
+      parsed.stateDir,
+      parsed.action,
+      undefined,
+      site ?? undefined,
+      undefined,
+      parsed.linkedOrigins,
+    );
     if (parsed.action === "background")
       process.stdout.write(
         `${JSON.stringify({ kind: "background", stateDirectory: parsed.stateDir })}\n`,

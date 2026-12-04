@@ -7,6 +7,7 @@ import {
   DeviceLabelSchema,
   DevicePlatformSchema,
   LifecycleSettingsSchema,
+  LinkedOriginSchema,
   ReachOriginSchema,
   sanitizeDeviceLabel,
   type DeviceBrowser,
@@ -19,7 +20,10 @@ export const deviceRegistryTables = `CREATE TABLE IF NOT EXISTS device_facts(dev
       CREATE TABLE IF NOT EXISTS application_facts(request TEXT PRIMARY KEY,label TEXT NOT NULL,platform TEXT NOT NULL,browser TEXT NOT NULL,applied_at INTEGER NOT NULL,origin TEXT);
       CREATE TABLE IF NOT EXISTS device_keys(key TEXT PRIMARY KEY,device TEXT NOT NULL,key_data TEXT NOT NULL,state TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS pairing_grants(grant_id TEXT PRIMARY KEY);
-      CREATE TABLE IF NOT EXISTS host_settings(singleton INTEGER PRIMARY KEY CHECK(singleton=1),body TEXT NOT NULL);`;
+      CREATE TABLE IF NOT EXISTS host_settings(singleton INTEGER PRIMARY KEY CHECK(singleton=1),body TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS application_page_origins(request TEXT PRIMARY KEY,origin TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS device_page_origins(device TEXT PRIMARY KEY,origin TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS device_page_origins_origin ON device_page_origins(origin);`;
 
 export type DeviceFamily = { platform: DevicePlatform; browser: DeviceBrowser };
 
@@ -136,11 +140,33 @@ export function writeFacts(
   ]);
 }
 
+export type ApplicantSeen = {
+  userAgent?: string | undefined;
+  origin: string | null;
+  pageOrigin?: string | null;
+};
+
+export function applicationPageOrigin(db: Database, request: PairingRequestId) {
+  const row = db
+    .query<{ origin: string }, [string]>(
+      "SELECT origin FROM application_page_origins WHERE request=?",
+    )
+    .get(request);
+  return row ? v.parse(LinkedOriginSchema, row.origin) : null;
+}
+
+export function devicePageOrigin(db: Database, device: DeviceId) {
+  const row = db
+    .query<{ origin: string }, [string]>("SELECT origin FROM device_page_origins WHERE device=?")
+    .get(device);
+  return row ? v.parse(LinkedOriginSchema, row.origin) : null;
+}
+
 export function recordApplication(
   db: Database,
   request: PairingRequestId,
   proposed: string | undefined,
-  seen: { userAgent?: string | undefined; origin: string | null },
+  seen: ApplicantSeen,
   now: number,
 ) {
   const family = deviceFamily(seen.userAgent);
@@ -156,6 +182,11 @@ export function recordApplication(
     now,
     origin,
   ]);
+  if (seen.pageOrigin)
+    db.run("INSERT OR IGNORE INTO application_page_origins VALUES(?,?)", [
+      request,
+      v.parse(LinkedOriginSchema, seen.pageOrigin),
+    ]);
 }
 
 export function applicationFacts(db: Database, request: PairingRequestId) {

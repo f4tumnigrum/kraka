@@ -13,6 +13,7 @@ import {
   ObjectVersionSchema,
   PrincipalIdSchema,
 } from "./ids";
+import { MachineLabelSchema } from "./device-admin";
 import { EnvironmentSchema } from "./objects";
 import { EnvironmentDescriptionSchema, ReleaseVersionSchema, UpgradeViewSchema } from "./upgrades";
 import { TransportLimitsSchema } from "./wire/transport-limits";
@@ -121,6 +122,14 @@ export const SessionConfigurationSchema = v.strictObject({
       ReleaseVersionSchema,
       v.description(
         "From protocol minor 11. The release version of the daemon serving the session.",
+      ),
+    ),
+  ),
+  machineLabel: v.optional(
+    v.pipe(
+      MachineLabelSchema,
+      v.description(
+        "From protocol minor 22. The name of the computer the environment runs on, for telling machines apart. A client may show its own name for the machine instead.",
       ),
     ),
   ),

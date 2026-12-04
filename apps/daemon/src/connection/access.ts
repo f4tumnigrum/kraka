@@ -32,6 +32,7 @@ import {
 } from "@kraka/protocol";
 import { listenIdentity, type IdentityPort } from "./identity";
 import { administer, isAdministration, loopbackControls, type HostControls } from "./device-admin";
+import { machineLabel } from "../host/machine-label";
 
 async function answer(prompt: string, expected: string) {
   if (!process.stdin.isTTY || !process.stderr.isTTY) return false;
@@ -138,6 +139,7 @@ export async function openAccessHost(
           "base64url",
         ),
       configuration: { environment: { id: identity.id, version }, version, executors: [] },
+      machineLabel,
       registration(signer) {
         if (signer.kind !== "device") return null;
         const d = store.keyFor(signer.deviceId, signer.keyId);

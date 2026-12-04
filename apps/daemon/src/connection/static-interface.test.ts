@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { repositoryRoot } from "../../../../tools/fixtures/shared/repository";
 import { listenBrowserDaemon } from "./browser-daemon";
-import { interfacePolicy, loadInterface } from "./static-interface";
+import { interfacePolicy, linkedConnectSources, loadInterface } from "./static-interface";
 
 async function buildInterface(out: string) {
   const builder = join(repositoryRoot, "apps/web/build.ts");
@@ -289,6 +289,56 @@ describe("the browser daemon", () => {
     } finally {
       await daemon.shutdown();
     }
+  }, 20_000);
+
+  test("lets the page reach its own tailnet while serving it and the origins the owner linked", async () => {
+    const linked = "https://other.example:8443";
+    const daemon = await listenBrowserDaemon(join(root, "linked-origins"), {
+      host: "127.0.0.1",
+      port: 0,
+      interfaceDirectory: build,
+      linkedOrigins: [linked],
+    });
+    try {
+      const origin = daemon.ready.origin;
+      const page = await raw(origin, "/");
+      expect(page.headers["content-security-policy"]).toBe(
+        interfacePolicy(origin.replace("http", "ws"), [linked, "wss://other.example:8443"]),
+      );
+      expect(page.headers["content-security-policy"]).toContain(
+        `connect-src 'self' ${origin.replace("http", "ws")} ${linked} wss://other.example:8443;`,
+      );
+    } finally {
+      await daemon.shutdown();
+    }
+    expect(
+      linkedConnectSources({ phase: "serving", dnsName: "studio.tail1234.ts.net" }, []),
+    ).toEqual(["https://*.tail1234.ts.net:*", "wss://*.tail1234.ts.net:*"]);
+    for (const phase of ["ready", "off", "failed"])
+      expect(linkedConnectSources({ phase, dnsName: "studio.tail1234.ts.net" }, [])).toEqual([]);
+    for (const dnsName of ["studio.example.com", "ts.net", "a.b.tail.ts.net", null])
+      expect(linkedConnectSources({ phase: "serving", dnsName }, [])).toEqual([]);
+    for (const bad of [
+      "http://other.example",
+      "https://other.example/",
+      "https://*.example",
+      "https://localhost:8443",
+      "https://OTHER.example",
+      "wss://other.example",
+    ])
+      expect(() => linkedConnectSources(null, [bad])).toThrow("one exact HTTPS origin");
+    const refused = await listenBrowserDaemon(join(root, "linked-refused"), {
+      host: "127.0.0.1",
+      port: 0,
+      linkedOrigins: ["http://other.example"],
+    }).then(
+      async (started) => {
+        await started.shutdown();
+        return "started";
+      },
+      (e: unknown) => String(e),
+    );
+    expect(refused).toContain("one exact HTTPS origin");
   }, 20_000);
 
   test("refuses to start on a named directory without a build", async () => {

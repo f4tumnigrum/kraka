@@ -181,9 +181,16 @@ export async function deviceSocket(
   minor: number,
   features: readonly string[],
   subprotocol?: "kraka.thread.v1",
+  page?: { origin: string; signer: { kind: "device"; deviceId: string; keyId: string } },
 ) {
   const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
-  const socket = new WebSocket(`${origin.replace(/^http/, "ws")}/ws?nonce=${nonce}`, subprotocol);
+  const url = `${origin.replace(/^http/, "ws")}/ws?nonce=${nonce}`;
+  const socket = page
+    ? new WebSocket(url, {
+        ...(subprotocol ? { protocols: subprotocol } : {}),
+        headers: { Origin: page.origin },
+      })
+    : new WebSocket(url, subprotocol);
   socket.binaryType = "arraybuffer";
   const waiting = new Map<string, (answer: CommandReceipt | Closed) => void>();
   const others: string[] = [];
@@ -259,7 +266,7 @@ export async function deviceSocket(
     connectionId: hello.connectionId,
     challengeId: hello.challengeId,
     challenge: hello.challenge,
-    signer: deviceSigner,
+    signer: page?.signer ?? deviceSigner,
   };
   let sequence = 0;
   function post(message: object) {

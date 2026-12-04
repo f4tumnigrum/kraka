@@ -1,5 +1,6 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import { dirname, extname, join } from "node:path";
+import { exactLinkedOrigin } from "@kraka/protocol";
 
 declare const KRAKA_BROWSER_JS: string;
 
@@ -34,16 +35,36 @@ export type StaticInterface = (
   target: string,
   websocket: string,
   tag: string | undefined,
+  linked?: readonly string[],
 ) => Promise<InterfaceReply | null>;
 
-export function interfacePolicy(websocket: string) {
+export function linkedConnectSources(
+  tailscale: { phase: string; dnsName: string | null } | null,
+  configured: readonly string[],
+): string[] {
+  const tailnet =
+    tailscale?.phase === "serving"
+      ? /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.([a-z0-9](?:[a-z0-9-]*[a-z0-9])?)\.ts\.net$/.exec(
+          tailscale.dnsName ?? "",
+        )?.[1]
+      : undefined;
+  const sources = tailnet ? [`https://*.${tailnet}.ts.net:*`, `wss://*.${tailnet}.ts.net:*`] : [];
+  for (const origin of configured) {
+    const exact = exactLinkedOrigin(origin, URL);
+    if (!exact) throw Error(`A linked origin is one exact HTTPS origin: ${origin}`);
+    sources.push(exact, exact.replace(/^https/, "wss"));
+  }
+  return [...new Set(sources)];
+}
+
+export function interfacePolicy(websocket: string, linked: readonly string[] = []) {
   return [
     "default-src 'none'",
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
-    `connect-src 'self' ${websocket}`,
+    `connect-src ${["'self'", websocket, ...linked].join(" ")}`,
     "worker-src 'self'",
     "media-src 'self' blob:",
     "manifest-src 'self'",
@@ -89,13 +110,13 @@ export async function loadInterface(directory: string): Promise<StaticInterface 
   if (!present) return null;
   const files = new Map(await served(directory));
   if (!files.has(entry)) return null;
-  return async (target, websocket, tag) => {
+  return async (target, websocket, tag, linked = []) => {
     const path = target.split("?", 1)[0] ?? "";
     const found = files.get(appRoute.test(path) ? entry : path);
     if (!found) return null;
     const headers = {
       "Content-Type": found.type,
-      "Content-Security-Policy": interfacePolicy(websocket),
+      "Content-Security-Policy": interfacePolicy(websocket, linked),
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "no-referrer",
       "Cross-Origin-Opener-Policy": "same-origin",

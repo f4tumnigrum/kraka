@@ -14880,6 +14880,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     },
     "addressRetired": {
       "type": "boolean"
+    },
+    "pageOrigin": {
+      "$ref": "#/$defs/LinkedOrigin"
     }
   },
   "required": [
@@ -14899,7 +14902,7 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "addressRetired"
   ],
   "additionalProperties": false,
-  "description": "Owner devices were registered at the host; paired devices were approved by an owner. addressRetired marks a device paired through a Tailscale address this environment no longer publishes: it must pair again at a current address, and the owner may revoke the old entry."
+  "description": "Owner devices were registered at the host; paired devices were approved by an owner. addressRetired marks a device paired through a Tailscale address this environment no longer publishes: it must pair again at a current address, and the owner may revoke the old entry. From protocol minor 23, pageOrigin names the page of another environment the device was paired from; the device is usable only from that page."
 }
 ```
 
@@ -25623,6 +25626,17 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## LinkedOrigin
+
+```json
+{
+  "type": "string",
+  "maxLength": 300,
+  "pattern": "^https:\\/\\/[^/?#\\s@]+$",
+  "description": "The HTTPS origin of a page served by another environment. A device paired from that page is bound to it: a browser session sent from that origin must authenticate as one of the devices bound to it."
+}
+```
+
 ## ListCounts
 
 ```json
@@ -25664,6 +25678,18 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "archived"
   ],
   "additionalProperties": false
+}
+```
+
+## MachineLabel
+
+```json
+{
+  "type": "string",
+  "minLength": 1,
+  "maxLength": 64,
+  "pattern": "^(?=\\S)(?!.*\\s$)[^/\\\\\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ufeff]*$",
+  "description": "The name the host's computer goes by, such as its macOS computer name. It has no path separators and is at most 64 characters."
 }
 ```
 
@@ -27600,6 +27626,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
         "approved"
       ],
       "type": "string"
+    },
+    "pageOrigin": {
+      "$ref": "#/$defs/LinkedOrigin"
     }
   },
   "required": [
@@ -27617,7 +27646,7 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "state"
   ],
   "additionalProperties": false,
-  "description": "The applicant's screen shows the same confirmation code. The owner compares the two and types or picks the code; a client never fills it in from this listing on the owner's behalf without showing it."
+  "description": "The applicant's screen shows the same confirmation code. The owner compares the two and types or picks the code; a client never fills it in from this listing on the owner's behalf without showing it. From protocol minor 23, pageOrigin names the page of another environment the application came from; show it to the owner before approval."
 }
 ```
 
@@ -35725,6 +35754,13 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "type": "string",
       "pattern": "^[0-9A-Za-z][0-9A-Za-z._+-]*$",
       "description": "From protocol minor 11. The release version of the daemon serving the session."
+    },
+    "machineLabel": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^(?=\\S)(?!.*\\s$)[^/\\\\\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ufeff]*$",
+      "description": "From protocol minor 22. The name of the computer the environment runs on, for telling machines apart. A client may show its own name for the machine instead."
     }
   },
   "required": [

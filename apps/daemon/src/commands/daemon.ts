@@ -13,6 +13,7 @@ export async function run(args: string[]) {
       "tls-key": { type: "string" },
       "public-origin": { type: "string" },
       interface: { type: "string" },
+      "linked-origin": { type: "string", multiple: true },
     },
   });
   if (!values["state-dir"] || !values.listen || !values.port || !/^\d+$/.test(values.port))
@@ -26,6 +27,7 @@ export async function run(args: string[]) {
     ...(values["tls-key"] !== undefined ? { privateKey: values["tls-key"] } : {}),
     ...(values["public-origin"] !== undefined ? { publicOrigin: values["public-origin"] } : {}),
     ...(interfaceDirectory !== undefined ? { interfaceDirectory } : {}),
+    ...(values["linked-origin"] ? { linkedOrigins: values["linked-origin"] } : {}),
   });
   process.once("SIGTERM", listener.shutdown);
   process.once("SIGINT", listener.shutdown);

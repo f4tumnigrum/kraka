@@ -53,7 +53,9 @@ import {
 } from "./pairing";
 import {
   applicationFacts,
+  applicationPageOrigin,
   defaultDeviceLabel,
+  devicePageOrigin,
   deviceRegistryTables,
   hostFamily,
   markSeen,
@@ -63,6 +65,7 @@ import {
   verifyKeyProof,
   writeFacts,
   writeHostSettings,
+  type ApplicantSeen,
   type DeviceFamily,
   type HostSettings,
 } from "./device-registry";
@@ -117,6 +120,7 @@ export type AccessNotification =
   | { kind: "selected"; inviteId: PairingInviteId }
   | { kind: "revoked"; deviceId: DeviceId; keyId: DeviceKeyId }
   | { kind: "grantsChanged" }
+  | { kind: "inviteEnded"; inviteId: PairingInviteId }
   | { kind: "applicationRejected"; requestId: PairingRequestId; deviceId: DeviceId };
 export type PairingChange = {
   serial: number;
@@ -558,6 +562,12 @@ export class AccessStore implements PairingStore {
         createdAt: now,
         pairedThrough: facts?.origin ?? null,
       });
+      const pageOrigin = applicationPageOrigin(this.db, completed.requestId);
+      if (pageOrigin)
+        this.db.run("INSERT OR REPLACE INTO device_page_origins VALUES(?,?)", [
+          completed.principal.deviceId,
+          pageOrigin,
+        ]);
       const cmd = uuid(CommandIdSchema);
       for (const grant of grants) {
         this.grant(grant, cmd, selection.approvedBy.principalId);
@@ -614,10 +624,7 @@ export class AccessStore implements PairingStore {
       })
       .immediate();
   }
-  application(
-    request: PairingRequest,
-    seen: { userAgent?: string | undefined; origin: string | null } = { origin: null },
-  ) {
+  application(request: PairingRequest, seen: ApplicantSeen = { origin: null }) {
     return this.db
       .transaction(() => {
         const state = this.invitation(request.inviteId);
@@ -644,7 +651,8 @@ export class AccessStore implements PairingStore {
         const prior = state.applications.find((a) => a.requestId === request.requestId);
         if (
           prior &&
-          (prior.deviceId !== request.deviceId ||
+          (applicationPageOrigin(this.db, request.requestId) !== (seen.pageOrigin ?? null) ||
+            prior.deviceId !== request.deviceId ||
             prior.publicKey !== request.publicKey ||
             prior.permissions.length !== wanted.length ||
             !prior.permissions.every((p) => wanted.includes(p)))
@@ -904,6 +912,7 @@ export class AccessStore implements PairingStore {
       case "device.pairing.cancel": {
         const state = this.invitation(r.payload.inviteId) ?? refuse("notFound");
         if (this.write(state, { kind: "cancel" }, this.now()).kind !== "ok") refuse("invalidState");
+        effects.push({ kind: "inviteEnded", inviteId: state.inviteId });
         this.logPairing(state.inviteId, null, "cancelled");
         return { kind: "inviteCancelled", inviteId: state.inviteId };
       }
@@ -942,6 +951,7 @@ export class AccessStore implements PairingStore {
           for (const a of s.applications) {
             const facts = applicationFacts(this.db, a.requestId);
             const family = facts ?? { platform: "unknown" as const, browser: "unknown" as const };
+            const pageOrigin = applicationPageOrigin(this.db, a.requestId);
             applications.push({
               inviteId: a.inviteId,
               requestId: a.requestId,
@@ -958,6 +968,7 @@ export class AccessStore implements PairingStore {
                 s.kind === "selected" && s.selection.requestId === a.requestId
                   ? "approved"
                   : "waiting",
+              ...(pageOrigin ? { pageOrigin } : {}),
             });
           }
         }
@@ -1032,6 +1043,7 @@ export class AccessStore implements PairingStore {
           effects.push({ kind: "revoked", deviceId: r.payload.deviceId, keyId: successor.key });
         }
         this.devicesRevision++;
+        this.db.run("DELETE FROM device_page_origins WHERE device=?", [device.principal.deviceId]);
         if (device.deviceKey.state.kind === "usable") {
           this.db.run("UPDATE devices SET key_data=? WHERE device=?", [
             JSON.stringify({
@@ -1152,6 +1164,7 @@ export class AccessStore implements PairingStore {
           role === "owner"
             ? hostFamily()
             : { platform: "unknown" as const, browser: "unknown" as const };
+        const pageOrigin = devicePageOrigin(this.db, row.device);
         const facts = readFacts(this.db, row.device) ?? {
           ...family,
           label: defaultDeviceLabel(family),
@@ -1176,9 +1189,32 @@ export class AccessStore implements PairingStore {
           current: row.device === current,
           pairedThrough: facts.pairedThrough,
           addressRetired: facts.pairedThrough !== null && retired.has(facts.pairedThrough),
+          ...(pageOrigin ? { pageOrigin } : {}),
         };
       })
       .filter((summary) => summary.keyState.kind !== "revoked");
+  }
+  liveInvite(id: PairingInviteId) {
+    const state = this.invitation(id);
+    return (
+      !!state &&
+      (state.kind === "open" || state.kind === "selected") &&
+      this.now() < state.expiresAt
+    );
+  }
+  inviteExpiry(id: PairingInviteId) {
+    return this.invitation(id)?.expiresAt ?? 0;
+  }
+  pageOrigin(deviceId: DeviceId) {
+    return this.usable(this.device(deviceId)) ? devicePageOrigin(this.db, deviceId) : null;
+  }
+  admitsPageOrigin(origin: string) {
+    return this.db
+      .query<{ device: DeviceId }, [string]>(
+        "SELECT device FROM device_page_origins WHERE origin=? ORDER BY rowid",
+      )
+      .all(origin)
+      .some(({ device }) => this.usable(this.device(device)));
   }
   keyFor(deviceId: DeviceId, keyId: DeviceKeyId): DeviceActor | null {
     const current = this.device(deviceId);

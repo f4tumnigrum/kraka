@@ -11,6 +11,7 @@ export interface BrowserListenerOptions {
   certificate?: string;
   privateKey?: string;
   interfaceDirectory?: string;
+  linkedOrigins?: readonly string[];
 }
 async function material<T>(file: string | undefined, parse: (bytes: Buffer) => T) {
   if (file === undefined) return null;

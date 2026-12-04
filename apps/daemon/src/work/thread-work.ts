@@ -653,8 +653,11 @@ export function threadWork<H extends object>(
     threadModes: { live: modes, changed: modeChanged },
   };
   const connectionTools = { toolHost, gitStatusCache };
-  const openThread = (nonce: string, reportPermissions = false) =>
-    threadConnection(services, connectionTools, nonce, reportPermissions);
+  const openThread = (
+    nonce: string,
+    reportPermissions = false,
+    linkedOrigin: string | null = null,
+  ) => threadConnection(services, connectionTools, nonce, reportPermissions, linkedOrigin);
 
   async function startThread(
     actor: LocalActor,

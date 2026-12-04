@@ -4,6 +4,15 @@ export { cumulativeRoundRange } from "./capture-range";
 export { listConnection } from "./list-connection";
 export type { ListReading } from "./list-connection";
 export { newTaskDefault, newTaskRead, newWorkRequest } from "./new-work";
+export {
+  isLinkedInvite,
+  machineLabelOf,
+  planLinkedPin,
+  readInviteLink,
+  selectLinkedRoute,
+  sessionMachineLabel,
+} from "./linked-machines";
+export type { InviteLink } from "./linked-machines";
 export { InputOutbox, inputScopeKey } from "./outbox";
 export type { InputScope, OutboxConnection, PendingInput, TransactionalState } from "./outbox";
 export type {
@@ -19,7 +28,7 @@ export { editRolledBackPrompt, rollbackEffectsLabel } from "./rollback";
 export { completeLocalPairing, planIdentityPin } from "./registration";
 export type { CredentialDiscovery, IdentityPinStore } from "./registration";
 export { ReviewDrafts } from "./review-drafts";
-export { RouteAttempt } from "./route-attempt";
+export { businessSocketUrl, RouteAttempt } from "./route-attempt";
 export { orderedCatalogRoutes, selectRoute } from "./routes";
 export type {
   RouteClock,

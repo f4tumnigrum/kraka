@@ -27,7 +27,11 @@ import {
 import * as v from "valibot";
 import { openAccessHost } from "../connection/access";
 import { browserAssets, preflight } from "../connection/browser-listener";
-import { discoverInterface, type StaticInterface } from "../connection/static-interface";
+import {
+  discoverInterface,
+  linkedConnectSources,
+  type StaticInterface,
+} from "../connection/static-interface";
 import type { ExecutorInstances } from "../executor/executor-instances";
 import { threadWork } from "../work/thread-work";
 import { listenIdentity } from "../connection/identity";
@@ -76,9 +80,11 @@ export async function startForeground(
   installRoot?: string,
   site?: StaticInterface,
   families?: readonly ExecutorFamily[],
+  linkedOrigins: readonly string[] = [],
 ) {
+  linkedConnectSources(null, linkedOrigins);
   return measureWriterStartup((mark) =>
-    openForeground(stateDir, mode, installRoot, mark, site, families),
+    openForeground(stateDir, mode, installRoot, mark, site, families, linkedOrigins),
   );
 }
 async function openForeground(
@@ -88,6 +94,7 @@ async function openForeground(
   mark: WriterStartupMark,
   site: StaticInterface | undefined,
   families: readonly ExecutorFamily[] | undefined,
+  linkedOrigins: readonly string[],
 ) {
   const cleanup: (() => void | Promise<void>)[] = [];
   let closing: Promise<void> | undefined;
@@ -265,7 +272,7 @@ async function openForeground(
         },
       });
     }
-    host.port.openThread = (nonce) => work.openThread(nonce, true);
+    host.port.openThread = (nonce, linkedOrigin) => work.openThread(nonce, true, linkedOrigin);
     host.port.protocolMinor = advertisedMinor;
     host.port.login = (device, req, session) =>
       executors.track(
@@ -331,10 +338,12 @@ async function openForeground(
     const browserOrigin = process.env.KRAKA_BROWSER_ORIGIN;
     if (browserOrigin && !browserOrigin.startsWith("https://"))
       throw Error("Private browser route requires HTTPS");
+    let tailscale: () => { phase: string; dnsName: string | null } | null = () => null;
     const listener = listenIdentity(host.port, 0, browserOrigin ? [browserOrigin] : [], undefined, {
       binding: await preflight({ host: "127.0.0.1", port: 0 }),
       asset: await browserAssets(),
       interface: site ?? (await discoverInterface()),
+      linkedSources: () => linkedConnectSources(tailscale(), linkedOrigins),
     });
     cleanup.push(listener.close);
     mark("listener");
@@ -362,6 +371,7 @@ async function openForeground(
           .then((tailscale) => ({ origins: [...host.store.origins()], tailscale })),
       revision: () => reach.revision(),
     };
+    tailscale = () => reach.current();
     reach.start();
     cleanup.push(() => reach.close());
     const ownerTarget = () => {

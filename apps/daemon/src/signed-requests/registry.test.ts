@@ -144,6 +144,8 @@ test("the offers keep the order and the minors server.hello has always sent", ()
     { minor: 19 },
     { minor: 20 },
     { minor: 21 },
+    { minor: 22 },
+    { minor: 23 },
   ]);
 }, 5000);
 

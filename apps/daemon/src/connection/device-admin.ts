@@ -1,5 +1,6 @@
 import type { AccessStore } from "@kraka/environment";
 import {
+  LINKED_ORIGINS_MINOR,
   type CommandReceipt,
   type LifecycleSettings,
   type ReachOrigin,
@@ -60,6 +61,29 @@ export function loopbackControls(origins: () => readonly ReachOrigin[]): HostCon
     setTailscale: () => null,
     revision: () => 0,
   };
+}
+
+const withoutPageOrigin = <T extends { pageOrigin?: string | undefined }>({
+  pageOrigin: _pageOrigin,
+  ...rest
+}: T) => rest;
+
+export function forProtocolMinor(receipt: CommandReceipt, minor: number): CommandReceipt {
+  if (minor >= LINKED_ORIGINS_MINOR || receipt.kind !== "accepted") return receipt;
+  const result = receipt.result;
+  switch (result.kind) {
+    case "devicesListed":
+      return { ...receipt, result: { ...result, devices: result.devices.map(withoutPageOrigin) } };
+    case "deviceRenamed":
+      return { ...receipt, result: { ...result, device: withoutPageOrigin(result.device) } };
+    case "pendingListed":
+      return {
+        ...receipt,
+        result: { ...result, applications: result.applications.map(withoutPageOrigin) },
+      };
+    default:
+      return receipt;
+  }
 }
 
 const methodSet: ReadonlySet<string> = new Set(administrationMethods);

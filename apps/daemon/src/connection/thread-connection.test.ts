@@ -18,6 +18,8 @@ import {
   QUEUE_SEND_NOW_MINOR,
   EXECUTOR_EDIT_MINOR,
   EXECUTOR_WARM_MINOR,
+  LINKED_ORIGINS_MINOR,
+  MACHINE_LABEL_MINOR,
   THREAD_MODE_MINOR,
   EXECUTOR_ENABLE_MINOR,
   DeviceLabelSchema,
@@ -102,6 +104,7 @@ import { utf8 } from "@kraka/protocol/utf8";
 import type { WriterServices } from "../signed-requests/context";
 import { writerProbe, type GivenProbe } from "../work/writer-probe";
 import { threadConnection } from "./thread-connection";
+import { machineLabel } from "../host/machine-label";
 
 const limit = 30_000;
 const id = () => crypto.randomUUID();
@@ -550,12 +553,14 @@ const failure = (receipt: ControlMessage | null) =>
   receipt?.kind === "rejected" ? receipt.failure.kind : receipt?.kind;
 
 test(
-  "the hello lists fourteen features in a fixed order at minor 21",
+  "the hello lists fourteen features in a fixed order at minor 23",
   () =>
     withFixture(async (f) => {
       const phone = await f.connect("device", 3, every);
       expect(phone.hello.features).toEqual([...every]);
-      expect(phone.hello.protocolVersion).toEqual({ major: 1, minor: EXECUTOR_WARM_MINOR });
+      expect(phone.hello.protocolVersion).toEqual({ major: 1, minor: LINKED_ORIGINS_MINOR });
+      expect(LINKED_ORIGINS_MINOR).toBe(MACHINE_LABEL_MINOR + 1);
+      expect(MACHINE_LABEL_MINOR).toBe(EXECUTOR_WARM_MINOR + 1);
       expect(THREAD_MODE_MINOR).toBe(EXECUTOR_WARM_MINOR - 1);
       expect(EXECUTOR_EDIT_MINOR).toBe(THREAD_MODE_MINOR - 1);
       expect(QUEUE_SEND_NOW_MINOR).toBe(EXECUTOR_EDIT_MINOR - 1);
@@ -574,6 +579,23 @@ test(
           .then((c) => c.received.find((m) => m.kind === "session.configuration"));
       expect(await configuration(LINK_FACTS_MINOR)).toMatchObject({ daemonVersion: "0.1.0" });
       expect(await configuration(LINK_FACTS_MINOR - 1)).not.toHaveProperty("daemonVersion");
+    }),
+  limit,
+);
+
+test(
+  "the session configuration names the machine from minor 22",
+  () =>
+    withFixture(async (f) => {
+      const configuration = (minor: number) =>
+        f
+          .connect("device", minor, every)
+          .then((c) => c.received.find((m) => m.kind === "session.configuration"));
+      const label = machineLabel();
+      expect(await configuration(MACHINE_LABEL_MINOR)).toMatchObject(
+        label ? { machineLabel: label } : {},
+      );
+      expect(await configuration(MACHINE_LABEL_MINOR - 1)).not.toHaveProperty("machineLabel");
     }),
   limit,
 );

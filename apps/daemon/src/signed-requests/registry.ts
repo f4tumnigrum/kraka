@@ -82,6 +82,8 @@ import {
   deviceAdministration,
   deviceAdminOffer,
   deviceForgetOffer,
+  linkedOriginsOffer,
+  machineLabelOffer,
 } from "../connection/device-admin-route";
 import {
   plain,
@@ -127,6 +129,8 @@ export const offers: readonly Offer[] = [
   executorEditOffer,
   threadModeOffer,
   executorWarmOffer,
+  machineLabelOffer,
+  linkedOriginsOffer,
 ];
 
 export const advertisedMinor = Math.max(0, ...offers.map((offer) => offer.minor));

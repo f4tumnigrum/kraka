@@ -9,6 +9,7 @@ type InstalledCommand =
       stateDir: string;
       action: "print" | "open" | "background";
       interfaceDirectory?: string;
+      linkedOrigins?: string[];
     }
   | { kind: "writer"; stateDir: string; recording: string | null };
 export function parseInstalledCommand(
@@ -49,6 +50,7 @@ export function parseInstalledCommand(
       "open-browser": { type: "boolean" },
       background: { type: "boolean" },
       interface: { type: "string" },
+      "linked-origin": { type: "string", multiple: true },
     },
     allowPositionals: false,
   });
@@ -65,6 +67,8 @@ export function parseInstalledCommand(
     throw Error("Choose one startup mode");
   if (values.recording !== undefined || values["local-owner"]) {
     if (values.interface !== undefined) throw Error("--interface needs the foreground host");
+    if (values["linked-origin"] !== undefined)
+      throw Error("--linked-origin needs the foreground host");
     return { kind: "writer", stateDir, recording: values.recording ?? null };
   }
   const interfaceDirectory = namedInterface(values.interface, environment);
@@ -75,5 +79,6 @@ export function parseInstalledCommand(
     ...(interfaceDirectory === undefined
       ? {}
       : { interfaceDirectory: resolve(interfaceDirectory) }),
+    ...(values["linked-origin"] === undefined ? {} : { linkedOrigins: values["linked-origin"] }),
   };
 }

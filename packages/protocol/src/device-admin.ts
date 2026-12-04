@@ -15,6 +15,10 @@ export const DEVICE_ADMIN_MINOR = 16;
 
 export const DEVICE_FORGET_MINOR = 17;
 
+export const MACHINE_LABEL_MINOR = 22;
+
+export const LINKED_ORIGINS_MINOR = 23;
+
 export const DEVICE_LIMITS = {
   labelChars: 64,
   proposedLabelChars: 256,
@@ -47,6 +51,30 @@ export function sanitizeDeviceLabel(raw: string): string | null {
   const bounded = Array.from(cleaned).slice(0, DEVICE_LIMITS.labelChars).join("").trim();
   return bounded && v.is(DeviceLabelSchema, bounded) ? bounded : null;
 }
+
+export const MachineLabelSchema = v.pipe(
+  v.string(),
+  v.minLength(1),
+  v.maxLength(DEVICE_LIMITS.labelChars),
+  v.regex(new RegExp(`^(?=\\S)(?!.*\\s$)[^/\\\\${unsafeLabelText.source.slice(1, -1)}]*$`)),
+  v.description(
+    "The name the host's computer goes by, such as its macOS computer name. It has no path separators and is at most 64 characters.",
+  ),
+);
+
+export function sanitizeMachineLabel(raw: string): string | null {
+  const cleaned = sanitizeDeviceLabel(raw);
+  return cleaned && v.is(MachineLabelSchema, cleaned) ? cleaned : null;
+}
+
+export const LinkedOriginSchema = v.pipe(
+  v.string(),
+  v.maxLength(300),
+  v.regex(/^https:\/\/[^/?#\s@]+$/),
+  v.description(
+    "The HTTPS origin of a page served by another environment. A device paired from that page is bound to it: a browser session sent from that origin must authenticate as one of the devices bound to it.",
+  ),
+);
 
 export const DevicePlatformSchema = v.picklist([
   "macos",
@@ -92,9 +120,10 @@ export const DeviceSummarySchema = v.pipe(
     current: v.boolean(),
     pairedThrough: v.nullable(ReachOriginSchema.entries.origin),
     addressRetired: v.boolean(),
+    pageOrigin: v.optional(LinkedOriginSchema),
   }),
   v.description(
-    "Owner devices were registered at the host; paired devices were approved by an owner. addressRetired marks a device paired through a Tailscale address this environment no longer publishes: it must pair again at a current address, and the owner may revoke the old entry.",
+    "Owner devices were registered at the host; paired devices were approved by an owner. addressRetired marks a device paired through a Tailscale address this environment no longer publishes: it must pair again at a current address, and the owner may revoke the old entry. From protocol minor 23, pageOrigin names the page of another environment the device was paired from; the device is usable only from that page.",
   ),
 );
 export type DeviceSummary = v.InferOutput<typeof DeviceSummarySchema>;
@@ -113,9 +142,10 @@ export const PendingApplicationSchema = v.pipe(
     appliedAt: unixMilliseconds,
     expiresAt: unixMilliseconds,
     state: v.picklist(["waiting", "approved"]),
+    pageOrigin: v.optional(LinkedOriginSchema),
   }),
   v.description(
-    "The applicant's screen shows the same confirmation code. The owner compares the two and types or picks the code; a client never fills it in from this listing on the owner's behalf without showing it.",
+    "The applicant's screen shows the same confirmation code. The owner compares the two and types or picks the code; a client never fills it in from this listing on the owner's behalf without showing it. From protocol minor 23, pageOrigin names the page of another environment the application came from; show it to the owner before approval.",
   ),
 );
 export type PendingApplication = v.InferOutput<typeof PendingApplicationSchema>;
@@ -253,6 +283,8 @@ export const ReachChangedSchema = v.pipe(
 
 export const deviceAdminSchemas = {
   DeviceLabel: DeviceLabelSchema,
+  MachineLabel: MachineLabelSchema,
+  LinkedOrigin: LinkedOriginSchema,
   DevicePlatform: DevicePlatformSchema,
   DeviceBrowser: DeviceBrowserSchema,
   DeviceSummary: DeviceSummarySchema,

@@ -20,6 +20,7 @@ import {
   canonicalJson,
   DEFAULT_DEVICE_PERMISSIONS,
   LINK_FACTS_MINOR,
+  MACHINE_LABEL_MINOR,
   sendLogicalRequest,
   type PermissionItem,
   type PrivateSecretRequest,
@@ -72,6 +73,7 @@ export async function threadConnection(
   { toolHost, gitStatusCache }: ConnectionTools,
   nonce: string,
   reportPermissions = false,
+  linkedOrigin: string | null = null,
 ): Promise<SocketApplication | null> {
   const { store, host, accepting } = services;
   if (host.identity.id !== store.writer.environmentId) return null;
@@ -154,7 +156,8 @@ export async function threadConnection(
           signer.kind === "device" &&
           d.keyId === signer.keyId &&
           d.deviceKey.state.kind === "usable" &&
-          d.deviceKey.state.expiresAt > Date.now()
+          d.deviceKey.state.expiresAt > Date.now() &&
+          (linkedOrigin === null || host.store.pageOrigin(d.deviceId) === linkedOrigin)
           ? d
           : null;
       }
@@ -274,7 +277,7 @@ export async function threadConnection(
       ) {
         const device = usable(m.signer);
         const executor =
-          toolHost && m.signer.kind === "executor"
+          toolHost && m.signer.kind === "executor" && linkedOrigin === null
             ? (toolGrant ?? store.services.executorTools.lookup(m.signer))
             : null;
         const actor = device ?? executor;
@@ -295,13 +298,17 @@ export async function threadConnection(
           peer.control({
             kind: "session.rejected",
             reason:
-              !known || known.keyId !== m.signer.keyId
+              !known ||
+              known.keyId !== m.signer.keyId ||
+              (linkedOrigin !== null && host.store.pageOrigin(known.deviceId) !== linkedOrigin)
                 ? "unknownKey"
                 : known.deviceKey.state.kind === "revoked"
                   ? "revokedKey"
                   : "keyExpired",
           });
-          return;
+          if (linkedOrigin === null) return;
+          peer.flushControl();
+          throw Error("Rejected page session");
         }
         if (
           !actor ||
@@ -361,6 +368,8 @@ export async function threadConnection(
           catalog.listed = executorPrint(session.principal);
           catalog.projects = projectPrint();
           catalog.visible = visibleProjects();
+          const machineLabel =
+            m.protocolVersion.minor >= MACHINE_LABEL_MINOR ? host.port.machineLabel?.() : null;
           peer.control({
             ...host.port.configuration,
             kind: "session.configuration",
@@ -370,6 +379,7 @@ export async function threadConnection(
             ...(m.protocolVersion.minor >= LINK_FACTS_MINOR
               ? { daemonVersion: store.writer.version }
               : {}),
+            ...(machineLabel ? { machineLabel } : {}),
           });
           if (executor) {
             if (!store.services.executorTools.isCurrent(executor))

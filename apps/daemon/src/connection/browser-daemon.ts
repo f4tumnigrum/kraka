@@ -7,7 +7,7 @@ import { identityRequests } from "./identity-source";
 import { startWriter } from "../host/writer-host";
 import { commandRunner, TailscaleReach } from "../host/tailscale-reach";
 import { browserAssets, preflight, type BrowserListenerOptions } from "./browser-listener";
-import { discoverInterface } from "./static-interface";
+import { discoverInterface, linkedConnectSources } from "./static-interface";
 import { PrivatePreviewRoutes } from "../preview/private-preview-routes";
 import { advertisedMinor } from "../signed-requests/registry";
 
@@ -25,6 +25,8 @@ export async function listenBrowserDaemon(
   parts: BrowserDaemonParts = {},
 ) {
   const binding = await preflight(options);
+  const configured = options.linkedOrigins ?? [];
+  linkedConnectSources(null, configured);
   const asset = await browserAssets();
   const site = await discoverInterface(options.interfaceDirectory);
 
@@ -68,14 +70,16 @@ export async function listenBrowserDaemon(
       instance = writer.instance;
       publish = writer.publish;
       port.confirmInstance = writer.confirmInstance;
-      port.openThread = (nonce) => writer.openThread(nonce, true);
+      port.openThread = (nonce, linkedOrigin) => writer.openThread(nonce, true, linkedOrigin);
       port.protocolMinor = advertisedMinor;
       port.request = identityRequests({ services: writer.services, access: port.request });
     }
+    let tailscale: () => { phase: string; dnsName: string | null } | null = () => null;
     const listener = listenIdentity(port, binding.port, [], undefined, {
       binding,
       asset,
       interface: site,
+      linkedSources: () => linkedConnectSources(tailscale(), configured),
     });
     const locate = parts.locateTailscale;
     const reach = locate
@@ -87,6 +91,7 @@ export async function listenBrowserDaemon(
         })
       : null;
     if (reach) {
+      tailscale = () => reach.current();
       host.store.origins = () => {
         const published = reach.origin();
         return [
