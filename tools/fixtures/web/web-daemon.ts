@@ -126,6 +126,11 @@ const { values } = parseArgs({
     pace: { type: "string" },
     scratch: { type: "string" },
     "tailscale-path": { type: "string" },
+    "tls-cert": { type: "string" },
+    "tls-key": { type: "string" },
+    "public-origin": { type: "string" },
+    "linked-origin": { type: "string", multiple: true },
+    "machine-label": { type: "string" },
   },
 });
 if (values.pace !== undefined && !/^\d+$/.test(values.pace)) throw Error("Expected --pace MS");
@@ -275,12 +280,24 @@ const stub = scripts.stub;
 if (!stub) throw Error("The fixture has no stub executor");
 const tailscalePath = values["tailscale-path"];
 const recording = parseReplayRecording(await Bun.file(join(repositoryRoot, fixture)).text());
+const machineLabel = values["machine-label"];
+if (machineLabel !== undefined) host.port.machineLabel = () => machineLabel;
+const tls =
+  values["tls-cert"] === undefined || values["tls-key"] === undefined
+    ? {}
+    : {
+        certificate: values["tls-cert"],
+        privateKey: values["tls-key"],
+        ...(values["public-origin"] === undefined ? {} : { publicOrigin: values["public-origin"] }),
+      };
 const daemon = await listenBrowserDaemon(
   stateDir,
   {
     host: "127.0.0.1",
     port: Number(values.port ?? "0"),
     interfaceDirectory: site,
+    ...tls,
+    ...(values["linked-origin"] === undefined ? {} : { linkedOrigins: values["linked-origin"] }),
   },
   {
     access: host,

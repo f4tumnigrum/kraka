@@ -35,6 +35,9 @@ export async function startWebDaemon(options: {
   paceMs?: number;
   trace?: string;
   scratch?: string;
+  tls?: { readonly cert: string; readonly key: string; readonly publicOrigin: string };
+  linkedOrigins?: readonly string[];
+  machineLabel?: string;
 }) {
   const events: unknown[] = [];
   const scratch = options.scratch ?? (await mkdtemp(join(tmpdir(), "kraka-web-daemon-")));
@@ -50,6 +53,18 @@ export async function startWebDaemon(options: {
       ...(options.stateDir ? ["--state-dir", options.stateDir] : []),
       ...(options.port === undefined ? [] : ["--port", String(options.port)]),
       ...(options.paceMs === undefined ? [] : ["--pace", String(options.paceMs)]),
+      ...(options.tls === undefined
+        ? []
+        : [
+            "--tls-cert",
+            options.tls.cert,
+            "--tls-key",
+            options.tls.key,
+            "--public-origin",
+            options.tls.publicOrigin,
+          ]),
+      ...(options.linkedOrigins ?? []).flatMap((origin) => ["--linked-origin", origin]),
+      ...(options.machineLabel === undefined ? [] : ["--machine-label", options.machineLabel]),
       "--scratch",
       scratch,
     ],

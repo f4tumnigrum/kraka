@@ -538,10 +538,32 @@ describe("the web interface served by the daemon", () => {
   );
 
   caseOf(
-    "4. traversal and unknown paths are not found",
+    "4. traversal and unknown paths are not found, while each machine's pages are served",
     async () => {
       const { origin } = served();
+      const ulid = "01HZZ8Q4S6V7W8X9Y0Z1A2B3C4";
+      const uuid = "0b7e6f1d-2a40-4c3a-9c55-0d5c2b7e9a11";
       for (const target of [
+        `/c/studio-1/cnv_${ulid}`,
+        `/c/${uuid}/${uuid}`,
+        `/new/studio-1/prj_${ulid}`,
+        "/settings/studio-1/usage",
+        "/settings/studio-1/devices",
+        "/settings/studio-1/executors",
+        "/settings/studio-1/executors/replay",
+        "/settings/machines",
+      ])
+        expect([target, await get(origin, target)]).toEqual([target, "HTTP/1.1 200 OK"]);
+      for (const target of [
+        `/c/settings/cnv_${ulid}`,
+        `/c/local/cnv_${ulid}`,
+        `/c/studio-1/cnv_${ulid.toLowerCase()}`,
+        `/c/studio-1/prj_${ulid}`,
+        `/c/studio-1/cnv_${ulid}/more`,
+        `/new/studio-1/cnv_${ulid}`,
+        "/settings/studio-1/general",
+        "/settings/studio-1/executors/..",
+        `/c/${"m".repeat(129)}/cnv_${ulid}`,
         "/../index.html",
         "/../../../../etc/passwd",
         "/%2e%2e/index.html",
