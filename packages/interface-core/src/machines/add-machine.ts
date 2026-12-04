@@ -8,10 +8,10 @@ export const addProblems = [
   "otherNetwork",
   "known",
   "unreachable",
+  "mismatch",
   "expired",
   "declined",
   "outdated",
-  "mismatch",
   "unavailable",
   "other",
 ] as const;

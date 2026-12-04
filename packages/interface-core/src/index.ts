@@ -212,6 +212,7 @@ export type { Closing, Page, Tab, Tabs } from "./tabs";
 export {
   admitMachines,
   cleanMachineName,
+  isMachineId,
   keyedBy,
   localMachine,
   machineKey,

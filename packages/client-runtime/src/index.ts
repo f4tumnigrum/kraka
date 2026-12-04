@@ -28,7 +28,8 @@ export { editRolledBackPrompt, rollbackEffectsLabel } from "./rollback";
 export { completeLocalPairing, planIdentityPin } from "./registration";
 export type { CredentialDiscovery, IdentityPinStore } from "./registration";
 export { ReviewDrafts } from "./review-drafts";
-export { businessSocketUrl, RouteAttempt } from "./route-attempt";
+export { businessSocketUrl, clientVersion, RouteAttempt } from "./route-attempt";
+export type { TrustDetail } from "./route-attempt";
 export { orderedCatalogRoutes, selectRoute } from "./routes";
 export type {
   RouteClock,

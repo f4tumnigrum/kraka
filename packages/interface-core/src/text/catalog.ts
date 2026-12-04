@@ -1061,6 +1061,7 @@ export function textOf(say: Say) {
         browserNote: say("say.mach.browser_note"),
         problems: {
           malformed: say("say.mach.problem.malformed"),
+          mismatch: say("say.mach.problem.mismatch"),
           notSecure: say("say.mach.problem.notSecure"),
           pageNotLinkable: say("say.mach.problem.pageNotLinkable"),
           otherNetwork: say("say.mach.problem.otherNetwork"),
@@ -1069,7 +1070,6 @@ export function textOf(say: Say) {
           expired: say("say.mach.problem.expired"),
           declined: say("say.mach.problem.declined"),
           outdated: say("say.mach.problem.outdated"),
-          mismatch: say("say.mach.problem.mismatch"),
           unavailable: say("say.mach.problem.unavailable"),
           other: say("say.mach.problem.other"),
         } satisfies Record<AddProblem, string>,

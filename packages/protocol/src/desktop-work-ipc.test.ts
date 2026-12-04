@@ -2,8 +2,10 @@ import { expect, test } from "bun:test";
 import * as v from "valibot";
 import {
   DESKTOP_WORK_LIMITS,
+  DesktopIpcPushSchema,
   DesktopWorkPushSchema,
   DesktopWorkReplySchema,
+  parseDesktopIpcRequest,
   parseDesktopWorkRequest,
 } from "./desktop-work-ipc";
 
@@ -288,4 +290,92 @@ test("replies and pushes have closed shapes", () => {
     { kind: "telemetry" },
   ])
     expect(v.is(DesktopWorkPushSchema, push)).toBe(false);
+});
+
+test("every request names its machine, and machine management has its own closed shapes", () => {
+  expect(parseDesktopIpcRequest({ machine: "local", work: { kind: "attach" } })).toEqual({
+    machine: "local",
+    work: { kind: "attach" },
+  });
+  expect(
+    parseDesktopIpcRequest({
+      machine: "6f1d2a40-0b7e-4c3a-9c55-0d5c2b7e9a11",
+      work: { kind: "rpc", method: "project.list", payload: {} },
+    }),
+  ).toEqual({
+    machine: "6f1d2a40-0b7e-4c3a-9c55-0d5c2b7e9a11",
+    work: { kind: "rpc", method: "project.list", payload: {} },
+  });
+  for (const request of [
+    { machines: { kind: "watch" } },
+    { machines: { kind: "add", link: "https://studio.example-tail.ts.net/#environmentId=x" } },
+    { machines: { kind: "cancel", addition: "a1" } },
+    { machines: { kind: "remove", machine: "env-b" } },
+    { machines: { kind: "rename", machine: "local", name: "Desk" } },
+    { machines: { kind: "rename", machine: "env-b", name: null } },
+  ])
+    expect(parseDesktopIpcRequest(request)).toEqual(request as never);
+  for (const request of [
+    { kind: "attach" },
+    { machine: "local" },
+    { machine: "local", work: { kind: "attach" }, extra: true },
+    { machine: "../local", work: { kind: "attach" } },
+    { machine: "", work: { kind: "attach" } },
+    { machine: "local", work: { kind: "rpc", method: "subscription.close", payload: {} } },
+    { machines: { kind: "cancel", addition: "f1" } },
+    { machines: { kind: "remove" } },
+    { machines: { kind: "add", link: "x".repeat(4097) } },
+    { machines: { kind: "watch" }, machine: "local" },
+  ])
+    expect(parseDesktopIpcRequest(request)).toBeNull();
+});
+
+test("pushes say which machine they come from, and machine pushes carry the list and the steps of an addition", () => {
+  for (const push of [
+    { machine: "local", work: { kind: "cache.reset", revision: 0, cache: {} } },
+    {
+      machines: {
+        kind: "list",
+        machines: [
+          { id: "local", environmentId: null, hostLabel: null, localName: null, origin: null },
+          {
+            id: "env-b",
+            environmentId: "env-b",
+            hostLabel: "studio",
+            localName: "Studio",
+            origin: "https://studio.example-tail.ts.net",
+          },
+        ],
+      },
+    },
+    { machines: { kind: "addition", addition: "a1", step: { kind: "connecting" } } },
+    {
+      machines: {
+        kind: "addition",
+        addition: "a1",
+        step: { kind: "confirming", code: "482913", label: null },
+      },
+    },
+    {
+      machines: {
+        kind: "addition",
+        addition: "a2",
+        step: { kind: "failed", problem: "mismatch", detail: null },
+      },
+    },
+  ])
+    expect(v.is(DesktopIpcPushSchema, push)).toBe(true);
+  for (const push of [
+    { kind: "cache.reset", revision: 0, cache: {} },
+    { machine: "local", work: { kind: "telemetry" } },
+    { machines: { kind: "addition", addition: "a1", step: { kind: "confirming", code: "12" } } },
+    {
+      machines: {
+        kind: "addition",
+        addition: "a1",
+        step: { kind: "failed", problem: "otherNetwork", detail: null },
+      },
+    },
+  ])
+    expect(v.is(DesktopIpcPushSchema, push)).toBe(false);
 });

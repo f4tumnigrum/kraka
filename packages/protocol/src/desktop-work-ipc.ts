@@ -277,8 +277,119 @@ export function parseDesktopWorkRequest(message: unknown): DesktopWorkRequest | 
   return payload.success ? { ...request, payload: payload.output } : null;
 }
 
+export const DesktopMachineIdSchema = v.pipe(v.string(), v.regex(/^[A-Za-z0-9_-]{1,128}$/));
+
+export const DESKTOP_ADD_PROBLEMS = [
+  "malformed",
+  "notSecure",
+  "known",
+  "unreachable",
+  "expired",
+  "declined",
+  "outdated",
+  "mismatch",
+  "unavailable",
+  "other",
+] as const;
+
+export type DesktopAddProblem = (typeof DESKTOP_ADD_PROBLEMS)[number];
+
+const AdditionHandleSchema = v.pipe(v.string(), v.regex(/^a[1-9][0-9]{0,11}$/));
+const MachineTextSchema = v.nullable(v.pipe(v.string(), v.maxLength(256)));
+
+const DesktopMachinesRequestSchema = v.variant("kind", [
+  bare("watch"),
+  v.strictObject({ kind: v.literal("add"), link: v.pipe(v.string(), v.maxLength(4096)) }),
+  v.strictObject({ kind: v.literal("cancel"), addition: AdditionHandleSchema }),
+  v.strictObject({ kind: v.literal("remove"), machine: DesktopMachineIdSchema }),
+  v.strictObject({
+    kind: v.literal("rename"),
+    machine: DesktopMachineIdSchema,
+    name: MachineTextSchema,
+  }),
+]);
+
+export type DesktopMachinesRequest = v.InferOutput<typeof DesktopMachinesRequestSchema>;
+
+export const DesktopMachineSchema = v.strictObject({
+  id: DesktopMachineIdSchema,
+  environmentId: v.nullable(EnvironmentIdSchema),
+  hostLabel: MachineTextSchema,
+  localName: MachineTextSchema,
+  origin: v.nullable(v.pipe(v.string(), v.maxLength(2048))),
+});
+
+export type DesktopMachine = v.InferOutput<typeof DesktopMachineSchema>;
+
+export const DesktopAddStepSchema = v.variant("kind", [
+  bare("connecting"),
+  v.strictObject({
+    kind: v.literal("confirming"),
+    code: v.pipe(v.string(), v.regex(/^\d{6}$/)),
+    label: MachineTextSchema,
+  }),
+  v.strictObject({
+    kind: v.literal("added"),
+    machine: DesktopMachineIdSchema,
+    label: MachineTextSchema,
+  }),
+  v.strictObject({
+    kind: v.literal("failed"),
+    problem: v.picklist(DESKTOP_ADD_PROBLEMS),
+    detail: v.nullable(v.pipe(v.string(), v.maxLength(1024))),
+  }),
+]);
+
+export type DesktopAddStep = v.InferOutput<typeof DesktopAddStepSchema>;
+
+const DesktopMachinesPushSchema = v.variant("kind", [
+  v.strictObject({ kind: v.literal("list"), machines: v.array(DesktopMachineSchema) }),
+  v.strictObject({
+    kind: v.literal("addition"),
+    addition: AdditionHandleSchema,
+    step: DesktopAddStepSchema,
+  }),
+]);
+
+export type DesktopMachinesPush = v.InferOutput<typeof DesktopMachinesPushSchema>;
+
+const DesktopIpcRequestSchema = v.union([
+  v.strictObject({ machine: DesktopMachineIdSchema, work: DesktopWorkRequestSchema }),
+  v.strictObject({ machines: DesktopMachinesRequestSchema }),
+]);
+
+const DesktopIpcEnvelopeSchema = v.union([
+  v.strictObject({ machine: DesktopMachineIdSchema, work: v.unknown() }),
+  v.strictObject({ machines: DesktopMachinesRequestSchema }),
+]);
+
+export type DesktopIpcRequest =
+  | { readonly machine: string; readonly work: DesktopWorkRequest }
+  | { readonly machines: DesktopMachinesRequest };
+
+export const DesktopIpcPushSchema = v.union([
+  v.strictObject({ machine: DesktopMachineIdSchema, work: DesktopWorkPushSchema }),
+  v.strictObject({ machines: DesktopMachinesPushSchema }),
+]);
+
+export type DesktopIpcPush =
+  | { readonly machine: string; readonly work: DesktopWorkPush }
+  | { readonly machines: DesktopMachinesPush };
+
+export function parseDesktopIpcRequest(message: unknown): DesktopIpcRequest | null {
+  if (!within(message)) return null;
+  const parsed = v.safeParse(DesktopIpcEnvelopeSchema, message);
+  if (!parsed.success) return null;
+  const envelope = parsed.output;
+  if ("machines" in envelope) return { machines: envelope.machines };
+  const work = parseDesktopWorkRequest(envelope.work);
+  return work === null ? null : { machine: envelope.machine, work };
+}
+
 export const desktopWorkIpcSchemas = {
   DesktopWorkRequest: DesktopWorkRequestSchema,
   DesktopWorkReply: DesktopWorkReplySchema,
   DesktopWorkPush: DesktopWorkPushSchema,
+  DesktopIpcRequest: DesktopIpcRequestSchema,
+  DesktopIpcPush: DesktopIpcPushSchema,
 } as const;
