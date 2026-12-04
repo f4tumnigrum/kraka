@@ -1,6 +1,7 @@
 import {
   alertsBetween,
   brand,
+  localMachine,
   texts,
   type Language,
   type ListRow,
@@ -41,6 +42,7 @@ export function backgroundWords(language: Language, os: Os): BackgroundWords {
 }
 
 export interface Waiting {
+  readonly machine: string;
   readonly threadId: string;
   readonly title: string;
   readonly state: ThreadState;
@@ -72,7 +74,10 @@ function shown(row: ListRow): boolean {
   return row.summary.lifecycle.archivedAt === null && row.summary.lifecycle.state.kind === "active";
 }
 
-export function backgroundModel(rows: readonly ListRow[]): BackgroundModel {
+export function backgroundModel(
+  rows: readonly ListRow[],
+  machine: string = localMachine,
+): BackgroundModel {
   const live = rows.filter(shown);
   return {
     running: live
@@ -81,11 +86,20 @@ export function backgroundModel(rows: readonly ListRow[]): BackgroundModel {
     waiting: live
       .filter((row) => row.needsHuman)
       .map((row) => ({
+        machine,
         threadId: row.summary.threadId,
         title: row.summary.title,
         state: row.state,
       })),
     rounds: live.reduce((total, row) => total + row.summary.activeRounds, 0),
+  };
+}
+
+export function mergedModel(models: readonly BackgroundModel[]): BackgroundModel {
+  return {
+    running: models.flatMap((model) => model.running),
+    waiting: models.flatMap((model) => model.waiting),
+    rounds: models.reduce((total, model) => total + model.rounds, 0),
   };
 }
 
@@ -106,7 +120,12 @@ export function backgroundAlerts(
 
 export type TrayItem =
   | { readonly kind: "status"; readonly label: string }
-  | { readonly kind: "thread"; readonly label: string; readonly threadId: string }
+  | {
+      readonly kind: "thread";
+      readonly label: string;
+      readonly machine: string;
+      readonly threadId: string;
+    }
   | { readonly kind: "open"; readonly label: string }
   | { readonly kind: "quit"; readonly label: string };
 
@@ -131,6 +150,7 @@ export function trayView(
   const threads: TrayItem[] = model.waiting.slice(0, shownThreads).map((row) => ({
     kind: "thread",
     label: `${row.title} · ${words.state(row.state)}`,
+    machine: row.machine,
     threadId: row.threadId,
   }));
   return {

@@ -11,6 +11,7 @@ import {
   ExecutorInstanceIdSchema,
   P256PublicKeySchema,
   PairingInviteIdSchema,
+  type DesktopIpcPush,
   type DesktopWorkPush,
   type DesktopWorkReply,
   type ProjectId,
@@ -22,6 +23,7 @@ import { openDeviceCredentials } from "@kraka/cli-client";
 import { listenBrowserDaemon, openAccessHost, replayScriptExecutor } from "@kraka/daemon/testing";
 import { createPairingInvite } from "@kraka/environment";
 import {
+  openMachines,
   openWorkService,
   readDeviceKey,
   registeredEnvironments,
@@ -36,7 +38,7 @@ type Daemon = Awaited<ReturnType<typeof listenBrowserDaemon>>;
 type Contents = {
   readonly mainFrame: { readonly url: string };
   readonly isDestroyed: () => boolean;
-  readonly send: (channel: string, message: DesktopWorkPush) => void;
+  readonly send: (channel: string, message: DesktopIpcPush) => void;
 };
 
 const page = "kraka://app/";
@@ -47,6 +49,7 @@ let endpoint: string | null = null;
 let host: Awaited<ReturnType<typeof openAccessHost>> | undefined;
 let storage: ReturnType<typeof openLocalInputs> | undefined;
 let service: ReturnType<typeof openWorkService> | undefined;
+let machines: ReturnType<typeof openMachines> | undefined;
 let projectId: ProjectId;
 let threads: { readonly conversation: ThreadId; readonly tool: ThreadId };
 const replay = replayScriptExecutor({ paceMs: 40 });
@@ -55,7 +58,7 @@ const contents: Contents = {
   mainFrame: { url: page },
   isDestroyed: () => false,
   send: (_channel, message) => {
-    pushes.push(message);
+    if ("work" in message && message.machine === "local") pushes.push(message.work);
   },
 };
 
@@ -162,7 +165,7 @@ function lastScope(feed: string) {
 }
 
 const gate = () => {
-  const current = service;
+  const current = machines;
   if (!current) throw Error("No work service");
   return workGate<Contents["mainFrame"], Contents>({
     channel: "kraka:work-push",
@@ -178,7 +181,7 @@ let handle: ReturnType<typeof gate>;
 async function ask(message: unknown, bytes?: Uint8Array): Promise<unknown> {
   const reply: DesktopWorkReply = await handle(
     { sender: contents, senderFrame: contents.mainFrame },
-    message,
+    { machine: "local", work: message },
     bytes,
   );
   if (reply.kind !== "done") throw Error(`Refused ${JSON.stringify(message)}: ${reply.failure}`);
@@ -310,10 +313,21 @@ beforeAll(async () => {
       outbox: storage.outbox,
     },
   });
+  const local = service;
+  const state = storage.state;
+  machines = openMachines({
+    local: () => local,
+    remote: () => {
+      throw Error("No remote machines here");
+    },
+    state,
+    pair: () => () => undefined,
+  });
   handle = gate();
 }, 120_000);
 
 afterAll(async () => {
+  await machines?.close();
   await service?.close();
   storage?.close();
   await shutdown();

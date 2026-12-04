@@ -1,10 +1,10 @@
 import {
-  parseDesktopWorkRequest,
-  type DesktopWorkPush,
+  parseDesktopIpcRequest,
+  type DesktopIpcPush,
+  type DesktopIpcRequest,
   type DesktopWorkReply,
-  type DesktopWorkRequest,
 } from "@kraka/protocol";
-import type { WorkClient } from "./work-service";
+import type { IpcClient } from "./machines-service";
 
 export interface GateFrame {
   readonly url: string;
@@ -13,7 +13,7 @@ export interface GateFrame {
 export interface GateContents<F extends GateFrame> {
   readonly mainFrame: F;
   readonly isDestroyed: () => boolean;
-  readonly send: (channel: string, message: DesktopWorkPush) => void;
+  readonly send: (channel: string, message: DesktopIpcPush) => void;
 }
 
 export interface GateEvent<F extends GateFrame, C extends GateContents<F>> {
@@ -23,11 +23,11 @@ export interface GateEvent<F extends GateFrame, C extends GateContents<F>> {
 
 export interface GateService {
   readonly handle: (
-    client: WorkClient,
-    request: DesktopWorkRequest,
+    client: IpcClient,
+    request: DesktopIpcRequest,
     bytes: Uint8Array | null,
   ) => Promise<DesktopWorkReply>;
-  readonly forget: (client: WorkClient) => void;
+  readonly forget: (client: IpcClient) => void;
 }
 
 const refused: DesktopWorkReply = { kind: "failed", failure: "refused" };
@@ -39,11 +39,11 @@ export function workGate<F extends GateFrame, C extends GateContents<F>>(control
   readonly service: GateService;
   readonly watch: (contents: C, forget: () => void) => void;
 }) {
-  const clients = new WeakMap<C, WorkClient>();
-  const clientOf = (contents: C): WorkClient => {
+  const clients = new WeakMap<C, IpcClient>();
+  const clientOf = (contents: C): IpcClient => {
     const known = clients.get(contents);
     if (known) return known;
-    const client: WorkClient = {
+    const client: IpcClient = {
       push(message) {
         if (!contents.isDestroyed()) contents.send(control.channel, message);
       },
@@ -61,10 +61,10 @@ export function workGate<F extends GateFrame, C extends GateContents<F>>(control
       !control.isWindow(event.sender)
     )
       return Promise.reject(new Error("only the app's own windows may ask"));
-    const request = parseDesktopWorkRequest(message);
+    const request = parseDesktopIpcRequest(message);
     if (request === null) return Promise.resolve(refused);
-    if (request.kind === "upload.chunk") {
-      if (!(bytes instanceof Uint8Array) || bytes.byteLength !== request.byteLength)
+    if ("work" in request && request.work.kind === "upload.chunk") {
+      if (!(bytes instanceof Uint8Array) || bytes.byteLength !== request.work.byteLength)
         return Promise.resolve(refused);
       return control.service.handle(clientOf(event.sender), request, bytes);
     }

@@ -27,7 +27,8 @@ import {
 import { desktopOpenReceiver, listenDesktopOpen } from "../open-receiver";
 import { backgroundWords } from "./background";
 import { appUserModelId, focusesOnNoteClick } from "./platform-plan";
-import { Presence, threadRoute } from "./presence";
+import { Presence } from "./presence";
+import { linkRoute } from "./thread-links";
 import { parseSettings, type Settings } from "./settings-protocol";
 import { registerBridge } from "./shell-bridge";
 import { Core } from "./settings-process";
@@ -321,8 +322,11 @@ export function startInterface(): void {
     const work = startWorkBridge({
       desk: desk.dir,
       isWindow: (contents) => windows.has(contents),
-      listed: (rows) => {
-        presence.listed(rows);
+      listed: (machine, rows) => {
+        presence.listed(machine, rows);
+      },
+      removed: (machine) => {
+        presence.forgetMachine(machine);
       },
     });
     presence.attach(work);
@@ -339,16 +343,15 @@ export function startInterface(): void {
       work.foreground();
     });
     const route = (link: string): void => {
-      let path: string | null = null;
-      try {
-        const target = parseThreadLink(link);
-        if (target.environmentId === work.environment()) {
-          path = threadRoute(target.threadId);
+      void work.loaded().then(() => {
+        let path: string | null = null;
+        try {
+          path = linkRoute(parseThreadLink(link), work.machineOf);
+        } catch {
+          log("error", "ignored a link the app does not open");
         }
-      } catch {
-        log("error", "ignored a link the app does not open");
-      }
-      windows.show(path);
+        windows.show(path);
+      });
     };
     const opening = desktopOpenReceiver({
       projects: async () => {

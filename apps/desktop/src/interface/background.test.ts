@@ -53,7 +53,9 @@ test("the background model counts running conversations and the ones waiting for
     row("e", "work", false, 1, true),
   ]);
   expect(model.running).toEqual(["a", "b"]);
-  expect(model.waiting).toEqual([{ threadId: "c", title: "Thread c", state: "approval" }]);
+  expect(model.waiting).toEqual([
+    { machine: "local", threadId: "c", title: "Thread c", state: "approval" },
+  ]);
   expect(model.rounds).toBe(3);
   expect(busy(model)).toBe(true);
   expect(busy(idleModel)).toBe(false);
@@ -82,7 +84,12 @@ test("the tray view names counts, the conversations that need the person, open a
   expect(view.items).toEqual([
     { kind: "status", label: "2 conversations running" },
     { kind: "status", label: "1 waiting for you" },
-    { kind: "thread", label: `Thread c · ${words.state("answer")}`, threadId: "c" },
+    {
+      kind: "thread",
+      label: `Thread c · ${words.state("answer")}`,
+      machine: "local",
+      threadId: "c",
+    },
     { kind: "open", label: "Open Kraka" },
     { kind: "quit", label: words.quit },
   ]);

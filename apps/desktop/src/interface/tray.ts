@@ -3,7 +3,7 @@ import type { TrayItem, TrayView } from "./background";
 import { trayLook } from "./platform-plan";
 
 export interface TrayActions {
-  readonly open: (threadId: string | null) => void;
+  readonly open: (thread: { readonly machine: string; readonly threadId: string } | null) => void;
   readonly quit: () => void;
 }
 
@@ -67,7 +67,7 @@ export class TrayItemHost {
           template.push({ label: item.label, enabled: false });
           break;
         case "thread":
-          template.push({ label: item.label, click: () => this.#actions.open(item.threadId) });
+          template.push({ label: item.label, click: () => this.#actions.open(item) });
           break;
         case "open":
           template.push({ label: item.label, click: () => this.#actions.open(null) });

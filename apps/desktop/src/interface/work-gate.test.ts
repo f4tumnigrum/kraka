@@ -1,13 +1,13 @@
 import { expect, test } from "bun:test";
-import type { DesktopWorkPush, DesktopWorkReply, DesktopWorkRequest } from "@kraka/protocol";
+import type { DesktopIpcPush, DesktopIpcRequest, DesktopWorkReply } from "@kraka/protocol";
+import type { IpcClient } from "./machines-service";
 import { workGate, type GateContents, type GateFrame } from "./work-gate";
-import type { WorkClient } from "./work-service";
 
 type Frame = GateFrame;
-type Contents = GateContents<Frame> & { readonly sent: DesktopWorkPush[]; destroyed: boolean };
+type Contents = GateContents<Frame> & { readonly sent: DesktopIpcPush[]; destroyed: boolean };
 
 function contents(url: string): Contents {
-  const sent: DesktopWorkPush[] = [];
+  const sent: DesktopIpcPush[] = [];
   const made: Contents = {
     mainFrame: { url },
     sent,
@@ -21,8 +21,8 @@ function contents(url: string): Contents {
 }
 
 function harness() {
-  const calls: { client: WorkClient; request: DesktopWorkRequest; bytes: Uint8Array | null }[] = [];
-  const forgotten: WorkClient[] = [];
+  const calls: { client: IpcClient; request: DesktopIpcRequest; bytes: Uint8Array | null }[] = [];
+  const forgotten: IpcClient[] = [];
   const lifecycles = new Map<Contents, () => void>();
   const windows = new Set<Contents>();
   const gate = workGate<Frame, Contents>({
@@ -32,7 +32,7 @@ function harness() {
     service: {
       handle: async (client, request, bytes) => {
         calls.push({ client, request, bytes });
-        client.push({ kind: "cache.reset", revision: 0, cache: {} });
+        client.push({ machine: "local", work: { kind: "cache.reset", revision: 0, cache: {} } });
         return { kind: "done", value: null };
       },
       forget: (client) => {
@@ -53,7 +53,7 @@ test("only the main frame of a registered app window may reach the service", asy
   const stranger = contents("kraka://app/index.html");
   const foreign = contents("https://elsewhere.example/");
   windows.add(foreign);
-  const attach = { kind: "attach" };
+  const attach = { machine: "local", work: { kind: "attach" } };
   await expect(
     gate({ sender: stranger, senderFrame: stranger.mainFrame }, attach),
   ).rejects.toThrow();
@@ -67,8 +67,12 @@ test("only the main frame of a registered app window may reach the service", asy
     kind: "done",
     value: null,
   });
-  expect(calls.map((call) => call.request.kind)).toEqual(["attach"]);
-  expect(own.sent).toEqual([{ kind: "cache.reset", revision: 0, cache: {} }]);
+  expect(calls.map((call) => call.request)).toEqual([
+    { machine: "local", work: { kind: "attach" } },
+  ]);
+  expect(own.sent).toEqual([
+    { machine: "local", work: { kind: "cache.reset", revision: 0, cache: {} } },
+  ]);
 });
 
 test("malformed messages and stray bytes are refused before the service sees them", async () => {
@@ -77,19 +81,21 @@ test("malformed messages and stray bytes are refused before the service sees the
   windows.add(own);
   const event = { sender: own, senderFrame: own.mainFrame };
   const refused: DesktopWorkReply = { kind: "failed", failure: "refused" };
-  expect(await gate(event, { kind: "rpc", method: "subscription.close", payload: {} })).toEqual(
-    refused,
-  );
-  expect(await gate(event, { kind: "attach" }, new Uint8Array(1))).toEqual(refused);
-  expect(await gate(event, { kind: "upload.chunk", upload: "u1", byteLength: 4 })).toEqual(refused);
+  const work = (request: object) => ({ machine: "local", work: request });
+  const chunk = work({ kind: "upload.chunk", upload: "u1", byteLength: 4 });
   expect(
-    await gate(event, { kind: "upload.chunk", upload: "u1", byteLength: 4 }, new Uint8Array(3)),
+    await gate(event, work({ kind: "rpc", method: "subscription.close", payload: {} })),
   ).toEqual(refused);
-  expect(
-    await gate(event, { kind: "upload.chunk", upload: "u1", byteLength: 4 }, [1, 2, 3, 4]),
-  ).toEqual(refused);
+  expect(await gate(event, { kind: "attach" })).toEqual(refused);
+  expect(await gate(event, { machine: "../x", work: { kind: "attach" } })).toEqual(refused);
+  expect(await gate(event, { machines: { kind: "remove" } })).toEqual(refused);
+  expect(await gate(event, work({ kind: "attach" }), new Uint8Array(1))).toEqual(refused);
+  expect(await gate(event, { machines: { kind: "watch" } }, new Uint8Array(1))).toEqual(refused);
+  expect(await gate(event, chunk)).toEqual(refused);
+  expect(await gate(event, chunk, new Uint8Array(3))).toEqual(refused);
+  expect(await gate(event, chunk, [1, 2, 3, 4])).toEqual(refused);
   expect(calls).toHaveLength(0);
-  await gate(event, { kind: "upload.chunk", upload: "u1", byteLength: 4 }, new Uint8Array(4));
+  await gate(event, chunk, new Uint8Array(4));
   expect(calls[0]?.bytes?.byteLength).toBe(4);
 });
 
@@ -98,15 +104,24 @@ test("one client per window, forgotten when the window's lifecycle ends, silent 
   const first = contents("kraka://app/");
   const second = contents("kraka://app/");
   windows.add(first).add(second);
-  await gate({ sender: first, senderFrame: first.mainFrame }, { kind: "attach" });
-  await gate({ sender: first, senderFrame: first.mainFrame }, { kind: "retry" });
-  await gate({ sender: second, senderFrame: second.mainFrame }, { kind: "attach" });
-  expect(calls[0]?.client).toBe(calls[1]?.client as WorkClient);
-  expect(calls[2]?.client).not.toBe(calls[0]?.client as WorkClient);
+  await gate(
+    { sender: first, senderFrame: first.mainFrame },
+    { machine: "local", work: { kind: "attach" } },
+  );
+  await gate({ sender: first, senderFrame: first.mainFrame }, { machines: { kind: "watch" } });
+  await gate(
+    { sender: second, senderFrame: second.mainFrame },
+    { machine: "remote-b", work: { kind: "attach" } },
+  );
+  expect(calls[0]?.client).toBe(calls[1]?.client as IpcClient);
+  expect(calls[2]?.client).not.toBe(calls[0]?.client as IpcClient);
   expect(lifecycles.size).toBe(2);
   lifecycles.get(first)?.();
-  expect(forgotten).toEqual([calls[0]?.client as WorkClient]);
+  expect(forgotten).toEqual([calls[0]?.client as IpcClient]);
   first.destroyed = true;
-  calls[0]?.client.push({ kind: "cache.reset", revision: 1, cache: {} });
+  calls[0]?.client.push({
+    machine: "local",
+    work: { kind: "cache.reset", revision: 1, cache: {} },
+  });
   expect(first.sent).toHaveLength(2);
 });

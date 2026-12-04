@@ -48,34 +48,27 @@ import {
   type TransactionalState,
 } from "@kraka/client-runtime";
 import { deviceKeyRenewal, renewedDeviceKey, type SuccessorKey } from "@kraka/client-runtime";
-import { DeviceKeyMissing, type DeviceKey } from "../device-key";
-import type { DaemonReport } from "./local-daemon";
+import type { DeviceKey } from "../device-key";
+import { localReach, type WorkSite } from "./local-reach";
 import { cacheChanges, persistDelay } from "./work-cache";
+import type { Bare, Reached, ReachStep, StatePush, WorkReach, WorkStorage } from "./work-reach";
 import {
   openWorkConnection,
   webSocketFactory,
   type WorkConnection,
   type WorkSocketFactory,
 } from "./work-connection";
-import { localRoute, savedEnvironments, savedLocalRoutes, saveLocalRoute } from "./local-site";
 
-export type BootstrapAnswer = "registered" | "unavailable" | "refused";
-
-export interface WorkSite {
-  readonly environments: () => EnvironmentId[];
-  readonly key: (environmentId: EnvironmentId) => Promise<DeviceKey>;
-  readonly instance: (starting: () => void) => Promise<DaemonReport>;
-  readonly bootstrap?: (environmentId: EnvironmentId) => Promise<BootstrapAnswer>;
-  readonly unregistrable?: string;
-  readonly renewal?: KeyRenewal;
-  readonly state: TransactionalState;
-  readonly outbox: InputOutbox;
-}
-
-export interface KeyRenewal {
-  readonly successor: (environmentId: EnvironmentId) => Promise<SuccessorKey>;
-  readonly adopt: (environmentId: EnvironmentId, renewed: DeviceKeyRecord) => Promise<void>;
-}
+export type { BootstrapAnswer, WorkSite } from "./local-reach";
+export type {
+  Bare,
+  KeyRenewal,
+  Reached,
+  ReachStep,
+  StatePush,
+  WorkReach,
+  WorkStorage,
+} from "./work-reach";
 
 export type ListedRow = NonNullable<ReturnType<typeof installedList>>["rows"][number];
 
@@ -89,7 +82,6 @@ export interface WorkClient {
   readonly push: (message: DesktopWorkPush) => void;
 }
 
-type StatePush = Extract<DesktopWorkPush, { kind: "state" }>;
 type ScopePush = Extract<DesktopWorkPush, { kind: "feed.scope" }>;
 type ScopeState = ScopePush["scope"];
 type ScopeProblem = NonNullable<ScopeState["problem"]>;
@@ -98,11 +90,6 @@ type Inputs = {
   readonly returned: readonly { readonly revision: string; readonly content: InputContent }[];
 };
 type GitWatch = Omit<Extract<DesktopWorkRequest, { kind: "git.watch" }>["watch"], "watch">;
-type Bare = SessionSnapshot extends infer S
-  ? S extends SessionSnapshot
-    ? Omit<S, "generation">
-    : never
-  : never;
 
 type Window = {
   readonly client: WorkClient;
@@ -208,17 +195,23 @@ function guarded<T>(promise: Promise<T>): Promise<T> {
   });
 }
 
-export function openWorkService(options: {
-  readonly site: WorkSite;
-  readonly socket?: WorkSocketFactory;
-  readonly gitPollMs?: number;
-  readonly tickMs?: number;
-  readonly persistMs?: number;
-  readonly persistMaxMs?: number;
-  readonly unpairedMs?: number;
-  readonly listed?: (rows: readonly ListedRow[]) => void;
-}) {
+export function openWorkService(
+  options: (
+    | { readonly site: WorkSite; readonly reach?: undefined }
+    | { readonly site: WorkStorage; readonly reach: WorkReach }
+  ) & {
+    readonly socket?: WorkSocketFactory;
+    readonly gitPollMs?: number;
+    readonly tickMs?: number;
+    readonly persistMs?: number;
+    readonly persistMaxMs?: number;
+    readonly unpairedMs?: number;
+    readonly listed?: (rows: readonly ListedRow[]) => void;
+    readonly observed?: (state: Omit<StatePush, "kind">) => void;
+  },
+) {
   const { site } = options;
+  const reach = options.reach === undefined ? localReach(options.site) : options.reach;
   const socket = options.socket ?? webSocketFactory;
   const gitPollMs = options.gitPollMs ?? 2000;
   const tickMs = options.tickMs ?? 16;
@@ -232,7 +225,7 @@ export function openWorkService(options: {
   let link: Omit<StatePush, "kind"> = {
     session: { generation, phase: "opening" },
     environment: null,
-    local: true,
+    local: reach.local,
     permissions: [],
     project: null,
     reconnecting: false,
@@ -255,8 +248,6 @@ export function openWorkService(options: {
   let persistTimer: ReturnType<typeof setTimeout> | undefined;
   let persistSince: number | null = null;
   let unpairedTimer: ReturnType<typeof setTimeout> | undefined;
-  const refusedBy = new Set<EnvironmentId>();
-  let unavailableTries = 0;
   let cache = emptyThreadCache();
   let persisted = cache;
   let sent = cache;
@@ -280,6 +271,7 @@ export function openWorkService(options: {
 
   function publish(patch: Partial<Omit<StatePush, "kind">>) {
     link = { ...link, ...patch };
+    options.observed?.(link);
     broadcast(statePush());
     refresh();
   }
@@ -785,130 +777,54 @@ export function openWorkService(options: {
     }
   }
 
+  function reachStep(mine: number): ReachStep {
+    return {
+      current: () => mine === turn && !closed,
+      link: () => link,
+      publish,
+      synthetic,
+      unpairedMs,
+      later(ms) {
+        clearTimeout(unpairedTimer);
+        unpairedTimer = setTimeout(() => {
+          unpairedTimer = undefined;
+          void evaluate(true);
+        }, ms);
+      },
+      reconnect: scheduleReconnect,
+    };
+  }
+
   async function evaluate(quiet = false) {
     const mine = ++turn;
     stop();
     if (closed || suspended) return;
     if (!quiet) publish({ session: synthetic({ phase: "opening" }) });
-    const unpaired = (running: boolean) => {
-      publish({
-        session: synthetic({
-          phase: "unpaired",
-          reason: site.bootstrap ? "notRegistered" : "pairingRequired",
-        }),
-        environment: null,
-        permissions: [],
-        project: null,
-        reconnecting: false,
-        start:
-          site.unregistrable === undefined ? null : { phase: "failed", detail: site.unregistrable },
-      });
-      unpairedTimer = setTimeout(
-        () => {
-          unpairedTimer = undefined;
-          void evaluate(true);
-        },
-        running ? unpairedMs : unpairedMs * 2 ** Math.min(4, unavailableTries),
-      );
-    };
-    const corrupt = () =>
-      publish({
-        session: synthetic({
-          phase: "failed",
-          failure: { stage: "credentials", reason: "corruptRecord" },
-        }),
-        reconnecting: false,
-      });
-    const absent = (forget: boolean) => {
-      publish({
-        session: synthetic({
-          phase: "failed",
-          failure: { stage: "route", reason: "connectionRefused" },
-        }),
-        ...(forget ? { environment: null, permissions: [], project: null } : {}),
-      });
-      scheduleReconnect();
-    };
-    const registeredNow = (): EnvironmentId[] | null => {
-      try {
-        return site.environments();
-      } catch (error) {
-        return error instanceof DeviceKeyMissing ? [] : null;
-      }
-    };
-    const notRunning = () =>
-      synthetic({ phase: "failed", failure: { stage: "route", reason: "connectionRefused" } });
-    const local = await site
-      .instance(() => {
-        if (mine === turn && !closed)
-          publish({ session: notRunning(), reconnecting: true, start: { phase: "starting" } });
-      })
-      .catch((): DaemonReport => ({ kind: "absent" }));
-    if (mine !== turn || closed) return;
-    if (local.kind === "failed") {
-      publish({
-        session: notRunning(),
-        reconnecting: false,
-        start: { phase: "failed", detail: local.detail },
-      });
-      return;
-    }
-    const instance = local.kind === "running" ? local.instance : null;
-    let registered = registeredNow();
-    if (registered === null) return corrupt();
-    if (instance && !registered.includes(instance.environmentId)) {
-      const bootstrap = site.bootstrap;
-      if (!bootstrap || refusedBy.has(instance.environmentId)) return unpaired(true);
-      const answer = await bootstrap(instance.environmentId).catch(
-        (): BootstrapAnswer => "unavailable",
-      );
-      if (mine !== turn || closed) return;
-      if (answer === "refused") refusedBy.add(instance.environmentId);
-      unavailableTries = answer === "unavailable" ? unavailableTries + 1 : 0;
-      registered = registeredNow();
-      if (registered === null) return corrupt();
-      if (answer !== "registered" || !registered.includes(instance.environmentId))
-        return unpaired(true);
-    }
-    unavailableTries = 0;
-    if (link.start !== null) publish({ start: null });
-    const saved = instance
-      ? []
-      : await savedEnvironments(site.state).catch((): EnvironmentId[] => []);
-    if (mine !== turn || closed) return;
-    const environmentId = instance
-      ? instance.environmentId
-      : (registered.find((id) => saved.includes(id)) ??
-        (registered.length === 1 ? registered[0] : undefined));
-    if (environmentId === undefined) return absent(true);
-    let key: DeviceKey;
-    try {
-      key = await site.key(environmentId);
-    } catch (error) {
-      if (mine !== turn || closed) return;
-      if (error instanceof DeviceKeyMissing) unpaired(instance !== null);
-      else corrupt();
-      return;
-    }
-    if (mine !== turn || closed) return;
+    const reached = await reach.open(reachStep(mine)).catch((): Reached | null => null);
+    if (reached === null || mine !== turn || closed) return;
+    const { key, routes } = reached;
     registration = key.registration;
     const target = key.registration.target;
     const project = target.kind === "project" ? target.projectId : null;
     watchList(project);
     publish({
-      environment: { id: environmentId },
+      environment: { id: key.registration.identity.id },
       permissions: key.registration.permissions,
       project,
     });
-    const route = instance ? localRoute(instance) : null;
-    if (route) await saveLocalRoute(site.state, key.registration.identity, route).catch(() => {});
-    const routes = await savedLocalRoutes(site.state, key.registration.identity).catch(
-      (): Route[] => [],
-    );
     await loadCache(key.registration);
     if (mine !== turn || closed) return;
     for (const entry of entries.values()) if (entry.kind === "thread") void refreshInputs(entry);
-    if (routes.length === 0) return absent(false);
+    if (routes.length === 0) {
+      publish({
+        session: synthetic({
+          phase: "failed",
+          failure: { stage: "route", reason: "connectionRefused" },
+        }),
+      });
+      scheduleReconnect();
+      return;
+    }
     startConnection(key, routes, mine);
   }
 
@@ -1187,8 +1103,7 @@ export function openWorkService(options: {
         return null;
       case "retry":
         attempts = 0;
-        unavailableTries = 0;
-        refusedBy.clear();
+        reach.retry?.();
         suspended = false;
         void evaluate();
         return null;

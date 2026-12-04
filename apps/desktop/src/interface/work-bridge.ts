@@ -1,6 +1,7 @@
 import { app, ipcMain, type WebContents, type WebFrameMain } from "electron";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import type { EnvironmentId } from "@kraka/protocol";
 import { channel } from "@kraka/interface-core";
 import { readActiveRelease } from "@kraka/client-runtime/installed-release";
 import { openLocalInputs } from "@kraka/client-runtime/sqlite";
@@ -17,16 +18,20 @@ import { localDaemon } from "./local-daemon";
 import type { EnvironmentFolders } from "./local-environment";
 import { desktopDeviceDirectory, sharedDeviceDirectory } from "./local-site";
 import { log } from "./log";
+import { desktopPairing } from "./machine-pairing";
+import { openMachines, type Machines } from "./machines-service";
 import { bootstrapOwner, ownerSocketPath, ownerSocketSupported } from "./owner-bootstrap";
 import { unregistrableDetail } from "./platform-plan";
+import { openRemoteMachine } from "./remote-machine";
 import { isPage } from "./session";
 import { workGate } from "./work-gate";
-import { openWorkService, type ListedRow } from "./work-service";
+import { openWorkService, type KeyRenewal, type ListedRow } from "./work-service";
 
 export function startWorkBridge(control: {
   readonly desk: string;
   readonly isWindow: (contents: WebContents) => boolean;
-  readonly listed: (rows: readonly ListedRow[]) => void;
+  readonly listed: (machine: string, rows: readonly ListedRow[]) => void;
+  readonly removed: (machine: string) => void;
 }) {
   const owner = ownerSocketSupported(process.platform);
   const devices = desktopDeviceDirectory(process.env, homedir(), control.desk, owner);
@@ -44,42 +49,67 @@ export function startWorkBridge(control: {
     installed: async () => (await readActiveRelease(prefix)).launcher,
   });
   const storage = openLocalInputs(join(control.desk, "work.sqlite"));
-  const service = openWorkService({
-    site: {
-      environments: () => registeredEnvironments(devices),
-      key: (environmentId) => readDeviceKey(devices, environmentId),
-      instance: (starting) => daemon.ensure(starting),
-      ...(owner
-        ? {
-            async bootstrap(environmentId) {
-              const carried = await adoptSharedDevice(shared, devices, environmentId).catch(
-                () => "absent" as const,
-              );
-              if (carried === "adopted") {
-                log("info", "carried the desktop's earlier registration into its own folder");
-                return "registered";
+  const renewal: KeyRenewal | null = owner
+    ? {
+        successor: (environmentId) => successorKey(devices, environmentId),
+        async adopt(environmentId, renewed) {
+          adoptRenewedKey(devices, environmentId, renewed);
+        },
+      }
+    : null;
+  let machines: Machines | null = null;
+  const remote = (environmentId: EnvironmentId) => machines?.remote(environmentId) ?? false;
+  machines = openMachines({
+    state: storage.state,
+    removed: control.removed,
+    local: (hooks) =>
+      openWorkService({
+        site: {
+          environments: () =>
+            registeredEnvironments(devices).filter((environmentId) => !remote(environmentId)),
+          key: (environmentId) => readDeviceKey(devices, environmentId),
+          instance: (starting) => daemon.ensure(starting),
+          foreign: remote,
+          ...(owner
+            ? {
+                async bootstrap(environmentId: EnvironmentId) {
+                  const carried = await adoptSharedDevice(shared, devices, environmentId).catch(
+                    () => "absent" as const,
+                  );
+                  if (carried === "adopted") {
+                    log("info", "carried the desktop's earlier registration into its own folder");
+                    return "registered" as const;
+                  }
+                  return bootstrapOwner({
+                    socketPath: await ownerSocketPath(await daemon.stateDir()),
+                    environmentId,
+                    device: () => ensureDeviceKey(devices),
+                    save: (device, registration) => saveRegistration(devices, device, registration),
+                  });
+                },
               }
-              return bootstrapOwner({
-                socketPath: await ownerSocketPath(await daemon.stateDir()),
-                environmentId,
-                device: () => ensureDeviceKey(devices),
-                save: (device, registration) => saveRegistration(devices, device, registration),
-              });
-            },
-            renewal: {
-              successor: (environmentId) => successorKey(devices, environmentId),
-              async adopt(environmentId, renewed) {
-                adoptRenewedKey(devices, environmentId, renewed);
-              },
-            },
-          }
-        : {}),
-      ...(unregistrable === null ? {} : { unregistrable }),
-      state: storage.state,
-      outbox: storage.outbox,
-    },
-    listed: control.listed,
+            : {}),
+          ...(renewal === null ? {} : { renewal }),
+          ...(unregistrable === null ? {} : { unregistrable }),
+          state: storage.state,
+          outbox: storage.outbox,
+        },
+        listed: (rows) => control.listed("local", rows),
+        observed: hooks.state,
+      }),
+    remote: (environmentId, hooks) =>
+      openRemoteMachine({
+        desk: control.desk,
+        devices,
+        catalog: storage.state,
+        environmentId,
+        hooks,
+        renewal,
+        listed: (rows) => control.listed(environmentId, rows),
+      }),
+    pair: desktopPairing(devices),
   });
+  const service = machines;
   const handle = workGate<WebFrameMain, WebContents>({
     channel: channel.workPush,
     isPage,
@@ -101,9 +131,11 @@ export function startWorkBridge(control: {
     foreground: () => service.foreground(),
     suspend: () => service.suspend(),
     resume: () => service.start(),
-    projects: () => service.projects(),
-    environment: () => service.environment(),
-    stopRounds: () => service.stopRounds(),
+    projects: () => service.local.projects(),
+    environment: () => service.local.environment(),
+    machineOf: (environmentId: string) => service.machineOf(environmentId),
+    loaded: () => service.loaded(),
+    stopRounds: () => service.local.stopRounds(),
     async close() {
       ipcMain.removeHandler(channel.workRequest);
       try {

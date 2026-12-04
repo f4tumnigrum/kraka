@@ -208,7 +208,13 @@ const bridge: KrakaBridge = {
   },
   work: Object.freeze({
     request: (message: unknown, bytes?: Uint8Array): Promise<unknown> => {
-      if (!isRecord(message) || typeof message["kind"] !== "string") {
+      if (
+        !isRecord(message) ||
+        !(
+          (typeof message["machine"] === "string" && isRecord(message["work"])) ||
+          isRecord(message["machines"])
+        )
+      ) {
         return refuse("the work request");
       }
       if (bytes === undefined) {

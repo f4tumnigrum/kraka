@@ -1,17 +1,26 @@
 import { app, dialog, Notification, shell } from "electron";
-import { brand, shows, sounds, type ListRow, type NotifyMode } from "@kraka/interface-core";
+import {
+  brand,
+  localMachine,
+  shows,
+  sounds,
+  type ListRow,
+  type NotifyMode,
+} from "@kraka/interface-core";
 import {
   backgroundAlerts,
   backgroundModel,
   busy,
   idleModel,
   listRow,
+  mergedModel,
   trayView,
   type BackgroundModel,
   type BackgroundWords,
 } from "./background";
 import { focusesOnNoteClick } from "./platform-plan";
 import { afterLastWindow, quitPlan, trayWanted, type QuitChoice } from "./residency";
+import { threadRoute } from "./thread-links";
 import { TrayItemHost } from "./tray";
 import type { ListedRow } from "./work-service";
 
@@ -34,16 +43,13 @@ export type QuitDecision = "exit" | "leave" | "stop" | "cancel";
 
 const maxBanners = 3;
 
-export function threadRoute(threadId: string): string {
-  return `/c/${encodeURIComponent(threadId)}`;
-}
-
 export class Presence {
   readonly #host: PresenceHost;
   readonly #tray: TrayItemHost;
   readonly #notes = new Set<Notification>();
   #work: PresenceWork | null = null;
-  #rows: readonly ListRow[] | null = null;
+  readonly #rows = new Map<string, readonly ListRow[]>();
+  readonly #models = new Map<string, BackgroundModel>();
   #model: BackgroundModel = idleModel;
   #background = false;
   #suspended = false;
@@ -51,8 +57,8 @@ export class Presence {
   constructor(host: PresenceHost) {
     this.#host = host;
     this.#tray = new TrayItemHost({
-      open: (threadId) => {
-        this.#host.show(threadId === null ? null : threadRoute(threadId));
+      open: (thread) => {
+        this.#host.show(thread === null ? null : threadRoute(thread.threadId, thread.machine));
       },
       quit: () => {
         app.quit();
@@ -68,12 +74,24 @@ export class Presence {
     return this.#model;
   }
 
-  listed(listed: readonly ListedRow[]): void {
+  get rounds(): number {
+    return this.#models.get(localMachine)?.rounds ?? 0;
+  }
+
+  listed(machine: string, listed: readonly ListedRow[]): void {
     const rows = listed.map(listRow);
-    const alerts = backgroundAlerts(this.#rows, rows);
-    this.#rows = rows;
-    this.#model = backgroundModel(rows);
-    if (this.#background || !this.#host.focused()) this.#alert(alerts);
+    const alerts = backgroundAlerts(this.#rows.get(machine) ?? null, rows);
+    this.#rows.set(machine, rows);
+    this.#models.set(machine, backgroundModel(rows, machine));
+    this.#model = mergedModel([...this.#models.values()]);
+    if (this.#background || !this.#host.focused()) this.#alert(machine, alerts);
+    this.#settle();
+  }
+
+  forgetMachine(machine: string): void {
+    this.#rows.delete(machine);
+    if (!this.#models.delete(machine)) return;
+    this.#model = mergedModel([...this.#models.values()]);
     this.#settle();
   }
 
@@ -97,7 +115,7 @@ export class Presence {
 
   async decideQuit(): Promise<QuitDecision> {
     const work = this.#work;
-    const rounds = this.#model.rounds;
+    const rounds = this.rounds;
     if (work === null) return "exit";
     const plan = quitPlan(rounds, this.#host.quitChoice());
     if (plan === "stop") {
@@ -157,7 +175,7 @@ export class Presence {
       });
   }
 
-  #alert(alerts: readonly ListRow[]): void {
+  #alert(machine: string, alerts: readonly ListRow[]): void {
     const mode = this.#host.notifyMode();
     if (alerts.length === 0 || mode === "off") return;
     if (!shows(mode) || !Notification.isSupported()) {
@@ -177,7 +195,7 @@ export class Presence {
       note.on("failed", () => this.#notes.delete(note));
       note.on("click", () => {
         this.#notes.delete(note);
-        this.#host.show(threadRoute(threadId));
+        this.#host.show(threadRoute(threadId, machine));
         if (focusesOnNoteClick(process.platform)) app.focus({ steal: true });
       });
       note.show();

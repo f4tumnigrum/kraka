@@ -329,6 +329,25 @@ export function adoptRenewedKey(
   }
 }
 
+export function forgetRegistration(directory: string, environmentId: EnvironmentId): boolean {
+  const db = openWritable(directory);
+  try {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const removed = db.prepare("DELETE FROM registrations WHERE env=?").run(environmentId);
+      db.prepare("DELETE FROM renewed_keys WHERE env=?").run(environmentId);
+      db.prepare("DELETE FROM successor_keys WHERE env=?").run(environmentId);
+      db.exec("COMMIT");
+      return Number(removed.changes) > 0;
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  } finally {
+    db.close();
+  }
+}
+
 export type SharedDevice = "adopted" | "absent" | "commandLine" | "own";
 
 function commandLineUsed(directory: string, db: DatabaseSync): boolean {
