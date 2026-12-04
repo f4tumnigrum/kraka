@@ -422,7 +422,6 @@ export function KeysPage({ platform }: { readonly platform: ShortcutSettingsHost
     <>
       <SettingsHeader
         title={text.settings.keys}
-        description={t.description}
         note={platform.kind === "web" ? t.web : undefined}
         saveFailed={failed}
         action={action}

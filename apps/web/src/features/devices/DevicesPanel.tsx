@@ -27,7 +27,7 @@ export function DevicesPanel({
   readonly client: DevicesClient;
   readonly owner: boolean;
   readonly language: Language;
-  readonly place: string;
+  readonly place: string | null;
   readonly copy: (text: string) => Promise<void>;
   readonly open: (url: string) => void;
   readonly className?: string;
@@ -56,7 +56,9 @@ export function DevicesPanel({
         );
   return (
     <div data-slot="devices" className={cn("flex min-w-0 flex-col gap-1.5", className)}>
-      <p className="min-w-0 truncate px-2 pt-1 text-ui-label text-foreground">{place}</p>
+      {place === null ? null : (
+        <p className="min-w-0 truncate px-2 pt-1 text-ui-label text-foreground">{place}</p>
+      )}
       {owner ? (
         <span className="sr-only" aria-live="polite">
           {arrival}

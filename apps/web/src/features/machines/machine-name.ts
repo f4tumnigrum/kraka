@@ -1,5 +1,6 @@
 import { shortIdentity, type Text } from "@kraka/interface-core";
 import type { Machine } from "../../platform/contract";
+import type { MachineState } from "./machine-world";
 
 export function machineName(text: Text, machine: Pick<Machine, "label" | "local" | "id">): string {
   if (machine.label !== null) return machine.label;
@@ -18,6 +19,16 @@ export function reachText(text: Text, machine: Pick<Machine, "reach">): string {
     case "ssh":
       return text.machines.reach.ssh(reach.host);
   }
+}
+
+export function machineFacts(text: Text, state: MachineState): string {
+  return [
+    reachText(text, state.machine),
+    text.machines.status[state.status],
+    state.status === "online" ? state.connection.version : null,
+  ]
+    .filter((part) => part !== null)
+    .join(" · ");
 }
 
 function hostOf(origin: string): string {

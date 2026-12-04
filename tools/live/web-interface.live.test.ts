@@ -552,6 +552,8 @@ describe("the web interface served by the daemon", () => {
         "/settings/studio-1/executors",
         "/settings/studio-1/executors/replay",
         "/settings/machines",
+        "/settings/machines/local",
+        `/settings/machines/${uuid}`,
       ])
         expect([target, await get(origin, target)]).toEqual([target, "HTTP/1.1 200 OK"]);
       for (const target of [

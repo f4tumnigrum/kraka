@@ -1,9 +1,7 @@
 import { type ExecutorInstance, problemOf } from "@kraka/interface-core";
-import { ChevronLeft } from "lucide-react";
-import { Button } from "../../components/ui/button";
 import { Badge } from "../../design-system/Badge";
 import { useText } from "../../shared/i18n/text";
-import { askQuiet } from "../chat/asks/AskStrip";
+import { SettingsBack } from "../settings/SettingsBack";
 import { ExecutorAccount } from "./ExecutorAccount";
 import type { ExecutorHelp } from "./executor-help";
 import { ExecutorStatusBadge } from "./ExecutorStatusBadge";
@@ -24,13 +22,8 @@ export function ExecutorHeader({
   const { detail } = instance;
   return (
     <header className="mb-2 flex min-w-0 flex-col px-1">
-      <div className="-ml-1.5">
-        <Button variant="ghost" size="xs" className={askQuiet} onClick={onBack}>
-          <ChevronLeft aria-hidden />
-          {text.settings.executors}
-        </Button>
-      </div>
-      <h1 className="mt-2 min-w-0 truncate text-heading">{instance.name}</h1>
+      <SettingsBack label={text.settings.executors} onBack={onBack} />
+      <h1 className="min-w-0 truncate text-heading">{instance.name}</h1>
       <ExecutorAccount
         instance={instance}
         plan={plan}

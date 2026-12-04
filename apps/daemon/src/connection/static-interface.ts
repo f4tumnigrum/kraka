@@ -28,6 +28,7 @@ const appRoute = new RegExp(
     "|c/[A-Za-z0-9_-]{1,128}",
     "|settings(?:/[a-z]{1,32})?",
     `|settings/executors/${item}`,
+    `|settings/machines/${item}`,
     `|c/${machine}/(?:cnv_${ulid}|${uuid})`,
     `|new/${machine}/(?:prj_${ulid}|${uuid})`,
     `|settings/${machine}/(?:usage|devices|executors(?:/${item})?)`,

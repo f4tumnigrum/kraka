@@ -30,10 +30,16 @@ function decoded(value: string): string | null {
 
 function settingsPath(parts: readonly string[]): SettingsPath {
   const [second, third, fourth] = parts;
+  if (second === "devices" && third === undefined)
+    return { kind: "settings", page: "machines", item: localMachine };
+  if (second !== undefined && isMachineId(second) && third === "devices" && fourth === undefined)
+    return { kind: "settings", page: "machines", item: second };
   const page = settingsPageOf(second);
   if (page !== null) {
     const item =
-      page === "executors" && third !== undefined && fourth === undefined ? decoded(third) : null;
+      (page === "executors" || page === "machines") && third !== undefined && fourth === undefined
+        ? decoded(third)
+        : null;
     return item === null ? { kind: "settings", page } : { kind: "settings", page, item };
   }
   const scoped = settingsPageOf(third);

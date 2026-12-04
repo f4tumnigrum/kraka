@@ -969,7 +969,6 @@ export function textOf(say: Say) {
       gone: say("say.exec.gone"),
       modelCount: (n: number): string => say("say.exec.model_count", { n }),
       context: (n: string): string => say("say.exec.context", { n }),
-      usable: say("say.exec.usable"),
       add: say("act.exec.add"),
       addConfirm: say("act.exec.add_confirm"),
       addVariable: say("act.exec.add_variable"),
@@ -1019,7 +1018,6 @@ export function textOf(say: Say) {
       variables: say("say.exec.variables"),
     },
     machines: {
-      description: say("say.set.machines"),
       list: say("say.mach.list"),
       machine: say("say.mach.machine"),
       thisComputer: say("say.mach.this_computer"),
@@ -1103,7 +1101,6 @@ export function textOf(say: Say) {
       pickTitle: say("say.mach.pick_title"),
     },
     devices: {
-      description: say("say.set.devices"),
       connect: say("act.dev.connect"),
       scan: say("say.dev.scan"),
       expiresMinutes: (n: number): string => say("say.dev.expires_minutes", { n }),
@@ -1129,6 +1126,8 @@ export function textOf(say: Say) {
       neverSeen: say("say.dev.never_seen"),
       pairAgain: say("say.dev.pair_again"),
       list: say("say.dev.list"),
+      connections: say("say.dev.connections"),
+      rules: say("say.dev.rules"),
       none: say("say.dev.none"),
       rename: say("act.dev.rename"),
       revoke: say("act.dev.revoke"),
@@ -1292,7 +1291,6 @@ export function textOf(say: Say) {
       restoreRow: (name: string): string => say("act.set.restore_row", { name }),
     },
     general: {
-      description: say("say.set.general"),
       region: { title: say("say.set.region") },
       clock: {
         title: say("say.clock.title"),
@@ -1349,7 +1347,6 @@ export function textOf(say: Say) {
       } satisfies Record<Os, string>,
     },
     look: {
-      description: say("say.look.description"),
       reset: say("act.look.reset"),
       undo: say("act.look.undo"),
       mode: {
@@ -1715,7 +1712,6 @@ export function textOf(say: Say) {
       "view.zoomOut": say("act.menu.zoom_out"),
     } satisfies Record<CommandId, string>,
     keys: {
-      description: say("say.keys.description"),
       web: say("say.keys.web"),
       search: say("say.keys.search"),
       byKeys: say("act.keys.by_keys"),

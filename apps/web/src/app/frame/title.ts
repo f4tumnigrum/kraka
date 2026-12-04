@@ -13,7 +13,7 @@ export function useRouteTitle(route: Route, world: Pick<MachineWorld, "threads">
     case "draft":
       return null;
     case "settings":
-      return text.settings.title;
+      return text.settings[route.page];
     case "conversation": {
       const key = pageKey(route);
       const found =

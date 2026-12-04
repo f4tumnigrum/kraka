@@ -48,9 +48,22 @@ test("machine settings take the machine only when it is not the local one", () =
   expect(pathOf(item)).toBe(`/settings/${remote}/executors/exe%2Fone`);
   expect(parseRoute(`/settings/${remote}/devices`)).toEqual({
     kind: "settings",
-    page: "devices",
-    machine: remote,
+    page: "machines",
+    item: remote,
   });
+  expect(parseRoute("/settings/devices")).toEqual({
+    kind: "settings",
+    page: "machines",
+    item: "local",
+  });
+  expect(parseRoute(`/settings/machines/${remote}`)).toEqual({
+    kind: "settings",
+    page: "machines",
+    item: remote,
+  });
+  expect(pathOf({ kind: "settings", page: "machines", item: remote })).toBe(
+    `/settings/machines/${remote}`,
+  );
   expect(parseRoute(`/settings/${remote}/appearance`)).toEqual({
     kind: "settings",
     page: "general",

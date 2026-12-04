@@ -1,4 +1,4 @@
-import { groupOf, quotaAccounts, usableExecutor } from "@kraka/interface-core";
+import { groupOf, quotaAccounts } from "@kraka/interface-core";
 import { Plus, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { Button } from "../../components/ui/button";
@@ -11,6 +11,7 @@ import { ExecutorCard } from "../executors/ExecutorCard";
 import { ExecutorDetail } from "../executors/ExecutorDetail";
 import { ExecutorGrid } from "../executors/ExecutorGrid";
 import { type HelpHost, useExecutorHelp } from "../executors/use-executor-help";
+import { SettingsBack } from "./SettingsBack";
 import { SettingsHeader } from "./SettingsHeader";
 
 export type ExecutorsHost = HelpHost &
@@ -44,6 +45,12 @@ export function ExecutorsPage({
       <div data-slot="executors-page" className="@container/roster flex min-w-0 flex-col">
         {picked === undefined ? (
           <>
+            <SettingsBack
+              label={text.settings.executors}
+              onBack={() => {
+                navigate(list);
+              }}
+            />
             <SettingsHeader title={text.settings.executors} />
             <p className="px-1 py-16 text-ui-body text-muted-foreground">{words.gone}</p>
           </>
@@ -73,11 +80,6 @@ export function ExecutorsPage({
     <div data-slot="executors-page" className="@container/roster flex min-w-0 flex-col gap-4">
       <SettingsHeader
         title={text.settings.executors}
-        note={
-          all.length === 0
-            ? undefined
-            : `${String(all.filter(usableExecutor).length)}/${String(all.length)} ${words.usable}`
-        }
         action={
           <div className="flex shrink-0 items-center gap-1">
             {help.owner ? (

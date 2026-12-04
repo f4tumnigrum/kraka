@@ -37,7 +37,7 @@ export function UsageOverview({
   }
   return (
     <div data-slot="usage-overview" className="flex min-w-0 flex-col gap-10 px-1 pt-3">
-      <div className="grid min-w-0 items-end gap-x-14 gap-y-8 @min-[46rem]/usage:grid-cols-[minmax(0,17rem)_minmax(0,1fr)]">
+      <div className="grid min-w-0 items-end gap-x-10 gap-y-8 @min-[46rem]/usage:grid-cols-[minmax(0,17rem)_minmax(0,1fr)]">
         <UsageHero report={report} metric={metric} language={language} />
         {parts.length === 0 ? null : <UsageMix title={text.usage.mixes[metric]} parts={parts} />}
       </div>

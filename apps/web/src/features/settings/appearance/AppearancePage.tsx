@@ -90,12 +90,7 @@ export function AppearancePage({ platform }: { readonly platform: AppearanceSett
 
   return (
     <>
-      <SettingsHeader
-        title={text.settings.appearance}
-        description={look.description}
-        saveFailed={failed}
-        action={action}
-      />
+      <SettingsHeader title={text.settings.appearance} saveFailed={failed} action={action} />
       <ThemeSection
         preferences={preferences}
         platform={platform}

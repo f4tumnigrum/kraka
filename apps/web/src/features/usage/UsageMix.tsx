@@ -34,7 +34,7 @@ export function UsageMix({
           />
         ))}
       </div>
-      <ul className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(6rem,1fr))] gap-x-4 gap-y-3">
+      <ul className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(5.75rem,1fr))] gap-x-4 gap-y-3">
         {ranked.map((part, index) => (
           <li key={part.key} className="flex min-w-0 flex-col gap-0.5">
             <span className={`${note} flex min-w-0 items-center gap-1.5`}>

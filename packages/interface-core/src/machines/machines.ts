@@ -8,18 +8,13 @@ export const settingsPages = [
   "keys",
   "usage",
   "executors",
-  "devices",
   "machines",
   "about",
 ] as const;
 
 export type SettingsPage = (typeof settingsPages)[number];
 
-export const machinePages = [
-  "usage",
-  "executors",
-  "devices",
-] as const satisfies readonly SettingsPage[];
+export const machinePages = ["usage", "executors"] as const satisfies readonly SettingsPage[];
 
 export type MachinePage = (typeof machinePages)[number];
 
@@ -28,6 +23,7 @@ const reserved: ReadonlySet<string> = new Set<string>([
   "settings",
   "c",
   "new",
+  "devices",
   ...settingsPages,
 ]);
 

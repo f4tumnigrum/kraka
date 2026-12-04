@@ -620,6 +620,8 @@ export type MessageKey =
   | "say.dev.pair_again"
   | "say.dev.paired_as"
   | "say.dev.reach"
+  | "say.dev.connections"
+  | "say.dev.rules"
   | "say.dev.reach.at"
   | "say.dev.reach.off"
   | "say.dev.reach.on"
@@ -705,7 +707,6 @@ export type MessageKey =
   | "say.exec.still"
   | "say.exec.title"
   | "say.exec.toggle_unavailable"
-  | "say.exec.usable"
   | "say.exec.context"
   | "say.exec.default"
   | "say.exec.gone"
@@ -729,7 +730,6 @@ export type MessageKey =
   | "say.keys.browser"
   | "say.keys.chip"
   | "say.keys.customized"
-  | "say.keys.description"
   | "say.keys.editing"
   | "say.keys.group.conversations"
   | "say.keys.group.conversations_description"
@@ -784,7 +784,6 @@ export type MessageKey =
   | "say.list.rename_title"
   | "say.list.search_label"
   | "say.list.untitled"
-  | "say.look.description"
   | "say.look.font.geist"
   | "say.look.font.geist_mono"
   | "say.look.font.geist_serif"
@@ -1241,9 +1240,6 @@ export type MessageKey =
   | "say.sample.trace_the_slow_health_check"
   | "say.sample.tune_the_connection_pool"
   | "say.sample.why_is_the_cold_start_slow"
-  | "say.set.devices"
-  | "say.set.general"
-  | "say.set.machines"
   | "say.set.page.about"
   | "say.set.page.appearance"
   | "say.set.page.devices"
@@ -2394,6 +2390,8 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.dev.pair_again": "needs to pair again",
     "say.dev.paired_as": "Paired as {name}",
     "say.dev.reach": "Reach through Tailscale",
+    "say.dev.connections": "Connections",
+    "say.dev.rules": "Access and running",
     "say.dev.reach.at": "Published at {origin}",
     "say.dev.reach.off": "off",
     "say.dev.reach.on": "on",
@@ -2480,7 +2478,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.exec.still": "Still {state}",
     "say.exec.title": "{name} is {state}",
     "say.exec.toggle_unavailable": "This Kraka can't turn executors on or off yet.",
-    "say.exec.usable": "ready to use",
     "say.exec.context": "{n} context",
     "say.exec.default": "Default",
     "say.exec.gone": "This executor is no longer here",
@@ -2504,8 +2501,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.keys.browser": "The browser keeps {keys} for itself. It works in the desktop app.",
     "say.keys.chip": "{keys}, shortcut for “{name}”. Press Enter to change it.",
     "say.keys.customized": "Changed",
-    "say.keys.description":
-      "Select a shortcut and press new keys to change it. Changes apply at once and are kept on this device.",
     "say.keys.editing": "Press new keys. Esc cancels.",
     "say.keys.group.conversations": "Conversations",
     "say.keys.group.conversations_description": "Start, find and move between conversations",
@@ -2560,7 +2555,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.list.rename_title": "Conversation title",
     "say.list.search_label": "Search conversations",
     "say.list.untitled": "Untitled conversation",
-    "say.look.description": "Choose how Kraka looks and reads across the app.",
     "say.look.font.geist": "Geist",
     "say.look.font.geist_mono": "Geist Mono",
     "say.look.font.geist_serif": "Geist Serif",
@@ -3072,9 +3066,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.sample.trace_the_slow_health_check": "Trace the slow health check",
     "say.sample.tune_the_connection_pool": "Tune the connection pool",
     "say.sample.why_is_the_cold_start_slow": "Why is the cold start slow?",
-    "say.set.devices": "The browsers and computers that reach this environment.",
-    "say.set.general": "Settings that apply across Kraka.",
-    "say.set.machines": "The Kraka hosts this window works with.",
     "say.set.page.about": "About",
     "say.set.page.appearance": "Appearance",
     "say.set.page.devices": "Devices",
@@ -4009,6 +4000,8 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.dev.pair_again": "需要重新配对",
     "say.dev.paired_as": "已配对为 {name}",
     "say.dev.reach": "通过 Tailscale 访问",
+    "say.dev.connections": "连接",
+    "say.dev.rules": "访问与运行",
     "say.dev.reach.at": "发布在 {origin}",
     "say.dev.reach.off": "已关闭",
     "say.dev.reach.on": "已开启",
@@ -4094,7 +4087,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.exec.still": "仍然{state}",
     "say.exec.title": "{name}{state}",
     "say.exec.toggle_unavailable": "这个 Kraka 还不能开关执行器。",
-    "say.exec.usable": "可以使用",
     "say.exec.context": "{n} 上下文",
     "say.exec.default": "默认",
     "say.exec.gone": "这个执行器已经不在了",
@@ -4118,8 +4110,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.keys.browser": "浏览器会自己使用 {keys}，桌面版中可以使用。",
     "say.keys.chip": "{keys}，“{name}”的快捷键。按 Enter 更改。",
     "say.keys.customized": "已修改",
-    "say.keys.description":
-      "选中一个快捷键并按下新的组合即可更改。修改立即生效，保存在这台设备上。",
     "say.keys.editing": "请按下新的组合键，Esc 取消。",
     "say.keys.group.conversations": "对话",
     "say.keys.group.conversations_description": "新建、查找对话，并在对话之间切换",
@@ -4174,7 +4164,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.list.rename_title": "对话的标题",
     "say.list.search_label": "搜索对话",
     "say.list.untitled": "未命名的对话",
-    "say.look.description": "设置 Kraka 在整个应用中的外观与阅读体验。",
     "say.look.font.geist": "Geist",
     "say.look.font.geist_mono": "Geist Mono",
     "say.look.font.geist_serif": "Geist Serif",
@@ -4654,9 +4643,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.sample.trace_the_slow_health_check": "追查变慢的健康检查",
     "say.sample.tune_the_connection_pool": "调连接池",
     "say.sample.why_is_the_cold_start_slow": "冷启动为什么慢？",
-    "say.set.devices": "能够连接到这个环境的浏览器和电脑。",
-    "say.set.general": "适用于整个 Kraka 的设置。",
-    "say.set.machines": "此窗口连接的 Kraka 主机。",
     "say.set.page.about": "关于",
     "say.set.page.appearance": "外观",
     "say.set.page.devices": "设备",

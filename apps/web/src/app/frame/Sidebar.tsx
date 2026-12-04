@@ -1,7 +1,6 @@
 import {
   Bot,
   ChevronLeft,
-  MonitorSmartphone,
   Gauge,
   Info,
   Keyboard,
@@ -45,7 +44,6 @@ const settingsIcons: Readonly<Record<SettingsPage, LucideIcon>> = {
   keys: Keyboard,
   usage: Gauge,
   executors: Bot,
-  devices: MonitorSmartphone,
   machines: Server,
   about: Info,
 };

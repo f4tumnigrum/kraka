@@ -60,5 +60,7 @@ test("settings of another machine carry the machine only on machine pages", () =
   expect(pathOf({ kind: "settings", page: "appearance", machine: remote })).toBe(
     "/settings/appearance",
   );
-  expect(pathOf({ kind: "settings", page: "devices", machine: "local" })).toBe("/settings/devices");
+  expect(pathOf({ kind: "settings", page: "machines", item: "local" })).toBe(
+    "/settings/machines/local",
+  );
 });

@@ -17,6 +17,7 @@ import { useReadable } from "../../hooks/use-readable";
 import { tabPanel } from "./TabStrip";
 import type { Route } from "../../navigation/route";
 import { TitlebarSlot } from "../../shared/titlebar/titlebar-actions";
+import { TitlebarLeadSlot } from "../../shared/titlebar/titlebar-leading";
 
 export interface MainProps {
   readonly route: Route;
@@ -108,12 +109,18 @@ export function Main({
   onPanelWidth,
 }: MainProps) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [lead, setLead] = useState<HTMLElement | null>(null);
   const machines = useReadable(world.list);
   const local = localOf(machines);
   return (
     <main className="relative col-start-2 row-start-1 flex min-w-0 flex-col overflow-hidden">
       <MachineRechecks machines={machines} />
       <div className={cn("titlebar titlebar-end drag", leading && "titlebar-lead")}>
+        <div
+          ref={setLead}
+          className="flex shrink-0 items-center empty:hidden"
+          data-slot="titlebar-lead"
+        />
         {header}
         <div
           ref={setSlot}
@@ -132,13 +139,15 @@ export function Main({
         <HostNotice platform={platform} />
         {local === undefined ? null : <ConnectionNotice platform={bind(platform, local)} />}
         <TitlebarSlot value={slot}>
-          <View
-            route={route}
-            platform={platform}
-            world={world}
-            panelWidth={panelWidth}
-            onPanelWidth={onPanelWidth}
-          />
+          <TitlebarLeadSlot value={lead}>
+            <View
+              route={route}
+              platform={platform}
+              world={world}
+              panelWidth={panelWidth}
+              onPanelWidth={onPanelWidth}
+            />
+          </TitlebarLeadSlot>
         </TitlebarSlot>
       </div>
     </main>

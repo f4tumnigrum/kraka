@@ -51,29 +51,55 @@ function platformOf(machines: Machines): Platform {
   }) as Platform;
 }
 
-function settings(page: "devices" | "usage" | "machines", machines: Machines): string {
+function settings(
+  page: "usage" | "machines",
+  machines: Machines,
+  where: { readonly machine?: string; readonly item?: string } = {},
+): string {
   return renderToStaticMarkup(
-    <SettingsView page={page} platform={platformOf(machines)} world={worldOf(machines)} />,
+    <SettingsView
+      page={page}
+      machine={where.machine}
+      item={where.item}
+      platform={platformOf(machines)}
+      world={worldOf(machines)}
+    />,
   );
 }
 
-test("with one machine the machine settings show no machine row", () => {
-  const one = machinesWith({ machines: "one" });
-  for (const page of ["devices", "usage"] as const) {
-    const html = settings(page, one);
-    expect(html).not.toContain('data-slot="machine-switch"');
-    expect(html).not.toContain("studio");
-  }
+function remoteOf(machines: Machines): string {
+  const remote = machines.list.get().find((machine) => !machine.local);
+  if (remote === undefined) throw new Error("the sample has no second machine");
+  return remote.id;
+}
+
+test("with one machine the machine settings show no machine choice", () => {
+  const html = settings("usage", machinesWith({ machines: "one" }));
+  expect(html).not.toContain('data-slot="machine-switch"');
+  expect(html).not.toContain("studio");
 });
 
-test("with two machines the machine settings start with the machine names", () => {
+test("with two machines the machine settings start with the machine choice", () => {
   const two = machinesWith({});
-  const html = settings("devices", two);
+  const html = settings("usage", two);
   expect(html).toContain('data-slot="machine-switch"');
   expect(html).toContain("This computer");
-  expect(html).toContain("studio");
-  const offline = settings("devices", machinesWith({ remote: "offline" }));
-  expect(offline).toContain("studio · offline");
+  const offline = machinesWith({ remote: "offline" });
+  expect(settings("usage", offline, { machine: remoteOf(offline) })).toContain("studio · offline");
+});
+
+test("a machine's page names it and holds its connections only while it is online", () => {
+  const two = machinesWith({});
+  const local = settings("machines", two, { item: "local" });
+  expect(local).toContain('data-slot="machine-detail"');
+  expect(local).toContain("This computer");
+  expect(local).toContain("Connections");
+  expect(local).toContain("Access and running");
+  const offline = machinesWith({ remote: "offline" });
+  const away = settings("machines", offline, { item: remoteOf(offline) });
+  expect(away).toContain(">studio<");
+  expect(away).toContain('data-status="offline"');
+  expect(away).not.toContain("Connections");
 });
 
 test("the machines page lists every machine with how it is reached and its state", () => {

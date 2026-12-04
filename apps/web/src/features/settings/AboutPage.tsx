@@ -1,7 +1,7 @@
-import { Info } from "lucide-react";
 import type { Platform } from "../../platform/contract";
 import { useText } from "../../shared/i18n/text";
-import { ControlRow, Section } from "../../design-system/controls";
+import { ControlRow } from "../../design-system/controls";
+import { Sheet } from "../../design-system/Sheet";
 import { SettingsHeader } from "./SettingsHeader";
 
 export type AboutHost = Pick<Platform, "kind" | "version" | "os">;
@@ -16,7 +16,7 @@ export function AboutPage({ platform }: { readonly platform: AboutHost }) {
   return (
     <>
       <SettingsHeader title={text.settings.about} />
-      <Section icon={Info} title={text.app}>
+      <Sheet aria-label={text.app}>
         <ControlRow
           title={text.app}
           control={
@@ -31,7 +31,7 @@ export function AboutPage({ platform }: { readonly platform: AboutHost }) {
           title={text.about.platform}
           control={<Value>{text.about.os[platform.os]}</Value>}
         />
-      </Section>
+      </Sheet>
     </>
   );
 }

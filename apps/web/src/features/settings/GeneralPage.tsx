@@ -135,11 +135,7 @@ export function GeneralPage({ platform }: { readonly platform: GeneralSettingsHo
 
   return (
     <>
-      <SettingsHeader
-        title={text.settings.general}
-        description={g.description}
-        saveFailed={failed}
-      />
+      <SettingsHeader title={text.settings.general} saveFailed={failed} />
       <Section icon={Languages} title={g.region.title} data-setting="general.region">
         <ControlRow
           anchor="general.language"
