@@ -14,6 +14,7 @@ import { deviceRegistrationSchemas } from "./device-registration";
 import { executorCapabilitySchemas } from "./executor-capabilities";
 import { executorInstanceSchemas } from "./executor-instance";
 import { executorToolSchemas } from "./executor-tools";
+import { executorWarmSchemas } from "./executor-warm";
 import { forgeSchemas } from "./forge";
 import { forgeIssueSchemas } from "./forge-issues";
 import { forgePullSchemas } from "./forge-pulls";
@@ -91,6 +92,7 @@ export const protocolSchemas: SchemaTable = {
     executorCapabilitySchemas,
     executorInstanceSchemas,
     executorToolSchemas,
+    executorWarmSchemas,
     forgeSchemas,
     forgeIssueSchemas,
     forgePullSchemas,

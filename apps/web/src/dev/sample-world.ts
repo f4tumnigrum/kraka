@@ -1118,6 +1118,7 @@ export function sampleWork(options: SampleOptions): Pick<Platform, "work" | "thr
         .send(input)
         .then(() => id);
     },
+    warm: () => undefined,
     openScratch: () => Promise.resolve(project.scratch),
     projectBranches: (projectId) =>
       known(projectId)

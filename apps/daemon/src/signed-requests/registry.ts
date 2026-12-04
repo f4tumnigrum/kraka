@@ -19,6 +19,7 @@ import {
 } from "./inputs";
 import { lifecycle, lifecycleTraits, rename, roundControl } from "./threads";
 import { threadMode, threadModeOffer, threadModeTraits } from "./thread-mode";
+import { executorWarm, executorWarmOffer, executorWarmTraits } from "./warm-request";
 import { threadSearch } from "./thread-search";
 import {
   git,
@@ -125,6 +126,7 @@ export const offers: readonly Offer[] = [
   queueSendNowOffer,
   executorEditOffer,
   threadModeOffer,
+  executorWarmOffer,
 ];
 
 export const advertisedMinor = Math.max(0, ...offers.map((offer) => offer.minor));
@@ -218,6 +220,7 @@ const routes = new Map<Request["method"], Route>([
   shared("executor.refresh", executor, plain),
   route("executor.refreshQuota", accountQuota, quotaTraits),
   route("executor.startLogin", executorLogin, loginTraits),
+  route("executor.warm", executorWarm, executorWarmTraits),
   route("forge.issue.link", forgeIssues, plain),
   route("forge.issue.read", forgeIssues, plain),
   route("forge.issue.unlink", forgeIssues, plain),

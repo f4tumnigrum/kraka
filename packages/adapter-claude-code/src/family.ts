@@ -3,12 +3,14 @@ import {
   bindExecutorAdapter,
   type ExecutorFamily,
   type FamilyProbe,
+  type ProbeScope,
   commonProgramLocations,
   type ExecutorSetup,
 } from "@kraka/environment";
 import { AttemptIdSchema, canonicalJson } from "@kraka/protocol";
 import * as v from "valibot";
 import { createClaudeCodeAdapter, type ClaudeLaunch } from "./adapter";
+import { claudeSpares, closeClaudeSpares } from "./claude-spares";
 import {
   claudeAccountKey,
   claudeModelRows,
@@ -61,13 +63,15 @@ export const claudeCodeFamily: ExecutorFamily = {
     publishesPermissionChange: false,
   },
   supports: (reg) => reg.driver.endpoint === null,
-  async probe(reg, cwd, variables) {
+  async probe(reg, cwd, variables, scope) {
+    scope?.onClose?.(closeClaudeSpares);
     const environment = {
       ...variables,
       ...(reg.driver.configurationRoot ? { CLAUDE_CONFIG_DIR: reg.driver.configurationRoot } : {}),
     };
     const instance = { family: "claude-code" as const, instanceId: reg.instanceId };
-    async function discover(place: string): Promise<FamilyProbe> {
+    async function discover(place: string, refreshing?: ProbeScope): Promise<FamilyProbe> {
+      refreshing?.onClose?.(closeClaudeSpares);
       const now = Date.now(),
         launch: ClaudeLaunch = {
           executable: reg.driver.executable ?? "claude",
@@ -160,8 +164,15 @@ export const claudeCodeFamily: ExecutorFamily = {
             ? selected
             : null;
         },
-        refresh: () => discover(spot),
+        refresh: (refreshing) => discover(spot, refreshing),
         at: shape,
+        warm: (setup) =>
+          createClaudeCodeAdapter({
+            ...launch,
+            workingDirectory: spot,
+            spares: claudeSpares,
+            ...(verifiedCli && { verifiedCli }),
+          }).warm(instance, setup),
         driver: (previousEpoch) =>
           bindExecutorAdapter(
             instance,
@@ -169,6 +180,7 @@ export const claudeCodeFamily: ExecutorFamily = {
               ...launch,
               workingDirectory: spot,
               previousEpoch,
+              spares: claudeSpares,
               ...(verifiedCli && { verifiedCli }),
             }),
             (h, setup) => ({

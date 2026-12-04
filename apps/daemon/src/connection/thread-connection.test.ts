@@ -17,6 +17,7 @@ import {
   DEVICE_FORGET_MINOR,
   QUEUE_SEND_NOW_MINOR,
   EXECUTOR_EDIT_MINOR,
+  EXECUTOR_WARM_MINOR,
   THREAD_MODE_MINOR,
   EXECUTOR_ENABLE_MINOR,
   DeviceLabelSchema,
@@ -549,12 +550,13 @@ const failure = (receipt: ControlMessage | null) =>
   receipt?.kind === "rejected" ? receipt.failure.kind : receipt?.kind;
 
 test(
-  "the hello lists fourteen features in a fixed order at minor 20",
+  "the hello lists fourteen features in a fixed order at minor 21",
   () =>
     withFixture(async (f) => {
       const phone = await f.connect("device", 3, every);
       expect(phone.hello.features).toEqual([...every]);
-      expect(phone.hello.protocolVersion).toEqual({ major: 1, minor: THREAD_MODE_MINOR });
+      expect(phone.hello.protocolVersion).toEqual({ major: 1, minor: EXECUTOR_WARM_MINOR });
+      expect(THREAD_MODE_MINOR).toBe(EXECUTOR_WARM_MINOR - 1);
       expect(EXECUTOR_EDIT_MINOR).toBe(THREAD_MODE_MINOR - 1);
       expect(QUEUE_SEND_NOW_MINOR).toBe(EXECUTOR_EDIT_MINOR - 1);
       expect(EXECUTOR_ENABLE_MINOR).toBe(DEVICE_FORGET_MINOR);

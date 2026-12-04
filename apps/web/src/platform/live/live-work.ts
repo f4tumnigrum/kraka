@@ -12,6 +12,7 @@ import { storedCreationNotes } from "./creation-notes";
 import { type CreationNotes, projectAdding } from "./project-adding";
 import { openScratch, startWork } from "./start-work";
 import { readUsage } from "./usage-feed";
+import { warmHint } from "./warm-hint";
 
 export type WorkPart = Omit<
   WorkClient,
@@ -59,6 +60,9 @@ export function workClient(
     refreshQuota: quotas.refresh,
     usageHistory: (period) => readUsage(link, period, Date.now()),
     startThread: (start) => startWork(link, catalog.catalog.get(), start),
+    warm: (hint) => {
+      warmHint(link, hint);
+    },
     projects,
     openScratch: () => openScratch(link, catalog),
   };

@@ -305,6 +305,12 @@ export interface FolderPicker {
   readonly dropped: (file: File) => string | null;
 }
 
+export interface WarmHint {
+  readonly projectId: string;
+  readonly executor: ExecutorPick;
+  readonly mode: PermissionMode;
+}
+
 export interface WorkClient {
   readonly connection: Readable<Connection>;
   readonly pairing?: PairingClient;
@@ -316,6 +322,7 @@ export interface WorkClient {
   readonly usageHistory: (period: UsagePeriod) => Promise<UsageHistory>;
   readonly openThread: (threadId: string) => ThreadSession;
   readonly startThread: (start: ThreadStart) => Promise<string>;
+  readonly warm: (hint: WarmHint) => void;
   readonly projects: ProjectsClient;
   readonly openScratch: () => Promise<string>;
   readonly projectBranches: (projectId: string) => Promise<ProjectBranches>;

@@ -63,6 +63,7 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 | `executor.refresh` | `thread.view` | project |
 | `executor.listNativeSessions` | `thread.view` | project |
 | `executor.importNativeSession` | `thread.send` | project |
+| `executor.warm` | `thread.send` | project |
 | `forge.account` | `thread.view` | environment |
 | `forge.issues.search` | `thread.view` | project |
 | `forge.issue.read` | `thread.view` | project |
@@ -8321,6 +8322,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "additionalProperties": false
             },
             {
+              "$ref": "#/$defs/ExecutorWarmed"
+            },
+            {
               "type": "object",
               "properties": {
                 "kind": {
@@ -13620,6 +13624,7 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
             "executor.refresh",
             "executor.listNativeSessions",
             "executor.importNativeSession",
+            "executor.warm",
             "forge.account",
             "forge.issues.search",
             "forge.issue.read",
@@ -16836,6 +16841,97 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "additionalProperties": false
     }
   ]
+}
+```
+
+## ExecutorWarmRequest
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "projectId": {
+      "$ref": "#/$defs/ProjectId"
+    },
+    "instanceId": {
+      "$ref": "#/$defs/ExecutorInstanceId"
+    },
+    "model": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "options": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              }
+            }
+          },
+          "required": [
+            "id",
+            "options"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The model thread.start would name, or null for the instance's own choice."
+    },
+    "mode": {
+      "enum": [
+        "ask",
+        "edits",
+        "open"
+      ],
+      "type": "string",
+      "description": "The permission mode thread.start would request."
+    }
+  },
+  "required": [
+    "projectId",
+    "instanceId",
+    "model",
+    "mode"
+  ],
+  "additionalProperties": false
+}
+```
+
+## ExecutorWarmed
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "executorWarmed"
+    }
+  },
+  "required": [
+    "kind"
+  ],
+  "additionalProperties": false,
+  "description": "The environment took note of the hint. It says nothing about whether a process was started."
 }
 ```
 
@@ -47102,6 +47198,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "$ref": "#/$defs/executor.importNativeSession"
     },
     {
+      "$ref": "#/$defs/executor.warm"
+    },
+    {
       "$ref": "#/$defs/forge.account"
     },
     {
@@ -65041,6 +65140,177 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
   ],
   "additionalProperties": false,
   "description": "Requires settings.change on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## executor.warm
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "executor.warm"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "$ref": "#/$defs/ProjectId"
+        },
+        "instanceId": {
+          "$ref": "#/$defs/ExecutorInstanceId"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "options": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "options"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The model thread.start would name, or null for the instance's own choice."
+        },
+        "mode": {
+          "enum": [
+            "ask",
+            "edits",
+            "open"
+          ],
+          "type": "string",
+          "description": "The permission mode thread.start would request."
+        }
+      },
+      "required": [
+        "projectId",
+        "instanceId",
+        "model",
+        "mode"
+      ],
+      "additionalProperties": false,
+      "description": "From protocol minor 21. A hint that a new conversation in the project is about to start with this executor instance, model and mode, sent while a person writes its first message. The environment may prepare the executor so the first message does not wait for it to start; it never delays the answer, never starts a conversation and repeating it is harmless. Answers executorWarmed. An instance the requester cannot see is refused with notFound, a disabled one with executorDisabled, and a project without a directory, an instance that is not ready or that cannot use the model or mode with unsupported."
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.send on project. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
 }
 ```
 

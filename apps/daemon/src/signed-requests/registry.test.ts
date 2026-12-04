@@ -11,8 +11,8 @@ function declaring(trait: keyof typeof plain) {
     .map(([method]) => method);
 }
 
-test("the registry holds 202 methods, and these are the ones that are not plain", () => {
-  expect(registered.size).toBe(202);
+test("the registry holds 203 methods, and these are the ones that are not plain", () => {
+  expect(registered.size).toBe(203);
   expect(declaring("needs")).toEqual([
     "attachment.upload",
     "attachment.status",
@@ -29,6 +29,7 @@ test("the registry holds 202 methods, and these are the ones that are not plain"
     "executor.recheck",
     "executor.register",
     "executor.setEnabled",
+    "executor.warm",
     "host.recentFolders",
     "settings.write",
     "thread.setMode",
@@ -77,7 +78,7 @@ test("the registry holds 202 methods, and these are the ones that are not plain"
   const special = new Set(
     Object.keys(plain).flatMap((trait) => declaring(trait as keyof typeof plain)),
   );
-  expect(special.size).toBe(52);
+  expect(special.size).toBe(53);
 }, 5000);
 
 test("twenty-six methods may come from any source", () => {
@@ -142,6 +143,7 @@ test("the offers keep the order and the minors server.hello has always sent", ()
     { minor: 18 },
     { minor: 19 },
     { minor: 20 },
+    { minor: 21 },
   ]);
 }, 5000);
 

@@ -150,10 +150,13 @@ export class ClaudeCodeSessionHandle {
   readonly family = "claude-code";
   readonly connection: Query;
   readonly controller = new AbortController();
-  readonly approvals: ClaudeApprovals;
   readonly input: AsyncGenerator<SDKUserMessage>;
   readonly records: AdapterEventEnvelope<"claude-code">[] = [];
   readonly sdkVersion: string;
+  private current: Binding;
+  private attempt: Input["attemptId"];
+  private approver: ClaudeApprovals;
+  private readonly gone = Promise.withResolvers<void>();
   init: ClaudeInit | null = null;
   state: ClaudeTurnState | null = null;
   interruptIntent: Stop | null = null;
@@ -192,27 +195,36 @@ export class ClaudeCodeSessionHandle {
   get processId() {
     return this.child?.pid ?? null;
   }
+  get binding() {
+    return this.current;
+  }
+  get attemptId() {
+    return this.attempt;
+  }
+  get approvals() {
+    return this.approver;
+  }
+  get ended() {
+    return this.gone.promise;
+  }
+  get nativeSessionId() {
+    return this.current.nativeSessionId;
+  }
 
   constructor(
-    readonly binding: Binding,
-    readonly attemptId: Input["attemptId"],
+    binding: Binding,
+    attemptId: Input["attemptId"],
     private setup: OpenSessionInput<"claude-code">["setup"],
     readonly executable: string,
     sdkVersion: string,
     cliVersion: string | null,
     readonly resumed = false,
   ) {
+    this.current = binding;
+    this.attempt = attemptId;
     this.cliVersion = cliVersion;
     this.sdkVersion = sdkVersion;
-    this.approvals = new ClaudeApprovals(
-      binding,
-      attemptId,
-      (source, event) => {
-        if (event.kind === "permissionApplied") this.selectMode(event.mode);
-        this.publish(source, [event]);
-      },
-      setup.permission.ceiling,
-    );
+    this.approver = this.approvalsFor(binding, attemptId);
     this.input = this.inputs();
     const canUseTool: CanUseTool = async (name, input, options) => {
       if (
@@ -231,6 +243,78 @@ export class ClaudeCodeSessionHandle {
       prompt: this.input,
       options: this.options({ abortController: this.controller, canUseTool }, true),
     });
+  }
+  private approvalsFor(binding: Binding, attemptId: Input["attemptId"]) {
+    return new ClaudeApprovals(
+      binding,
+      attemptId,
+      (source, event) => {
+        if (event.kind === "permissionApplied") this.selectMode(event.mode);
+        this.publish(source, [event]);
+      },
+      this.setup.permission.ceiling,
+    );
+  }
+  usable() {
+    const child = this.child;
+    return (
+      !this.closed &&
+      !this.failure &&
+      !this.records.length &&
+      !this.delivery &&
+      !this.state &&
+      !this.compacting &&
+      !this.clearing &&
+      !this.approver.pending.size &&
+      (!child || (child.exitCode === null && child.signalCode === null))
+    );
+  }
+  adopt(binding: Binding, attemptId: Input["attemptId"]) {
+    const { family, instanceId, nativeSessionId } = this.current;
+    if (
+      !this.usable() ||
+      binding.family !== family ||
+      binding.instanceId !== instanceId ||
+      binding.nativeSessionId !== nativeSessionId
+    )
+      return false;
+    this.current = binding;
+    this.attempt = attemptId;
+    this.approver = this.approvalsFor(binding, attemptId);
+    this.records.length = 0;
+    this.state = null;
+    this.interruptIntent = null;
+    this.delivery = null;
+    this.delivered = false;
+    this.steered.clear();
+    this.namedStops.clear();
+    this.reported = { cost: null, counters: null };
+    this.compacting = null;
+    this.clearing = null;
+    return true;
+  }
+  followable() {
+    const turn = this.state;
+    return (
+      !this.closed &&
+      !this.failure &&
+      !this.interruptIntent &&
+      !this.setup.purpose &&
+      !!turn?.ended &&
+      this.records.some(
+        (record) =>
+          record.payload.kind === "roundEnded" &&
+          record.payload.attemptId === this.attempt &&
+          record.payload.outcome.reason === "completed",
+      )
+    );
+  }
+  get sessionSetup() {
+    return this.setup;
+  }
+  kill() {
+    for (const child of this.children)
+      if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
   }
   private options(extra: Options, main: boolean): Options {
     const { setup, executable, binding } = this,
@@ -278,7 +362,10 @@ export class ClaudeCodeSessionHandle {
           stdio: "pipe",
           windowsHide: true,
         });
-        if (main) this.child = child;
+        if (main) {
+          this.child = child;
+          child.once("exit", () => this.gone.resolve());
+        }
         this.children.add(child);
         const closed = Promise.withResolvers<void>();
         this.childClosures.add(closed.promise);
@@ -396,6 +483,7 @@ export class ClaudeCodeSessionHandle {
     this.wakeInput();
     for (const waiting of this.outbox.splice(0)) waiting.picked.resolve(false);
     this.publish("lost", [{ kind: "sessionLost", failure }]);
+    this.gone.resolve();
     this.controller.abort();
   }
   private fresh(source: string, raw: unknown) {
@@ -1047,6 +1135,7 @@ export class ClaudeCodeSessionHandle {
   }
   private async shutdown() {
     this.closed = true;
+    this.gone.resolve();
     clearTimeout(this.initTimer);
     this.approvals.close();
     this.tools?.close();

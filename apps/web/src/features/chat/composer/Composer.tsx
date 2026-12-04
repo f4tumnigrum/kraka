@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import type { Activity, InputDraft } from "@kraka/interface-core";
 import { LiquidGlass } from "../../../components/ui/liquid-glass";
 import { useReadable } from "../../../hooks/use-readable";
@@ -14,6 +14,7 @@ import { ComposerEditor } from "./ComposerEditor";
 import { SendButton } from "./SendButton";
 import { type ComposerSeed, useComposer } from "./useComposer";
 import type { FileSource, SlashCommand } from "./useCompletion";
+import type { DraftState } from "./warm-trigger";
 
 export interface ComposerProps {
   readonly platform: Pick<Platform, "language">;
@@ -34,6 +35,7 @@ export interface ComposerProps {
   readonly seed?: ComposerSeed | null;
   readonly onCompleting?: (open: boolean) => void;
   readonly failure?: { readonly error: unknown } | null;
+  readonly onDraft?: (state: DraftState) => void;
 }
 
 const noCommands: readonly SlashCommand[] = [];
@@ -57,6 +59,7 @@ export function Composer({
   seed = null,
   onCompleting,
   failure = null,
+  onDraft,
 }: ComposerProps) {
   const text = useText();
   const { language } = useReadable(platform.language);
@@ -80,10 +83,25 @@ export function Composer({
   useEffect(() => {
     onCompleting?.(completing);
   }, [onCompleting, completing]);
+  const [focused, setFocused] = useState(false);
+  useEffect(() => {
+    onDraft?.({ focused, text: model.draft });
+  });
   return (
     <form
       className="@container/composer flex w-full min-w-0 flex-col gap-1.5"
       data-slot="composer"
+      onFocus={() => {
+        setFocused(true);
+      }}
+      onBlur={(event) => {
+        if (
+          !(
+            event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)
+          )
+        )
+          setFocused(false);
+      }}
       onSubmit={(event) => {
         event.preventDefault();
         model.submit();

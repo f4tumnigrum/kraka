@@ -14,8 +14,9 @@ import {
   type InstancePermission,
   type NativeSessionId,
 } from "@kraka/protocol";
-import type { AdapterAttachment, AdapterEventPayload } from "@kraka/environment";
+import type { AdapterAttachment, AdapterEventPayload, CloseReason } from "@kraka/environment";
 import { createClaudeCodeAdapter } from "../src/index";
+import type { ClaudeLaunch } from "../src/adapter";
 import { claudePeerControl } from "../../../tools/fixtures/shared/claude-peer-control";
 import { compileExecutable } from "../../../tools/fixtures/shared/compile-executable";
 import { Journal } from "../../../tools/fixtures/shared/journal";
@@ -46,10 +47,15 @@ export async function claudeAdapterSite(
   const cwd = await mkdtemp(join(dir, "project-")),
     config = join(cwd, "account");
   await mkdir(config);
-  const adapter = (extra: Record<string, string> = {}, commands = ["compact", "clear"]) =>
+  const adapter = (
+    extra: Record<string, string> = {},
+    commands = ["compact", "clear"],
+    spares?: ClaudeLaunch["spares"],
+  ) =>
     createClaudeCodeAdapter({
       executable,
       commands,
+      ...(spares && { spares }),
       workingDirectory: cwd,
       model: "claude-sonnet-4-6",
       environment: {
@@ -60,23 +66,25 @@ export async function claudeAdapterSite(
       },
     });
   const live = new Set<() => Promise<void>>();
+  const setup = (permission: InstancePermission = { selected: "ask", ceiling: "ask" }) => ({
+    workingDirectory: cwd,
+    additionalDirectories: [],
+    model: { id: "claude-sonnet-4-6", options: {} },
+    permission,
+    environment: {},
+  });
   async function open(
     resume: NativeSessionId | null = null,
     using = adapter(),
     permission: InstancePermission = { selected: "ask", ceiling: "ask" },
+    purpose?: "clear",
   ) {
     const attemptId = v.parse(AttemptIdSchema, crypto.randomUUID());
     const opened = await using.open({
       instance,
       resume,
       attemptId,
-      setup: {
-        workingDirectory: cwd,
-        additionalDirectories: [],
-        model: { id: "claude-sonnet-4-6", options: {} },
-        permission,
-        environment: {},
-      },
+      setup: { ...setup(permission), ...(purpose && { purpose }) },
     });
     if (opened.kind !== "ok") throw Error(JSON.stringify(opened));
     const session = opened.value,
@@ -85,9 +93,9 @@ export async function claudeAdapterSite(
     const reader = (async () => {
       for await (const event of using.events(session, null)) events.push(event.payload);
     })();
-    const close = async () => {
+    const close = async (reason: CloseReason = "shutdown") => {
       if (!live.delete(close)) return;
-      await using.close(session, "shutdown");
+      await using.close(session, reason);
       await reader;
     };
     live.add(close);
@@ -147,6 +155,7 @@ export async function claudeAdapterSite(
     cwd,
     config,
     adapter,
+    setup,
     open,
     async round(text: string, resume: NativeSessionId | null = null) {
       const query = await open(resume);

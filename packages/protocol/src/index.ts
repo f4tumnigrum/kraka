@@ -25,6 +25,7 @@ export {
   type RecentFolder,
 } from "./executor-setup";
 export * from "./executor-tools";
+export { EXECUTOR_WARM_MINOR, type ExecutorWarmRequest } from "./executor-warm";
 export * from "./forge";
 export * from "./forge-issues";
 export * from "./forge-pulls";

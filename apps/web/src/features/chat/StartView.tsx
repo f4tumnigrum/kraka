@@ -34,6 +34,7 @@ import { ProjectMenu } from "./composer/ProjectMenu";
 import { StartOptions } from "./composer/StartOptions";
 import { recentStart, rememberStart } from "./composer/start-memory";
 import type { SlashCommand } from "./composer/useCompletion";
+import { useWarmHint } from "./composer/useWarmHint";
 import { NoExecutorDrawer } from "../executors/NoExecutorDrawer";
 import { useExecutorHelp } from "../executors/use-executor-help";
 import { chooseFolder, draftFolder, dropFolder } from "../projects/draft-folder";
@@ -46,6 +47,7 @@ type StartHost = Pick<Platform, "language" | "copyText" | "openLink"> &
     | "catalog"
     | "executors"
     | "startThread"
+    | "warm"
     | "projects"
     | "openScratch"
     | "projectBranches"
@@ -123,6 +125,12 @@ export function StartView({
   const mode =
     wanted !== null && withinCeiling(wanted, ceiling) ? wanted : (instance?.mode ?? "ask");
   const missing = missingOf(catalog, pick);
+  const warmDraft = useWarmHint(
+    platform.work.warm,
+    projectId === null || pick === null || missing !== null
+      ? null
+      : { projectId, executor: pick, mode },
+  );
   const related =
     palette.added !== null && palette.added.projectId === projectId
       ? relationLine(text, catalog, palette.added.relations)
@@ -394,6 +402,7 @@ export function StartView({
           commands={commands}
           files={files}
           onSend={start}
+          onDraft={warmDraft}
           top={
             creation === null || creation.state.kind === "done" ? (
               blocking === null || barrier !== null ? undefined : (

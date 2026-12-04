@@ -1,10 +1,14 @@
 import { traceClaudeChild } from "./child-timing";
+import { realpathSync } from "node:fs";
 import * as v from "valibot";
 import {
+  AttemptIdSchema,
+  canonicalJson,
   CapabilityMatrixSchema,
   InstancePermissionSchema,
   NativeSessionIdSchema,
   type CapabilityId,
+  type NativeSessionId,
   type CapabilitySupport,
   type ExecutorInstanceId,
 } from "@kraka/protocol";
@@ -17,6 +21,7 @@ import type {
   AdapterSession,
   CapabilityDeclaration,
   InstanceServiceCommand,
+  OpenSessionInput,
   InstanceServiceResult,
   InvocationResult,
   ProviderAdapter,
@@ -26,10 +31,12 @@ import { ClaudeCodeSessionHandle, within } from "./session";
 import { sameBinding, ok, rejected } from "./approvals";
 import { claudeHistoryUnscoped, discoverClaudeHistory } from "./history";
 import { claudeAuthentication, claudeModels, claudeQuota } from "./instance-services";
+import type { SparePool } from "./spare-pool";
 import sdk from "../node_modules/@anthropic-ai/claude-agent-sdk/package.json";
 export { ClaudeCodeSessionHandle } from "./session";
 type Instance = AdapterInstance<"claude-code">;
 type Session = AdapterSession<"claude-code", ClaudeCodeSessionHandle>;
+type Setup = OpenSessionInput<"claude-code">["setup"];
 export type ClaudeLaunch = {
   executable: string;
   instanceId?: ExecutorInstanceId;
@@ -40,7 +47,29 @@ export type ClaudeLaunch = {
   commands?: readonly string[];
   workingDirectory?: string;
   model?: string | null;
+  spares?: SparePool<ClaudeCodeSessionHandle>;
 };
+function spareKey(
+  instance: Instance,
+  executable: string,
+  setup: Setup,
+  resume: NativeSessionId | null,
+) {
+  try {
+    return canonicalJson({
+      instanceId: instance.instanceId,
+      executable,
+      cwd: realpathSync.native(setup.workingDirectory),
+      additionalDirectories: setup.additionalDirectories,
+      environment: setup.environment,
+      model: setup.model,
+      permission: setup.permission,
+      resume,
+    });
+  } catch {
+    return null;
+  }
+}
 const native = { kind: "native" } as const;
 const no = (reason: string) => ({ kind: "unsupported", reason }) as const;
 export function claudeCapabilityMatrix(
@@ -194,9 +223,12 @@ export async function claudeCliVersion(
     trace?.exit(child.pid, child.exitCode, child.signalCode);
   }
 }
-export function createClaudeCodeAdapter(
-  launch?: ClaudeLaunch,
-): ProviderAdapter<"claude-code", ClaudeCodeSessionHandle> {
+export function createClaudeCodeAdapter(launch?: ClaudeLaunch): ProviderAdapter<
+  "claude-code",
+  ClaudeCodeSessionHandle
+> & {
+  warm(instance: Instance, setup: Setup): Promise<void>;
+} {
   const owned = new WeakSet<ClaudeCodeSessionHandle>();
   const epochs = new Map<ExecutorInstanceId, number>();
   const version = launch?.capabilityVersion ?? 1;
@@ -214,6 +246,44 @@ export function createClaudeCodeAdapter(
     return cwd && executable ? { cwd, executable, environment: launch?.environment ?? {} } : null;
   };
   const valid = (i: Instance) => !launch?.instanceId || launch.instanceId === i.instanceId;
+  const acceptable = (setup: Setup) =>
+    v.safeParse(InstancePermissionSchema, setup.permission).success &&
+    !Object.entries(setup.model.options).some(
+      ([name, value]) => name !== "effort" || typeof value !== "string",
+    );
+  const merged = (setup: Setup) => {
+    const environment = { ...setup.environment, ...launch?.environment };
+    const executable = Bun.which(launch?.executable ?? "claude", {
+      cwd: setup.workingDirectory,
+      PATH: environment.PATH ?? process.env.PATH ?? "",
+    });
+    return { setup: { ...setup, environment }, executable };
+  };
+  const verified = (executable: string) =>
+    launch?.verifiedCli?.executable === executable ? launch.verifiedCli.version : null;
+  const spare = (
+    instance: Instance,
+    setup: Setup,
+    executable: string,
+    resume: NativeSessionId | null,
+    cliVersion: string | null,
+  ) => {
+    const handle = new ClaudeCodeSessionHandle(
+      {
+        ...instance,
+        epoch: 0,
+        nativeSessionId: resume ?? v.parse(NativeSessionIdSchema, crypto.randomUUID()),
+      },
+      v.parse(AttemptIdSchema, crypto.randomUUID()),
+      setup,
+      executable,
+      sdk.version,
+      cliVersion,
+      resume !== null,
+    );
+    handle.start();
+    return handle;
+  };
   async function invoke<C extends InstanceServiceCommand>(
     i: Instance,
     p: ActionPermit<"claude-code", NoInfer<C["capability"]>>,
@@ -318,29 +388,49 @@ export function createClaudeCodeAdapter(
         ? ok(capabilities(version, scoped, launch?.commands ?? null, placed))
         : rejected("notFound");
     },
-    async open({ instance, setup, attemptId, resume }) {
+    async warm(instance, requested) {
+      const pool = launch?.spares;
+      if (
+        !pool ||
+        instance.family !== "claude-code" ||
+        !valid(instance) ||
+        requested.purpose ||
+        !acceptable(requested)
+      )
+        return;
+      const { setup, executable } = merged(requested);
+      const key = executable && spareKey(instance, executable, setup, null);
+      if (!executable || !key) return;
+      await pool.warmFresh(key, () =>
+        spare(instance, setup, executable, null, verified(executable)),
+      );
+    },
+    async open({ instance, setup: requested, attemptId, resume }) {
       if (instance.family !== "claude-code") return rejected("wrongFamily");
       if (!valid(instance)) return rejected("notFound");
-      if (
-        !v.safeParse(InstancePermissionSchema, setup.permission).success ||
-        Object.entries(setup.model.options).some(
-          ([name, value]) => name !== "effort" || typeof value !== "string",
-        )
-      )
-        return rejected("unsupported");
+      if (!acceptable(requested)) return rejected("unsupported");
       if (resume && !scoped) return rejected("unsupported", claudeHistoryUnscoped);
-      setup = { ...setup, environment: { ...setup.environment, ...launch?.environment } };
-      const executable = Bun.which(launch?.executable ?? "claude", {
-        cwd: setup.workingDirectory,
-        PATH: setup.environment.PATH ?? process.env.PATH ?? "",
-      });
+      const { setup, executable } = merged(requested);
       if (!executable) return rejected("notFound", "Claude executable unavailable");
+      const pool = launch?.spares;
+      const key = pool && !setup.purpose ? spareKey(instance, executable, setup, resume) : null;
+      const waiting = pool && key ? pool.take(key, resume) : null;
+      if (waiting) {
+        const epoch = (epochs.get(instance.instanceId) ?? launch?.previousEpoch ?? 0) + 1;
+        const binding = { ...instance, epoch, nativeSessionId: waiting.binding.nativeSessionId };
+        if (waiting.adopt(binding, attemptId)) {
+          epochs.set(instance.instanceId, epoch);
+          owned.add(waiting);
+          return ok({ ...binding, handle: waiting });
+        }
+        await waiting.close();
+      }
+      if (pool && resume) await pool.drop(resume);
       const cliVersion =
-        launch?.verifiedCli?.executable === executable
-          ? launch.verifiedCli.version
-          : await claudeCliVersion(executable, setup.workingDirectory, setup.environment).catch(
-              () => null,
-            );
+        verified(executable) ??
+        (await claudeCliVersion(executable, setup.workingDirectory, setup.environment).catch(
+          () => null,
+        ));
       const epoch = (epochs.get(instance.instanceId) ?? launch?.previousEpoch ?? 0) + 1;
       const binding = {
         ...instance,
@@ -366,9 +456,25 @@ export function createClaudeCodeAdapter(
         throw Error("Foreign Claude session");
       return s.handle.events(after);
     },
-    async close(s) {
+    async close(s, reason) {
       if (!owned.has(s.handle) || !sameBinding(s, s.handle.binding)) return rejected("notFound");
-      await s.handle.close();
+      const handle = s.handle,
+        pool = launch?.spares;
+      const follow =
+        pool && scoped && reason === "finished" && handle.followable()
+          ? {
+              setup: handle.sessionSetup,
+              resume: handle.binding.nativeSessionId,
+              cliVersion: handle.cliVersion,
+            }
+          : null;
+      await handle.close();
+      const instance = { family: s.family, instanceId: s.instanceId };
+      const key = follow && spareKey(instance, handle.executable, follow.setup, follow.resume);
+      if (pool && follow && key)
+        void pool.warmResumed(key, follow.resume, () =>
+          spare(instance, follow.setup, handle.executable, follow.resume, follow.cliVersion),
+        );
       return ok(undefined);
     },
   };

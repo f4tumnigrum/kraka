@@ -29,6 +29,7 @@ import {
   RecentFoldersPayloadSchema,
   RecentFoldersSchema,
 } from "../executor-setup";
+import { ExecutorWarmedSchema, ExecutorWarmRequestSchema } from "../executor-warm";
 import { ExecutorInstanceIdSchema, ObjectVersionSchema, ProjectIdSchema } from "../ids";
 import { InstanceLoginResultSchema, LoginTargetSchema, StartLoginSchema } from "../instance-login";
 import {
@@ -211,6 +212,17 @@ export const executorMethods = {
     "project",
     ImportNativeSessionPayloadSchema,
   ),
+  warmExecutor: defineRequestMethod(
+    "executor.warm",
+    "thread.send",
+    "project",
+    v.pipe(
+      ExecutorWarmRequestSchema,
+      v.description(
+        "From protocol minor 21. A hint that a new conversation in the project is about to start with this executor instance, model and mode, sent while a person writes its first message. The environment may prepare the executor so the first message does not wait for it to start; it never delays the answer, never starts a conversation and repeating it is harmless. Answers executorWarmed. An instance the requester cannot see is refused with notFound, a disabled one with executorDisabled, and a project without a directory, an instance that is not ready or that cannot use the model or mode with unsupported.",
+      ),
+    ),
+  ),
 } as const satisfies Readonly<Record<string, RequestMethodDefinition>>;
 
 export const executorRequestResults = [
@@ -225,6 +237,7 @@ export const executorRequestResults = [
   ExecutorForgottenSchema,
   RecentFoldersSchema,
   ExecutorAddableSchema,
+  ExecutorWarmedSchema,
   v.strictObject({
     kind: v.literal("executorConfigured"),
     instanceId: ExecutorInstanceIdSchema,
