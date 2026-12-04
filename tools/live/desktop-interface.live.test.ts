@@ -253,14 +253,17 @@ async function begin(scenario: string, text: string) {
         }
       ).work.request(request),
     {
-      kind: "rpc",
-      method: "thread.start",
-      payload: {
-        projectId: served().projectId,
-        worktreeId: null,
-        instanceId: served().instanceId,
-        model: { id: model, options: {} },
-        content: { text, references: [], attachments: [] },
+      machine: "local",
+      work: {
+        kind: "rpc",
+        method: "thread.start",
+        payload: {
+          projectId: served().projectId,
+          worktreeId: null,
+          instanceId: served().instanceId,
+          model: { id: model, options: {} },
+          content: { text, references: [], attachments: [] },
+        },
       },
     },
   )) as {
