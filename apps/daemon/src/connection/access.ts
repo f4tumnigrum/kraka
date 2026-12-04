@@ -32,7 +32,7 @@ import {
 } from "@kraka/protocol";
 import { listenIdentity, type IdentityPort } from "./identity";
 import { administer, isAdministration, loopbackControls, type HostControls } from "./device-admin";
-import { machineLabel } from "../host/machine-label";
+import { machineLabel } from "@kraka/client-runtime/machine-label";
 
 async function answer(prompt: string, expected: string) {
   if (!process.stdin.isTTY || !process.stderr.isTTY) return false;

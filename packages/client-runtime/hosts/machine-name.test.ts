@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { findMachineLabel } from "./machine-label";
+import { findMachineLabel } from "./machine-name";
 
 function sources(
   platform: NodeJS.Platform,
@@ -37,7 +37,7 @@ test("the machine label comes from the computer name, then the static host name,
   expect(findMachineLabel(file.sources)).toBe("workstation");
   expect(file.asked).toEqual(["hostnamectl --static", "/etc/hostname"]);
   expect(findMachineLabel(sources("win32", {}, "DESKTOP-1").sources)).toBe("DESKTOP-1");
-});
+}, 5_000);
 
 test("the machine label never carries a path, control characters or more than 64 characters", () => {
   expect(
@@ -54,4 +54,4 @@ test("the machine label never carries a path, control characters or more than 64
   ).toBe("x".repeat(64));
   expect(findMachineLabel(sources("darwin", {}, " ").sources)).toBeNull();
   expect(findMachineLabel(sources("darwin", {}, "a/b").sources)).toBeNull();
-});
+}, 5_000);

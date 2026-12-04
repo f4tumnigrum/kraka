@@ -22,7 +22,7 @@ import {
   type PageSocket,
 } from "../../testing/linked-page";
 import { advertisedMinor } from "../signed-requests/registry";
-import { machineLabel } from "../host/machine-label";
+import { machineLabel } from "@kraka/client-runtime/machine-label";
 import { openAccessHost } from "./access";
 import { forProtocolMinor } from "./device-admin";
 import { listenIdentity } from "./identity";

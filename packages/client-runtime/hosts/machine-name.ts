@@ -54,9 +54,3 @@ export function findMachineLabel(sources: Sources = system): string | null {
   }
   return null;
 }
-
-let found: { label: string | null } | undefined;
-export function machineLabel(): string | null {
-  found ??= { label: findMachineLabel() };
-  return found.label;
-}

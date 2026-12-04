@@ -104,7 +104,7 @@ import { utf8 } from "@kraka/protocol/utf8";
 import type { WriterServices } from "../signed-requests/context";
 import { writerProbe, type GivenProbe } from "../work/writer-probe";
 import { threadConnection } from "./thread-connection";
-import { machineLabel } from "../host/machine-label";
+import { machineLabel } from "@kraka/client-runtime/machine-label";
 
 const limit = 30_000;
 const id = () => crypto.randomUUID();

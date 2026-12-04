@@ -17,6 +17,7 @@
     ".": "./src/index.ts",
     "./desktop-open": "./hosts/desktop-open.ts",
     "./installed-release": "./hosts/installed-release.ts",
+    "./machine-label": "./hosts/machine-label.ts",
     "./sqlite": "./hosts/sqlite.ts",
     "./state-directory": "./hosts/state-directory.ts",
     "./native-thread": "./hosts/native-thread.ts",
