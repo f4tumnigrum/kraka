@@ -2,6 +2,7 @@ import { sessionMachineLabel } from "@kraka/client-runtime";
 import {
   type AddSource,
   type AddStep,
+  type Connection,
   Refusal,
   admitMachines,
   localMachine,
@@ -78,6 +79,21 @@ function sameMachine(a: Machine, b: Machine): boolean {
     a.localName === b.localName &&
     (a.update === null) === (b.update === null)
   );
+}
+
+function awayScope(scope: MachineScope): MachineScope {
+  let away = false;
+  const read = (): Connection => {
+    const current = scope.work.connection.get();
+    if (current.link === "connected") away = false;
+    else if (current.link === "connecting" && current.problem !== null) away = true;
+    return away && current.link === "connecting" ? { ...current, link: "offline" } : current;
+  };
+  const connection = new Store<Connection>(read());
+  scope.work.connection.subscribe(() => {
+    connection.set(read());
+  });
+  return { ...scope, work: { ...scope.work, connection } };
 }
 
 export function browserMachines(store: BrowserMachines, source: AddSource): Machines {
@@ -177,7 +193,7 @@ export function browserMachines(store: BrowserMachines, source: AddSource): Mach
     for (const machine of remotes)
       if (!scopes.has(machine.link))
         scopes.set(machine.link, {
-          scope: liveWork(browserLink(machine.link)),
+          scope: awayScope(liveWork(browserLink(machine.link))),
           stop: machine.link.state.subscribe(refresh),
         });
     refresh();

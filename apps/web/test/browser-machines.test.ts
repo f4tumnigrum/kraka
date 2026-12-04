@@ -264,3 +264,25 @@ test("adding checks the link here, then follows the page's pairing step by step"
   flow.cancel();
   expect(flow.step.get()).toEqual({ kind: "idle" });
 });
+
+test("an added machine that cannot be reached since the page opened reads offline while it retries", async () => {
+  const { machines, remote } = world();
+  const link = () => machines.list.get()[1]?.work.connection.get().link;
+  expect(link()).toBe("connecting");
+  remote.state.set({
+    ...remote.state.get(),
+    session: { generation: 2, phase: "failed", failure: { stage: "route", reason: "noResponse" } },
+    reconnecting: true,
+  } as never);
+  await flush();
+  expect(link()).toBe("offline");
+  remote.state.set({ ...remote.state.get(), session: session("opening") });
+  await flush();
+  expect(link()).toBe("offline");
+  remote.state.set({ ...remote.state.get(), session: session("sendable"), reconnecting: false });
+  await flush();
+  expect(link()).toBe("connected");
+  remote.state.set({ ...remote.state.get(), session: session("opening") });
+  await flush();
+  expect(link()).toBe("reconnecting");
+});
