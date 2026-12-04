@@ -10,12 +10,16 @@ const usage: Readonly<Record<DeviceAction, string>> = {
   rename: "Expected device rename DEVICE_ID LABEL [--state-dir DIR]",
   revoke: "Expected device revoke DEVICE_ID [--state-dir DIR]",
   invite: "Expected device invite [--state-dir DIR] [--json]",
+  pending: "Expected device pending [--state-dir DIR] [--json]",
+  approve: "Expected device approve CODE [--state-dir DIR]",
 };
 const positionalCount: Readonly<Record<DeviceAction, number>> = {
   list: 0,
   rename: 2,
   revoke: 1,
   invite: 0,
+  pending: 0,
+  approve: 1,
 };
 
 export const run = (action: DeviceAction) => async (args: string[]) => {
@@ -36,6 +40,8 @@ export const run = (action: DeviceAction) => async (args: string[]) => {
     v.parse(EnvironmentIdSchema, site.environmentId),
     site.endpoint,
     site.stateDirectory,
-    { device: positionals[0], label: positionals[1], json: values.json },
+    action === "approve"
+      ? { code: positionals[0], json: values.json }
+      : { device: positionals[0], label: positionals[1], json: values.json },
   );
 };

@@ -10,7 +10,7 @@ import { connectGitClient } from "./git-client";
 import { withOwnerClient } from "./owner-session";
 
 type Request = Awaited<ReturnType<typeof connectGitClient>>["request"];
-export type DeviceAction = "list" | "rename" | "revoke" | "invite";
+export type DeviceAction = "list" | "rename" | "revoke" | "invite" | "pending" | "approve";
 
 function refusal(method: string, receipt: CommandReceipt) {
   if (receipt.kind === "rejected")
@@ -53,11 +53,46 @@ export function deviceLine(device: DeviceSummary) {
     device.lastSeenAt === null ? "never seen" : `seen ${day(device.lastSeenAt)}`,
     ...(device.current ? ["(this command line)"] : []),
     ...(device.addressRetired ? ["(paired through a retired address; pair again)"] : []),
+    ...(device.pageOrigin ? [`(from the page at ${device.pageOrigin})`] : []),
   ].join("  ");
 }
 
 export function applicantLine(application: PendingApplication) {
-  return `applicant ${application.requestId}  ${JSON.stringify(application.label)}  ${application.platform}/${application.browser}  code ${application.confirmationCode}  rights ${application.permissions.join(",")}`;
+  return `applicant ${application.requestId}  ${JSON.stringify(application.label)}  ${application.platform}/${application.browser}  code ${application.confirmationCode}  rights ${application.permissions.join(",")}${application.pageOrigin ? `  from the page at ${application.pageOrigin}` : ""}`;
+}
+
+async function pendingApplications(request: Request) {
+  const pending = await request("device.pairing.listPending", {});
+  if (pending.kind !== "accepted" || pending.result.kind !== "pendingListed")
+    throw Error(refusal("device.pairing.listPending", pending));
+  return pending.result.applications;
+}
+
+async function approveCode(request: Request, code: string, print: (line: string) => void) {
+  if (!/^\d{6}$/.test(code))
+    throw Error("Expected device approve CODE with the six digits the applicant's screen shows");
+  const waiting = (await pendingApplications(request)).filter((a) => a.state === "waiting");
+  const chosen = waiting.filter((a) => a.confirmationCode === code);
+  if (chosen.length === 0)
+    throw Error(
+      waiting.length
+        ? `No waiting application shows code ${code}; compare the code on the applicant's screen with kraka device pending`
+        : "No application is waiting; open the pairing link on the new device first",
+    );
+  const [application] = chosen;
+  if (chosen.length > 1 || !application)
+    throw Error(
+      `${chosen.length} waiting applications show code ${code}; reject the ones you do not know in the interface or cancel their invites, then approve again`,
+    );
+  const receipt = await request("device.pairing.approve", {
+    requestId: application.requestId,
+    confirmationCode: code,
+    permissions: application.permissions,
+  });
+  if (receipt.kind !== "accepted") throw Error(refusal("device.pairing.approve", receipt));
+  print(
+    `approved ${JSON.stringify(application.label)}${application.pageOrigin ? ` from the page at ${application.pageOrigin}` : ""}; the device finishes pairing on its own`,
+  );
 }
 
 async function invite(
@@ -147,12 +182,27 @@ export async function deviceCommand(
   environment: EnvironmentId,
   endpoint: string,
   stateDirectory: string,
-  options: { device?: string | undefined; label?: string | undefined; json?: boolean | undefined },
+  options: {
+    device?: string | undefined;
+    label?: string | undefined;
+    json?: boolean | undefined;
+    code?: string | undefined;
+  },
   print: (line: string) => void = (line) => process.stdout.write(`${line}\n`),
   input: NodeJS.ReadableStream = process.stdin,
 ) {
   await ownerRequests(environment, endpoint, stateDirectory, async (request) => {
     if (action === "invite") return invite(request, options.json === true, print, input);
+    if (action === "pending") {
+      const applications = await pendingApplications(request);
+      if (options.json) print(JSON.stringify(applications));
+      else if (!applications.length) print("no application is waiting");
+      else
+        for (const application of applications)
+          print(`${applicantLine(application)}  ${application.state}`);
+      return;
+    }
+    if (action === "approve") return approveCode(request, options.code ?? "", print);
     if (action === "list") {
       const listed = await request("device.list", {});
       if (listed.kind !== "accepted" || listed.result.kind !== "devicesListed")
