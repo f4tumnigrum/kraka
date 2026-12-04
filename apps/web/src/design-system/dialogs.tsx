@@ -27,18 +27,26 @@ export function SettingsDialog({
   width = "md",
   children,
   onOpenChange,
+  onClosed,
 }: {
   readonly open: boolean;
   readonly icon: LucideIcon;
   readonly title: string;
-  readonly description?: string;
+  readonly description?: string | undefined;
   readonly actions: ReactNode;
   readonly width?: "md" | "lg";
   readonly children: ReactNode;
   readonly onOpenChange: (open: boolean) => void;
+  readonly onClosed?: () => void;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      onOpenChangeComplete={(next) => {
+        if (!next) onClosed?.();
+      }}
+    >
       <DialogContent
         showCloseButton={false}
         className={cn(panel, width === "lg" ? "sm:max-w-lg" : "sm:max-w-md")}

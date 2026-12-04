@@ -1,9 +1,11 @@
 import { MonitorSmartphone, SlidersHorizontal } from "lucide-react";
+import { useState } from "react";
 import { ChoiceSelect, ControlRow, Section } from "../../design-system/controls";
 import { Switch } from "../../components/ui/switch";
 import { useReadable } from "../../hooks/use-readable";
 import type { Platform, WorkAccess } from "../../platform/contract";
 import { useText } from "../../shared/i18n/text";
+import { ConnectDeviceDialog } from "../devices/ConnectDeviceDialog";
 import { DevicesPanel } from "../devices/DevicesPanel";
 
 export type MachineAccessHost = Pick<Platform, "language" | "copyText" | "openLink"> &
@@ -17,6 +19,7 @@ export function MachineAccess({ platform }: { readonly platform: MachineAccessHo
   const access = useReadable(platform.work.projects.access);
   const view = useReadable(platform.work.devices.state);
   const idle = view.idle;
+  const [connecting, setConnecting] = useState(false);
   const idleValues =
     idle === null || idle.minutes === null || idleChoices.includes(idle.minutes)
       ? idleChoices
@@ -37,9 +40,22 @@ export function MachineAccess({ platform }: { readonly platform: MachineAccessHo
           place={null}
           copy={platform.copyText}
           open={platform.openLink}
+          connecting={connecting}
+          onConnect={() => {
+            setConnecting(true);
+          }}
           className="px-1 py-1.5"
         />
       </Section>
+      {access.administer ? (
+        <ConnectDeviceDialog
+          open={connecting}
+          client={platform.work.devices}
+          language={language}
+          copy={platform.copyText}
+          onOpenChange={setConnecting}
+        />
+      ) : null}
       {access.administer && (view.fullAccess !== null || idle !== null) ? (
         <Section icon={SlidersHorizontal} title={text.devices.rules}>
           {view.fullAccess === null ? null : (

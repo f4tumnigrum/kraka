@@ -1107,7 +1107,6 @@ export function textOf(say: Say) {
       expiresSeconds: (n: number): string => say("say.dev.expires_seconds", { n }),
       expired: say("say.dev.expired"),
       newInvite: say("act.dev.new_invite"),
-      stopInvite: say("act.dev.stop_invite"),
       noAddress: say("say.dev.no_address"),
       reachNotes: {
         tailnet: say("say.dev.tailnet_only"),
@@ -1117,6 +1116,9 @@ export function textOf(say: Say) {
       wants: (name: string): string => say("say.dev.wants", { name }),
       checkCode: say("say.dev.check_code"),
       allow: say("act.dev.allow"),
+      done: say("act.dev.done"),
+      joined: (name: string): string => say("say.dev.joined", { name }),
+      joinedBody: say("say.dev.joined_body"),
       decline: say("act.dev.decline"),
       unnamed: say("say.dev.unnamed"),
       label: (app: string, system: string): string => say("say.dev.label", { app, system }),

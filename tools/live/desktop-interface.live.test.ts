@@ -320,7 +320,21 @@ function devicesPanel() {
   return page().locator('[data-slot="devices"]');
 }
 
+function connectDialog() {
+  return page().locator('[data-slot="connect-device"]');
+}
+
+async function closeConnect() {
+  if (!(await connectDialog().isVisible())) return;
+  const dialog = page().getByRole("dialog");
+  const done = dialog.getByRole("button", { name: say("act.dev.done") });
+  if (await done.isVisible()) await done.click();
+  else await dialog.getByRole("button", { name: say("act.common.cancel") }).click();
+  await connectDialog().waitFor({ state: "detached" });
+}
+
 async function openDevices() {
+  await closeConnect();
   if (!(await devicesPanel().isVisible()))
     await page().locator('[data-slot="devices-button"]').first().click();
   await devicesPanel().waitFor();
@@ -328,22 +342,17 @@ async function openDevices() {
 }
 
 async function closeDevices() {
+  await closeConnect();
   if (!(await devicesPanel().isVisible())) return;
   await page().keyboard.press("Escape");
   await devicesPanel().waitFor({ state: "detached" });
 }
 
 async function newInvite() {
-  const panel = await openDevices();
-  const qr = panel.locator('[data-slot="invite-qr"]');
-  const connect = panel.getByRole("button", { name: say("act.dev.connect") });
-  const stop = panel.getByRole("button", { name: say("act.dev.stop_invite") });
+  const qr = connectDialog().locator('[data-slot="invite-qr"]');
   if (!(await qr.isVisible())) {
-    for (let tries = 0; tries < 10 && !(await connect.isVisible()); tries++) {
-      if (await stop.isVisible()) await stop.click();
-      await Bun.sleep(300);
-    }
-    await connect.click();
+    const panel = await openDevices();
+    await panel.getByRole("button", { name: say("act.dev.connect") }).click();
   }
   await qr.waitFor();
   expect(await qr.locator("svg, path, rect").count()).toBeGreaterThan(0);
@@ -386,7 +395,7 @@ async function apply(address: string, label: string): Promise<Applicant> {
 }
 
 function applicantCard(code: string) {
-  return devicesPanel()
+  return connectDialog()
     .locator('[data-slot="applicant"]')
     .filter({ hasText: new RegExp(`${code.slice(0, 3)}\\s*${code.slice(3)}`) });
 }
@@ -911,7 +920,7 @@ describe("the desktop interface window in Electron against a replay daemon", () 
   );
 
   caseOf(
-    "14. an invite from the devices popover is applied from a browser on the daemon's origin, both screens show the same code, and Allow connects the browser",
+    "14. an invite from the connect dialog is applied from a browser on the daemon's origin, both screens show the same code, and Allow connects the browser and says so",
     async () => {
       await navigate("/new");
       const address = await newInvite();
@@ -936,6 +945,11 @@ describe("the desktop interface window in Electron against a replay daemon", () 
       );
       expect(await first.page.getByTestId("pairing").count()).toBe(0);
       await shotOf(first.page, "14-applicant-connected");
+      await connectDialog()
+        .getByText(say("say.dev.joined", { name: named }))
+        .waitFor();
+      await shot("14-owner-joined");
+      await closeConnect();
       Reflect.set(globalThis, "allowedApplicant", { ...first, named });
     },
     120_000,
@@ -977,8 +991,8 @@ describe("the desktop interface window in Electron against a replay daemon", () 
   caseOf(
     "16. a declined applicant is told so",
     async () => {
+      const rows = await (await openDevices()).locator('[data-slot="device"]').count();
       const address = await newInvite();
-      const rows = await devicesPanel().locator('[data-slot="device"]').count();
       const declined = await apply(address, "Declined tablet");
       await ownerName(declined.code);
       await applicantCard(declined.code)
@@ -989,7 +1003,7 @@ describe("the desktop interface window in Electron against a replay daemon", () 
       expect(await trouble(declined.page).getAttribute("data-trouble")).toBe("declined");
       await declined.page.getByText(sayEn("say.pairx.trouble.declined")).first().waitFor();
       await shotOf(declined.page, "16-applicant-declined");
-      expect(await devicesPanel().locator('[data-slot="device"]').count()).toBe(rows);
+      expect(await (await openDevices()).locator('[data-slot="device"]').count()).toBe(rows);
       await closeDevices();
     },
     120_000,
@@ -999,9 +1013,8 @@ describe("the desktop interface window in Electron against a replay daemon", () 
     "17. a cancelled invite's address stops working",
     async () => {
       const address = await newInvite();
+      await closeConnect();
       const panel = await openDevices();
-      await panel.getByRole("button", { name: say("act.dev.stop_invite") }).click();
-      await panel.locator('[data-slot="invite-qr"]').waitFor({ state: "detached" });
       await panel.getByRole("button", { name: say("act.dev.connect") }).waitFor();
       if (!browser) throw Error("The browser is not running");
       const context = await browser.newContext({ locale: "en-US" });
@@ -1019,7 +1032,7 @@ describe("the desktop interface window in Electron against a replay daemon", () 
       expect(await late.locator('[data-slot="pairing-code"]').count()).toBe(0);
       await shotOf(late, "17-cancelled-invite");
       await Bun.sleep(1_000);
-      expect(await devicesPanel().locator('[data-slot="applicant"]').count()).toBe(0);
+      expect(await (await openDevices()).locator('[data-slot="applicant"]').count()).toBe(0);
       await closeDevices();
     },
     120_000,
@@ -1028,6 +1041,10 @@ describe("the desktop interface window in Electron against a replay daemon", () 
   caseOf(
     "18. two applicants on one invite see different codes, and approving one leaves the other refused",
     async () => {
+      const before = await (await openDevices())
+        .locator('[data-slot="device"]')
+        .filter({ hasText: "First phone" })
+        .count();
       const address = await newInvite();
       const one = await apply(address, "First phone");
       const two = await apply(address, "Second phone");
@@ -1035,7 +1052,6 @@ describe("the desktop interface window in Electron against a replay daemon", () 
       const named = await ownerName(one.code);
       await ownerName(two.code);
       await shot("18-two-applicants");
-      const before = await deviceRow(named).count();
       await applicantCard(one.code)
         .getByRole("button", { name: say("act.dev.allow") })
         .click();
@@ -1047,6 +1063,7 @@ describe("the desktop interface window in Electron against a replay daemon", () 
       await trouble(two.page).waitFor({ timeout: 30_000 });
       expect(await two.page.locator('nav#sidebar [data-standing="connected"]').count()).toBe(0);
       await shotOf(two.page, "18-second-refused");
+      await openDevices();
       await until(
         () => deviceRow(named).count(),
         (count) => count === before + 1,
@@ -1165,10 +1182,8 @@ describe("the desktop interface window in Electron against a replay daemon", () 
     async () => {
       await newInvite();
       expect(new URL(shownInvite).origin).toBe(served().origin);
-      const panel = await openDevices();
-      await panel.getByRole("button", { name: say("act.dev.stop_invite") }).click();
-      await panel.locator('[data-slot="invite-qr"]').waitFor({ state: "detached" });
-      await closeDevices();
+      await closeConnect();
+      expect(await page().locator('[data-slot="invite-qr"]').count()).toBe(0);
     },
     60_000,
   );

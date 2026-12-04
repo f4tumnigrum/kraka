@@ -1,16 +1,17 @@
 import type { Language } from "@kraka/interface-core";
 import { ShieldOff } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Button } from "../../components/ui/button";
 import { ConfirmDialog } from "../../design-system/dialogs";
 import { useReadable } from "../../hooks/use-readable";
 import { cn } from "../../lib/utils";
 import type { DeviceApplicant, DeviceEntry, DevicesClient } from "../../platform/contract";
 import { explain } from "../../shared/i18n/conversations";
 import { useText } from "../../shared/i18n/text";
+import { askPrimary } from "../chat/asks/AskStrip";
 import { ApplicantCard } from "./ApplicantCard";
 import { deviceFacts, deviceLabel } from "./device-words";
 import { DeviceRow } from "./DeviceRow";
-import { InviteArea } from "./InviteArea";
 import { OwnState } from "./OwnState";
 import { ReachRow } from "./ReachRow";
 import { useTickingNow } from "./use-ticking-now";
@@ -22,6 +23,8 @@ export function DevicesPanel({
   place,
   copy,
   open,
+  connecting,
+  onConnect,
   className,
 }: {
   readonly client: DevicesClient;
@@ -30,6 +33,8 @@ export function DevicesPanel({
   readonly place: string | null;
   readonly copy: (text: string) => Promise<void>;
   readonly open: (url: string) => void;
+  readonly connecting: boolean;
+  readonly onConnect: () => void;
   readonly className?: string;
 }) {
   const text = useText();
@@ -42,7 +47,6 @@ export function DevicesPanel({
   const fail = (error: unknown): void => {
     setFailure(error);
   };
-  const invite = view.invites.find((held) => held.expiresAt > now - 60_000) ?? null;
   const newest = view.applicants.reduce<DeviceApplicant | null>(
     (latest, held) => (latest === null || held.at > latest.at ? held : latest),
     null,
@@ -66,7 +70,7 @@ export function DevicesPanel({
       ) : null}
       {owner ? (
         <>
-          {view.applicants.length > 0 ? (
+          {view.applicants.length > 0 && !connecting ? (
             <fieldset
               aria-label={text.devices.requests}
               className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0"
@@ -81,7 +85,11 @@ export function DevicesPanel({
               ))}
             </fieldset>
           ) : (
-            <InviteArea invite={invite} client={client} copy={copy} onFailure={fail} />
+            <div className="px-2 py-1">
+              <Button size="xs" className={askPrimary} onClick={onConnect}>
+                {text.devices.connect}
+              </Button>
+            </div>
           )}
           <section aria-label={text.devices.list} className="flex min-w-0 flex-col">
             <h3 className="px-2 pt-1 pb-0.5 text-ui-micro font-medium text-muted-foreground">

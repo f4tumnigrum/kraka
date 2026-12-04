@@ -78,6 +78,7 @@ export type MessageKey =
   | "act.dev.allow"
   | "act.dev.connect"
   | "act.dev.decline"
+  | "act.dev.done"
   | "act.dev.forget"
   | "act.dev.more"
   | "act.dev.new_invite"
@@ -86,7 +87,6 @@ export type MessageKey =
   | "act.dev.reach.sign_in"
   | "act.dev.rename"
   | "act.dev.revoke"
-  | "act.dev.stop_invite"
   | "act.exec.add"
   | "act.exec.add_confirm"
   | "act.exec.add_variable"
@@ -609,6 +609,8 @@ export type MessageKey =
   | "say.dev.idle_exit"
   | "say.dev.idle_exit_body"
   | "say.dev.idle_never"
+  | "say.dev.joined"
+  | "say.dev.joined_body"
   | "say.dev.label"
   | "say.dev.list"
   | "say.dev.loopback_only"
@@ -1596,6 +1598,7 @@ export interface MessageArgs {
   readonly "say.dev.expires_minutes": "n";
   readonly "say.dev.expires_seconds": "n";
   readonly "say.dev.idle_after": "n";
+  readonly "say.dev.joined": "name";
   readonly "say.dev.label": "app" | "system";
   readonly "say.dev.paired_as": "name";
   readonly "say.dev.reach.at": "origin";
@@ -1811,6 +1814,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.dev.allow": "Allow",
     "act.dev.connect": "Connect a device",
     "act.dev.decline": "Decline",
+    "act.dev.done": "Done",
     "act.dev.forget": "Forget this device",
     "act.dev.more": "More for {name}",
     "act.dev.new_invite": "New invitation",
@@ -1819,7 +1823,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.dev.reach.sign_in": "Sign in to Tailscale",
     "act.dev.rename": "Rename",
     "act.dev.revoke": "Revoke",
-    "act.dev.stop_invite": "Stop inviting",
     "act.exec.add": "Add executor",
     "act.exec.add_confirm": "Add",
     "act.exec.add_variable": "Add variable",
@@ -2379,6 +2382,8 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.dev.idle_exit_body":
       "Kraka runs in the background and stops after this long with no window open, nothing running and Tailscale off.",
     "say.dev.idle_never": "Never",
+    "say.dev.joined": "{name} is connected",
+    "say.dev.joined_body": "It is in the device list now, where you can rename or revoke it.",
     "say.dev.label": "{app} on {system}",
     "say.dev.list": "Devices",
     "say.dev.loopback_only": "This address works only on this computer",
@@ -3444,6 +3449,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.dev.allow": "允许",
     "act.dev.connect": "连接设备",
     "act.dev.decline": "拒绝",
+    "act.dev.done": "完成",
     "act.dev.forget": "忘记此设备",
     "act.dev.more": "{name} 的更多操作",
     "act.dev.new_invite": "新的邀请",
@@ -3452,7 +3458,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.dev.reach.sign_in": "登录 Tailscale",
     "act.dev.rename": "重命名",
     "act.dev.revoke": "撤销访问",
-    "act.dev.stop_invite": "停止邀请",
     "act.exec.add": "添加执行器",
     "act.exec.add_confirm": "添加",
     "act.exec.add_variable": "添加变量",
@@ -3989,6 +3994,8 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.dev.idle_exit_body":
       "Kraka 在后台运行；没有打开的窗口、没有运行中的任务且 Tailscale 关闭时，过这么久就会停止。",
     "say.dev.idle_never": "从不",
+    "say.dev.joined": "{name} 已连接",
+    "say.dev.joined_body": "它已出现在设备列表里，可以随时改名或撤销。",
     "say.dev.label": "{system} 上的 {app}",
     "say.dev.list": "设备",
     "say.dev.loopback_only": "这个地址只在这台电脑上可用",

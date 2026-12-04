@@ -1,11 +1,10 @@
-import { useState } from "react";
 import { Button } from "../../components/ui/button";
 import { cn } from "../../lib/utils";
 import type { DeviceApplicant, DevicesClient } from "../../platform/contract";
 import { useText } from "../../shared/i18n/text";
 import { askPrimary, askQuiet } from "../chat/asks/AskStrip";
 import { PairingCode } from "../pairing/PairingCode";
-import { deviceLabel } from "./device-words";
+import { useApplicant } from "./use-applicant";
 
 export function ApplicantCard({
   applicant,
@@ -17,22 +16,7 @@ export function ApplicantCard({
   readonly onFailure: (error: unknown) => void;
 }) {
   const text = useText();
-  const [busy, setBusy] = useState<"allow" | "decline" | null>(null);
-  const label = applicant.name?.trim() ?? "";
-  const name =
-    label !== ""
-      ? label
-      : applicant.platform === null
-        ? text.devices.unnamed
-        : deviceLabel(text, applicant.platform);
-  const act = (kind: "allow" | "decline") => () => {
-    setBusy(kind);
-    client[kind](applicant.requestId)
-      .catch(onFailure)
-      .finally(() => {
-        setBusy(null);
-      });
-  };
+  const { name, busy, allow, decline } = useApplicant(applicant, client, onFailure);
   return (
     <div
       data-slot="applicant"
@@ -47,7 +31,7 @@ export function ApplicantCard({
           size="xs"
           className={cn(askPrimary, "ml-1.5")}
           disabled={busy !== null}
-          onClick={act("allow")}
+          onClick={allow}
         >
           <span className={busy === "allow" ? "ink-busy" : undefined}>{text.devices.allow}</span>
         </Button>
@@ -56,7 +40,7 @@ export function ApplicantCard({
           size="xs"
           className={askQuiet}
           disabled={busy !== null}
-          onClick={act("decline")}
+          onClick={decline}
         >
           {text.devices.decline}
         </Button>
