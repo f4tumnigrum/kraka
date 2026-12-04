@@ -40,11 +40,14 @@ function osOf(platform: string): Os {
 async function liveMachines(language: Language, source: AddSource): Promise<Machines> {
   if (process.env.NODE_ENV !== "production" && process.env.KRAKA_WEB_WORK !== "live")
     return machinesFor(language, null, { kind: "page" }, source);
-  const [{ openBrowserMachines }, { browserMachines }] = await Promise.all([
+  const [{ openBrowserMachines }, { browserMachines }, { carryLocalName }] = await Promise.all([
     import("@kraka/browser-host"),
     import("./machines/browser-machines"),
+    import("./machines/machine-names"),
   ]);
-  return browserMachines(await openBrowserMachines(), source);
+  const store = await openBrowserMachines();
+  await carryLocalName(store);
+  return browserMachines(store, source);
 }
 
 async function sampleFolderPicker(): Promise<FolderPicker | null> {
