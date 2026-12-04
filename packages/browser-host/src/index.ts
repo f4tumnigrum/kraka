@@ -13,4 +13,4 @@ export { createBrowserCredentials } from "./storage";
 export { createBrowserPlatform } from "./storage";
 export { readBrowserCatalog } from "./storage";
 export { openBrowserList } from "./thread-list";
-export { openWorkLink } from "./work-link";
+export { openBrowserMachines } from "./machines";

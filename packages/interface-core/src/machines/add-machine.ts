@@ -11,6 +11,7 @@ export const addProblems = [
   "expired",
   "declined",
   "outdated",
+  "mismatch",
   "unavailable",
   "other",
 ] as const;

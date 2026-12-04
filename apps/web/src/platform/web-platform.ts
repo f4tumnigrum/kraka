@@ -2,7 +2,9 @@ import { chooseFiles } from "../design-system/appearance/pictures";
 import { Store } from "../lib/store";
 import type { FolderPicker, Imported, NoteAccess, Platform, Surface } from "./contract";
 import {
+  type AddSource,
   type HostState,
+  type Language,
   type Os,
   addImages,
   applyPatch,
@@ -13,7 +15,7 @@ import {
 } from "@kraka/interface-core";
 import { BrowserWallpapers } from "./wallpapers";
 
-import type { EnvironmentLink } from "./live/link";
+import type { Machines } from "./contract";
 import { browserSettings } from "./settings-storage";
 import { machinesFor } from "./work";
 
@@ -35,13 +37,14 @@ function osOf(platform: string): Os {
   return name.includes("linux") ? "linux" : "other";
 }
 
-async function liveLink(): Promise<EnvironmentLink | null> {
-  if (process.env.NODE_ENV !== "production" && process.env.KRAKA_WEB_WORK !== "live") return null;
-  const [{ openWorkLink }, { browserLink }] = await Promise.all([
+async function liveMachines(language: Language, source: AddSource): Promise<Machines> {
+  if (process.env.NODE_ENV !== "production" && process.env.KRAKA_WEB_WORK !== "live")
+    return machinesFor(language, null, { kind: "page" }, source);
+  const [{ openBrowserMachines }, { browserMachines }] = await Promise.all([
     import("@kraka/browser-host"),
-    import("./live/browser-link"),
+    import("./machines/browser-machines"),
   ]);
-  return browserLink(openWorkLink());
+  return browserMachines(await openBrowserMachines(), source);
 }
 
 async function sampleFolderPicker(): Promise<FolderPicker | null> {
@@ -67,12 +70,10 @@ export async function webPlatform(): Promise<Platform> {
   window.addEventListener("languagechange", resolve);
   const files = await BrowserWallpapers.open();
   await files.load(saved.get().wallpaper.images);
-  const machines = await machinesFor(
-    language.get().language,
-    await liveLink(),
-    { kind: "page" },
-    { kind: "browser", page: globalThis.location?.origin ?? "" },
-  );
+  const machines = await liveMachines(language.get().language, {
+    kind: "browser",
+    page: globalThis.location?.origin ?? "",
+  });
   const folders = await sampleFolderPicker();
   saved.subscribe(() => {
     void files.load(saved.get().wallpaper.images);

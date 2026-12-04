@@ -19,6 +19,7 @@ import {
 import {
   RouteAttempt,
   selectBrowserRoute,
+  selectLinkedRoute,
   sameEnvironmentIdentity,
   unavailableOnlineRead,
   type OnlineReadResult,
@@ -40,7 +41,54 @@ type Failure = Extract<SessionSnapshot, { phase: "failed" }>["failure"];
 type WithoutGeneration<T> = T extends SessionSnapshot ? Omit<T, "generation"> : never;
 type Phase = WithoutGeneration<SessionSnapshot>;
 
-function exchangePending(
+type RouteHost = ConstructorParameters<typeof RouteAttempt>[2];
+
+export function routeHost(
+  platform: BrowserPlatform,
+  credentials: RouteHost["credentials"],
+  closed?: (code: number | undefined) => void,
+): RouteHost {
+  return {
+    credentials,
+    random: platform.random,
+    clock: {
+      ...platform.monotonic,
+      utcMilliseconds: platform.utcMilliseconds,
+      after(ms, run) {
+        const id = setTimeout(run, ms);
+        return () => clearTimeout(id);
+      },
+    },
+    verify: (key, canonical, signature) =>
+      platform.verify(key, utf8.encode(canonical), decode64(signature)),
+    dial(url, receive) {
+      const socket = platform.socketFactory(url, (event) => {
+        if (event.kind === "open") return;
+        if (event.kind === "close" || event.kind === "error") {
+          closed?.(event.kind === "close" ? event.code : undefined);
+          return receive({
+            kind: "closed",
+            ...(event.kind === "close" ? { code: event.code } : {}),
+          });
+        }
+        try {
+          receive({
+            kind: "frame",
+            value: typeof event.data === "string" ? JSON.parse(event.data) : undefined,
+          });
+        } catch {
+          receive({ kind: "closed" });
+        }
+      });
+      return {
+        close: (code) => socket.close(code),
+        send: (frame) => socket.send(JSON.stringify(frame)),
+      };
+    },
+  };
+}
+
+export function exchangePending(
   platform: BrowserPlatform,
   attempt: RouteAttempt,
   hello: ServerHello,
@@ -211,7 +259,27 @@ export function openSession(
       offeredCatalog: input.routeCatalog,
       generation,
     };
-    const check = (catalog: RouteCatalogRead) => selectBrowserRoute({ ...options, catalog }, URL);
+    const check = (catalog: RouteCatalogRead) =>
+      input.linked ? linkedRoute(catalog) : selectBrowserRoute({ ...options, catalog }, URL);
+    const linkedRoute = (catalog: RouteCatalogRead) => {
+      const found = selectLinkedRoute(
+        {
+          pageOrigin: page.origin,
+          secureContext: page.secureContext,
+          subtleAvailable: page.subtleAvailable,
+          expectedIdentity: input.expectedIdentity,
+          catalog,
+        },
+        URL,
+      );
+      return found.kind === "selected"
+        ? found
+        : {
+            kind: "unavailable" as const,
+            reason:
+              found.reason === "noLinkedRoute" ? ("noSameOriginRoute" as const) : found.reason,
+          };
+    };
     const beforeStorage = check({ kind: "invalidCatalog" });
     if (beforeStorage.kind === "unavailable" && beforeStorage.reason !== "invalidCatalog")
       return fail({ stage: "preDial", reason: beforeStorage.reason });
@@ -260,42 +328,7 @@ export function openSession(
     const attempt: RouteAttempt = new RouteAttempt(
       route,
       input.expectedIdentity,
-      {
-        credentials,
-        random: platform.random,
-        clock: {
-          ...platform.monotonic,
-          utcMilliseconds: platform.utcMilliseconds,
-          after(ms, run) {
-            const id = setTimeout(run, ms);
-            return () => clearTimeout(id);
-          },
-        },
-        verify: (key, canonical, signature) =>
-          platform.verify(key, utf8.encode(canonical), decode64(signature)),
-        dial(url, receive) {
-          const socket = platform.socketFactory(url, (event) => {
-            if (event.kind === "open") return;
-            if (event.kind === "close" || event.kind === "error")
-              return receive({
-                kind: "closed",
-                ...(event.kind === "close" ? { code: event.code } : {}),
-              });
-            try {
-              receive({
-                kind: "frame",
-                value: typeof event.data === "string" ? JSON.parse(event.data) : undefined,
-              });
-            } catch {
-              receive({ kind: "closed" });
-            }
-          });
-          return {
-            close: (code) => socket.close(code),
-            send: (frame) => socket.send(JSON.stringify(frame)),
-          };
-        },
-      },
+      routeHost(platform, credentials),
       {
         verified(value) {
           hello = value;

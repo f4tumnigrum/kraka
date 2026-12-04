@@ -1069,6 +1069,7 @@ export function textOf(say: Say) {
           expired: say("say.mach.problem.expired"),
           declined: say("say.mach.problem.declined"),
           outdated: say("say.mach.problem.outdated"),
+          mismatch: say("say.mach.problem.mismatch"),
           unavailable: say("say.mach.problem.unavailable"),
           other: say("say.mach.problem.other"),
         } satisfies Record<AddProblem, string>,

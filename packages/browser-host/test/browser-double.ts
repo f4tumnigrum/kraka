@@ -73,6 +73,7 @@ class Transaction {
         this.request(() => {
           store.data.delete(JSON.stringify(key));
         }),
+      getAllKeys: () => this.request(() => [...store.data.keys()].map((key) => JSON.parse(key))),
     };
   }
   abort() {
@@ -156,9 +157,9 @@ function memoryLocks() {
   };
 }
 
-export function installBrowser() {
+export function installBrowser(page = origin) {
   Object.assign(globalThis, {
-    location: { origin, href: `${origin}/`, protocol: "http:", hash: "" },
+    location: { origin: page, href: `${page}/`, protocol: new URL(page).protocol, hash: "" },
     window: { isSecureContext: true },
     isSecureContext: true,
     indexedDB: memoryIndexedDb(),
@@ -201,6 +202,10 @@ export class FakeEnvironment {
   identity!: EnvironmentIdentity;
   version = { major: 1, minor: 10 };
   down = false;
+  inviteDead = false;
+  machineLabel: string | null = null;
+  readonly dialed: string[] = [];
+  private id = "studio";
   principals = new Map<string, { kind: "device"; id: string; deviceId: string; ownerId: string }>();
   readonly requests: Signed[] = [];
   readonly content = new Map<string, Content>();
@@ -215,8 +220,9 @@ export class FakeEnvironment {
   private readonly sockets = new Set<() => void>();
   private readonly controls = new Set<(message: ControlMessage) => void>();
 
-  static async create() {
+  static async create(id = "studio") {
     const environment = new FakeEnvironment();
+    environment.id = id;
     await environment.rotate();
     return environment;
   }
@@ -229,7 +235,7 @@ export class FakeEnvironment {
     this.key = pair.privateKey;
     const raw = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
     this.identity = {
-      id: "studio",
+      id: this.id,
       publicKey: base64url(raw),
       keyVersion: 1,
     } as EnvironmentIdentity;
@@ -243,6 +249,10 @@ export class FakeEnvironment {
       projectId: "project",
       inviteId: "invite-1",
     })}`;
+  }
+
+  linkedInvite(at: string, inviteId = "0b7e6f1d-2a40-4c3a-9c55-0d5c2b7e9a11") {
+    return `${at}/#environmentId=${encodeURIComponent(this.identity.id)}&publicKey=${this.identity.publicKey}&keyVersion=${this.identity.keyVersion}&inviteId=${inviteId}`;
   }
 
   async hello(nonce: string): Promise<ServerHello> {
@@ -301,6 +311,7 @@ export class FakeEnvironment {
       version: "1",
       executors: [],
       transportLimits: TRANSPORT_LIMITS,
+      ...(this.machineLabel === null ? {} : { machineLabel: this.machineLabel }),
     });
     return [authorized, configuration];
   }
@@ -321,6 +332,10 @@ export class FakeEnvironment {
     });
   }
 
+  endControl: (code: number) => void = () => undefined;
+
+  closedControls = 0;
+
   reject(reason: string) {
     const request = this.pairingRequest;
     if (!request || !this.pairingReply) throw Error("No pairing to reject");
@@ -329,14 +344,24 @@ export class FakeEnvironment {
 
   control(): BrowserSocketFactory {
     return (url, receive) => {
+      this.dialed.push(url);
       const nonce = new URL(url).searchParams.get("nonce") ?? "";
       let open = true;
+      if (this.down || (this.inviteDead && new URL(url).searchParams.has("invite"))) {
+        setTimeout(() => receive({ kind: "close", code: 1006, reason: "" }), 0);
+        return { send: () => undefined, close: () => undefined };
+      }
       let hello: ServerHello | null = null;
       const reply = (message: unknown) => {
         const data = JSON.stringify(message);
         setTimeout(() => {
           if (open) receive({ kind: "message", data });
         }, 0);
+      };
+      this.endControl = (code) => {
+        if (!open) return;
+        open = false;
+        setTimeout(() => receive({ kind: "close", code, reason: "" }), 0);
       };
       void this.hello(nonce).then((made) => {
         hello = made;
@@ -384,6 +409,7 @@ export class FakeEnvironment {
           }
         },
         close: () => {
+          if (open) this.closedControls += 1;
           open = false;
         },
       };

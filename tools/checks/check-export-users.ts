@@ -324,14 +324,7 @@ export type KeptExport = {
   reason: string;
 };
 
-export const keptExports: readonly KeptExport[] = [
-  {
-    entry: "@kraka/client-runtime",
-    name: "sessionMachineLabel",
-    reason:
-      "The machines stage of the web interface reads each machine's label from its session snapshot.",
-  },
-];
+export const keptExports: readonly KeptExport[] = [];
 
 const word = (name: string) => new RegExp(`(?<![\\w$])${name.replace(/\$/g, "\\$")}(?![\\w$])`);
 const isCode = (file: string) => /\.(?:tsx?|m?js)$/.test(file);

@@ -29,6 +29,7 @@ import {
   type ControlMessage,
   type EarlierSettledPage,
   type EarlierSettledRequest,
+  type EnvironmentId,
   type EnvironmentIdentity,
   type GitStatus,
   type GitStatusChanged,
@@ -227,6 +228,7 @@ export interface WorkLinkOptions {
   readonly control?: BrowserSocketFactory;
   readonly invite?: string | null;
   readonly gitPollMs?: number;
+  readonly environment?: EnvironmentId;
 }
 
 class Cell<T> implements WorkReadable<T> {
@@ -401,7 +403,13 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
   const dial = options.socket ?? browserWorkSocket;
   const control = options.control ?? browserSocketFactory;
   const gitPollMs = options.gitPollMs ?? 2000;
-  let invite = options.invite === undefined ? startingInvite() : readInvite(options.invite ?? "");
+  const remote = options.environment ?? null;
+  let invite =
+    remote !== null
+      ? null
+      : options.invite === undefined
+        ? startingInvite()
+        : readInvite(options.invite ?? "");
   let generation = 0;
   const state = new Cell<WorkLinkState>({
     session: { generation, phase: "opening" },
@@ -955,7 +963,7 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
     registration = null;
     publish({
       session: snapshot,
-      pairing: { stage: "request", invite: null },
+      pairing: remote === null ? { stage: "request", invite: null } : null,
       permissions: [],
       project: null,
       reconnecting: false,
@@ -1026,6 +1034,7 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
       routeCatalog: catalog,
       credentials,
       socketFactory: control,
+      ...(remote === null ? {} : { linked: true }),
     };
     return input;
   }
@@ -1114,10 +1123,11 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
       refresh();
       return;
     }
-    const row = loaded.catalog.environments.find(
-      (environment) =>
-        environment.pinnedIdentity !== null &&
-        environment.routes.some((route) => canonicalHttpOrigin(route.endpoint, URL) === origin),
+    const row = loaded.catalog.environments.find((environment) =>
+      remote === null
+        ? environment.pinnedIdentity !== null &&
+          environment.routes.some((route) => canonicalHttpOrigin(route.endpoint, URL) === origin)
+        : environment.pinnedIdentity !== null && environment.environmentId === remote,
     );
     const identity = row?.pinnedIdentity ?? null;
     if (!row || !identity) {
@@ -1125,7 +1135,7 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
       publish({
         session: synthetic({ phase: "unpaired", reason: "pairingRequired" }),
         identity: invite?.identity ?? null,
-        pairing: { stage: "identify", invite },
+        pairing: remote === null ? { stage: "identify", invite } : null,
         permissions: [],
         project: null,
         reconnecting: false,
@@ -1135,7 +1145,11 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
       return;
     }
     const route = row.routes.find((each) => canonicalHttpOrigin(each.endpoint, URL) === origin);
-    target = { identity, catalog: loaded.catalog, local: route?.kind === "local" };
+    target = {
+      identity,
+      catalog: loaded.catalog,
+      local: remote === null && route?.kind === "local",
+    };
     publish({ identity, local: target.local });
     const input = inputFor(identity, loaded.catalog);
     const found = await input.credentials.discover(identity.id);
@@ -1144,10 +1158,14 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
       case "notRegistered":
         publish({
           session: synthetic({ phase: "unpaired", reason: "notRegistered" }),
-          pairing: {
-            stage: "request",
-            invite: invite && sameEnvironmentIdentity(invite.identity, identity) ? invite : null,
-          },
+          pairing:
+            remote === null
+              ? {
+                  stage: "request",
+                  invite:
+                    invite && sameEnvironmentIdentity(invite.identity, identity) ? invite : null,
+                }
+              : null,
           permissions: [],
           project: null,
           reconnecting: false,
@@ -1170,7 +1188,7 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
         publish({
           session: synthetic({ phase: "unpaired", reason: found.kind }),
           pairing:
-            found.registration.kind === "pendingExchange"
+            remote === null && found.registration.kind === "pendingExchange"
               ? { stage: "approve", waiting: false, pending: null }
               : null,
           reconnecting: false,
@@ -1179,7 +1197,13 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
       case "available": {
         const device = found.registration;
         if (device.kind === "pendingExchange") {
-          startPairing(input, mine);
+          if (remote === null) startPairing(input, mine);
+          else
+            publish({
+              session: synthetic({ phase: "unpaired", reason: "pendingExchange" }),
+              pairing: null,
+              reconnecting: false,
+            });
           break;
         }
         registration = device;
@@ -1210,7 +1234,7 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
 
   async function proceed(label?: string | null) {
     const pairing = state.get().pairing;
-    if (closed || pairing === null) return;
+    if (closed || pairing === null || remote !== null) return;
     if (pairing.stage === "approve") {
       if (!pairing.waiting) await evaluate();
       return;
@@ -1354,7 +1378,7 @@ export function openWorkLink(options: WorkLinkOptions = {}): WorkLink {
   }
 
   function offer(link: string): boolean {
-    const offered = readInvite(link);
+    const offered = remote === null ? readInvite(link) : null;
     if (offered === null) return false;
     invite = offered;
     const pairing = state.get().pairing;

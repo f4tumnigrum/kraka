@@ -13,7 +13,9 @@ import {
   type RegisteredDevice,
   type PairingPending,
   type EnvironmentId,
+  type EnvironmentIdentity,
   type DeviceKeyId,
+  type RouteId,
   type RouteCatalog,
   type RouteCatalogRead,
 } from "@kraka/protocol";
@@ -21,6 +23,8 @@ import {
   completeLocalPairing,
   deviceKeyRenewal,
   planIdentityPin,
+  planLinkedPin,
+  type InviteLink,
   type CredentialDiscovery,
   type IdentityPinStore,
   type TransactionalState,
@@ -160,6 +164,100 @@ export async function addBrowserRoute(
     });
     if (next.kind !== "ready") throw Error("Invalid browser catalog");
     return { result: next.catalog, replace: next.catalog };
+  });
+}
+export async function pinLinkedEnvironment(
+  invite: InviteLink,
+  verifiedIdentity: EnvironmentIdentity,
+  routeId: RouteId,
+): Promise<"pinned" | "alreadyPinned" | "conflict" | "commitFailed"> {
+  try {
+    return await catalogTransaction<"pinned" | "alreadyPinned" | "conflict">((loaded) => {
+      if (loaded.kind !== "ready") return { result: "conflict" };
+      const plan = planLinkedPin(
+        location.origin,
+        loaded.catalog,
+        { invite, verifiedIdentity, routeId, confirmed: true },
+        URL,
+      );
+      return plan.kind === "commit"
+        ? { result: "pinned", replace: plan.catalog }
+        : { result: plan.kind };
+    });
+  } catch {
+    return "commitFailed";
+  }
+}
+export function dropLinkedEnvironment(environmentId: EnvironmentId): Promise<boolean> {
+  return catalogTransaction((loaded) => {
+    if (loaded.kind !== "ready") return { result: false };
+    const row = loaded.catalog.environments.find((e) => e.environmentId === environmentId);
+    if (
+      !row ||
+      row.routes.some((route) => canonicalHttpOrigin(route.endpoint, URL) === location.origin)
+    )
+      return { result: false };
+    const next = migrateRouteCatalog({
+      ...loaded.catalog,
+      environments: loaded.catalog.environments.filter((e) => e !== row),
+    });
+    return next.kind === "ready" ? { result: true, replace: next.catalog } : { result: false };
+  });
+}
+export function dropEnvironmentRecords(environmentId: EnvironmentId): Promise<void> {
+  const quoted = JSON.stringify(environmentId);
+  const owned = (key: string) =>
+    key === `device-label/${environmentId}` ||
+    (/^(?:cache|drafts|queue|receipts)\//.test(key) &&
+      (key.includes(`[${quoted},`) || key.includes(`,${quoted},`)));
+  return transaction("state", "readwrite", async (tx) => {
+    const store = tx.objectStore(records);
+    const keys = await read(store.getAllKeys());
+    for (const key of keys) if (typeof key === "string" && owned(key)) store.delete(key);
+  });
+}
+export const machineBookKey = "machines";
+export type MachineBook = {
+  readonly names: Readonly<Record<string, string>>;
+  readonly labels: Readonly<Record<string, string>>;
+};
+const emptyBook: MachineBook = { names: {}, labels: {} };
+function bookOf(raw: Uint8Array | null): MachineBook {
+  if (raw === null) return emptyBook;
+  try {
+    const parsed: unknown = JSON.parse(decode.decode(raw));
+    const strings = (value: unknown): Record<string, string> =>
+      typeof value === "object" && value !== null && !Array.isArray(value)
+        ? Object.fromEntries(
+            Object.entries(value).filter(
+              (entry): entry is [string, string] => typeof entry[1] === "string",
+            ),
+          )
+        : {};
+    return typeof parsed === "object" && parsed !== null
+      ? {
+          names: strings((parsed as { names?: unknown }).names),
+          labels: strings((parsed as { labels?: unknown }).labels),
+        }
+      : emptyBook;
+  } catch {
+    return emptyBook;
+  }
+}
+export function readMachineBook(): Promise<MachineBook> {
+  return state.read(machineBookKey).then(bookOf, () => emptyBook);
+}
+export function changeMachineBook(edit: (book: MachineBook) => MachineBook): Promise<MachineBook> {
+  return state.transact([machineBookKey], ([raw]) => {
+    const before = bookOf(raw ?? null);
+    const after = edit(before);
+    return {
+      result: after,
+      writes:
+        after === before
+          ? []
+          : [{ key: machineBookKey, value: utf8.encode(JSON.stringify(after)) }],
+    };
   });
 }
 export const state: TransactionalState = {

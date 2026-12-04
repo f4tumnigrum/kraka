@@ -177,6 +177,8 @@ export const packageLayouts: readonly PackageLayout[] = [
     rootFiles: [
       "control-socket.ts",
       "index.ts",
+      "linked-pairing.ts",
+      "machines.ts",
       "page.ts",
       "platform.ts",
       "saved-route.ts",

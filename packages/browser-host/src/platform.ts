@@ -86,4 +86,5 @@ export interface BrowserSessionInput {
   routeCatalog: RouteCatalog;
   credentials: BrowserCredentials;
   socketFactory: BrowserSocketFactory;
+  linked?: boolean;
 }

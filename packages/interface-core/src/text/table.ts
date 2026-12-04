@@ -1018,6 +1018,7 @@ export type MessageKey =
   | "say.mach.problem.expired"
   | "say.mach.problem.known"
   | "say.mach.problem.malformed"
+  | "say.mach.problem.mismatch"
   | "say.mach.problem.notSecure"
   | "say.mach.problem.other"
   | "say.mach.problem.otherNetwork"
@@ -2796,6 +2797,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.mach.problem.expired": "The invite has expired or was already used",
     "say.mach.problem.known": "This machine is already added",
     "say.mach.problem.malformed": "This is not an invite link",
+    "say.mach.problem.mismatch": "That machine answered with a different identity than the invite",
     "say.mach.problem.notSecure": "Only https invite links can be added",
     "say.mach.problem.other": "The machine could not be added",
     "say.mach.problem.otherNetwork": "That machine is not in the same Tailscale network",
@@ -4369,6 +4371,7 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.mach.problem.expired": "邀请已过期或已被使用",
     "say.mach.problem.known": "这台机器已经添加过了",
     "say.mach.problem.malformed": "这不是邀请链接",
+    "say.mach.problem.mismatch": "那台机器的身份与邀请不符",
     "say.mach.problem.notSecure": "只能添加 https 邀请链接",
     "say.mach.problem.other": "无法添加这台机器",
     "say.mach.problem.otherNetwork": "那台机器不在同一 Tailscale 网络中",
