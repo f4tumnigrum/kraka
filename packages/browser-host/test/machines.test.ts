@@ -275,3 +275,28 @@ test("only an https page with a stable name can add machines", async () => {
   }
   Object.assign(globalThis.location, { origin: page });
 });
+
+test("a machine added, renamed or removed in one tab shows the same in another tab without a reload", async () => {
+  const orchard = await remote("orchard");
+  const one = await open(orchard);
+  const two = await open();
+  const has = (machines: BrowserMachines) =>
+    machines.state.get().remotes.some((machine) => machine.environmentId === "orchard");
+  const flow = adding(one.machines, orchard.linkedInvite(originB));
+  await until(() => flow.last()?.kind === "confirming", "the code");
+  await Bun.sleep(20);
+  expect(has(two.machines)).toBe(false);
+  orchard.approve();
+  await until(() => flow.last()?.kind === "added", "the machine");
+  await until(() => has(two.machines), "the other tab to see the machine");
+  await until(() => sendable(two.machines, "orchard"), "the other tab's session");
+  await one.machines.rename("orchard", "Orchard box");
+  await until(
+    () => two.machines.state.get().book.names.orchard === "Orchard box",
+    "the other tab to see the name",
+  );
+  expect(await one.machines.remove("orchard")).toBe(true);
+  await until(() => !has(two.machines), "the other tab to drop the machine");
+  expect(two.machines.state.get().book.names.orchard).toBeUndefined();
+  expect(has(one.machines)).toBe(false);
+}, 10_000);

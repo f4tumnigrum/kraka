@@ -5,7 +5,12 @@ import {
   type RouteCatalog,
 } from "@kraka/protocol";
 import { sessionMachineLabel } from "@kraka/client-runtime";
-import { type LinkedPairingOptions, type LinkedProblem, pairLinkedMachine } from "./linked-pairing";
+import {
+  type LinkedPairingOptions,
+  type LinkedProblem,
+  linkedInviteOf,
+  pairLinkedMachine,
+} from "./linked-pairing";
 import {
   changeMachineBook,
   createBrowserCredentials,
@@ -53,7 +58,10 @@ export interface BrowserMachinesOptions {
   readonly pairing?: LinkedPairingOptions;
   readonly labelWaitMs?: number;
   readonly forgetWaitMs?: number;
+  readonly channel?: string | null;
 }
+
+const machinesChannel = "kraka.machines";
 
 type Row = RouteCatalog["environments"][number];
 
@@ -143,26 +151,76 @@ export async function openBrowserMachines(
   const serving = openWorkLink(options.serving);
   learn(serving);
 
-  const catalog = await readBrowserCatalog().catch(() => null);
-  const remotes: LinkedMachine[] = [];
-  if (catalog?.kind === "ready")
+  const adding = new Set<string>();
+  const wanted = async (): Promise<Map<EnvironmentId, string> | null> => {
+    const catalog = await readBrowserCatalog().catch(() => null);
+    if (catalog?.kind !== "ready") return null;
+    const found = new Map<EnvironmentId, string>();
     for (const row of catalog.catalog.environments) {
       const origin = linkedOriginOf(row);
-      if (origin === null) continue;
-      const found = await createBrowserCredentials({
+      if (origin === null || adding.has(row.environmentId)) continue;
+      const credentials = await createBrowserCredentials({
         origin: location.origin,
         environmentId: row.environmentId,
       }).discover(row.environmentId);
-      if (found.kind === "notRegistered" || found.kind === "storageUnavailable") continue;
-      remotes.push(openRemote(row.environmentId, origin));
+      if (credentials.kind === "notRegistered" || credentials.kind === "storageUnavailable")
+        continue;
+      found.set(row.environmentId, origin);
     }
-  publish({ ...current, remotes });
+    return found;
+  };
+
+  const first = await wanted();
+  publish({
+    ...current,
+    remotes: [...(first ?? new Map<EnvironmentId, string>())].map(([environmentId, origin]) =>
+      openRemote(environmentId, origin),
+    ),
+  });
 
   const close = (link: WorkLink) => {
     watchers.get(link)?.();
     watchers.delete(link);
     link.close();
   };
+
+  let reconciling: Promise<void> = Promise.resolve();
+  const reconcile = () => {
+    reconciling = reconciling.then(async () => {
+      if (closed) return;
+      const found = await wanted();
+      const book = await readMachineBook().catch(() => current.book);
+      if (closed) return;
+      if (found === null) return publish({ ...current, book });
+      const kept = current.remotes.filter((machine) => {
+        if (adding.has(machine.environmentId) || found.has(machine.environmentId)) return true;
+        close(machine.link);
+        return false;
+      });
+      const fresh = [...found]
+        .filter(
+          ([environmentId]) => !kept.some((machine) => machine.environmentId === environmentId),
+        )
+        .map(([environmentId, origin]) => openRemote(environmentId, origin));
+      publish({ remotes: [...kept, ...fresh], book });
+    });
+    return reconciling;
+  };
+  const channel =
+    options.channel === null || typeof BroadcastChannel === "undefined"
+      ? null
+      : new BroadcastChannel(options.channel ?? machinesChannel);
+  const announce = () => {
+    try {
+      channel?.postMessage({ kind: "changed" });
+    } catch {
+      return;
+    }
+  };
+  if (channel !== null)
+    channel.onmessage = () => {
+      void reconcile();
+    };
 
   const waitForLabel = (link: WorkLink): Promise<string | null> =>
     new Promise((resolve) => {
@@ -187,15 +245,28 @@ export async function openBrowserMachines(
     state,
     add(text, report) {
       let cancelled = false;
+      const invite = linkedInviteOf(text);
+      const pending =
+        typeof invite === "object" &&
+        !current.remotes.some((machine) => machine.environmentId === invite.identity.id)
+          ? invite.identity.id
+          : null;
+      if (pending !== null) adding.add(pending);
+      const settled = () => {
+        if (pending !== null) adding.delete(pending);
+      };
       const cancel = pairLinkedMachine(
         text,
         (step) => {
           if (cancelled || closed) return;
+          if (step.kind === "failed") settled();
           if (step.kind !== "paired") return report(step);
+          settled();
           if (current.remotes.some((machine) => machine.environmentId === step.environmentId))
             return report({ kind: "failed", problem: "known" });
           const machine = openRemote(step.environmentId, step.origin);
           publish({ ...current, remotes: [...current.remotes, machine] });
+          announce();
           void waitForLabel(machine.link).then((label) => {
             if (!cancelled && !closed)
               report({
@@ -209,6 +280,7 @@ export async function openBrowserMachines(
       );
       return () => {
         cancelled = true;
+        settled();
         cancel();
       };
     },
@@ -243,6 +315,7 @@ export async function openBrowserMachines(
         return { names, labels };
       }).catch(() => null);
       if (book !== null && !closed) publish({ ...current, book });
+      announce();
       return true;
     },
     async rename(id, name) {
@@ -255,10 +328,12 @@ export async function openBrowserMachines(
         return { ...book, names };
       });
       if (!closed) publish({ ...current, book });
+      announce();
     },
     close() {
       if (closed) return;
       closed = true;
+      channel?.close();
       close(serving);
       for (const machine of current.remotes) close(machine.link);
       listeners.clear();
