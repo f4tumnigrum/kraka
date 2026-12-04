@@ -15,7 +15,7 @@ import { BrowserWallpapers } from "./wallpapers";
 
 import type { EnvironmentLink } from "./live/link";
 import { browserSettings } from "./settings-storage";
-import { workFor } from "./work";
+import { machinesFor } from "./work";
 
 function noteAccess(): NoteAccess {
   if (typeof Notification === "undefined" || !window.isSecureContext) {
@@ -67,7 +67,12 @@ export async function webPlatform(): Promise<Platform> {
   window.addEventListener("languagechange", resolve);
   const files = await BrowserWallpapers.open();
   await files.load(saved.get().wallpaper.images);
-  const { work, threads } = await workFor(language.get().language, await liveLink());
+  const machines = await machinesFor(
+    language.get().language,
+    await liveLink(),
+    { kind: "page" },
+    { kind: "browser", page: globalThis.location?.origin ?? "" },
+  );
   const folders = await sampleFolderPicker();
   saved.subscribe(() => {
     void files.load(saved.get().wallpaper.images);
@@ -153,8 +158,7 @@ export async function webPlatform(): Promise<Platform> {
     notesBlocked,
     openNoteSettings: null,
     setWorking: () => undefined,
-    work,
-    threads,
+    machines,
     openLink: (url) => {
       window.open(url, "_blank", "noopener,noreferrer");
     },

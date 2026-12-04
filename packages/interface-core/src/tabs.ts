@@ -1,3 +1,5 @@
+import { isMachineId, localMachine, machineKey } from "./machines/machines";
+
 const ulid = "[0-9A-HJKMNP-TV-Z]{26}";
 const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
@@ -6,8 +8,8 @@ export const projectPattern = new RegExp(`^(?:prj_${ulid}|${uuid})$`);
 
 export type Page =
   | { readonly kind: "home" }
-  | { readonly kind: "conversation"; readonly id: string }
-  | { readonly kind: "draft"; readonly project: string | null };
+  | { readonly kind: "conversation"; readonly machine: string; readonly id: string }
+  | { readonly kind: "draft"; readonly machine: string; readonly project: string | null };
 
 export interface Tab {
   readonly key: string;
@@ -31,6 +33,25 @@ export function draftProject(value: unknown): string | null {
   return typeof value === "string" && projectPattern.test(value) ? value : null;
 }
 
+export function pageMachine(value: unknown): string | null {
+  return value === undefined || value === localMachine
+    ? localMachine
+    : isMachineId(value)
+      ? value
+      : null;
+}
+
+export function pageKey(page: Page): string | null {
+  switch (page.kind) {
+    case "home":
+      return null;
+    case "conversation":
+      return machineKey(page.machine, page.id);
+    case "draft":
+      return page.project === null ? null : machineKey(page.machine, page.project);
+  }
+}
+
 export function parsePage(value: unknown): Page | null {
   if (typeof value !== "object" || value === null || !("kind" in value)) {
     return null;
@@ -38,12 +59,22 @@ export function parsePage(value: unknown): Page | null {
   switch (value.kind) {
     case "home":
       return home;
-    case "conversation":
-      return "id" in value && typeof value.id === "string" && conversationPattern.test(value.id)
-        ? { kind: "conversation", id: value.id }
+    case "conversation": {
+      const machine = pageMachine("machine" in value ? value.machine : undefined);
+      return machine !== null &&
+        "id" in value &&
+        typeof value.id === "string" &&
+        conversationPattern.test(value.id)
+        ? { kind: "conversation", machine, id: value.id }
         : null;
-    case "draft":
-      return { kind: "draft", project: "project" in value ? draftProject(value.project) : null };
+    }
+    case "draft": {
+      const machine = pageMachine("machine" in value ? value.machine : undefined);
+      const project = "project" in value ? draftProject(value.project) : null;
+      return machine === null || project === null
+        ? { kind: "draft", machine: localMachine, project: null }
+        : { kind: "draft", machine, project };
+    }
     default:
       return null;
   }
@@ -71,10 +102,11 @@ export function parseTabs(value: unknown): Tabs {
       continue;
     }
     if (page.kind === "conversation") {
-      if (conversations.has(page.id)) {
+      const held = machineKey(page.machine, page.id);
+      if (conversations.has(held)) {
         continue;
       }
-      conversations.add(page.id);
+      conversations.add(held);
     }
     keys.add(key);
     list.push({ key, page });
@@ -93,9 +125,15 @@ export function samePage(first: Page, second: Page): boolean {
     case "home":
       return second.kind === "home";
     case "conversation":
-      return second.kind === "conversation" && second.id === first.id;
+      return (
+        second.kind === "conversation" && second.machine === first.machine && second.id === first.id
+      );
     case "draft":
-      return second.kind === "draft" && second.project === first.project;
+      return (
+        second.kind === "draft" &&
+        second.machine === first.machine &&
+        second.project === first.project
+      );
   }
 }
 
@@ -124,7 +162,7 @@ function freshKey(tabs: Tabs): string {
 
 function holding(tabs: Tabs, page: Page): Tab | undefined {
   return page.kind === "conversation"
-    ? tabs.list.find((tab) => tab.page.kind === "conversation" && tab.page.id === page.id)
+    ? tabs.list.find((tab) => samePage(tab.page, page))
     : undefined;
 }
 
@@ -218,7 +256,11 @@ export function closeAfter(tabs: Tabs, key: string): Closing {
 }
 
 export function dropConversations(tabs: Tabs, gone: ReadonlySet<string>): Tabs {
-  return keepOnly(tabs, (tab) => tab.page.kind !== "conversation" || !gone.has(tab.page.id)).tabs;
+  return keepOnly(
+    tabs,
+    (tab) =>
+      tab.page.kind !== "conversation" || !gone.has(machineKey(tab.page.machine, tab.page.id)),
+  ).tabs;
 }
 
 export function pushClosed(closed: readonly Page[], pages: readonly Page[]): readonly Page[] {

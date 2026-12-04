@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, type RefObject } from "react";
 import {
+  localMachine,
   type CommandId,
   type Keys,
   caretKeys,
@@ -69,11 +70,15 @@ export function useWindowCommands({
     }
     switch (id) {
       case "conversation.new":
-        visit({ kind: "draft", project: null });
+        visit({ kind: "draft", machine: localMachine, project: null });
         return;
       case "settings.open":
       case "keys.open":
-        visit({ kind: "settings", page: id === "keys.open" ? "keys" : (settings ?? "general") });
+        visit(
+          id === "keys.open"
+            ? { kind: "settings", page: "keys" }
+            : (settings ?? { kind: "settings", page: "general" }),
+        );
         return;
       case "navigation.back":
         goBack();

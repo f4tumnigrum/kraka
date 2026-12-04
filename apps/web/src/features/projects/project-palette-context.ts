@@ -9,6 +9,7 @@ export interface PaletteOpening {
 }
 
 export interface AddedNote {
+  readonly machine: string;
   readonly projectId: string;
   readonly relations: readonly ProjectRelation[];
 }

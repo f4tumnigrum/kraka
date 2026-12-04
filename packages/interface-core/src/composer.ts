@@ -1,3 +1,4 @@
+import { machineKey } from "./machines/machines";
 import type { Page } from "./tabs";
 
 export const maxInputParts = 64;
@@ -209,8 +210,8 @@ export function draftKeyOf(page: Page): string | null {
     case "home":
       return null;
     case "conversation":
-      return `c:${page.id}`;
+      return `c:${machineKey(page.machine, page.id)}`;
     case "draft":
-      return `d:${page.project ?? ""}`;
+      return `d:${machineKey(page.machine, page.project ?? "")}`;
   }
 }

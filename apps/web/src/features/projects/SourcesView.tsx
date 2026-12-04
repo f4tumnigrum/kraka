@@ -112,7 +112,7 @@ export function SourcesView({ scope }: { readonly scope: PaletteScope }) {
       reason: null,
       pick: () => {
         scope.leave();
-        chooseFolder({ path: suggestion.path, name: suggestion.name });
+        chooseFolder({ machine: scope.machine, path: suggestion.path, name: suggestion.name });
       },
     });
   }

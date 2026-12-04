@@ -13,6 +13,7 @@ import type { DirectAdd } from "./useDirectAdd";
 import type { PalettePlaces } from "./usePalettePlaces";
 
 export interface PaletteScope {
+  readonly machine: string;
   readonly projects: ProjectsClient;
   readonly places: PalettePlaces;
   readonly state: PaletteState;

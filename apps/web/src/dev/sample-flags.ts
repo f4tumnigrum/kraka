@@ -22,7 +22,12 @@ export type SamplePairing =
   | "startFailed"
   | PairingTrouble;
 
+export type SampleRemote = "online" | "offline" | "outdated";
+
 export interface SampleFlags {
+  readonly machines: "one" | "two";
+  readonly remote: SampleRemote;
+  readonly source: "browser" | "desktop";
   readonly executors: SampleExecutors;
   readonly projects: boolean;
   readonly owner: boolean;
@@ -35,6 +40,9 @@ export interface SampleFlags {
 }
 
 export const defaultFlags: SampleFlags = {
+  machines: "two",
+  remote: "online",
+  source: "browser",
   executors: "mixed",
   projects: true,
   owner: true,
@@ -76,6 +84,9 @@ export function sampleFlags(search: string, limited: boolean): SampleFlags {
     "none",
   );
   return {
+    machines: query.get("machines") === "one" ? "one" : "two",
+    remote: pickOf(query.get("remote"), ["online", "offline", "outdated"], defaultFlags.remote),
+    source: query.get("source") === "desktop" ? "desktop" : "browser",
     executors: pickOf(query.get("executors"), ["mixed", "none", "ready"], defaultFlags.executors),
     projects: query.get("projects") !== "none",
     owner: !limited && query.get("owner") !== "no",

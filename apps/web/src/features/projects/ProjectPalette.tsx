@@ -26,6 +26,8 @@ import { usePalettePlaces } from "./usePalettePlaces";
 
 export function ProjectPalette({
   opening,
+  machine,
+  chooser,
   projects,
   environment,
   os,
@@ -39,6 +41,8 @@ export function ProjectPalette({
   onPending,
 }: {
   readonly opening: PaletteOpening;
+  readonly machine: string;
+  readonly chooser: { readonly label: string; readonly onSelect: () => void } | null;
   readonly projects: ProjectsClient;
   readonly environment: string;
   readonly os: Os;
@@ -90,6 +94,7 @@ export function ProjectPalette({
     if (action.kind !== "type") queueMicrotask(() => inputRef.current?.focus());
   };
   const scope: PaletteScope = {
+    machine,
     projects,
     places,
     state,
@@ -130,13 +135,16 @@ export function ProjectPalette({
             : t.location;
     }
   };
-  const crumbs: PaletteCrumb[] = state.stack.map((held, depth) => ({
-    key: `${String(depth)}:${held.view.kind}`,
-    label: labelOf(held),
-    onSelect: () => {
-      dispatch({ kind: "jump", depth });
-    },
-  }));
+  const crumbs: PaletteCrumb[] = [
+    ...(chooser === null ? [] : [{ key: "machine", ...chooser }]),
+    ...state.stack.map((held, depth) => ({
+      key: `${String(depth)}:${held.view.kind}`,
+      label: labelOf(held),
+      onSelect: () => {
+        dispatch({ kind: "jump", depth });
+      },
+    })),
+  ];
   const view = level.view;
 
   return (

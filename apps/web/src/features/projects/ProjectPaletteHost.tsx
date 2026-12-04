@@ -1,7 +1,10 @@
 import type { ReactNode } from "react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useReadable } from "../../hooks/use-readable";
-import type { Platform } from "../../platform/contract";
+import type { Machine, Platform } from "../../platform/contract";
+import { localOf, type MachineWorld } from "../machines/machine-world";
+import { MachinePalette } from "../machines/MachinePalette";
+import { machineName } from "../machines/machine-name";
 import { useCommandHandlers } from "../../navigation/command-hub";
 import { useText } from "../../shared/i18n/text";
 import { focusComposer } from "./focus-composer";
@@ -13,9 +16,7 @@ import {
 import { ProjectPalette } from "./ProjectPalette";
 import { useRecentFolders } from "./use-recent-folders";
 
-type PaletteHost = Pick<Platform, "os" | "language" | "folders"> & {
-  readonly work: Pick<Platform["work"], "projects" | "connection" | "catalog">;
-};
+type PaletteHost = Pick<Platform, "os" | "language" | "folders">;
 
 const closeMs = 160;
 
@@ -36,36 +37,94 @@ function carriesFiles(event: DragEvent): boolean {
 
 export function ProjectPaletteHost({
   platform,
+  world,
   onOpenProject,
   children,
 }: {
   readonly platform: PaletteHost;
-  readonly onOpenProject: (projectId: string) => void;
+  readonly world: MachineWorld;
+  readonly onOpenProject: (machine: string, projectId: string) => void;
+  readonly children: ReactNode;
+}) {
+  const machines = useReadable(world.list);
+  const local = localOf(machines);
+  return local === undefined ? (
+    children
+  ) : (
+    <MachinePaletteHost
+      platform={platform}
+      world={world}
+      machines={machines}
+      local={local}
+      onOpenProject={onOpenProject}
+    >
+      {children}
+    </MachinePaletteHost>
+  );
+}
+
+function MachinePaletteHost({
+  platform,
+  world,
+  machines,
+  local,
+  onOpenProject,
+  children,
+}: {
+  readonly platform: PaletteHost;
+  readonly world: MachineWorld;
+  readonly machines: readonly Machine[];
+  readonly local: Machine;
+  readonly onOpenProject: (machine: string, projectId: string) => void;
   readonly children: ReactNode;
 }) {
   const text = useText();
-  const access = useReadable(platform.work.projects.access);
-  const connection = useReadable(platform.work.connection);
+  const states = useReadable(world.access);
+  const many = machines.length > 1;
+  const [target, setTarget] = useState<string | null>(null);
+  const machine = machines.find((known) => known.id === target) ?? local;
+  const access = useReadable(machine.work.projects.access);
+  const connection = useReadable(machine.work.connection);
   const { language } = useReadable(platform.language);
-  const catalog = useReadable(platform.work.catalog);
+  const catalog = useReadable(machine.work.catalog);
   const [opening, setOpening] = useState<PaletteOpening | null>(null);
+  const choosing = many && target === null;
   const suggestions = useRecentFolders(
-    platform.work.projects,
+    machine.work.projects,
     catalog.projects,
-    opening !== null && connection.link === "connected",
+    opening !== null && !choosing && connection.link === "connected",
   );
   const [round, setRound] = useState(0);
   const [added, setAdded] = useState<AddedNote | null>(null);
   const latest = useRef(0);
-  const block = access.add === null ? null : text.projects.blocks[access.add];
+  const blockOf = (held: Machine): string | null => {
+    const found = states.find((state) => state.machine.id === held.id)?.access.add ?? null;
+    return found === null ? null : text.projects.blocks[found];
+  };
+  const block = many
+    ? machines.some((held) => blockOf(held) === null)
+      ? null
+      : blockOf(local)
+    : access.add === null
+      ? null
+      : text.projects.blocks[access.add];
   const folders = connection.local ? platform.folders : null;
+  const localConnection = useReadable(local.work.connection);
+  const localFolders = localConnection.local ? platform.folders : null;
 
   const open = (next: PaletteOpening = {}): void => {
     if (block !== null) return;
     latest.current += 1;
     setRound(latest.current);
     setAdded(null);
+    setTarget(many && next.add === undefined && next.dropped !== true ? null : local.id);
     setOpening(next);
+  };
+  const closeLater = (): void => {
+    const mine = latest.current;
+    setTimeout(() => {
+      if (latest.current === mine) setOpening(null);
+    }, closeMs);
   };
   useCommandHandlers({ "project.add": () => open() });
 
@@ -74,7 +133,7 @@ export function ProjectPaletteHost({
     const file = droppedFolder(event);
     if (file === null) return;
     event.preventDefault();
-    const path = folders?.dropped(file) ?? null;
+    const path = localFolders?.dropped(file) ?? null;
     open(
       path === null
         ? { view: { kind: "folder", purpose: "add" }, input: "", dropped: true }
@@ -99,31 +158,44 @@ export function ProjectPaletteHost({
   return (
     <ProjectPaletteContext value={{ open, block, added }}>
       {children}
-      {opening === null ? null : (
+      {opening === null ? null : choosing ? (
+        <MachinePalette
+          key={`${String(round)}:machines`}
+          world={world}
+          onPick={setTarget}
+          onClose={closeLater}
+        />
+      ) : (
         <ProjectPalette
-          key={round}
+          key={`${String(round)}:${machine.id}`}
           opening={opening}
-          projects={platform.work.projects}
-          environment={connection.environmentId ?? "local"}
+          machine={machine.id}
+          chooser={
+            many
+              ? {
+                  label: machineName(text, machine),
+                  onSelect: () => {
+                    setTarget(null);
+                  },
+                }
+              : null
+          }
+          projects={machine.work.projects}
+          environment={connection.environmentId ?? machine.id}
           os={platform.os}
           language={language}
           folders={folders}
           suggestions={suggestions}
           block={block}
           online={connection.link === "connected"}
-          onClose={() => {
-            const mine = latest.current;
-            setTimeout(() => {
-              if (latest.current === mine) setOpening(null);
-            }, closeMs);
-          }}
+          onClose={closeLater}
           onDone={(projectId, relations) => {
-            setAdded({ projectId, relations });
-            onOpenProject(projectId);
+            setAdded({ machine: machine.id, projectId, relations });
+            onOpenProject(machine.id, projectId);
             focusComposer();
           }}
           onPending={(creationId) => {
-            onOpenProject(creationId);
+            onOpenProject(machine.id, creationId);
           }}
         />
       )}

@@ -1,4 +1,4 @@
-import type { Platform } from "../contract";
+import type { MachineScope } from "../contract";
 import { Store } from "../../lib/store";
 import { accessScope } from "./access-scope";
 import { fileReads } from "./file-reads";
@@ -9,7 +9,7 @@ import { workClient } from "./live-work";
 import { pairingClient } from "./pairing-client";
 import { repoSession } from "./repo-feed";
 
-export function liveWork(link: EnvironmentLink): Pick<Platform, "work" | "threads"> {
+export function liveWork(link: EnvironmentLink): MachineScope {
   const projects = new Store<readonly string[]>([]);
   const work = workClient(link);
   const threads = threadList(link, projects, accessScope(work.projects.access));

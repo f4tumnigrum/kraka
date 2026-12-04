@@ -1,42 +1,54 @@
-import type { Catalog, Language } from "@kraka/interface-core";
+import { type Language, machineKey } from "@kraka/interface-core";
 import { Layers, ListFilter } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { cn } from "../../lib/utils";
+import type { Machine } from "../../platform/contract";
 import { useText } from "../../shared/i18n/text";
 import { Tip } from "../conversations/sidebar/Tip";
+import type { MachineWorld } from "../machines/machine-world";
 import { type PickerHost, ProjectPicker } from "../projects/ProjectPicker";
 
 export function ScopePicker({
   platform,
+  world,
+  home,
   language,
-  catalog,
   scope,
   onScope,
   onPending,
 }: {
   readonly platform: PickerHost;
+  readonly world: MachineWorld;
+  readonly home: Machine;
   readonly language: Language;
-  readonly catalog: Catalog;
   readonly scope: string | null;
   readonly onScope: (scope: string | null) => void;
-  readonly onPending: (creationId: string) => void;
+  readonly onPending: (machine: string, creationId: string) => void;
 }) {
   const text = useText();
-  const known = (id: string): boolean => catalog.projects.some((project) => project.id === id);
+  const known = (machine: string, id: string): boolean =>
+    world.catalogs
+      .get()
+      .some(
+        (entry) =>
+          entry.machine.id === machine &&
+          entry.catalog.projects.some((project) => project.id === id),
+      );
   return (
     <ProjectPicker
       label={text.threads.scope}
       align="end"
-      catalog={catalog}
+      world={world}
+      home={home}
       selected={scope}
       platform={platform}
       language={language}
-      onPick={(id) => {
-        if (known(id)) onScope(id);
-        else onPending(id);
+      onPick={(machine, id) => {
+        if (known(machine, id)) onScope(machineKey(machine, id));
+        else onPending(machine, id);
       }}
-      onRemoved={(id) => {
-        if (id === scope) onScope(null);
+      onRemoved={(machine, id) => {
+        if (machineKey(machine, id) === scope) onScope(null);
       }}
       lead={[
         {

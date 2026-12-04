@@ -9,6 +9,7 @@ export function ProjectPickerRow({
   trailing,
   checked,
   disabled = false,
+  quiet = false,
   more,
   onPick,
 }: {
@@ -17,6 +18,7 @@ export function ProjectPickerRow({
   readonly trailing?: ReactNode;
   readonly checked: boolean;
   readonly disabled?: boolean;
+  readonly quiet?: boolean;
   readonly more?: ReactNode;
   readonly onPick: () => void;
 }) {
@@ -34,7 +36,9 @@ export function ProjectPickerRow({
         onClick={onPick}
       >
         <Icon aria-hidden className="size-3.5 shrink-0 stroke-[1.8] text-muted-foreground" />
-        <span className="min-w-0 flex-1 truncate">{label}</span>
+        <span className={cn("min-w-0 flex-1 truncate", quiet && "text-muted-foreground")}>
+          {label}
+        </span>
         {trailing === undefined ? null : (
           <span className="shrink-0 text-ui-micro text-muted-foreground tabular-nums">
             {trailing}

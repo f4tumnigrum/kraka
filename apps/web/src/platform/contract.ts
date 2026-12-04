@@ -1,4 +1,6 @@
 import type {
+  AddSource,
+  AddStep,
   AccountQuota,
   AddableExecutor,
   AddedProject,
@@ -357,6 +359,42 @@ export interface WorkAccess<Method extends keyof WorkClient> {
   readonly work: Pick<WorkClient, Method>;
 }
 
+export interface MachineScope {
+  readonly work: WorkClient;
+  readonly threads: ThreadListClient;
+}
+
+export type MachineReach =
+  | { readonly kind: "this" }
+  | { readonly kind: "page" }
+  | { readonly kind: "address"; readonly origin: string }
+  | { readonly kind: "ssh"; readonly host: string };
+
+export interface Machine extends MachineScope {
+  readonly id: string;
+  readonly environmentId: string | null;
+  readonly label: string | null;
+  readonly hostLabel: string | null;
+  readonly localName: string | null;
+  readonly local: boolean;
+  readonly reach: MachineReach;
+  readonly update: (() => Promise<void>) | null;
+}
+
+export interface MachineAddition {
+  readonly step: Readable<AddStep>;
+  readonly submit: (link: string) => void;
+  readonly cancel: () => void;
+}
+
+export interface Machines {
+  readonly source: AddSource;
+  readonly list: Readable<readonly Machine[]>;
+  readonly add: () => MachineAddition;
+  readonly remove: (id: string) => Promise<void>;
+  readonly rename: (id: string, name: string | null) => Promise<void>;
+}
+
 export type QuitChoice = "ask" | "keep" | "stop";
 
 export interface QuitSetting {
@@ -388,8 +426,7 @@ export interface Platform {
   readonly openNoteSettings: (() => void) | null;
   readonly setWorking: (working: boolean) => void;
   readonly wallpapers: Wallpapers;
-  readonly work: WorkClient;
-  readonly threads: ThreadListClient;
+  readonly machines: Machines;
   readonly openLink: (url: string) => void;
   readonly copyText: (text: string) => Promise<void>;
   readonly folders: FolderPicker | null;

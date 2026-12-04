@@ -2,11 +2,13 @@ import { useEffect, useRef } from "react";
 import { alertsBetween, shows, sounds, working } from "@kraka/interface-core";
 import { useReadable } from "../../hooks/use-readable";
 import { chime } from "../../platform/chime";
-import type { Platform } from "../../platform/contract";
+import type { Platform, ThreadListClient } from "../../platform/contract";
 import { titleOf } from "../../shared/i18n/conversations";
 import { useText } from "../../shared/i18n/text";
 
-type AlertHost = Pick<Platform, "behavior" | "notify" | "setWorking" | "threads">;
+type AlertHost = Pick<Platform, "behavior" | "notify" | "setWorking"> & {
+  readonly threads: Pick<ThreadListClient, "state">;
+};
 const maxBanners = 3;
 
 export function useAlerts(

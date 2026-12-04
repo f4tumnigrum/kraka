@@ -33,7 +33,7 @@ import { Store } from "../lib/store";
 import { sampleDevices, samplePairing } from "./sample-devices";
 import { sampleExecutorSetup, sampleExecutorsClient } from "./sample-executors";
 import { type SampleFlags, defaultFlags } from "./sample-flags";
-import type { Platform, ThreadList, ThreadListClient, WorkClient } from "../platform/contract";
+import type { MachineScope, ThreadList, ThreadListClient, WorkClient } from "../platform/contract";
 import { type SampleAccess, sampleProjects } from "./sample-projects";
 import type { RepoProject, RepoSeed } from "./sample-repo";
 import {
@@ -46,8 +46,18 @@ import {
   sampleThreads,
 } from "./sample-thread";
 
+export interface SampleShape {
+  readonly environmentId: string;
+  readonly projects: readonly WorkProject[];
+  readonly scratch: string;
+  readonly recent: readonly Draft[];
+  readonly earlier: readonly Draft[];
+  readonly local: boolean | null;
+}
+
 export interface SampleOptions {
   readonly language: Language;
+  readonly shape?: SampleShape;
   readonly now?: number;
   readonly timers?: Timers;
   readonly pace?: number;
@@ -378,7 +388,7 @@ const cast: Cast = {
   flash: { instanceId: instance.acp, model: { id: "gemini-3-flash", options: {} } },
 };
 
-interface Draft {
+export interface Draft {
   readonly title: SampleTitle | readonly [zh: string, en: string];
   readonly project: string;
   readonly ago: number;
@@ -821,7 +831,17 @@ function changed(
   }
 }
 
-export function sampleWork(options: SampleOptions): Pick<Platform, "work" | "threads"> {
+export const samplePicks = { opus, sonnet, codex, opencode, pi, acp } as const;
+
+export function sampleWork(options: SampleOptions): MachineScope {
+  const shape: SampleShape = options.shape ?? {
+    environmentId: "env_sample",
+    projects,
+    scratch: project.scratch,
+    recent,
+    earlier,
+    local: null,
+  };
   const timers = options.timers ?? realTimers;
   const started = options.now ?? Date.now();
   const flags = options.flags ?? {
@@ -831,8 +851,8 @@ export function sampleWork(options: SampleOptions): Pick<Platform, "work" | "thr
   };
   const connection = new Store<Connection>({
     link: "connected",
-    environmentId: "env_sample",
-    local: flags.owner,
+    environmentId: shape.environmentId,
+    local: shape.local ?? flags.owner,
     version: "0.1.0",
     permissions: [
       "thread.view",
@@ -848,7 +868,7 @@ export function sampleWork(options: SampleOptions): Pick<Platform, "work" | "thr
   });
   const executors = sampleExecutorSetup(executorsOf(options.language), flags.executors);
   const catalog = new Store<Catalog>({
-    projects: flags.projects ? projects : projects.filter((held) => held.scratch),
+    projects: flags.projects ? shape.projects : shape.projects.filter((held) => held.scratch),
     executors,
   });
   const quotas = new Store(sampleQuotas(instance, Date.now()));
@@ -864,8 +884,8 @@ export function sampleWork(options: SampleOptions): Pick<Platform, "work" | "thr
     language: options.language,
     seeds: flags.projects
       ? [
-          ...seedsOf(recent, 1, started, options.language),
-          ...seedsOf(earlier, 500, started, options.language),
+          ...seedsOf(shape.recent, 1, started, options.language),
+          ...seedsOf(shape.earlier, 500, started, options.language),
         ]
       : [],
     executors,
@@ -1119,7 +1139,7 @@ export function sampleWork(options: SampleOptions): Pick<Platform, "work" | "thr
         .then(() => id);
     },
     warm: () => undefined,
-    openScratch: () => Promise.resolve(project.scratch),
+    openScratch: () => Promise.resolve(shape.scratch),
     projectBranches: (projectId) =>
       known(projectId)
         ? Promise.resolve(engine.branches(projectId))

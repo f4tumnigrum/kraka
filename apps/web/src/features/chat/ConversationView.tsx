@@ -14,7 +14,8 @@ import {
 } from "@kraka/interface-core";
 import { useReadable } from "../../hooks/use-readable";
 import { navigate } from "../../navigation/route";
-import type { Platform, WorkAccess } from "../../platform/contract";
+import type { Machine, MachineScope, Platform, WorkAccess } from "../../platform/contract";
+import { MachineLine } from "../machines/MachineLine";
 import { barrierText } from "../../shared/i18n/conversations";
 import { useText } from "../../shared/i18n/text";
 import { TitlebarActions } from "../../shared/titlebar/titlebar-actions";
@@ -39,14 +40,11 @@ import { Timeline } from "./timeline/Timeline";
 import { useThread } from "./timeline/thread-session";
 import { useExecutorHelp } from "../executors/use-executor-help";
 
-type ChatHost = Pick<Platform, "language" | "copyText" | "openLink" | "threads"> &
+type ChatHost = Pick<Platform, "language" | "copyText" | "openLink" | "machines"> &
+  Pick<MachineScope, "threads"> &
   WorkAccess<
     "connection" | "catalog" | "openThread" | "listFiles" | "searchFiles" | "executors" | "projects"
   >;
-
-function openThread(id: string): void {
-  navigate({ kind: "conversation", id });
-}
 
 function withListedModel(
   facts: ThreadFacts,
@@ -66,12 +64,14 @@ function withListedModel(
 
 export function ConversationView({
   id,
+  machine,
   platform,
   panelWidth,
   onPanelWidth,
   embedded = null,
 }: {
   readonly id: string;
+  readonly machine: Machine;
   readonly platform: ChatHost;
   readonly panelWidth: number;
   readonly onPanelWidth: (width: number) => void;
@@ -81,6 +81,13 @@ export function ConversationView({
   } | null;
 }) {
   const text = useText();
+  const openThread = useCallback(
+    (thread: string): void => {
+      navigate({ kind: "conversation", machine: machine.id, id: thread });
+    },
+    [machine.id],
+  );
+  const many = useReadable(platform.machines.list).length > 1;
   const connection = useReadable(platform.work.connection);
   const catalog = useReadable(platform.work.catalog);
   const { language } = useReadable(platform.language);
@@ -191,12 +198,14 @@ export function ConversationView({
         onBringBack(note);
         return;
       }
-      const key = draftKeyOf({ kind: "conversation", id: origin.parentId }) ?? origin.parentId;
+      const key =
+        draftKeyOf({ kind: "conversation", machine: machine.id, id: origin.parentId }) ??
+        origin.parentId;
       const before = readDraft(key);
       writeDraft(key, before === "" ? note : `${before}\n\n${note}`);
       openThread(origin.parentId);
     };
-  }, [origin, ownTitle, onBringBack, text]);
+  }, [origin, ownTitle, onBringBack, text, machine.id, openThread]);
   const agentsShown = embedded === null && listing && (agents.length > 0 || picked !== null);
   const dockAsks = useMemo(() => {
     if (!agentsShown) {
@@ -279,6 +288,7 @@ export function ConversationView({
               <ConversationView
                 key={threadId}
                 id={threadId}
+                machine={machine}
                 platform={platform}
                 panelWidth={panelWidth}
                 onPanelWidth={onPanelWidth}
@@ -357,9 +367,10 @@ export function ConversationView({
       <div className={completing ? "invisible" : undefined} inert={completing}>
         <AskDock asks={shownAsks} session={held.session} language={language} onSnooze={snooze} />
       </div>
+      {many ? <MachineLine machine={machine} /> : null}
       <Composer
         platform={platform}
-        draftKey={draftKeyOf({ kind: "conversation", id }) ?? id}
+        draftKey={draftKeyOf({ kind: "conversation", machine: machine.id, id }) ?? id}
         placeholder={text.composer.placeholder}
         activity={{
           running: timeline.live !== null,
@@ -394,7 +405,7 @@ export function ConversationView({
           },
           openThread,
           startNew: (project) => {
-            navigate({ kind: "draft", project });
+            navigate({ kind: "draft", machine: machine.id, project });
           },
         })}
         files={files}

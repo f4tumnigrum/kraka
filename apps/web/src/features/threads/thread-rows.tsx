@@ -18,6 +18,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { DropdownMenuTrigger, type DropdownMenuHandle } from "../../components/ui/dropdown-menu";
 import { HoverCardTrigger, type HoverCardHandle } from "../../components/ui/hover-card";
 import { pathOf } from "../../navigation/route";
+import { conversationOfKey } from "../machines/keyed-pages";
 import { cn } from "../../lib/utils";
 import {
   type Language,
@@ -341,7 +342,7 @@ export function ThreadRow({
         payload={id}
         delay={600}
         closeDelay={80}
-        href={pathOf({ kind: "conversation", id })}
+        href={pathOf(conversationOfKey(id))}
         aria-current={selected ? "page" : undefined}
         draggable={false}
         data-item=""

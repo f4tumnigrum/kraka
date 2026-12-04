@@ -1,9 +1,9 @@
 import {
-  type Catalog,
   type FolderSuggestion,
   type Language,
   type WorkProject,
   lastSegmentOf,
+  machineKey,
 } from "@kraka/interface-core";
 import { Folder, FolderDown, FolderPlus, type LucideIcon } from "lucide-react";
 import { type ReactElement, type ReactNode, useCallback, useState } from "react";
@@ -12,7 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "../../components/ui/pop
 import { useReadable } from "../../hooks/use-readable";
 import { rove } from "../../lib/roving";
 import { cn } from "../../lib/utils";
-import type { Platform, WorkAccess } from "../../platform/contract";
+import type { Machine, Platform } from "../../platform/contract";
 import { explain } from "../../shared/i18n/conversations";
 import { useText } from "../../shared/i18n/text";
 import { menuItem } from "../repo/repo-chrome";
@@ -24,6 +24,8 @@ import { ProjectRenameRow } from "./ProjectRenameRow";
 import { RemoveProjectDialog } from "./RemoveProjectDialog";
 import { SuggestionRow } from "./SuggestionRow";
 import { useRecentFolders } from "./use-recent-folders";
+import type { MachineWorld } from "../machines/machine-world";
+import { machineName } from "../machines/machine-name";
 
 export interface PickerLead {
   readonly key: string;
@@ -33,14 +35,20 @@ export interface PickerLead {
   readonly onPick: () => void;
 }
 
-export type PickerHost = Pick<Platform, "copyText"> & WorkAccess<"projects">;
+export type PickerHost = Pick<Platform, "copyText">;
+
+interface Removing {
+  readonly machine: Machine;
+  readonly project: WorkProject;
+}
 
 export function ProjectPicker({
   trigger,
   wrap,
   label,
   align = "center",
-  catalog,
+  world,
+  home,
   selected,
   lead = [],
   platform,
@@ -57,29 +65,51 @@ export function ProjectPicker({
   readonly wrap?: (trigger: ReactElement) => ReactNode;
   readonly label: string;
   readonly align?: "start" | "center" | "end";
-  readonly catalog: Catalog;
+  readonly world: Pick<MachineWorld, "catalogs" | "states" | "creations" | "access">;
+  readonly home: Machine;
   readonly selected: string | null;
   readonly lead?: readonly PickerLead[];
   readonly platform: PickerHost;
   readonly language: Language;
-  readonly onPick: (projectId: string) => void;
-  readonly onRemoved?: (projectId: string) => void;
+  readonly onPick: (machine: string, projectId: string) => void;
+  readonly onRemoved?: (machine: string, projectId: string) => void;
 }) {
   const text = useText();
   const palette = useProjectPalette();
-  const access = useReadable(platform.work.projects.access);
-  const creations = useReadable(platform.work.projects.creations);
+  const catalogs = useReadable(world.catalogs);
+  const states = useReadable(world.states);
+  const creations = useReadable(world.creations);
+  const access = useReadable(world.access);
   const [open, setOpen] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [removing, setRemoving] = useState<WorkProject | null>(null);
+  const [removing, setRemoving] = useState<Removing | null>(null);
   const [failure, setFailure] = useState<{ readonly error: unknown } | null>(null);
-  const projects = catalog.projects
-    .filter((project) => !project.scratch)
-    .sort((a, b) => a.name.localeCompare(b.name));
-  const pending = creations.filter((creation) => creation.state.kind !== "done");
+  const many = catalogs.length > 1;
+  const trailingOf = (machine: Machine): string | undefined => {
+    if (!many) return undefined;
+    const online = states.find((state) => state.machine.id === machine.id)?.status === "online";
+    const name = machineName(text, machine);
+    return online ? name : `${name} · ${text.machines.offline}`;
+  };
+  const quietOf = (machine: Machine): boolean =>
+    many && states.find((state) => state.machine.id === machine.id)?.status !== "online";
+  const projects = catalogs.flatMap(({ machine, catalog }) =>
+    catalog.projects
+      .filter((project) => !project.scratch)
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((project) => ({ key: machineKey(machine.id, project.id), machine, project })),
+  );
+  const pending = creations.flatMap(({ machine, creations: held }) =>
+    held
+      .filter((creation) => creation.state.kind !== "done")
+      .map((creation) => ({ key: machineKey(machine.id, creation.id), machine, creation })),
+  );
+  const manages = (machine: Machine): boolean =>
+    access.find((entry) => entry.machine.id === machine.id)?.access.manage === true;
+  const homeCatalog = catalogs.find((entry) => entry.machine.id === home.id)?.catalog;
   const suggestions = useRecentFolders(
-    platform.work.projects,
-    catalog.projects,
+    home.work.projects,
+    homeCatalog?.projects ?? [],
     open && folders !== undefined,
   ).slice(0, 5);
   const [now, setNow] = useState(0);
@@ -137,10 +167,10 @@ export function ProjectPicker({
                 }}
               />
             ))}
-            {projects.map((project) =>
-              renaming === project.id ? (
+            {projects.map(({ key, machine, project }) =>
+              renaming === key ? (
                 <ProjectRenameRow
-                  key={project.id}
+                  key={key}
                   project={project}
                   folder={folderOf(project)}
                   onCancel={() => {
@@ -148,34 +178,36 @@ export function ProjectPicker({
                   }}
                   onSave={(name) => {
                     setRenaming(null);
-                    platform.work.projects.rename(project.id, name).catch(fail);
+                    machine.work.projects.rename(project.id, name).catch(fail);
                   }}
                 />
               ) : (
                 <ProjectPickerRow
-                  key={project.id}
+                  key={key}
                   icon={Folder}
                   label={project.name}
-                  checked={project.id === selected}
+                  trailing={trailingOf(machine)}
+                  quiet={quietOf(machine)}
+                  checked={key === selected}
                   onPick={() => {
                     choose(() => {
-                      onPick(project.id);
+                      onPick(machine.id, project.id);
                     });
                   }}
                   more={
-                    access.manage ? (
+                    manages(machine) ? (
                       <ProjectMoreMenu
                         name={project.name}
                         path={project.root}
                         onRename={() => {
-                          setRenaming(project.id);
+                          setRenaming(key);
                         }}
                         onCopy={() => {
                           if (project.root !== null) platform.copyText(project.root).catch(fail);
                         }}
                         onRemove={() => {
                           setOpen(false);
-                          setRemoving(project);
+                          setRemoving({ machine, project });
                         }}
                       />
                     ) : undefined
@@ -183,16 +215,16 @@ export function ProjectPicker({
                 />
               ),
             )}
-            {pending.map((creation) => (
+            {pending.map(({ key, machine, creation }) => (
               <ProjectPickerRow
-                key={creation.id}
+                key={key}
                 icon={FolderDown}
                 label={creationName(text, creation)}
                 trailing={creationLabel(text, creation)}
-                checked={creation.id === selected}
+                checked={key === selected}
                 onPick={() => {
                   choose(() => {
-                    onPick(creation.id);
+                    onPick(machine.id, creation.id);
                   });
                 }}
               />
@@ -249,12 +281,12 @@ export function ProjectPicker({
         </PopoverContent>
       </Popover>
       <RemoveProjectDialog
-        project={removing}
-        projects={platform.work.projects}
+        project={removing?.project ?? null}
+        projects={removing?.machine.work.projects ?? home.work.projects}
         onClose={closeRemoval}
         onFailure={fail}
         onRemoved={(projectId) => {
-          onRemoved?.(projectId);
+          if (removing !== null) onRemoved?.(removing.machine.id, projectId);
         }}
       />
     </>

@@ -24,12 +24,14 @@ import {
 import { createHoverCardHandle, HoverCard, HoverCardContent } from "../../components/ui/hover-card";
 import { useCommandHandlers } from "../../navigation/command-hub";
 import { pathOf, type Route } from "../../navigation/route";
+import { conversationOfKey, draftOfKey } from "../machines/keyed-pages";
+import type { MachineWorld } from "../machines/machine-world";
 import { useKeys } from "../../hooks/use-keys";
 import { useReadable } from "../../hooks/use-readable";
 import { wallClock } from "../../lib/clock";
 import { neighbor } from "../../lib/roving";
 import { cn } from "../../lib/utils";
-import type { Platform, Readable, WorkAccess } from "../../platform/contract";
+import type { Machine, Platform, Readable } from "../../platform/contract";
 import {
   type Layout,
   type ListChange,
@@ -43,11 +45,14 @@ import {
   barrierOf,
   jumpCommands,
   lifecycleChange,
+  machineKey,
   moveThread,
+  pageKey,
   placeThread,
   shortcutOf,
   snoozedUntil,
   snoozeUntil,
+  splitMachineKey,
   threadOffers,
   threadSections,
   toggleShelf,
@@ -84,12 +89,13 @@ import {
 
 export type ThreadSidebarHost = Pick<
   Platform,
-  "kind" | "keys" | "os" | "language" | "copyText" | "openLink" | "threads"
-> &
-  WorkAccess<"connection" | "catalog" | "quotas" | "projects" | "devices">;
+  "kind" | "keys" | "os" | "language" | "copyText" | "openLink" | "machines"
+>;
 
 export interface ThreadSidebarProps {
   readonly platform: ThreadSidebarHost;
+  readonly world: MachineWorld;
+  readonly local: Machine;
   readonly route: Route;
   readonly layout: Layout;
   readonly hidden: boolean;
@@ -202,6 +208,8 @@ const ids = (rows: readonly ListRow[]): readonly string[] =>
 
 export function ThreadSidebar({
   platform,
+  world,
+  local,
   route,
   layout,
   hidden,
@@ -213,12 +221,14 @@ export function ThreadSidebar({
   onUsage,
 }: ThreadSidebarProps) {
   const text = useText();
-  const client = platform.threads;
+  const client = world.threads;
   const list = useReadable(client.state);
-  const connection = useReadable(platform.work.connection);
-  const catalog = useReadable(platform.work.catalog);
-  const quotas = useReadable(platform.work.quotas);
-  const access = useReadable(platform.work.projects.access);
+  const states = useReadable(world.states);
+  const catalogs = useReadable(world.catalogs);
+  const connection = useReadable(local.work.connection);
+  const catalog = useReadable(local.work.catalog);
+  const quotas = useReadable(local.work.quotas);
+  const access = useReadable(local.work.projects.access);
   const { language } = useReadable(platform.language);
   const now = useReadable(wallClock);
   const listId = useId();
@@ -252,13 +262,28 @@ export function ThreadSidebar({
   const projects = useMemo(
     () =>
       new Map(
-        catalog.projects.flatMap((project) =>
-          project.scratch ? [] : [[project.id, project.name] as const],
+        catalogs.flatMap(({ machine, catalog: held }) =>
+          held.projects.flatMap((project) =>
+            project.scratch ? [] : [[machineKey(machine.id, project.id), project.name] as const],
+          ),
         ),
       ),
-    [catalog.projects],
+    [catalogs],
   );
-  const unfiled = catalog.projects.some((project) => project.scratch);
+  const unfiled = catalogs.some(({ catalog: held }) =>
+    held.projects.some((project) => project.scratch),
+  );
+  const stateOf = (key: string) => {
+    const parts = splitMachineKey(key);
+    return parts === null ? undefined : states.find((state) => state.machine.id === parts.machine);
+  };
+  const executorsOf = (key: string) => {
+    const parts = splitMachineKey(key);
+    return (
+      catalogs.find((entry) => entry.machine.id === parts?.machine)?.catalog.executors ??
+      catalog.executors
+    );
+  };
   const scopes = useMemo(
     () => [...projects].sort(([, a], [, b]) => a.localeCompare(b)),
     [projects],
@@ -380,9 +405,11 @@ export function ThreadSidebar({
 
   useRowMotion(results, `${order.join(" ")}|${String(searching)}|${String(layout.archived)}`);
 
-  const selected = route.kind === "conversation" ? route.id : null;
+  const selected = route.kind === "conversation" ? pageKey(route) : null;
   const opened = selected === null ? undefined : shown.get(selected);
-  const newReason = barrierText(text, barrierOf(connection, "thread.send"));
+  const newReason = states.some((state) => barrierOf(state.connection, "thread.send") === null)
+    ? null
+    : barrierText(text, barrierOf(connection, "thread.send"));
   const renamed = renaming !== null && shown.has(renaming) ? renaming : null;
   const named = scope === null && scopes.length + (unfiled ? 1 : 0) > 1;
   const visible = useRef(selected);
@@ -501,7 +528,7 @@ export function ThreadSidebar({
   const open = (id: string, how: Opening) => {
     setCarded(false);
     unpick();
-    const page = { kind: "conversation", id } as const;
+    const page = conversationOfKey(id);
     if (how === "here" || onOpenTab === undefined) {
       onNavigate(page);
     } else {
@@ -516,7 +543,7 @@ export function ThreadSidebar({
     const rest = inbox.filter((other) => !gone.includes(other));
     const next =
       at < 0 ? undefined : (inbox.slice(at).find((other) => rest.includes(other)) ?? rest.at(-1));
-    onNavigate(next === undefined ? { kind: "home" } : { kind: "conversation", id: next });
+    onNavigate(next === undefined ? { kind: "home" } : conversationOfKey(next));
   };
   const focusRow = (id: string): void => {
     requestAnimationFrame(() => {
@@ -586,12 +613,12 @@ export function ThreadSidebar({
       case "copyLink":
         attempt(
           platform.copyText(
-            new URL(pathOf({ kind: "conversation", id: thread.threadId }), location.href).href,
+            new URL(pathOf(conversationOfKey(thread.threadId)), location.href).href,
           ),
         );
         return;
       case "copyId":
-        attempt(platform.copyText(thread.threadId));
+        attempt(platform.copyText(splitMachineKey(thread.threadId)?.id ?? thread.threadId));
         return;
       case "moveUp":
       case "moveDown":
@@ -622,8 +649,9 @@ export function ThreadSidebar({
   const offersOf = (entry: Shown) => {
     const at = pins.findIndex((thread) => thread.threadId === entry.thread.threadId);
     const can = movable(entry.place);
+    const owner = stateOf(entry.thread.threadId);
     return threadOffers(entry.thread, entry.state, {
-      canSend: barrierOf(connection, "thread.send") === null,
+      canSend: owner !== undefined && barrierOf(owner.connection, "thread.send") === null,
       now,
       up: can && at > 0,
       down: can && at >= 0 && at < pins.length - 1,
@@ -700,7 +728,7 @@ export function ThreadSidebar({
           destructive: false,
           run: () => {
             choose(() => {
-              onOpenTab({ kind: "conversation", id: entry.thread.threadId }, false);
+              onOpenTab(conversationOfKey(entry.thread.threadId), false);
             });
           },
         },
@@ -736,7 +764,7 @@ export function ThreadSidebar({
         onLayout((current) => ({ ...current, threads: toggleShelf(current.threads, shelf, true) }));
       }
     }
-    onNavigate({ kind: "conversation", id });
+    onNavigate(conversationOfKey(id));
   };
   const step = (by: -1 | 1): void => {
     if (order.length === 0) return;
@@ -767,15 +795,13 @@ export function ThreadSidebar({
       setSeek((count) => count + 1);
     },
     "conversation.newInProject": () => {
-      onNavigate({
-        kind: "draft",
-        project:
-          opened !== undefined
-            ? opened.thread.projectId
-            : route.kind === "draft"
-              ? route.project
-              : scope,
-      });
+      onNavigate(
+        opened !== undefined
+          ? draftOfKey(opened.thread.projectId)
+          : route.kind === "draft"
+            ? route
+            : draftOfKey(scope),
+      );
     },
     "conversation.previous": () => {
       step(-1);
@@ -1079,12 +1105,13 @@ export function ThreadSidebar({
         scopeControl={
           <ScopePicker
             platform={platform}
+            world={world}
+            home={local}
             language={language}
-            catalog={catalog}
             scope={scope}
             onScope={rescope}
-            onPending={(project) => {
-              onNavigate({ kind: "draft", project });
+            onPending={(machine, project) => {
+              onNavigate({ kind: "draft", machine, project });
             }}
           />
         }
@@ -1096,7 +1123,7 @@ export function ThreadSidebar({
         onQuery={setQuery}
         onSearchKeyDown={searchKeys}
         onNew={() => {
-          onNavigate({ kind: "draft", project: scope });
+          onNavigate(draftOfKey(scope));
         }}
       />
       {failure === null ? null : (
@@ -1223,7 +1250,7 @@ export function ThreadSidebar({
                   thread={entry.thread}
                   state={entry.state}
                   project={nameOf(entry.thread)}
-                  executors={catalog.executors}
+                  executors={executorsOf(entry.thread.threadId)}
                   language={language}
                 />
               </div>
@@ -1281,7 +1308,7 @@ export function ThreadSidebar({
           <DevicesButton
             trigger={trigger}
             tip={tip}
-            client={platform.work.devices}
+            client={local.work.devices}
             owner={access.administer}
             language={language}
             place={tip}

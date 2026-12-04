@@ -30,7 +30,9 @@ import { useReadable } from "../../hooks/use-readable";
 import { wallClock } from "../../lib/clock";
 import { cn } from "../../lib/utils";
 import { pathOf } from "../../navigation/route";
-import type { Platform, WorkAccess } from "../../platform/contract";
+import type { Platform } from "../../platform/contract";
+import { conversationOfKey } from "../../features/machines/keyed-pages";
+import type { MachineWorld } from "../../features/machines/machine-world";
 import {
   type Keys,
   type ListThread,
@@ -42,6 +44,9 @@ import {
   type ThreadState,
   barrierOf,
   lifecycleChange,
+  machineKey,
+  pageKey,
+  splitMachineKey,
   maxTitle,
   shortcutOf,
   snoozeUntil,
@@ -50,8 +55,7 @@ import {
 import { useText } from "../../shared/i18n/text";
 import { TitleButton } from "./TitleButton";
 
-type TabsHost = Pick<Platform, "copyText" | "language" | "threads"> &
-  WorkAccess<"catalog" | "connection">;
+type TabsHost = Pick<Platform, "copyText" | "language">;
 
 interface Entry {
   readonly thread: ListThread;
@@ -66,6 +70,7 @@ export function tabId(key: string): string {
 
 export interface TabStripProps {
   readonly platform: TabsHost;
+  readonly world: MachineWorld;
   readonly tabs: Tabs;
   readonly keys: Keys;
   readonly onSelect: (key: string) => void;
@@ -100,6 +105,7 @@ function plain(id: string, label: string, run: () => void): ThreadMenuEntry {
 
 export function TabStrip({
   platform,
+  world,
   tabs,
   keys,
   onSelect,
@@ -110,11 +116,15 @@ export function TabStrip({
   onMove,
 }: TabStripProps) {
   const text = useText();
-  const client = platform.threads;
+  const client = world.threads;
   const threads = useReadable(client.state);
-  const catalog = useReadable(platform.work.catalog);
-  const connection = useReadable(platform.work.connection);
-  const canSend = barrierOf(connection, "thread.send") === null;
+  const catalogs = useReadable(world.catalogs);
+  const states = useReadable(world.states);
+  const canSendOn = (key: string): boolean => {
+    const parts = splitMachineKey(key);
+    const owner = states.find((state) => state.machine.id === parts?.machine);
+    return owner !== undefined && barrierOf(owner.connection, "thread.send") === null;
+  };
   const { language } = useReadable(platform.language);
   const now = useReadable(wallClock);
   const [stored, setStored] = useState<readonly ListThread[]>([]);
@@ -147,10 +157,10 @@ export function TabStrip({
     return map;
   }, [threads, stored]);
   const entryOf = (tab: Tab): Entry | undefined =>
-    tab.page.kind === "conversation" ? entries.get(tab.page.id) : undefined;
+    tab.page.kind === "conversation" ? entries.get(pageKey(tab.page) ?? "") : undefined;
   const missing = tabs.list.some((tab) => {
     if (tab.page.kind !== "conversation") return false;
-    const { id } = tab.page;
+    const id = pageKey(tab.page);
     return (
       !threads.rows.some((row) => row.summary.threadId === id) &&
       !threads.earlier.some((thread) => thread.threadId === id)
@@ -159,11 +169,13 @@ export function TabStrip({
   const projects = useMemo(
     () =>
       new Map(
-        catalog.projects.flatMap((project) =>
-          project.scratch ? [] : [[project.id, project.name] as const],
+        catalogs.flatMap(({ machine, catalog }) =>
+          catalog.projects.flatMap((project) =>
+            project.scratch ? [] : [[machineKey(machine.id, project.id), project.name] as const],
+          ),
         ),
       ),
-    [catalog.projects],
+    [catalogs],
   );
   const whereOf = (entry: Entry | undefined): string | null => {
     if (entry === undefined) {
@@ -274,12 +286,12 @@ export function TabStrip({
       case "copyLink":
         attempt(
           platform.copyText(
-            new URL(pathOf({ kind: "conversation", id: thread.threadId }), location.href).href,
+            new URL(pathOf(conversationOfKey(thread.threadId)), location.href).href,
           ),
         );
         return;
       case "copyId":
-        attempt(platform.copyText(thread.threadId));
+        attempt(platform.copyText(splitMachineKey(thread.threadId)?.id ?? thread.threadId));
         return;
       default: {
         const change = lifecycleChange(action);
@@ -336,7 +348,7 @@ export function TabStrip({
         : threadEntries(
             text,
             threadOffers(entry.thread, entry.state, {
-              canSend,
+              canSend: canSendOn(entry.thread.threadId),
               now,
               up: false,
               down: false,

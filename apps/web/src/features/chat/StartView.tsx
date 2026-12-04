@@ -24,7 +24,8 @@ import {
 import { useReadable } from "../../hooks/use-readable";
 import { cn } from "../../lib/utils";
 import { replace, type Route } from "../../navigation/route";
-import type { Platform, WorkAccess } from "../../platform/contract";
+import type { Machine, Platform, WorkAccess } from "../../platform/contract";
+import type { MachineWorld } from "../machines/machine-world";
 import { barrierText, explain } from "../../shared/i18n/conversations";
 import { useText } from "../../shared/i18n/text";
 import { Composer } from "./composer/Composer";
@@ -70,9 +71,13 @@ function arrive(route: Route): void {
 }
 
 export function StartView({
+  machine,
+  world,
   project,
   platform,
 }: {
+  readonly machine: Machine;
+  readonly world: MachineWorld;
   readonly project: string | null;
   readonly platform: StartHost;
 }) {
@@ -85,9 +90,15 @@ export function StartView({
   const help = useExecutorHelp(platform);
   const chosenFolder = useReadable(draftFolder);
   const creation = creations.find((held) => held.id === project) ?? null;
-  const folder = project === null && creation === null ? chosenFolder : null;
+  const folder =
+    project === null && creation === null && chosenFolder?.machine === machine.id
+      ? chosenFolder
+      : null;
   const settledProject = creation?.state.kind === "done" ? creation.state.projectId : null;
-  const [recent] = useState(recentStart);
+  const [recent] = useState(() => {
+    const held = recentStart();
+    return held.machine === machine.id ? held : { ...held, projectId: null, executor: null };
+  });
   const [picked, setPicked] = useState<ExecutorPick | null>(null);
   const [checkout, setCheckout] = useState<Checkout>("current");
   const [wanted, setWanted] = useState<PermissionMode | null>(null);
@@ -109,7 +120,7 @@ export function StartView({
     !listed && creation === null,
   );
   const pickFolder = (suggestion: FolderSuggestion): void => {
-    chooseFolder({ path: suggestion.path, name: suggestion.name });
+    chooseFolder({ machine: machine.id, path: suggestion.path, name: suggestion.name });
   };
   const ready = menuExecutors(catalog).ready.length > 0;
   const blocking = ready ? null : blockingExecutor(catalog);
@@ -132,7 +143,9 @@ export function StartView({
       : { projectId, executor: pick, mode },
   );
   const related =
-    palette.added !== null && palette.added.projectId === projectId
+    palette.added !== null &&
+    palette.added.machine === machine.id &&
+    palette.added.projectId === projectId
       ? relationLine(text, catalog, palette.added.relations)
       : null;
   const barrier = barrierOf(connection, "thread.send");
@@ -150,9 +163,9 @@ export function StartView({
   }, [project]);
   useEffect(() => {
     if (settledProject === null) return;
-    replace({ kind: "draft", project: settledProject });
+    replace({ kind: "draft", machine: machine.id, project: settledProject });
     focusComposer();
-  }, [settledProject]);
+  }, [settledProject, machine.id]);
   useEffect(() => {
     if (versioned === null) {
       return;
@@ -180,20 +193,25 @@ export function StartView({
       },
     },
   ];
-  const choose = (next: string): void => {
+  const choose = (owner: string, next: string): void => {
     setFailure(null);
-    replace({ kind: "draft", project: next });
+    replace({ kind: "draft", machine: owner, project: next });
   };
   const unfile = (): void => {
     const known = catalog.projects.find((held) => held.scratch);
     if (known !== undefined) {
-      choose(known.id);
+      choose(machine.id, known.id);
       return;
     }
     setFailure(null);
-    platform.work.openScratch().then(choose, (error: unknown) => {
-      setFailure({ error });
-    });
+    platform.work.openScratch().then(
+      (next) => {
+        choose(machine.id, next);
+      },
+      (error: unknown) => {
+        setFailure({ error });
+      },
+    );
   };
   const slot = "";
   const [before = "", after = ""] = text.start.buildIn(slot).split(slot);
@@ -239,8 +257,8 @@ export function StartView({
       mode,
       input,
     });
-    rememberStart({ projectId: target, executor: pick });
-    arrive({ kind: "conversation", id });
+    rememberStart({ machine: machine.id, projectId: target, executor: pick });
+    arrive({ kind: "conversation", machine: machine.id, id });
   };
 
   return (
@@ -270,8 +288,9 @@ export function StartView({
                 {before}
                 <ProjectMenu
                   platform={platform}
+                  world={world}
+                  machine={machine}
                   language={language}
-                  catalog={catalog}
                   project={null}
                   folder={folder.path}
                   onFolder={pickFolder}
@@ -297,8 +316,9 @@ export function StartView({
                 {before}
                 <ProjectMenu
                   platform={platform}
+                  world={world}
+                  machine={machine}
                   language={language}
-                  catalog={catalog}
                   project={projectId}
                   folder={null}
                   onFolder={pickFolder}
@@ -331,8 +351,9 @@ export function StartView({
             ) : listed ? (
               <ProjectMenu
                 platform={platform}
+                world={world}
+                machine={machine}
                 language={language}
-                catalog={catalog}
                 project={projectId}
                 folder={null}
                 onFolder={pickFolder}
@@ -393,7 +414,9 @@ export function StartView({
         <Composer
           key={creation?.id ?? projectId ?? folder?.path ?? "none"}
           platform={platform}
-          draftKey={draftKeyOf({ kind: "draft", project: projectId ?? "" }) ?? "draft"}
+          draftKey={
+            draftKeyOf({ kind: "draft", machine: machine.id, project: projectId ?? "" }) ?? "draft"
+          }
           placeholder={text.composer.placeholderNew}
           activity={idle}
           blocked={reason}
@@ -414,10 +437,10 @@ export function StartView({
                 projects={platform.work.projects}
                 language={language}
                 onRetried={(next) => {
-                  replace({ kind: "draft", project: next });
+                  replace({ kind: "draft", machine: machine.id, project: next });
                 }}
                 onDismissed={() => {
-                  replace({ kind: "draft", project: null });
+                  replace({ kind: "draft", machine: machine.id, project: null });
                 }}
               />
             )

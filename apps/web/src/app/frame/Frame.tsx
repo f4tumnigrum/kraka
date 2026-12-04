@@ -9,16 +9,20 @@ import {
   type CommandId,
   type Keys,
   type Page,
+  localMachine,
+  pageKey,
   shortcutOf,
   wantsAttention,
 } from "@kraka/interface-core";
+import { conversationOfKey } from "../../features/machines/keyed-pages";
+import { localOf, worldOf } from "../../features/machines/machine-world";
 import { useText } from "../../shared/i18n/text";
 import { AppMenu } from "./AppMenu";
 import { CommandContext, CommandHub } from "../../navigation/command-hub";
 import { Main } from "./Main";
 import { ProjectPaletteHost } from "../../features/projects/ProjectPaletteHost";
 import { useMediaQuery } from "./media";
-import { navigate, type Route, type SettingsPage } from "../../navigation/route";
+import { navigate, replace, type Route, type SettingsPage } from "../../navigation/route";
 import { useWindowNavigation } from "../../navigation/useWindowNavigation";
 import { useWindowCommands } from "../../navigation/useWindowCommands";
 import { visibleRoute } from "../../navigation/window-state";
@@ -72,12 +76,14 @@ function Controls({ platform, keys, shown, calling, run }: ControlsProps) {
 
 export function Frame({ platform }: { readonly platform: Platform }) {
   const text = useText();
-  const navigation = useWindowNavigation(platform.layout, platform.threads.state);
+  const world = worldOf(platform.machines);
+  const navigation = useWindowNavigation(platform.layout, world);
   const state = useReadable(navigation.state);
   const route = visibleRoute(state);
   const { layout } = state;
   const { tabs } = layout;
-  const title = useRouteTitle(route, platform);
+  const title = useRouteTitle(route, world);
+  const machines = useReadable(world.list);
   const keys = useKeys(platform);
   const [hub] = useState(() => new CommandHub());
   const wide = useMediaQuery("(min-width: 760px)");
@@ -85,9 +91,10 @@ export function Frame({ platform }: { readonly platform: Platform }) {
   const [resizing, setResizing] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
   const shown = wide ? layout.open : drawer;
-  const listed = useReadable(platform.threads.state);
-  const calling =
-    !shown && wantsAttention(listed.rows, route.kind === "conversation" ? route.id : null);
+  const listed = useReadable(world.threads.state);
+  const openKey = route.kind === "conversation" ? pageKey(route) : null;
+  const calling = !shown && wantsAttention(listed.rows, openKey);
+  const localEnvironment = localOf(machines)?.environmentId ?? null;
   const tabbed = route.kind !== "settings" && tabs.list.length > 1;
 
   useEffect(() => {
@@ -101,6 +108,11 @@ export function Frame({ platform }: { readonly platform: Platform }) {
   useEffect(() => {
     if (wide) setDrawer(false);
   }, [wide]);
+
+  useEffect(() => {
+    if (localEnvironment === null || route.kind === "home") return;
+    if (route.machine === localEnvironment) replace({ ...route, machine: localMachine });
+  }, [route, localEnvironment]);
 
   useEffect(() => {
     if (!drawer) return;
@@ -127,8 +139,8 @@ export function Frame({ platform }: { readonly platform: Platform }) {
     navigation.open(page, background);
     setDrawer(false);
   };
-  useAlerts(platform, route.kind === "conversation" ? route.id : null, (id) => {
-    openInTab({ kind: "conversation", id }, false);
+  useAlerts({ ...platform, threads: world.threads }, openKey, (key) => {
+    openInTab(conversationOfKey(key), false);
   });
 
   const run = useWindowCommands({
@@ -158,8 +170,9 @@ export function Frame({ platform }: { readonly platform: Platform }) {
     <CommandContext value={hub}>
       <ProjectPaletteHost
         platform={platform}
-        onOpenProject={(project) => {
-          visit({ kind: "draft", project });
+        world={world}
+        onOpenProject={(machine, project) => {
+          visit({ kind: "draft", machine, project });
         }}
       >
         <div
@@ -176,6 +189,7 @@ export function Frame({ platform }: { readonly platform: Platform }) {
             shown={shown}
             drawer={!wide}
             platform={platform}
+            world={world}
             layout={layout}
             onLayout={navigation.updateLayout}
             onNavigate={visit}
@@ -208,6 +222,7 @@ export function Frame({ platform }: { readonly platform: Platform }) {
           <Main
             route={route}
             platform={platform}
+            world={world}
             panelWidth={layout.panel}
             onPanelWidth={(panel) => {
               navigation.updateLayout((current) => ({ ...current, panel }));
@@ -222,6 +237,7 @@ export function Frame({ platform }: { readonly platform: Platform }) {
               ) : (
                 <TabStrip
                   platform={platform}
+                  world={world}
                   tabs={tabs}
                   keys={keys}
                   onSelect={navigation.select}

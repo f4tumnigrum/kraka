@@ -198,11 +198,10 @@ export {
   closeAfter,
   closeOthers,
   closeTab,
-  conversationPattern,
-  draftProject,
   dropConversations,
   moveTab,
   openTab,
+  pageKey,
   pushClosed,
   samePage,
   selectNumber,
@@ -210,6 +209,33 @@ export {
   stepTab,
 } from "./tabs";
 export type { Closing, Page, Tab, Tabs } from "./tabs";
+export {
+  admitMachines,
+  cleanMachineName,
+  keyedBy,
+  localMachine,
+  machineKey,
+  machineOfEnvironment,
+  machinePageOf,
+  machineStatus,
+  maxMachineName,
+  settingsPages,
+  splitMachineKey,
+} from "./machines/machines";
+export type {
+  MachinePage,
+  MachineStatus,
+  SettingsPage,
+} from "./machines/machines";
+export { addDialogStart, addDialogStep, readMachineInvite } from "./machines/add-machine";
+export type {
+  AddDialog,
+  AddEvent,
+  AddSource,
+  AddStep,
+} from "./machines/add-machine";
+export { parsePath, pathOf } from "./machines/pages";
+export type { PagePath, SettingsPath } from "./machines/pages";
 export { format, sayIn, sentence, texts, textsFor } from "./text/texts";
 export type { MessageKey, Text } from "./text/texts";
 export {

@@ -151,6 +151,13 @@ export type MessageKey =
   | "act.look.wallpaper.clear"
   | "act.look.wallpaper.remove"
   | "act.look.wallpaper.use"
+  | "act.mach.add"
+  | "act.mach.continue"
+  | "act.mach.done"
+  | "act.mach.more"
+  | "act.mach.remove"
+  | "act.mach.rename"
+  | "act.mach.update"
   | "act.menu.about"
   | "act.menu.actual_size"
   | "act.menu.add_to_dictionary"
@@ -991,6 +998,48 @@ export type MessageKey =
   | "say.look.wallpaper.tint"
   | "say.look.wallpaper.tint_hint"
   | "say.look.wallpaper.title"
+  | "say.mach.add_title"
+  | "say.mach.added"
+  | "say.mach.approve_there"
+  | "say.mach.browser_note"
+  | "say.mach.compare"
+  | "say.mach.composer_offline"
+  | "say.mach.composer_outdated"
+  | "say.mach.connecting"
+  | "say.mach.link"
+  | "say.mach.link_placeholder"
+  | "say.mach.list"
+  | "say.mach.machine"
+  | "say.mach.missing_id"
+  | "say.mach.missing_title"
+  | "say.mach.name"
+  | "say.mach.offline_word"
+  | "say.mach.pick_title"
+  | "say.mach.problem.declined"
+  | "say.mach.problem.expired"
+  | "say.mach.problem.known"
+  | "say.mach.problem.malformed"
+  | "say.mach.problem.notSecure"
+  | "say.mach.problem.other"
+  | "say.mach.problem.otherNetwork"
+  | "say.mach.problem.outdated"
+  | "say.mach.problem.pageNotLinkable"
+  | "say.mach.problem.unavailable"
+  | "say.mach.problem.unreachable"
+  | "say.mach.reach.address"
+  | "say.mach.reach.page"
+  | "say.mach.reach.ssh"
+  | "say.mach.reach.this"
+  | "say.mach.remove_body"
+  | "say.mach.remove_title"
+  | "say.mach.status.connecting"
+  | "say.mach.status.offline"
+  | "say.mach.status.online"
+  | "say.mach.status.outdated"
+  | "say.mach.status.reconnecting"
+  | "say.mach.status.unpaired"
+  | "say.mach.this_computer"
+  | "say.mach.waiting"
   | "say.notify.blocked"
   | "say.notify.choice"
   | "say.notify.denied"
@@ -1173,12 +1222,14 @@ export type MessageKey =
   | "say.sample.why_is_the_cold_start_slow"
   | "say.set.devices"
   | "say.set.general"
+  | "say.set.machines"
   | "say.set.page.about"
   | "say.set.page.appearance"
   | "say.set.page.devices"
   | "say.set.page.executors"
   | "say.set.page.general"
   | "say.set.page.keys"
+  | "say.set.page.machines"
   | "say.set.page.usage"
   | "say.set.quit"
   | "say.set.quit.ask"
@@ -1475,6 +1526,7 @@ export interface MessageArgs {
   readonly "act.keys.add_for": "name";
   readonly "act.keys.restore_to": "keys";
   readonly "act.look.wallpaper.use": "name";
+  readonly "act.mach.more": "name";
   readonly "act.menu.about": "name";
   readonly "act.menu.hide": "name";
   readonly "act.menu.look_up": "words";
@@ -1567,6 +1619,14 @@ export interface MessageArgs {
   readonly "say.look.wallpaper.imported.added": "added";
   readonly "say.look.wallpaper.imported.skipped": "done" | "skipped";
   readonly "say.look.wallpaper.remove_hint": "name";
+  readonly "say.mach.added": "name";
+  readonly "say.mach.approve_there": "code";
+  readonly "say.mach.composer_offline": "name";
+  readonly "say.mach.composer_outdated": "name";
+  readonly "say.mach.missing_id": "id";
+  readonly "say.mach.reach.address": "host";
+  readonly "say.mach.reach.ssh": "host";
+  readonly "say.mach.remove_title": "name";
   readonly "say.pairx.environment": "id";
   readonly "say.project.remove_body": "n";
   readonly "say.project.remove_title": "name";
@@ -1807,6 +1867,13 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.look.wallpaper.clear": "Clear library",
     "act.look.wallpaper.remove": "Remove",
     "act.look.wallpaper.use": "Use {name}",
+    "act.mach.add": "Add machine",
+    "act.mach.continue": "Continue",
+    "act.mach.done": "Done",
+    "act.mach.more": "More for {name}",
+    "act.mach.remove": "Remove",
+    "act.mach.rename": "Rename",
+    "act.mach.update": "Update",
     "act.menu.about": "About {name}",
     "act.menu.actual_size": "Actual Size",
     "act.menu.add_to_dictionary": "Add to Dictionary",
@@ -2709,6 +2776,51 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.look.wallpaper.tint": "Overlay strength",
     "say.look.wallpaper.tint_hint": "How strongly the overlay shapes the image.",
     "say.look.wallpaper.title": "Wallpaper",
+    "say.mach.add_title": "Add a machine",
+    "say.mach.added": "{name} is added",
+    "say.mach.approve_there":
+      "Approve it in Settings → Devices there, or run kraka device approve {code}",
+    "say.mach.browser_note":
+      "Only machines in the same Tailscale network can be added from this page.",
+    "say.mach.compare": "Check that the other machine shows this code",
+    "say.mach.composer_offline": "{name} is offline. Reconnecting…",
+    "say.mach.composer_outdated": "{name} needs an update",
+    "say.mach.connecting": "Connecting to the machine…",
+    "say.mach.link": "Invite link",
+    "say.mach.link_placeholder": "Paste the invite link from the other machine",
+    "say.mach.list": "Machines",
+    "say.mach.machine": "Machine",
+    "say.mach.missing_id": "Machine {id}",
+    "say.mach.missing_title": "This machine is not added",
+    "say.mach.name": "Name on this computer",
+    "say.mach.offline_word": "offline",
+    "say.mach.pick_title": "Add to which machine?",
+    "say.mach.problem.declined": "The other machine declined",
+    "say.mach.problem.expired": "The invite has expired or was already used",
+    "say.mach.problem.known": "This machine is already added",
+    "say.mach.problem.malformed": "This is not an invite link",
+    "say.mach.problem.notSecure": "Only https invite links can be added",
+    "say.mach.problem.other": "The machine could not be added",
+    "say.mach.problem.otherNetwork": "That machine is not in the same Tailscale network",
+    "say.mach.problem.outdated": "That machine needs an update",
+    "say.mach.problem.pageNotLinkable": "This page cannot add machines; open it through Tailscale",
+    "say.mach.problem.unavailable": "Adding machines is not available here yet",
+    "say.mach.problem.unreachable": "The machine could not be reached",
+    "say.mach.reach.address": "At {host}",
+    "say.mach.reach.page": "Served this page",
+    "say.mach.reach.ssh": "Over SSH to {host}",
+    "say.mach.reach.this": "On this computer",
+    "say.mach.remove_body":
+      "Its projects and conversations leave this window. Nothing on the machine is deleted.",
+    "say.mach.remove_title": "Remove {name}?",
+    "say.mach.status.connecting": "Connecting",
+    "say.mach.status.offline": "Offline",
+    "say.mach.status.online": "Online",
+    "say.mach.status.outdated": "Needs an update",
+    "say.mach.status.reconnecting": "Reconnecting",
+    "say.mach.status.unpaired": "Not paired",
+    "say.mach.this_computer": "This computer",
+    "say.mach.waiting": "Waiting for approval on the other machine",
     "say.notify.blocked":
       "The system is not letting Kraka show banners. Allow it in the system’s notification settings.",
     "say.notify.choice": "Conversation alerts",
@@ -2918,12 +3030,14 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.sample.why_is_the_cold_start_slow": "Why is the cold start slow?",
     "say.set.devices": "The browsers and computers that reach this environment.",
     "say.set.general": "Settings that apply across Kraka.",
+    "say.set.machines": "The Kraka hosts this window works with.",
     "say.set.page.about": "About",
     "say.set.page.appearance": "Appearance",
     "say.set.page.devices": "Devices",
     "say.set.page.executors": "Executors",
     "say.set.page.general": "General",
     "say.set.page.keys": "Shortcuts",
+    "say.set.page.machines": "Machines",
     "say.set.page.usage": "Usage",
     "say.set.quit": "When quitting with conversations running",
     "say.set.quit.ask": "Ask",
@@ -3368,6 +3482,13 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.look.wallpaper.clear": "清空壁纸库",
     "act.look.wallpaper.remove": "移除",
     "act.look.wallpaper.use": "使用“{name}”",
+    "act.mach.add": "添加机器",
+    "act.mach.continue": "继续",
+    "act.mach.done": "完成",
+    "act.mach.more": "{name} 的更多操作",
+    "act.mach.remove": "移除",
+    "act.mach.rename": "重命名",
+    "act.mach.update": "更新",
     "act.menu.about": "关于 {name}",
     "act.menu.actual_size": "实际大小",
     "act.menu.add_to_dictionary": "添加到词典",
@@ -4231,6 +4352,48 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.look.wallpaper.tint": "叠加强度",
     "say.look.wallpaper.tint_hint": "叠加对图片的影响程度。",
     "say.look.wallpaper.title": "壁纸",
+    "say.mach.add_title": "添加机器",
+    "say.mach.added": "已添加 {name}",
+    "say.mach.approve_there": "在那台机器的“设置 → 设备”中批准，或运行 kraka device approve {code}",
+    "say.mach.browser_note": "在此页面只能添加同一 Tailscale 网络中的机器。",
+    "say.mach.compare": "确认另一台机器显示的是这个代码",
+    "say.mach.composer_offline": "{name} 已离线，正在重新连接…",
+    "say.mach.composer_outdated": "{name} 需要更新",
+    "say.mach.connecting": "正在连接这台机器…",
+    "say.mach.link": "邀请链接",
+    "say.mach.link_placeholder": "粘贴另一台机器的邀请链接",
+    "say.mach.list": "机器",
+    "say.mach.machine": "机器",
+    "say.mach.missing_id": "机器 {id}",
+    "say.mach.missing_title": "这台机器尚未添加",
+    "say.mach.name": "在本机显示的名称",
+    "say.mach.offline_word": "离线",
+    "say.mach.pick_title": "添加到哪台机器？",
+    "say.mach.problem.declined": "另一台机器拒绝了请求",
+    "say.mach.problem.expired": "邀请已过期或已被使用",
+    "say.mach.problem.known": "这台机器已经添加过了",
+    "say.mach.problem.malformed": "这不是邀请链接",
+    "say.mach.problem.notSecure": "只能添加 https 邀请链接",
+    "say.mach.problem.other": "无法添加这台机器",
+    "say.mach.problem.otherNetwork": "那台机器不在同一 Tailscale 网络中",
+    "say.mach.problem.outdated": "那台机器需要更新",
+    "say.mach.problem.pageNotLinkable": "此页面无法添加机器，请通过 Tailscale 打开",
+    "say.mach.problem.unavailable": "此处暂不支持添加机器",
+    "say.mach.problem.unreachable": "无法连接到这台机器",
+    "say.mach.reach.address": "位于 {host}",
+    "say.mach.reach.page": "提供此页面",
+    "say.mach.reach.ssh": "经 SSH 连接 {host}",
+    "say.mach.reach.this": "在这台电脑上",
+    "say.mach.remove_body": "它的项目和对话将从此窗口中移除，机器上的内容不会被删除。",
+    "say.mach.remove_title": "移除 {name}？",
+    "say.mach.status.connecting": "正在连接",
+    "say.mach.status.offline": "离线",
+    "say.mach.status.online": "在线",
+    "say.mach.status.outdated": "需要更新",
+    "say.mach.status.reconnecting": "正在重新连接",
+    "say.mach.status.unpaired": "未配对",
+    "say.mach.this_computer": "本机",
+    "say.mach.waiting": "等待另一台机器批准",
     "say.notify.blocked": "系统没有允许 Kraka 显示横幅，请在系统的通知设置中允许。",
     "say.notify.choice": "对话提醒",
     "say.notify.denied": "此页面的通知已被阻止。请在浏览器的网站设置中允许，或选择仅声音。",
@@ -4428,12 +4591,14 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.sample.why_is_the_cold_start_slow": "冷启动为什么慢？",
     "say.set.devices": "能够连接到这个环境的浏览器和电脑。",
     "say.set.general": "适用于整个 Kraka 的设置。",
+    "say.set.machines": "此窗口连接的 Kraka 主机。",
     "say.set.page.about": "关于",
     "say.set.page.appearance": "外观",
     "say.set.page.devices": "设备",
     "say.set.page.executors": "执行器",
     "say.set.page.general": "通用",
     "say.set.page.keys": "快捷键",
+    "say.set.page.machines": "机器",
     "say.set.page.usage": "用量",
     "say.set.quit": "退出时仍有对话在运行",
     "say.set.quit.ask": "询问",

@@ -2,7 +2,7 @@ import { mount } from "./app/mount";
 import { loadBaseFonts } from "./design-system/appearance/appearance-fonts";
 import { desktopPlatform, desktopWorkLink } from "./platform/desktop-platform";
 import { webPlatform } from "./platform/web-platform";
-import { workFor } from "./platform/work";
+import { machinesFor } from "./platform/work";
 
 const root = document.getElementById("root");
 if (root !== null) {
@@ -14,9 +14,14 @@ if (root !== null) {
     });
   } else {
     void bridge.open().then(async (opening) => {
-      const clients = await workFor(opening.info.language.language, await desktopWorkLink(bridge));
+      const machines = await machinesFor(
+        opening.info.language.language,
+        await desktopWorkLink(bridge),
+        { kind: "this" },
+        { kind: "desktop" },
+      );
       window.history.replaceState(null, "", opening.route);
-      mount(root, desktopPlatform(bridge, opening, clients));
+      mount(root, desktopPlatform(bridge, opening, machines));
     });
   }
 }

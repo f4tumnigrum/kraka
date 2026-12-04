@@ -17,15 +17,16 @@ export type ExecutorsHost = HelpHost &
   Pick<Platform, "language"> &
   WorkAccess<"catalog" | "quotas">;
 
-const list: Route = { kind: "settings", page: "executors" };
-
 export function ExecutorsPage({
   item,
+  machine,
   platform,
 }: {
   readonly item: string | undefined;
+  readonly machine: string | undefined;
   readonly platform: ExecutorsHost;
 }) {
+  const list: Route = { kind: "settings", page: "executors", machine };
   const text = useText();
   const words = text.executors;
   const catalog = useReadable(platform.work.catalog);
@@ -117,7 +118,7 @@ export function ExecutorsPage({
           }}
           onAdded={(instanceId) => {
             setAdding(false);
-            navigate({ kind: "settings", page: "executors", item: instanceId });
+            navigate({ kind: "settings", page: "executors", machine, item: instanceId });
           }}
         />
       ) : null}
@@ -135,7 +136,12 @@ export function ExecutorsPage({
                 startsOpen={open}
               >
                 {listed.map((instance) => {
-                  const route: Route = { kind: "settings", page: "executors", item: instance.id };
+                  const route: Route = {
+                    kind: "settings",
+                    page: "executors",
+                    machine,
+                    item: instance.id,
+                  };
                   return (
                     <ExecutorCard
                       key={instance.id}

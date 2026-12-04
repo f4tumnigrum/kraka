@@ -1,13 +1,11 @@
 import { useEffect, useLayoutEffect, useState } from "react";
-import type { Layout } from "@kraka/interface-core";
-import type { Readable, ThreadList } from "../platform/contract";
+import { type Layout, machineKey } from "@kraka/interface-core";
+import type { MachineWorld } from "../features/machines/machine-world";
+import { joined } from "../lib/joined";
 import { currentRoute, replace, subscribeRoute } from "./route";
 import { WindowNavigation } from "./window-state";
 
-export function useWindowNavigation(
-  layout: Layout,
-  threads: Readable<ThreadList>,
-): WindowNavigation {
+export function useWindowNavigation(layout: Layout, world: MachineWorld): WindowNavigation {
   const [navigation] = useState(() => new WindowNavigation(layout, currentRoute(), replace));
 
   useLayoutEffect(() => {
@@ -20,24 +18,36 @@ export function useWindowNavigation(
   }, [navigation]);
 
   useEffect(() => {
-    let known: Set<string> | undefined;
+    const lists = joined(
+      world.list,
+      (machine) => machine.threads.state,
+      (entries) => entries.map(([machine, list]) => [machine.id, list] as const),
+    );
+    const known = new Map<string, Set<string>>();
     const inspect = (): void => {
-      const next = threads.get();
-      if (next.link !== "current") return;
-      const present = new Set([
-        ...next.rows.map((row) => row.summary.threadId),
-        ...next.earlier.map((thread) => thread.threadId),
-      ]);
-      const gone = known && new Set([...known].filter((id) => !present.has(id)));
-      known = known === undefined ? present : new Set([...known, ...present]);
-      if (gone !== undefined && gone.size > 0 && !next.moreEarlier) {
-        navigation.removeConversations(gone);
-        for (const id of gone) known.delete(id);
+      const gone = new Set<string>();
+      for (const [machine, next] of lists.get()) {
+        if (next.link !== "current") continue;
+        const present = new Set([
+          ...next.rows.map((row) => machineKey(machine, row.summary.threadId)),
+          ...next.earlier.map((thread) => machineKey(machine, thread.threadId)),
+        ]);
+        const held = known.get(machine);
+        const missing = held === undefined ? [] : [...held].filter((key) => !present.has(key));
+        const kept = new Set([...(held ?? []), ...present]);
+        if (missing.length > 0 && !next.moreEarlier) {
+          for (const key of missing) {
+            gone.add(key);
+            kept.delete(key);
+          }
+        }
+        known.set(machine, kept);
       }
+      if (gone.size > 0) navigation.removeConversations(gone);
     };
     inspect();
-    return threads.subscribe(inspect);
-  }, [threads, navigation]);
+    return lists.subscribe(inspect);
+  }, [world, navigation]);
 
   return navigation;
 }

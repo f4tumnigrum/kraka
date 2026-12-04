@@ -50,7 +50,7 @@ async function bytesOf(picture: Blob): Promise<Uint8Array> {
 export function desktopPlatform(
   bridge: KrakaBridge,
   opening: Opening,
-  clients: Pick<Platform, "work" | "threads">,
+  machines: Platform["machines"],
 ): Platform {
   const { info } = opening;
   const saved = new Store(parsePreferences(opening.preferences));
@@ -297,8 +297,7 @@ export function desktopPlatform(
       },
       revision: urls.revision,
     },
-    work: clients.work,
-    threads: clients.threads,
+    machines,
     openLink: (url) => {
       bridge.openLink(url);
     },

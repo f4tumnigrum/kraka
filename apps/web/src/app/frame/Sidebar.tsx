@@ -5,6 +5,7 @@ import {
   Gauge,
   Info,
   Keyboard,
+  Server,
   Settings2,
   SunMoon,
   type LucideIcon,
@@ -20,6 +21,8 @@ import { useText } from "../../shared/i18n/text";
 import { pathOf, settingsPages, type Route, type SettingsPage } from "../../navigation/route";
 import { SidebarRow } from "./SidebarRow";
 import { wallClock } from "../../lib/clock";
+import { useReadable } from "../../hooks/use-readable";
+import { localOf, type MachineWorld } from "../../features/machines/machine-world";
 
 export interface SidebarProps {
   readonly id: string;
@@ -27,6 +30,7 @@ export interface SidebarProps {
   readonly shown: boolean;
   readonly drawer: boolean;
   readonly platform: ThreadSidebarHost;
+  readonly world: MachineWorld;
   readonly layout: Layout;
   readonly onLayout: (change: (layout: Layout) => Layout) => void;
   readonly onNavigate: (route: Route) => void;
@@ -42,6 +46,7 @@ const settingsIcons: Readonly<Record<SettingsPage, LucideIcon>> = {
   usage: Gauge,
   executors: Bot,
   devices: MonitorSmartphone,
+  machines: Server,
   about: Info,
 };
 
@@ -100,6 +105,7 @@ export function Sidebar({
   shown,
   drawer,
   platform,
+  world,
   layout,
   onLayout,
   onNavigate,
@@ -108,6 +114,7 @@ export function Sidebar({
   onBack,
 }: SidebarProps) {
   const text = useText();
+  const local = localOf(useReadable(world.list));
   return (
     <nav
       id={id}
@@ -138,22 +145,26 @@ export function Sidebar({
             onBack={onBack}
           />
         ) : null}
-        <ThreadSidebar
-          platform={platform}
-          route={route}
-          layout={layout}
-          hidden={route.kind === "settings"}
-          clock={shown ? wallClock : null}
-          onLayout={onLayout}
-          onNavigate={onNavigate}
-          onOpenTab={onOpenTab}
-          onSettings={() => {
-            onSettings("general");
-          }}
-          onUsage={() => {
-            onSettings("usage");
-          }}
-        />
+        {local === undefined ? null : (
+          <ThreadSidebar
+            platform={platform}
+            world={world}
+            local={local}
+            route={route}
+            layout={layout}
+            hidden={route.kind === "settings"}
+            clock={shown ? wallClock : null}
+            onLayout={onLayout}
+            onNavigate={onNavigate}
+            onOpenTab={onOpenTab}
+            onSettings={() => {
+              onSettings("general");
+            }}
+            onUsage={() => {
+              onSettings("usage");
+            }}
+          />
+        )}
       </div>
     </nav>
   );
