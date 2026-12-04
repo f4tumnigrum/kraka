@@ -19,6 +19,7 @@ import { barrierText } from "../../shared/i18n/conversations";
 import { useText } from "../../shared/i18n/text";
 import { TitlebarActions } from "../../shared/titlebar/titlebar-actions";
 import { AskDock } from "./asks/AskDock";
+import { useSeenReview } from "./asks/use-seen-review";
 import { Composer } from "./composer/Composer";
 import { conversationCommands } from "./composer/conversation-commands";
 import { ContextWord } from "./composer/ContextWord";
@@ -220,6 +221,8 @@ export function ConversationView({
     );
     return asks.filter((ask) => !("request" in ask) || !elsewhere.has(ask.request.id));
   }, [agentsShown, asks, agents, picked, snapshot]);
+  const shownAsks = useMemo(() => dockAsks.filter((ask) => ask.kind !== "review"), [dockAsks]);
+  useSeenReview(asks, held.session);
   const shownPanel =
     embedded !== null ||
     agentsShown ||
@@ -230,7 +233,6 @@ export function ConversationView({
     [...timeline.blocks]
       .reverse()
       .find((block) => block.type === "turn" && block.turn.phase === "settled") ?? null;
-  const settle = useCallback(() => change({ kind: "settle" }), [change]);
   const snooze = useCallback((until: number) => change({ kind: "snooze", until }), [change]);
   const files = useMemo(() => {
     if (facts === null) {
@@ -349,17 +351,11 @@ export function ConversationView({
       <QueueDrawer
         queue={timeline.queue}
         session={held.session}
-        stacked={dockAsks.length > 0}
+        stacked={shownAsks.length > 0}
         language={language}
       />
       <div className={completing ? "invisible" : undefined} inert={completing}>
-        <AskDock
-          asks={dockAsks}
-          session={held.session}
-          language={language}
-          onSettle={settle}
-          onSnooze={snooze}
-        />
+        <AskDock asks={shownAsks} session={held.session} language={language} onSnooze={snooze} />
       </div>
       <Composer
         platform={platform}

@@ -611,8 +611,12 @@ describe("the desktop interface window in Electron against a replay daemon", () 
     "5. a follow-up streams replayed text until the round ends",
     async () => {
       await send("Which flag color did we save?");
-      await page().getByText("The flag was cobalt.").first().waitFor({ timeout: 30_000 });
-      await page().getByText(say("say.ask.review")).first().waitFor({ timeout: 30_000 });
+      await page()
+        .locator('article[data-slot="turn"][data-state="finished"]')
+        .filter({ hasText: "The flag was cobalt." })
+        .first()
+        .waitFor({ timeout: 30_000 });
+      expect(await page().getByText(say("say.ask.review")).count()).toBe(0);
     },
     90_000,
   );

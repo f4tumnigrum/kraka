@@ -21,7 +21,6 @@ export type MessageKey =
   | "act.agents.stop_all"
   | "act.ask.approve_plan"
   | "act.ask.collapse"
-  | "act.ask.dismiss"
   | "act.ask.done"
   | "act.ask.expand"
   | "act.ask.next"
@@ -519,7 +518,6 @@ export type MessageKey =
   | "say.ask.question"
   | "say.ask.resets"
   | "say.ask.review"
-  | "say.ask.review_plain"
   | "say.ask.secret"
   | "say.ask.uncertain_note"
   | "say.clock.auto"
@@ -1679,7 +1677,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.agents.stop_all": "Stop all",
     "act.ask.approve_plan": "Approve plan",
     "act.ask.collapse": "Collapse",
-    "act.ask.dismiss": "Got it",
     "act.ask.done": "Done",
     "act.ask.expand": "Expand",
     "act.ask.next": "Next",
@@ -2207,7 +2204,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.ask.question": "Question",
     "say.ask.resets": "Resets at {time}",
     "say.ask.review": "Done, to review",
-    "say.ask.review_plain": "No files changed",
     "say.ask.secret": "Needs a secret",
     "say.ask.uncertain_note": "The executor may not have received it. Nothing ran after it.",
     "say.clock.auto": "Automatic",
@@ -3242,7 +3238,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "act.agents.stop_all": "全部停止",
     "act.ask.approve_plan": "批准计划",
     "act.ask.collapse": "收起",
-    "act.ask.dismiss": "知道了",
     "act.ask.done": "完成",
     "act.ask.expand": "展开",
     "act.ask.next": "下一个",
@@ -3750,7 +3745,6 @@ export const table: Readonly<Record<"en" | "zh", Readonly<Record<MessageKey, str
     "say.ask.question": "提问",
     "say.ask.resets": "{time} 重置",
     "say.ask.review": "已完成，待查看",
-    "say.ask.review_plain": "没有改动文件",
     "say.ask.secret": "需要密钥",
     "say.ask.uncertain_note": "执行器可能没有收到它，之后也没有任何运行。",
     "say.clock.auto": "自动",

@@ -11,7 +11,6 @@ import { LimitAsk } from "./LimitAsk";
 import { UncertainAsk } from "./UncertainAsk";
 import { PlanAsk } from "./PlanAsk";
 import { type AnswerDraft, QuestionAsk, blankAnswer } from "./QuestionAsk";
-import { ReviewAsk } from "./ReviewAsk";
 import { SecretAsk } from "./SecretAsk";
 
 interface Place {
@@ -23,13 +22,11 @@ export const AskDock = memo(function AskDock({
   asks,
   session,
   language,
-  onSettle,
   onSnooze,
 }: {
   readonly asks: readonly Ask[];
   readonly session: ThreadSession;
   readonly language: Language;
-  readonly onSettle: () => Promise<void>;
   readonly onSnooze: (until: number) => Promise<void>;
 }) {
   const text = useText();
@@ -175,19 +172,7 @@ export const AskDock = memo(function AskDock({
           />
         );
       case "review":
-        return (
-          <ReviewAsk
-            ask={ask}
-            frame={frame}
-            busy={working}
-            onDismiss={() => {
-              run(session.markReviewed());
-            }}
-            onDone={() => {
-              run(onSettle().then(() => session.markReviewed()));
-            }}
-          />
-        );
+        return null;
     }
   })();
   return (

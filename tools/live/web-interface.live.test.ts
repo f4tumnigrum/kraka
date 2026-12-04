@@ -640,8 +640,11 @@ describe("the web interface served by the daemon", () => {
         const text = `Save the flag color ${language === "en" ? "cobalt" : "coral"}.`;
         await send(paired_, text);
         await page.waitForURL(/\/c\/[0-9a-f-]{36}$/, { timeout: 20_000 });
-        await page.getByText("Saved the flag color cobalt.").waitFor({ timeout: 20_000 });
-        await page.getByText(say("say.ask.review")).waitFor({ timeout: 20_000 });
+        await page
+          .locator('article[data-slot="turn"][data-state="finished"]')
+          .filter({ hasText: "Saved the flag color cobalt." })
+          .waitFor({ timeout: 20_000 });
+        expect(await page.getByText(say("say.ask.review")).count()).toBe(0);
         const id = new URL(page.url()).pathname.slice(3);
         await page.locator(`nav#sidebar [data-thread="${id}"]`).waitFor();
       }
@@ -658,8 +661,16 @@ describe("the web interface served by the daemon", () => {
         await openThread(page, threadOf("conversation", language));
         await page.getByText("Saved the flag color cobalt.").waitFor();
         await send(paired_, "Which flag color did we save?");
-        await page.getByText("The flag was cobalt.").waitFor({ timeout: 20_000 });
-        await page.getByText(say("say.ask.review")).waitFor();
+        await page
+          .locator('article[data-slot="turn"][data-state="finished"]')
+          .filter({ hasText: "The flag was cobalt." })
+          .waitFor({ timeout: 20_000 });
+        expect(await page.getByText(say("say.ask.review")).count()).toBe(0);
+        const id = new URL(page.url()).pathname.slice(3);
+        await until(
+          () => page.locator(`nav#sidebar [data-thread="${id}"]`).innerText(),
+          (row) => !row.includes(say("say.threads.state.check")),
+        );
       }
     },
     90_000,

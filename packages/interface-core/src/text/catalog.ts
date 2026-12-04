@@ -318,7 +318,6 @@ export function textOf(say: Say) {
       page: (n: number, total: number): string => say("say.ask.page", { n, total }),
       collapse: say("act.ask.collapse"),
       expand: say("act.ask.expand"),
-      reviewPlain: say("say.ask.review_plain"),
       previous: say("act.ask.previous"),
       next: say("act.ask.next"),
       nextQuestion: say("act.ask.next_question"),
@@ -327,7 +326,6 @@ export function textOf(say: Say) {
       resets: (time: string): string => say("say.ask.resets", { time }),
       remind: say("act.ask.remind"),
       done: say("act.ask.done"),
-      dismiss: say("act.ask.dismiss"),
     },
     timeline: {
       label: say("say.tl.label"),
